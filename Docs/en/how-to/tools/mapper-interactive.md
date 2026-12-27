@@ -13,7 +13,7 @@ permalink: /Docs/en/how-to/tools/mapper-interactive.html
 > acceptance belong in the embedding game.
 
 Use this page when editing maps by hand. Use [Mapper Tools](mapper.md)
-for mapper-side AngelScript, headless map processing, render capture, and
+for mapper-side scripts, headless map processing, render capture, and
 automation APIs. Use [Map Format](../content/map-format.md) for the serialized `.fomap`
 contract and [Particle Authoring Tools](particle-authoring.md) for the
 particle windows shown below.
@@ -121,9 +121,11 @@ buffer, not an interchange format or the operating-system clipboard.
 
 Visibility toggles cover Items, Scenery, Walls, Critters, Tiles, Roof, and
 Fast. Changing one rebuilds the current map so the result is immediate.
-`Axial grid selection` chooses the selection lattice. `Select entire entity`
-controls whether selection expands from a visual component to its owning
-entity.
+With `Axial grid selection` on, dragging selects every cell whose centre lies
+inside or on the edges of the screen-aligned rectangle between the two cell
+centres. A horizontal drag includes both ends of the row. With the option off,
+the rectangle follows the map's X and Y coordinates. `Select entire entity`
+controls whether selection expands from a visual component to its owning entity.
 
 The four geometry entries (`Geometry box`, `Geometry footprint`, `Geometry
 strips`, `Exploded strips`) switch the debug layers of
@@ -271,7 +273,7 @@ Four independent layers draw over the map, between the map and the interface:
 |---|---|
 | `Geometry box` | The 12 edges of the box at the item's angle (plus the box yaw) and elevation, a translucent floor, and a cross at the base centre. |
 | `Geometry footprint` | The main hex outline and, with the percentage of each hex the box base covers, the hexes of the footprint (green), hexes the base touches that the footprint does not occupy (orange). Any hex other than the main one that lies outside the map is red, whether the footprint claims it or the base only touches it; the footprint itself skips such hexes. |
-| `Geometry strips` | A vertical line at every strip cut, a line from each strip to the centre of its hex, and a label `#N` with the strip's draw-order number counted from zero. The strips take six colours in turn by strip index (blue, pink, green, yellow, violet, cyan), so the seventh strip reuses the first colour; a strip's cut line and hex link share its colour. Items that are not cut into strips show nothing: tiles, flattened items, and items whose sprite cannot be drawn in regions, such as a model. |
+| `Geometry strips` | A vertical line at every strip cut, a line from each strip to the centre of its hex, and a label `#N` with the strip's draw-order number counted from zero. The strips take six colours in turn by strip index (blue, pink, green, yellow, violet, cyan), so the seventh strip reuses the first colour; a strip's cut line and hex link share its colour. Items that are not cut into strips show nothing: tiles, flattened items, and items whose sprite cannot be drawn in regions, such as particles drawn directly in the scene. |
 | `Exploded strips` | Selected items only: every strip drawn again, shifted right by its index times 8 screen pixels, so the cuts show as gaps. |
 
 The layers show the selected items, or every visible geometry item when nothing
@@ -410,16 +412,11 @@ Hotkeys are suppressed while an ImGui text field is active.
 History is per current map and bounded; it is not a source-control replacement.
 Use it for local authoring operations, then review the serialized diff.
 
-Before saving:
-
-1. Confirm the intended map and source container.
-2. Check the dirty marker and most recent History entries.
-3. Inspect changed entities and their placement IDs.
-4. Rebuild the map if visibility or composition changed.
-5. Save with `Ctrl+S`.
-6. Review the text diff.
-7. Run project format/prototype/map validation and rebake.
-8. Validate the map in a runtime scene, not only in Mapper.
+1. Confirm the map name and source file. Keep a recoverable copy. A file declaring only one map is [rewritten in full](../content/map-format.md#mapper-round-trip).
+2. Check the dirty marker and recent History entries. Review placement IDs, including those referenced by inventory children.
+3. Rebuild the map if visibility or composition changed. Save with `Ctrl+S`.
+4. Inspect the text diff for unexpected changes to siblings, ownership and IDs. Reopen the map, run project validation and rebake.
+5. Create a fresh location in the game. In the runtime scene, compare the placement, visibility and [blocking](../../explanation/maps-and-movement.md#blocking-model) with what you saw in Mapper. If static item IDs changed, check an existing save too.
 
 **Reset changes** discards the current map's unsaved edits and restores the
 source version. Source control remains the recovery path after a saved mistake.

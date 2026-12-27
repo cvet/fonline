@@ -21,8 +21,11 @@ on:
           - all
           - unity
           - wide-coords
+          - fuzzing
+          - newest-clang
           - examples
           - managed-apple
+          - native-scripting
 
 jobs:
   engine-update:
@@ -82,6 +85,7 @@ jobs:
         BuildTools/tests/test_native_source_audit_smart_pointer.py
         BuildTools/tests/test_native_source_audit_clang.py
         BuildTools/tests/test_native_safety_audit_sync_scope.py
+        BuildTools/tests/test_native_safety_audit_lock_annotations.py
         BuildTools/tests/test_native_safety_audit_exception_safety.py
         BuildTools/tests/test_check_script_bindings.py
         BuildTools/tests/test_check_angelscript_hygiene.py
@@ -164,8 +168,10 @@ jobs:
         BuildTools/tests/test_managed_ref_type_lifetime.py
         BuildTools/tests/test_managed_runtime_bootstrap.py
         BuildTools/tests/test_managed_runtime_directory.py
+        BuildTools/tests/test_managed_runtime_link_dependencies.py
         BuildTools/tests/test_managed_runtime_packaging.py
         BuildTools/tests/test_managed_runtime_payload.py
+        BuildTools/tests/test_managed_runtime_vs_relink.py
         BuildTools/tests/test_managed_script_compiler.py
         BuildTools/tests/test_managed_setup_python.py
         BuildTools/tests/test_managed_stack_traces.py
@@ -185,8 +191,10 @@ jobs:
         BuildTools/tests/test_linux_portable.py
         BuildTools/tests/test_linux_portable_packaging.py
         BuildTools/tests/test_native_unit_validation.py
+        BuildTools/tests/test_newest_clang.py
         BuildTools/tests/test_process_identity.py
         BuildTools/tests/test_process_termination.py
+        BuildTools/tests/test_run_fuzzing.py
         BuildTools/tests/test_run_test_executable.py
         BuildTools/tests/test_runtime_android_offsets_tool.py
         BuildTools/tests/test_runtime_android_shim_warnings.py
@@ -222,6 +230,7 @@ jobs:
         BuildTools/tests/test_cmake_build_hash.py
         BuildTools/tests/test_codegen_cmake_dependencies.py
         BuildTools/tests/test_codegen_migration_actions.py
+        BuildTools/tests/test_codegen_return_ownership.py
         BuildTools/tests/test_codegen_visibility_hooks.py
         BuildTools/tests/test_contributed_header_classification.py
         BuildTools/tests/test_mongoc_archive_inputs.py
@@ -267,6 +276,7 @@ jobs:
     - run: python3 BuildTools/native_source_audit.py allocator
     - run: python3 BuildTools/native_source_audit.py smart-pointer
     - run: python3 BuildTools/native_safety_audit.py sync-scope
+    - run: python3 BuildTools/native_safety_audit.py lock-annotations
     - run: python3 BuildTools/native_safety_audit.py exception-safety --require-classified
     - run: python3 BuildTools/check_script_bindings.py --scope Source --scope Examples --scripts Examples
     - run: python3 BuildTools/check_angelscript_hygiene.py --scripts Examples
@@ -574,15 +584,70 @@ jobs:
       fail-fast: false
       matrix:
         sanitizer: [address, undefined, thread, memory]
+        include:
+        # Under TSan one unit-test process grows to the whole hosted-runner memory and memory_limit_mb does not
+        # bound it, so the run is split into shards that each start a fresh process; every test still runs
+        - sanitizer: thread
+          test_shards: 4
     env:
       ASAN_OPTIONS: detect_leaks=1
       MSAN_OPTIONS: halt_on_error=1:abort_on_error=1:symbolize=1:print_stacktrace=1
       UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
       TSAN_OPTIONS: halt_on_error=1
+      FO_TEST_SHARD_COUNT: ${{matrix.test_shards}}
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh linux-packages
-    - run: BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
+    # A runner that dies under memory or disk pressure discards the file log, so the console keeps a heartbeat
+    - run: |
+        (while sleep 60; do
+          echo "[heartbeat] $(date -u +%H:%M:%S) $(free -m | awk '/^Mem:/ {printf "memory %d/%d MB", $3, $2}') $(df -m . | awk 'NR == 2 {printf "disk %d/%d MB", $3, $2}') $(ps -eo rss=,comm= --sort=-rss | awk 'NR == 1 {printf "largest %s %d MB", $2, $1 / 1024}')"
+          test_log=$(find Workspace -name '*_UnitTests-*.log' -mmin -2 2>/dev/null | head -n 1)
+          if [ -n "$test_log" ]; then echo "[heartbeat] $(wc -l < "$test_log") log lines, last: $(tail -n 1 "$test_log" | cut -c1-200)"; fi
+        done) &
+        heartbeat_pid=$!
+        # The loop can end on its own once its sleep is gone, and a failed command here would fail the whole step
+        trap 'pkill -P "$heartbeat_pid" || true; kill "$heartbeat_pid" || true' EXIT
+        BuildTools/validate.sh unit-tests-san-${{matrix.sanitizer}}
+  fuzzing:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'fuzzing'}}
+    name: Fuzz parsers of external data
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages
+    # Every run continues from the inputs that earlier runs found. A saved cache never changes, so each run saves its own
+    - uses: actions/cache@v5
+      with:
+        path: Workspace/validate-fuzzing/Fuzzing/Corpus
+        key: fuzzing-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: fuzzing-corpus-
+    - run: BuildTools/validate.sh fuzzing
+    - name: Keep the inputs that broke a parser
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: fuzzing-findings-${{ github.sha }}
+        path: |
+          Workspace/validate-fuzzing/Fuzzing/Artifacts
+          Workspace/validate-fuzzing/Fuzzing/*.log
+        if-no-files-found: ignore
+        retention-days: 30
+  # Shipped binaries keep the Clang that the other jobs use. This job shows early what the next compiler update brings
+  newest-clang:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'newest-clang'}}
+    name: Build and test with the newest Clang
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
+    - run: BuildTools/validate.sh linux-newest-clang
   code-coverage:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage
@@ -673,6 +738,21 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - run: BuildTools/prepare-workspace.sh ${{ matrix.prepare }}
+    - run: BuildTools/validate.sh ${{matrix.app}}
+  native-scripting:
+    if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'native-scripting'}}
+    name: Native scripting validate (${{ matrix.app }})
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [native-scripting-server, native-scripting-client]
+    steps:
+    - uses: actions/checkout@v6
+    - run: BuildTools/prepare-workspace.sh linux-packages
     - run: BuildTools/validate.sh ${{matrix.app}}
   examples:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'examples'}}

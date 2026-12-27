@@ -19,7 +19,7 @@ namespace
 
     auto AcquireTestPort() -> uint16_t
     {
-        static std::atomic<uint16_t> next_port {42000};
+        static std::atomic<uint16_t> next_port {22000};
 
         return next_port.fetch_add(1, std::memory_order_relaxed);
     }
@@ -109,6 +109,18 @@ TEST_CASE("NetSockets")
 
         vector<uint8_t> oversized_payload {vector<uint8_t>(65536)};
         CHECK(sender.send_to("127.0.0.1", receiver_port, oversized_payload) == -1);
+    }
+
+    SECTION("UdpBufferSizeNeedsAnOpenSocket")
+    {
+        udp_socket socket {};
+        CHECK_FALSE(socket.set_buffer_size(256 * 1024));
+
+        REQUIRE(socket.bind("127.0.0.1", 0, false));
+        CHECK(socket.set_buffer_size(256 * 1024));
+
+        socket.close();
+        CHECK_FALSE(socket.set_buffer_size(256 * 1024));
     }
 
     SECTION("NonBlockingTcpPreservesWouldBlockError")

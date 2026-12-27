@@ -48,15 +48,16 @@ The name follows the executable on disk, so renaming a packaged executable renam
 |---|---|---|---|
 | Client (`<DevName>_Client`, `<DevName>_ClientHeadless`) | `<exe>.log` | Host renames the old file, truncates the new one, then the runtime appends | One previous run in `<exe>.prev.log` |
 | Server GUI, headless, daemon and Windows service | `<exe>.log` | Truncated on every start | No |
-| Mapper, animation viewer, particle viewer | `<exe>.log` | Truncated on every start | No |
+| Mapper, animation viewer, geometry viewer, particle viewer | `<exe>.log` | Truncated on every start | No |
 | Baker, AngelScript compiler, managed script baker | `<exe>.log` | Truncated on every start, without timestamp tags | No |
 | Resource prebake inside a server or client process | `<DevName>_BakerLib.log` | Truncated at each bake, relative to the working directory | No |
 | Unit-test executable | `<DevName>_UnitTests.log` | Truncated on every start | No |
 
 Related files that are not engine logs:
 
-- `<exe>_Health.txt` is the optional server health file, enabled by `Server.WriteHealthFile`. It holds a state word, not log text. See [Release Operations](../../how-to/release/operations.md).
+- `<exe>_Health.txt` is the optional server health file, enabled by `Server.WriteHealthFile`. It holds `Starting...` during startup and then a periodically rewritten status report, not log text. See [Release Operations](../../how-to/release/operations.md).
 - `<DevName>_Log_<YYYY.MM.DD>_<HH-MM-SS>.log` is written by the **Save log** button of the server GUI. It contains the lines currently held in the on-screen buffer, limited by `Server.MaxServerLogLines`, and is never overwritten or removed by the Engine.
+- The file named by `Agent.AuditFile` is the audit journal of the agent host. It is appended, never truncated or rotated, and lies in the writable root. The same records also go to the log as `Agent audit:` lines. See [Embed the Agent Host](../../how-to/project/agent-host.md).
 - `<exe>.session` is the client session marker described below.
 - `<build-dir>/Testing/<target>-<config>.log` is the captured console output of the `RunUnitTests` target. It is a build-tree file, not an application log.
 
@@ -114,6 +115,7 @@ The Engine has **no log level setting** and no per-category filter. Everything t
 | `Common.NonInteractive` | Error dialogs log the error and request a failed exit instead of waiting for input. |
 | `Common.SecretSettingTokens` | Name substrings whose command-line values are masked. |
 | `Network.MoveSyncTrace` | Adds one `MOVESYNC` line per movement synchronization event on server and client; too verbose for production. |
+| `AngelScript.OverrunReportTime`, `ManagedScript.OverrunReportTime`, `NativeScript.OverrunReportTime` | Log script execution or an entity-lock wait of that backend that lasts longer than the given number of milliseconds; `0` disables the report. |
 | `ManagedScript.InteropProbeOnStart` | Adds one `INTEROP-TRANSPORT` line per checked transport at script start. |
 | `Server.MaxServerLogLines`, `Server.CollapseLogOnStart` | Affect only the server GUI log view and its **Save log** button. |
 

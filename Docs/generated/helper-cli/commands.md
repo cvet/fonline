@@ -1072,6 +1072,25 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-299c8409d6"></a>
+- [`entry-helper-cli-native-safety-audit-command-lock-annotations-299c8409d6`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-lock-annotations-299c8409d6)
+
+### `lock-annotations`
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-root-9cba8989c3"></a>
+- [`entry-helper-cli-native-safety-audit-command-lock-annotations-argument-root-9cba8989c3`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-lock-annotations-argument-root-9cba8989c3)
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-engine-root-3d10e7d33a"></a>
+- [`entry-helper-cli-native-safety-audit-command-lock-annotations-argument-engine-root-3d10e7d33a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-lock-annotations-argument-engine-root-3d10e7d33a)
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-scope-6d9e3f861c"></a>
+- [`entry-helper-cli-native-safety-audit-command-lock-annotations-argument-scope-6d9e3f861c`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-lock-annotations-argument-scope-6d9e3f861c)
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-config-d2f90972d5"></a>
+- [`entry-helper-cli-native-safety-audit-command-lock-annotations-argument-config-d2f90972d5`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-lock-annotations-argument-config-d2f90972d5)
+
 <a id="entry-helper-cli-native-safety-audit-command-sync-scope-fd8f2cb3e2"></a>
 - [`entry-helper-cli-native-safety-audit-command-sync-scope-fd8f2cb3e2`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-sync-scope-fd8f2cb3e2)
 
@@ -1157,6 +1176,33 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 
 <a id="entry-helper-cli-native-safety-audit-command-exception-safety-argument-accept-all-changed-7220be3c80"></a>
 - [`entry-helper-cli-native-safety-audit-command-exception-safety-argument-accept-all-changed-7220be3c80`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-safety-audit-command-exception-safety-argument-accept-all-changed-7220be3c80)
+
+<a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a>
+- [`entry-helper-cli-run-fuzzing-f70b3348f6`](../../en/reference/helper-cli/commands.md#entry-helper-cli-run-fuzzing-f70b3348f6)
+
+## Fuzzing runner
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+### Top-level arguments
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
+
+<a id="entry-helper-cli-run-fuzzing-argument-binary-3e10edd4d0"></a>
+- [`entry-helper-cli-run-fuzzing-argument-binary-3e10edd4d0`](../../en/reference/helper-cli/commands.md#entry-helper-cli-run-fuzzing-argument-binary-3e10edd4d0)
+
+<a id="entry-helper-cli-run-fuzzing-argument-work-dir-d0c577203b"></a>
+- [`entry-helper-cli-run-fuzzing-argument-work-dir-d0c577203b`](../../en/reference/helper-cli/commands.md#entry-helper-cli-run-fuzzing-argument-work-dir-d0c577203b)
+
+<a id="entry-helper-cli-run-fuzzing-argument-seconds-df285672cb"></a>
+- [`entry-helper-cli-run-fuzzing-argument-seconds-df285672cb`](../../en/reference/helper-cli/commands.md#entry-helper-cli-run-fuzzing-argument-seconds-df285672cb)
+
+<a id="entry-helper-cli-run-fuzzing-argument-target-26ff022001"></a>
+- [`entry-helper-cli-run-fuzzing-argument-target-26ff022001`](../../en/reference/helper-cli/commands.md#entry-helper-cli-run-fuzzing-argument-target-26ff022001)
+
+### Exact top-level `--help` output
+
+Continue with the [canonical reference](../../en/reference/helper-cli/commands.md).
 
 <a id="entry-helper-cli-android-device-ab99179ae9"></a>
 - [`entry-helper-cli-android-device-ab99179ae9`](../../en/reference/helper-cli/commands.md#entry-helper-cli-android-device-ab99179ae9)

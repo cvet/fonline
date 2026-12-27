@@ -205,7 +205,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
                     continue;
                 }
 
-                prop->AddPostSetter(wrap_post_setter(callback));
+                prop->AddPostSetter(wrap_post_setter(callback), true);
             }
         }};
 
@@ -231,7 +231,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
 
             auto prop {registrar->GetPropertyByIndex(prop_index)};
             FO_VERIFY_AND_THROW(prop, "Missing property by index");
-            prop->AddPostSetter(std::move(callback));
+            prop->AddPostSetter(std::move(callback), true);
         }};
 
         set_callback(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), MapView::RemovedStaticItemIds_RegIndex, wrap_post_setter(&ClientEngine::OnSetMapRemovedStaticItems));
@@ -292,10 +292,10 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     auto prop {registrar->GetPropertyByIndex(CritterView::DrawFlatten_RegIndex)};
     FO_VERIFY_AND_THROW(prop, "Missing property by index");
 
-    prop->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> prop) FO_DEFERRED {
+    prop->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
         FO_VERIFY_AND_THROW(entity, "Property owner entity is null");
 
-        OnSetCritterDrawFlatten(entity, prop);
+        OnSetCritterDrawFlatten(entity, changed_prop);
     });
 
     // The mapper body registers its tools while its modules initialize and starts the host when it is running
@@ -864,11 +864,7 @@ void ClientEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, co
     FO_VERIFY_AND_THROW(audience == RemoteCallAudience::Owner, "Client remote calls go to the server only", name);
     FO_VERIFY_AND_THROW(_conn.IsConnected(), "Remote call requires an established client connection", name);
 
-    _conn.OutBuf->StartMsg(NetMessage::RemoteCall);
-    _conn.OutBuf->Write<hstring>(name);
-    _conn.OutBuf->Write<int32_t>(numeric_cast<int32_t>(data.size()));
-    _conn.OutBuf->Push(data);
-    _conn.OutBuf->EndMsg();
+    _conn.QueueRemoteCall(name, data.data(), data.size());
 }
 
 // The server delivers the texts of its own collections in the language this client reads
@@ -1244,6 +1240,7 @@ void ClientEngine::Net_OnAddCritter()
 
     // Initial attachment
     bool is_attached {_conn.InBuf->Read<bool>()};
+    auto attach_master {_conn.InBuf->Read<ident_t>()};
 
     auto attached_critters_count {_conn.InBuf->Read<uint16_t>()};
     vector<ident_t> attached_critters {};
@@ -1253,6 +1250,8 @@ void ClientEngine::Net_OnAddCritter()
         attached_critters[i] = _conn.InBuf->Read<ident_t>();
     }
 
+    // Attachment callbacks need the master even when the rider was already attached on arrival
+    cr->SetAttachMaster(attach_master);
     cr->SetIsAttached(is_attached);
     cr->SetAttachedCritters(std::move(attached_critters));
 
@@ -1812,8 +1811,8 @@ void ClientEngine::Net_OnCritterAttachments()
             return;
         }
 
-        cr->SetIsAttached(is_attached);
         cr->SetAttachMaster(attach_master);
+        cr->SetIsAttached(is_attached);
         cr->SetAttachedCritters(std::move(attached_critters));
     }
 }
@@ -2115,7 +2114,8 @@ void ClientEngine::Net_OnProperty()
             _sendIgnoreProperty = nullptr;
         })};
 
-        entity->SetValueFromData(prop, prop_data);
+        // The message is read whole and the server owns the value, so a failed callback is not a fault of the connection
+        entity->SetValueFromData(prop, prop_data, true);
     }
 }
 
@@ -2258,9 +2258,9 @@ void ClientEngine::Net_OnRemoteCall()
     hstring remote_call_name {_conn.InBuf->Read<hstring>(Hashes)};
     int32_t data_size {_conn.InBuf->Read<int32_t>()};
 
-    _remoteCallData.resize(data_size);
+    _remoteCallData.resize(numeric_cast<size_t>(data_size));
 
-    _conn.InBuf->Pop(_remoteCallData.data(), data_size);
+    _conn.InBuf->Pop(_remoteCallData.data(), numeric_cast<size_t>(data_size));
 
     HandleInboundRemoteCall(remote_call_name, nullptr, _remoteCallData);
 }
@@ -3522,9 +3522,6 @@ void ClientEngine::CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex)
 {
     // The caller preserves chosen arrivals and locally predicted indirect plans before StopMoving clears
     // their origin. Playback of another entity's server plan never reaches this path
-    nptr<CritterHexView> chosen {GetMapChosen()};
-    nptr<CritterHexView> reporting_cr {cr};
-
     if (!IsConnected()) {
         return;
     }

@@ -264,7 +264,17 @@ def _argument_declaration(argument: dict[str, object]) -> str:
     return prefix + _argument_signature(argument)
 
 
+def _native_identifier(name: str) -> str:
+    # The baker escapes each non-identifier byte of the UTF-8 name before adding the operation prefix
+    name = re.sub(rb"[^a-zA-Z0-9_]", b"_", name.encode("utf-8")).decode("ascii")
+    if name[0].isdigit():
+        name = "_" + name
+    return name + "_" if name in NATIVE_KEYWORDS else name
+
+
 def _handler_signature(record: _RemoteCallRecord, backend: str) -> str:
+    if backend == "native-cpp":
+        return f"NativeApi::ModuleContext::Bind_{_native_identifier(record.name)}(fn)"
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         arguments = "Player player" + (f", {arguments}" if arguments else "")
@@ -277,22 +287,31 @@ def _handler_signature(record: _RemoteCallRecord, backend: str) -> str:
 
 
 def _script_backend(subsystem_hint: str) -> str:
-    # MetadataBaker retains the declaration file name except for Managed calls, which use the marker cs
+    # Managed declarations bake the backend token. AngelScript and native declarations keep the file name
     if subsystem_hint == "cs":
         return "managed-csharp"
     extension = Path(subsystem_hint).suffix.lower()
     if extension == ".fos":
         return "angelscript"
     if extension in {".cppm", ".ixx"}:
-        return "native"
+        return "native-cpp"
     raise MetadataDecodeError(f"RemoteCall subsystem hint has an unsupported script extension: {subsystem_hint}")
 
 
 def _handler_attribute_syntax(attribute: str, backend: str) -> str:
+    if not attribute:
+        return ""
     return f"[{attribute}]" if backend == "managed-csharp" else f"[[{attribute}]]"
 
 
-def _caller_surfaces(record: _RemoteCallRecord) -> list[str]:
+def _caller_surfaces(record: _RemoteCallRecord, backend: str) -> list[str]:
+    if backend == "native-cpp":
+        arguments = "".join(f", {argument['name']}" for argument in record.arguments)
+        name = _native_identifier(record.name)
+        surfaces = [f"NativeApi::ModuleContext::Send_{name}(target{arguments})"]
+        if record.target == "client":
+            surfaces.append(f"NativeApi::ModuleContext::SendToObservers_{name}(critter{arguments})")
+        return surfaces
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         return [f"Player.ServerCall.{record.name}({arguments})"]
@@ -300,21 +319,6 @@ def _caller_surfaces(record: _RemoteCallRecord) -> list[str]:
         f"Player.ClientCall.{record.name}({arguments})",
         f"Critter.PlayerClientCall.{record.name}({arguments})",
     ]
-
-
-def _native_binding(record: _RemoteCallRecord) -> tuple[str, list[str]]:
-    # The baker escapes each non-identifier byte of the UTF-8 name before adding the operation prefix
-    name = re.sub(rb"[^a-zA-Z0-9_]", b"_", record.name.encode("utf-8")).decode("ascii")
-    if name[0].isdigit():
-        name = "_" + name
-    if name in NATIVE_KEYWORDS:
-        name += "_"
-
-    arguments = "".join(", " + _argument_signature(argument) for argument in record.arguments)
-    callers = [f"ctx.Send_{name}(Entity target{arguments})"]
-    if record.target == "client":
-        callers.append(f"ctx.SendToObservers_{name}(Critter critter{arguments})")
-    return f"ctx.Bind_{name}(fn)", callers
 
 
 def _record_identity(record: _RemoteCallRecord) -> tuple[object, ...]:
@@ -391,15 +395,9 @@ def generate_remote_call_model(
 
         symbol_id = f"script.remote-call.{record.target}.{record.name}"
         script_backend = _script_backend(record.subsystem_hint)
-        if script_backend == "native":
-            handler_attribute = handler_attribute_syntax = ""
-            handler_signature, callers = _native_binding(record)
-        else:
+        handler_attribute = ""
+        if script_backend != "native-cpp":
             handler_attribute = "ServerRemoteCall" if record.target == "server" else "ClientRemoteCall"
-            handler_attribute_syntax = _handler_attribute_syntax(handler_attribute, script_backend)
-            handler_signature = _handler_signature(record, script_backend)
-            callers = _caller_surfaces(record)
-
         symbols.append(
             {
                 "id": symbol_id,
@@ -419,9 +417,9 @@ def generate_remote_call_model(
                 "subsystem_hint": record.subsystem_hint,
                 "script_backend": script_backend,
                 "handler_attribute": handler_attribute,
-                "handler_attribute_syntax": handler_attribute_syntax,
-                "handler_signature": handler_signature,
-                "caller_surfaces": callers,
+                "handler_attribute_syntax": _handler_attribute_syntax(handler_attribute, script_backend),
+                "handler_signature": _handler_signature(record, script_backend),
+                "caller_surfaces": _caller_surfaces(record, script_backend),
                 "source": None,
                 "source_hint": record.subsystem_hint,
                 "support_status": "project-owned",
@@ -510,20 +508,12 @@ def render_remote_call_markdown(model: dict[str, Any]) -> str:
         "",
         f"This page contains **{len(symbols)}** paired remote-call contracts.",
         "",
-        "`Source hint` is the file name retained by runtime metadata for handler binding. The baked format "
-        "does not preserve a repository-relative declaration path or line number. For Managed C# it also "
+        "`Source hint` is the declaration file name or the Managed backend token retained by runtime metadata. "
+        "The baked format does not preserve a repository-relative declaration path or line number. For Managed C# it also "
         "does not preserve the declaring type or the actual `void`/`Task` return, so the handler column shows "
-        "an intentionally unqualified lookup signature rather than inventing a source declaration.",
+        "an intentionally unqualified lookup signature. Native modules bind `fn` on the receiving side. "
+        "It receives the nullable caller entity followed by the declared arguments.",
         "",
-    ]
-    if any(symbol["script_backend"] == "native" for symbol in symbols):
-        lines += [
-            "For native modules, the hint identifies the declaration file. The receiving role registers "
-            "`fn` through its `NativeApi::ModuleContext` (`ctx`). The callback receives a nullable caller "
-            "`Entity` followed by the declared arguments. Caller signatures use metadata types.",
-            "",
-        ]
-    lines += [
         "## Metadata inputs",
         "",
         "| Side | Input | SHA-256 |",

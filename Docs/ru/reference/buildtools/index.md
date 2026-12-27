@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cli-index","locale":"ru","source_path":"Docs/en/reference/buildtools/index.md","source_sha256":"2f239a1042e3fe83c9da9686dd5342166ef0b40474a45a7ab441607f8a31b515"} -->
+<!-- docs-translation: {"document_id":"generated-cli-index","locale":"ru","source_path":"Docs/en/reference/buildtools/index.md","source_sha256":"a5e8cc46fe87a48fdce80cbef90667cbe84dd1c009845d8cb02c1d46407ca591"} -->
 
 # Сгенерированный справочник CLI BuildTools
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Версионируемая линия поддержки CLI не объявлена; закрепляйте ревизию движка в автоматизации. |
 | Исходный парсер | [BuildTools/buildtools.py](https://github.com/cvet/fonline/blob/master/BuildTools/buildtools.py) |
-| Дайджест контракта | <code>9ec9b37d2a75220f197ee94b385f81743b82c95bd6e1b946cebd0fdaa053bcb1</code> |
+| Дайджест контракта | <code>209226d54c1a7173376596d9d693e84426b38fb0e628146d5d905259fcb69a0d</code> |
 
 ## Покрытие
 

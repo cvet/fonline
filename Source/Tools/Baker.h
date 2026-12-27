@@ -94,6 +94,7 @@ public:
     auto operator=(MasterBaker&&) noexcept = delete;
     ~MasterBaker() = default;
 
+    static auto LockOutput(string_view bake_output) -> fs::exclusive_file_lock;
     auto BakeAll() noexcept -> bool;
     [[nodiscard]] auto GetFailureMessage() const noexcept -> const string& { return _failureMessage; }
 
@@ -110,10 +111,11 @@ private:
 
     auto MakeOutputPath(string_view path) const -> string;
     auto MakeContentSelection() const -> string;
+    void AppendInputSelection(string& selection, string_view previous_inputs, vector<unique_ptr<PackBakeContext>>& contexts) const;
     auto CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pack_bake_contexts) const -> ExpectedOutputs;
 
     void BakeAllInternal();
-    auto ResolveRebuildMode(string_view build_hash_path) -> bool;
+    auto ResolveRebuildMode(string_view build_hash_path, string_view selection, string& previous_inputs) -> bool;
     auto MountSharedInputDirs() const -> unordered_map<string, unique_ptr<DataSource>>;
     auto PreparePackContexts(unordered_map<string, unique_ptr<DataSource>>& input_dirs, FileSystem& baking_output, std::atomic_bool& force_baking) -> vector<unique_ptr<PackBakeContext>>;
     auto PreparePackContext(const ResourcePackInfo& res_pack, unordered_map<string, unique_ptr<DataSource>>& input_dirs, const string& output_dir, FileSystem& baking_output, std::atomic_bool& force_baking) -> unique_ptr<PackBakeContext>;

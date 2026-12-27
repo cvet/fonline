@@ -19,6 +19,7 @@ class EngineMetadata;
 class ModelInstance;
 class ModelManager;
 class ModelSpriteFactory;
+struct ModelSpritePose;
 
 class ModelSpriteHitMask final
 {
@@ -44,7 +45,7 @@ class ModelSprite final : public AtlasSprite
     friend class ModelSpriteFactory;
 
 public:
-    explicit ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, unique_ptr<ModelInstance> model, AtlasType atlas_type);
+    explicit ModelSprite(ptr<SpriteManager> spr_mngr, ptr<ModelSpriteFactory> factory, shared_ptr<ModelInstance> model, AtlasType atlas_type);
     ModelSprite(const ModelSprite&) = delete;
     ModelSprite(ModelSprite&&) noexcept = default;
     auto operator=(const ModelSprite&) = delete;
@@ -54,9 +55,7 @@ public:
     [[nodiscard]] auto IsHitTest(ipos32 pos) const -> bool override;
     [[nodiscard]] auto GetViewSize() const -> optional<irect32> override;
     [[nodiscard]] auto IsCopyable() const -> bool override { return false; }
-    [[nodiscard]] auto IsDirectDraw() const -> bool override;
-    [[nodiscard]] auto IsRegionDrawable() const -> bool override { return false; }
-    [[nodiscard]] auto GetCropColors(const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor>;
+    [[nodiscard]] auto GetSpanColors(int32_t left, int32_t right, const tuple<ucolor, ucolor>& colors) const -> tuple<ucolor, ucolor> override;
     [[nodiscard]] auto GetModel() -> ptr<ModelInstance>;
     [[nodiscard]] auto IsPlaying() const -> bool override;
 
@@ -68,7 +67,6 @@ public:
     auto Update() -> bool override;
     void SetSize(isize32 size);
     void DrawToAtlas();
-    void DrawInScene(fpos32 scene_pos, float32_t depth) const override;
 
 private:
     struct PreparedFrameCrop
@@ -92,7 +90,7 @@ private:
     void ApplyFrameCrop(isize32 frame_size, optional<ModelSpriteBounds> bounds);
 
     ptr<ModelSpriteFactory> _factory;
-    mutable unique_ptr<ModelInstance> _model;
+    mutable shared_ptr<ModelInstance> _model;
     AtlasType _atlasType {};
     isize32 _frameSize {};
     irect32 _cropRect {};
@@ -128,7 +126,7 @@ private:
     void ReleaseIntermediateRenderTarget(ptr<RenderTarget> rt);
     auto RenderShadowMask(ptr<ModelInstance> model, isize32 mask_size) -> ptr<RenderTarget>;
     void DrawBlurredShadow(ptr<const RenderTexture> mask, float32_t blur);
-    auto LoadTexture(hstring path) -> pair<nptr<RenderTexture>, frect32>;
+    auto LoadTexture(hstring path, AtlasType atlas_type) -> pair<nptr<RenderTexture>, frect32>;
     void DrawModelToAtlas(ptr<ModelSprite> model_spr);
 
     ptr<SpriteManager> _sprMngr;
@@ -137,7 +135,10 @@ private:
     ptr<EffectManager> _effectMngr;
     unique_ptr<ModelManager> _modelMngr;
     unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedMeshTextures {};
+    unordered_map<hstring, shared_ptr<AtlasSprite>> _loadedParticleTextures {};
     vector<ptr<RenderTarget>> _rtIntermediate {};
+    unique_ptr<ModelSpritePose> _recentPose;
+    nptr<RenderTarget> _recentTarget {};
 };
 
 FO_END_NAMESPACE

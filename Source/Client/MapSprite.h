@@ -10,6 +10,8 @@
 FO_BEGIN_NAMESPACE
 
 constexpr auto SPRITES_POOL_GROW_SIZE {2000};
+// Displaced sprites are merged back while at most one sprite in this many is displaced, otherwise the whole list is sorted
+constexpr auto SPRITES_MERGE_DIVIDER {4};
 
 class RenderEffect;
 class Sprite;
@@ -109,10 +111,13 @@ public:
     [[nodiscard]] auto GetDrawEffectOverride() const noexcept -> nptr<RenderEffect> { return _drawEffectOverride ? *_drawEffectOverride : nullptr; }
     [[nodiscard]] auto GetAngle() const noexcept -> int16_t { return _angle; }
     [[nodiscard]] auto GetMapProjected() const noexcept -> bool { return _mapProjected; }
+    [[nodiscard]] auto IsLitParticle() const noexcept -> bool { return _litParticle; }
     [[nodiscard]] auto GetItemOwner() const noexcept -> nptr<ItemHexView> { return _itemOwner; }
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
     [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
     [[nodiscard]] auto GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>;
+    [[nodiscard]] auto IsClipXOrigin() const noexcept -> bool;
+    [[nodiscard]] auto IsBodyStrip() const noexcept -> bool { return _bodyStrip; }
     [[nodiscard]] auto GetClipY() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipY; }
     [[nodiscard]] auto GetClipMapY() const noexcept -> optional<pair<int32_t, int32_t>>;
     [[nodiscard]] auto IsClipYOrigin() const noexcept -> bool;
@@ -130,10 +135,12 @@ public:
     void SetDepthOffset(float32_t depth_offset) noexcept;
     void SetAngle(int16_t angle) noexcept;
     void SetMapProjected(bool map_projected) noexcept;
+    void SetLitParticle(bool lit_particle) noexcept;
     void SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept;
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
     void SetClipX(int32_t left, int32_t right) noexcept;
     void ResetClipX() noexcept;
+    void SetBodyStrip(int32_t left, int32_t right, mpos sort_hex);
     void SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift);
     void SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept;
     void CreateExtraChain(ptr<MapSprite*> mspr);
@@ -148,6 +155,8 @@ private:
     uint64_t _drawOrderPos {};
     uint32_t _globalPos {};
     uint32_t _index {};
+    // Stands out of the sorted order until the owner list sorts again
+    bool _displaced {};
     DrawOrderType _drawOrder {};
     bool _hidden {};
     nptr<bool> _validCallback {};
@@ -162,8 +171,10 @@ private:
     nptr<const ipos32> _pRootOffset {};
     // Borrowed HexView-owned frame offset override; absent falls back to the sprite's own offset
     nptr<const optional<ipos32>> _pSprOffsetOverride {};
-    // Horizontal draw and hit range [left, right) in map pixels from the hex center; absent draws the whole sprite
+    // Horizontal draw and hit range [left, right) in map pixels from the hex center, or from the sprite root for a body
+    // strip; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipX {};
+    bool _bodyStrip {};
     // Vertical draw and hit range [top, bottom) in map pixels from the hex center raised by the elevation; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipY {};
     int8_t _subLayer {};
@@ -179,6 +190,8 @@ private:
     float32_t _depthOffset {};
     int16_t _angle {};
     bool _mapProjected {};
+    // A sprite drawn directly into the scene keeps its authored colors unless it asks for the map light
+    bool _litParticle {};
     mutable nptr<RenderEffect*> _drawEffect {};
     // Borrowed HexView-owned explicit effect; it wins over the sprite resource effect and the owner's role effect
     mutable nptr<RenderEffect*> _drawEffectOverride {};
@@ -218,22 +231,26 @@ public:
 
 private:
     static auto MakeStandingDrawOrderPos(DrawOrderType draw_order, int32_t screen_row, mpos hex, int8_t sub_layer) noexcept -> uint64_t;
+    static auto IsDrawnBefore(const MapSprite& mspr, const MapSprite& other) noexcept -> bool;
 
     void GrowPool() noexcept;
+    void MarkDisplaced(ptr<MapSprite> mspr) noexcept;
     void Sort() noexcept;
+    void MergeDisplacedSprites() noexcept;
     void Invalidate(ptr<MapSprite> mspr) noexcept;
 
     vector<unique_ptr<MapSprite>> _activeSprites {};
     vector<unique_ptr<MapSprite>> _spritesPool {};
+    vector<unique_ptr<MapSprite>> _displacedSprites {};
     uint32_t _globalCounter {};
     bool _needSort {};
-    bool _orderBroken {};
+    size_t _displacedCount {};
     static constexpr size_t DrawOrderRangeSize {static_cast<size_t>(DrawOrderType::Last) + 2};
     array<uint32_t, DrawOrderRangeSize> _drawOrderRangeBegin {};
 };
 
 // Script-configured holder for a client-local map sprite added by Map.DrawMapSprite and kept alive until invalidated or stopped
-///@ ExportRefType Client RefCounted HasFactory Export = Valid, SprId, Hex, ProtoId, Offset, Elevation, DepthOffset, IsFlat, NoLight, DrawOrder, DrawOrderSubLayer, Corner, DisableEgg, Color, IsTweakOffs, TweakOffset, IsTweakAlpha, TweakAlpha, Angle, MapProjected, StopDraw
+///@ ExportRefType Client RefCounted HasFactory Export = Valid, SprId, Hex, ProtoId, Offset, Elevation, DepthOffset, IsFlat, NoLight, DrawOrder, DrawOrderSubLayer, Corner, DisableEgg, Color, IsTweakOffs, TweakOffset, IsTweakAlpha, TweakAlpha, Angle, MapProjected, LitParticle, StopDraw
 class MapSpriteHolder : public refcounted<MapSpriteHolder>
 {
 public:
@@ -288,6 +305,8 @@ public:
     int16_t Angle {};
     // Requests map-projected rendering when the sprite is attached
     bool MapProjected {};
+    // Tints a particle sprite with the light of its hex unless NoLight is set; otherwise particles keep their authored colors in any light
+    bool LitParticle {};
     nptr<MapSprite> MSpr {};
 };
 

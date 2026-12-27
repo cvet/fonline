@@ -8,7 +8,32 @@ permalink: /Docs/en/how-to/migration/engine-upgrade.html
 
 # Upgrade an Embedding Project
 
-This guide provides a repeatable Engine-update procedure for a game repository. It covers source integration, generated contracts, content, saves, networking, client runtime, and documentation. It also gives the Git commands that move the pin, the `engine_upgrade_report.py` command that records the identities, the incoming range, the changelog migrations and the consumer-impact search, batching rules for long ranges, and a plan skeleton that pairs with the completion record.
+Start at the **game repository root**. Use this guide to change the Engine revision
+that builds the game. To distribute a new game build to an installed client, use
+[Packaging](../release/packaging.md) and [Client Updater](../../explanation/runtime/client-updater.md).
+
+## Review a candidate without moving the pin
+
+Fetch the target commit into the Engine repository. On a checkout that already
+contains the reporting tool, run `python3 Engine/BuildTools/engine_upgrade_report.py --new <target-sha>`
+with the actual SHA. It prints a record to standard output. The default baseline
+is the gitlink recorded in the game repository at `HEAD:Engine`. For a retrospective comparison add `--old <baseline-sha>`.
+The report reads the target changelog from Git, even while the files on disk are
+still at the old pin. The contract comparator later in this guide reads the
+**working tree** as its current side. Wait for the target checkout before using it.
+
+For example, compare `2026.1.281-dev` with `2026.1.282-dev` in the
+[changelog](../../reference/changelog.md). Make three independent decisions.
+
+| Question | Evidence for this particular step | Action |
+|---|---|---|
+| Which callers change? | Engine notifications lost `Fire` in native scripts. Game-defined events retain it. | Classify each call by the event declaration. Subscribe to `OnStart` and let the server raise it. Test that project events still fire. |
+| What must be rebuilt together? | Manifest hashes changed although the native script ABI number stayed the same. | Rebuild the baker and applications, regenerate role bindings, rebake, replace prebuilt libraries, relink static clients and repackage. Roll the set back together. |
+| What about saves? | This step leaves stored properties intact. | Exercise a copy of an earlier save. There is no conversion for this step. Check each other skipped step before making that decision for a longer range. |
+
+The initial report supplies evidence for the review. The project still needs
+to identify consumers, choose tests and record the results. Only the later pin
+and staging steps modify the revision that the game uses.
 
 ## Source paths inspected
 
@@ -137,15 +162,14 @@ git -C Engine stash push --include-untracked --message engine-update-safety
 
 1. Define the target as an exact commit of the Engine repository. A published release is tagged `v<version>`; resolve the tag to a commit rather than recording the tag name.
 2. Write the update record before checking the target out. The report only reads Git: it resolves the target, checks that the old pin is its ancestor and lists the range. A non-ancestor target is a different history line, not an update of this one; the record then marks the ancestry check `FAILED` and the command exits with status `1`.
-3. Check out the target in the submodule, detached, and stage the new gitlink.
+3. Stop on any error. Only a successful report should lead to a detached checkout and staging the new gitlink.
 
 ```bash
 new='<new-engine-sha>'
 
-python3 Engine/BuildTools/engine_upgrade_report.py --new "$new" --output Workspace/engine-update/record.md
-
-git -C Engine checkout --detach "$new"
-git add Engine
+python3 Engine/BuildTools/engine_upgrade_report.py --new "$new" --output Workspace/engine-update/record.md &&
+git -C Engine checkout --detach "$new" &&
+git add Engine &&
 git diff --cached --submodule=log -- Engine
 ```
 
@@ -153,9 +177,14 @@ git diff --cached --submodule=log -- Engine
 $new = '<new-engine-sha>'
 
 py -3 Engine/BuildTools/engine_upgrade_report.py --new $new --output Workspace/engine-update/record.md
+if ($LASTEXITCODE -ne 0) { throw 'Engine update report failed' }
 
 git -C Engine checkout --detach $new
+if ($LASTEXITCODE -ne 0) { throw 'Engine checkout failed' }
+
 git add Engine
+if ($LASTEXITCODE -ne 0) { throw 'Staging the Engine gitlink failed' }
+
 git diff --cached --submodule=log -- Engine
 ```
 
@@ -412,7 +441,7 @@ Run the narrowest checks first, then the full declared project matrix:
 
 - Engine unit tests for changed native domains;
 - configure and compile with each supported host compiler;
-- `CompileAngelScript` and/or `CompileManagedScripts` for every scripting backend enabled by the project;
+- `CompileAngelScript` and/or `CompileManagedScripts` for the AngelScript and Managed backends enabled by the project; the resource bake compiles Native C++ scripts;
 - `ForceBakeResources` when the data graph changed;
 - focused content/gameplay tests;
 - starter/tutorial smoke when integration mechanics changed;

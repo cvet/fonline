@@ -36,6 +36,7 @@ SETTING_GROUP_END(AngelScript);
 SETTING_GROUP(ManagedScript, virtual BaseSettings)
 SETTING(int32_t, ManagedScript, OverrunReportTime); // Time in milliseconds to report managed script execution or entity-lock wait overrun, 0 to disable
 SETTING(bool, ManagedScript, InteropProbeOnStart, false); // If true, every native-to-managed transport the runtime can use is checked once scripts start, one INTEROP-TRANSPORT log line per check; qualifies a client no test suite runs on, such as a browser or a device
+SETTING(bool, ManagedScript, InterpreterOnly, false); // If true, managed scripts run through the Mono interpreter although the platform has a JIT, so an interpreter-only target such as Web can be measured on a desktop; the first script backend of the process decides for all of them
 SETTING(bool, ManagedScript, DeepTrackEntityWrappers, false); // If true, every managed entity wrapper is also tracked weakly so shutdown can name the wrappers that still hold a native entity reference; costs a dictionary write per wrapper, while the live wrapper count shutdown reports is always kept
 SETTING(vector<string>, ManagedScript, Assemblies, "FOnline"); // Managed script assemblies to build
 SETTING(string, ManagedScript, ProjectName, "FOnline"); // Managed project base name
@@ -77,13 +78,13 @@ SETTING(int32_t, Network, WebSocketPort, 4001); // WebSockets port for server li
 SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
-SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
+SETTING(int32_t, Network, UdpWindowSize, 1048576); // Most unacknowledged bytes a reliable UDP sender keeps on the way; the send window adapts to the link below it
 SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
 SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds
-SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data
+SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data that fits the send window
 SETTING(int32_t, Network, UpdateFileMaxPortionSize, 1000000); // Maximum update file portion size in bytes
 SETTING(bool, Network, SecuredWebSockets, false); // If true, secured WebSockets are enabled
 SETTING(bool, Network, DisableTcpNagle, true); // If true, TCP Nagle algorithm is disabled
@@ -241,7 +242,8 @@ SETTING(float32_t, Render, CritterHeadTurnFactor, 0.4f); // Critter head turn fa
 SETTING(float32_t, Render, ModelProjFactor, 40.0f); // Screen px per 3D world unit (1 unit = 1 hex = 1 m); scales 3D models and in-scene particles
 SETTING(int32_t, Render, ModelSpriteMaxTextureWidth, 2048); // Max GPU scratch-texture width a 3D model sprite may allocate; larger envelopes clamp and draw cropped
 SETTING(int32_t, Render, ModelSpriteMaxTextureHeight, 2048); // Max GPU scratch-texture height a 3D model sprite may allocate; larger envelopes clamp and draw cropped
-SETTING(bool, Render, ModelDirectDraw, false); // If true, map 3D models render directly into the scene depth buffer; otherwise they render as cached atlas sprites
+SETTING(bool, Render, ModelDisableShadows, false); // If true, models draw no projected shadows and reserve no frame space for them, for debugging and performance measurements
+SETTING(int32_t, Render, ModelQuality, 0); // Map character quality: 0 fixed, 1 automatic, 2 maximum, 3 balanced, 4 performance
 SETTING(float32_t, Render, ModelShadowBlur, 0.0f); // Blur radius of the projected 3D model shadow in logical sprite pixels; 0 keeps the hard-edged shadow
 SETTING(int32_t, Render, MapMaxElevation, 4096); // Max abs sprite elevation (px) used to size the scene depth range of a map view; smaller = more depth-buffer precision (less z-fighting), but sprites beyond it would be depth-clipped
 SETTING(int32_t, Render, EggEllipseWidthExt, 0); // Transparency egg ellipse extra width in pixels added to logical sprite/view width

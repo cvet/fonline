@@ -5,20 +5,47 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"dcafcfd25f51001d3c3f6335881e93a0bc357db2aeb7ffb0e395bfa222a7f6f8"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"1a0403017580c31f947c333fbcc945ce18ff129c6eb39a72c1e7f5cd07b06248"} -->
 # Сгенерированный API и метаданные
 
-Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
+## Какой API вы меняете?
 
-Практический порядок регенерации configure-time codegen, скриптов, запечённых ресурсов, метаданных, документации, сайта и AI-артефактов приведён в разделе [Работа со сгенерированным содержимым](../../how-to/build/generated-content.md).
+| Задача | Что изменить | Как проверить |
+|---|---|---|
+| Нативный метод одной игры | [Зарегистрируйте расширение проекта](../../how-to/native-extensions.md) и объявите экспорт в файле, который читает генератор. | Соберите приложение и проверьте привязку для вызывающей роли. Выполните скрипт, который вызывает метод. |
+| Свойство или удалённый вызов игры | Измените объявления проекта во входных файлах обработчика Metadata. | Проверьте данные клиента и сервера из одной сборки ресурсов. Для [удалённых вызовов](../scripting/remote-calls.md) сопоставьте направление, состав аргументов и фактический вызов обработчика. |
+| Общий метод движка | По [указателю реализаций](../script-api/method-ownership.md) найдите нативную реализацию и её `///@ ExportMethod`. | Проверьте [сгенерированный API](../script-api/index.md), соберите затронутые скриптовые подсистемы и роли, затем проверьте вызов и ошибочные случаи. |
 
-`docs-manifest.json` — общий генерируемый индекс технических данных. `docs_localization.py` владеет `#/translation_status`, а `docs_site.py` — `#/routing`. Каждый генератор сохраняет остальные разделы и проверяет актуальность собственного раздела. Порядок: локализация, сайт/поиск/маршруты, оценка ИИ при необходимости, затем данные для ИИ; последний шаг обновляет публичные хэши документов и артефактов. Хэши проверенных русских переводов сохраняются в комментариях исходников. Не редактируйте генерируемые разделы вручную. Индекс и навигация указывают `VERSION` как источник версии, не храня копию его значения.
+Для примера проследите [поиск персонажа на обеих сторонах](../../explanation/scripting-runtime/)
+через `Game.GetCritter`. Изменение роли или перегрузки может повлиять на компиляцию
+вызывающего кода. Изменение критерия доступности персонажа может затронуть все
+вызовы, даже если сигнатура и модель остались прежними.
+
+### От объявления движка до страниц справочника
+
+1. Измените объявление и описание в исходнике. Сравните идентификаторы затронутых
+   символов с прежней моделью. `BuildTools/docs_api.py` сверяет число и хеш
+   отсортированных ID с `ApiContract scope:native-codegen` в `Source/Common/Common.h`.
+   Перед обновлением этих значений проверьте изменения набора ID. Проверка
+   не выявляет изменений поведения символа с прежним ID.
+2. Из корня движка выполните `python3 BuildTools/docs_api.py --write` для обновления
+   `Docs/generated/api.json`. Обновите [русские переводы описаний](../../contributing/documentation/translation.md)
+   и выполните `python3 BuildTools/docs_reference.py --write`. Структуру указателя
+   меняйте в самом генераторе. Он строит ссылки по получателям из тех же групп,
+   что используются на страницах объявлений.
+3. [Сравните контракты](../../contributing/contract-change-management.md) всех затронутых
+   моделей. Общие поля прототипов и карт также попадают в их справочники.
+   Опишите миграцию и проверьте потребителей в проекте, соблюдая
+   [порядок генерации](../../how-to/build/generated-content.md).
+4. Выполните [подготовку и проверку документации](../../contributing/documentation/).
+   Подготовка собирает файлы для публикации из текущих страниц. Устаревшие модели
+   API, привязки и переводы описаний нужно обновить заранее.
 
 ## Модель владения
 
-Движок владеет переиспользуемым механизмом metadata/codegen. Встраиваемый проект передаёт конфигурацию проекта, дополнительные источники метаданных, общие заголовки и script/content inputs через опции CMake и project files.
+Движок предоставляет общие механизмы работы с метаданными и генерации кода. Игра через параметры CMake и файлы проекта задаёт конфигурацию, дополнительные источники метаданных, общие заголовки, скрипты и контент.
 
-Generated files являются build artifacts. Документируйте исходные annotations, templates, generator inputs и validation flow; не считайте generated output вручную сопровождаемым исходным кодом движка.
+Сгенерированные файлы получаются при сборке. Документируйте исходные аннотации, шаблоны, входные данные генераторов и порядок проверки. Изменения вносите в источники генерации.
 
 ## Проверенные исходные пути
 
@@ -284,31 +311,48 @@ Labels комментариев fields отклоняют неизвестные
 
 ### Аннотации контрактов API
 
-`///@ ApiContract` является documentation-only тегом, который разбирается той же metadata session `BuildTools/codegen.py`, что и runtime exports. Он намеренно исключён из client/server compatibility hash. Тег выбирает один точный `id` symbol, все текущие overloads с общим `family_id` либо полный закреплённый инвентарём scope native-codegen:
+`///@ ApiContract` задаёт классификацию для документации. `BuildTools/codegen.py`
+читает тег вместе с экспортами, но не включает его в хеш совместимости.
+Селектор указывает ID символа, все перегрузки с общим `family_id` или область
+native-codegen целиком. Примеры взяты из `Source/Scripting/CommonGlobalScriptMethods.cpp`
+и `Source/Scripting/ServerMapScriptMethods.cpp`.
 
 ```cpp
 ///@ ApiContract script.method.common.Game.BreakIntoDebugger internal
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2553 InventorySha256=265eb2dfe10277fc3af401f37ede15db41b99f254375059e22838a78f33edcd8
-///@ ApiContract script.method.common.Game.LoadData experimental Since=0.4.0 Example=Docs/Examples/LoadData.md
-///@ ApiContract script.method.common.Game.OldCall deprecated DeprecatedSince=0.5.0 Replacement=script.method.common.Game.NewCall Removal=1.0.0
+///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.215-dev
 ```
 
-Поддерживаемые labels и fields определены ADR 0002:
+Действующее объявление области см. в `Source/Common/Common.h`. Перед записью
+выполните `python3 BuildTools/docs_api.py --check`. При изменении состава API
+генератор может остановиться сначала на `SymbolCount`, затем на `InventorySha256`.
+Каждое сообщение содержит объявленное и вычисленное значения. Прежде чем принять
+новое значение, сверьте ожидаемые экспорты и их ID. Обе проверки действуют и в режиме записи.
 
-- `internal` не принимает lifecycle fields и фиксирует, что default status явно проверен.
-- `stable` и `experimental` требуют `Since=<version>`.
-- `scope:native-codegen` требует положительный `SymbolCount` и записанный строчными буквами 64-значный `InventorySha256` для стабильных ID, лексически отсортированных и соединённых переводом строки. Оба пина должны совпадать до применения метки scope.
-- `deprecated` требует `DeprecatedSince=<version>`, существующий `Replacement=<id-or-family>` и `Removal=<target>`; optional `Since` записывает исходную версию появления, если она известна.
-- `Example=<root-relative-path-or-http-url>` может повторяться. Local paths должны существовать и оставаться внутри корня движка.
-- Обычный комментарий `///` непосредственно перед тегом становится notes контракта. Он не заменяет description symbol из export annotation.
+Метки и поля определены в ADR 0002.
 
-Генерация отвергает неизвестные selectors, устаревшие пины scope, несколько scope declarations, пересекающиеся exact/family declarations, отсутствующие replacements, self-replacements, некорректные examples, повторяющиеся fields и неполные lifecycle metadata. Exact declaration может намеренно переопределять единственный scope. Provenance контракта хранится отдельно от provenance объявления, поэтому читатель различает `experimental (scope)`, точные классификации и неклассифицированное значение по умолчанию.
+- У `internal` нет полей жизненного цикла. Эта метка фиксирует явное решение считать символ внутренним.
+- Для `stable` и `experimental` требуется `Since=<version>`.
+- Для `scope:native-codegen` задайте положительный `SymbolCount` и `InventorySha256` в виде 64 шестнадцатеричных цифр в нижнем регистре. Хеш вычисляется по отсортированным лексикографически стабильным ID, соединённым переводами строки. Для применения метки оба значения должны совпасть.
+- Для `deprecated` обязательны `DeprecatedSince=<version>`, существующий `Replacement=<id-or-family>` и `Removal=<target>`. Если известна версия появления, укажите её в `Since`.
+- `Example=<root-relative-path-or-http-url>` можно указывать несколько раз. Локальные пути должны существовать внутри репозитория движка.
+- Комментарий `///` непосредственно над тегом даёт примечания к контракту. Описание самого символа остаётся у объявления экспорта.
 
-Текущая проверенная классификация применяет привязанный к ревизии статус `experimental` ко всем 2 527 символам native-codegen с версии `2022.1.0.wip`, а exact override вспомогательного метода разработки `Game.BreakIntoDebugger` сохраняет статус `internal`. Count и digest инвентаря scope требуют owner review при каждом будущем изменении набора символов. Широкие обещания `stable` и lifecycle-классификация `deprecated` остаются задачей release policy и owner review.
+Генератор отклоняет неизвестные селекторы, устаревшие параметры области,
+несколько объявлений области, пересечение точного объявления и семейства,
+отсутствие замены или ссылку на самого себя, неверные примеры, повторные поля
+и неполные данные жизненного цикла. Источники контракта и объявления хранятся
+раздельно. Можно отличить явно заданную метку от унаследованной и увидеть символ
+без классификации.
 
-Добавление и изменение тегов `ApiContract` не должно менять runtime compatibility hash. Focused API tests сравнивают hashes с корректными contract metadata и без них.
+Область по умолчанию задаёт `experimental`. Точное объявление может изменить
+метку или указать более позднюю версию появления. Смотрите столбец контракта
+и его источник для конкретного символа. Тесты API сравнивают хеши совместимости
+при наличии корректных аннотаций контракта и без них.
 
-Scope модели намеренно ограничен `engine-native-codegen`. Project-authored remote calls покрывает отдельное дополнение baked metadata ниже, потому что они принадлежат встраиваемому проекту, а не snapshot движка. Для CMake options/stages/helpers, основного BuildTools CLI, package declarations/payloads и helper-script CLIs существуют отдельные source-backed модели. Детали ABI native extensions требуют собственного structured source до закрытия полного exit gate публичного справочника.
+Модель `engine-native-codegen` охватывает нативные объявления движка. Удалённые
+вызовы проекта описаны отдельно по запечённым метаданным. У CMake, основного
+интерфейса командной строки, пакетов, вспомогательных команд и нативных
+расширений свои [модели контрактов](../public-contract/index.md).
 
 Регенерация и проверка из корня движка:
 
@@ -828,11 +872,11 @@ npx --prefix BuildTools/docs-browser playwright install chromium
 npm --prefix BuildTools/docs-browser run audit
 ```
 
-Эти artifacts описывают текущую revision документации и presentation routes. Они не участвуют в eighteen-domain compatibility diff движка и не повышают page, symbol или helper до stable public API. Владение navigation/search записано в [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets и durable route migration находятся в [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
+Эти artifacts описывают текущую revision документации и presentation routes. Они не участвуют в сравнении совместимости движка по семнадцати доменам и не повышают page, symbol или helper до stable public API. Владение navigation/search записано в [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets и durable route migration находятся в [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
 
 ## Multi-domain diff и оформление изменений
 
-`BuildTools/docs_contract_diff.py` сравнивает все восемнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
+`BuildTools/docs_contract_diff.py` сравнивает все семнадцать канонических generated models с теми же paths в base revision. Native symbols делегируются `BuildTools/docs_api_diff.py` с сохранением behavior overload families и source-owned stability; entries CMake/CLI/package/helper CLI/native extension/prototype format/map format/model format/text format/effect format/image format/particle format/font format/audio/video/Agent Protocol сравниваются по стабильным IDs.
 
 Breaking changes используют baseline stability. Удалённая или изменённая entry уровня `stable`, `experimental` или `deprecated` не проходит `--enforce` без точной domain-bound записи в `Docs/contract-change-dispositions.json`; смена текущего label на `internal` не обходит gate. Изменения model source, model scope и model-level contract всегда требуют disposition. Изменения internal declarations остаются видимыми, не становясь случайными compatibility promises.
 
@@ -852,7 +896,9 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, пределы каждого аргумента по selector, например `MaxCount` или `Item.MaxBytes`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Запись каждого baked-аргумента должна заканчиваться числом объявленных пределов и парой selector/value для каждого. Намеренно публикуется только hint source file, потому что baked format не сохраняет repository-relative path и line. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
+После baking в project CI используйте те же arguments с `--check`. Defaults outputs: `Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`. Они содержат стабильные IDs `script.remote-call.<target>.<name>`, нормализованные signatures, корректный для backend синтаксис handler attribute, surfaces caller/handler, пределы каждого аргумента по selector, например `MaxCount` или `Item.MaxBytes`, input hashes и paired direction evidence. Версия decoder должна совпадать с `Source/Common/MetadataRegistration.h`; при изменении metadata layout нужно одновременно обновлять и тестировать оба места. Запись каждого baked-аргумента должна заканчиваться числом объявленных пределов и парой selector/value для каждого. Намеренно публикуется только baked subsystem hint: имя source file для AngelScript-декларации или голое `cs` для Managed C#, потому что baked format не сохраняет repository-relative path и line. Managed C# hint с именем файла отклоняется как устаревший вход. Для Managed C# lookup signature обработчика также остаётся неквалифицированной: metadata не хранит declaring type и реальный return `void`/`Task`.
+
+Для объявлений в модулях `.cppm` и `.ixx` поле `script_backend` содержит `native-cpp`. Оба поля атрибута обработчика содержат пустые строки. Библиотека на принимающей стороне регистрирует обработчик через `NativeApi::ModuleContext::Bind_<Name>(fn)`. Первым аргументом обработчик получает вызывающую сущность, которая может отсутствовать, затем идут аргументы из объявления. Каталог показывает `Send_<Name>` для обоих направлений и `SendToObservers_<Name>` для вызовов на клиенте. Подсказка с именем файла указывает на объявление. Обработчик может регистрироваться в другом модуле.
 
 Полный контракт declaration, runtime, authority, compatibility и troubleshooting приведён в разделе [Remote calls](../../reference/scripting/remote-calls.md). Принадлежащий движку minimal project проверяет decoder по реальному baker output, не создавая зависимости репозитория от внешней игры.
 
@@ -1017,7 +1063,7 @@ Baker также создаёт entity wrappers, чей runtime type прина�
 ## Связь с публичным API
 
 [Индекс публичных контрактов](../../reference/public-contract/index.md) является
-канонической human map всех восемнадцати modeled contract domains.
+канонической human map всех семнадцати modeled contract domains.
 `BuildTools/docs_public_api.py` читает проверенные generated models и создаёт
 согласованные English и Russian indexes; root [PUBLIC_API.md](../public-contract/index.md)
 теперь является только durable legacy route. Индекс сообщает текущую stability

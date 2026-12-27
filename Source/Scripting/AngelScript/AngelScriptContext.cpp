@@ -118,7 +118,6 @@ AngelScriptContextManager::AngelScriptContextManager(ptr<AngelScript::asIScriptE
 {
     _asEngine->SetContextUserDataCleanupCallback(CleanupScriptContext);
 
-    int32_t as_result {0};
     FO_AS_VERIFY(_asEngine->SetTranslateAppExceptionCallback(asFUNCTION(AngelScriptTranslateAppException), nullptr, AngelScript::asCALL_CDECL));
 }
 
@@ -171,7 +170,6 @@ void AngelScriptContextManager::CreateContext()
     ctx_impl->EndScriptCall = AngelScriptEndCall;
 #endif
 
-    int32_t as_result {0};
     FO_AS_VERIFY(ctx_ptr->SetExceptionCallback(asFUNCTION(AngelScriptException), nullptr, AngelScript::asCALL_CDECL));
 
     if (_contextSetupCallback) {
@@ -306,7 +304,6 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
                 return;
             }
 
-            int32_t as_result {0};
             FO_AS_VERIFY(ctx->Unprepare());
 
             auto ctx_holder {refcount_ptr<AngelScript::asIScriptContext>::from_addref(ctx.get())};
@@ -498,8 +495,8 @@ auto AngelScriptContextManager::RunContext(ptr<AngelScript::asIScriptContext> ct
 
                 if (int32_t ex_line {ctx->GetExceptionLineNumber()}; ex_line != 0) {
                     auto lnt {cast_from_void<const Preprocessor::LineNumberTranslator*>(ctx->GetEngine()->GetUserData(5))};
-                    string_view ex_orig_file {static_cast<string_view>(Preprocessor::ResolveOriginalFile(ex_line, lnt.get()))};
-                    auto ex_orig_line {Preprocessor::ResolveOriginalLine(ex_line, lnt.get())};
+                    string_view ex_orig_file {static_cast<string_view>(Preprocessor::ResolveOriginalFile(numeric_cast<uint32_t>(ex_line), lnt.get()))};
+                    auto ex_orig_line {Preprocessor::ResolveOriginalLine(numeric_cast<uint32_t>(ex_line), lnt.get())};
 
                     source_path = string {ex_orig_file};
 
@@ -547,16 +544,17 @@ void AngelScriptContextManager::SuspendScriptContext(ptr<AngelScript::asIScriptC
     }
 
     FO_VERIFY_AND_THROW(_delayedScheduler, "Missing required delayed scheduler");
+
     nanotime now {GetGameEngine(_asEngine)->GameTime.GetFrameTime()};
     timespan delay {time > now ? time - now : timespan::zero};
-    _delayedScheduler(delay, [this, ctx]() { ResumeSpecificContext(ctx); });
+    uint64_t generation {GetContextGeneration(ctx)};
+
+    _delayedScheduler(delay, [this, ctx, generation]() { ResumeSpecificContext(ctx, generation); });
 }
 
-void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx)
+void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation)
 {
     FO_TRACE_ZONE(Script);
-
-    uint64_t ctx_generation {0};
 
     {
         scoped_lock lock {_poolLocker};
@@ -570,9 +568,15 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
         auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
         FO_STRONG_ASSERT(ctx_ext, "Missing extended script execution context");
 
+        // A rejected Yield can leave a scheduled resume after the pool has lent this context to another call
+        if (ctx_ext->Generation.load() != expected_generation) {
+            return;
+        }
+
         if (ctx_ext->ExecutionActive.exchange(true)) {
             FO_STRONG_ASSERT(_delayedScheduler, "Missing required delayed scheduler");
-            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx]() { ResumeSpecificContext(ctx); });
+
+            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx, expected_generation]() { ResumeSpecificContext(ctx, expected_generation); });
             return;
         }
 
@@ -580,12 +584,10 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
             ctx_ext->ExecutionActive.store(false);
             return;
         }
-
-        ctx_generation = ctx_ext->Generation.load();
     }
 
     try {
-        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, ctx_generation); })};
+        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, expected_generation); })};
         RunContext(ctx, true, true);
     }
     catch (const std::exception& ex) {
@@ -617,8 +619,8 @@ static auto BuildScriptFrameForContext(ptr<AngelScript::asIScriptContext> ctx, u
         }
 
         if (ctx_line != 0 && lnt) {
-            frame.file = Preprocessor::ResolveOriginalFile(ctx_line, lnt.get());
-            frame.line = numeric_cast<uint32_t>(Preprocessor::ResolveOriginalLine(ctx_line, lnt.get()));
+            frame.file = Preprocessor::ResolveOriginalFile(numeric_cast<uint32_t>(ctx_line), lnt.get());
+            frame.line = numeric_cast<uint32_t>(Preprocessor::ResolveOriginalLine(numeric_cast<uint32_t>(ctx_line), lnt.get()));
         }
         else {
             frame.line = ctx_line > 0 ? numeric_cast<uint32_t>(ctx_line) : 0u;

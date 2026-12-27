@@ -593,7 +593,8 @@ auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool ski
         return std::nullopt;
     }
 
-    int32_t hexes_around {GeometryHelper::HexesInRadius(seek_radius)};
+    // Index zero is the center already checked above
+    int32_t hexes_around {GeometryHelper::HexesInRadius(seek_radius) - 1};
     int32_t pos {GetEngine()->Random(1, hexes_around)};
     int32_t iterations {0};
 
@@ -958,8 +959,8 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
             continue;
         }
 
-        if (cr->CanSeeItemOnMap(item)) {
-            cr->AddVisibleItem(item->GetId());
+        // An earlier observer's callback may already have refreshed this observer's view
+        if (cr->CanSeeItemOnMap(item) && cr->AddVisibleItem(item->GetId())) {
             cr->Send_AddItemOnMap(item);
             ValidateEntityAccess(cr);
             ValidateEntityAccess(item);
@@ -1042,21 +1043,27 @@ void Map::RemoveItem(ident_t item_id)
 
     UnregisterItemFootprint(item);
 
-    // Process critters view
-    for (auto cr : copy_hold_ref(_critters)) {
-        if (cr->IsDestroyed()) {
+    // Publish the removal to every observer before a handler can destroy or place the detached item again
+    ref_hold_vector<ptr<Critter>> observers {_critters.size()};
+
+    for (auto cr : _critters) {
+        if (!cr->IsDestroyed() && cr->RemoveVisibleItem(item_id)) {
+            observers.add(cr);
+            cr->Send_RemoveItemFromMap(item);
+        }
+    }
+
+    for (auto cr : observers) {
+        if (cr->IsDestroyed() || GetCritter(cr->GetId()) != cr) {
             continue;
         }
 
-        if (cr->RemoveVisibleItem(item->GetId())) {
-            cr->Send_RemoveItemFromMap(item);
-            ValidateEntityAccess(cr);
-            ValidateEntityAccess(item);
-            cr->OnItemOnMapDisappeared.Fire(item, nullptr);
+        ValidateEntityAccess(cr);
+        ValidateEntityAccess(item);
+        cr->OnItemOnMapDisappeared.Fire(item, nullptr);
 
-            if (IsDestroyed() || item->IsDestroyed()) {
-                return;
-            }
+        if (IsDestroyed() || item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere) {
+            return;
         }
     }
 }
@@ -1159,6 +1166,10 @@ void Map::SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEnt
         mpos initial_item_hex {item->GetHex()};
 
         for (auto cr : copy_hold_ref(_critters)) {
+            if (cr->IsDestroyed() || cr->GetMapId() != initial_item_map_id) {
+                continue;
+            }
+
             if (cr->CheckVisibleItem(item->GetId())) {
                 cr->Send_Property(type, prop, entity);
                 ValidateEntityAccess(cr);
@@ -2240,27 +2251,38 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return selected;
     }};
 
-    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) {
+    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) { //
         return select_triggers(touched, other, step_arrival, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); });
     }};
 
-    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) {
+    auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) { //
         return select_triggers(touched, other, step_arrival, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); });
     }};
 
-    // Own the lists: a callback below may call RemoveStaticItem(), which rebuilds the very field the
-    // returned span borrows from
+    // Retain every original trigger through the arrival comparison. A callback can destroy items, unload runtime
+    // statics and load a different instance with the same id
     auto from_static_triggers {collect_static_triggers(from_footprint)};
+    auto from_static_holders {copy_hold_ref(from_static_triggers)};
+    ignore_unused(from_static_holders);
     auto from_item_triggers {collect_item_triggers(from_footprint)};
+    auto from_item_holders {copy_hold_ref(from_item_triggers)};
+    ignore_unused(from_item_holders);
+
     auto exited_static_triggers {select_static(from_static_triggers, collect_static_triggers(to_footprint), false)};
     auto exited_item_triggers {select_items(from_item_triggers, collect_item_triggers(to_footprint), false)};
 
     for (auto static_item : exited_static_triggers) {
+        if (GetStaticItem(static_item->GetId()) != static_item) {
+            continue;
+        }
         if (static_item->TriggerScriptFunc) {
             static_item->TriggerScriptFunc.Call(cr, static_item, false, dir);
 
             if (is_trigger_context_changed()) {
                 return;
+            }
+            if (GetStaticItem(static_item->GetId()) != static_item) {
+                continue;
             }
         }
 
@@ -2274,12 +2296,18 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 
     // Read after the exit callbacks: a removed static item contributes no trigger
-    for (auto static_item : select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex)) {
+    for (auto static_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
+        if (GetStaticItem(static_item->GetId()) != static_item) {
+            continue;
+        }
         if (static_item->TriggerScriptFunc) {
             static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
 
             if (is_trigger_context_changed()) {
                 return;
+            }
+            if (GetStaticItem(static_item->GetId()) != static_item) {
+                continue;
             }
         }
 
@@ -2293,7 +2321,7 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 
     for (auto item : exited_item_triggers) {
-        if (item->IsDestroyed()) {
+        if (GetItem(item->GetId()) != item) {
             continue;
         }
 
@@ -2306,8 +2334,9 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         }
     }
 
-    for (auto item : select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex)) {
-        if (item->IsDestroyed()) {
+    for (auto item : copy_hold_ref(select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex))) {
+        // Unlike a static item, this one can also move away or stop being a trigger while it stays on the map
+        if (!vec_exists(collect_item_triggers(to_footprint), item)) {
             continue;
         }
 

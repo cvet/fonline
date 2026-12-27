@@ -71,7 +71,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/BuildTools/cmake/stages/ScriptsAndBa
         assert commands.count('-Baking.ForceBaking') == 1
         assert not any('writebuildhash' in token.lower() for token in commands)
         assert not any(token.upper().startswith(('-DBUILD_HASH', '-DHASH_FILE')) for token in commands)
-        assert (records / f'{target}.depends.txt').read_text(encoding='utf-8').strip() == 'ForceCodeGeneration'
+        assert (records / f'{target}.depends.txt').read_text(encoding='utf-8').strip() == 'CodeGeneration'
         working_directory = (records / f'{target}.working-directory.txt').read_text(encoding='utf-8').strip()
         assert Path(working_directory) == source / 'output'
         assert (records / f'{target}.comment.txt').read_text(encoding='utf-8').strip() == 'Bake resources'

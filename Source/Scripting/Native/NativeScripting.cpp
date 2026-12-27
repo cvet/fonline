@@ -5,6 +5,7 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "DiskSpace.h"
 #include "NativeScriptBackend.h"
 #include "NativeScriptManifest.h"
 
@@ -132,10 +133,12 @@ static auto RestoreNativeScriptLibrary(const File& library, string_view cache_di
     string library_path_str {fs::path_to_string(library_path)};
 
     if (!fs::create_directories(fs::path_to_string(library_dir))) {
+        ThrowIfDiskWriteLackedSpace(fs::path_to_string(library_dir), data.size());
         throw ScriptSystemException("Can't create native script library cache directory", fs::path_to_string(library_dir));
     }
 
     if (!fs::compare_file_content(library_path_str, data) && !fs::write_file(library_path_str, data)) {
+        ThrowIfDiskWriteLackedSpace(fs::path_to_string(library_dir), data.size());
         throw ScriptSystemException("Can't restore native script library from resources", library.GetPath(), library_path_str);
     }
 

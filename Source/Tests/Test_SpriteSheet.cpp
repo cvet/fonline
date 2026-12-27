@@ -154,11 +154,18 @@ namespace
         using Sprite::StartUpdate;
 
         function<void()> OnUpdate {};
+        bool Active {true};
+        int32_t UpdateCount {};
 
         auto Update() -> bool override
         {
-            OnUpdate();
-            return true;
+            UpdateCount++;
+
+            if (OnUpdate) {
+                OnUpdate();
+            }
+
+            return Active;
         }
 
         auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
@@ -472,7 +479,7 @@ TEST_CASE("SpriteSheetUntimedSequencesKeepManualFrameSelection", "[sprite]")
     SpriteSheet sheet {&fixture.GetSprites(), 3, timespan::zero, 1};
 
     for (int32_t frame {0}; frame < 3; frame++) {
-        sheet.SetFrame(frame, source->GetSprite(frame)->MakeCopy(), source->GetSpriteOffset(frame), source->GetSpriteMotion()[frame]);
+        sheet.SetFrame(frame, source->GetSprite(frame)->MakeCopy(), source->GetSpriteOffset(frame), source->GetSpriteMotion()[numeric_cast<size_t>(frame)]);
     }
 
     CHECK(sheet.GetDuration() == timespan::zero);
@@ -704,6 +711,98 @@ TEST_CASE("ResourceManagerUpdatesFactoriesBeforeSpriteInstances", "[sprite]")
     CHECK(phase == 2);
 }
 
+TEST_CASE("SpriteManagerUpdateToleratesSpritesStartedByUpdate", "[sprite]")
+{
+    SpriteSheetFixture fixture {};
+    auto make_sprite {[&fixture] { return safe_alloc::make_shared<UpdatingTestSprite>(&fixture.GetSprites(), isize32 {1, 1}, ipos32 {}); }};
+    auto update_scene {[&fixture] {
+        fixture.GetSprites().BeginScene();
+        fixture.GetSprites().EndScene();
+    }};
+
+    SECTION("StartedSpritesJoinTheRunningPassOnce")
+    {
+        constexpr size_t started_count {2000};
+        vector<shared_ptr<UpdatingTestSprite>> started {};
+        auto source {make_sprite()};
+        auto neighbour {make_sprite()};
+
+        source->OnUpdate = [&] {
+            while (started.size() < started_count) {
+                started.emplace_back(make_sprite());
+                started.back()->StartUpdate();
+            }
+        };
+
+        source->StartUpdate();
+        neighbour->StartUpdate();
+
+        for (int32_t pass {1}; pass <= 2; pass++) {
+            update_scene();
+            CHECK(source->UpdateCount == pass);
+            CHECK(neighbour->UpdateCount == pass);
+            CHECK(started.size() == started_count);
+            CHECK(std::ranges::all_of(started, [pass](const auto& spr) { return spr->UpdateCount == pass; }));
+        }
+    }
+
+    SECTION("RestartDuringTheFinalUpdateKeepsTheSprite")
+    {
+        auto sprite {make_sprite()};
+        sprite->Active = false;
+        sprite->OnUpdate = [&sprite] {
+            if (sprite->UpdateCount == 1) {
+                sprite->StartUpdate();
+            }
+        };
+
+        sprite->StartUpdate();
+        update_scene();
+        CHECK(sprite->UpdateCount == 1);
+        update_scene();
+        CHECK(sprite->UpdateCount == 2);
+        update_scene();
+        CHECK(sprite->UpdateCount == 2);
+
+        sprite->StartUpdate();
+        sprite->StartUpdate();
+        update_scene();
+        CHECK(sprite->UpdateCount == 3);
+    }
+
+    SECTION("ReleasedAndFinishedSpritesLeaveTheOthersUpdating")
+    {
+        auto first {make_sprite()};
+        auto released {make_sprite()};
+        auto last {make_sprite()};
+        first->Active = false;
+        first->OnUpdate = [&released] { released = nullptr; };
+
+        first->StartUpdate();
+        released->StartUpdate();
+        last->StartUpdate();
+        update_scene();
+        update_scene();
+        CHECK(first->UpdateCount == 1);
+        CHECK(last->UpdateCount == 2);
+    }
+
+    SECTION("FailedUpdateKeepsTheRegistry")
+    {
+        auto failing {make_sprite()};
+        auto other {make_sprite()};
+        failing->OnUpdate = [] { throw InvalidCallException("Sprite update failed"); };
+
+        failing->StartUpdate();
+        other->StartUpdate();
+        CHECK_THROWS_AS(fixture.GetSprites().BeginScene(), InvalidCallException);
+        failing->OnUpdate = nullptr;
+        update_scene();
+        CHECK(failing->UpdateCount == 2);
+        CHECK(other->UpdateCount == 1);
+    }
+}
+
 TEST_CASE("ResourceManagerFactoryFailurePreservesSceneRollback", "[sprite]")
 {
     SpriteSheetFixture fixture {};
@@ -860,6 +959,26 @@ TEST_CASE("SpriteSheetVariableTimelines", "[sprite]")
         CHECK(sheet->GetFrameIndexAtPhase(0.8, true) == 1);
         CHECK(sheet->GetPhase() == 0.0f);
         CHECK_THROWS(sheet->GetFrameIndexAtPhase(std::numeric_limits<float64_t>::quiet_NaN()));
+    }
+
+    SECTION("RejectsNonFinitePhaseWithoutChangingPlayback")
+    {
+        SpriteSheetFixture fixture {vector<vector<uint32_t>> {{100, 300, 100}}};
+        auto sheet {fixture.GetAssets().LoadSprite("Sheet.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
+        REQUIRE(sheet);
+        sheet->SetPhase(0.5f);
+        auto previous_sprite {sheet->GetCurrentSprite()};
+
+        for (float32_t invalid : {std::numeric_limits<float32_t>::quiet_NaN(), std::numeric_limits<float32_t>::infinity(), -std::numeric_limits<float32_t>::infinity()}) {
+            CHECK_THROWS(sheet->SetPhase(invalid));
+            CHECK(sheet->GetPhase() == Catch::Approx(0.5f));
+            CHECK(sheet->GetCurrentSprite() == previous_sprite);
+        }
+
+        CHECK_NOTHROW(sheet->SetPhase(-1.0f));
+        CHECK(sheet->GetPhase() == 0.0f);
+        CHECK_NOTHROW(sheet->SetPhase(2.0f));
+        CHECK(sheet->GetPhase() == 1.0f);
     }
 
     SECTION("SwitchesUnequalDirectionCountsByPhase")

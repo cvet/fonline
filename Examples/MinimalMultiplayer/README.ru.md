@@ -3,7 +3,7 @@ permalink: /Examples/MinimalMultiplayer/README.ru.html
 locale: ru
 document_id: minimal-multiplayer-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"a1440f67d078f00d762eac1ea757d72c328c335d68a234e967d7e69de3632865"} -->
+<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"b7db1fa43363296d3c19364736c21e061ca923f33bf85984631ab750c92972dd"} -->
 # Минимальный многопользовательский проект FOnline
 
 Отдельный первый игровой проект после
@@ -28,41 +28,41 @@ document_id: minimal-multiplayer-readme
 
 ## Предварительные требования
 
-- CMake 3.22 или новее;
-- Python 3;
-- Visual Studio с поддержкой C++ в Windows либо GCC и Ninja Multi-Config в
-  Linux;
-- checkout движка в `Engine/`:
+Используйте пример из `Examples/MinimalMultiplayer` в репозитории движка.
+В [инструкции по первому запуску](../../Docs/ru/tutorials/first-client.md#предварительные-требования)
+показано, как создать ссылку на движок в Windows и Linux. В отдельной копии
+инициализируйте подмодуль `Engine/`. В обоих случаях из корня примера должен
+быть доступен файл `Engine/BuildTools/Init.cmake`.
 
-```bash
-git clone --recursive https://github.com/cvet/fonline-minimal-multiplayer.git
-```
-
-При запуске из репозитория движка, а не отдельного примера, до конфигурации
-направьте `Engine` обратно на этот checkout:
-
-```powershell
-New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
-```
+Потребуются CMake 3.22 или новее и Python 3 (для BuildTools — не ниже 3.12).
+Для пресета Windows x64 нужны инструменты Visual Studio C++ с MSVC 14.44
+или новее. Для Linux x64 нужны GCC 13 или новее и Ninja Multi-Config.
 
 ## Проверьте всё
 
-Windows:
+В корне примера выполните команду для своей системы.
+
+**Windows**
 
 ```powershell
-python validate.py
+py -3 validate.py
 ```
 
-Linux:
+**Linux**
 
 ```bash
 python3 validate.py
 ```
 
-Команда конфигурирует проект, запекает ресурсы, собирает настольный и
-headless-клиенты и headless-сервер, запускает изолированный тест контента,
-запускает оба приложения с headless-клиентом, входит в игру, загружает карту,
-подбирает предмет и проверяет запечённые метаданные.
+Скрипт настраивает и собирает сборщик ресурсов, клиент с окном и без него,
+а также сервер без графического интерфейса. Он принудительно пересобирает
+ресурсы, сверяет парные удалённые вызовы и наличие `SuppliesCollected`
+в обоих файлах метаданных, затем выполняет серверный тест контента и
+сценарий взаимодействия без графики. Клиент входит на карту, находит
+название предмета и получает значение счётчика через `SupplyCollected`.
+В уроке [Первый автоматизированный тест](../../Docs/ru/tutorials/first-test.md)
+описаны границы проверки и разбор `Workspace/tutorial-smoke-report.json`.
+Проверка пакетов и запуск клиента с окном выполняются отдельно.
 
 ## Локальный ключ канала
 
@@ -83,7 +83,7 @@ production-ключом; не коммитьте и не поставляйте 
 
 ## Проверьте нативные пакеты
 
-После конфигурации соберите package acceptance target текущего хоста:
+После конфигурации запустите проверку пакетов для своей системы.
 
 ```powershell
 cmake --build --preset windows-package
@@ -93,10 +93,14 @@ cmake --build --preset windows-package
 cmake --build --preset linux-package
 ```
 
-Цель принудительно запекает конфигурацию `TutorialSmoke`, создаёт исходные
-payload клиента и сервера и архивы ZIP или tar.gz, сравнивает inventory архива
-и payload, хэширует каждый опубликованный архив и файл payload и запускает
-взаимодействие готовых headless-сервера и клиента. Свидетельства записываются в
+Цель запускает `ForceBakeResources` с основной конфигурацией. Сборщики
+конфигурации создают варианты для подконфигураций. Упаковщик выбирает
+`TutorialSmoke` для обеих сторон, создаёт каталоги клиента и сервера и архивы
+ZIP или tar.gz. Скрипт `verify_tutorial_package.py` сопоставляет имена файлов
+в каждом архиве и соответствующем каталоге, затем запускает сервер и клиент
+без графического интерфейса прямо из каталогов пакетов. Хеши архивов и
+отдельных файлов вычисляются раздельно. Распаковку эта проверка не охватывает.
+Результаты сохраняются в
 `Build/<host>/FOMM-Tutorial/` как `tutorial-packaging-manifest.json` и
 `tutorial-package-runtime-report.json`.
 
@@ -122,28 +126,13 @@ commit.
 
 ## Запустите видимую версию
 
-Один раз выполните конфигурацию и сборку:
-
-```powershell
-cmake --preset windows
-cmake --build --preset windows-check
-```
-
-Затем запустите сервер и клиент в двух терминалах без `TutorialSmoke`:
-
-```powershell
-Set-Location Build\windows
-.\Binaries\Server-Windows-win64\FOMM_ServerHeadless.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
-.\Binaries\Client-Windows-win64\FOMM_Client.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
-```
-
-Оба процесса читают локальную пару ключей канала, которую сборка создала в
-`Workspace/`. Точный каталог платформы может отличаться в зависимости от
-выбранного генератора. Цель настольного клиента размещает `FOMM_BakerLib` рядом с
-исполняемым файлом, поэтому перед ручным запуском изменённые исходники
-запекаются заново. Клиент автоматически входит на учебную карту. Нажмите
-пробел, чтобы подобрать локализованный предмет `TutorialSupply`; счётчик в
-верхней панели синхронно увеличится.
+После проверки [откройте два терминала в Windows или Linux](../../Docs/ru/tutorials/first-client.md#запуск-видимого-клиента).
+Запускайте оба процесса из `Build/windows` или `Build/linux` с параметром
+`-Baking.PrebakeOnStartup False` для работы на готовых ресурсах.
+Оставьте `TutorialSmoke` выключенным. Дождитесь надписи `Map loaded` и названия предмета,
+затем нажмите пробел. Сервер выдаст новый предмет в инвентарь и пришлёт
+значение счётчика. Предмет на карте останется на месте. Перед пересборкой
+ресурсов остановите обе программы.
 
 ## Карта исходников
 
@@ -183,33 +172,37 @@ Package verifier использует тот же runner после провер
 
 ## Зафиксируйте рабочий процесс частиц Mapper
 
-Соберите fixture исходника, запечённые ресурсы, Mapper и отдельный viewer:
+В Windows соберите ресурсы и инструменты из корня примера.
 
 ```powershell
 cmake --build Build\windows --config Release --target ForceBakeResources FOMM_Mapper FOMM_ParticleViewer
 ```
 
-Запустите один из детерминированных профилей документации:
+Из корня примера перейдите в каталог сборки один раз. Выполните одну из
+двух команд запуска Mapper. Закройте Mapper, прежде чем запускать другую.
 
 ```powershell
-Build\windows\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
-  -ApplyConfig FOnlineMinimalMultiplayer.fomain `
+Set-Location Build\windows
+
+.\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
+  -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain `
   -ApplySubConfig MapperDocumentationCapture
 
-Build\windows\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
-  -ApplyConfig FOnlineMinimalMultiplayer.fomain `
+.\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
+  -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain `
   -ApplySubConfig MapperDocumentationSparkEditorCapture
 ```
 
-Оба профиля открывают `TutorialMap`, фиксируют viewport `1280x800`, ждут
-стабилизации UI, запрашивают полный кадр Mapper и завершаются после отложенного
-capture. Первый выбирает `Documentation.spk` с фиксированными seed, scale и
-prewarm; второй напрямую открывает авторский исходник `Documentation.spark`
-через `Mapper.SparkEditorSource`, не перекрывая его окном Particle Preview.
-Результат TGA
-`MapperDocumentationCapture.tga` находится рядом с запущенным процессом.
-Добавленные в репозиторий PNG документации, точные шаги взаимодействия, хэши
-исходников и триггеры повторного capture находятся в
+Оба профиля открывают `TutorialMap` в разрешении `1280x800`. Первый выбирает
+`Documentation.spk` с заданными начальным значением генератора, масштабом и
+предварительным прогревом. Второй открывает исходник `Documentation.spark`
+через `Mapper.SparkEditorSource`.
+
+Не меняя расположение окон, дождитесь устойчивого изображения. Сделайте
+снимок видимого окна приложения средствами ОС. Сохраните PNG без обрезки,
+масштабирования или цветокоррекции и закройте Mapper. Эти профили не делают
+снимок и не завершают работу автоматически. [Скриптовый метод Mapper](../../Docs/ru/how-to/tools/mapper-interactive.md#контракт-снимков-и-автоматизации)
+не захватывает окна редактора. Эталонные снимки, шаги и хеши перечислены в
 [`BuildTools/DocumentationScreenshots.json`](../../BuildTools/DocumentationScreenshots.json).
 
 Этот профиль является свидетельством для переиспользуемой документации
@@ -224,9 +217,10 @@ SPARK обязательным backend для downstream-игр.
 2. [Первое изменение контента](../../Docs/ru/tutorials/first-content.md)
 3. [Первый автоматизированный тест](../../Docs/ru/tutorials/first-test.md)
 
-При обычном запуске значения по умолчанию Engine применяются до конфигурации
-проекта, sub-config, локального cache, переопределений командной строки и
-производных автоматических настроек. Поэтому `.fomain` записывает намеренные
-решения проекта, а не копирует каждое runtime-значение по умолчанию.
-Ориентированный на дистрибутив `Config` baker строже и требует полный контракт
-сохраняемых настроек.
+При обычном запуске значения по умолчанию Engine не применяются. Конфигурация
+проекта накладывается на обнулённые настройки, за ней следуют sub-config,
+локальный cache, переопределения командной строки и производные автоматические
+настройки. Поэтому сгенерированный `.fomain` перечисляет каждую настройку Engine,
+а намеренные решения проекта хранит `generate_config.py`. Ориентированный на
+дистрибутив `Config` baker также отклоняет конфигурацию, в которой серверная или
+клиентская настройка не инициализирована.

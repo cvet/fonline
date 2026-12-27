@@ -66,7 +66,20 @@ struct ModelAttachPoint
     int32_t ParentIndex {-1};
 };
 
-class ModelInstance final
+struct ModelSpritePose
+{
+    nptr<const ModelInformation> Model {};
+    nanotime Time {};
+    mat44 Projection {};
+    vec3 Ground {};
+    color4 Light {};
+    int32_t Quality {};
+    bool ShadowDisabled {};
+    array<nptr<const MeshTexture>, MODEL_MAX_TEXTURES> Textures {};
+    vector<mat44> World {};
+};
+
+class ModelInstance final : public enable_shared_from_this<ModelInstance>
 {
     friend class ModelManager;
     friend class ModelInformation;
@@ -97,6 +110,7 @@ public:
     [[nodiscard]] auto ResolveAnimation(CritterStateAnim& state_anim, CritterActionAnim& action_anim) -> bool;
     [[nodiscard]] auto NeedForceDraw() const noexcept -> bool { return _forceDraw; }
     [[nodiscard]] auto NeedDraw() const -> bool;
+    [[nodiscard]] auto GetSpriteQuality() const noexcept -> int32_t { return _spriteQuality; }
     [[nodiscard]] auto IsAnimationPlaying() const -> bool;
     [[nodiscard]] auto GetDrawSize() const -> isize32;
     [[nodiscard]] auto GetLightingSize() const noexcept -> isize32 { return _lightingDrawSize; }
@@ -124,6 +138,9 @@ public:
     void SetupFrame(isize32 draw_size, ipos32 frame_pivot);
     void PrepareFrameLayout();
     void RequestRedraw() noexcept;
+    void ScheduleSprite(int32_t quality, bool refresh) noexcept;
+    void ApplySpriteQuality();
+    auto MatchSpritePose(ModelSpritePose& pose) const -> bool;
     void StartMeshGeneration();
     void PrewarmParticles();
     auto PlayAnim(CritterStateAnim state_anim, CritterActionAnim action_anim, nptr<const int32_t> layers, float32_t ntime, ModelAnimFlags flags, float32_t playback_speed = 1.0f) -> bool;
@@ -136,9 +153,6 @@ public:
     void EnableShadow(bool enabled);
     void PoseSpriteFrame(bool advance_animation);
     void DrawSpriteFrame(ModelSpritePasses passes = ModelSpritePasses::All);
-    auto PrepareSceneFrame(float32_t scale) -> bool;
-    void DrawPreparedInScene(const mat44& proj);
-    void DrawInScene(const mat44& proj, float32_t scale);
     void AddMoveOffset(ipos32 offset);
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
     void SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init);
@@ -147,6 +161,8 @@ public:
     // A mounted model is posed and drawn by this model on its seat bone but animated by its own caller
     auto MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>;
     void UnmountModel(ptr<ModelInstance> mounted);
+    // A standalone preview has at most one rider. Empty names clear it when the same slot shows a bare model
+    auto SetPreviewRider(hstring model_name, hstring seat_bone) -> nptr<ModelInstance>;
 
 private:
     struct PoseJointBinding
@@ -160,7 +176,6 @@ private:
     {
         nptr<const ModelInstance> Owner {};
         uint32_t JointIndex {};
-        nptr<ModelBone> SourceBone {};
         mat44 InverseBindMatrix {1.0f};
     };
 
@@ -183,6 +198,7 @@ private:
 
     auto CreateCombinedMesh() -> unique_ptr<CombinedMesh>;
     auto CanBatchCombinedMesh(ptr<const CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance) const -> bool;
+    auto ResolveSkinBindings(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance) const -> small_vector<SkinBinding, MODEL_MAX_BONES>;
     auto ProjectPoint(vec3 obj_pos, const mat44& model_matrix, const mat44& proj_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectPointClip(vec3 obj_pos, const mat44& clip_matrix, const int32_t viewport[4], vec3& out_pos) const -> bool;
     auto ProjectWorldToSpritePos(vec3 world_pos) const -> optional<ipos32>;
@@ -193,7 +209,6 @@ private:
     auto GetSpeed() const -> float32_t;
     auto GetMovementSpeed() const -> float32_t;
     auto GetTime() const -> nanotime;
-    auto IsWorldPoseReady() const -> bool;
     auto FindPoseJoint(hstring bone_name) const noexcept -> optional<PoseJointBinding>;
     auto GetPoseJointIndex(ptr<const ModelBone> bone) const -> uint32_t;
     auto GetWorldMatrix(uint32_t joint_index) const -> const mat44&;
@@ -203,27 +218,25 @@ private:
     void UpdateSteering(timespan elapsed);
     void ApplyMountIk();
     auto GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44;
-    auto MakeRootTransformation(ipos32 pos, float32_t scale, bool direct_scene) const -> mat44;
+    auto MakeRootTransformation(ipos32 pos, float32_t scale) const -> mat44;
     void GenerateCombinedMeshes();
     void InvalidateCombinedMeshes() noexcept;
     void CollectActiveCuts(ptr<const ModelInstance> cur, ActiveCuts& cuts) const;
     void FillCombinedMeshes(ptr<ModelInstance> cur, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
     void ResolveDefaultTexture(ptr<MeshInstance> mesh, size_t slot);
     void CombineMesh(ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const ActiveCuts& cuts, int32_t anim_layer, const mat44& bind_to_model);
-    void BatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const ModelInstance> owner, ptr<const MeshInstance> mesh_instance, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided);
-    void ProcessAnimation(timespan elapsed, ipos32 pos, float32_t scale);
+    auto TryBatchCombinedMesh(ptr<CombinedMesh> combined_mesh, ptr<const MeshInstance> mesh_instance, const_span<SkinBinding> bindings, const vector<Vertex3D>& source_vertices, const vector<vindex_t>& source_indices, bool two_sided) -> bool;
+    void ProcessAnimation(timespan elapsed, ipos32 pos);
     void EmitAnimationEvents(const ModelAnimationController& controller, int32_t track, int32_t anim_index, timespan previous, bool movement_track, bool movement_layer);
+    auto IsSpriteShadowEnabled() const noexcept -> bool;
+    auto HasParticlesInTree() const noexcept -> bool;
     void InitializePendingParticles();
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
-    void InvalidateSceneFrame() noexcept;
-    void Pose(float32_t scale, bool advance_animation);
-    void DrawPosed(bool draw_particles, ModelSpritePasses passes);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
     void BuildRestWorldMatrices();
     void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes);
     void DrawAllParticles();
-    void RefreshSceneParticleTransforms(const mat44& proj);
     void SetAnimData(ModelAnimationData& data, bool clear);
     void ApplyDisabledMeshes(const vector<hstring>& disabled_meshes);
     void RefreshMoveAnimation();
@@ -237,11 +250,11 @@ private:
     ipos32 _framePivot {};
     isize32 _lightingDrawSize {};
     irect32 _viewRect {};
+    bool _fitPreviewRider {};
     optional<ModelBounds3D> _configurationModelBounds {};
     optional<ModelBounds3D> _configurationViewBounds {};
     uint64_t _configurationLayoutRevision {};
     mat44 _frameProj {};
-    mat44 _drawProj {};
     CritterStateAnim _curStateAnim {};
     CritterActionAnim _curActionAnim {};
     vector<unique_ptr<CombinedMesh>> _combinedMeshes {};
@@ -261,6 +274,9 @@ private:
     int32_t _curLayers[MODEL_LAYERS_COUNT] {};
     int32_t _curTrack {};
     nanotime _lastDrawTime {};
+    int32_t _spriteQuality {MODEL_SPRITE_LEVEL_FULL};
+    int32_t _scheduledQuality {MODEL_SPRITE_LEVEL_FULL};
+    optional<bool> _scheduledRefresh {};
     bool _resetDrawTimeOnNextAnimationAdvance {};
     mat44 _matRot {};
     mat44 _matScale {1.0f};
@@ -282,7 +298,7 @@ private:
     bool _allowMeshGeneration {};
     vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
     vector<ptr<const ModelSeverData>> _allSevers {};
-    function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> _animInitCallback {};
+    shared_ptr<function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)>> _animInitCallback {};
     function<void(hstring, hstring)> _animEventCallback {};
     bool _movementEnabled {};
     bool _isMoving {};
@@ -293,7 +309,7 @@ private:
     int32_t _curMoveTrack {};
     int32_t _movingSpeed {};
     CritterAnimationContext _movingContext {};
-    uint32_t _moveAnimationRequest {};
+    uint64_t _moveAnimationRequest {};
     float32_t _playbackSpeed {1.0f};
     float32_t _normalizedTime {};
     ModelAnimFlags _playbackFlags {};
@@ -306,20 +322,12 @@ private:
     bool _forceDraw {};
     bool _frameLayoutDirty {};
     bool _spriteBoundsPoseReady {};
-    bool _directSceneDraw {};
-    bool _scenePoseReady {};
-    bool _scenePoseMutated {};
-    nanotime _scenePoseTime {};
-    float32_t _scenePoseScale {};
-    // Root scale of the latest pose: the atlas supersample, or the scale requested by a direct scene draw
-    float32_t _poseScale {1.0f};
 
     // Derived animations
-    vector<unique_ptr<ModelInstance>> _children {};
+    vector<shared_ptr<ModelInstance>> _children {};
     nptr<ModelInstance> _parent {};
     uint32_t _parentJointIndex {std::numeric_limits<uint32_t>::max()};
     mat44 _parentMatrix {};
-    mat44 _poseToSpriteFrame {1.0f};
     vector<ModelPoseJointLink> _linkJoints {};
     ModelAnimationData _animLink {};
     bool _childChecker {};

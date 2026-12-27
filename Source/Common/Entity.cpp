@@ -157,20 +157,25 @@ void Entity::SubscribeEvent(string_view event_name, EventCallbackData&& callback
     SubscribeEvent(callbacks, std::move(callback), event_name);
 }
 
-void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr) noexcept
+void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            UnsubscribeEvent(&it->second, subscription_ptr);
+    if (auto callbacks {FindEventCallbacks(event_name)}) {
+        auto it {std::ranges::find_if(*callbacks, [subscription_ptr, subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner && cb.SubscriptionPtr == subscription_ptr; })};
+
+        if (it != callbacks->end()) {
+            callbacks->erase(it);
         }
     }
 }
 
-void Entity::UnsubscribeAllEvent(string_view event_name) noexcept
+void Entity::UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> subscription_owner) noexcept
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            it->second.clear();
+    if (auto callbacks {FindEventCallbacks(event_name)}) {
+        if (subscription_owner.has_value()) {
+            std::erase_if(*callbacks, [owner = subscription_owner.value()](const EventCallbackData& cb) { return cb.SubscriptionOwner == owner; });
+        }
+        else {
+            callbacks->clear();
         }
     }
 }
@@ -218,13 +223,6 @@ void Entity::SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallb
     });
 }
 
-void Entity::UnsubscribeEvent(ptr<vector<EventCallbackData>> callbacks, uintptr_t subscription_ptr) noexcept
-{
-    if (auto it {std::ranges::find_if(*callbacks, [subscription_ptr](const auto& cb) { return cb.SubscriptionPtr == subscription_ptr; })}; it != callbacks->end()) {
-        callbacks->erase(it);
-    }
-}
-
 auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
 {
     FO_VERIFY_AND_RETURN_VALUE(!IsDestroyed(), EventResult::ContinueChain, "Destroyed entity tried to fire cached event callbacks", GetName(), GetTypeName(), GetId());
@@ -263,12 +261,20 @@ auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData&
     return had_exception ? EventResult::StopChain : EventResult::ContinueChain;
 }
 
+void Entity::MarkAsUnloading() noexcept
+{
+    FO_VERIFY_AND_CONTINUE(!IsDestroying(), "Entity is already marked as destroying before MarkAsUnloading", GetName(), GetTypeName(), GetId());
+    FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsUnloading", GetName(), GetTypeName(), GetId());
+
+    _lifecycleState.store(LifecycleState::Unloading, std::memory_order_release);
+}
+
 void Entity::MarkAsDestroying() noexcept
 {
-    FO_VERIFY_AND_CONTINUE(!IsDestroying(), "Entity is already marked as destroying", GetName(), GetTypeName(), GetId());
+    FO_VERIFY_AND_CONTINUE(!IsDestroying() || IsUnloading(), "Entity is already marked as destroying", GetName(), GetTypeName(), GetId());
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsDestroying", GetName(), GetTypeName(), GetId());
 
-    _isDestroying.store(true, std::memory_order_release);
+    _lifecycleState.store(LifecycleState::Destroying, std::memory_order_release);
 }
 
 void Entity::MarkAsDestroyed() noexcept
@@ -278,8 +284,7 @@ void Entity::MarkAsDestroyed() noexcept
     UnsubscribeAllEvents();
     ClearAllTimeEvents();
 
-    _isDestroying.store(true, std::memory_order_release);
-    _isDestroyed.store(true, std::memory_order_release);
+    _lifecycleState.store(LifecycleState::Destroyed, std::memory_order_release);
 }
 
 auto Entity::StoreData(bool with_protected) const -> Properties::StoredData
@@ -294,11 +299,11 @@ void Entity::RestoreData(const vector<vector<uint8_t>>& props_data)
     _props.RestoreData(props_data);
 }
 
-void Entity::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data)
+void Entity::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Object is already destroyed");
 
-    _props.SetValueFromData(prop, prop_data);
+    _props.SetValueFromData(prop, prop_data, report_callback_errors);
 }
 
 auto Entity::GetValueAsInt(ptr<const Property> prop) const -> int32_t

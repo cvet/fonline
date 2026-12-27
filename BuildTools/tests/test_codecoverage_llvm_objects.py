@@ -256,6 +256,33 @@ endif()
     assert len(list(build.glob("CMakeFiles/Core.dir/*.o"))) == 1
 
 
+def test_vendored_libraries_stay_out_of_llvm_coverage(tmp_path):
+    if not all(shutil.which(name) for name in ("cmake", "ninja", "clang-20", "clang++-20")):
+        pytest.skip("CMake, Ninja and Clang 20 required")
+    (tmp_path / "vendored.c").write_text("int vendored(void) { return 3; }\n")
+    (tmp_path / "own.c").write_text("int own(void) { return 4; }\n")
+    helper = (BUILD_TOOLS / "cmake/helpers/Build.cmake").read_text(encoding="utf-8")
+    function = helper[helper.index("function(DisableLibWarnings)"):]
+    (tmp_path / "helper.cmake").write_text(function[:function.index("endfunction()")] + "endfunction()\n")
+    (tmp_path / "CMakeLists.txt").write_text("""cmake_minimum_required(VERSION 3.22)
+project(VendoredCoverage C CXX)
+add_compile_options(-O0 -fprofile-instr-generate -fcoverage-mapping)
+include("${CMAKE_SOURCE_DIR}/helper.cmake")
+add_library(Vendored STATIC vendored.c)
+add_library(Own STATIC own.c)
+DisableLibWarnings(Vendored)
+""")
+
+    for coverage in ("ON", "OFF"):
+        build = tmp_path / f"build-{coverage}"
+        run(["cmake", "-S", str(tmp_path), "-B", str(build), "-G", "Ninja", f"-DFO_CODE_COVERAGE={coverage}",
+             "-DCMAKE_C_COMPILER=clang-20", "-DCMAKE_CXX_COMPILER=clang++-20"])
+        run(["cmake", "--build", str(build)])
+        vendored = b"__llvm_covmap" in (build / "CMakeFiles/Vendored.dir/vendored.c.o").read_bytes()
+        own = b"__llvm_covmap" in (build / "CMakeFiles/Own.dir/own.c.o").read_bytes()
+        assert (vendored, own) == (coverage == "OFF", True)
+
+
 def test_gcc_quick_exit_dumps_native_counters(tmp_path):
     if not shutil.which("gcc") or not shutil.which("g++"):
         pytest.skip("GCC required")

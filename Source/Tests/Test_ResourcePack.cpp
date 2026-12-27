@@ -278,17 +278,18 @@ TEST_CASE("ResourcePack")
         for (size_t field_offset : OFFSET_FIELDS) {
             for (uint64_t huge : HUGE_OFFSETS) {
                 string patched_path {MakeTempPackPath("overflow_case")};
-                string patched {*original};
+                vector<uint8_t> patched {original->begin(), original->end()};
+                REQUIRE(patched.size() >= RESOURCE_PACK_HEADER_SIZE);
 
                 for (size_t i {0}; i < 8; ++i) {
-                    patched[field_offset + i] = static_cast<char>((huge >> (i * 8)) & 0xFF);
+                    patched[field_offset + i] = static_cast<uint8_t>((huge >> (i * 8)) & 0xFF);
                 }
 
                 // Recomputed so the extent check is what refuses the file rather than the header checksum
-                uint64_t checksum {fs::hash_data(const_span<uint8_t> {reinterpret_cast<const uint8_t*>(patched.data()), RESOURCE_PACK_HEADER_SIZE - 8})};
+                uint64_t checksum {fs::hash_data(const_span<uint8_t> {patched.data(), RESOURCE_PACK_HEADER_SIZE - 8})};
 
                 for (size_t i {0}; i < 8; ++i) {
-                    patched[RESOURCE_PACK_HEADER_SIZE - 8 + i] = static_cast<char>((checksum >> (i * 8)) & 0xFF);
+                    patched[RESOURCE_PACK_HEADER_SIZE - 8 + i] = static_cast<uint8_t>((checksum >> (i * 8)) & 0xFF);
                 }
 
                 REQUIRE(fs::write_file(patched_path, patched));

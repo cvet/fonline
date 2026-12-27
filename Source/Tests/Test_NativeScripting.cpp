@@ -20,6 +20,7 @@
 #include "NativeScriptBackend.h"
 #include "NativeScriptBaker.h"
 #include "NativeScriptManifest.h"
+#include "NativeScriptValues.h"
 #include "NativeScripting.h"
 #include "RemoteCall.h"
 
@@ -784,6 +785,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
 
         // A mutable event argument is a reference that handlers change and the firing code reads back
         CHECK(api.find("[[nodiscard]] auto OnNativeTestRef() const -> GlobalEvent<int32_t, std::string&>;") != string::npos);
+        CHECK(api.find("auto OnStart() const -> Detail::EventView<void>;") != string::npos);
+        CHECK(api.find("auto OnFinish() const -> Detail::EventView<Critter>;") != string::npos);
 
         // An engine RefType is a reference-counted object class whose methods call through its own entry
         CHECK(api.find("class TimeEventContext : public RefObject") != string::npos);
@@ -895,6 +898,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(project.find("option(FO_NATIVE_SCRIPT_STATIC") != string::npos);
         CHECK(project.find("COMPILE_WARNING_AS_ERROR ON") != string::npos);
         CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE /utf-8 /W4)") != string::npos);
+        CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE -Wall -Wextra -Wconversion -Wno-sign-conversion -Wshadow)") != string::npos);
+        CHECK(project.find("target_compile_options(NativeScripts_Server PRIVATE \"$<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>\")") != string::npos);
 
         // Every configuration leaves the symbols that resolve the frames of a library shipped without them
         CHECK(project.find("target_compile_options(NativeScripts_Client PRIVATE \"$<$<CONFIG:Release,MinSizeRel>:/Zi>\")") != string::npos);
@@ -1344,6 +1349,8 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
     REQUIRE(score);
     REQUIRE(doubled);
     REQUIRE(engine_prop != manifest.Properties.end());
+    nptr<const NativeScriptManifestProperty> id_list {NativeScriptingTests::FindManifestProperty(manifest, "Game", "MementoIds")};
+    REQUIRE(id_list);
 
     NativeScriptHost host {&engine, &settings, manifest};
     ptr<const FONativeScriptHostApi> api {host.GetApi()};
@@ -1379,6 +1386,7 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
                                                      refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, score_id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
                                                      refuse([&] { NativeApi::Detail::BindPropertyGetter<NativeApi::Entity, int32_t>(instance, doubled->Id, [](const NativeApi::Entity& game) { return game ? 1 : 0; }); });
                                                      refuse([&] { NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, engine_prop->Id, [](const NativeApi::Entity& game, int32_t& value) { ignore_unused(game, value); }); });
+                                                     refuse([&] { NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, id_list->Id, [](const NativeApi::Entity& game) { ignore_unused(game); }); });
                                                  }};
     host.SetLibraryInitializing(false);
 
@@ -1407,12 +1415,54 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
 
     SECTION("A getter needs a free virtual property, an engine property takes no setter and callbacks join only at init")
     {
-        REQUIRE(refusals.size() == 3);
+        REQUIRE(refusals.size() == 4);
         CHECK(refusals[0].find("requires a virtual property") != string::npos);
         CHECK(refusals[1].find("already has a getter") != string::npos);
         CHECK(refusals[2].find("accepts post-setters only") != string::npos);
+        CHECK(refusals[3].find("does not accept post-setters") != string::npos);
         CHECK_THROWS_WITH(NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(library.GetState().get(), score->Id, [](const NativeApi::Entity& owner) { ignore_unused(owner); }), Catch::Matchers::ContainsSubstring("only while the library initializes"));
     }
+}
+
+TEST_CASE("NativeScriptGlobalEventsUseAllArgumentSlots", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    EntityEventDesc full {.Name = "OnFull"};
+    vector<uint8_t> data {};
+    data_writer writer {data};
+
+    for (size_t i {0}; i < MAX_CALL_ARGS; i++) {
+        full.Args.emplace_back(ArgDesc {.Name = strex("arg{}", i).str(), .Type = engine.ResolveComplexType("int32")});
+        writer.write<int32_t>(numeric_cast<int32_t>(i));
+    }
+
+    EntityEventDesc over {full};
+    over.Args.emplace_back(ArgDesc {.Name = "extra", .Type = engine.ResolveComplexType("int32")});
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    int32_t id {numeric_cast<int32_t>(manifest.Events.size())};
+    manifest.Events.emplace_back(NativeScriptManifestEvent {.Id = id, .Owner = "Game", .IsGlobal = true, .Event = &full});
+    manifest.Events.emplace_back(NativeScriptManifestEvent {.Id = id + 1, .Owner = "Game", .IsGlobal = true, .Event = &over});
+    NativeScriptHost host {&engine, &settings, manifest};
+
+    size_t received {};
+    Entity::EventCallbackData observer {};
+    uintptr_t token {make_ptr(&received).as_uintptr()};
+    observer.SubscriptionPtr = token;
+    observer.Callback = [&received](FuncCallData& call) {
+        received = call.ArgsData.size();
+        return Entity::EventResult::ContinueChain;
+    };
+
+    engine.SubscribeEvent(full.Name, std::move(observer));
+    auto unsubscribe {scope_exit([&]() noexcept { engine.UnsubscribeEvent(full.Name, token); })};
+
+    CHECK_FALSE(host.FireEvent(&engine, id, data).Stopped);
+    CHECK(received == MAX_CALL_ARGS);
+    CHECK_THROWS_WITH(host.FireEvent(&engine, id + 1, data), Catch::Matchers::ContainsSubstring("too many arguments"));
 }
 
 TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
@@ -1435,26 +1485,58 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
     NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
 
     // A handler with a chain result writes the result first and its mutable argument after it
-    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::High, [](int32_t base, std::string& label) -> NativeApi::EventResult {
-        label += std::to_string(base);
-        return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
-    });
-    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::Low, [](int32_t base, std::string& label) {
-        ignore_unused(base);
-        label += "v";
-    });
+    NativeApi::GlobalEvent<int32_t, std::string&> pulse {game, event->Id};
+    (void)pulse.Subscribe(
+        [](int32_t base, std::string& label) -> NativeApi::EventResult {
+            label += std::to_string(base);
+            return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
+        },
+        NativeApi::EventPriority::High);
+    uint64_t previous {pulse.Subscribe([](int32_t, std::string& label) { label += "v"; }, NativeApi::EventPriority::Low)};
+
+    SECTION("Retired tokens cannot cancel a later subscription")
+    {
+        pulse.Unsubscribe(previous);
+        uint64_t next {pulse.Subscribe([](int32_t, std::string& label) { label += "w"; })};
+        REQUIRE(next != previous);
+        pulse.Unsubscribe(previous);
+
+        std::string label {"x"};
+        CHECK_FALSE(pulse.Fire(3, label));
+        CHECK(label == "x3w");
+    }
+
+    SECTION("An exported event accepts subscribers and refuses a script producer at the host boundary")
+    {
+        auto start {std::ranges::find_if(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Owner == "Game" && entry.Event->Name == "OnStart"; })};
+        REQUIRE(start != manifest.Events.end());
+        REQUIRE(start->Event->Exported);
+        NativeApi::Detail::EventView<void> view {game, start->Id};
+        int32_t calls {};
+        uint64_t token {view.Subscribe([&calls] { calls++; })};
+
+        CHECK_THROWS_WITH(NativeApi::Detail::FireEvent<>(game, start->Id), Catch::Matchers::ContainsSubstring("Only the engine can fire"));
+        CHECK(calls == 0);
+
+        FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
+        CHECK(engine.FireEvent("OnStart", call) == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+        view.Unsubscribe(token);
+        CHECK(engine.FireEvent("OnStart", call) == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+    }
 
     SECTION("Every handler changes the argument in turn and the firing code reads the result back")
     {
         std::string label {"x"};
-        CHECK_FALSE(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, 7, label));
+        CHECK_FALSE(pulse.Fire(7, label));
         CHECK(label == "x7v");
     }
 
     SECTION("A stopped chain keeps the changes made before the stop")
     {
         std::string label {"x"};
-        CHECK(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, -1, label));
+        CHECK(pulse.Fire(-1, label));
         CHECK(label == "x-1");
     }
 }
@@ -1806,6 +1888,40 @@ TEST_CASE("NativeScriptFuncSelfRelease", "[native][scripting]")
     REQUIRE(probe.Log.size() == 2);
     CHECK(probe.Log[0] == "cleared");
     CHECK(probe.Log[1] == "released one-shot");
+}
+
+TEST_CASE("NativeScriptFindScriptFunc", "[native][scripting]")
+{
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    BakerServerEngine engine {resources};
+    engine.MapScriptTypes(&engine);
+
+    using Note = NativeApi::ScriptFunc<void(int32_t)>;
+    NativeScriptingTests::SdkProbe& probe {NativeScriptingTests::GetSdkProbe()};
+    probe = {};
+
+    // A function without a result is found by its name and parameters, while another result or parameter list misses it
+    NativeScriptHost host {&engine, nullptr, BuildNativeScriptManifest(engine, "Baker")};
+    NativeScriptingTests::DirectLibrary library {host.GetApi(), [](NativeApi::Detail::ContextBase& context) {
+                                                     NativeScriptingTests::SdkProbe& library_probe {NativeScriptingTests::GetSdkProbe()};
+                                                     context.GetModuleState<Note>() = context.MakeGlobalScriptFunc("NativeProbe::Note", [](int32_t value) { NativeScriptingTests::GetSdkProbe().Log.emplace_back(std::to_string(value)); });
+
+                                                     Note found {context.FindScriptFunc<void(int32_t)>("NativeProbe::Note")};
+                                                     library_probe.Log.emplace_back(found ? "found" : "missing");
+
+                                                     if (found) {
+                                                         found(7);
+                                                     }
+
+                                                     library_probe.Log.emplace_back(context.FindScriptFunc<int32_t(int32_t)>("NativeProbe::Note") ? "found" : "missing");
+                                                     library_probe.Log.emplace_back(context.FindScriptFunc<void(std::string)>("NativeProbe::Note") ? "found" : "missing");
+                                                 }};
+
+    REQUIRE(probe.Log.size() == 4);
+    CHECK(probe.Log[0] == "found");
+    CHECK(probe.Log[1] == "7");
+    CHECK(probe.Log[2] == "missing");
+    CHECK(probe.Log[3] == "missing");
 }
 
 TEST_CASE("NativeScriptLoading", "[native][scripting]")

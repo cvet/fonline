@@ -348,6 +348,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-drawcritter3d-2f31446190"></a>
 - [`symbol-script-method-client-game-drawcritter3d-2f31446190`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawcritter3d-2f31446190)
 
+<a id="symbol-script-method-client-game-drawmountedcritter3d-4003de0689"></a>
+- [`symbol-script-method-client-game-drawmountedcritter3d-4003de0689`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawmountedcritter3d-4003de0689)
+
 <a id="symbol-script-method-client-game-drawprimitive-b32e5884a9"></a>
 - [`symbol-script-method-client-game-drawprimitive-b32e5884a9`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-drawprimitive-b32e5884a9)
 
@@ -458,6 +461,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469"></a>
 - [`symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getdrawcritter3dbounds-d672c1a469)
+
+<a id="symbol-script-method-client-game-getframeratecap-8cf0ecf383"></a>
+- [`symbol-script-method-client-game-getframeratecap-8cf0ecf383`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getframeratecap-8cf0ecf383)
 
 <a id="symbol-script-method-client-game-getgamepadstate-961259ee36"></a>
 - [`symbol-script-method-client-game-getgamepadstate-961259ee36`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-getgamepadstate-961259ee36)
@@ -675,6 +681,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7"></a>
 - [`symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setforcedmousepos-e1d9f47bf7)
 
+<a id="symbol-script-method-client-game-setframeratecap-fcfa79d179"></a>
+- [`symbol-script-method-client-game-setframeratecap-fcfa79d179`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setframeratecap-fcfa79d179)
+
 <a id="symbol-script-method-client-game-setmousegrab-89071f0e10"></a>
 - [`symbol-script-method-client-game-setmousegrab-89071f0e10`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-setmousegrab-89071f0e10)
 
@@ -787,6 +796,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-item-clone-66a65b1f11"></a>
 - [`symbol-script-method-client-item-clone-66a65b1f11`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-clone-66a65b1f11)
+
+<a id="symbol-script-method-client-item-completefade-9083dcc7eb"></a>
+- [`symbol-script-method-client-item-completefade-9083dcc7eb`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-completefade-9083dcc7eb)
 
 <a id="symbol-script-method-client-item-finish-1f467d98ac"></a>
 - [`symbol-script-method-client-item-finish-1f467d98ac`](../../en/reference/script-api/methods.md#symbol-script-method-client-item-finish-1f467d98ac)
@@ -2400,6 +2412,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-critter-refreshvisibility-3110360f2c"></a>
 - [`symbol-script-method-server-critter-refreshvisibility-3110360f2c`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-refreshvisibility-3110360f2c)
+
+<a id="symbol-script-method-server-critter-releaseexplicitpersistence-9d6d00a6f5"></a>
+- [`symbol-script-method-server-critter-releaseexplicitpersistence-9d6d00a6f5`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-releaseexplicitpersistence-9d6d00a6f5)
 
 <a id="symbol-script-method-server-critter-reservemovedestination-9c981d5cd6"></a>
 - [`symbol-script-method-server-critter-reservemovedestination-9c981d5cd6`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-reservemovedestination-9c981d5cd6)

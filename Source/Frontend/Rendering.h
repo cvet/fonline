@@ -359,12 +359,14 @@ public:
     //                        position produces the same UV at every zoom, so weather noise
     //                        stays pinned to the world during zoom in/out instead of
     //                        drifting (older screen-anchor form scaled with zoom and
-    //                        visibly slid the noise pattern on zoom). .zw = rt/screen
-    //                        size ratio. Used by snow/rain/fog/dust noise.
+    //                        visibly slid the noise pattern on zoom). The magnitude of
+    //                        .zw is the rt/screen size ratio. Used by weather effects.
     //   ChunkScreenAnchor  = screen-anchored basis. `screen_uv` stays continuous across
     //                        the **full screen** regardless of chunking — required for
     //                        effects pinned to the screen frame (vignette, sun bleach,
-    //                        film grain, heat warp). .xy + .zw = (step_xy + 1) * draw_scale.
+    //                        film grain, heat warp).
+    // For flipped render targets, both bases include the shift and negative vertical
+    // scale that convert 1-v back to a top-down coordinate. Sample textures with the original UV.
     // Populated by MapView::DrawMap right before the FlushMap pass so weather/dust/rain
     // shaders can sample world-anchored coords without per-frame scripts
     struct CameraBuffer

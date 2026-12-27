@@ -15,7 +15,7 @@ permalink: /Docs/en/how-to/testing/gameplay-and-integration.html
 Use this guide when a change must be proved beyond one native function but does not yet require a packaged release or device laboratory. The Engine supplies a project-neutral process runner and two kinds of proof:
 
 - [Gameplay Test Harness Fixture](../../../../Examples/GameplayTestHarness/README.md) proves the runner itself without compiled game binaries;
-- [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) proves the same runner against baked content, metadata, a headless server, a headless client, networking, map load, remote calls, replicated state, and an interaction.
+- [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) checks baked metadata, then runs a server content test and a headless client/server interaction. The client connects, loads a map, resolves local text and receives a counter via a remote call. To test property synchronization independently, also assert the value on the client entity.
 
 For the native Catch2 executable, generated targets, sanitizers, and coverage inventory, use [Testing](../../contributing/testing/). For a first end-to-end lesson, use [First Automated Test](../../tutorials/first-test.md).
 
@@ -30,7 +30,7 @@ The Engine owns this runner contract. The embedding project owns its script test
 registration API, fixture catalog, gameplay assertions, acceptance thresholds,
 accounts, databases, scenes, and release lanes; the
 [Script Test Harness Pattern](../project/script-test-harness.md) gives it a
-copyable harness for both script backends that reports through this runner.
+copyable harness for AngelScript and Managed C# that reports through this runner.
 
 ## Select the narrowest owning boundary
 
@@ -70,13 +70,20 @@ The test owns cleanup for every process and temporary resource it creates. Use u
 
 `BuildTools/gameplay_test_runner.py` executes a checked JSON manifest without a shell. Commands are arrays, so arguments retain their boundaries. Runtime paths and other environment-specific values use `{name}` placeholders supplied through repeated `--value name=value` options.
 
-Schema version 1 has this ownership:
+For schema version 1, set `schema_version` to `1`. The suite has a `name`, a
+`default_timeout_seconds` value and an ordered array of `scenarios`. Each scenario
+has a unique `id`, an optional `timeout_seconds` override and an ordered array of
+`processes`. Each process needs an `id` unique within the scenario and a
+`command` array. The suite, scenario and process `forbidden_markers` lists
+**add together**. An empty list cannot cancel a parent rule.
 
-- root: suite `name`, `default_timeout_seconds`, optional `forbidden_markers`, and ordered `scenarios`;
-- scenario: stable `id`, optional timeout/forbidden-marker overrides, and ordered `processes`;
-- process: stable `id`, command array, optional working directory/environment, readiness contract, required/forbidden markers, and expected exit code.
-
-Unknown fields, duplicate ids or markers, invalid types, and unresolved placeholders are configuration errors. Environment values are added to the inherited process environment. Do not put secrets in manifests, placeholder values, commands, markers, or reports: command lines and process environments can be observable outside the runner.
+Unknown fields, duplicate IDs within their scope, duplicate markers in one
+list and invalid types are configuration errors. Placeholder expansion happens
+when each process is about to start, only in command arguments,
+`working_directory` and `environment` values. A missing value can therefore
+cause exit code `2` after earlier processes have already run. The child
+inherits the runner's environment with the supplied values applied. Keep
+secrets out of the manifest, placeholders, arguments, markers and report.
 
 `default_timeout_seconds`, scenario `timeout_seconds`, and process `ready_timeout_seconds` must be finite positive numbers representable as Python floats; booleans and strings are invalid. The runner rejects `NaN`, either infinity, overflowing JSON numbers such as `1e309`, and integers too large for a float during manifest validation, before starting any process, with configuration exit code `2`. Omitted scenario timeouts inherit the validated suite deadline; omitted readiness timeouts use the remaining scenario budget.
 
@@ -110,7 +117,7 @@ A minimal ordered server/client scenario looks like this:
 }
 ```
 
-Run it from the embedding-project root:
+Save this manifest as `Tests/gameplay-smoke.json` and run the command from the embedding-project root.
 
 ```bash
 python Engine/BuildTools/gameplay_test_runner.py \
@@ -125,7 +132,12 @@ Paths and target names are examples; each project owns its generated executable 
 
 ## Readiness and marker semantics
 
-Processes launch in manifest order. When a process declares `ready_marker`, the runner waits for that marker before launching the next process. This is the server-readiness gate for a client or dependent worker. `ready_timeout_seconds` is capped by the scenario's common deadline.
+Processes launch in manifest order. A `ready_marker` gates the next launch.
+Flush a complete line when the service can handle its dependent process.
+The runner waits up to `ready_timeout_seconds`, capped by the remaining
+scenario budget. If the marker is missing when the process exits or the
+wait expires, it skips the remaining launches in this scenario and starts
+cleanup. The marker alone does not ensure the process is still alive.
 
 After launch, the runner merges each process's standard error into standard output, decodes it as UTF-8 with replacement for invalid bytes, prefixes each displayed line with suite/scenario/process identity, and evaluates:
 
@@ -133,13 +145,13 @@ After launch, the runner merges each process's standard error into standard outp
 - `forbidden_markers`: no process may emit its process, scenario, or suite forbidden markers;
 - `expected_exit_code`: defaults to 0 and must match exactly.
 
-Markers are test protocol tokens, not prose. Make them stable, unique, low-volume, and emitted only after the asserted state exists. Include data only when it is part of the assertion, for example `project_supply_collected=1`. Keep noisy diagnostics in normal logs and list broad catastrophic signatures as forbidden markers.
+The runner matches case-sensitive substrings in each process’s captured output, without enforcing order. For example, `count=1` also matches `count=10`. Check exact values in the fixture. Make them stable, unique, low-volume, and emitted only after the asserted state exists. Include data only when it is part of the assertion, for example `project_supply_collected=1`. Keep noisy diagnostics in normal logs and list broad catastrophic signatures as forbidden markers.
 
 A marker can prove that instrumented code reached a state; it cannot by itself prove unobserved pixels, sound, durability, package contents, or external service behavior. Add the owning artifact decoder, state check, screenshot, audible review, restart, or platform lane for those claims.
 
 ## Deadlines and cleanup
 
-Each scenario has one common monotonic deadline. Readiness and process completion consume the same budget, preventing a two-process test from silently receiving the full timeout twice. On failure, timeout, or incomplete startup, the runner visits launched processes in reverse order, requests termination, waits up to five seconds, then kills a process that did not stop.
+Each scenario has one common monotonic deadline. Readiness and process completion consume the same budget, preventing a two-process test from silently receiving the full timeout twice. During cleanup the runner visits the processes it launched in reverse order. For each live process it requests termination, waits up to five seconds, then kills it if necessary and waits up to five more seconds. Cleanup can extend the measured duration beyond the scenario deadline. A fixture that starts child processes must manage their lifetimes too.
 
 Timeout is a test failure, not permission to increase the limit immediately. First determine whether readiness was never reached, a dependency was unavailable, shutdown deadlocked, or the fixture depended on timing. Increase a deadline only when measured valid work on supported CI hosts requires it.
 
@@ -151,7 +163,17 @@ The command returns:
 - `1`: a process, exit-code, marker, readiness, or timeout contract failed;
 - `2`: CLI or manifest configuration is invalid.
 
-With `--report`, the runner writes JSON schema version 1. It records suite/scenario status and duration, timeout state, reasons, process exit codes, and missing/forbidden markers. It deliberately excludes commands, environments, and full logs. CI should retain the report and its normal process log together: the report supports automation, while the prefixed log supplies diagnostic context.
+The runner attempts all scenarios even after a scenario fails. With
+`--report` it writes JSON schema version 1 on completion (exit `0` or `1`).
+Configuration errors leave any previous report in place.
+
+Read `scenarios[].reasons` first. A shorter readiness timeout can fail a
+scenario while `timed_out` remains `false` because the common deadline was
+not reached. Under each scenario, `processes[]` lists launched processes,
+their actual and expected exit codes, `missing_markers` and observed
+`forbidden_markers`. Keep the prefixed console log alongside the report.
+The report includes durations and status but omits full logs, commands and
+environment variables.
 
 ## CMake and CI integration
 

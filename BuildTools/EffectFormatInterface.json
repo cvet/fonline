@@ -55,7 +55,7 @@
       "spv_sdl",
       "glsl",
       "glsl_es",
-      "hlsl",
+      "dxbc",
       "msl_mac",
       "msl_ios"
     ],
@@ -874,7 +874,7 @@
     {
       "id": "effect-format.baking.native-flavors",
       "name": "Native and cross-compiled flavors",
-      "requirement": "Each stage emits native Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, HLSL Shader Model 4.0, and Metal source for macOS and iOS.",
+      "requirement": "Each stage emits native Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, Direct3D bytecode compiled from Shader Model 4.0 HLSL, and Metal source for macOS and iOS.",
       "rationale": "One source effect supports the active renderer backends without project-side shader forks.",
       "stability": "experimental",
       "source": [
@@ -1271,7 +1271,7 @@
     {
       "id": "effect-format.validation.output-flavors",
       "name": "Baked flavor completeness",
-      "requirement": "Verify source, metadata, native SPIR-V, SDL SPIR-V, GLSL, GLSL ES, HLSL, and both MSL outputs for every stage/pass.",
+      "requirement": "Verify source, metadata, native SPIR-V, SDL SPIR-V, GLSL, GLSL ES, DXBC, and both MSL outputs for every stage/pass.",
       "rationale": "A resource can pass one backend and still be incomplete for another package.",
       "stability": "experimental",
       "source": [

@@ -125,7 +125,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             "blocking read at request time",
             "Outside frame recording",
             "FO_ENABLE_3D",
-            "executes with either scripting backend",
+            "does not depend on a scripting backend",
             "not a server-authoritative hit",
         ):
             self.assertIn(boundary, guide)
@@ -206,7 +206,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             "`VULKAN_FRAMES_IN_FLIGHT = 2`",
             "`TextureAtlasLayout`",
             "`Game.SetResolution`",
-            "`Render.ModelDirectDraw`",
+            "`MapSprite::SetBodyStrip(left, right, sortHex)`",
             "`SpriteManager::AcquireSceneBackground()`",
             "`Render.DrawWireframe`",
             "`Render.ForceSDLGpu = True`",

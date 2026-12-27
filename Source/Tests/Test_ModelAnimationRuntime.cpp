@@ -58,6 +58,34 @@ TEST_CASE("Direct model rest pose builds independent hierarchical world matrices
 #endif
 }
 
+TEST_CASE("Direct model rest pose propagates linked transforms to unlinked descendants", "[model]")
+{
+#if FO_ENABLE_3D
+    mat44 root {glm::translate(mat44 {1.0f}, vec3 {-4.0f, 0.0f, 3.0f})};
+    mat44 local {glm::translate(mat44 {1.0f}, vec3 {1.0f, 2.0f, 3.0f})};
+    array<ModelPoseJoint, 4> joints {ModelPoseJoint {-1, local}, ModelPoseJoint {0, local}, ModelPoseJoint {1, local}, ModelPoseJoint {0, local}};
+    array<mat44, 2> parent {glm::scale(root, vec3 {2.0f}), glm::rotate(root, 1.0f, vec3 {0.0f, 0.0f, 1.0f})};
+    array<ModelPoseJointLink, 2> links {ModelPoseJointLink {1, 1}, ModelPoseJointLink {0, 3}};
+    array<mat44, 4> world {};
+
+    BuildModelRestWorldMatrices(joints, root, world, links, parent);
+    CheckModelAnimationRuntimeMatrix(world[0], root * local);
+    CheckModelAnimationRuntimeMatrix(world[1], parent[1]);
+    CheckModelAnimationRuntimeMatrix(world[2], parent[1] * local);
+    CheckModelAnimationRuntimeMatrix(world[3], parent[0]);
+
+    links[1] = {0, 1};
+    CHECK_THROWS_WITH(BuildModelRestWorldMatrices(joints, root, world, links, parent), Catch::Matchers::ContainsSubstring("Invalid rest-pose joint link"));
+    links[1] = {2, 3};
+    CHECK_THROWS_WITH(BuildModelRestWorldMatrices(joints, root, world, links, parent), Catch::Matchers::ContainsSubstring("Invalid rest-pose joint link"));
+    links[1] = {0, 4};
+    CHECK_THROWS_WITH(BuildModelRestWorldMatrices(joints, root, world, links, parent), Catch::Matchers::ContainsSubstring("Invalid rest-pose joint link"));
+    links[1] = {0, 3};
+    parent[0][1][2] = std::numeric_limits<float32_t>::infinity();
+    CHECK_THROWS_WITH(BuildModelRestWorldMatrices(joints, root, world, links, parent), Catch::Matchers::ContainsSubstring("world matrix at joint"));
+#endif
+}
+
 TEST_CASE("Direct model rest pose rejects invalid hierarchy and matrices")
 {
 #if FO_ENABLE_3D

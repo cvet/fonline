@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-site-publication
 permalink: /Docs/ru/contributing/documentation/site-publication.html
 ---
-<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"aee10c4a11e1aa0f070ecdb323f9fa7a268f3f743c14d526fe464d4f9130951c"} -->
+<!-- docs-translation: {"document_id":"documentation-site-publication","locale":"ru","source_path":"Docs/en/contributing/documentation/site-publication.md","source_sha256":"6dafa3239813538b7906f86c6959728f0b73a680221032b2630b5eaa6a5c6ecd"} -->
 # Публикация сайта документации
 
 > Документация движка. Эта страница определяет, как Markdown-корпус FOnline предварительно просматривается, проверяется и публикуется через существующий маршрут GitHub Pages.
@@ -71,7 +71,12 @@ permalink: /Docs/ru/contributing/documentation/site-publication.html
 
 ## Production contract
 
-Перед Jekyll выполните `python BuildTools/docs_prepare.py`. Двенадцать производных файлов игнорируются Git: оба endpoints `llms`, общий manifest, навигация, поиск и каталоги проверок. Модели публичных контрактов, авторский Markdown, проверенные исходники изображений и переводы остаются версионируемыми. Агенту с чистым checkout файлы `llms` не нужны: `AGENTS.md` направляет его к исходным руководствам.
+Перед установкой зависимостей сайта выполните `python BuildTools/docs_prepare.py`.
+Список результатов задан в `OUTPUT_PATHS` в `BuildTools/docs_prepare.py`. Gemfile,
+файл версии Ruby, CNAME, манифест публикации и оба файла `llms` попадают в
+`Workspace/Documentation/`. Каталоги навигации, поиска и проверок создаются
+под `Docs/` там, где их читают потребители. Git игнорирует эти результаты.
+Храните в Git модели контрактов, Markdown, переводы и проверенные изображения.
 
 Production получает проверенный артефакт `documentation-site`; `documentation-publish` публикует его только при push в `master` репозитория `cvet/fonline`, после проверки версии и документации. PR и release branches создают артефакты для просмотра. 2026-10-09 владелец выбрал **Settings → Pages → Build and deployment → Source → GitHub Actions**; аутентифицированный Pages API подтвердил `build_type: workflow` и `cname: fonline.ru`. Первый deploy нового workflow ещё необходимо проверить после публикации. Прежняя сборка из ветки не выполняет Python-подготовку; генерируемый `CNAME`, домен и публичные URL сохраняют прежний смысл.
 

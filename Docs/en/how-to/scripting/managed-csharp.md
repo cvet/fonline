@@ -10,23 +10,16 @@ permalink: /Docs/en/how-to/scripting/managed-csharp.html
 
 > Engine-owned Managed C# guide; game modules and policy belong to the embedding project.
 
-
-Native ref-type wrappers with `HasFactory` expose a public empty constructor that calls their native factory; wrappers without a factory expose only internal pointer construction. `new MapSpriteHolder()` therefore returns a valid native holder before field access. Keep that holder alive through the last rendered frame, then call `StopDraw()` and `Dispose()` on the client thread. The current Managed lifetime lease also permits garbage collection to release ownership, but its timing is unspecified; deterministic drawing cleanup uses `Dispose()` or a correctly scoped `using`. Its `Elevation` is applied when the sprite is attached, independently of `Offset`.
-
-`Game.CreateItem(protoId, properties)` accepts `Dictionary<ItemProperty, any>` and applies overrides to a prototype copy through `Properties::SetValueAsAnyProps` before `OnItemInit` and `InitScript`. Each key must identify an enabled, stored, Mutable property; immutable, disabled and virtual properties are rejected before item registration. Values use the existing property text parser, including complex values such as `Offset`. Creation resets native placement/ownership fields; place the resulting item with `MoveItem`. Existing integer-property overloads retain their semantics. Give the dictionary an explicit value type when selecting an overload.
-
-Initial item snapshots obey the ordinary declared synchronization filter. `PicMap` and `Offset` are Mutable PublicSync and arrive before sprite setup. Immutable Common values, Common NoSync values and server-only values are not transferred; OwnerSync remains owner-only. `CreateItem` does not change those rules: initialize synchronized instance values there, and define shared unsynchronized structure in the item prototype.
-
 ## Contract status
 
-Managed C# embeds Mono and compiles scripts with the configured .NET SDK for server, client, Mapper, bakers and tests. It shares backend-neutral metadata with AngelScript. Native scripting is an unimplemented source-root placeholder.
+Managed C# embeds Mono and compiles scripts with the configured .NET SDK for server, client, Mapper, bakers and tests. It shares backend-neutral metadata with AngelScript and with the optional [Native C++ Scripting](native-cpp.md) backend, which can add C++20 modules beside the C# scripts.
 
 An embedding project selects its scripting backend at configure time. Enable `FO_MANAGED_SCRIPTING` and disable `FO_ANGELSCRIPT_SCRIPTING` when the project is fully managed. Do not enable a backend merely because its source directory exists; the project configuration, resource packs, generated metadata, script sources, packages, and tests must agree.
 
 Use this guide beside:
 
 - [Scripting Runtime](../../explanation/scripting-runtime/) for the backend-neutral facade and the AngelScript comparison;
-- [Script Lifecycle and Concurrency](lifecycle-and-concurrency.md) for lifecycle rules shared by both implemented backends;
+- [Script Lifecycle and Concurrency](lifecycle-and-concurrency.md) for lifecycle rules shared by every backend;
 - [Remote Calls](../../reference/scripting/remote-calls.md) for the wire contract;
 - [Generated API and Metadata](../../reference/metadata/) for the source-to-generated dependency graph;
 - [Packaging](../release/packaging.md) and [Client Updater](../../explanation/runtime/client-updater.md) for delivery.
@@ -47,7 +40,7 @@ Projects own game scripts/namespaces, custom attributes/registrars, high-level l
 
 ## Configure the backend
 
-`FO_MANAGED_SCRIPTING` enables the runtime, backend, baker, CoreScripts tests and application wiring. It is independent of `FO_NATIVE_SCRIPTING` and `FO_ANGELSCRIPT_SCRIPTING`. Production projects select one gameplay backend; cross-backend invocation tests may enable more.
+`FO_MANAGED_SCRIPTING` enables the runtime, backend, baker, CoreScripts tests and application wiring. It is independent of `FO_NATIVE_SCRIPTING` and `FO_ANGELSCRIPT_SCRIPTING`. A project normally ships one language backend and may add native modules beside it; a gradual port or cross-backend tests enable both language backends.
 
 The immutable startup settings in the `ManagedScript` group define the generated project:
 
@@ -176,7 +169,11 @@ Phases follow the [lifecycle contract](lifecycle-and-concurrency.md).
 
 ## Events, callbacks, timers, and named calls
 
-Generated event wrappers support handlers returning `void`, `Task`, `EventResult`, or `Task<EventResult>`. Native dispatch awaits result-bearing tasks before deciding whether the subscriber chain continues. Use `Task<EventResult>` when an awaited handler may consume or destroy an argument that later subscribers must not receive.
+Only the Engine raises an `ExportEvent` such as `Game.OnStart`. The generated C# wrapper exposes subscription methods only. Both indexed and boxed dispatch reject attempts to fire it from scripts. A project can declare its own event with `///@ Event`. The [test harness](../project/script-test-harness.md) subscribes with `Game.OnStart.Subscribe(StartTesting)`, declares `///@ Event Server Game OnTestingInit()` and calls `Game.OnTestingInit.Fire()` when suites can register.
+
+The native entity holds each subscription. Subscribing an equal delegate twice has the same effect as subscribing it once. Any wrapper for the same entity can call `Unsubscribe(handler)`. Use that form to remove one module's handler. `UnsubscribeAll()` removes **all** handlers of this Managed backend for that event on that entity, including those from other C# modules. AngelScript, native C++ scripts and Engine observers keep their subscriptions. Each dispatch takes a snapshot, so changes during a handler affect the next dispatch. Entity destruction drops all subscriptions.
+
+Generated event wrappers support handlers returning `void`, `Task`, `EventResult`, or `Task<EventResult>`. Dispatch observes an incomplete `Task` for faults and continues to the next subscriber. It waits for `Task<EventResult>` before deciding whether to continue. Use `Task<EventResult>` when an awaited handler may consume or destroy an argument that later subscribers must not receive.
 
 Synchronous mutable list and dictionary handlers follow the [collection writeback contract](#mutable-event-collections).
 
@@ -267,15 +264,16 @@ Unreachable leases queue cleanup and wake the backend; its next `Process` cleans
 
 The entry-assembly registry retains ownership records rather than wrappers. Shutdown closes it and
 cleans queued and live leases before final entity collection/unbind; late finalizers do nothing.
-Rebuild matching native components and rebake every managed role with ABI generator identity `9`;
-runtime compatibility follows the central `MigrationRule Version` marker in
-[`Common.h`](../../../../Source/Common/Common.h).
 
 `hstring` is an eight-byte blittable native intern-entry pointer. Frames/value types copy it unchanged; property/RPC storage converts it to/from 64-bit hashes. Interning and text lookup use the entry assembly’s exact Engine metadata, never a process-wide hash table. Static fields initialize per load context.
 
-Arrays of primitives, enums, `hstring`, and registered value types use `GetPropertyList<T>` / `SetPropertyList<T>` and cross as raw bytes. Longer reads retry directly into the final list storage while the same cover remains held. Strings, dictionaries, dynamic ref types, nullable proto/fixed-type values, and other structured forms keep the converting bridge, but generated access selects the property by registrar index rather than repeating owner and property names.
+Stored arrays of primitives, enums, `hstring` and registered value types cross as raw bytes through `GetPropertyList<T>`. A read larger than the stack buffer retries directly into the final list under the same entity cover. For a virtual array, the generated getter uses `GetPropertyCollection` to evaluate the callback exactly once per read, even if its length changes on each call. The result is a detached list. Keep it in a local when checking the count and reading elements of the same snapshot. Writes of these fixed-size elements still use `SetPropertyList<T>`.
 
-Ordinary native/managed `List<T>` arguments and results use a single raw-byte block for `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. Other element types retain the element-wise conversion path. The receiver rejects a byte count that is not a multiple of the element size; this optimization changes neither the list order nor the declared method signature.
+The converting bridge selects properties by registrar index. It handles strings, dictionaries, dynamic ref types, nullable proto/fixed-type values and other structured forms. The generated accessor turns a null collection result into an empty list or dictionary. Reading a nonempty stored list of `string` or `any` enters managed code once. This also applies to stored dictionaries with fixed-size keys whose values are fixed-size elements, lists of those elements, `List<string>` or `List<any>`. Prototype and fixed-type entries and lists of dynamic ref types still require individual conversions.
+
+When C# passes a dictionary to the Engine as a method or event argument, a callback result or a property write, `Native.GetDictionaryEntries` captures the keys and values together in enumeration order. Each traversal takes one pass over the dictionary. The backend roots the snapshot and looks up each slot again through that root because key conversion can trigger a moving GC. Converting individual values, including nested lists in properties, may still require further managed calls. A new traversal reads fresh entries.
+
+Ordinary native/managed `List<T>` arguments and results use a single raw-byte block for `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. A list of one concrete entity, prototype or fixed type crosses as one block of native pointers, so its length does not multiply the calls between the Engine and scripts; an abstract element type is still wrapped item by item, because each item takes the wrapper of its own type. Other element types retain the element-wise conversion path. A collection an Engine method returns is built once and handed over as it is. The receiver rejects a byte count that is not a multiple of the element size; this optimization changes neither the list order nor the declared method signature.
 
 The raw-byte writer requires a rooted destination list and roots its temporary byte array.
 Native pointers are retrieved from those roots after allocating the byte array,
@@ -283,6 +281,14 @@ before invoking the managed copy helper. A caller's GC handle preserves ownershi
 but does not keep a previously borrowed pointer current across a moving collection.
 Proxy writeback retains the new list's root through ownership transfer; the old list
 remains attached to the bridge until the replacement is fully populated.
+
+### Ref-type factories and item creation
+
+Native ref-type wrappers with `HasFactory` expose a public empty constructor that calls their native factory; wrappers without a factory expose only internal pointer construction. `new MapSpriteHolder()` therefore returns a valid native holder before field access. Keep that holder alive through the last rendered frame, then call `StopDraw()` and `Dispose()` on the client thread. The current Managed lifetime lease also permits garbage collection to release ownership, but its timing is unspecified; deterministic drawing cleanup uses `Dispose()` or a correctly scoped `using`. Its `Elevation` is applied when the sprite is attached, independently of `Offset`.
+
+`Game.CreateItem(protoId, properties)` accepts `Dictionary<ItemProperty, any>` and applies overrides to a prototype copy through `Properties::SetValueAsAnyProps` before `OnItemInit` and `InitScript`. Each key must identify an enabled, stored, Mutable property; immutable, disabled and virtual properties are rejected before item registration. Values use the existing property text parser, including complex values such as `Offset`. Creation resets native placement/ownership fields; place the resulting item with `MoveItem`. Existing integer-property overloads retain their semantics. Give the dictionary an explicit value type when selecting an overload.
+
+Initial item snapshots obey the ordinary declared synchronization filter. `PicMap` and `Offset` are Mutable PublicSync and arrive before sprite setup. Immutable Common values, Common NoSync values and server-only values are not transferred; OwnerSync remains owner-only. `CreateItem` does not change those rules: initialize synchronized instance values there, and define shared unsynchronized structure in the item prototype.
 
 ### Mutable event collections
 
@@ -294,7 +300,7 @@ Native collection proxies borrow the caller's container, never a conversion temp
 
 The shared rules also support [AngelScript document migrations](style-and-refactoring.md#document-migrations); its callback and context syntax differ.
 
-Declare a property value migrator with `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. The target must exist and be `Persistent`; the Managed backend binds one static, synchronous `[PropertyMigrator]` method with the exact signature `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` is the generated property type. Binding rejects missing, ambiguous, generic, asynchronous, unattributed, and mismatched methods before database loading. Binding is cached; calls do not perform reflection.
+Declare a property value migrator with `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. The target must exist and be `Persistent`; the Managed backend binds one static, synchronous `[PropertyMigrator]` method with the exact signature `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` is the generated property type. Binding rejects ambiguous, generic, asynchronous, unattributed, and mismatched methods before database loading. Binding is cached; calls do not perform reflection. A missing method stops server startup, unless AngelScript is enabled too and defines the function; see [Data Migrations](../project/data-migrations.md).
 
 The migrator runs while the stored document is loaded: it edits a detached value before the document is decoded into the entity's properties and before any event or script sees the restored entity. Return `true` to serialize the result, or `false` to retain the original encoded value exactly. `DatabaseDocument.EntityType`, `Read<T>(property)`, and `ReadEncoded(field)` expose the original document. Typed reads decode declared properties and use prototype defaults when a stored value is absent; encoded reads expose arbitrary fields without assuming their semantic type. The context expires on return and must not be retained. Every callback for that document reads the same original context, including when another callback rewrites a sibling property. Decoded collections are detached copies.
 
@@ -308,15 +314,23 @@ Prototype rules use `///@ MigrationRule Proto Item Rename Old New`, `Proto Item 
 
 ### Indexed native interop ABI
 
-`ManagedScriptBaker` and the native backend share `ManagedInteropAbi`: one manifest of dense method, event, setting, and inner-entity ids plus a content hash. Generated `*Abi.gen.cs` bind stubs call `Native.BindAbi` during `Initializator.InitializeEarly`; a hash or count mismatch fails loading before script execution. Generated ABI files participate in the incremental bake stamp, so a generator-only change cannot publish new wrappers with an old assembly.
+Rebuild matching native components and rebake every managed role with ABI generator identity `11`. Runtime compatibility follows the central `MigrationRule Version` marker in [`Common.h`](../../../../Source/Common/Common.h).
 
-The indexed path covers primitives, enums, `hstring`, registered value types, and by-value entity/proto/fixed/ref-type handles. Methods use `CallMethodIndexed`, eligible events use `FireEventIndexed`, numeric/bool settings use `GetSettingValue<T>`, and inner entities are collected by one `FillInnerEntities` snapshot instead of `Count` plus repeated indexed lookups. Complex signatures use the corresponding boxed path with the same dense id. Nullability belongs to the manifest: a non-nullable handle slot rejects zero, nullable handles may carry zero, and dynamic ref types, by-ref handles, and abstract/base entity results remain boxed where their runtime type is required.
+`ManagedScriptBaker` and the native backend share `ManagedInteropAbi`, a manifest with a content hash and dense ids for methods, events, settings and inner entities. Generated bindings in `*Abi.gen.cs` call `Native.BindAbi` during `Initializator.InitializeEarly`. A hash or count mismatch stops loading before scripts run. The incremental bake includes the generated ABI files as inputs so a change to the bindings also rebuilds the assembly.
+
+The hash covers the declared method and event signatures, including boxed arguments, collection and callback types, argument order, mutability and nullability. It also covers method return types, return nullability and ownership transfer, and whether an event is global or exported by the Engine. Changing an event parameter from `List<int>` to `ref List<int>` changes the hash even though both use the boxed path.
+
+The indexed path covers primitives, enums, `hstring`, registered value types, and by-value entity/proto/fixed/ref-type handles. Methods use `CallMethodIndexed`, or `CallMethodTexts` when the signature has up to two by-value `string` arguments or returns a `string`: the strings stay beside the frame, because a packed frame cannot hold a reference the collector tracks. Eligible events use `FireEventIndexed`, numeric/bool settings use `GetSettingValue<T>`, and inner entities are collected by one `FillInnerEntities` snapshot instead of `Count` plus repeated indexed lookups. Complex signatures use the corresponding boxed path with the same dense id. Nullability belongs to the manifest: a non-nullable handle slot rejects zero, nullable handles may carry zero, and dynamic ref types, by-ref handles, and abstract/base entity results remain boxed where their runtime type is required.
 
 Managed frames are compact packed buffers, but native code never dereferences an unaligned slot. `BuildManagedAbiNativeFrame` copies inputs and result slots into aligned stack storage, native dispatch works on that storage, and `CopyBackManagedAbiNativeFrame` returns only mutable arguments and the result. Event adapters return `EventResult` through a trailing `ref int`, copy by-ref arguments back after invocation, and avoid boxing the result.
 
-Native-to-managed callbacks whose signatures contain only fixed values and entity/ref-type handles use generated `CallbackAdapters.Adapt_<key>` methods. One `ManagedCallbackPlan` resolves the adapter during registration; wrapper factories and native wrapper classes are also registered/cached during ABI binding, so dispatch does not repeat reflection or constructor lookup. Unsupported callback shapes retain the boxed `MonoArray`/`DynamicInvoke` path. Entity event subscriptions belong to the native entity rather than to one wrapper: an equal handler is idempotent, any wrapper of that entity can unsubscribe it, and destruction removes the subscriptions.
+Native-to-managed callbacks whose signatures contain only fixed values and entity/ref-type handles use generated `CallbackAdapters.Adapt_<key>` methods. One `ManagedCallbackPlan` resolves the adapter during registration. ABI binding registers wrapper factories and caches native wrapper classes, so dispatch avoids repeated reflection and constructor lookup. Other callback shapes use the boxed `MonoArray`/`DynamicInvoke` path.
 
 Each generated entity-wrapper type belongs to one backend load context. Its native pointer is sufficient for equality and hashing within that type. Wrappers from different Engine instances are different runtime types. The backend counts the wrappers of each entity on the entity itself, without keeping the managed objects alive, and holds one native reference for all of them. Building or finalizing a wrapper of an entity that other wrappers already hold costs one atomic update of that count and leaves the entity's shared reference count alone; only the first wrapper and the last finalization of an entity take the backend's lock and that one native reference. Generated calls keep their entity arguments alive through the last use of their native pointers. Once shutdown unbinds the entry assembly, pointer access throws `ObjectDisposedException`. A late wrapper finalizer only updates diagnostics because the backend returns its native reference during shutdown.
+
+Client scripts read the same few entities many times a frame, so on the client a fixed number of recently used wrappers per wrapper type stays cached and an access to one of those entities builds nothing. A cached wrapper keeps its native reference, so memory of a destroyed entity may be returned only when another entity takes the slot; entity state and `IsDestroyed` stay current because the wrapper holds no copy of them. The cache is emptied before shutdown counts live wrappers. The server builds a wrapper per access, since its workers would contend for the slots. Component wrappers have generated factories like every other wrapper, so a component access does not go through reflection. Do not rely on either side for wrapper identity: compare entities with `==`, not with `ReferenceEquals`.
+
+A client or mapper script that reads a virtual property of a scalar, `hstring` or value type calls the getter registered with `Game.SetPropertyGetter` directly: the generated accessor keeps that delegate, and native code still receives the same registration for its own reads. An exception of the getter therefore reaches the reading script as it was thrown. Nullable, list, dictionary, string and entity properties, properties of abstract entity types and of `Game`, and every read on the server go through the native getter, which on the server also takes the property lock and checks the entity cover.
 
 Backend-owned caches are built before hot-path use: managed helper methods, metadata-named classes, dynamic ref-type accessors, wrapper constructors, callback adapters, list factories, and per-event adapters. Typed custom settings keep a parsed cell behind `GlobalSettings::GetCustomSettingsGeneration()`; every custom-setting writer advances the generation, while a warmed read is a generation comparison plus a value copy. `ScriptSynchronizationContext` likewise allocates its continuation queue only on the first post.
 
@@ -372,7 +386,11 @@ Managed exceptions are counted and logged through the common script exception pa
 
 `FO_DOTNET_DIR` selects the runtime toolchain workspace: a nonempty CMake value takes precedence over the environment, then the default is the build tree's `dotnet` directory. On Windows, CMake normalizes environment path separators before deriving runtime, payload and stamp paths; spaces and directory selection are preserved. Other hosts retain their path characters. Changing the workspace does not change the runtime contract.
 
-The generated CMake target `CompileManagedScripts` runs the standalone `<ProjectDevName>_ManagedScriptBaker`. It depends on `ForceCodeGeneration`, loads the project configuration, prepares metadata, generates the managed API/project including `*Abi.gen.cs`, and compiles target assemblies without a full resource bake. The generated API files are part of the assembly stamp.
+The generated CMake target `CompileManagedScripts` runs the standalone `<ProjectDevName>_ManagedScriptBaker`. It depends on `CodeGeneration`, loads the project configuration, prepares metadata, generates the managed API/project including `*Abi.gen.cs`, and compiles target assemblies without a full resource bake. The generated API files are part of the assembly stamp.
+
+Standalone compilation and the full baker share the exclusive lock on `Baking.BakeOutput`. Compiling scripts writes only part of the tree and invalidates the package manifest and success marker. Run the desired bake profile again before packaging.
+
+The assembly timestamp includes files beside referenced projects. It covers sibling `.cs` sources of helper and analyzer projects and the patch-point weaver, plus `AnalyzerReleases.*.md` for analyzer projects. The weaver affects Server and Client only. MSBuild still builds analyzer project references when `RunAnalyzers=false`. The timestamp does not traverse subdirectories such as `bin`, `obj` or separate test projects. Force a bake after changes to external or nested inputs outside this convention.
 
 A `.csproj` in `ManagedScript.ExtraReferences` is built as a project reference and its package dependencies are copied for that target. Every packed helper assembly is claimed as a bake output, including on an up-to-date target; freshness checks use the pack output, not a temporary MSBuild output directory that the outdated sweep may remove.
 
@@ -428,6 +446,8 @@ When `FO_TRACE_ENABLED` and the `Script` category are enabled, the backend insta
 
 Method names and source locations are resolved once into a process-wide table shared by all managed backends and then read under a shared lock. Zone names omit parameter lists and commas because Tracy's CSV hotspot exporter does not quote that field. Mono profiler callbacks are `noexcept` C-ABI boundaries and must never unwind through JIT-generated code. See [Profiling](../quality/profiling.md#managed-script-zones) for how to read these zones beneath a `Script execution overrun` entry.
 
+`ManagedScript.InterpreterOnly = True` makes a desktop application run its scripts through the Mono interpreter, the only execution mode the browser has. Profile the same scene with and without it to see which script and glue code an interpreter-only target pays for, using the usual native tools. The first script backend of the process fixes the mode, the baker ignores the setting, and the absolute times are not browser times: WebAssembly runs the interpreter itself slower than a native build does.
+
 Use the generated solution/project for IDE navigation and Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` prints where `ManagedScriptBaker` wrote them, and `--open` opens the solution; see [Locate the generated managed project](../project/content-and-diagnostics-tools.md#locate-the-generated-managed-project). Debug native startup and P/Invoke at the host process boundary; debug managed behavior with runtime logs and focused callbacks unless the embedding project provides a qualified managed debugger attachment workflow. The AngelScript UDP debugger does not debug C# and its settings should not be presented as a managed debugger.
 
 First diagnosis routes:
@@ -458,7 +478,7 @@ A native server snapshot blocks while engine-dispatched Managed `Task` work or s
 | Dynamic assemblies or live compiler | `test_managed_dynamic_assemblies.py`, `test_managed_script_compiler.py`, target package/closure check, and an embedding-project runtime authorization and execution test. |
 | Patch-point weaving or live patches | `test_managed_patch_points.py`, managed baker/incremental inputs, exact target bake, and embedding-project application/revert/authorization tests on each enabled side; profile the target runtime separately. |
 | Synchronization failures | `FOnline.Sync.Tests.csproj`, analyzer tests, and the embedding-project subscriber/log behavior. |
-| Generated API shape or native export | Codegen, managed baker, generated diff, API contract diff, both backend tests where the contract is shared. |
+| Generated API shape or native export | Codegen, managed baker, generated diff, API contract diff and tests for each backend that shares the contract. |
 | Attribute, event, callback, timer, or named call | Managed reflection/registration test plus the owning native/runtime dispatch. |
 | Mutable collection event arguments | `test_managed_event_collections.py` with real native inputs, native collection-proxy unit tests, and the affected tool/game event. |
 | Async scheduler | `test_managed_async_callbacks.py`, backend-isolation/frame-pump tests, and an embedding-project awaited gameplay path. |

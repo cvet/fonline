@@ -4,10 +4,13 @@
 #include "MapView.h"
 
 #include "Client.h"
+#include "DefaultSprites.h"
 #include "ItemFootprint.h"
 #include "LineTracer.h"
 #include "MapLoader.h"
+#include "ModelInstance.h"
 #include "ResourceDefaults.h"
+#include "SpriteGeometry.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -827,16 +830,116 @@ void MapView::Process()
     // Scroll and zoom
     {
         timespan fixed_dt {timespan(std::chrono::milliseconds(_engine->Settings->Hex.ScrollFixedDt))};
-        _scrollDtAccum += _engine->GameTime.GetFrameDeltaTime();
+        FO_VERIFY_AND_THROW(fixed_dt > timespan::zero, "Map scroll step is not positive", fixed_dt);
+        _scrollDtAccum = std::min(_scrollDtAccum + _engine->GameTime.GetFrameDeltaTime(), timespan(fixed_dt.value() * 10));
 
+        // A frame longer than one step takes every whole step it covers, so the camera speed does not depend on the frame rate
         if (_scrollDtAccum >= fixed_dt) {
-            _scrollDtAccum = std::min(_scrollDtAccum, timespan(fixed_dt.value() * 10));
-            _scrollDtAccum -= fixed_dt;
-            ProcessZoom(fixed_dt);
-            ProcessScroll(fixed_dt);
+            int32_t steps {numeric_cast<int32_t>(_scrollDtAccum.value() / fixed_dt.value())};
+            _scrollDtAccum -= timespan(fixed_dt.value() * steps);
+            ProcessZoom(fixed_dt, steps);
+            ProcessScroll(fixed_dt, steps);
+        }
+    }
+
+#if FO_ENABLE_3D
+    if (_engine->Settings->Render.ModelQuality != MODEL_QUALITY_FIXED) {
+        ScheduleCritterSprites();
+    }
+#endif
+}
+
+#if FO_ENABLE_3D
+void MapView::ScheduleCritterSprites()
+{
+    FO_TRACE_ZONE(Model);
+
+    irect32 area {iround<int32_t>(std::floor(_scrollOffset.x)), iround<int32_t>(std::floor(_scrollOffset.y)), iround<int32_t>(std::ceil(_viewSize.width)), iround<int32_t>(std::ceil(_viewSize.height))};
+    ipos32 mouse {ScreenToMapPos(_engine->MousePos)};
+    // Focused, acting, moving, idle, then acting, moving and idle off screen
+    array<vector<ptr<ModelInstance>>, 7> groups {};
+    int32_t visible {};
+
+    for (auto& cr : _critters) {
+        auto model {cr->GetModel()};
+
+        if (!model || cr->IsMounted()) {
+            continue;
+        }
+
+        bool focused {cr->GetIsChosen()};
+        bool acting {cr->IsAnimPlaying()};
+
+        // Riders are drawn and animated inside this sprite, so it serves the most demanding critter aboard
+        for (ident_t rider_id : cr->GetMountedCritters()) {
+            if (auto rider {GetCritter(rider_id)}) {
+                focused = focused || rider->GetIsChosen();
+                acting = acting || rider->IsAnimPlaying();
+            }
+        }
+
+        bool on_screen {cr->IsMapSpriteVisible() && _engine->SprMngr.GetMapSpriteDrawRect(cr->GetMapSprite(), area).has_value()};
+
+        if (on_screen) {
+            irect32 rect {cr->GetMapSprite()->GetViewRect()};
+            bool hovered {mouse.x >= rect.x && mouse.y >= rect.y && mouse.x < rect.x + rect.width && mouse.y < rect.y + rect.height};
+            focused = focused || hovered;
+            visible++;
+        }
+
+        if (focused) {
+            groups[0].emplace_back(model);
+        }
+        else if (acting) {
+            groups[on_screen ? 1 : 4].emplace_back(model);
+        }
+        else if (cr->IsMoving()) {
+            groups[on_screen ? 2 : 5].emplace_back(model);
+        }
+        else {
+            groups[on_screen ? 3 : 6].emplace_back(model);
+        }
+    }
+
+    const auto& render {_engine->Settings->Render};
+    float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
+#if FO_WEB || FO_IOS || FO_ANDROID
+    float32_t cap_ms {};
+#else
+    // Only the desktop loop paces itself to FixedFPS, and only without vertical sync
+    float32_t cap_ms {!render.VSync && render.FixedFPS > 0 ? 1000.0f / numeric_cast<float32_t>(render.FixedFPS) : 0.0f};
+#endif
+    int32_t mode {render.ModelQuality};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
+
+    constexpr array<int32_t, 4> rates {60, 30, 20, 12};
+    int32_t rate {rates[numeric_cast<size_t>(level)]};
+    // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
+    int32_t active_level {std::min(level, MODEL_SPRITE_LEVEL_MEDIUM)};
+    int32_t active_rate {std::max(rate, 24)};
+    array<int32_t, 7> levels {mode == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
+    // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
+    array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
+    array<ModelSpriteBatch, 7> policies {};
+
+    if (level >= MODEL_SPRITE_LEVEL_MEDIUM) {
+        policies[3] = ModelSpriteBatch::Background;
+    }
+    if (mode == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
+        policies[2] = ModelSpriteBatch::Moving;
+        policies[5] = ModelSpriteBatch::Moving;
+    }
+
+    for (size_t group {0}; group < groups.size(); group++) {
+        auto& models {groups[group]};
+        auto [first, count] {AllocateModelSpriteUpdates(_spriteRotations[group], models.size(), group_rates[group], frame_ms, policies[group])};
+
+        for (size_t i {0}; i < models.size(); i++) {
+            models[(first + i) % models.size()]->ScheduleSprite(levels[group], i < count);
         }
     }
 }
+#endif
 
 auto MapView::GetViewSize() const -> isize32
 {
@@ -1502,7 +1605,7 @@ void MapView::ShowHexLines(int ox, int oy)
 
         for (int32_t x {from_x}; x < to_x; x++) {
             for (int32_t y {0}; y < _hVisible; y++) {
-                ShowHex(_viewField[y * _wVisible + x]);
+                ShowHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1515,7 +1618,7 @@ void MapView::ShowHexLines(int ox, int oy)
 
         for (int32_t y {from_y}; y < to_y; y++) {
             for (int32_t x {0}; x < _wVisible; x++) {
-                ShowHex(_viewField[y * _wVisible + x]);
+                ShowHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1533,7 +1636,7 @@ void MapView::HideHexLines(int ox, int oy)
 
         for (int32_t x {from_x}; x < to_x; x++) {
             for (int32_t y {0}; y < _hVisible; y++) {
-                HideHex(_viewField[y * _wVisible + x]);
+                HideHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1546,7 +1649,7 @@ void MapView::HideHexLines(int ox, int oy)
 
         for (int32_t y {from_y}; y < to_y; y++) {
             for (int32_t x {0}; x < _wVisible; x++) {
-                HideHex(_viewField[y * _wVisible + x]);
+                HideHex(_viewField[numeric_cast<size_t>(y * _wVisible + x)]);
             }
         }
     }
@@ -1641,7 +1744,7 @@ void MapView::ShowHex(const ViewField& vf)
                 continue;
             }
 
-            auto spr {pattern->Sprites.at((hex.y * (pattern->Sprites.size() / 5) + hex.x) % pattern->Sprites.size()).as_nptr()};
+            auto spr {pattern->Sprites.at((numeric_cast<size_t>(hex.y) * (pattern->Sprites.size() / 5) + numeric_cast<size_t>(hex.x)) % pattern->Sprites.size()).as_nptr()};
             bool on_roof {pattern->InteractWithRoof && field->RoofNum != 0};
             ptr<MapSprite> mspr {_mapSprites.AddSprite(on_roof ? DrawOrderType::RoofParticles : DrawOrderType::Particles, hex, //
                 {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}, &field->Offset, //
@@ -1920,7 +2023,7 @@ void MapView::ApplyLightFan(ptr<LightSource> ls)
     auto prev_fan_hexes {std::move(ls->FanHexes)};
 
     ls->MarkedHexes.clear();
-    ls->MarkedHexes.reserve(GeometryHelper::HexesInRadius(distance));
+    ls->MarkedHexes.reserve(numeric_cast<size_t>(GeometryHelper::HexesInRadius(distance)));
     ls->FanHexes.clear();
     ls->FanHexes.reserve(numeric_cast<size_t>(distance) * GameSettings::MAP_DIR_COUNT);
 
@@ -2285,7 +2388,7 @@ void MapView::MarkLight(ptr<LightSource> ls, mpos hex, int32_t raw_intensity)
 
 void MapView::CalculateHexLight(ptr<Field> field)
 {
-    auto& hex_light {field->Light};
+    ucolor& hex_light {field->Light};
 
     hex_light = {};
 
@@ -2681,7 +2784,7 @@ void MapView::InitView()
     isize32 view_size {GetViewSize()};
     _wVisible = view_size.width + _wLeft + _wRight;
     _hVisible = view_size.height + _hTop + _hBottom;
-    _viewField.resize(numeric_cast<size_t>(_hVisible) * _wVisible);
+    _viewField.resize(numeric_cast<size_t>(_hVisible) * numeric_cast<size_t>(_wVisible));
 
     // From screen left top to view left top
     ipos32 row_hex {_screenRawHex};
@@ -2772,11 +2875,15 @@ auto MapView::GetScreenRawHex() const -> ipos32
     return _screenRawHex;
 }
 
-auto MapView::GetCenterRawHex() const -> ipos32
+auto MapView::GetScrollToHexCenter(mpos hex, ipos32 hex_offset) const -> fpos32
 {
-    ipos32 lt_pos {GeometryHelper::GetHexPos(_screenRawHex)};
-    ipos32 center_offset {ipos32(iround<int32_t>(_viewSize.width) / 2, iround<int32_t>(_viewSize.height) / 2)};
-    return GeometryHelper::GetHexPosCoord(lt_pos + center_offset);
+    // Critters and items stand on the hex visual center, half a hex away from its draw origin
+    constexpr ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+    ipos32 center_offset {iround<int32_t>(_viewSize.width) / 2, iround<int32_t>(_viewSize.height) / 2};
+    ipos32 view_pos {GeometryHelper::GetHexPos(hex) + hex_center + hex_offset - center_offset};
+
+    // The extra offset is not a part of the camera position and stays for its owner to remove
+    return fpos32(view_pos - GeometryHelper::GetHexPos(_screenRawHex)) - _scrollOffset + _extraScrollOffset;
 }
 
 auto MapView::ConvertToScreenRawHex(ipos32 center_raw_hex) const -> ipos32
@@ -2921,6 +3028,40 @@ void MapView::DrawMap()
             int32_t target_height {iround<int32_t>(std::ceil(source_height * draw_scale.y))};
             irect32 target_rect {target_x, target_y, target_width, target_height};
 
+            auto set_camera_buffer {[&](ptr<RenderEffect> effect, ptr<RenderTarget> target) {
+                if (!effect->IsNeedCameraBuf()) {
+                    return;
+                }
+
+                ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
+                ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
+                fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
+                ptr<RenderTexture> texture {target->GetTexture()};
+                float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
+                float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
+                float32_t scale_x {numeric_cast<float32_t>(texture->Size.width) / sw_f};
+                float32_t scale_y {numeric_cast<float32_t>(texture->Size.height) / sh_f};
+                float32_t origin_x {(chunk_origin_x - source_x) / sw_f};
+                float32_t origin_y {(chunk_origin_y - source_y) / sh_f};
+
+                // DrawTextureCopies supplies 1-v for a flipped source. Invert that transform in both affine bases
+                if (texture->FlippedHeight) {
+                    origin_y += scale_y;
+                    scale_y = -scale_y;
+                }
+
+                // Keep the map anchor in pre-zoom units and the screen anchor continuous across chunks
+                auto& cam_buf {effect->CameraBuf = RenderEffect::CameraBuffer()};
+                cam_buf->MapAnchorScreenPos[0] = origin_x - anchor_world.x / sw_f;
+                cam_buf->MapAnchorScreenPos[1] = origin_y - anchor_world.y / sh_f;
+                cam_buf->MapAnchorScreenPos[2] = scale_x;
+                cam_buf->MapAnchorScreenPos[3] = scale_y;
+                cam_buf->ChunkScreenAnchor[0] = origin_x * draw_scale.x;
+                cam_buf->ChunkScreenAnchor[1] = origin_y * draw_scale.y;
+                cam_buf->ChunkScreenAnchor[2] = scale_x * draw_scale.x;
+                cam_buf->ChunkScreenAnchor[3] = scale_y * draw_scale.y;
+            }};
+
             _currentRenderDrawArea = draw_area;
             auto reset_render_draw_area {scope_exit([this]() noexcept { _currentRenderDrawArea.reset(); })};
 
@@ -2946,23 +3087,7 @@ void MapView::DrawMap()
                 auto flush_light {_engine->EffectMngr.Effects.FlushLight};
                 FO_VERIFY_AND_THROW(flush_light, "Flush light effect is null");
 
-                if (flush_light->IsNeedCameraBuf()) {
-                    ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
-                    ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
-                    fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
-                    isize32 rt_size {_rtLight->GetTexture()->Size};
-                    float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
-                    float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
-                    auto& cam_buf {flush_light->CameraBuf = RenderEffect::CameraBuffer()};
-                    cam_buf->MapAnchorScreenPos[0] = chunk_origin_x / sw_f - (anchor_world.x + source_x) / sw_f;
-                    cam_buf->MapAnchorScreenPos[1] = chunk_origin_y / sh_f - (anchor_world.y + source_y) / sh_f;
-                    cam_buf->MapAnchorScreenPos[2] = numeric_cast<float32_t>(rt_size.width) / sw_f;
-                    cam_buf->MapAnchorScreenPos[3] = numeric_cast<float32_t>(rt_size.height) / sh_f;
-                    cam_buf->ChunkScreenAnchor[0] = (chunk_origin_x / sw_f - source_x / sw_f) * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[1] = (chunk_origin_y / sh_f - source_y / sh_f) * draw_scale.y;
-                    cam_buf->ChunkScreenAnchor[2] = cam_buf->MapAnchorScreenPos[2] * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[3] = cam_buf->MapAnchorScreenPos[3] * draw_scale.y;
-                }
+                set_camera_buffer(flush_light, _rtLight);
 
                 irect32 composite_rect {GetMapCompositeRect(draw_area)};
                 frect32 composite_source {frect32(composite_rect)};
@@ -2971,20 +3096,6 @@ void MapView::DrawMap()
                 _engine->OnRenderMap_AfterLighting.Fire(this, draw_area);
             }
 
-            // Flat sprites
-            _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
-            FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), false, DrawOrderType::AfterLight, DrawOrderType::FlatEnd, GetMapDayColor(), _engine->EffectMngr.Effects.Flat);
-            _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
-
-            // Other sprites, with fog layers interleaved by their draw order
-#if FO_ENABLE_3D
-            if (_engine->Settings->Render.ModelDirectDraw) {
-                PrepareCritterSceneFrames(draw_area);
-            }
-#endif
-
-            _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
             DrawSpritesWithFog(draw_area);
             _engine->OnRenderMap_AfterSprites.Fire(this, draw_area);
 
@@ -3020,27 +3131,7 @@ void MapView::DrawMap()
                     }
                 }
 
-                if (flush_map->IsNeedCameraBuf()) {
-                    // TexCoord never spans [0,1] across a chunk, because `_rtMap` is padded past the screen, so
-                    // an affine basis is what keeps the seam continuous and a pre-zoom anchor keeps ps zoom-invariant
-                    ipos32 anchor_hex_pos {GetHexMapPos(mpos(0, 0))};
-                    ipos32 hex_center {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2};
-                    fpos32 anchor_world {fpos32(anchor_hex_pos + hex_center) - _scrollOffset};
-                    isize32 rt_size {_rtMap->GetTexture()->Size};
-                    float32_t sw_f {numeric_cast<float32_t>(_screenSize.width)};
-                    float32_t sh_f {numeric_cast<float32_t>(_screenSize.height)};
-                    auto& cam_buf {flush_map->CameraBuf = RenderEffect::CameraBuffer()};
-                    cam_buf->MapAnchorScreenPos[0] = chunk_origin_x / sw_f - (anchor_world.x + source_x) / sw_f;
-                    cam_buf->MapAnchorScreenPos[1] = chunk_origin_y / sh_f - (anchor_world.y + source_y) / sh_f;
-                    cam_buf->MapAnchorScreenPos[2] = numeric_cast<float32_t>(rt_size.width) / sw_f;
-                    cam_buf->MapAnchorScreenPos[3] = numeric_cast<float32_t>(rt_size.height) / sh_f;
-                    // Screen-anchored twin of the above, for effects that must stay attached to the screen frame;
-                    // it takes the same rt-vs-screen correction, and the chunk anchor backs out source_x
-                    cam_buf->ChunkScreenAnchor[0] = (chunk_origin_x / sw_f - source_x / sw_f) * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[1] = (chunk_origin_y / sh_f - source_y / sh_f) * draw_scale.y;
-                    cam_buf->ChunkScreenAnchor[2] = cam_buf->MapAnchorScreenPos[2] * draw_scale.x;
-                    cam_buf->ChunkScreenAnchor[3] = cam_buf->MapAnchorScreenPos[3] * draw_scale.y;
-                }
+                set_camera_buffer(flush_map, _rtMap);
 
                 FO_VERIFY_AND_THROW(_rtMap, "Map render target is not allocated");
                 _engine->SprMngr.DrawRenderTarget(_rtMap, false, &source_rect, &target_rect);
@@ -3054,90 +3145,53 @@ void MapView::DrawSpritesWithFog(const irect32& draw_area)
 {
     FO_TRACE_ZONE(Render);
 
-    ucolor day_color {GetMapDayColor()};
+    auto has_fog {[this]() { return !_engine->Settings->View.DisableFog && !_mapperMode && HasFogLayers(); }};
+    auto draw_segment {[&](DrawOrderType from, DrawOrderType to, ptr<RenderEffect> effect, bool use_egg, bool with_fog, ucolor day_color) {
+        size_t begin {static_cast<size_t>(from)};
+        size_t end {static_cast<size_t>(to)};
+        FO_VERIFY_AND_THROW(begin <= end, "Requested fogged draw-order segment has inverted boundaries", from, to);
+
+        if (with_fog) {
+            for (size_t order {begin}; order <= end && order < static_cast<size_t>(DrawOrderType::Last); order++) {
+                if (_fogs[order].empty()) {
+                    continue;
+                }
+
+                DrawOrderType boundary {static_cast<DrawOrderType>(order)};
+                _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), boundary, day_color, effect);
+                DrawFogSlot(draw_area, boundary);
+
+                begin = order + 1;
+            }
+        }
+
+        if (begin <= end) {
+            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), to, day_color, effect);
+        }
+    }};
+
+    // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites
+    _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
+
+    bool flat_fog {has_fog()};
+    if (flat_fog) {
+        for (size_t order {0}; order < static_cast<size_t>(DrawOrderType::Light); order++) {
+            DrawFogSlot(draw_area, static_cast<DrawOrderType>(order));
+        }
+    }
+
+    draw_segment(DrawOrderType::AfterLight, DrawOrderType::FlatEnd, _engine->EffectMngr.Effects.Flat, false, flat_fog, GetMapDayColor());
+    _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
+
+    _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Generic, "Generic effect is null");
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Roof, "Roof effect is null");
 
-    struct SpriteDrawSegment
-    {
-        DrawOrderType From {};
-        DrawOrderType To {};
-        ptr<RenderEffect> Effect;
-    };
-
-    const SpriteDrawSegment sprite_draw_segments[] {
-        {DrawOrderType::AfterLight, DrawOrderType::FlatEnd, _engine->EffectMngr.Effects.Flat},
-        {DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, _engine->EffectMngr.Effects.Generic},
-        {DrawOrderType::Roof, DrawOrderType::Last, _engine->EffectMngr.Effects.Roof},
-    };
-
-    if (_engine->Settings->View.DisableFog || _mapperMode || !HasFogLayers()) {
-        for (const SpriteDrawSegment& segment : sprite_draw_segments) {
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, segment.From, segment.To, day_color, segment.Effect);
-        }
-
-        return;
-    }
-
-    size_t last_sprite_order {static_cast<size_t>(DrawOrderType::Last)};
-
-    // Fog slots below the main sprite pass (draw order < Light) blit first, at ground level
-    for (size_t order {0}; order < static_cast<size_t>(DrawOrderType::Light); order++) {
-        DrawFogSlot(draw_area, static_cast<DrawOrderType>(order));
-    }
-
-    for (const SpriteDrawSegment& segment : sprite_draw_segments) {
-        size_t segment_begin {static_cast<size_t>(segment.From)};
-        size_t segment_end {static_cast<size_t>(segment.To)};
-        FO_VERIFY_AND_THROW(segment_begin <= segment_end, "Requested fogged draw-order segment has inverted boundaries", segment.From, segment.To);
-        size_t sprite_segment_begin {segment_begin};
-
-        for (size_t order {segment_begin}; order <= segment_end && order < last_sprite_order; order++) {
-            if (_fogs[order].empty()) {
-                continue;
-            }
-
-            DrawOrderType boundary {static_cast<DrawOrderType>(order)};
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, static_cast<DrawOrderType>(sprite_segment_begin), boundary, day_color, segment.Effect);
-            DrawFogSlot(draw_area, boundary);
-
-            sprite_segment_begin = order + 1;
-        }
-
-        if (sprite_segment_begin <= segment_end) {
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, static_cast<DrawOrderType>(sprite_segment_begin), segment.To, day_color, segment.Effect);
-        }
-    }
-}
-
-void MapView::PrepareCritterSceneFrames(const irect32& draw_area)
-{
-#if FO_ENABLE_3D
-    FO_TRACE_ZONE(Model);
-
-    for (auto& cr : _critters) {
-        if (!cr->IsMapSpriteValid()) {
-            continue;
-        }
-
-        auto mspr {cr->GetMapSprite()};
-        auto spr {mspr->GetSprite()};
-        auto model {cr->GetModel()};
-
-        if (!model || !spr->IsDirectDraw() || !_engine->SprMngr.GetMapSpriteDrawRect(mspr, draw_area)) {
-            continue;
-        }
-
-        // An animation callback may replace the model while it poses; the sprite owns the posing instance
-        auto sprite_owner {spr->shared_from_this()};
-        ignore_unused(sprite_owner);
-
-        (void)model->PrepareSceneFrame(_engine->Settings->Render.ModelProjFactor);
-    }
-#else
-    ignore_unused(draw_area);
-#endif
+    bool sprite_fog {has_fog()};
+    ucolor day_color {GetMapDayColor()};
+    draw_segment(DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, _engine->EffectMngr.Effects.Generic, true, sprite_fog, day_color);
+    draw_segment(DrawOrderType::Roof, DrawOrderType::Last, _engine->EffectMngr.Effects.Roof, true, sprite_fog, day_color);
 }
 
 void MapView::DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order)
@@ -3460,7 +3514,14 @@ void MapView::DrawViewAreaMask(const irect32& draw_area)
     _engine->SprMngr.DrawPoints(points, RenderPrimitiveType::TriangleStrip, &draw_area, effect);
 }
 
-void MapView::ProcessScroll(timespan elapsed)
+// Each step covers a share of the way that is still left, so several steps in one frame compound instead of adding up
+static auto GetEasedShare(int32_t speed, timespan step_dt, int32_t steps) -> float32_t
+{
+    float32_t step_share {std::clamp(numeric_cast<float32_t>(speed) / 10.0f * step_dt.to_sec<float32_t>(), 0.0f, 1.0f)};
+    return 1.0f - std::pow(1.0f - step_share, numeric_cast<float32_t>(steps));
+}
+
+void MapView::ProcessScroll(timespan step_dt, int32_t steps)
 {
     bool is_manual_scrolling {IsManualScrolling()};
 
@@ -3471,9 +3532,9 @@ void MapView::ProcessScroll(timespan elapsed)
     fpos32 scroll {};
 
     if (_autoScrollActive) {
-        float32_t scroll_step {numeric_cast<float32_t>(_autoScrollSpeed) / 10.0f * elapsed.to_sec<float32_t>()};
-        scroll.x = lerp(0.0f, _autoScrollOffset.x, scroll_step);
-        scroll.y = lerp(0.0f, _autoScrollOffset.y, scroll_step);
+        float32_t scroll_share {GetEasedShare(_autoScrollSpeed, step_dt, steps)};
+        scroll.x = lerp(0.0f, _autoScrollOffset.x, scroll_share);
+        scroll.y = lerp(0.0f, _autoScrollOffset.y, scroll_share);
 
         _autoScrollOffset -= scroll;
 
@@ -3506,7 +3567,7 @@ void MapView::ProcessScroll(timespan elapsed)
         }
 
         float32_t zoom {GetSpritesZoom()};
-        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * elapsed.to_sec<float32_t>()};
+        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * step_dt.to_sec<float32_t>() * numeric_cast<float32_t>(steps)};
         scroll.x *= scroll_step;
         scroll.y *= scroll_step;
     }
@@ -3524,7 +3585,7 @@ void MapView::ChangeZoom(float32_t new_zoom, fpos32 anchor)
     SetSpritesZoomTarget(new_zoom);
 }
 
-void MapView::ProcessZoom(timespan elapsed)
+void MapView::ProcessZoom(timespan step_dt, int32_t steps)
 {
     if (!_engine->Settings->View.MapZoomEnabled) {
         return;
@@ -3550,10 +3611,9 @@ void MapView::ProcessZoom(timespan elapsed)
     }
 
     if (init_zoom >= min_zoom && init_zoom <= max_zoom) {
-        int32_t zoom_speed {_engine->Settings->Hex.ZoomSpeed};
         constexpr float32_t zoom_stop_bias {0.001f};
 
-        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, elapsed.to_sec<float32_t>() * numeric_cast<float32_t>(zoom_speed) / 10.0f)};
+        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, GetEasedShare(_engine->Settings->Hex.ZoomSpeed, step_dt, steps))};
 
         if (std::abs(new_zoom - clamped_target_zoom) < zoom_stop_bias) {
             new_zoom = clamped_target_zoom;
@@ -3696,9 +3756,8 @@ void MapView::InstantScroll(fpos32 scroll)
 
 void MapView::ScrollToHex(mpos hex, ipos16 hex_offset, int32_t speed, bool can_stop)
 {
-    ipos32 hex_pos {GeometryHelper::GetHexOffset(GetCenterRawHex(), ipos32(hex))};
     _autoScrollActive = false;
-    ApplyScrollOffset(hex_pos - ipos32(hex_offset) - GetScrollOffset().round<int32_t>(), speed, can_stop);
+    ApplyScrollOffset(GetScrollToHexCenter(hex, ipos32(hex_offset)).round<int32_t>(), speed, can_stop);
 }
 
 void MapView::ApplyScrollOffset(ipos32 offset, int32_t speed, bool can_stop)
@@ -4065,6 +4124,50 @@ void MapView::DrawHexCritter(ptr<CritterHexView> cr, ptr<Field> field, mpos hex)
     else {
         auto mspr {cr->AddSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
         AddSpriteToChain(field, mspr);
+
+        // A body standing on several hexes is cut into strips, so each column sorts with the row of its front hex
+        if (cr->GetMultihex() > 0 && AtlasSprite::FindRegionDrawable(cr->GetSprite())) {
+            AddBodyStrips(cr, mspr, field, hex);
+        }
+    }
+}
+
+// Column k of the body belongs to the footprint hex nearest to the camera, as sprite geometry strips of items do; all
+// strips keep the critter hex, so light, depth and the entity hex queries stay those of the whole body
+void MapView::AddBodyStrips(ptr<CritterHexView> cr, ptr<MapSprite> origin, ptr<Field> field, mpos hex)
+{
+    int32_t hexes_around {GeometryHelper::HexesInRadius(cr->GetMultihex())};
+    vector<ipos32> raw_hexes {};
+    raw_hexes.reserve(numeric_cast<size_t>(hexes_around));
+
+    for (int32_t i {0}; i < hexes_around; i++) {
+        ipos32 raw_hex {ipos32(hex)};
+        GeometryHelper::MoveHexAroundAwayUnsafe(raw_hex, i);
+        raw_hexes.emplace_back(raw_hex);
+    }
+
+    SpriteGeometryStrips strips {SpriteGeometryHelper::ComputeStrips(raw_hexes)};
+
+    if (strips.Hexes.size() < 2) {
+        return;
+    }
+
+    for (size_t i {0}; i < strips.Hexes.size(); i++) {
+        int32_t left {i == 0 ? std::numeric_limits<int32_t>::min() : strips.Cuts[i - 1]};
+        int32_t right {i + 1 == strips.Hexes.size() ? std::numeric_limits<int32_t>::max() : strips.Cuts[i]};
+        ipos32 raw_sort_hex {raw_hexes[numeric_cast<size_t>(strips.Hexes[i])]};
+        mpos sort_hex {_mapSize.is_valid_pos(raw_sort_hex) ? _mapSize.from_raw_pos(raw_sort_hex) : hex};
+
+        // The strip under the sprite root is the critter sprite itself
+        if (left <= 0 && 0 < right) {
+            origin->SetBodyStrip(left, right, sort_hex);
+            continue;
+        }
+
+        auto strip {cr->AddExtraSprite(_mapSprites, DrawOrderType::Critter, hex, 0, &field->Offset)};
+        strip->SetBodyStrip(left, right, sort_hex);
+
+        AddSpriteToChain(field, strip);
     }
 }
 
@@ -4191,33 +4294,43 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
     return {};
 }
 
+// A picture cut into strips or ground bands competes through the part drawn at the point
+static auto FindMapSpritePartAt(ptr<const HexView> view, ipos32 map_pos) -> ptr<const MapSprite>
+{
+    auto origin {view->GetMapSprite()};
+    auto extra_sprites {view->GetExtraMapSprites()};
+
+    if ((!origin->GetClipX() && !origin->GetClipY()) || !extra_sprites) {
+        return origin;
+    }
+
+    for (const auto& [mspr, valid] : *extra_sprites) {
+        if (!valid || !mspr) {
+            continue;
+        }
+
+        auto clip_x {mspr->GetClipMapX()};
+        auto clip_y {mspr->GetClipMapY()};
+
+        if (clip_x && (map_pos.x < clip_x->first || map_pos.x >= clip_x->second)) {
+            continue;
+        }
+        if (clip_y && (map_pos.y < clip_y->first || map_pos.y >= clip_y->second)) {
+            continue;
+        }
+
+        return mspr.as_ptr();
+    }
+
+    // The point inside the origin part, or beside the picture such as inside the click tolerance, keeps the origin
+    return origin;
+}
+
 auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t extra_range, bool check_transparent) -> pair<nptr<CritterHexView>, nptr<const MapSprite>>
 {
     FO_TRACE_ZONE(Map);
 
     ipos32 pos {ScreenToMapPos(screen_pos)};
-
-    auto find_ground_band_at {[](ptr<const HexView> view, int32_t map_y) -> ptr<const MapSprite> {
-        auto origin {view->GetMapSprite()};
-        auto extra_sprites {view->GetExtraMapSprites()};
-
-        if (!origin->GetClipY() || !extra_sprites) {
-            return origin;
-        }
-
-        for (const auto& [mspr, valid] : *extra_sprites) {
-            if (!valid || !mspr) {
-                continue;
-            }
-
-            if (auto clip_y {mspr->GetClipMapY()}; clip_y && map_y >= clip_y->first && map_y < clip_y->second) {
-                return mspr.as_ptr();
-            }
-        }
-
-        // A point beside the picture, such as one inside the click tolerance, keeps the origin band
-        return origin;
-    }};
 
     nptr<CritterHexView> best {nullptr};
     nptr<const MapSprite> best_mspr {nullptr};
@@ -4233,8 +4346,7 @@ auto MapView::GetCritterAtScreen(ipos32 screen_pos, bool ignore_chosen, int32_t 
             continue;
         }
 
-        // A flattened critter competes through the ground band under the point, which is the one drawn there
-        auto mspr {find_ground_band_at(cr, pos.y)};
+        auto mspr {FindMapSpritePartAt(cr, pos)};
         int64_t sort_value {safe_numeric_cast<int64_t>(mspr->GetSortValue())};
 
         if (sort_value <= best_sort) {
@@ -4269,7 +4381,7 @@ auto MapView::GetCrittersAtScreen(ipos32 screen_pos, int32_t extra_range) -> vec
         }
     }
 
-    std::ranges::stable_sort(hits, std::ranges::greater {}, [](ptr<CritterHexView> cr) { return cr->GetMapSprite()->GetSortValue(); });
+    std::ranges::stable_sort(hits, std::ranges::greater {}, [pos](ptr<CritterHexView> cr) { return FindMapSpritePartAt(cr, pos)->GetSortValue(); });
     return hits;
 }
 
@@ -4328,16 +4440,37 @@ auto MapView::GetEntityAtScreen(ipos32 screen_pos, int32_t extra_range, bool che
 
 auto MapView::CheckGagItem(mpos hex, const function<bool(ptr<const ItemHexView>)>& gag_callback) const -> bool
 {
+    if (!_hexField->GetCellForReading(hex).MovableWithGag) {
+        return false;
+    }
+
+    // A callback may add, move or remove items, so it walks a snapshot while the live cell decides the result
+    auto items {copy_hold_ref(vector<ptr<ItemHexView>> {_hexField->GetCellForReading(hex).Items})};
+    unordered_set<ptr<ItemHexView>> allowed_items {};
+
+    for (ptr<ItemHexView> item : items) {
+        if (!vec_exists(_hexField->GetCellForReading(hex).Items, item) || !item->GetIsGag()) {
+            continue;
+        }
+
+        if (!gag_callback(item)) {
+            return false;
+        }
+
+        allowed_items.emplace(item);
+    }
+
     const auto& field {_hexField->GetCellForReading(hex)};
 
+    if (!field.MoveBlocked) {
+        return true;
+    }
     if (!field.MovableWithGag) {
         return false;
     }
 
-    for (ptr<const ItemHexView> item : field.Items) {
-        if (item->GetIsGag() && !gag_callback(item)) {
-            return false;
-        }
+    for (ptr<ItemHexView> item : field.Items) {
+        FO_VERIFY_AND_THROW(!item->GetIsGag() || allowed_items.contains(item), "Client map gained an unchecked pathfinding obstacle during callback");
     }
 
     return true;
@@ -4471,9 +4604,8 @@ void MapView::InstantScrollTo(mpos center_hex)
 {
     FO_VERIFY_AND_THROW(!_viewField.empty(), "Client map view-field is empty while scrolling to a center hex", GetId(), center_hex, _mapSize, _wVisible, _hVisible);
 
-    ipos32 new_screen_hex {ConvertToScreenRawHex(ipos32(center_hex))};
-    ipos32 offset_to_new_pos {GeometryHelper::GetHexOffset(_screenRawHex, new_screen_hex)};
-    InstantScroll(fpos32(offset_to_new_pos));
+    _autoScrollActive = false;
+    InstantScroll(GetScrollToHexCenter(center_hex, {}));
 }
 
 void MapView::RebuildMap()

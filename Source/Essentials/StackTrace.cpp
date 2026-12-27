@@ -78,7 +78,6 @@ enum class native_first_frame : uint8_t
 {
     omitted,
     call_site,
-    faulting,
 };
 #endif
 
@@ -133,12 +132,18 @@ static auto read_pe_build_id(uintptr_t module_base) noexcept -> std::string;
 #elif HAS_NATIVE_TRACE && FO_LINUX
 static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept -> int32_t;
 #endif
+#if HAS_NATIVE_TRACE
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t;
+#endif
 static auto make_native_address_key(stack_trace::native_frame_address addr) noexcept -> uintptr_t;
 static auto is_low_native_address(stack_trace::native_frame_address addr) noexcept -> bool;
+#if HAS_NATIVE_TRACE
 static auto is_unresolved_native_name(std::string_view s) noexcept -> bool;
+#endif
 static auto is_constructor_name(std::string_view name) noexcept -> bool;
+#if HAS_NATIVE_TRACE
 static void trim_in_place(std::string& s) noexcept;
+#endif
 static auto get_stack_trace_state() noexcept -> stack_trace_state&;
 
 // Kept out of line so that its own frame is the one the capture skips
@@ -1201,6 +1206,7 @@ static auto on_elf_module(dl_phdr_info* info, size_t size, void* data) noexcept 
 }
 #endif
 
+#if HAS_NATIVE_TRACE
 static auto make_native_function_key(stack_trace::native_frame_address addr, std::string_view name) noexcept -> uintptr_t
 {
     if (is_unresolved_native_name(name)) {
@@ -1209,6 +1215,7 @@ static auto make_native_function_key(stack_trace::native_frame_address addr, std
 
     return static_cast<uintptr_t>(std::hash<std::string_view> {}(name));
 }
+#endif
 
 static auto make_native_address_key(stack_trace::native_frame_address addr) noexcept -> uintptr_t
 {
@@ -1222,10 +1229,12 @@ static auto is_low_native_address(stack_trace::native_frame_address addr) noexce
     return addr < 0x10000U;
 }
 
+#if HAS_NATIVE_TRACE
 static auto is_unresolved_native_name(std::string_view s) noexcept -> bool
 {
     return s.empty() || s == "??" || s == "???" || s == "??:0";
 }
+#endif
 
 // Reads a demangled name as scope::Type::Type, with template arguments and the parameter list after either part
 static auto is_constructor_name(std::string_view name) noexcept -> bool
@@ -1270,6 +1279,7 @@ static auto is_constructor_name(std::string_view name) noexcept -> bool
     return !member.empty() && member == scope;
 }
 
+#if HAS_NATIVE_TRACE
 static void trim_in_place(std::string& s) noexcept
 {
     size_t first {s.find_first_not_of(" \t\r\n")};
@@ -1283,6 +1293,7 @@ static void trim_in_place(std::string& s) noexcept
     s.erase(last + 1);
     s.erase(0, first);
 }
+#endif
 
 static auto get_stack_trace_state() noexcept -> stack_trace_state&
 {
@@ -1676,7 +1687,7 @@ static void walk_native_cursor(unw_cursor_t& cursor, native_first_frame first, b
         return;
     }
 
-    if (first != native_first_frame::omitted && !record(first == native_first_frame::faulting ? ip : ip - 1)) {
+    if (first != native_first_frame::omitted && !record(ip - 1)) {
         return;
     }
 
@@ -1745,21 +1756,27 @@ static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::
     // Registers_arm64 keeps x0-x28, fp, lr, sp and pc in this order
     constexpr size_t LR_INDEX {30};
     constexpr size_t SP_INDEX {31};
-    constexpr size_t PC_INDEX {32};
+    constexpr size_t IP_INDEX {32};
 
     for (size_t i {0}; i <= LR_INDEX; i++) {
         context.data[i] = uctx.uc_mcontext.regs[i];
     }
 
     context.data[SP_INDEX] = uctx.uc_mcontext.sp;
-    context.data[PC_INDEX] = uctx.uc_mcontext.pc;
+    context.data[IP_INDEX] = uctx.uc_mcontext.pc;
 
     // A call through a null function pointer left the return address in the link register
-    if (context.data[PC_INDEX] == 0) {
-        context.data[PC_INDEX] = context.data[LR_INDEX];
+    if (context.data[IP_INDEX] == 0) {
+        context.data[IP_INDEX] = context.data[LR_INDEX];
         resumed_after_call = true;
     }
 #endif
+
+    // The unwinder takes every address for a return address and leaves out the unwind row that begins right at it.
+    // A stack-probing prologue faults exactly on such a row, so the walk starts one byte into the instruction
+    if (!resumed_after_call) {
+        context.data[IP_INDEX]++;
+    }
 
     unw_cursor_t cursor {};
 
@@ -1767,7 +1784,7 @@ static auto walk_signal_context(const ucontext_t& uctx, std::array<stack_trace::
         return false;
     }
 
-    walk_native_cursor(cursor, resumed_after_call ? native_first_frame::call_site : native_first_frame::faulting, false, 0, out_frames, out_count, out_truncated);
+    walk_native_cursor(cursor, native_first_frame::call_site, false, 0, out_frames, out_count, out_truncated);
     return out_count != 0;
 
 #else

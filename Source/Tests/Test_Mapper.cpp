@@ -27,6 +27,47 @@ TEST_CASE("MapperEngineClearsTheStartingUpFlagOnceItRuns")
     CHECK_FALSE(mapper->IsStartingUp());
 }
 
+TEST_CASE("ItemAnimationPhaseRejectsNonFiniteValuesBeforeSpriteInitialization")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+    auto map {mapper->LoadMapFromText("PhaseValidation", "PhaseValidation.fomap", MakeMapText({}))};
+    REQUIRE(map);
+    auto proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(SCENERY_A))};
+    REQUIRE(proto);
+    auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {123}, proto)};
+
+    REQUIRE_NOTHROW(item->SetAnimPhase(0.5f));
+    CHECK_THROWS(item->SetAnimPhase(std::numeric_limits<float32_t>::quiet_NaN()));
+    CHECK_THROWS(item->SetAnimPhase(std::numeric_limits<float32_t>::infinity()));
+    CHECK_THROWS(item->SetAnimPhase(-std::numeric_limits<float32_t>::infinity()));
+    CHECK_NOTHROW(item->SetAnimPhase(0.25f));
+}
+
+TEST_CASE("ItemAnimationRejectedPhaseDoesNotBreakSpriteRefresh")
+{
+    auto settings {MakeMapperTestSettings()};
+    auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources({}, true), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
+    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(mapper->Hashes.to_hashed_string("PhaseMap"), mapper->GetPropertyRegistrar("Map"))};
+    map_proto->SetSize(msize {32, 32});
+    map_proto->SetWorkHex(mpos {5, 5});
+    auto map {safe_alloc::make_refcounted<MapView>(mapper.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    ProtoItem item_proto {mapper->Hashes.to_hashed_string("PhaseItem"), mapper->GetPropertyRegistrar("Item")};
+    item_proto.SetPicMap(mapper->Hashes.to_hashed_string(TILE_PICTURE));
+    auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {123}, make_ptr(&item_proto))};
+    item->Init();
+    REQUIRE(dynamic_cast<const SpriteSheet*>(item->GetAnim().get()) != nullptr);
+    item->SetAnimPhase(0.25f);
+    REQUIRE(item->GetAnim()->GetPhase() == Catch::Approx(0.25f));
+
+    CHECK_THROWS(item->SetAnimPhase(std::numeric_limits<float32_t>::quiet_NaN()));
+    REQUIRE_NOTHROW(item->RefreshAnim());
+    CHECK(item->GetAnim()->GetPhase() == Catch::Approx(0.25f));
+}
+
 TEST_CASE("MapperMultihexMeshMerge")
 {
     auto settings {MakeMapperTestSettings()};
@@ -1547,7 +1588,7 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
 #endif
 
     // The viewer lays its controls out in child windows, so each press is addressed to the owning child
-    for (string_view toggle : {"Direct draw", "Root", "Name level", "Draw rect", "View rect"}) {
+    for (string_view toggle : {"Root", "Name level", "Draw rect", "View rect"}) {
         INFO(toggle);
         REQUIRE(ImGuiTestHarness::ActivateChildItem("Animation Viewer", {"Preview"}, toggle));
 
@@ -1637,9 +1678,9 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
     REQUIRE_NOTHROW(particle_viewer.SaveSettings());
 
 #if FO_SPARK_PARTICLES || FO_EFFEKSEER_PARTICLES
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 9);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 8);
 #else
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 9);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 8);
 #endif
 }
 
@@ -2871,6 +2912,13 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PreviewPolicyResources")};
     source->AddFile("Policy.fofrm", BakerTests::MakeMultiFrameBakedSprite(5, 2, 2, 100));
     resources.AddCustomSource(std::move(source));
+
+    // The mapper opens a viewer of its own, and a critter that an interrupted run left in the store
+    // would have every pair resolved and cached there before this test subscribes
+    SettingsStorage viewer_settings {"AnimationViewer"};
+    viewer_settings.Remove("SelectedProto");
+    auto clear_settings {scope_exit([&]() noexcept { safe_call([&] { viewer_settings.Remove("SelectedProto"); }); })};
+
     auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, std::move(resources), &GetApp()->MainWindow)};
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
     mapper->InitIface();
@@ -2893,10 +2941,7 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
 
     mapper->OnCritterAnimationSprite.Subscribe(std::move(resolution));
 
-    SettingsStorage viewer_settings {"AnimationViewer"};
-    string previous_proto {viewer_settings.GetString("SelectedProto")};
     viewer_settings.SetString("SelectedProto", CRITTER_A);
-    auto restore_settings {scope_exit([&]() noexcept { safe_call([&] { viewer_settings.SetString("SelectedProto", previous_proto); }); })};
     REQUIRE(ImGui::GetCurrentContext() == nullptr);
     ImGuiExt::Init();
     auto destroy_context {scope_exit([]() noexcept { ImGui::DestroyContext(); })};
@@ -2941,7 +2986,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
     REQUIRE(sprite);
 
     for (int32_t index {0}; index < sprite->GetFramesCount(); index++) {
-        sprite->SetFrame(index, sprite->GetSprite(index)->MakeCopy(), ipos32 {40 + index, -17}, sprite->GetSpriteMotion()[index]);
+        sprite->SetFrame(index, sprite->GetSprite(index)->MakeCopy(), ipos32 {40 + index, -17}, sprite->GetSpriteMotion()[numeric_cast<size_t>(index)]);
     }
 
     uint32_t spr_id {mapper->AnimAdd(sprite)};
@@ -3010,7 +3055,7 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
         REQUIRE(frames->GetSprite(0) != frames->GetSprite(2));
 
         normalized_position = 0.1f;
-        auto frame_time {mapper->GameTime.GetFrameTime()};
+        nanotime frame_time {mapper->GameTime.GetFrameTime()};
 
         SECTION("FreezeKeepsRoundedPositionBeforeAndAfterProcessing")
         {
@@ -4052,7 +4097,7 @@ TEST_CASE("MapperPlacesItemsWithChosenDir")
         REQUIRE(mapper->ActiveItemProtos);
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == proto_id) {
                 mapper->SetActiveProtoIndex(i);
                 mapper->SetCurMode(MapperEngine::CUR_MODE_PLACE_OBJECT);
                 return;
@@ -6130,7 +6175,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         int32_t proto_index {-1};
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == geometry_a) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == geometry_a) {
                 proto_index = i;
             }
         }
@@ -6165,7 +6210,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
         hstring tile_a {mapper->Hashes.to_hashed_string(TILE_A)};
 
         for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-            if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == tile_a) {
+            if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == tile_a) {
                 mapper->SetActiveProtoIndex(i);
             }
         }
@@ -6219,7 +6264,7 @@ TEST_CASE("MapperDrawsGeometryPanelsHeadlessly")
             hstring proto_id {mapper->Hashes.to_hashed_string(proto_name)};
 
             for (int32_t i {0}; i < numeric_cast<int32_t>(mapper->ActiveItemProtos->size()); i++) {
-                if ((*mapper->ActiveItemProtos)[i]->GetProtoId() == proto_id) {
+                if ((*mapper->ActiveItemProtos)[numeric_cast<size_t>(i)]->GetProtoId() == proto_id) {
                     mapper->SetActiveProtoIndex(i);
                     return true;
                 }

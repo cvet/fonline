@@ -88,6 +88,7 @@ public:
     [[nodiscard]] auto GetSpriteGeometries() const -> vector<pair<hstring, ptr<const SpriteGeometry>>>;
     [[nodiscard]] auto GetProtoMigrators() const noexcept -> const auto& { return _protoMigrators; }
     [[nodiscard]] auto ResolveDocumentProto(hstring owner, hstring target, const AnyData::Document& document) const -> hstring;
+    void VerifyDocumentMigrators() const;
 
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);

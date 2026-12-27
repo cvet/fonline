@@ -186,6 +186,10 @@ Continue with the [canonical English explanation](en/explanation/rendering/#sing
 
 Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-items-with-sprite-geometry).
 
+### Strips of multihex critters
+
+Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-multihex-critters).
+
 ### Ground bands of flattened sprites
 
 Continue with the [canonical English explanation](en/explanation/rendering/#ground-bands-of-flattened-sprites).

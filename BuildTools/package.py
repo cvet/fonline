@@ -133,6 +133,17 @@ PACKAGER_TO_CXX_BINARY_TARGET_ARCH = {
 	('Web', 'wasm'): 'wasm',
 }
 
+def resource_path_matches_target(target: str, resource_path: str) -> bool:
+	"""Check the suffix of each component, including the pack and role directories."""
+	excluded_suffixes = RESOURCE_TARGET_EXCLUDED_SUFFIXES.get(target, ())
+	return not any(part.endswith(excluded_suffixes) for part in Path(resource_path).parts)
+
+
+def is_client_symbol_path(relative_path: str) -> bool:
+	# The server keeps client symbols outside its resource packs
+	return relative_path.startswith((MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/', NATIVE_CLIENT_SYMBOLS_DIRECTORY + '/'))
+
+
 def positive_job_count(value: str) -> int:
 	try:
 		jobs = int(value)
@@ -1641,11 +1652,8 @@ class Packager:
 	def filter_resource_file(self, target: str, file_path: str) -> bool:
 		if not os.path.isfile(file_path):
 			return False
-		excluded_suffixes = RESOURCE_TARGET_EXCLUDED_SUFFIXES.get(target, ())
 		resource_path = os.path.relpath(file_path, self.baking_path) if self.baking_path else file_path
-		if any(path_part.endswith(excluded_suffixes) for path_part in Path(resource_path).parts):
-			return False
-		return True
+		return resource_path_matches_target(target, resource_path)
 
 	def get_resource_usage_allowlists(self) -> dict[str, frozenset[str]]:
 		assert self.baking_path, 'Baking path is not initialized'
@@ -1681,9 +1689,7 @@ class Packager:
 				if relative_path == selected_config_relative_path or not PurePosixPath(relative_path).suffix.startswith('.fomain-')
 			]
 
-		# Client symbols are no resource of any target: the server package keeps them in its ClientSymbols directory
-		client_symbol_prefixes = (MANAGED_CLIENT_SYMBOLS_DIRECTORY + '/', NATIVE_CLIENT_SYMBOLS_DIRECTORY + '/')
-		selected_paths = [relative_path for relative_path in selected_paths if not relative_path.startswith(client_symbol_prefixes)]
+		selected_paths = [relative_path for relative_path in selected_paths if not is_client_symbol_path(relative_path)]
 
 		files = [os.path.join(pack_root, *relative_path.split('/')) for relative_path in selected_paths]
 		files = [file_path for file_path in files if self.filter_resource_file(target, file_path)]

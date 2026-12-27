@@ -80,6 +80,8 @@ void ParticleSprite::ApplyAtlasSetup() const
     ParticleSpriteFrame layout {_particle->ComputeSpriteFrame(*_factory->_settings)};
     mat44 proj {_sprMngr->GetRender().CreateOrthoMatrix(0.0f, layout.ProjWidth, 0.0f, layout.ProjHeight, -10.0f, 10.0f)};
 
+    // The map lights the finished atlas sprite, so discard any tint from a previous scene draw
+    _particle->SetTint(ucolor {255, 255, 255});
     _particle->Setup(proj, layout.World, {}, _lookDirAngle, {}, false);
 }
 
@@ -120,7 +122,7 @@ void ParticleSprite::DrawToAtlas()
     _factory->DrawParticleToAtlas(this);
 }
 
-void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth) const
+void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth, ucolor tint) const
 {
     FO_TRACE_ZONE(Particles);
 
@@ -140,6 +142,7 @@ void ParticleSprite::DrawInScene(fpos32 scene_pos, float32_t depth) const
     }
 
     _particle->RefreshRenderTransform();
+    _particle->SetTint(tint);
     _particle->Draw();
 }
 
@@ -203,7 +206,7 @@ auto ParticleSpriteFactory::LoadTexture(hstring path) -> pair<nptr<RenderTexture
 
     if (auto it {_loadedParticleTextures.find(path)}; it == _loadedParticleTextures.end()) {
         // Particle UVs address the complete source bitmap; this callback cannot carry a cropped frame's SourceOffset
-        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, AtlasType::MeshTextures)};
+        auto atlas_spr {_resMngr->LoadSpriteAsQuad(path, AtlasType::ParticleTextures)};
 
         if (atlas_spr) {
             _loadedParticleTextures[path] = atlas_spr;

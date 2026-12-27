@@ -43,11 +43,13 @@ tool. Together these paths contain:
 - `Source/Tools/SparkParticleEditor.cpp`
 - `Source/Applications/BakerApp.cpp`
 - `Source/Applications/ASCompilerApp.cpp`
+- `Source/Applications/ManagedScriptBakerApp.cpp`
 - `Source/Applications/MapperApp.cpp`
 - `Source/Applications/AnimationViewerApp.cpp`
 - `Source/Applications/ParticleViewerApp.cpp`
 - `Source/Applications/GeometryViewerApp.cpp`
 - `Source/Applications/TestingApp.cpp`
+- `Source/Applications/FuzzingApp.cpp`
 - `BuildTools/EffekseerEditor/build.ps1`
 - `BuildTools/buildtools.py`
 - `ThirdParty/Effekseer/Dev/Editor/`
@@ -58,11 +60,13 @@ tool. Together these paths contain:
 
 The tool layer has three main shapes:
 
-1. **Batch command tools** — `BakerApp.cpp` and `ASCompilerApp.cpp` run deterministic file transformations from project settings and resource packs.
-2. **Interactive runtime tool** — `MapperApp.cpp` creates the frontend window and drives Mapper's per-frame map/content editing loop.
+1. **Batch command tools** — `BakerApp.cpp`, `ASCompilerApp.cpp`, and `ManagedScriptBakerApp.cpp` run deterministic file transformations from project settings and resource packs.
+2. **Interactive runtime tools** — `MapperApp.cpp` creates the frontend window and drives Mapper's per-frame map/content editing loop. The three viewer apps show one content type each.
 3. **Reusable processors** — `Source/Tools/*Baker.*`, `Mapper.*`, and the particle-subeditor implementations provide the reusable work behind the apps.
 
 For CMake target creation and package wiring, see [Applications](../applications.md) and [BuildTools Pipeline](../cmake-and-buildtools/pipeline.md). For resource bake internals, see [Baking Pipeline](../../explanation/content-pipeline/baking.md).
+
+Client, server, Mapper, viewer, and baker applications can also carry an agent host, which lets an external tool observe and drive the running process. `FO_AGENT_INTERFACE_ROLES` selects the roles that compile it in. See [Agent Host](../../how-to/project/agent-host.md).
 
 ## Application entry points
 
@@ -78,6 +82,14 @@ Use it for full resource baking. `BuildTools/cmake/stages/ScriptsAndBaking.cmake
 
 Use it for the `CompileAngelScript` build path. The broader script runtime is documented in [Scripting](../../explanation/scripting-runtime/).
 
+### Managed script compiler app
+
+`Source/Applications/ManagedScriptBakerApp.cpp` prepares metadata and builds the managed assemblies of resource packs that include `ManagedScriptBaker`. It exists when `FO_MANAGED_SCRIPTING` is enabled.
+
+Use it for the `CompileManagedScripts` build path. See [Managed C# Scripting](../../how-to/scripting/managed-csharp.md).
+
+Native C++ script modules have no separate compiler app: the resource bake builds them. See [Native C++ Scripting](../../how-to/scripting/native-cpp.md).
+
 ### Mapper app
 
 `Source/Applications/MapperApp.cpp` initializes the frontend/application layer, waits for persistent data readiness on Web builds, constructs `MapperEngine`, locks input when running headless, calls `MapperMainLoop()` every frame, and shuts the mapper down on exit.
@@ -90,6 +102,10 @@ automation, and script helper details.
 ### Testing app
 
 `Source/Applications/TestingApp.cpp` is the test runner entry point. Use the [native test-suite inventory](../../../../Source/Tests/README.md) and [Testing](../../contributing/testing/) for suite ownership.
+
+### Fuzzing app
+
+`Source/Applications/FuzzingApp.cpp` is the libFuzzer entry point. `FO_FUZZING` adds the `<DevName>_Fuzzing` target and the `RunFuzzing` command.
 
 ## Baking tools
 
@@ -118,11 +134,11 @@ Built-in baker implementations:
 - `Source/Tools/MapBaker.*` — bakes map files and validates map/proto relationships.
 - `Source/Tools/TextBaker.*` — bakes text packs.
 - `Source/Tools/ProtoTextBaker.*` — bakes prototype text data.
-- `Source/Tools/ModelMeshBaker.*` - bakes current FBX/OBJ hierarchy, mesh, skinning, material, and animation data when 3D support is enabled; see [Model Format](../../how-to/content/model-format.md).
-- `Source/Tools/ModelInfoBaker.*` - validates and bakes `.fo3d` composition plus the common model-animation duration table when 3D support is enabled; see [Model Format](../../how-to/content/model-format.md) and [Model Animation](../../how-to/content/model-animation.md).
+- `Source/Tools/ModelMeshBaker.*` - bakes current FBX/OBJ hierarchy, mesh, skinning, and material data when 3D support is enabled; see [Model Format](../../how-to/content/model-format.md).
+- `Source/Tools/ModelInfoBaker.*` - validates and bakes `.fo3d` composition, the runtime rig with its animation clips, and the common model-animation duration table when 3D support is enabled; see [Model Format](../../how-to/content/model-format.md) and [Model Animation](../../how-to/content/model-animation.md).
 - `Source/Tools/AngelScriptBaker.*` — compiles/bakes AngelScript bytecode resources when AngelScript support is enabled.
 - `Source/Tools/ManagedScriptBaker.*` — generates the C# API/project and builds target-specific managed assemblies when Managed scripting is enabled.
-- `Source/Tools/NativeScriptBaker.*` — generates the C++ API headers and module project and builds a shared library per role and target when native scripting is enabled; see [Scripting](../../explanation/scripting-runtime/index.md).
+- `Source/Tools/NativeScriptBaker.*` — generates the C++ API headers and module project and builds a shared library per role and target when native scripting is enabled; see [Native C++ Scripting](../../how-to/scripting/native-cpp.md).
 
 Model animation tuple, speed, alias, metadata, and typed lookup semantics live in [Model Animation](../../how-to/content/model-animation.md). Per-frame 2D sprite offsets and movement-driven walk/run cycles live in [Sprite Root Motion](../../how-to/content/sprite-root-motion.md). Detailed bake ordering, settings, output writing, and validation live in [Baking Pipeline](../../explanation/content-pipeline/baking.md).
 
@@ -280,7 +296,10 @@ Baker/tool behavior is covered by focused tests in `Source/Tests/`:
 - `Test_ConfigBaker.cpp`
 - `Test_MetadataBaker.cpp`
 - `Test_RawCopyBaker.cpp`
+- `Test_AudioBaker.cpp`
+- `Test_AudioBakerAcm.cpp`
 - `Test_ImageBaker.cpp`
+- `Test_SpriteGeometryBaker.cpp`
 - `Test_EffectBaker.cpp`
 - `Test_ParticleBaker.cpp`
 - `Test_ProtoBaker.cpp`
@@ -289,8 +308,14 @@ Baker/tool behavior is covered by focused tests in `Source/Tests/`:
 - `Test_TextBaker.cpp`
 - `Test_ModelBaker.cpp`
 - `Test_AngelScriptBaker.cpp`
+- `Test_ManagedScriptBaker.cpp`
+- `Test_NativeScripting.cpp`
+- `Test_Mapper.cpp`
+- `Test_MapperFrameAbort.cpp`
+- `Test_AngelScriptMapper.cpp`
+- `Test_GeometryViewer.cpp`
 
-Mapper UI behavior is less directly covered by focused unit tests. Validate those paths through Mapper itself.
+These tests do not replace a visible check of the Mapper UI. Validate changed windows and controls through Mapper itself.
 
 ## Change routing
 
@@ -298,7 +323,9 @@ Mapper UI behavior is less directly covered by focused unit tests. Validate thos
 - Model animation tuples and effective-duration metadata: `Source/Tools/ModelInfoBaker.*`, [Model Animation](../../how-to/content/model-animation.md).
 - Image-frame offsets and 2D walk/run alignment: `Source/Tools/ImageBaker.*`, `Source/Client/CritterHexView.*`, [Sprite Root Motion](../../how-to/content/sprite-root-motion.md).
 - Full resource bake orchestration: `Source/Tools/Baker.*`, `Source/Applications/BakerApp.cpp`, [Baking Pipeline](../../explanation/content-pipeline/baking.md).
-- Script bytecode compilation: `Source/Tools/AngelScriptBaker.*`, `Source/Applications/ASCompilerApp.cpp`, [Scripting](../../explanation/scripting-runtime/).
+- AngelScript bytecode compilation: `Source/Tools/AngelScriptBaker.*`, `Source/Applications/ASCompilerApp.cpp`, [Scripting](../../explanation/scripting-runtime/).
+- Managed assembly compilation: `Source/Tools/ManagedScriptBaker.*`, `Source/Applications/ManagedScriptBakerApp.cpp`, [Managed C# Scripting](../../how-to/scripting/managed-csharp.md).
+- Native script module compilation: `Source/Tools/NativeScriptBaker.*`, `Source/Scripting/Native/`, [Native C++ Scripting](../../how-to/scripting/native-cpp.md).
 - Metadata tags and generated metadata resources: `Source/Tools/MetadataBaker.*`, [Generated API and Metadata](../metadata/index.md).
 - Interactive map editing: `Source/Tools/Mapper.*`,
   `Source/Applications/MapperApp.cpp`, [Mapper Interactive Manual](../../how-to/tools/mapper-interactive.md).
@@ -325,11 +352,11 @@ Mapper UI behavior is less directly covered by focused unit tests. Validate thos
 ## Validation checklist
 
 1. For baker changes, run the smallest affected baker test and then the project bake target when behavior crosses resource-pack boundaries.
-2. For script compile changes, run AngelScript baker/compiler tests and the project `CompileAngelScript` path.
+2. For script compile changes, run the baker tests of the affected backend and its project build path: `CompileAngelScript`, `CompileManagedScripts`, or `BakeResources` for native modules.
 3. For mapper changes, launch the mapper path that owns the change; for headless flows, verify the generated output rather than only process exit.
 4. For focused viewer changes, run
-   `BuildTools/tests/test_docs_viewer_tools.py`, build and launch both viewer
-   targets, and visibly execute the affected workflow. For particle UI
+   `BuildTools/tests/test_docs_viewer_tools.py`, build and launch every affected viewer
+   target, and visibly execute the affected workflow. For particle UI
    changes, also validate the interactive Mapper path on the affected
    platform/backend.
 5. For Effekseer Editor changes, run `buildtools.py build-auxiliary

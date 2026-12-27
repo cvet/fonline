@@ -5,6 +5,8 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "Application.h"
+#include "Test_BakerHelpers.h"
 #include "TextureAtlas.h"
 
 FO_BEGIN_NAMESPACE
@@ -69,6 +71,43 @@ TEST_CASE("AtlasPlaceCopiesTileThePlaceAndItsPadding")
     CHECK(one_to_one[8].To == irect32 {9, 7, 1, 1});
 
     CHECK_THROWS(MakeAtlasPlaceCopies({1, 1}, {0, 6}, {}));
+}
+
+TEST_CASE("TextureAtlasManagerKeepsMeshAndParticleTexturesOnSeparatePages")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+
+    RenderTargetManager targets {GetApp()->MainWindow.GetRender(), [] { }};
+    TextureAtlasManager manager {&settings, &targets};
+    isize32 mesh_page_size {std::min(AppRender::MAX_ATLAS_WIDTH, 4096), std::min(AppRender::MAX_ATLAS_HEIGHT, 4096)};
+
+    // A quarter of the mesh page with its padding, so four of them fill the page exactly
+    isize32 quarter {mesh_page_size.width / 2 - ATLAS_SPRITES_PADDING * 2, mesh_page_size.height / 2 - ATLAS_SPRITES_PADDING * 2};
+    auto [mesh_page, mesh_slot, mesh_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+    ignore_unused(mesh_slot, mesh_pos);
+    CHECK(mesh_page->GetSize() == mesh_page_size);
+
+    // Particles leave the free space of the mesh page to other models
+    auto [particle_page, particle_slot, particle_pos] {manager.FindAtlasPlace(AtlasType::ParticleTextures, {256, 256})};
+    ignore_unused(particle_slot, particle_pos);
+    CHECK(particle_page != mesh_page);
+    CHECK(particle_page->GetSize() == isize32 {1024, 2048});
+
+    vector<unique_del_ptr<TextureAtlasLayout::Allocation>> slots {};
+
+    for (int32_t i {0}; i < 3; i++) {
+        auto [page, slot, pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, quarter)};
+        ignore_unused(pos);
+        CHECK(page == mesh_page);
+        slots.emplace_back(std::move(slot));
+    }
+
+    auto [next_page, next_slot, next_pos] {manager.FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
+    ignore_unused(next_slot, next_pos);
+    CHECK(next_page != mesh_page);
+    CHECK(next_page->GetSize() == mesh_page_size);
 }
 
 TEST_CASE("TextureAtlasLayoutPacksOverlappingMaximalFreeRectangles")
@@ -206,7 +245,7 @@ TEST_CASE("TextureAtlasLayoutNeverOverlapsLiveAllocations")
 
             for (int32_t y {pos.y}; y < pos.y + size.height; y++) {
                 for (int32_t x {pos.x}; x < pos.x + size.width; x++) {
-                    size_t index {numeric_cast<size_t>(y) * layout.GetSize().width + x};
+                    size_t index {numeric_cast<size_t>(y) * numeric_cast<size_t>(layout.GetSize().width) + numeric_cast<size_t>(x)};
                     CHECK(occupancy[index] == 0);
                     occupancy[index] = 1;
                 }
@@ -267,7 +306,7 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDrawsMeshGeometry")
 {
     isize32 atlas_size {6, 6};
     ucolor background {0, 0, 0, 255};
-    vector<ucolor> pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     TextureAtlasLayout layout {atlas_size};
     auto allocation {layout.Allocate(atlas_size)};
     REQUIRE(allocation);
@@ -279,7 +318,7 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDrawsMeshGeometry")
 
     layout.DrawDumpOverlay(pixels);
 
-    auto pixel {[&pixels, atlas_size](int32_t x, int32_t y) -> ucolor { return pixels[numeric_cast<size_t>(y) * atlas_size.width + x]; }};
+    auto pixel {[&pixels, atlas_size](int32_t x, int32_t y) -> ucolor { return pixels[numeric_cast<size_t>(y) * numeric_cast<size_t>(atlas_size.width) + numeric_cast<size_t>(x)]; }};
     CHECK(pixel(1, 1) == ucolor {0, 255, 255, 255});
     CHECK(pixel(5, 1) == ucolor {0, 255, 255, 255});
     CHECK(pixel(1, 5) == ucolor {0, 255, 255, 255});
@@ -296,20 +335,20 @@ TEST_CASE("TextureAtlasLayoutDumpOverlayDistinguishesQuadAndEmptyGeometry")
     TextureAtlasLayout quad_layout {atlas_size};
     auto quad {quad_layout.Allocate(atlas_size)};
     REQUIRE(quad);
-    vector<ucolor> quad_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> quad_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     quad_layout.DrawDumpOverlay(quad_pixels);
-    CHECK(quad_pixels[1 * atlas_size.width + 3] == ucolor {255, 255, 0, 255});
-    CHECK(quad_pixels[3 * atlas_size.width + 3] == background);
+    CHECK(quad_pixels[numeric_cast<size_t>(1 * atlas_size.width + 3)] == ucolor {255, 255, 0, 255});
+    CHECK(quad_pixels[numeric_cast<size_t>(3 * atlas_size.width + 3)] == background);
 
     TextureAtlasLayout empty_layout {atlas_size};
     auto empty {empty_layout.Allocate(atlas_size)};
     REQUIRE(empty);
     SpriteMeshData empty_mesh {};
     empty->SetSpriteMesh(&empty_mesh);
-    vector<ucolor> empty_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * atlas_size.height, background)};
+    vector<ucolor> empty_pixels {vector<ucolor>(numeric_cast<size_t>(atlas_size.width) * numeric_cast<size_t>(atlas_size.height), background)};
     empty_layout.DrawDumpOverlay(empty_pixels);
-    CHECK(empty_pixels[3 * atlas_size.width + 3] == ucolor {255, 0, 0, 255});
-    CHECK(empty_pixels[1 * atlas_size.width + 3] == background);
+    CHECK(empty_pixels[numeric_cast<size_t>(3 * atlas_size.width + 3)] == ucolor {255, 0, 0, 255});
+    CHECK(empty_pixels[numeric_cast<size_t>(1 * atlas_size.width + 3)] == background);
 }
 
 // Representative runtime sprite corpus, shared by the always-on packing efficiency gate and the hidden benchmark

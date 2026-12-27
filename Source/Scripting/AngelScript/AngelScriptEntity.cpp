@@ -453,7 +453,7 @@ static void CustomEntity_Add(AngelScript::asIScriptGeneric* gen)
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
     auto holder {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
-    auto pid {gen->GetArgCount() == 1 ? *GetGenericAddressArgAs<const hstring>(gen, 0) : hstring()};
+    hstring pid {gen->GetArgCount() == 1 ? *GetGenericAddressArgAs<const hstring>(gen, 0) : hstring()};
     auto backend {GetScriptBackend(as_engine)};
     auto entity_mngr {backend->GetEntityMngr()};
 
@@ -593,7 +593,6 @@ static void Game_SetPropertyGetter(AngelScript::asIScriptGeneric* gen)
 
     int32_t type_id {};
     AngelScript::asDWORD flags {};
-    int32_t as_result {};
     FO_AS_VERIFY(func->GetParam(0, &type_id, &flags));
 
     nptr<const AngelScript::asITypeInfo> param_type_info {as_engine->GetTypeInfoById(type_id)};
@@ -638,7 +637,6 @@ static void Game_SetPropertyGetter(AngelScript::asIScriptGeneric* gen)
 
 static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
 {
-    int32_t as_result {0};
     auto entity_name {GetGenericAuxiliaryAs<const string>(gen)};
     ptr<AngelScript::asIScriptEngine> as_engine {gen->GetEngine()};
     auto backend {GetScriptBackend(as_engine)};
@@ -727,7 +725,6 @@ static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
     if (has_value_ref) {
         // Value-transforming setter: runs before the value is stored so it can rewrite prop_data
         prop->AddSetter([=](nptr<Entity> entity, ptr<const Property>, PropertyRawData& prop_data) mutable FO_DEFERRED {
-            int32_t as_result {0};
             FO_VERIFY_AND_THROW(entity, "Property setter target entity is null");
             CheckScriptEntityAccessAndNonDestroyed(entity);
 
@@ -760,7 +757,6 @@ static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
         // React-only setter: runs after the value is committed (post-setter), so the callback sees the new value
         // and executes inside the writing caller's lock cover
         prop->AddPostSetter([=](nptr<Entity> entity, ptr<const Property>) mutable FO_DEFERRED {
-            int32_t as_result {0};
             FO_VERIFY_AND_THROW(entity, "Property setter target entity is null");
             CheckScriptEntityAccessAndNonDestroyed(entity);
 
@@ -905,7 +901,8 @@ static void EntityEvent_Subscribe(AngelScript::asIScriptGeneric* gen)
         return event_has_result ? event_result : Entity::EventResult::ContinueChain;
     };
 
-    event_data.SubscriptionPtr = std::bit_cast<uintptr_t>(func.get());
+    event_data.SubscriptionPtr = func.as_uintptr();
+    event_data.SubscriptionOwner = GetScriptBackend(as_engine).as_uintptr();
     event_data.Priority = *priority;
     event_data.HasExplicitResult = func->GetReturnTypeId() != AngelScript::asTYPEID_VOID;
 
@@ -925,7 +922,7 @@ static void EntityEvent_Unsubscribe(AngelScript::asIScriptGeneric* gen)
         return;
     }
 
-    entity->UnsubscribeEvent(event->Name, std::bit_cast<uintptr_t>(func.get()));
+    entity->UnsubscribeEvent(event->Name, func.as_uintptr(), GetScriptBackend(gen->GetEngine()).as_uintptr());
 }
 
 static void EntityEvent_UnsubscribeAll(AngelScript::asIScriptGeneric* gen)
@@ -939,7 +936,7 @@ static void EntityEvent_UnsubscribeAll(AngelScript::asIScriptGeneric* gen)
         return;
     }
 
-    entity->UnsubscribeAllEvent(event->Name);
+    entity->UnsubscribeAllEvent(event->Name, GetScriptBackend(gen->GetEngine()).as_uintptr());
 }
 
 static void EntityEvent_Fire(AngelScript::asIScriptGeneric* gen)
@@ -1027,7 +1024,7 @@ static void Game_SetConstGlobalVar(AngelScript::asIScriptGeneric* gen)
         int32_t size {as_engine->GetSizeOfPrimitiveType(target_type_id)};
 
         if (size > 0) {
-            std::memcpy(target_addr.get(), value_addr.get(), size);
+            std::memcpy(target_addr.get(), value_addr.get(), numeric_cast<size_t>(size));
         }
     }
 }
@@ -1036,7 +1033,6 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
 
-    int32_t as_result {0};
     auto backend {GetScriptBackend(as_engine)};
     auto meta {backend->GetMetadata()};
     FO_VERIFY_AND_THROW(meta, "Missing engine metadata");

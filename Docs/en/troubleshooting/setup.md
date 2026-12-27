@@ -64,10 +64,11 @@ Install and verify the tools first with [Prepare a Workstation for an FOnline Pr
 ### Python is missing or is Python 2
 
 ```text
-Python not found
+Python 3.12 or newer not found (tried py -3 and python)
+Python 3.12 or newer not found on PATH (tried python3, python3.N and python)
 ```
 
-The Engine wrapper scripts print this when they find neither `py` nor `python` (Windows) or neither `python3` nor `python` (POSIX) on `PATH`. Install Python 3.12 or newer. On Windows, install the `py` launcher with it and open a new shell.
+The Engine wrapper scripts print the first line on Windows and the second elsewhere. They run each candidate and skip one older than 3.12, so the message also appears when only an old Python is installed. Install Python 3.12 or newer. On Windows, install the `py` launcher with it and open a new shell.
 
 ```text
   File "Engine/BuildTools/buildtools.py", line <n>
@@ -76,7 +77,13 @@ The Engine wrapper scripts print this when they find neither `py` nor `python` (
 SyntaxError: invalid syntax
 ```
 
-`python` resolved to Python 2, which cannot parse the type annotations in `buildtools.py`. Run the same command with `py -3` (Windows) or `python3` (elsewhere). If `python3` is also missing or old, fix `PATH` order instead of editing scripts. An older Python 3 fails inside BuildTools instead: BuildTools imports `NotRequired` from `typing` (3.11 and newer) and passes `onexc=` to `shutil.rmtree` (3.12 and newer). That failure was derived from the source and not reproduced on an old interpreter.
+`python` resolved to Python 2, which cannot parse the type annotations in `buildtools.py`. Run the same command with `py -3` (Windows) or `python3` (elsewhere). If `python3` is also missing or old, fix `PATH` order instead of editing scripts.
+
+```text
+BuildTools requires Python 3.12 or newer, but <path> is Python <version>
+```
+
+`buildtools.py` was started directly with an older Python 3. Install 3.12 or newer, or name a newer interpreter in the command.
 
 ```text
 Could NOT find Python3 (missing: Python3_EXECUTABLE Interpreter)
@@ -156,6 +163,12 @@ CMake Error: CMake was unable to find a build program corresponding to "<generat
 ```
 
 A preset or a Web or Android build selected a Ninja or Makefile generator whose program is not on `PATH`. On Windows, add the Visual Studio "C++ CMake tools for Windows" component, which BuildTools searches for `ninja.exe`, or install Ninja. The Linux preset of `Examples/MinimalProject` uses `Ninja Multi-Config`.
+
+```text
+Native script libraries need Ninja to build C++ modules, which the '<generator>' generator cannot build; install Ninja or configure with a Ninja or Visual Studio generator
+```
+
+`FO_NATIVE_SCRIPTING` is on, the build includes the baker, and its generator cannot build C++ modules. The baker then builds the [native script](../how-to/scripting/native-cpp.md#toolchain) libraries with Ninja, so install it or change the generator.
 
 ```text
 Symbol reader for the Managed interop shim table not found. Install LLVM (llvm-nm) or the Visual Studio "C++ Clang tools for Windows" component, or set FO_MANAGED_NM
@@ -314,6 +327,19 @@ A server and every client it serves must run resources and binaries from one bak
 2. Deploy the server packs at `Common.ResourcesPath` and the client distribution in its `Client` child together.
 3. After switching commits, reconfigure and rebuild before baking again. `FO_BUILD_HASH` is compiled into the binaries and written to the bake markers, so an older binary cannot complete a newer bake.
 4. Keep `Network.ForceMetadataVersion` for simulating a stale client in tests; it is not a fix.
+
+For local launches, compare the actual directories before rebuilding.
+The selected config and the resource output resolve independently.
+
+| Symptom | Check first |
+|---|---|
+| A manual launch uses different settings from an IDE launch | Compare the explicit `-ApplyConfig` and `-ApplySubConfig` arguments. An automatically found config can activate `Common.UnpackagedSubConfig`. An explicit config alone skips that overlay |
+| The command names the right config but the client sees old data | Resolve `Baking.BakeOutput` from each process's working directory. Compare that path with the build target's `FO_OUTPUT_PATH` plus the configured relative bake path |
+| Each process starts another bake | With both processes stopped, bake once and confirm success. Use `-Baking.PrebakeOnStartup False` for both local launches against that output, then rebake after source edits |
+
+The [two-terminal tutorial](../tutorials/first-client.md#start-the-visible-client)
+shows a working directory shared by both processes. For packaged profiles,
+see [configuration precedence](../how-to/build/project-configuration.md).
 
 The metadata format and the four layers that enforce it are in [Generated API and Metadata](../reference/metadata/index.md).
 

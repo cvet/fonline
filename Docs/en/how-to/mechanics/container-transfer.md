@@ -259,20 +259,12 @@ container_snapshot container=
 
 ## Managed C#
 
-Status `shape`: an Engine test parses `Managed/Recipes/ContainerTransfer.cs` and compares its `///@` lines with the AngelScript module, which are identical; no Engine lane compiles or runs it. The handler is `async Task` and `internal`, and `Sync.Lock` replaces `Game.Sync` ([Engine-contract analyzers](../project/engine-contract-analyzers.md), [server entity synchronization](../scripting/managed-csharp.md#server-entity-synchronization)):
+The `shape` check compares `///@` declarations in [ContainerTransfer.cs](../../../../Examples/MechanicsSandbox/Managed/Recipes/ContainerTransfer.cs) with AngelScript. It leaves compilation and execution to the project.
+
+In the `internal static async Task` handler `TransferItem`, resolve the caller's controlled critter and map first.
+`[RequiresCover]` describes the entry contract. Lock acquisition can suspend the call, so the handler looks up the controlled critter again.
 
 ```csharp
-    [ServerRemoteCall]
-    internal static async Task TransferItem([RequiresCover] Player player, ident containerId, ident itemId, bool put)
-    {
-        // The engine supplies the player; the actor and its map are derived, and one cover holds both holders
-        Critter? actor = player.GetControlledCritter();
-        Map? map = actor?.GetMap();
-        if (actor == null || map == null) {
-            Refuse(player, containerId, "no_actor");
-            return;
-        }
-
         if (!await Sync.Lock(player, map)) {
             return;
         }
@@ -284,16 +276,9 @@ Status `shape`: an Engine test parses `Managed/Recipes/ContainerTransfer.cs` and
         }
 
         string reason = TryTransfer(actor, map, containerId, itemId, put);
-        if (reason.Length != 0) {
-            Refuse(player, containerId, reason);
-            return;
-        }
-
-        player.ClientCall.ContainerResult(containerId, true);
-    }
 ```
 
-A project on the managed backend must run the same client drill and restart pair before relying on this shape.
+See [server synchronization](../scripting/managed-csharp.md#server-entity-synchronization) and [analyzers](../project/engine-contract-analyzers.md). Run the same client requests and restart pair before shipping.
 
 ## How a larger project extends it
 

@@ -219,7 +219,7 @@ For concrete targets, use the names your project generates. The example below fo
 
 ### Choose the Python interpreter per OS
 
-Do not put a bare `python` in a shared task. On a Windows development host the name can resolve to Python 2, and the Engine's BuildTools scripts do not parse under Python 2. `BuildTools/build.cmd` prefers the `py -3` launcher and falls back to `python`. `BuildTools/build.sh` prefers `python3` and falls back to `python`. Mirror that in tasks with per-OS blocks: `py` with `-3` as the first argument on Windows and `python3` on Linux. A task written this way has `windows` and `linux` blocks, so it is not shown on macOS.
+Do not put a bare `python` in a shared task. On a Windows development host the name can resolve to Python 2, and the Engine's BuildTools scripts do not parse under Python 2. `BuildTools/build.cmd` tries the `py -3` launcher, then `python`. `BuildTools/build.sh` tries `python3`, the newest `python3.N`, then `python`. Both skip an interpreter older than 3.12. Mirror that in tasks with per-OS blocks: `py` with `-3` as the first argument on Windows and `python3` on Linux. A task written this way has `windows` and `linux` blocks, so it is not shown on macOS.
 
 BuildTools offers `buildtools.py host-check {linux,macos,windows}` and `buildtools.py build <platform> <target> [config]`; see the [BuildTools command reference](../../reference/buildtools/commands.md).
 

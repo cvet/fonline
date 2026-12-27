@@ -74,6 +74,10 @@ Continue with the [canonical English guide](en/troubleshooting/debugging.md#core
 
 Continue with the [canonical English guide](en/troubleshooting/debugging.md#debugger-detection-and-debugger-breaks).
 
+## Native C++ script libraries
+
+Continue with the [canonical English guide](en/troubleshooting/debugging.md#native-c-script-libraries).
+
 ## Visual Studio Visualizers
 
 Continue with the [canonical English guide](en/troubleshooting/debugging.md#visual-studio-visualizers).
@@ -93,6 +97,10 @@ Continue with the [canonical English guide](en/troubleshooting/debugging.md#stac
 ### AngelScript bridge
 
 Continue with the [canonical English guide](en/troubleshooting/debugging.md#angelscript-bridge).
+
+### Managed C# bridge
+
+Continue with the [canonical English guide](en/troubleshooting/debugging.md#managed-c-bridge).
 
 ### Unified frame ordering
 

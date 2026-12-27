@@ -210,6 +210,26 @@ namespace
                 return type;
             }};
 
+            auto make_ident {[this]() {
+                StructLayoutDesc layout {};
+
+                auto& value_field {layout.Fields.emplace_back()};
+                value_field.Name = "value";
+                value_field.Type = _types.at("int64");
+                value_field.Offset = layout.Size;
+                layout.Size += value_field.Type.Size;
+
+                _layouts.emplace("ident", std::move(layout));
+
+                BaseTypeDesc type {};
+                type.Name = "ident";
+                type.StructLayout = make_nptr(&_layouts.at("ident"));
+                type.Size = type.StructLayout->Size;
+                type.IsStruct = true;
+                type.IsSimpleStruct = true;
+                return type;
+            }};
+
             auto make_route_snapshot {[this]() {
                 auto [registrar_it, inserted] {_ref_type_registrars.try_emplace("RouteSnapshot", "RouteSnapshotRefType", EngineSideKind::ServerSide, &_proto_hashes, this)};
                 FO_VERIFY_AND_THROW(inserted, "RouteSnapshot registrar already registered");
@@ -274,6 +294,7 @@ namespace
             _types.emplace("ProtoLocation", make_proto("ProtoLocation"));
             _types.emplace("Mode", make_mode());
             _types.emplace("Waypoint", make_waypoint());
+            _types.emplace("ident", make_ident());
             _types.emplace("RouteSnapshot", make_route_snapshot());
             _types.emplace("RouteEnvelope", make_route_envelope());
 
@@ -2437,6 +2458,68 @@ TEST_CASE("PropertiesCustomAccessors")
     CHECK(post_setter_calls == 2);
 }
 
+TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ClientSide, &hashes, &resolver};
+
+    auto prop {registrar.RegisterProperty({"Common", "int32", "Value", "Mutable", "Persistent", "PublicSync"})};
+
+    Properties props {&registrar};
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    bool setter_fails {};
+    bool post_setter_fails {};
+    int32_t setter_calls {};
+    int32_t post_setter_calls {};
+
+    // A later registration runs first, so the failing callbacks stand before the counting ones
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { setter_calls++; });
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) {
+        if (setter_fails) {
+            throw GenericException("Setter failed");
+        }
+    });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { post_setter_calls++; });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        if (post_setter_fails) {
+            throw GenericException("Post setter failed");
+        }
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    auto receive {[&](int32_t value, bool report_callback_errors) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(value);
+        props.SetValueFromData(prop, prop_data, report_callback_errors);
+    }};
+
+    post_setter_fails = true;
+    CHECK_NOTHROW(receive(10, true));
+    CHECK(props.GetValue<int32_t>(prop) == 10);
+    CHECK(setter_calls == 1);
+    CHECK(post_setter_calls == 1);
+    CHECK(exception_reports == 1);
+
+    setter_fails = true;
+    CHECK_NOTHROW(receive(20, true));
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+
+    CHECK_THROWS_AS(receive(30, false), GenericException);
+    CHECK(props.GetValue<int32_t>(prop) == 20);
+    CHECK(setter_calls == 2);
+    CHECK(post_setter_calls == 2);
+    CHECK(exception_reports == 3);
+}
+
 TEST_CASE("PropertyRawDataStorageModes")
 {
     SECTION("SmallAllocAndSetAsUseOwnedStorage")
@@ -2783,7 +2866,7 @@ TEST_CASE("PropertiesOverlayDataStaysAlignedThroughRepack")
     auto is_aligned {[](const uint8_t* data, size_t alignment) -> bool { return reinterpret_cast<uintptr_t>(data) % alignment == 0; }};
 
     // Growing and shrinking string payloads force tail growth, garbage buildup and repacks
-    for (size_t str_size : {100, 300, 50, 1000, 10, 500}) {
+    for (size_t str_size : std::to_array<size_t>({100, 300, 50, 1000, 10, 500})) {
         derived.SetValue<string>(name_prop, string(str_size, 'x'));
 
         CHECK(derived.GetValue<string>(name_prop) == string(str_size, 'x'));
@@ -2976,6 +3059,34 @@ TEST_CASE("PropertiesTextRoundTrip")
 
     CHECK(restored.GetValue<vector<string>>(tags_prop) == vector<string> {"alpha", "beta", ""});
     CHECK(restored.GetValue<vector<int32_t>>(values_prop) == vector<int32_t> {10, 20, 30});
+}
+
+TEST_CASE("PropertiesRefusePostSettersByFlag")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"NoPostSetterEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto list {registrar.RegisterProperty({"Server", "ident[]", "ChildIds", "Persistent", "NoPostSetter", "CoreProperty"})};
+    auto open_list {registrar.RegisterProperty({"Server", "ident[]", "OtherIds", "Persistent", "CoreProperty"})};
+
+    Properties props {&registrar};
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    int32_t engine_calls {0};
+    int32_t other_calls {0};
+    list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { engine_calls++; }, true);
+    CHECK_THROWS_WITH(list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; }), Catch::Matchers::ContainsSubstring("does not accept post-setters"));
+    open_list->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { other_calls++; });
+
+    props.SetValue(list, vector<ident_t> {ident_t {5}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 0);
+
+    props.SetValue(open_list, vector<ident_t> {ident_t {6}});
+    CHECK(engine_calls == 1);
+    CHECK(other_calls == 1);
+
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Server", "ident[]", "TwiceIds", "NoPostSetter", "NoPostSetter", "CoreProperty"}), Catch::Matchers::ContainsSubstring("duplicate NoPostSetter"));
 }
 
 TEST_CASE("PropertiesApplyFromTextErrorsAndSkips")
@@ -4159,7 +4270,7 @@ TEST_CASE("PropertiesComplexDataInteriorAlignment")
         CHECK(raw_data[16] == 2);
         CHECK(*reinterpret_cast<const int64_t*>(raw_data.data() + 24) == -0x2222222222222222);
 
-        for (size_t pad_pos : {1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23}) {
+        for (size_t pad_pos : std::to_array<size_t>({1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23})) {
             CHECK(raw_data[pad_pos] == 0);
         }
     }
@@ -4329,7 +4440,7 @@ TEST_CASE("PropertiesOverlayRepackHandlesUnevenComplexSizes")
 
     // The string-array entry size (18, 41, ... bytes) is not a multiple of its 4-byte alignment,
     // so repacks must insert aligned gaps for the entries that follow it in the pack order
-    for (size_t str_size : {1, 25, 2, 100, 3, 50}) {
+    for (size_t str_size : std::to_array<size_t>({1, 25, 2, 100, 3, 50})) {
         derived.SetValue(str_arr_prop, vector<string> {string(str_size, 'x'), "bc"});
 
         CHECK(derived.GetValue<vector<string>>(str_arr_prop) == vector<string> {string(str_size, 'x'), "bc"});
@@ -5371,7 +5482,7 @@ TEST_CASE("PropertiesStorageStrategyPerformance", "[!benchmark][properties]")
         pair {500, 50},
     };
 
-    for (const auto [prop_count, fill_percent] : scenarios) {
+    for (const auto& [prop_count, fill_percent] : scenarios) {
         DYNAMIC_SECTION("Props=" << prop_count << ", Fill=" << fill_percent << "%")
         {
             PropertiesStorageStrategyPerfFixture fixture {prop_count, fill_percent};
@@ -5644,7 +5755,7 @@ TEST_CASE("PropertiesStorageStrategyMetrics", "[properties]")
         pair {500, 50},
     };
 
-    for (const auto [prop_count, fill_percent] : scenarios) {
+    for (const auto& [prop_count, fill_percent] : scenarios) {
         PropertiesStorageStrategyPerfFixture fixture {prop_count, fill_percent};
 
         map<string, string> packed_text_data {};

@@ -5,7 +5,7 @@ locale: ru
 document_id: particle-format-guide
 permalink: /Docs/ru/how-to/content/particle-format.html
 ---
-<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"ee91aa1700271d08da8d007e4778de53ec137ee04b8d2f012b819727780eb8f2"} -->
+<!-- docs-translation: {"document_id":"particle-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/particle-format.md","source_sha256":"d4a6c07186ddbd995b0dde0de6a05bbeeab5fbdb3094c868f01a3a6d65068c9e"} -->
 # Авторинг и runtime частиц
 
 FOnline предоставляет два опциональных backend частиц за единым
@@ -326,11 +326,24 @@ Non-finite callback geometry по-прежнему отклоняется runtim
 костях следуют atlas/direct-scene режиму модели, включая GUI-превью в атласе. Оба маршрута всё равно зависят от состояния эффекта, image resources,
 настроек камеры и draw order встраивающего проекта.
 
+Самостоятельный спрайт частиц, который рисуется прямо в сцену, при любом свете
+сохраняет авторские цвета. Это подходит огню, искрам и другим светящимся эффектам.
+Для снега, пыли, пара и дыма задайте `MapSpriteHolder.LitParticle` до вызова
+`Map.DrawMapSprite`: клиент умножит эффект на дневной цвет и свет его гекса так же,
+как освещает обычные спрайты. При `NoLight` авторские цвета сохраняются, даже если
+задан `LitParticle`. Backend применяет цвет через `ParticleRuntimeSystem::SetTint`.
+
 <a id="integration"></a>
 
 Перед прогревом частиц на костях корневая модель готовит раскладку кадра и
 выставляет позу всей иерархии. Затем прогреваются эмиттеры корневой и дочерних
 моделей. Частицы в мировых координатах сохраняют точку рождения.
+
+Если бесконечный эффект Effekseer не обновлялся дольше секунды, движок
+продвигает действующий экземпляр на одну секунду за 60 шагов в текущем положении.
+Так пропущенные частицы не появляются все сразу в первом видимом кадре.
+Конечные эффекты учитывают весь интервал. `ParticleSystem::GetElapsedTime()`
+по-прежнему включает всю паузу.
 
 ## Интеграция
 

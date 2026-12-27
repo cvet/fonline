@@ -7,6 +7,7 @@
 
 #include "CacheStorage.h"
 #include "ClientConnection.h"
+#include "DiskSpace.h"
 #include "EffectManager.h"
 #include "FileSystem.h"
 #include "FontManager.h"
@@ -30,6 +31,7 @@ enum class UpdaterResult : uint8_t
     MetadataMismatch = 6, // Resources are in sync with the descriptor, yet the server runs another metadata version
     ConnectionFailed = 7, // Server unreachable or the connection dropped mid-update; an environment state, not a client defect
     SettingsRestartRequired = 8, // Resources are synchronized; changed engine settings require restart before creating game subsystems
+    NotEnoughDiskSpace = 9, // The volume can't hold the update; the installed client is sound and the player has to free space
 };
 
 enum class UpdaterSplashLayout : uint8_t
@@ -59,10 +61,10 @@ auto ReadClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_vi
 auto WriteClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_view runtime_path, string_view expected_runtime_file_name) -> bool;
 auto GetCurrentClientRuntimeLibraryName() -> string;
 void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept;
-// Whether a terminal result says this client is broken. A server that is down, restarting or
-// unreachable from the player's network is not, so it is deliberately kept out of the crash reporter
+// Whether a terminal result says this client is broken. An unreachable server or a full disk is not,
+// so both are deliberately kept out of the crash reporter
 auto IsUpdaterFailureReportable(UpdaterResult result) noexcept -> bool;
-void ShowUpdaterFailure(UpdaterResult result);
+void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage);
 auto GetClientRuntimeLibraryExtension() noexcept -> string_view;
 
 class Updater final
@@ -79,6 +81,8 @@ public:
     [[nodiscard]] auto IsFinished() const noexcept -> bool { return _fileListReceived && _filesToUpdate.empty(); }
     [[nodiscard]] auto IsAborted() const noexcept -> bool { return _aborted; }
     [[nodiscard]] auto GetResult() const noexcept -> UpdaterResult { return _result.value_or(UpdaterResult::Failed); }
+    // Present with NotEnoughDiskSpace
+    [[nodiscard]] auto GetDiskShortage() const noexcept -> const optional<DiskSpaceShortage>& { return _diskShortage; }
     [[nodiscard]] auto GetRuntimeLivePath() const -> string;
 
     // One iteration of network processing + UI rendering. Returns true once the updater
@@ -113,6 +117,7 @@ private:
         WaitingForDirectory,
         VerifyingResources,
         Synchronizing,
+        Reconnecting,
     };
 
     enum class LocalDamage : uint8_t
@@ -142,12 +147,17 @@ private:
     void DrawSplash();
     void AddText(string_view text);
     void Abort(UpdaterResult result, string_view text);
+    void AbortDiskShortage(DiskSpaceShortage shortage);
+    void AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space = false);
+    auto GetRemainingUpdateSize() const -> uint64_t;
     void TryStart();
     void StartSynchronization();
+    void HandleConnectionLoss();
     void PlanResourceVerification();
     void ProcessResourceVerification();
     void FinishPackVerification(const PackVerification& verification);
     void GetNextFile();
+    void RemoveUpdatedFile();
     void FinishResourcesUpdate();
     void RebuildResourceIndex() const;
     auto ReadLocalMetadataVersion() const -> string;
@@ -188,8 +198,12 @@ private:
     string _binaryDir {};
     string _serverMetadataVersion {};
     optional<UpdaterResult> _result {};
+    optional<DiskSpaceShortage> _diskShortage {};
     Stage _stage {Stage::WaitingForDirectory};
     nanotime _nextDirectoryAttempt {};
+    nanotime _nextConnectAttempt {};
+    int32_t _reconnectAttempts {};
+    bool _connectionLost {};
     bool _binariesMode {};
     bool _aborted {};
     bool _fileListReceived {};

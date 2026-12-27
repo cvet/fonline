@@ -100,17 +100,28 @@ TEST_CASE("GameTimer")
         CHECK(timer.GetSynchronizedTime() > current_time);
     }
 
-    SECTION("FramesPerSecondBecomesAvailableAfterOneSecondWindow")
+    SECTION("FrameRateCountsTheClosingFrameAndUsesTheElapsedWindow")
     {
         GameTimer timer {&settings};
+        nanotime start {timer.GetFrameTime()};
 
-        timer.FrameAdvance(false);
+        for (int32_t i {0}; i < 9; i++) {
+            timer.FrameAdvance(false);
+        }
+
         CHECK(timer.GetFramesPerSecond() == 0);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1250));
         timer.FrameAdvance(false);
 
-        CHECK(timer.GetFramesPerSecond() >= 1);
+        timespan window {timer.GetFrameTime() - start};
+        CHECK(timer.GetFramesPerSecond() == iround<int32_t>(10.0 / window.to_sec<float64_t>()));
+
+        start = timer.GetFrameTime();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1010));
+        timer.FrameAdvance(false);
+        window = timer.GetFrameTime() - start;
+        CHECK(timer.GetFramesPerSecond() == iround<int32_t>(1.0 / window.to_sec<float64_t>()));
     }
 }
 

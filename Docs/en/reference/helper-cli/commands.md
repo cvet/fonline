@@ -1601,7 +1601,7 @@ options:
 <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a>
 ## Native safety audits
 
-Reject native code that changes entity cover behind server script exports and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row.
+Reject native code that changes entity cover behind server script exports, find mutexes that the thread safety analysis cannot see, and gate per-function exception-safety classifications of Engine and project sources against committed baselines, including markerless throw-capable functions that have no row.
 
 - Stable ID: `helper-cli.native-safety-audit`
 - Program: `native_safety_audit.py`
@@ -1619,16 +1619,50 @@ No arguments at this level.
 ```text
 usage: native_safety_audit.py [-h] command ...
 
-Audit Engine and project native sources against the entity-cover and exception-safety contracts.
+Audit Engine and project native sources against the entity-cover, lock-annotation and exception-safety contracts.
 
 positional arguments:
   command
+    lock-annotations
+                    reject a mutex or lock that the thread safety analysis cannot see
     sync-scope      reject native code that obtains, replaces or releases entity cover for script exports
     exception-safety
                     check per-function exception-safety classifications against the baselines
 
 options:
   -h, --help        show this help message and exit
+```
+
+<a id="entry-helper-cli-native-safety-audit-command-lock-annotations-299c8409d6"></a>
+### `lock-annotations`
+
+reject a mutex or lock that the thread safety analysis cannot see
+
+Stable ID: `helper-cli.native-safety-audit.command.lock-annotations`
+
+```text
+usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]
+```
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-root-9cba8989c3"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.root</code> | <code>--root</code> | <code>option</code> | no | <code>1</code> | - | - | repository root for --scope, --config and --baseline paths (default: current directory) |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-engine-root-3d10e7d33a"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.engine_root</code> | <code>--engine-root</code> | <code>option</code> | no | <code>1</code> | - | - | Engine checkout to audit (default: the checkout that contains this script) |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-scope-6d9e3f861c"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.scope</code> | <code>--scope</code> | <code>option</code> | no | <code>1</code> | - | - | root-relative project native directory audited with the Engine rules (repeatable) |
+| <a id="entry-helper-cli-native-safety-audit-command-lock-annotations-argument-config-d2f90972d5"></a><code>helper-cli.native-safety-audit.command.lock-annotations.argument.config</code> | <code>--config</code> | <code>option</code> | no | <code>1</code> | - | - | project JSON configuration with vendored exclusions and reviewed project rules |
+
+#### Exact `--help` output
+
+```text
+usage: native_safety_audit.py lock-annotations [-h] [--root ROOT] [--engine-root ENGINE_ROOT] [--scope DIR] [--config FILE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root for --scope, --config and --baseline paths (default: current directory)
+  --engine-root ENGINE_ROOT
+                        Engine checkout to audit (default: the checkout that contains this script)
+  --scope DIR           root-relative project native directory audited with the Engine rules (repeatable)
+  --config FILE         project JSON configuration with vendored exclusions and reviewed project rules
 ```
 
 <a id="entry-helper-cli-native-safety-audit-command-sync-scope-fd8f2cb3e2"></a>
@@ -1738,6 +1772,42 @@ options:
   --accept FILE::FUNCTION
                         update: refresh the body hash of a re-derived function (repeatable)
   --accept-all-changed  update: refresh every changed body hash
+```
+
+<a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a>
+## Fuzzing runner
+
+Run every libFuzzer target of the fuzzing application for a fixed time and keep the corpus, the logs and the inputs that break a target.
+
+- Stable ID: `helper-cli.run-fuzzing`
+- Program: `run_fuzzing.py`
+- Owner: `quality`
+- Audience: `engine-contributor`, `ci-maintainer`
+- Invocation owner: generated CMake RunFuzzing target
+- Parser source: [BuildTools/run_fuzzing.py](https://github.com/cvet/fonline/blob/master/BuildTools/run_fuzzing.py)
+
+### Top-level arguments
+
+| Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="entry-helper-cli-run-fuzzing-argument-binary-3e10edd4d0"></a><code>helper-cli.run-fuzzing.argument.binary</code> | <code>--binary</code> | <code>option</code> | yes | <code>1</code> | - | - | fuzzing application |
+| <a id="entry-helper-cli-run-fuzzing-argument-work-dir-d0c577203b"></a><code>helper-cli.run-fuzzing.argument.work_dir</code> | <code>--work-dir</code> | <code>option</code> | yes | <code>1</code> | - | - | directory for the corpora, the logs and the inputs that break a target |
+| <a id="entry-helper-cli-run-fuzzing-argument-seconds-df285672cb"></a><code>helper-cli.run-fuzzing.argument.seconds</code> | <code>--seconds</code> | <code>option</code> | no | <code>1</code> | - | <code>60</code> | fuzzing time of each target (default: 60) |
+| <a id="entry-helper-cli-run-fuzzing-argument-target-26ff022001"></a><code>helper-cli.run-fuzzing.argument.target</code> | <code>--target</code> | <code>option</code> | no | <code>1</code> | - | - | run only this target (repeatable) |
+
+### Exact top-level `--help` output
+
+```text
+usage: run_fuzzing.py [-h] --binary BINARY --work-dir WORK_DIR [--seconds SECONDS] [--target TARGET]
+
+Run every libFuzzer target of the fuzzing application for a fixed time.
+
+options:
+  -h, --help           show this help message and exit
+  --binary BINARY      fuzzing application
+  --work-dir WORK_DIR  directory for the corpora, the logs and the inputs that break a target
+  --seconds SECONDS    fuzzing time of each target (default: 60)
+  --target TARGET      run only this target (repeatable)
 ```
 
 <a id="entry-helper-cli-android-device-ab99179ae9"></a>

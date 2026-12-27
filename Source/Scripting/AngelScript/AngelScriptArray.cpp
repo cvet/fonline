@@ -371,7 +371,7 @@ void ScriptArray::SetValue(int32_t index, ptr<void> value)
         *cast_from_void<double*>(dst.get()) = *cast_from_void<const double*>(value.get());
     }
     else if (_subTypeId > AngelScript::asTYPEID_DOUBLE) { // Enums - copy actual size
-        memory::copy(dst, value, _elementSize);
+        memory::copy(dst, value, numeric_cast<size_t>(_elementSize));
     }
 }
 
@@ -641,7 +641,6 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
         }
     }
     else {
-        int32_t as_result {0};
         FO_VERIFY_AND_THROW(ctx, "Script execution context is null");
 
         if ((_subTypeId & AngelScript::asTYPEID_OBJHANDLE) != 0) {
@@ -662,9 +661,10 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            FO_AS_VERIFY(ctx->Execute());
+            int32_t exec_result {ctx->Execute()};
+            FO_AS_VERIFY(exec_result);
 
-            if (as_result == AngelScript::asEXECUTION_FINISHED) {
+            if (exec_result == AngelScript::asEXECUTION_FINISHED) {
                 return ctx->GetReturnByte() != 0;
             }
 
@@ -683,9 +683,10 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            FO_AS_VERIFY(ctx->Execute());
+            int32_t exec_result {ctx->Execute()};
+            FO_AS_VERIFY(exec_result);
 
-            if (as_result == AngelScript::asEXECUTION_FINISHED) {
+            if (exec_result == AngelScript::asEXECUTION_FINISHED) {
                 return std::bit_cast<int32_t>(ctx->GetReturnDWord()) == 0;
             }
 
@@ -740,7 +741,6 @@ auto ScriptArray::Less(ptr<void> a, ptr<void> b, bool asc, nptr<AngelScript::asI
         }
     }
     else {
-        int32_t as_result {0};
         FO_VERIFY_AND_THROW(ctx, "Script execution context is null");
         nptr<void> lhs_obj {};
         nptr<void> rhs_obj {};
@@ -769,9 +769,10 @@ auto ScriptArray::Less(ptr<void> a, ptr<void> b, bool asc, nptr<AngelScript::asI
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            FO_AS_VERIFY(ctx->Execute());
+            int32_t exec_result {ctx->Execute()};
+            FO_AS_VERIFY(exec_result);
 
-            if (as_result == AngelScript::asEXECUTION_FINISHED) {
+            if (exec_result == AngelScript::asEXECUTION_FINISHED) {
                 return std::bit_cast<int32_t>(ctx->GetReturnDWord()) < 0;
             }
         }
@@ -826,7 +827,6 @@ auto ScriptArray::operator==(const ScriptArray& other) const -> bool
         FO_VERIFY_AND_THROW(ctx, "Missing script execution context");
         FO_VERIFY_AND_THROW(ctx->GetEngine() == _typeInfo->GetEngine(), "AngelScript array context belongs to a different engine");
 
-        int32_t as_result {0};
         FO_AS_VERIFY(ctx->PushState());
     }
 
@@ -913,7 +913,6 @@ auto ScriptArray::Find(int32_t start_at, ptr<void> value) const -> int32_t
         FO_VERIFY_AND_THROW(ctx, "Missing script execution context");
         FO_VERIFY_AND_THROW(ctx->GetEngine() == _typeInfo->GetEngine(), "AngelScript array context belongs to a different engine");
 
-        int32_t as_result {0};
         FO_AS_VERIFY(ctx->PushState());
     }
 
@@ -1051,7 +1050,6 @@ void ScriptArray::Sort(int32_t start_at, int32_t count, bool asc)
         FO_VERIFY_AND_THROW(ctx, "Missing script execution context");
         FO_VERIFY_AND_THROW(ctx->GetEngine() == _typeInfo->GetEngine(), "AngelScript array context belongs to a different engine");
 
-        int32_t as_result {0};
         FO_AS_VERIFY(ctx->PushState());
     }
 
@@ -1535,7 +1533,6 @@ void RegisterAngelScriptArray(ptr<AngelScript::asIScriptEngine> as_engine)
 
     as_engine->SetTypeInfoUserDataCleanupCallback(CleanupTypeInfoArrayCache, AS_TYPE_ARRAY_CACHE);
 
-    int32_t as_result {0};
     FO_AS_VERIFY(as_engine->RegisterObjectType("array<class T>", 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_GC | AngelScript::asOBJ_TEMPLATE));
 
     FO_AS_VERIFY(as_engine->RegisterObjectBehaviour("array<T>", AngelScript::asBEHAVE_TEMPLATE_CALLBACK, "bool f(int&in, bool&out)", FO_SCRIPT_FUNC(ScriptArrayTemplateCallback), FO_SCRIPT_FUNC_CONV));

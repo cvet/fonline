@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"4157f3ea2dfc765c5c02ff83a439bbb45f3d47daf296d5a8b1d510839de828a9"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"ff585682bd1ff25275452a8dc89cb7c0c04439ea759d35f0e6fae5f07e108dec"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -244,7 +244,7 @@ Mapper, Editor, tests и package flows используют разные flags �
 
 - главным и дочерними окнами;
 - выбором активного окна;
-- границами кадра `BeginFrame()` / `EndFrame()`;
+- главным циклом: `RunMainLoop()` вызывает функцию кадра между приватными `BeginFrame()` и `EndFrame()`;
 - границами рендеринга окна `BeginWindowRender()` / `EndWindowRender()`;
 - открытием ссылок и пользовательскими message/progress/choice dialogs;
 - регистрацией callback главного цикла;
@@ -354,7 +354,9 @@ stub behavior.
 
 ### Ограничение частоты кадров
 
-Циклы desktop-клиента, Mapper и viewers используют `FrameBalancer` (`Source/Common/Common.h`). При `Render.VSync = true` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FixedFPS` ограничивает частоту через `precise_sleep` независимо от `Render.Sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. `Render.Sleep` применяется только при `FixedFPS = 0`: ноль уступает поток, положительное значение использует `coarse_sleep`, `-1` оставляет цикл без ограничения. Ветви проверены в `Source/Tests/Test_Common.cpp`.
+`Application::RunMainLoop(frame, finish)` ведёт цикл desktop-клиента, Mapper, viewers, окна сервера и headless-сервера со встроенными клиентами, пока не запрошен выход. Частоту задаёт `FrameBalancer` (`Source/Common/Common.h`), которым владеет приложение. На iOS и Web кадр вызывает платформа, поэтому тот же вызов сразу возвращает `false`, а приложение выходит из `main` без завершающей очистки. После запроса выхода `Application` на любой платформе останавливает цикл и один раз вызывает необязательную функцию `finish`. Клиент передаёт туда свою очистку, потому что на iOS и Web код после цикла её бы не выполнил. Функция кадра рисует между началом и концом кадра, которые `Application` выполняет сам, поэтому вызывающий код не может оставить кадр без пары. Обе функции `noexcept` по типу, потому что iOS и браузеру некуда передать исключение: свои ошибки они обрабатывают сами. Ошибка в начале или конце кадра попадает в отчёт и завершает процесс. Цикл вызывает кадр напрямую, без обёрток, поэтому стек вызовов каждого кадра остаётся коротким; сохраняйте это свойство. При `Render.VSync = true` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FixedFPS` ограничивает частоту через `precise_sleep` независимо от `Render.Sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. `Render.Sleep` применяется только при `FixedFPS = 0`: ноль уступает поток, положительное значение использует `coarse_sleep`, `-1` оставляет цикл без ограничения. Ветви проверены в `Source/Tests/Test_Common.cpp`.
+
+`Render.FixedFPS` — только стартовое значение предела. `Game.SetFrameRateCap(fps)` меняет его прямо в балансировщике через `Application::SetFrameRateCap`, и уже текущий кадр завершается с новым пределом; ноль снимает предел и возвращает поведение `Render.Sleep`. При смене предела накопленный долг времени сбрасывается. В сборках Web, Android и iOS, а на остальных платформах при включённом `Render.VSync` частоту кадров задаёт дисплей. Балансировщик там выключен, `SetFrameRateCap` ничего не меняет, а `GetFrameRateCap` возвращает частоту обновления дисплея вместо заданного числа. Браузеры эту частоту не сообщают, поэтому в сборке Web результат — ноль. У приложения без окна дисплея нет, и оно всегда держит собственный предел.
 
 ## Абстракция рендеринга
 
@@ -411,6 +413,8 @@ buffers до передачи shader files конкретному backend.
 `ModelSprite::IsHitTest` читает готовую CPU `vector<bool>` альфа-маску и запрашивает обновление, если проверяемая точка находится внутри границ спрайта; он не запускает и не забирает GPU readback. Обновления спрайта подготавливают первую маску без запроса выбора. Последующие копии требуют и устаревшего изображения (`DrawToAtlas`), и запроса обновления; они запускаются не чаще раза в 100 мс для каждого спрайта. Поэтому проверки при наведении обновляют анимированный силуэт без копирования каждый кадр; одна анимация не запрашивает копии непрерывно. Render update каждый кадр опрашивает единственный незавершённый readback независимо от интервала, сохраняя последнюю готовую маску до получения новых пикселей. **До готовности первой маски hit testing возвращает false.** Силуэт может отставать от rendered pose на интервал обновления плюс задержку readback без гарантированного срока завершения. Встраивающая игра также должна ограничить срок кэша сущности под курсором, чтобы неподвижный указатель увидел новую маску. Это клиентское представление/picking, не server-authoritative проверка попадания или боя. Обычный `AtlasSprite` строит маску из source pixels при загрузке. `RenderTargetManager` больше не содержит last-pixel-pick cache и API его инвалидации.
 
 `ModelSpriteHitMask` владеет незавершённым запросом, потребностью и сроком обновления и готовой альфа-маской. Если запрос или получение пикселей бросает исключение, он освобождает запрос, помечает маску устаревшей, восстанавливает потребность обновления и передаёт ошибку вызывающему коду; последующие render updates повторяют чтение с учётом интервала копирования. Перерисовка и запрос обновления во время незавершённого чтения сохраняются после его завершения. `ModelSpriteHitMaskRetriesFailedReadback` проверяет первую маску и обновление уже готовой; `ModelSpriteHitMaskKeepsRedrawsWhileReadbackIsPending` закрепляет порядок перерисовок. `ModelSpriteHitMaskThrottlesRequestedCopiesButPollsPendingPixels` с детерминированным временем проверяет границу 99/100 мс, немедленный опрос готовности и отсутствие повторных копий без запроса. `ModelSpritePreparesItsHitMaskDuringRenderUpdate` проверяет начальную подготовку и выбор без чтения GPU с Null renderer; отрисованный backend отдельно проверяется первыми кликами с предварительным наведением и без него.
+
+Тесты readback и маски модели не зависят от scripting backend. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` в `Source/Tests/Test_ClientEngine.cpp` требует `FO_ENABLE_3D`, а не `FO_ANGELSCRIPT_SCRIPTING`; отдельные клиентские тесты AngelScript находятся в `Source/Tests/Test_AngelScriptClientEngine.cpp`. Выбор scripting backend не должен убирать проверку нативного рендеринга.
 
 ### Геометрия atlas спрайтов и моделей
 
@@ -481,7 +485,9 @@ name на standing height; при этом более широкий lying pose 
 Повышенный weapon/overhead swing игнорируется, поэтому name не поднимается во
 время удара. Оба input baked per clip, и результат не дрейфует внутри animation.
 
-Автоматический логический кадр использует переиспользуемый scratch render target 2x.
+Автоматический логический кадр рисуется в переиспользуемый scratch render target
+с масштабом 1x, 2x или 4x в зависимости от качества персонажа. На уровне 0 при 4x
+арендуется ещё один target 2x для первого из двух уменьшений.
 Фабрика спрайтов моделей хранит совпадающие размеры в LRU-кэше с мягким бюджетом
 8 x 1024 x 1024 цветовых пикселей (32 MiB RGBA плюс память глубины конкретного backend).
 Кадр, превышающий этот бюджет, занимает кэш один. Очистка sprite cache освобождает
@@ -503,7 +509,21 @@ Dynamic draw envelope задаётся `ModelSpriteBounds::Rect`: baked geometry
 projected shadow, live particles и full frame, принудительно выбранный effect.
 Это внутренний renderer contract, который определяет frame и atlas crop.
 
-Projected shadow остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+[Качество персонажей](../../how-to/content/model-format.md#качество-персонажей-на-карте)
+задаёт масштаб растеризации независимо от логического кадра и области атласа.
+На максимуме движок использует буфер 4×, если он помещается, и дважды
+уменьшает изображение вдвое с билинейной фильтрацией. На высоком и среднем
+уровнях используется 2×, на низком 1×. В режимах 1–3 модели интерфейса
+получают максимальное качество. Для одиночного меша без разрезов, вложений
+и особых эффектов можно повторно использовать последний буфер. После расчёта
+позы должны совпасть время кадра, модель, текстуры, проекция, свет, параметры
+тени, уровень детализации, опора и все мировые матрицы. События и маски
+выбора остаются индивидуальными.
+
+`Render.ModelDisableShadows = True` отключает тени и поля кадра, которые для них
+нужны. Средний и низкий уровни
+сохраняют проекционную тень без размытия. На остальных уровнях
+тень остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
 тень стоит одного дополнительного переключения target. Factory model sprite рисует
 только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
@@ -521,8 +541,8 @@ shadow passes, а `RenderEffect::DisableShadow` убирает их из frame. 
 Отрицательный или не конечный радиус означает жёсткий край, радиус ограничен значением
 `16`. Frame target арендуется, пока mask ещё предстоит прочитать, поэтому эта аренда
 никогда не вытесняет mask; пара может превысить бюджет cache для одного слишком большого
-frame, как уже может один такой frame. Direct scene draws по-прежнему отключают shadow
-pass, а полутень — обычная альфа спрайта: picking следует `Render.SpriteHitValue`.
+frame, как уже может один такой frame. Полутень — обычная альфа спрайта: picking
+следует `Render.SpriteHitValue`.
 
 `Game.GetDrawCritter3dBounds` предоставляет два стабильных layout rectangles.
 `DrawRect` является conservative envelope baked active clip и selected links
@@ -580,13 +600,13 @@ animation за lifetime. Direction в identity не входит. Новая all
 резервируется и копируется до публикации frame/crop; неудача оставляет старую
 allocation live и планирует retry.
 
-Model-attached particles после первого update используют live SPARK AABB, до
-него — advertised canvas, и выбирают весь current frame. При изменении scratch
+Model-attached particles используют live bounds, которые сообщает их runtime, пока
+есть живые частицы. Без живых частиц место не резервируется. При активных
+particles выбирается весь current frame. При изменении scratch
 frame уже emitted atlas-space particles rebased до rerender. Non-default model
 effects отключают tight crop. Это не bound для shader displacement: эффект,
 сдвигающий vertices за обычную geometry, требует отдельного conservative
-контракта. При `Render.ModelDirectDraw` atlas preview/hit-test сохраняются, а
-видимая geometry рисуется напрямую в scene.
+контракта.
 
 `Game.DumpAtlases()` и команда Mapper **Dump atlases** аннотируют read-back PNG,
 не меняя runtime texture: magenta — triangle edges, cyan — mesh vertices,
@@ -616,8 +636,19 @@ sprite pixels и UV не меняются.
 спрайт, затем его краевые тексели, повторённые в рамку. Рамка, оставленная прежним
 occupant этого места, на увеличенном спрайте видна как кайма или линия.
 
-Страницы текстур моделей начинают с 1024 x 2048 и растут под изображение с рамкой
-в пределах backend. Текстуре шириной 1024 нужны 1026 пикселей с учётом рамки.
+Текстуры моделей лежат на общих страницах `AtlasType::MeshTextures` размером
+4096 × 4096, поэтому части одного персонажа и даже разные модели могут рисоваться
+с одной страницы. Текстуры частиц, в том числе прикреплённых к модели, занимают
+отдельные страницы `AtlasType::ParticleTextures` размером 1024 × 2048. Оба размера
+ограничены пределом графического API. На устройстве с пределом 2048 текстуры моделей
+расходятся по нескольким страницам: вызовов отрисовки становится больше, картинка
+не меняется. В этих пределах страница создаётся крупнее, если изображение с рамкой
+не помещается: текстуре частиц шириной 1024 пикселя с учётом рамки нужны 1026 пикселей.
+
+`ModelSpriteFactory` загружает текстуру через `LoadSpriteAsQuad` вместе с первой
+моделью, которая её использует, и хранит ссылку на спрайт, поэтому следующие модели
+берут уже занятое место. Остальные условия объединения мешей описаны
+в [руководстве по материалам моделей](../../how-to/content/model-format.md).
 
 Font sheets, model material textures, particle maps и Spine attachment textures
 — rectangular consumers: authored glyph/normalized UV адресуют весь source
@@ -679,6 +710,10 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 но всё равно проверяет dimensions, buffer counts, render-target state и доступ
 к texture regions, поэтому ловит многие нарушения API.
 
+Очистка render target ничего не стоит, пока пиксели не нужны: texture запоминает
+цвет очистки и заполняет память только перед частичным обновлением. Сторона
+страницы атласа ограничена 4096 пикселями.
+
 Начало scissor может иметь отрицательные координаты, а сама область — выходить
 за пределы render target, как на GPU backend. Это поддерживает частично скрытые
 за краем экрана панели GUI. Отрицательные ширина и высота остаются ошибкой;
@@ -696,6 +731,8 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 - загружает vertex/fragment shader через effect loader;
 - сообщает `IsRenderTargetFlipped() == true`;
 - укладывает требуемые shader uniform blocks в один bump-allocated UBO, zero-initializes отсутствующие blocks, делает один `glBufferSubData` и связывает ranges через `glBindBufferRange`;
+- в Web даёт каждому draw собственный маленький uniform buffer из пула, который `Present()` начинает заново. Браузер может копировать uniform buffer целиком для каждого draw после его обновления (так делает Chrome на Windows), и с общим буфером в мегабайты частоту кадров ограничивает GPU process;
+- в Web проверяет ошибки GL раз в 60 вызовов `Present()`, а с `Render.RenderDebug` — на каждом. `getError` останавливает страницу, пока браузер не выполнит кадр, а GL хранит ошибку до чтения, поэтому клиент по-прежнему останавливается на ней, самое большее на 60 кадров позже;
 - пропускает redundant `SetRenderTarget` для уже применённого target; cache invalidates при resize/destruction, а texture creation восстанавливает текущий framebuffer.
 
 OpenGL — основной путь WebAssembly/WebGL; изменения проверяются по
@@ -812,7 +849,7 @@ validation layer. Запускайте visible client с
 
 - **Immediate-mode поверх explicit passes.** `Context` держит не более одного open render/copy pass; passes открываются lazy, clear хранится до load-op, uploads идут через cycled transfer buffers. Блокирующее `GetTextureRegion` submits и ждёт fence. `RequestTextureRegion` материализует pending clears и записывает download в текущий command buffer без такого ожидания; `Present()` получает общий submission fence только для buffers с readbacks. `TakePixels()` проверяет fence, а блокирующий flush отмечает readbacks завершённого buffer готовыми.
 - **Backbuffer proxy.** Рендеринг идёт в RGBA8 proxy, затем `Present()` blit-ит его в swapchain. Это сохраняет uniform color formats и безопасные mid-frame flushes.
-- **Pipeline cache per effect.** Immutable pipelines keyed по pass, topology, наличию depth, `DisableBlending`, `DisableCulling`.
+- **Pipeline cache per effect.** Immutable pipelines keyed по pass, topology, наличию depth, `DisableBlending`, итоговому режиму отсечения граней и итоговому варианту depth.
 - **Отдельные SDL shader flavors.** SDL_GPU требует per-stage descriptor sets (vertex sampler/UBO sets 0/1, fragment sets 2/3), поэтому baker выдаёт `-spv_sdl`, remapped `-msl_*` и `[EffectInfoSdl]`. Native Vulkan `-spv` не меняется.
 - **Push uniforms.** `SDL_PushGPU{Vertex,Fragment}UniformData` отправляет до четырёх slots per stage на каждый draw; baker проверяет limit. Public optionals effect сохраняют persistent semantics других backends.
 - **`ProjBuf`/`MainTexBuf` caller-owned при наличии.** Backend auto-fills их только при `_needX && !X.has_value()`, затем resets лишь эти два. Это критично для 3D: `ModelInstance` передаёт model projection; без проверки skinned mesh оказался бы вне atlas. Остальные externally fed buffers также не перезаписываются и сохраняются между draws.
@@ -859,15 +896,8 @@ renderer; вид, превышающий получившийся target, раз
 
 Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для обычного `FlushLight`, и для custom fog-slot path. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
 
-`Gui::CheckHit` кеширует boolean result для текущих `Game.FrameTime` и query
-position, поскольку cursor drawing, zoom и movement могут проверять одну точку
-несколько раз за frame, тогда как `FindHit` обходит все screen trees. Изменения
-GUI activation, geometry, ordering, scroll, crop, изображения для transparent
-hit и hittability инвалидируют cache. Refresh resolution и language проходит
-через `_RefreshPositionRecursive`; setters с неизменившимся значением не
-инвалидируют cache. Внутренний `_Move` намеренно не инвалидирует сам по себе,
-поскольку `Draw` использует временную пару `_Move` каждый frame, поэтому direct
-callers, меняющие persistent layout, инвалидируют явно.
+Hit testing GUI не входит в Engine. Им и любым кешем его результатов владеет
+GUI-библиотека проекта; см. [Граница интеграции GUI](../../how-to/runtime/gui.md).
 
 Model-attached SPARK systems сохраняют уже spawned particles в simulation space,
 пока emitter следует attachment point модели. Non-identity root transform
@@ -946,9 +976,9 @@ Resolution change обновляет settings **владеющего engine**, �
 render texture не resize-ятся. В standalone один engine, поэтому settings
 engine и `App->Settings` совпадают.
 
-GUI re-center выполняется через `OnScreenSizeChanged` →
-`Gui::Callback_OnResolutionChanged()`, заново layout-ящий screens по
-`Settings.View.ScreenWidth/Height`; `Anchor: None` центрируется по parent/screen.
+После смены разрешения клиент вызывает `OnScreenSizeChanged`. GUI-библиотека
+проекта обрабатывает это событие и заново раскладывает свои экраны по текущим
+`Settings.View.ScreenWidth/Height`.
 Таким образом, `_rtMain` задаёт pixels, а settings — layout coordinates.
 
 Local-map viewport при фактическом logical size change сразу recenter-ится на
@@ -1013,8 +1043,9 @@ Default mapping: `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`;
 `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` →
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
 `ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
-`Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `Particles_*`
-выбираются per draw/mesh/particle system. У `ModelShadow_Blur` нет script slot: его
+`Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px`,
+`Particles_*` выбираются per draw/mesh/particle system. `Primitive_ViewAreaFog`
+`MapView` загружает сам для ограниченной области обзора. У `ModelShadow_Blur` нет script slot: его
 рисует только factory model sprite для размытой тени модели.
 
 `FlushMap` соединяет intermediate map target с готовым viewport layer. Его RGB
@@ -1070,22 +1101,20 @@ backends связывают его одинаково. Snapshot сохраняе
 Particle runtime получает provider через
 `ParticleRuntimeServices::SceneBackgroundProvider` непосредственно в draw.
 `Unavailable` означает отсутствие scene (например atlas offscreen) и fail-close.
-`Deferred` используется для auxiliary preview системы, которую позже рисуют
-directly: distortion node пропускается без retirement, а scene draw запрашивает
-provider снова.
 
-Model-attached runtime получает provider только внутри
-`ModelInstance::DrawInScene`. Direct model всё равно обновляет auxiliary atlas
-для preview/hit test; при `Render.ModelDirectDraw` этот refresh возвращает
-`Deferred`, и attachment доживает до subsequent scene replay. Обычная
-atlas-rendered model возвращает `Unavailable`.
+Model-attached runtime не получает provider. Модель и её частицы рисуются в кадр
+атласа модели, за которым нет сцены, поэтому distortion attachment там
+завершается, а не преломляет пустой target.
 
 ## Face culling отдельного draw
 
-Culling — свойство **draw**, не effect usage. Caller задаёт
-`RenderEffect::CullMode`: `None`, `Back`, `Front`; default `None`.
-`RenderEffect::CanBatch` сравнивает mode. 3D models задают `Back` либо `None`,
-particle runtime переводит culling emitter node (`Front`, `Back`, `Double`).
+Вызывающий код задаёт `RenderEffect::CullMode` для каждого вызова отрисовки.
+Тип `CullModeType` допускает `None` (по умолчанию), `Back` и `Front`.
+`RenderEffect::CanBatch` сравнивает режимы и объединяет только вызовы с одинаковым
+отсечением. При сборке модели целые меши (`Back`) и вскрытые разрезом (`None`)
+тоже попадают в разные группы. Если система частиц хранит режим отсечения для
+каждого узла эмиттера, при отрисовке узла применяется его режим.
+Effekseer поддерживает `Front`, `Back` и `Double`.
 
 Backends с baked rasterizer state создают варианты только при
 `CullVariants = True`: Direct3D — rasterizer object per mode, Vulkan — pipeline
@@ -1100,9 +1129,9 @@ OpenGL — immediate `glCullFace`. `ResolveCullMode()` throws при unbuilt mod
 buffer. `EffectUsage::QuadSprite` и `Model` участвуют в нём; на targets без
 depth attachment (UI, light, final screen flush) state является no-op.
 
-- **Depth сцены** отсчитывается от верхней строки пикселей карты в виде (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` даёт depth спрайта относительно этой строки, беря разность строк в целых числах, а direct-draw модели и частицы привязываются к тому же относительному depth. `MapView::DrawMap` задаёт ortho depth range каждый кадр по высоте вида плюс строкам одной страницы атласа, `Render.MapMaxElevation` и запасу для моделей, поэтому карта размером с континент сохраняет точность depth маленькой карты; абсолютные depth в миллионы округляли бы подъединичное смещение слоёв, и модели вдали от начала карты мерцали бы на стенах.
+- **Depth сцены** отсчитывается от верхней строки пикселей карты в виде (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` даёт depth спрайта относительно этой строки, беря разность строк в целых числах, а direct-draw частицы привязываются к тому же относительному depth. `MapView::DrawMap` задаёт ortho depth range каждый кадр по высоте вида плюс строкам одной страницы атласа, `Render.MapMaxElevation` и постоянному запасу, поэтому карта размером с континент сохраняет точность depth маленькой карты; абсолютные depth в миллионы округляли бы подъединичное смещение слоёв, и частицы вдали от начала карты мерцали бы на стенах.
 - **Screen-space quads** (GUI, fonts, render-target blits, non-map effects) начинают с `Vertex2D::PosZ = 0`. Для map sprite `SpriteManager` перезаписывает Z перед flush в `_rtMap`.
-- **Standing map sprites** (`Item`, `Critter`) пишут depth, но не test-ят его (`Always` + write в `2D_Default`/`2D_WithoutEgg`). Depth нужен direct particles/models; sprite-vs-sprite решает painter order. Их vertical planes имеют общий gradient `ProjectMapYToVerticalDepth` и не пересекаются, поэтому order по anchor depth точно совпадает с per-pixel `LessEqual`, не создавая z-fighting coincident rows.
+- **Standing map sprites** (`Item`, `Critter`) пишут depth, но не test-ят его (`Always` + write в `2D_Default`/`2D_WithoutEgg`). Depth нужен direct particles; sprite-vs-sprite решает painter order. Их vertical planes имеют общий gradient `ProjectMapYToVerticalDepth` и не пересекаются, поэтому order по anchor depth точно совпадает с per-pixel `LessEqual`, не создавая z-fighting coincident rows.
 - `MapSpriteList::MakeDrawOrderPos` сортирует standing sprites по `GeometryHelper::GetHexScreenRow(GetHexPos().y)`, то есть по классу одинаковой ground depth (`+2X/-1Y`), а не по raw hex row. Внутри строки ключ имеет порядок `[group 6][row 24][layer 4][sub-layer 8][hex X 22]`: персонаж рисуется перед любым стоящим предметом своей экранной строки, а среди предметов стены с низким sub-layer рисуются раньше. Ближние строки по-прежнему побеждают; при равном ключе действует порядок добавления. `Item.DrawOrderSubLayer` изменяем и публично синхронизируется: получив новое значение, клиент пересоздаёт спрайты предмета с новым ключом без перезагрузки карты. Контракт закреплён `Test_Geometry.cpp` и `Test_MapSprite.cpp`.
 - У плоского спрайта нет ground depth, поэтому ниже `NormalBegin` ключ имеет вид `[group 6][sub-layer 8][gap 4][hex Y 24][hex X 22]`: sub-layer — слой рисования, который старше ряда; ряд и X упорядочивают только спрайты одного sub-layer. Метка карты, которая должна перекрывать прочие плоские декали (полоса выхода поверх сугробов), получает больший `Item.DrawOrderSubLayer` вместо расчёта на положение своего гекса. Закреплено Test_MapSprite.cpp.
 - Depth/sort anchor — **logical root**, не bitmap bottom-center. Item proto `Offset` одновременно позиционирует visual bitmap и хранится как `_rootOffset`; depth proxy вычитает его в `GetMapRootOffset()` и `scene_pos_y`, чтобы tree anchors на trunk. Critter root offset равен нулю.
@@ -1111,13 +1140,13 @@ depth attachment (UI, light, final screen flush) state является no-op.
 - Floor/flat layers сохраняют atlas XY/UV и используют no-depth effects. Tiles/roofs выбирают `Effects.Tile`/`Effects.Roof`, flat items — `Effects.Flat` по `GetDrawFlatten()`. Для script `MapSpriteHolder` default effect назначает `MapView` по draw-order segment: tile/pre-light, flat/after-light, roof или generic.
 - Item draw order определяется `GetDrawFlatten()`, не `IsScenery`/`IsWall`: upright → `Item`, static flat → `FlatItemPreLight`, dynamic flat → `GroundItem`, который `MapView::DrawHexItem` рисует полосами земли. Старые Scenery/Item пары слоёв объединены; одинаковый hex tie-break-ится add order (`_globalPos`). Critters с заданным проектом `DrawFlatten` сохраняют `Effects.Critter` и depth write, но standing sprites их не test-ят, а каждая полоса трупа упорядочивается по draw order. Полоса земли (`GroundCritter`, `GroundItem`) сортируется в группе стоящих спрайтов по экранной строке, которую она покрывает: после всех спрайтов дальних строк и перед стоящими предметами и персонажами своей строки, а полоса `GroundItem` — после полосы `GroundCritter` той же строки, поэтому добыча лежит поверх трупа. Подробно — [полосы земли плоских спрайтов](#полосы-земли-плоских-спрайтов). Створка двери и рама в одном слое и ряду упорядочиваются сначала по sub-layer, затем по X; эти случаи закреплены в `Test_MapSprite.cpp` и всё ещё требуют визуальной проверки сцены.
 - Flat/background layers рисуются до standing sprites с `DepthWrite=False`, `DepthFunc=Always`; им не нужны ground projection или layer bias. Standing sprites получают per-vertex `PosZ` из относительного depth опорной точки и смещения экранной строки, без draw-order bias.
-- Единственный оставшийся layer-bias применяется direct-draw particles/models в конце sprite pass: малое смещение `MAP_LAYER_DEPTH_BIAS` относительно view-relative depth.
+- Единственный оставшийся layer-bias применяется direct-draw particles в конце sprite pass: малое смещение `MAP_LAYER_DEPTH_BIAS` относительно view-relative depth.
 - `Core` и `Embedded` `2D_Default.fofx` обязаны проецировать `InPosition.xyz`; flatten Z уничтожит scene depth. `2D_Default` и `2D_WithoutEgg` discard final alpha `<= 1/255`, чтобы transparent texels не писали invisible depth.
-- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. Roof range `Roof..Last` рисуется отдельным trailing pass после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
+- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. `MapView::DrawSpritesWithFog` сначала рисует `NormalBegin..NormalEnd` с эффектом `Generic`, а roof range `Roof..Last` — отдельным trailing pass с эффектом `Roof` после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
 - **Particles** используют `LessEqual`, обычно `DepthWrite=False`; color variants включают `DepthVariants`. Atlas variants discard alpha `<= 1/255`, принимают `ParticleSamplingBuf` для point sampling через texel-center snap и вручную clamp/repeat внутри atlas sub-rectangle. SPARK non-atlas variants передают готовые atlas coordinates и neutral sampling buffer.
-- **Models** (`3D_*`) используют `LessEqual` + `DepthWrite=True`, поэтому direct mesh пишет реальную surface depth, а не плоскость atlas quad.
+- **Models** (`3D_*`) используют `LessEqual` + `DepthWrite=True` внутри scratch frame модели, где mesh перекрывает сам себя; на карте модель — atlas quad стоящего спрайта.
 - `OnRenderMap_AfterSpritesAndFog` вызывается после sprite/fog pass до flush map target. Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
-- **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
+- **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Engine поставляет эффект `MapSprite_Contour_2px.fofx`; свойство `Contour` и рисующий скрипт принадлежат проекту. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
 
 Обычный проход карты пропускает спрайт с текущей alpha, равной нулю, но `Map.DrawEntitySprite` может нарисовать его с независимыми эффектом и цветом. Явно скрытые спрайты остаются скрытыми в обоих проходах. Изменение alpha не оставляет пересозданный спрайт навсегда скрытым.
 
@@ -1126,7 +1155,7 @@ depth attachment (UI, light, final screen flush) state является no-op.
 `Sprite` может переопределить `IsDirectDraw()` и рисовать geometry прямо в
 current scene target с общим depth вместо atlas quad batch. Чтобы не разрывать
 batch вокруг каждого такого sprite, `SpriteManager::DrawSprites` собирает их и
-после общего `Flush()` выполняет `Sprite::DrawInScene(scene_pos, depth)`.
+после общего `Flush()` выполняет `Sprite::DrawInScene(scene_pos, depth, tint)`.
 Opaque sprites пишут depth (`Always`, write), direct transparents test-ят его
 (`LessEqual`, no write). Anchor использует projected
 `hex + HexOffset + SpriteOffset/TweakOffset + Elevation`, исключает viewport
@@ -1148,9 +1177,11 @@ Facade делегирует через `ParticleRuntimeSystem`, поэтому r
 Атласный режим сохраняет ортографический transform из `ComputeSpriteFrame`.
 
 Live bounds и rebasing emitted particles также являются capabilities facade.
-Оба backend сообщают bounds baked extent: SPARK через `.spk` `bounds`, Effekseer
-через `.efk` trailer. Rebasing нужен только SPARK world-space; Effekseer
-композитит instance transforms с root matrix и использует no-op.
+Оба backend исходят из baked extent: SPARK берёт его из `.spk` `bounds`, Effekseer —
+из `.efk` trailer. Effekseer расширяет преобразованный baked extent измеренной
+геометрией живых instances. Rebasing выпущенных частиц выполняют оба backend: SPARK
+сдвигает сами частицы, а Effekseer переносит root эффекта на накопленное базовое
+смещение.
 
 Seeded respawn детерминирован per system instance. Effekseer передаёт seed
 manager handle. Каждый `SparkParticleRuntimeBackend` владеет `SPKContext` с IO
@@ -1211,11 +1242,12 @@ UV, all Z-sort modes и 64k chunking. Strip fixtures компилируются 
 получить одновременно несколько instances, и закрепляют topology, shared
 center, continuity, UV, width и viewpoint orientation.
 
-Adapter принимает одну Default-material color texture либо renderer-owned white
-pixel. Поддержаны `Clamp` и `Repeat` внутри atlas rectangle; `Mirror` rejected.
+Adapter принимает Default material с одной color texture и distortion material.
+Без color texture узел с Default material рисуется с renderer-owned white pixel. Поддержаны `Clamp` и `Repeat` внутри atlas rectangle; `Mirror` rejected.
 `Nearest` на linearly filtered atlas реализован snap к texel center. Dormant
-non-zero distortion intensity при disabled material игнорируется; active
-distortion всё равно проходит capability gate.
+non-zero distortion intensity при disabled material игнорируется. Активный distortion material допустим только
+на узлах Sprite в сборках с `FO_ENABLE_3D` и требует конечной intensity и
+distortion texture. Остальные семейства узлов его отклоняют.
 
 Effekseer sprites всегда scene type. Direct-scene prewarm ждёт первого
 `DrawInScene`, чтобы получить current map transform. До него `Update()` не
@@ -1228,23 +1260,20 @@ Flag проходит `SparkQuadRenderer::GetDrawInScene()` →
 Model-bone particles (`ModelInstance::RunParticle`) идут другим путём и attribute
 не учитывают.
 
-`ModelSprite` становится direct scene при `Render.ModelDirectDraw`. Default
-`false` оставляет cached atlas path. При `true` `DrawInScene` строит общий map
-view-proj, включает logical root (`scene_pos` + raw scene depth) и вызывает
-`ModelInstance::DrawInScene`. Skinning/animation переиспользуются, atlas-only
-camera tilt пропускается, а `DrawToAtlas` остаётся для preview/hit test и берёт
-весь automatic logical frame. Attached SPARK/Effekseer используют active direct
-proj; distortion получает snapshot on demand. Старый shadow pass выключен,
-поскольку его math atlas-space.
-Частичная альфа карты применяется при рисовании из атласа. Прямой проход
-использует альфу материалов модели.
+Модели карты всегда идут cached atlas path: `ModelSprite::Update()` ставит позу
+модели, обновляет её кадр атласа с частотой анимации, а sprite batch рисует кадр
+как любой стоящий спрайт. Поэтому кадр режется на
+[полосы тела](#полосы-многогексовых-существ) и
+[полосы земли](#полосы-земли-плоских-спрайтов) так же, как bitmap. Частицы SPARK
+и Effekseer на костях модели рисуются в тот же кадр с проекцией корневого кадра.
+Прежняя настройка `Render.ModelDirectDraw`, которая рисовала видимые модели карты
+прямо в сцену, удалена: конфигурация, которая всё ещё её называет, падает при
+загрузке настроек, а не оставляет её неиспользуемой пользовательской настройкой.
 
 `ModelInstance::GetBonePos` возвращает смещение в логических пикселях относительно
-начала спрайта модели после атласной и прямой позы. Прямая поза сохраняет своё
-преобразование в координаты атласа с pivot, supersampling и наклоном камеры;
-сброс флага режима рисования не меняет смысл сохранённых матриц костей.
-`Critter.GetBonePos` добавляет смещение спрайта существа через тот же нативный
-маршрут. Отсутствующая кость или неконечные координаты кости не возвращают смещение.
+начала спрайта модели в текущей атласной позе. `Critter.GetBonePos` добавляет
+смещение спрайта существа через тот же нативный маршрут. Отсутствующая кость или
+неконечные координаты кости не возвращают смещение.
 
 `Critter.GetBonePosWithOffset(boneName, moveX, moveY, moveZ, boneOffset)`
 проецирует точку в локальных координатах кости через полное текущее преобразование
@@ -1266,8 +1295,9 @@ proj; distortion получает snapshot on demand. Старый shadow pass �
 Cached model-sprite frames используют вычисленный logical limit: minimum из
 `Render.ModelSpriteMaxTextureWidth` / `Height` и
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` текущей машины, делённый на
-`FRAME_SCALE`, потому что model рендерится в physical scratch texture с
-масштабом 2x. Dynamic model-bone particle bounds выше этого budget считаются
+`FRAME_SCALE`, потому что обычная physical scratch texture имеет масштаб 2x.
+Масштаб 4x получают только кадры, у которых каждая сторона не больше половины
+этого предела. Dynamic model-bone particle bounds выше этого budget считаются
 недоступными: существующий model frame остаётся валидным, а runaway outlying
 geometry обрезается. Это не позволяет malformed или long-lived particle motion
 запросить unbounded CPU/GPU allocation в headless и rendered paths.
@@ -1276,8 +1306,8 @@ geometry обрезается. Это не позволяет malformed или l
 одновременно для models и in-scene particles. Engine default `40.0`; проект
 может согласованно переопределить. Authoring metric остаётся
 **1 world unit = 1 hex = 1 m**, но projection factor не обязан равняться
-`MAP_HEX_WIDTH`. Radius N units занимает N hexes и совпадает с масштабом direct
-3D models. Полный neutral route описан в
+`MAP_HEX_WIDTH`. Radius N units занимает N hexes и совпадает с масштабом 3D
+models. Полный neutral route описан в
 [Particle Format](../../how-to/content/particle-format.md#runtime-контракт).
 
 ## Практики встраиваемого проекта
@@ -1317,7 +1347,7 @@ depth variant. Atlas packing/dump geometry принадлежит
 `Test_TextureAtlas.cpp`, matrix/depth projection — `Test_Geometry.cpp`, а
 model/image/particle suites — соответствующим runtime paths.
 
-Requested-region sections `NullRenderer` проверяют layout строк, snapshot в точке запроса, bounds и однократную передачу результата. В `Test_ClientEngine.cpp` есть `ModelSpriteHitTestReadsItsMaskFromTheAtlas` для повторного использования CPU-mask и её обновления после redraw. Fixture требует `FO_ENABLE_3D` и выполняется с обоими скриптовыми бэкендами. Оба fixtures не доказывают fence timing и видимый picking на GPU backend.
+Requested-region sections `NullRenderer` проверяют layout строк, snapshot в точке запроса, bounds и однократную передачу результата. В `Test_ClientEngine.cpp` есть `ModelSpriteHitTestReadsItsMaskFromTheAtlas` для повторного использования CPU-mask и её обновления после redraw. Fixture требует `FO_ENABLE_3D` и не зависит от скриптового бэкенда. Оба fixtures не доказывают fence timing и видимый picking на GPU backend.
 
 Native tests доказывают backend-neutral invariants, но не реализацию GPU.
 Добавляйте visible target-specific route для каждого затронутого backend:
@@ -1329,14 +1359,13 @@ Null/headless, OpenGL/WebGL, Direct3D, Vulkan, SDL_GPU. У direct Metal нет
 `ResourceManager` владеет регистрацией фабрик, выбором по расширению, шаблонами
 копируемых спрайтов, кешем неудачных путей, инвалидацией и повторными попытками.
 `SpriteManager` владеет отрисовкой, атласами, батчами и обновлением живых спрайтов.
-`FileSystem` владеет подключёнными источниками и чтением файлов. Фабрики по-прежнему
-удерживают текстуры моделей и частиц для заимствующих их renderer callbacks; общего
-кеша текстур это изменение не вводит и их время жизни не меняет.
+`FileSystem` владеет подключёнными источниками и чтением файлов. Фабрики удерживают текстуры моделей и частиц для заимствующих их renderer callbacks;
+общего кеша текстур нет.
 
 Порядок создания: `SpriteManager`, `ResourceManager`, затем `CritterFramesCache`
 и `FontManager`; уничтожение идёт в обратном порядке. Фабрики получают оба manager.
-ResourceManager подписывается на начало сцены в прежней точке обновления фабрик,
-перед обновлением живых спрайтов, и на очистку при нехватке памяти. Обе подписки
+ResourceManager подписывается на начало сцены, которое наступает перед обновлением живых
+спрайтов, и на очистку при нехватке памяти. Обе подписки
 снимаются перед уничтожением кешей и фабрик, а также явно в `ClientEngine::Shutdown`.
 
 `CritterFramesCache` кеширует разрешённые проектом направленные sheet и теги
@@ -1405,7 +1434,7 @@ sprite, который сортируется, освещается и учас�
 ничего не возвращает для тайлов (пола и крыши) и предметов с `DrawFlatten`
 (`ItemFootprint::IsCutIntoStrips`), а также для предмета, текущий спрайт которого
 не является атласным спрайтом, допускающим рисование областями, так что полосами
-рисуются только стоящие предметы с растровой картинкой. В остальных случаях оно
+рисуются только стоящие предметы с картинкой из атласа. В остальных случаях оно
 передаёт вызов в `ItemFootprint::GetStrips`. Им пользуются
 `MapView::DrawHexItem`, слой геометрии Mapper для размещённого предмета и вид
 разнесённых полос, так что их решения не расходятся. У предпросмотра углов в
@@ -1456,15 +1485,17 @@ sprite, который сортируется, освещается и учас�
 карты, а край, которого не касается обрезка кадра, остаётся точным, поэтому
 соседние полосы делят границу без зазора и нахлёста при любом масштабе.
 
-На вертикальные полосы можно резать только bitmap-кадр. Модели (`ModelSprite::IsRegionDrawable` равен
-false), direct-draw спрайты и любые другие спрайты, не являющиеся пригодным для
-региона `AtlasSprite` (`AtlasSprite::FindRegionDrawable`, который заглядывает
-через `SpriteSheet` в его текущий кадр), вообще не получают полос:
-`ItemHexView::GetStrips` ничего для них не возвращает, поэтому предмет — один
-целый спрайт на основном гексе, который рисуется и выбирается один раз.
-Горизонтальное отсечение такого спрайта игнорируется, и спрайт рисуется
-целиком. Явное рисование областей (`Game.DrawSpriteRegion`) — отдельный путь и не
-затрагивается.
+Резать можно только кадр атласа. Подходят bitmap, текущий кадр `SpriteSheet` и
+кадр 3D-модели (`ModelSprite`). Direct-draw спрайт (`AtlasSprite::IsRegionDrawable`
+равен false, пока `IsDirectDraw` равен true, как у частиц в режиме сцены) и любой
+другой спрайт, не являющийся пригодным для региона `AtlasSprite`
+(`AtlasSprite::FindRegionDrawable`, который заглядывает через `SpriteSheet` в его
+текущий кадр), не подходят: `ItemHexView::GetStrips` ничего для них не
+возвращает, поэтому предмет — один целый спрайт на основном гексе, который
+рисуется и выбирается один раз. Если спрайт уже разрезанной картинки больше
+нельзя резать, картинка рисуется целиком один раз, в полосе с началом координат
+(`MapSprite::IsClipXOrigin`). Явное рисование областей (`Game.DrawSpriteRegion`) —
+отдельный путь и не затрагивается.
 
 `MapView::GetItemAtScreen` отбрасывает пиксель вне отсечения полосы до проверки
 прозрачности, которая считает пиксель от прямоугольника целого спрайта. Поэтому
@@ -1476,7 +1507,56 @@ false), direct-draw спрайты и любые другие спрайты, н
 эту полосу, а на гексе футпринта, которого не использует ни одна полоса, ничего
 не возвращают.
 
+### Полосы многогексовых существ
+
+Стоящее существо с положительным радиусом `Multihex` занимает несколько гексов.
+Если сортировать его картинку как один спрайт на основном гексе, она рисуется
+поверх стоящих спрайтов у дальней стороны тела и под спрайтами строк, до которых
+достают его передние гексы. Поэтому `MapView::DrawHexCritter` режет картинку
+такого существа на вертикальные полосы тела, когда текущий спрайт — пригодный
+для региона кадр атласа: bitmap, кадр `SpriteSheet` или кадр 3D-модели.
+
+`MapView::AddBodyStrips` перечисляет гексы тела так же, как футпринт движения
+(`GeometryHelper::MoveHexAroundAwayUnsafe` для индексов `HexesInRadius(Multihex)`,
+основной гекс первым), и передаёт их в `SpriteGeometryHelper::ComputeStrips` —
+то же правило столбцов, по которому запекаются полосы предметов: столбец `k`
+занимает `[k * C, (k + 1) * C)` экранного X от основного гекса, где `C` — половина
+ширины гекса, и принадлежит покрывающему гексу, ближайшему к камере. Тело
+радиуса 1 получает четыре полосы: открытую западную, две полосы над передними
+гексами, которые сходятся в центре гекса, и открытую восточную. Полоса, в которой
+лежит корень спрайта, — сам спрайт существа; остальные — спрайты
+`AddExtraSprite`, привязанные к цепочке поля существа.
+
+`MapSprite::SetBodyStrip(left, right, sortHex)` задаёт диапазон столбцов и ключ
+сортировки полосы. В отличие от полосы предмета:
+
+- диапазон отсчитывается от корня спрайта, то есть от центра гекса плюс смещение
+  спрайта, поэтому полосы движутся вместе с телом, идущим между гексами;
+- гекс map-спрайта остаётся гексом существа, поэтому цвета света, опорная
+  глубина, запросы гекса сущности и правило скрытия остаются такими же, как у
+  целого тела; за столбцом следует только ключ сортировки (`GetHexScreenRow`
+  гекса столбца, затем его X), а гекс столбца вне карты сортируется как гекс
+  существа;
+- `SpriteManager::DrawSprites` даёт полосе её долю света целой картинки через
+  `AtlasSprite::GetSpanColors`, поэтому у тела поперёк границы света нет шва.
+
+`SetClipX`, `ResetClipX` и пул спрайтов завершают полосу тела. Полосы создаются
+заново каждый раз, когда существо рисуется заново, например после перехода на
+другой гекс или смены `DrawFlatten`; плоское существо вместо этого режется на
+[полосы земли](#полосы-земли-плоских-спрайтов). Модель рисует свой кадр атласа
+один раз за обновление, и каждая полоса берёт этот кадр.
+`MapView::GetCritterAtScreen` и `GetCrittersAtScreen` упорядочивают существ по
+части, нарисованной под указателем, поэтому тело выбирается в порядке полосы,
+нарисованной в этом месте.
+
 ### Полосы земли плоских спрайтов
+
+Диапазон от `AfterLight` до `FlatEnd` рисуется один раз между
+`BeforeFlatSprites` и `AfterFlatSprites`. На каждой границе порядка
+отрисовки слой тумана следует за спрайтами до этой границы включительно.
+Полосы динамических предметов рисуются позже, на этапе обычных спрайтов.
+Чтобы сохранить порядок перекрытия, эффект такого предмета должен
+окрашивать сам спрайт.
 
 Плоское существо (`DrawFlatten`, обычно труп) и плоский динамический предмет
 (`DrawFlatten` без `Static`, например добыча на земле) лежат на земле. Если
@@ -1519,16 +1599,17 @@ false), direct-draw спрайты и любые другие спрайты, н
 пишет для неё постоянную опорную глубину, как для прежнего плоского слоя.
 
 `DrawSprites` пересекает вертикальное отсечение с горизонтальным и рисует полосу
-одним квадом региона текущего кадра. При `Render.ModelDirectDraw = false` у
-плоской 3D-модели уже есть кадр в атласе. Каждая полоса земли берёт
-соответствующие строки этого кадра. Как и для целой модели,
-`ModelSprite::GetCropColors` вычисляет оба цвета освещения на краях
-обрезанного кадра. Все полосы используют эти цвета. При обновлении кадра
-модель рисуется в атлас один раз. Правила вертикальных полос для стоящих
-моделей остаются прежними.
+одним квадом региона текущего кадра. Плоская 3D-модель режется так же, и модель
+рисуется в атлас только один раз за обновление кадра. Каждая полоса берёт на
+своих краях цвета света целой картинки (`AtlasSprite::GetSpanColors`), поэтому
+полосы тела смыкаются без шва света. `ModelSprite::GetSpanColors` охватывает
+кадр освещения модели, а не обрезку её позы, поэтому свет столбца картинки
+остаётся на месте, пока обрезка следует за позой.
 
 При прямом выводе в сцену или без подходящего региона атласа картинка
-рисуется один раз в полосе с центром гекса (`MapSprite::IsClipYOrigin`).
+рисуется один раз в полосе с центром гекса (`MapSprite::IsClipYOrigin`). Так
+рисуются и частицы в режиме сцены: их кадр атласа не пригоден для регионов,
+поэтому `DrawSprites` вызывает их `DrawInScene` один раз.
 `MapView::GetItemAtScreen` отбрасывает пиксель вне вертикального отсечения так
 же, как вне горизонтального, а `MapView::GetCritterAtScreen` сравнивает плоское
 существо через полосу под указателем, поэтому труп выбирается в том порядке, в

@@ -80,6 +80,19 @@ void HexView::FadeUp()
     StartFade(0);
 }
 
+void HexView::CompleteFade()
+{
+    // A finishing view is removed when its fade-out ends
+    if (_finishing) {
+        return;
+    }
+
+    _fading = false;
+    _fadingTime = {};
+
+    EvaluateCurAlpha();
+}
+
 void HexView::InheritAlphaFrom(ptr<const HexView> prev)
 {
     _curAlpha = prev->_curAlpha;

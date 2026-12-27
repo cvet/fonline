@@ -14,8 +14,12 @@ LEGACY_PATH = "Docs/BakingPipeline.md"
 BAKERS = (
     ("Metadata", "MetadataBaker", 1),
     ("Config", "ConfigBaker", 2),
+    ("Managed", "ManagedScriptBaker", 3),
+    ("NativeScript", "NativeScriptBaker", 3),
     ("RawCopy", "RawCopyBaker", 4),
+    ("Audio", "AudioBaker", 4),
     ("Image", "ImageBaker", 4),
+    ("SpriteGeometry", "SpriteGeometryBaker", 4),
     ("Effect", "EffectBaker", 4),
     ("Text", "TextBaker", 4),
     ("ModelMesh", "ModelMeshBaker", 4),
@@ -67,21 +71,21 @@ class BakingPipelineDocumentationTests(unittest.TestCase):
             re.DOTALL,
         )
         self.assertIsNotNone(compile_block)
-        self.assertIn("DEPENDS ForceCodeGeneration", compile_block.group("body"))
+        self.assertIn("DEPENDS CodeGeneration", compile_block.group("body"))
         self.assertIn("AddBakingTarget(BakeResources)", cmake)
         self.assertIn("AddBakingTarget(ForceBakeResources FORCE)", cmake)
         for marker in (
             '-ApplyConfig "${CMAKE_CURRENT_SOURCE_DIR}/${FO_MAIN_CONFIG}"',
             '-ApplySubConfig "${BAKING_TARGET_SUB_CONFIG}"',
             'set(BAKING_TARGET_SUB_CONFIG "NONE")',
-            "DEPENDS ForceCodeGeneration",
+            "DEPENDS CodeGeneration",
         ):
             self.assertIn(marker, cmake)
 
         guide = self._read(GUIDE_PATH)
         self.assertIn("`-ApplyConfig <FO_MAIN_CONFIG>`", guide)
         self.assertIn("default subconfig `NONE`", guide)
-        self.assertIn("`ForceCodeGeneration`", guide)
+        self.assertIn("`CodeGeneration`", guide)
 
     def test_resource_pack_contract_and_practices_are_source_backed(self) -> None:
         settings_header = self._read("Source/Common/Settings.h")

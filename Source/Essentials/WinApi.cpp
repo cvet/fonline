@@ -472,6 +472,13 @@ auto winapi::truncate_file(int32_t fd) noexcept -> bool
     return ::_chsize_s(fd, 0) == 0;
 }
 
+auto winapi::is_last_file_error_no_space() noexcept -> bool
+{
+    // The runtime maps a failed flush to EBADF and keeps the system reason only in _doserrno
+    unsigned long system_error {_doserrno};
+    return errno == ENOSPC || system_error == ERROR_DISK_FULL || system_error == ERROR_HANDLE_DISK_FULL || system_error == ERROR_DISK_QUOTA_EXCEEDED;
+}
+
 auto winapi::sync_file(int32_t fd) noexcept -> bool
 {
     FO_TRACE_ZONE(FileSystem);
@@ -610,7 +617,12 @@ auto winapi::open_new_write_file(const string& path, bool append, bool exclusive
 
 auto winapi::resize_file(int32_t fd, uint64_t size) noexcept -> bool
 {
-    return size <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) && ::_chsize_s(fd, size) == 0 && ::_lseeki64(fd, static_cast<int64_t>(size), SEEK_SET) >= 0;
+    if (size > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        return false;
+    }
+
+    int64_t signed_size {static_cast<int64_t>(size)};
+    return ::_chsize_s(fd, signed_size) == 0 && ::_lseeki64(fd, signed_size, SEEK_SET) >= 0;
 }
 
 void winapi::close_file(int32_t fd) noexcept

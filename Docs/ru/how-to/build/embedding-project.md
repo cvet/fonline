@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/build/embedding-project.html
 ---
 
 # Встраивание FOnline в игровой проект
-<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"81ae568f3352762311f6fc46a107c56af22e106fb7f9959a209b943292cd3fae"} -->
-FOnline рассчитан на подключение как source submodule. Репозиторий движка
+<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"d62a37d8fd35d7a0ebd9fbe2cd59ff18818a7045a4bb48f8bf444416feaa0c22"} -->
+FOnline подключается как подмодуль с исходным кодом. Репозиторий движка
 поставляет переиспользуемую технологию, а репозиторий игры создает конкретный
 продукт. Раздел [Жизненный цикл проекта](../project/index.md) шаг за шагом
 описывает создание и сопровождение такого репозитория.
@@ -35,8 +35,8 @@ FOnline рассчитан на подключение как source submodule. 
 [минимальный проект](../../../../Examples/MinimalProject/README.ru.md) является
 каноническим исполняемым примером этой границы. Он также служит источником для
 [руководства по первому headless-проекту](../../tutorials/first-project.md) и
-планируемого `fonline-project-template`. Ownership, exact-revision rules, CI
-lanes и publication gates этого и последующих репозиториев определены в
+планируемого `fonline-project-template`. Ответственность за сопровождение, выбор точной ревизии, проверки CI и условия
+публикации этого и последующих репозиториев описаны в разделе о
 [публичных репозиториях с примерами](public-example-repositories.md).
 
 ## Ожидаемая структура репозитория
@@ -49,53 +49,51 @@ GameProject/
 ├── CMakeLists.txt          # project entry point that includes engine build logic
 ├── CMakePresets.json       # project presets and platform variants
 ├── GameName.fomain         # master project configuration
-├── Scripts/                # game AngelScript (.fos) or Managed C# (.cs) modules
+├── Scripts/                # game AngelScript (.fos), Managed C# (.cs) or Native C++ (.cppm) modules
 ├── SourceExt/              # optional project-native C++ extensions
 ├── Critters/ Items/ Maps/  # game content and prototypes
 ├── ProjectDialogs/ Texts/  # optional project-defined dialogs and localization
 └── Docs/                   # game-specific documentation
 ```
 
-Имена каталогов могут различаться, но ownership rule должен оставаться
-стабильным: переиспользуемая механика движка находится в `Engine/`, а контент
-игры и проектная политика принадлежат родительскому репозиторию.
+Имена каталогов могут различаться. Общая механика движка находится в
+`Engine/`, а контент и правила игры принадлежат родительскому репозиторию.
 
-Приведенное имя каталога намеренно обобщено. Сейчас FOnline не поставляет
-встроенную dialog-tree schema, `.fodlg` parser, dialog baker, runtime или visual
-editor. Игра может реализовать dialogs в scripts, через project-native
-extensions и bakers либо через отдельно версионируемый companion. Документируйте
-выбранный format и validation в игровом репозитории и не предполагайте, что
-другой проект использует те же dialog API или layout файлов.
+Имя каталога диалогов приведено для примера. В FOnline нет встроенной схемы
+дерева диалогов, анализатора `.fodlg`, сборщика, среды выполнения или
+визуального редактора диалогов. Игра может реализовать диалоги в скриптах,
+через нативные расширения и сборщики проекта или в отдельном модуле со своими
+версиями. Опишите формат и проверки в игровом репозитории. В другом проекте
+интерфейсы и расположение файлов могут отличаться.
 
 ## Что принадлежит движку
 
-В репозитории движка должны находиться:
-
-- runtime systems, общие для нескольких игр;
-- BuildTools и CMake stages для композиции проектов;
-- генерация platform packages/workspaces;
-- ресурсы движка и reusable tools;
-- определения public/native API и механика generated scripting API;
-- документация о поведении движка, platform mechanics и reusable contracts.
+- Подсистемы, общие для нескольких игр.
+- Инструменты BuildTools и этапы CMake для сборки проектов.
+- Подготовка пакетов и рабочих каталогов для целевых платформ.
+- Ресурсы движка и инструменты общего назначения.
+- Определения публичного нативного API и генераторы скриптового API.
+- Документация о поведении движка, особенностях платформ и общих контрактах.
 
 ## Что принадлежит игровому проекту
 
-В игровом проекте должны находиться:
+Оставьте в репозитории игры её правила, карты, прототипы, диалоги, переводы,
+описания интерфейса, пресеты, параметры подписи и развёртывания. Для каждого
+расширения определите, как его собирать и поставлять.
 
-- правила игры, content, maps, prototypes, dialogs, localization и GUI definitions;
-- game-specific modules AngelScript или Managed C# с ровно теми baker/runtime backend, которые проект включает и упаковывает;
-- project-level native extension implementations и dependencies;
-  [Native Extensions](../../../NativeExtensions.md) определяет composition, hooks
-  и bindings, а [Project Dependencies](../../../ProjectDependencies.md) владеет
-  выбором library/SDK, role-scoped linking, package delivery и updates;
-- tools агентов проекта, документы resources, условия готовности, модули
-  gateway и выбор ролей, в которые компилируется agent host;
-  [Agent Protocol](../agent-protocol.md) владеет только reusable host,
-  wire-протоколом, operation lifecycle, границей безопасности, reference client,
-  gateway и protocol evidence;
-- project presets, product identifiers, package names, signing/deployment
-  choices и CI policy;
-- game design и content workflow documentation.
+| Задача | Как подключить | Что проверить |
+|---|---|---|
+| Реализовать правило игры | Скриптовый модуль на одном из [включённых языков](../../explanation/scripting-runtime/choosing-a-backend.md) | Скомпилируйте нужные роли и запустите игровой сценарий |
+| Открыть скрипту метод C++ или реализовать обработчик движка | Зарегистрируйте исходник через `AddEngineSources` до `RegisterEngineSources()`. Выберите нужную [роль нативного расширения](../native-extensions.md) | Повторите настройку CMake, соберите целевое приложение и вызовите метод или проверьте срабатывание обработчика |
+| Добавить библиотеку или SDK | Выберите и подключите [зависимости проекта](../native-extensions/project-dependencies.md) для нужной роли | Проверьте компоновку и наличие файлов для запуска в пакете |
+| Добавить инструмент автоматизации | Опишите инструменты проекта, документы ресурсов, модули шлюза и условия готовности по [протоколу агента](../agent-protocol.md) | Проверьте роли приложений, нужные операции и обработку ошибок |
+
+В минимальном примере сопоставьте [исходник расширения сервера](../../../../Examples/MinimalProject/StarterServerExtension.cpp)
+и [его регистрацию](../../../../Examples/MinimalProject/CMakeLists.txt).
+Расширение входит в нативную сборку сервера, его экспортированный метод
+вызывает AngelScript. [Скриптовые модули Native C++](../scripting/native-cpp.md)
+собирает `NativeScript` при сборке ресурсов. Определите способ сборки до
+выбора расширения файла и зависимостей.
 
 ## Проектные форматы игровых систем
 
@@ -153,7 +151,7 @@ BuildPackages()
 ```
 
 Добавляйте `FORCE`, только если эта цель всегда должна запрашивать полное
-запекание. Helper сохраняет стандартные зависимость от `ForceCodeGeneration`,
+запекание. Helper сохраняет стандартные зависимость от `CodeGeneration`,
 рабочий каталог `FO_OUTPUT_PATH`, аргумент главной конфигурации и обновление
 resource build hash. Имя цели, содержимое subconfig и последующая политика
 CI/пакетов должны оставаться в репозитории игры.

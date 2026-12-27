@@ -217,6 +217,11 @@ void NetworkServerConnection::ReceiveCallback(const_span<uint8_t> buf)
     }
 }
 
+void NetworkServerConnection::RegisterDelivery(nanotime time) noexcept
+{
+    _lastDeliveryTime = time;
+}
+
 class DummyNetConnection : public NetworkServerConnection
 {
 public:

@@ -5,32 +5,37 @@ locale: ru
 document_id: documentation-home
 permalink: /Docs/ru/
 ---
-<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"b9c61a0bb17e2fc2abbdc95130daff663c92fb0ece383610643386c61d97a828"} -->
+<!-- docs-translation: {"document_id":"documentation-home","locale":"ru","source_path":"Docs/en/index.md","source_sha256":"73b9b81c986d0c09765554f738ebd50ffb759ac375496fbe6b0672d039db880b"} -->
 # Документация движка FOnline
-
-[Правила версий движка](how-to/release/versioning.md) и [история изменений](reference/changelog.md) определяют выпуски и обязательную работу по миграции.
-
-Это главная страница пользовательской документации переиспользуемого движка
-FOnline. Она предназначена для разработчиков игр, авторов инструментов,
-релиз-инженеров и разработчиков движка, работающих с отдельной копией Engine
-без документации другого игрового проекта.
 
 ## С чего начать
 
-- [Начало работы](tutorials/getting-started.md) знакомит нового разработчика с
-  репозиторием, поддерживаемыми процессами и границей ответственности движка и
-  проекта.
-- [Первый headless-проект FOnline](tutorials/first-project.md) настраивает,
-  собирает и запускает минимальный проверенный сервер.
-- [Первый игровой клиент](tutorials/first-client.md) добавляет подключённый
-  настольный клиент, загрузку карты и управляемое сервером взаимодействие.
-- [Первое изменение контента](tutorials/first-content.md) проводит
-  локализованные данные прототипа через запекание и runtime-поиск.
-- [Первый автоматизированный тест](tutorials/first-test.md) добавляет проверки
-  метаданных, серверного контента и результата, видимого клиенту.
-- [Минимальный проект](../../Examples/MinimalProject/README.ru.md) и
-  [минимальный многопользовательский проект](../../Examples/MinimalMultiplayer/README.ru.md)
-  являются принадлежащими движку исполняемыми исходниками учебных материалов.
+В уроках используются два независимых игровых проекта из репозитория движка.
+**Начинайте в каталоге, указанном в уроке.** У каждой игры свои
+`CMakeLists.txt`, `.fomain` и каталог сборки.
+
+1. [Подготовьте инструменты](how-to/project/workstation-setup.md) и
+   [запустите сервер без графики](tutorials/first-project.md).
+   [MinimalProject](../../Examples/MinimalProject/README.ru.md) вызывает нативное
+   расширение из AngelScript и завершает работу. Проверка запускает только сервер.
+2. Перейдите в [MinimalMultiplayer](../../Examples/MinimalMultiplayer/README.ru.md).
+   В этом проекте [подключите клиента](tutorials/first-client.md),
+   [переименуйте предмет](tutorials/first-content.md) и [воспроизведите и исправьте ошибку в тесте](tutorials/first-test.md).
+3. [Создайте репозиторий игры](how-to/project/create-repository.md), когда будете
+   готовы вести собственную конфигурацию и контент. В разделе [Начало работы](tutorials/getting-started.md)
+   разобрано, что относится к игре и что остаётся в движке.
+
+Если у вас уже есть проект, выберите задачу и пройдите по строке слева направо.
+
+| Задача | Как это устроено | Что изменить | Как проверить |
+|---|---|---|---|
+| Добавить действие игрока | [Полномочия сервера](explanation/authority-and-networking/) | [Проверить условия действия](how-to/mechanics/validated-action.md) | [Протестировать обе роли](how-to/testing/gameplay-and-integration.md) |
+| Разместить предмет | [Выбор представления](explanation/content-pipeline/choosing-item-presentation.md) | [Задать прототип](how-to/content/prototype-format.md) и [изменить карту](how-to/tools/mapper-interactive.md) | [Проверить запекание](explanation/content-pipeline/baking.md) и [пакет](how-to/release/packaging.md) |
+| Обновить игру | [История миграций](reference/changelog.md) | [Сменить ревизию](how-to/migration/engine-upgrade.md) | [Загрузить старые сохранения](how-to/project/data-migrations.md) и [обновить клиент](explanation/runtime/client-updater.md) |
+| Открыть метод скриптам | [Выбор места реализации](explanation/architecture/) | [Расширить игру](how-to/native-extensions.md) или [изменить метаданные движка](reference/metadata/index.md) | Для игры [проверить вызов](tutorials/first-project.md). Для движка [проверить API](reference/script-api/index.md) и [сравнить контракты](contributing/contract-change-management.md) |
+
+При ошибке начните с [диагностики настройки](troubleshooting/setup.md),
+[поиска журналов](reference/runtime/log-files.md) или [отладки](troubleshooting/debugging.md).
 
 ## Сборка и выпуск игры
 
@@ -43,8 +48,7 @@ FOnline. Она предназначена для разработчиков и�
 - [Процесс генерации](how-to/build/generated-content.md) задаёт порядок codegen,
   скриптов, ресурсов, метаданных, документации и артефактов сайта.
 - [Матрица поддержки](reference/platforms/support-matrix.md) разделяет
-  проверенные, smoke-проверенные, доступные в исходниках, экспериментальные и
-  неподдерживаемые комбинации.
+  проверки сборки, запуск процессов, возможности в исходниках и приёмку конкретной игры.
 - [Упаковка и выпуск](how-to/release/packaging.md) определяет объявления пакетов,
   payload, происхождение, границы подписания, приёмку, публикацию и откат.
 - [Безопасность и секреты](how-to/release/security-and-secrets.md),
@@ -82,10 +86,10 @@ FOnline. Она предназначена для разработчиков и�
 
 ## Создание игровых механик
 
-- [Создание игровых механик](how-to/mechanics/index.md) — набор рецептов по
-  задачам (постоянное состояние персонажа, проверяемые действия, временные
-  эффекты, переживающие перезапуск, транзакции cover), каждый подкреплён
-  проверенным модулем в `Examples/MechanicsSandbox`.
+В разделе [Создание игровых механик](how-to/mechanics/index.md) разобраны хранение
+состояния персонажа, проверка действий, таймеры, переживающие перезапуск, и передача
+предмета с блокировкой обоих владельцев. `Examples/MechanicsSandbox` запускает
+сценарии на AngelScript. Для примеров на Managed C# отдельно сверяются объявления.
 
 ## Создание контента
 
@@ -126,6 +130,7 @@ FOnline. Она предназначена для разработчиков и�
   описывают процессы и слой представления.
 - [Среда выполнения скриптов](explanation/scripting-runtime/index.md),
   [скрипты Managed C#](how-to/scripting/managed-csharp.md),
+  [нативные скрипты C++](how-to/scripting/native-cpp.md),
   [жизненный цикл и конкурентность скриптов](how-to/scripting/lifecycle-and-concurrency.md),
   [стиль и рефакторинг AngelScript](how-to/scripting/style-and-refactoring.md) и
   [удалённые вызовы](reference/scripting/remote-calls.md) задают переиспользуемый
@@ -199,7 +204,7 @@ FOnline. Она предназначена для разработчиков и�
 - [Проверка примеров документации](contributing/documentation/snippets.md) и
   [оценка документации для ИИ](contributing/documentation/ai-evaluation.md)
   задают проверки исполняемых примеров, поиска и доказательств.
-- [Контракты нативного кода](contributing/coding-contracts/) и
+- [Структура нативных классов](contributing/coding-contracts/class-layout.md) и
   [сопровождение сторонних библиотек](contributing/third-party/) определяют
   низкоуровневые правила для разработчиков движка.
 

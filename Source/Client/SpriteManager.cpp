@@ -5,7 +5,6 @@
 
 #include "Application.h"
 #include "DefaultSprites.h"
-#include "ModelSprites.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -36,6 +35,13 @@ Sprite::Sprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset) :
 {
 }
 
+Sprite::Sprite(Sprite&& other) noexcept :
+    Sprite(other._sprMngr, other._size, other._offset)
+{
+    // The update registry refers to the source sprite, so its registration does not move
+    _drawEffect = other._drawEffect;
+}
+
 auto Sprite::GetDrawEffectOr(ptr<RenderEffect> default_effect) const noexcept -> ptr<RenderEffect>
 {
     if (_drawEffect) {
@@ -53,7 +59,12 @@ auto Sprite::IsHitTest(ipos32 pos) const -> bool
 
 void Sprite::StartUpdate()
 {
-    _sprMngr->_updateSprites.emplace(make_ptr(this), weak_from_this());
+    _updateRequested = true;
+
+    if (!_updateRegistered) {
+        _sprMngr->_updateSprites.emplace_back(weak_from_this());
+        _updateRegistered = true;
+    }
 }
 
 SpriteManager::SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> window, ptr<GameTimer> game_time, ptr<EffectManager> effect_mngr, ptr<hash_resolver> hashes) :
@@ -238,13 +249,36 @@ void SpriteManager::BeginScene()
 
     EventDispatcher<> {&_onBeginScene}();
 
-    for (auto it {_updateSprites.begin()}; it != _updateSprites.end();) {
-        if (auto spr {it->second.lock()}; spr && spr->Update()) {
-            ++it;
+    UpdateSprites();
+}
+
+void SpriteManager::UpdateSprites()
+{
+    FO_TRACE_ZONE(Render);
+
+    size_t index {0};
+
+    // Update can run script callbacks that start other sprites. Only the index survives such an insertion,
+    // and the started sprites still update in this pass
+    while (index < _updateSprites.size()) {
+        auto spr {_updateSprites[index].lock()};
+
+        if (spr) {
+            spr->_updateRequested = false;
+
+            if (spr->Update() || spr->_updateRequested) {
+                index++;
+                continue;
+            }
+
+            spr->_updateRegistered = false;
         }
-        else {
-            it = _updateSprites.erase(it);
+
+        if (index + 1 < _updateSprites.size()) {
+            _updateSprites[index] = std::move(_updateSprites.back());
         }
+
+        _updateSprites.pop_back();
     }
 }
 
@@ -777,7 +811,8 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
     FO_VERIFY_AND_THROW(size.width > 0, "Size width must be positive", size.width);
     FO_VERIFY_AND_THROW(size.height > 0, "Size height must be positive", size.height);
 
-    auto atlas_spr {spr.dyn_cast<const AtlasSprite>()};
+    auto atlas_spr {AtlasSprite::FindAtlasFrame(spr)};
+
     if (!atlas_spr) {
         return;
     }
@@ -802,7 +837,7 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
 
     color = ApplyColorBrightness(color);
 
-    auto effect {atlas_spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
+    auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
     float32_t end_x {numeric_cast<float32_t>(pos.x + size.width)};
     float32_t end_y {numeric_cast<float32_t>(pos.y + size.height)};
 
@@ -920,6 +955,47 @@ auto IsCutByTransparentEgg(TransparentEggTarget target, mpos egg_hex, EggAppeare
     return false;
 }
 
+// Vertex colors of the right and left halves of a map sprite: its own or the pass color plus the light of its hex
+static auto GetLitSpriteColors(ptr<const MapSprite> mspr, ucolor pass_color) -> pair<ucolor, ucolor>
+{
+    ucolor spr_color {mspr->GetColor()};
+    ucolor color_r {spr_color != ucolor::clear ? ucolor(spr_color, 255) : pass_color};
+    ucolor color_l {color_r};
+    auto light {mspr->GetLight()};
+
+    if (light) {
+        auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
+            auto l2 {l};
+
+            if (l2_opt) {
+                l2 = l2_opt;
+            }
+
+            c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
+            c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
+            c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
+        }};
+
+        mix_light(color_r, light, mspr->GetLightRight());
+        mix_light(color_l, light, mspr->GetLightLeft());
+    }
+
+    return {color_r, color_l};
+}
+
+// The sprite shaders double the vertex color, a particle multiplies by its tint as it is
+static auto GetParticleTint(ptr<const MapSprite> mspr, ucolor pass_color) -> ucolor
+{
+    if (!mspr->IsLitParticle()) {
+        return ucolor {255, 255, 255};
+    }
+
+    ucolor lit {GetLitSpriteColors(mspr, pass_color).first};
+    auto double_channel {[](uint8_t value) -> uint8_t { return numeric_cast<uint8_t>(std::min(value * 2, 255)); }};
+
+    return ucolor {double_channel(lit.comp.r), double_channel(lit.comp.g), double_channel(lit.comp.b)};
+}
+
 void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int32_t depth_origin_y, bool use_egg, DrawOrderType draw_oder_from, DrawOrderType draw_oder_to, ucolor color, ptr<RenderEffect> default_effect)
 {
     FO_TRACE_ZONE(Render);
@@ -969,21 +1045,8 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             clip_atlas = AtlasSprite::FindRegionDrawable(spr);
         }
 
-#if FO_ENABLE_3D
-        // A ground band spans the full width of the cached model crop. Standing geometry strips still require a bitmap
-        nptr<const ModelSprite> band_model {};
-        if (clip_y && !clip_atlas && !spr->IsDirectDraw()) {
-            auto model {AtlasSprite::FindAtlasFrame(spr).dyn_cast<const ModelSprite>()};
-            if (model && !model->IsDirectDraw()) {
-                band_model = model;
-                clip_atlas = band_model;
-                clip_x.reset();
-            }
-        }
-#endif
-
-        // Ground bands of a picture that cannot be cut would repeat it, so only the band at the hex center draws it
-        if (clip_y && !clip_atlas && !mspr->IsClipYOrigin()) {
+        // Parts of a picture that cannot be cut would repeat it, so only the part at the origin draws it whole
+        if ((clip_x || clip_y) && !clip_atlas && (!mspr->IsClipXOrigin() || !mspr->IsClipYOrigin())) {
             continue;
         }
 
@@ -996,41 +1059,12 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             // by GetDrawRect above), so reuse mspr_rect instead of calling GetDrawRootPos a second time
             ipos32 root_offset {mspr->GetSpriteRootOffset()};
             fpos32 scene_pos {numeric_cast<float32_t>(mspr_rect.x + root_offset.x), numeric_cast<float32_t>(mspr_rect.y + root_offset.y)};
-            _directDrawSprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth});
+            _directDrawSprites.emplace_back(DirectDrawSprite {.Spr = spr, .ScenePos = scene_pos, .Depth = depth, .Tint = GetParticleTint(mspr, color)});
             continue;
         }
 
-        // Base color
-        ucolor spr_color {mspr->GetColor()};
-        ucolor color_r {};
-        ucolor color_l {};
-
-        if (spr_color != ucolor::clear) {
-            color_r = color_l = ucolor(spr_color, 255);
-        }
-        else {
-            color_r = color_l = color;
-        }
-
-        // Light
-        auto light {mspr->GetLight()};
-
-        if (light) {
-            auto mix_light {[](ucolor& c, ptr<const ucolor> l, nptr<const ucolor> l2_opt) {
-                auto l2 {l};
-
-                if (l2_opt) {
-                    l2 = l2_opt;
-                }
-
-                c.comp.r = numeric_cast<uint8_t>(std::min(c.comp.r + (l->comp.r + l2->comp.r) / 2, 255));
-                c.comp.g = numeric_cast<uint8_t>(std::min(c.comp.g + (l->comp.g + l2->comp.g) / 2, 255));
-                c.comp.b = numeric_cast<uint8_t>(std::min(c.comp.b + (l->comp.b + l2->comp.b) / 2, 255));
-            }};
-
-            mix_light(color_r, light, mspr->GetLightRight());
-            mix_light(color_l, light, mspr->GetLightLeft());
-        }
+        // Base color and light
+        auto [color_r, color_l] {GetLitSpriteColors(mspr, color)};
 
         // Alpha
         if (alpha) {
@@ -1091,14 +1125,15 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 fpos32 uv0 {(region_left - xf) / wf, (region_top - yf) / hf};
                 fpos32 uv1 {(region_right - xf) / wf, (region_bottom - yf) / hf};
 
-                tuple<ucolor, ucolor> colors {color_l, color_r};
-#if FO_ENABLE_3D
-                if (band_model) {
-                    colors = band_model->GetCropColors(colors);
-                }
-#endif
+                // An item footprint strip is lit by its own hex; body strips and ground bands keep one hex and take
+                // their share of the light of the whole picture
+                tuple<ucolor, ucolor> region_colors {color_l, color_r};
 
-                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, colors);
+                if (!clip_x || mspr->IsBodyStrip()) {
+                    region_colors = clip_atlas->GetSpanColors(numeric_cast<int32_t>(edge_left - rect_left), numeric_cast<int32_t>(edge_right - rect_left), region_colors);
+                }
+
+                ind_count = clip_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {region_left, region_top, region_right - region_left, region_bottom - region_top}, region_colors);
             }
 
             batch_texture = clip_atlas->GetBatchTexture();
@@ -1173,7 +1208,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
     _sceneBackgroundValid = false;
 
     for (const auto& dd : _directDrawSprites) {
-        dd.Spr->DrawInScene(dd.ScenePos, dd.Depth);
+        dd.Spr->DrawInScene(dd.ScenePos, dd.Depth, dd.Tint);
     }
 
     _directDrawSprites.clear();

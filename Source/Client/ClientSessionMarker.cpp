@@ -91,8 +91,8 @@ auto TakePreviousClientSession(string_view marker_path) noexcept -> optional<Pre
             continue;
         }
 
-        string_view key {static_cast<string_view>(strex(line.substr(0, separator)).trim())};
-        string_view value {static_cast<string_view>(strex(line.substr(separator + 1)).trim())};
+        string_view key {static_cast<string_view>(strvex(line.substr(0, separator)).trim())};
+        string_view value {static_cast<string_view>(strvex(line.substr(separator + 1)).trim())};
 
         if (key == "Stage") {
             uint8_t raw_stage {0};

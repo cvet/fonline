@@ -20,7 +20,9 @@ Keep this file concise; detailed contracts belong to their existing owners.
 
 **Language:** commits/prepared messages, PRs/issues, comments, diagnostics, plans and
 release notes are English. Russian docs translate English; chat language does not
-change this. Continue existing documents in their own language. No agent signatures.
+change this. Continue existing documents in their own language. No agent signatures:
+never add `Co-Authored-By` trailers or tool attribution ("Generated with ...") to
+commit messages, PR descriptions or tags, whatever the tool or harness defaults say.
 
 **Artifacts:** task screenshots/logs/scripts/downloads/drafts/worker materials use
 `Workspace/<task-id>/`; follow an embedding project's explicit artifact root.
@@ -29,11 +31,10 @@ in versioned docs; sanitize evidence.
 
 ## History, compatibility and documentation
 
-- **Rebase unpublished commits, preserve published history.** Fetch `origin/master`
-  before an authorized update, then rebase only unpublished local work. A branch's
-  upstream or earlier pushes do not make its newer commits published. Merge only
-  diverged published histories. No reset/amend/rebase of pushed commits, force-push
-  or remote branch deletion. Before an authorized push, verify
+- **Preserve the whole history of a branch with a remote tip.** Fetch `origin/master`
+  before an authorized update, then integrate incoming changes with an ordinary
+  merge. Never rebase, reset or amend that branch, including its unpublished
+  commits. No force-push or remote branch deletion. Before an authorized push, verify
   `git merge-base --is-ancestor <destination-remote-tip> HEAD`.
 - Revision updates follow [reconciliation](Docs/en/contributing/documentation/index.md#revision-update-reconciliation):
   old/new SHAs, complete incoming range, owners/models and validation before dropping
@@ -168,7 +169,9 @@ in versioned docs; sanitize evidence.
   not reorder the aggregate or hide a later implementation behind an early declaration.
   Consumers outside Essentials include `Common.h`. STL includes belong only in
   `BasicCore.h`. Check `BuildTools/tests/test_essentials_layering.py`.
-- **Helpers/macros:** static file-local functions, no unnamed namespaces. Put a
+- **Helpers/macros:** in a module of free functions, static file-local functions, no
+  unnamed namespaces. Helpers of a class are its nonpublic methods, static without
+  object state, unless their types must stay out of the header. Put a
   module-prefixed public free surface in its namespace. No redundant function `extern`;
   preserve variable declarations/`extern "C"`. Owned macros use `#if FO_*` values.
   `ignore_unused` takes objects; ignored calls use `(void)Call()`.

@@ -209,6 +209,19 @@
 #define FO_NO_UNIQUE_ADDRESS [[no_unique_address]]
 #endif
 
+// Lifetime checks of the compiler: the result refers into the annotated object or argument, and a pointer-like class does
+// not own what it points to. Clang then reports a borrow that outlives its temporary or local owner
+#if __has_cpp_attribute(clang::lifetimebound)
+#define FO_LIFETIME_BOUND [[clang::lifetimebound]]
+#else
+#define FO_LIFETIME_BOUND
+#endif
+#if __has_cpp_attribute(gsl::Pointer)
+#define FO_LIFETIME_POINTER [[gsl::Pointer]]
+#else
+#define FO_LIFETIME_POINTER
+#endif
+
 // Force inline helper
 #if defined(__GNUC__)
 #define FO_FORCE_INLINE __attribute__((always_inline)) inline
@@ -255,6 +268,11 @@ extern "C" void __tsan_acquire(void* addr);
 extern "C" void __tsan_release(void* addr);
 #else
 #define FO_THREAD_SANITIZER 0
+#endif
+#if __has_feature(undefined_behavior_sanitizer)
+#define FO_UNDEFINED_SANITIZER 1
+#else
+#define FO_UNDEFINED_SANITIZER 0
 #endif
 
 // Namespace management

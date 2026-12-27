@@ -18,6 +18,7 @@ FO_BEGIN_NAMESPACE
 FO_SCRIPT_API vector<mdir> Client_Map_GetPath(ptr<MapView> self, ptr<CritterView> cr, mpos toHex, int32_t cut);
 FO_SCRIPT_API vector<mdir> Client_Map_GetPath(ptr<MapView> self, mpos fromHex, mpos toHex, int32_t cut);
 FO_SCRIPT_API vector<mdir> Client_Map_GetPath(ptr<MapView> self, mpos fromHex, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<ItemView>> gagCallback);
+FO_SCRIPT_API int32_t Client_Map_GetPathLength(ptr<MapView> self, mpos fromHex, mpos toHex, int32_t cut);
 FO_SCRIPT_API int32_t Client_Map_GetPathLength(ptr<MapView> self, ptr<CritterView> cr, mpos toHex, int32_t cut);
 
 static auto MakeClientMapPathResources() -> FileSystem
@@ -48,11 +49,43 @@ static auto MakeClientMapPathResources() -> FileSystem
         proto.SetShootThru(true);
         proto.SetPicMap(compiler.Hashes.to_hashed_string("Path.png"));
     });
+    items.emplace_back("PathDecoration", [&compiler](ProtoItem& proto) {
+        proto.SetNoBlock(true);
+        proto.SetShootThru(true);
+        proto.SetPicMap(compiler.Hashes.to_hashed_string("Path.png"));
+    });
     source->AddFile("PathWall.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(compiler, compiler.Hashes.to_hashed_string("Item"), items));
     source->AddFile("Path.png", BakerTests::MakeMinimalBakedSprite(2, 2));
     FileSystem resources {};
     resources.AddCustomSource(std::move(source));
     return resources;
+}
+
+TEST_CASE("ClientCoordinatePathLengthIsZeroWhenAlreadyAtTarget")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1000}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    mpos here {20, 20};
+
+    for (int32_t cut : {-1, 0, 1}) {
+        CAPTURE(cut);
+        CHECK(Client_Map_GetPath(map, here, here, cut).empty());
+        CHECK(Client_Map_GetPathLength(map, here, here, cut) == 0);
+    }
+
+    mpos adjacent {here};
+    REQUIRE(GeometryHelper::MoveHexByDir(adjacent, hdir::NorthEast, map->GetSize()));
+    CHECK(Client_Map_GetPath(map, here, adjacent, 0).size() == 1);
+    CHECK(Client_Map_GetPathLength(map, here, adjacent, 0) == 1);
+    CHECK(Client_Map_GetPathLength(map, here, adjacent, 1) == 0);
 }
 
 TEST_CASE("ClientCritterPathsKeepExactCenterAndCutNearMultihexBody")
@@ -131,6 +164,130 @@ static auto ClientMapPathRefuseGag(ptr<ItemView> item) -> bool
     ignore_unused(item);
 
     return false;
+}
+
+TEST_CASE("ClientGagPathSkipsItemRemovedOrMovedByCallback")
+{
+    bool move_item {GENERATE(false, true)};
+    CAPTURE(move_item);
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1005}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    mpos gap {20, 20};
+    auto first {map->AddMapperItem(client->Hashes.to_hashed_string("PathGag"), gap, nullptr)};
+    auto second {map->AddMapperItem(client->Hashes.to_hashed_string("PathGag"), gap, nullptr)};
+    auto second_holder {second.hold_ref()};
+    int32_t calls {0};
+    function<bool(ptr<const ItemHexView>)> callback {[&](ptr<const ItemHexView> item) {
+        calls++;
+
+        if (item == first) {
+            if (move_item) {
+                map->MoveItem(second, mpos {21, 20});
+            }
+            else {
+                map->DestroyItem(second);
+            }
+        }
+
+        return true;
+    }};
+
+    CHECK(map->CheckGagItem(gap, callback));
+    CHECK(calls == 1);
+    CHECK(second_holder->IsDestroyed() != move_item);
+
+    if (move_item) {
+        mpos target {21, 20};
+        CHECK(second_holder->GetHex() == target);
+    }
+}
+
+TEST_CASE("ClientGagPathHandlesObstacleAddedByCallback")
+{
+    bool add_wall {GENERATE(false, true)};
+    CAPTURE(add_wall);
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1006}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    mpos gap {20, 20};
+    map->AddMapperItem(client->Hashes.to_hashed_string("PathGag"), gap, nullptr);
+    bool called {false};
+    function<bool(ptr<const ItemHexView>)> callback {[&](ptr<const ItemHexView> item) {
+        ignore_unused(item);
+        called = true;
+        map->AddMapperItem(client->Hashes.to_hashed_string(add_wall ? "PathWall" : "PathGag"), gap, nullptr);
+        return true;
+    }};
+
+    if (add_wall) {
+        CHECK_FALSE(map->CheckGagItem(gap, callback));
+    }
+    else {
+        CHECK_THROWS_AS(map->CheckGagItem(gap, callback), VerificationException);
+    }
+
+    CHECK(called);
+}
+
+TEST_CASE("ClientGagPathHandlesItemBecomingObstacle")
+{
+    bool already_skipped {GENERATE(false, true)};
+    CAPTURE(already_skipped);
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1007}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    mpos gap {20, 20};
+    auto first {map->AddMapperItem(client->Hashes.to_hashed_string(already_skipped ? "PathDecoration" : "PathGag"), gap, nullptr)};
+    auto second {map->AddMapperItem(client->Hashes.to_hashed_string(already_skipped ? "PathGag" : "PathDecoration"), gap, nullptr)};
+    auto decoration {already_skipped ? first : second};
+    auto original_gag {already_skipped ? second : first};
+    int32_t calls {0};
+    function<bool(ptr<const ItemHexView>)> callback {[&](ptr<const ItemHexView> item) {
+        calls++;
+
+        if (item == original_gag) {
+            decoration->SetIsGag(true);
+            decoration->SetNoBlock(false);
+            map->RecacheHexFlags(gap);
+            return true;
+        }
+
+        return false;
+    }};
+
+    if (already_skipped) {
+        CHECK_THROWS_AS(map->CheckGagItem(gap, callback), VerificationException);
+    }
+    else {
+        CHECK_FALSE(map->CheckGagItem(gap, callback));
+    }
+
+    CHECK(calls == (already_skipped ? 1 : 2));
 }
 
 TEST_CASE("ClientGagPathWithCutUsesCallbackAcrossBlockedBarrier")

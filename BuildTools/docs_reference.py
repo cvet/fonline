@@ -230,6 +230,37 @@ def _table(lines: list[str], headers: tuple[str, ...], rows: list[tuple[str, ...
     lines.append("")
 
 
+def _receiver_index(lines: list[str], model: dict[str, Any]) -> None:
+    kinds = ("method", "event", "property")
+    links: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for kind in kinds:
+        fields = ("receiver",) if kind == "property" else ("declared_target", "receiver")
+        for key in _grouped(_symbols(model, kind), fields):
+            receiver = key[-1]
+            anchor = _anchor("group", ":".join((kind, *key)))
+            links[receiver][kind].append(f"[{_text(key[0])}]({PAGE_LINKS[kind]}#{anchor})")
+
+    if not links:
+        return
+
+    lines.extend([
+        "## Find a declaration",
+        "",
+        "Choose the receiver, then the declaration group. Check **Runtime** on the individual row "
+        "for the roles that can use it. A dash means there is no separate group for this receiver. "
+        "Also check **Applies to** on shared methods and the bindings generated for your project.",
+        "",
+        "See [Scripting](../../explanation/scripting-runtime/) for a lookup on both sides of a connection "
+        "and [Metadata](../metadata/) for the inputs to code generation.",
+        "",
+    ])
+    rows = []
+    for receiver, groups in sorted(links.items()):
+        cells = [" · ".join(groups.get(kind, [])) or "–" for kind in kinds]
+        rows.append((_code(receiver), *cells))
+    _table(lines, ("Receiver", "Methods", "Events", "Properties"), rows)
+
+
 def _render_index(model: dict[str, Any]) -> str:
     lines = _front_matter("generated-api-index", "Generated API Reference")
     lines.extend(
@@ -267,6 +298,7 @@ def _render_index(model: dict[str, Any]) -> str:
         ),
     ]
     _table(lines, ("Reference", "Symbols", "Coverage"), page_rows)
+    _receiver_index(lines, model)
 
     summary = model.get("summary", {})
     if not isinstance(summary, dict):
@@ -697,19 +729,19 @@ RUSSIAN_TITLES = {
 
 RUSSIAN_REPLACEMENTS = {
     "> Generated reference. Do not edit this page directly. Update engine metadata, regenerate `Docs/generated/api.json`, then run `python BuildTools/docs_reference.py --write`.":
-        "> Сгенерированный справочник. Не редактируйте эту страницу вручную. Обновите metadata движка, перегенерируйте `Docs/generated/api.json`, затем запустите `python BuildTools/docs_reference.py --write`.",
+        "> Сгенерированный справочник. Не редактируйте эту страницу вручную. Обновите метаданные движка, заново создайте `Docs/generated/api.json`, затем запустите `python BuildTools/docs_reference.py --write`.",
     "A dash in the description column means that the owning source metadata has no documentation comment. Every contract cell identifies an explicit source classification or the default `internal` policy; script reachability alone does not make a symbol public or stable.":
-        "Прочерк в столбце описания означает, что владеющая source metadata не содержит документационного комментария. Каждая ячейка контракта указывает явную классификацию исходника либо политику `internal` по умолчанию; одна лишь доступность символа из скрипта не делает его публичным или стабильным. Текст описаний поступает из исходной metadata и переводится проверяемым каталогом по symbol ID; отсутствующий или устаревший перевод останавливает проверку.",
+        "Прочерк в столбце описания означает, что в исходных метаданных нет комментария к объявлению. Каждая ячейка контракта указывает явную классификацию исходника либо политику `internal` по умолчанию; одна лишь доступность символа из скрипта не делает его публичным или стабильным. Текст описаний поступает из исходной metadata и переводится проверяемым каталогом по symbol ID; отсутствующий или устаревший перевод останавливает проверку.",
     "A dash in the description column means that the owning source metadata has no documentation comment. Every contract cell identifies an exact source classification, the inventory-pinned scope contract, or an unclassified default; script reachability alone does not make a symbol stable.":
-        "Прочерк в столбце описания означает, что владеющая source metadata не содержит документационного комментария. Каждая ячейка контракта указывает точную классификацию исходника, закреплённый инвентарём контракт области либо неклассифицированное значение по умолчанию; одна лишь доступность символа из скрипта не делает его стабильным.",
+        "Прочерк в столбце описания означает, что в исходных метаданных нет комментария к объявлению. В столбце контракта указано, задан ли статус явно в исходнике, унаследован ли он от всей области с фиксированным составом символов или по умолчанию не определён. Доступность символа из скрипта сама по себе не гарантирует стабильности.",
     "[Reference index](index.md) | [Canonical JSON model](../../../generated/api.json) | [Generation contract](../metadata/)":
         "[Индекс справочника](index.md) | [Каноническая JSON-модель](../../../generated/api.json) | [Контракт генерации](../metadata/)",
     "> Generated reference. Do not edit these pages directly. The canonical input is [`Docs/generated/api.json`](../../../generated/api.json), produced from the engine's native codegen metadata parser.":
-        "> Сгенерированный справочник. Не редактируйте эти страницы вручную. Канонический вход — [`Docs/generated/api.json`](../../../generated/api.json), созданный нативным parser metadata codegen движка.",
+        "> Сгенерированный справочник. Не редактируйте эти страницы вручную. Данные берутся из [`Docs/generated/api.json`](../../../generated/api.json). Эту модель создаёт анализатор метаданных, который использует генератор кода движка.",
     "This reference describes the declarations in the model's `engine-native-codegen` scope. It is searchable, source-linked input for developers and AI agents, but it is not yet the complete stable public API contract.":
         "Этот справочник описывает объявления в области `engine-native-codegen` модели. Он предоставляет разработчикам и AI-агентам поиск и ссылки на исходники, но пока не является полным стабильным контрактом публичного API. Описания символов поступают из исходной metadata и переводятся каталогом по symbol ID с проверкой SHA исходного текста.",
     "This reference describes the declarations in the model's `engine-native-codegen` scope. The current inventory is available to embedding projects as an `experimental`, revision-pinned API; no broad stable compatibility promise is implied.":
-        "Этот справочник описывает объявления в области `engine-native-codegen` модели. Текущий инвентарь доступен встраиваемым проектам как `experimental` API с точной привязкой к ревизии; широкого обещания стабильной совместимости это не создаёт.",
+        "Справочник охватывает объявления из области `engine-native-codegen`. Для проектов на движке этот API имеет статус `experimental`. Его состав привязан к конкретной ревизии. Совместимость с другими ревизиями не гарантируется.",
     "[Native script methods](methods.md)": "[Нативные методы скриптов](methods.md)",
     "Native methods exported to scripts.": "Нативные методы, экспортированные в скрипты.",
     "[Entity properties](properties.md)": "[Свойства сущностей](properties.md)",
@@ -717,17 +749,28 @@ RUSSIAN_REPLACEMENTS = {
     "[Engine events](events.md)": "[События движка](events.md)",
     "Server, client, common, and mapper events.": "События сервера, клиента, общей стороны и Mapper.",
     "[Script types](types.md)": "[Типы скриптов](types.md)",
-    "Entities, enums, value types, reference types, fields, and methods.": "Сущности, enum, value/reference types, поля и методы.",
+    "Entities, enums, value types, reference types, fields, and methods.": "Сущности, перечисления, типы значений, ссылочные типы, поля и методы.",
     "[Engine settings](settings.md)": "[Настройки движка](settings.md)",
     "Read-only engine settings grouped by domain.": "Настройки движка только для чтения, сгруппированные по областям.",
     "[Migration rules](migrations.md)": "[Правила миграции](migrations.md)",
-    "Native metadata migration declarations.": "Объявления миграции нативной metadata.",
+    "Native metadata migration declarations.": "Правила миграции из нативных метаданных.",
+    "## Find a declaration": "## Как найти объявление",
+    "Choose the receiver, then the declaration group. Check **Runtime** on the individual row "
+    "for the roles that can use it. A dash means there is no separate group for this receiver. "
+    "Also check **Applies to** on shared methods and the bindings generated for your project.":
+        "Выберите получателя и группу объявлений. В столбце **Runtime** нужной строки указаны роли, "
+        "которым доступно объявление. Прочерк означает, что отдельной группы для этого получателя нет. "
+        "Проверьте также столбец **Применимо к** у общих методов и привязки, сгенерированные для вашего проекта.",
+    "See [Scripting](../../explanation/scripting-runtime/) for a lookup on both sides of a connection "
+    "and [Metadata](../metadata/) for the inputs to code generation.":
+        "В разделе [Скрипты](../../explanation/scripting-runtime/) разобран поиск сущности на клиенте и сервере, "
+        "а в разделе [Метаданные](../metadata/) описаны входные данные генератора кода.",
     "## Model quality": "## Качество модели",
     "Addressable symbols": "Адресуемые символы",
     "Symbols with descriptions": "Символы с описаниями",
     "Symbols missing descriptions": "Символы без описаний",
-    "Symbols without source provenance": "Символы без provenance исходника",
-    "Metadata source files": "Файлы-источники metadata",
+    "Symbols without source provenance": "Символы без указания источника",
+    "Metadata source files": "Исходные файлы метаданных",
     "Explicit contract declarations": "Явные объявления контракта",
     "Explicitly classified symbols": "Явно классифицированные символы",
     "Default-internal symbols": "Символы с `internal` по умолчанию",
@@ -738,32 +781,33 @@ RUSSIAN_REPLACEMENTS = {
     "Included:": "Включено:",
     "Excluded from the current model:": "Исключено из текущей модели:",
     "- native script enums, value types, reference types, entities, properties, methods, and events":
-        "- нативные script enum, value/reference types, сущности, свойства, методы и события",
+        "- объявленные в нативном коде перечисления, типы значений, ссылочные типы, сущности, свойства, методы и события для скриптов",
     "- engine settings parsed from ExportSettings": "- настройки движка, разобранные из `ExportSettings`",
     "- native migration rules": "- нативные правила миграции",
     "- source-authored API contracts parsed from ApiContract": "- заданные в исходниках API-контракты, разобранные из `ApiContract`",
-    "- project-authored script metadata, including remote calls": "- проектная script metadata, включая remote calls",
-    "- CMake options and stage helpers": "- options CMake и helpers стадий",
+    "- project-authored script metadata, including remote calls": "- метаданные скриптов игры, включая удалённые вызовы",
+    "- CMake options and stage helpers": "- параметры CMake и команды этапов сборки",
     "- BuildTools command-line interfaces": "- интерфейсы командной строки BuildTools",
     "- package layouts and native extension ABI details": "- схемы пакетов и детали ABI нативных расширений",
     "Project-facing CMake declarations are intentionally outside this model; use the separate [generated CMake project-interface reference](../cmake/index.md).":
-        "Project-facing объявления CMake намеренно находятся вне этой модели; используйте отдельный [сгенерированный справочник project interface CMake](../cmake/index.md).",
+        "Команды CMake для проектов на движке описаны в отдельном [справочнике интерфейса CMake](../cmake/index.md).",
     "The main BuildTools command line is also outside this model; use the separate [parser-backed CLI reference](../buildtools/index.md).":
-        "Основная командная строка BuildTools также находится вне этой модели; используйте отдельный [справочник CLI на основе parser](../buildtools/index.md).",
+        "Параметры командной строки BuildTools вынесены в [справочник, построенный по коду разбора аргументов](../buildtools/index.md).",
     "Package declarations and payloads use their own runtime-consumed contract; use the separate [package interface reference](../packages/index.md).":
-        "Объявления пакетов и payload используют отдельный контракт, потребляемый runtime; смотрите [справочник интерфейса пакетов](../packages/index.md).",
+        "Как движок читает объявления и содержимое пакетов, описано в [справочнике интерфейса пакетов](../packages/index.md).",
     "Source links follow the repository's `master` branch. The path and line stored in the canonical JSON are the generated provenance record; revision-pinned links remain part of the publication roadmap.":
-        "Ссылки на исходники следуют ветке `master` репозитория. Путь и строка в каноническом JSON являются сгенерированной provenance-записью; ссылки с точной привязкой к ревизии остаются частью roadmap публикации.",
+        "Ссылки на исходники ведут в ветку `master`. В JSON записаны путь и номер строки на момент генерации. Привязка ссылок к конкретной ревизии пока только планируется.",
     "## Entities": "## Сущности",
     "## Enums": "## Enum",
     "## Value Types": "## Value types",
     "## Reference Types": "## Reference types",
     "## Unattached Type Members": "## Непривязанные члены типов",
     "`CLI redaction default` reports whether the setting name matches the default `Common.SecretSettingTokens` command-line masking policy. It is not a semantic credential or sensitivity classification.":
-        "`CLI redaction default` сообщает, совпадает ли имя настройки со стандартной политикой маскирования командной строки `Common.SecretSettingTokens`. Это не семантическая классификация credentials или чувствительности.",
+        "`CLI redaction default` сообщает, совпадает ли имя настройки со стандартной политикой маскирования командной строки `Common.SecretSettingTokens`. По совпадению имени нельзя судить о конфиденциальности самого значения.",
 }
 
 RUSSIAN_TABLE_HEADERS = {
+    "| Receiver | Methods | Events | Properties |": "| Получатель | Методы | События | Свойства |",
     "| Reference | Symbols | Coverage |": "| Справочник | Символы | Покрытие |",
     "| Signal | Count |": "| Сигнал | Количество |",
     "| Label | Symbols |": "| Метка | Символы |",
@@ -827,21 +871,21 @@ def _render_russian_page(
     )
     content = re.sub(
         r"This page contains \*\*(\d+)\*\* settings parsed from native `ExportSettings` metadata\.",
-        r"Эта страница содержит **\1** настроек, разобранных из нативной metadata `ExportSettings`.",
+        r"Эта страница содержит **\1** настроек из нативных метаданных `ExportSettings`.",
         content,
     )
     content = re.sub(
         r"This page contains \*\*(\d+)\*\* native metadata migration rules\.",
-        r"Эта страница содержит **\1** нативных правил миграции metadata.",
+        r"Эта страница содержит **\1** правил миграции из нативных метаданных.",
         content,
     )
     content = re.sub(
         r"The complete current inventory is <code>([^<]+)</code> since <code>([^<]+)</code>\. "
         r"The declaration pins (\d+) stable IDs with SHA-256 <code>([0-9a-f]{64})</code>; any symbol "
         r"addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins\.",
-        r"Полный текущий инвентарь имеет статус <code>\1</code> с версии <code>\2</code>. Объявление закрепляет "
-        r"\3 стабильных ID хешем SHA-256 <code>\4</code>; любое добавление или удаление символа либо изменение "
-        r"стабильного ID останавливает генерацию, пока владелец не проверит и не обновит оба пина.",
+        r"Весь набор символов имеет статус <code>\1</code> с версии <code>\2</code>. Объявление закрепляет "
+        r"\3 стабильных идентификаторов и хеш SHA-256 <code>\4</code>. Добавление или удаление символа либо изменение "
+        r"идентификатора останавливает генерацию, пока владелец не проверит и не обновит оба значения.",
         content,
     )
     for english, russian in (

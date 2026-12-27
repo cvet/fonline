@@ -18,6 +18,18 @@ Run `python BuildTools/docs_prepare.py` before validation or a site build. It re
 
 Use this page when adding, verifying, or reorganizing engine docs. It is the maintainer workflow companion to the machine-readable [documentation manifest](../../../documentation-manifest.json), [documentation backlog](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationBacklog.md), [research template](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationResearchTemplate.md), [verification report](https://github.com/cvet/fonline/blob/master/Docs/_meta/DocumentationVerificationReport.md), [site publication guide](site-publication.md), [documentation index](../../index.md), and [AI-maintainer entry point](../../../../AGENTS.md).
 
+## Where to make an edit
+
+| Change | Edit | Verify |
+|---|---|---|
+| A guide or tutorial | English Markdown and its complete Russian mirror. Keep existing document IDs and incoming anchors. | Compare the rendered examples and links, then validate the reviewed source hash. |
+| A generated reference | The owning metadata or interface model for facts, its renderer for presentation and `Docs/description-translations.ru.json` for model prose. | Run the owning generator in write and check modes. Follow [one API change](../../reference/metadata/index.md) through its consumers. |
+| The sidebar or a page name | `site_delivery.navigation` or the document record in `Docs/documentation-manifest.json`. Keep title, front matter and locale pair aligned. | Regenerate site data. Open both languages, search for the task and follow the result to its heading. |
+| Search output or delivery metadata | Edit the source document, policy or generator responsible for the value. | `BuildTools/docs_prepare.py` refreshes ignored output. Check `Workspace/Documentation/docs-manifest.json` locally and the exported copy after the [site build](site-publication.md). |
+
+Run commands from the Engine root. Use Python 3.12 or newer for the toolchain.
+A clean checkout needs preparation even if every tracked file is current.
+
 ## Source paths inspected
 
 - `../AGENTS.md`
@@ -272,8 +284,8 @@ Before updating:
 2. Preserve a dirty worktree with a named stash or separate worktree, including untracked generated documentation, and retain that safety copy until validation passes.
 3. Preserve the current generated JSON model under ignored `Workspace/` when it is not available from a committed baseline.
 
-Rebase unpublished commits onto the fetched base, including on branches with an upstream.
-Keep already-pushed tips as ancestors; merge only diverged published histories.
+On every branch with a remote tip, preserve the entire history, including unpublished commits. Integrate incoming changes with an ordinary merge; never rebase, reset or amend that branch. No force-push or remote-branch deletion.
+Retain the latest published tip on the publication's first-parent chain. When histories diverge, start an integration branch from the published tip and merge the preserved local branch into it. Before publication, verify that the destination's published tip is an ancestor of the final local tip.
 Apply separately to Engine and embedding projects.
 
 After integration:
@@ -345,10 +357,10 @@ The update is not complete while a generator reports stale output, incoming beha
 
 ## Backlog status meanings
 
-- `planned` вЂ” topic is identified but not researched yet.
-- `researching` вЂ” source inspection is in progress.
-- `drafted` вЂ” a first doc exists, but semantic validation is incomplete.
-- `verified` вЂ” the page was checked against current source and post-edit mechanical checks passed.
+- `planned` — topic is identified but not researched yet.
+- `researching` — source inspection is in progress.
+- `drafted` — a first doc exists, but semantic validation is incomplete.
+- `verified` — the page was checked against current source and post-edit mechanical checks passed.
 
 Do not leave chat-only progress as the source of truth. If a slice is complete or blocked, record it in the backlog/report.
 

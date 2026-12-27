@@ -72,7 +72,7 @@ static auto GetManagedConfigDir(const BakingSettings& settings) -> std::filesyst
 static auto ResolveManagedPath(const std::filesystem::path& config_dir, string_view path_value) -> std::filesystem::path;
 static auto ResolveManagedPaths(const std::filesystem::path& config_dir, const vector<string>& path_values) -> vector<string>;
 static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std::filesystem::path& config_dir) -> ManagedProjectAnalysis;
-static auto CollectPatchPointWeaverInputs(const ManagedProjectAnalysis& analysis) -> vector<string>;
+static auto CollectManagedProjectInputs(string_view project, bool analyzer = false) -> vector<string>;
 static auto ParseManagedAnalyzerPackages(const vector<string>& entries) -> vector<pair<string, string>>;
 static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector<string>;
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>;
@@ -124,14 +124,19 @@ static void AppendSingleMutableArgAssignment(ostringstream& out, const_span<ArgD
 static void AppendMutableArgAssignments(ostringstream& out, const_span<ArgDesc> args, string_view source_name, size_t source_offset);
 static void AppendMutableEventArgAssignments(ostringstream& out, const_span<ArgDesc> args, string_view source_name);
 static void AppendProperty(ostringstream& out, const string& type_name, const string& property_name, bool writable, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names, optional<string_view> initializer, bool is_ref_type);
-static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names);
+static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names);
+static auto HasDirectPropertyGetters(const EntityTypeDesc& desc, string_view target_name) -> bool;
+static auto CanReadPropertyGetterDirectly(ptr<const Property> prop) -> bool;
+static auto MakeDirectPropertyGetterName(ptr<const Property> prop) -> string;
+static void AppendDirectPropertyGetterFields(ostringstream& out, string_view entity_type, ptr<const PropertyRegistrar> registrar);
+static void AppendDirectPropertyGetterSwitch(ostringstream& out, string_view entity_type, string_view enum_type, ptr<const PropertyRegistrar> registrar);
 static void AppendSettingProperty(ostringstream& out, string_view indent, const ComplexTypeDesc& type, const string& property_name, string_view setting_name, unordered_set<string>& member_names, nptr<const ManagedAbiSettingEntry> abi_setting);
 static void AppendMethod(ostringstream& out, const MethodDesc& method, size_t method_index, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, bool is_synced_entity_owner, const unordered_set<string>& reserved_names, unordered_set<string>& signatures, bool async_callbacks, nptr<const ManagedAbiMethodEntry> abi_method);
 static auto HasMethodSignature(const vector<MethodDesc>& methods, string_view method_name, string_view ret, std::initializer_list<string_view> arg_types) -> bool;
 static void AppendMethodProperties(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendMethods(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, bool is_synced_entity_owner, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view owner_type_name, unordered_set<string>& member_names);
-static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, unordered_set<string>& member_names);
+static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names);
 static void AppendComponentAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool is_static, unordered_set<string>& member_names);
 static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, string_view target_name, bool is_static, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendCustomEntityProtoGetters(ostringstream& out, const EngineMetadata& meta);
@@ -139,8 +144,9 @@ static void AppendPropertyGroupGetters(ostringstream& out, const EngineMetadata&
 static void AppendPropertyInfoAccessors(ostringstream& out, const EngineMetadata& meta);
 static void AppendEventAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool is_static, unordered_set<string>& member_names);
 static void AppendEntityClass(ostringstream& out, string_view class_name, string_view base_name, const EntityTypeDesc& desc, string_view target_name, const ManagedAbiManifest& abi, string_view native_owner_name = {}, bool is_fixed_type = false, bool data_only = false);
-static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc);
-static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta);
+static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool has_direct_getters);
+static auto CollectWrapperFactoryClasses(const EngineMetadata& meta) -> vector<string>;
+static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta, string_view target_name);
 static void AppendCallbackAdapters(ostringstream& out, const EngineMetadata& meta, string_view target_name, const vector<pair<string, ComplexTypeDesc>>& callbacks);
 static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys, string_view delegate_name, const ComplexTypeDesc& ret, const_span<ComplexTypeDesc> args);
 static void AppendRemoteCallerSurface(ostringstream& out, const EngineMetadata& meta, string_view target_name);
@@ -442,7 +448,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
     FO_TRACE_ZONE(Baking);
 
     ManagedAbiManifest abi {BuildManagedAbiManifest(meta, target_name)};
-    WriteGeneratedAbiFile(project_dir, target_name, abi, CollectManagedAbiWrapperClasses(meta), meta);
+    WriteGeneratedAbiFile(project_dir, target_name, abi, CollectWrapperFactoryClasses(meta), meta);
 
     unordered_map<string, ComplexTypeDesc> callbacks {};
     CollectCallbacks(meta, callbacks);
@@ -587,6 +593,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                     }
 
                     out << "\n";
+                    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
                     out << CS_INDENT << "public static bool operator ==(" << struct_name << " left, " << struct_name << " right)\n";
                     out << CS_INDENT << "{\n";
                     out << CS_INDENT << "    return " << eq_expr << ";\n";
@@ -725,10 +732,10 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
         AppendEntityBaseClass(out);
 
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetEntityTypes())) {
-            AppendComponentClasses(out, type_name, *desc);
+            AppendComponentClasses(out, type_name, *desc, HasDirectPropertyGetters(*desc, target_name));
         }
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetFixedTypes())) {
-            AppendComponentClasses(out, type_name, *desc);
+            AppendComponentClasses(out, type_name, *desc, false);
         }
 
         for (const auto& [type_name, desc] : MakeSortedEntityTypes(meta.GetEntityTypes())) {
@@ -770,7 +777,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
         AppendPropertyGroupGetters(out, meta);
         AppendPropertyInfoAccessors(out, meta);
         AppendRemoteCallerSurface(out, meta, target_name);
-        AppendPropertyCallbackRegistrars(out, meta);
+        AppendPropertyCallbackRegistrars(out, meta, target_name);
 
         WriteGeneratedFile(project_dir, target_name, "Entities", out.str());
     }
@@ -874,7 +881,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
 
                 out << CS_INDENT << "}\n";
 
-                if (!event.Exported) {
+                if (!abi_event->Exported) {
                     out << "\n";
                     AppendCsCallableDeclaration(out, CS_INDENT, "public EventResult ", "Fire", MakeCsArgumentDeclarations(event.Args), "");
                     out << CS_INDENT << "{\n";
@@ -967,7 +974,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                             // A nullable argument wraps to null; native dispatch never sends null through any other
                             bool is_ref {event.Args[i].Type.BaseType.IsRefType};
                             string_view wrap {is_ref ? (slot.Nullable ? "WrapRef" : "WrapRefNotNull") : (slot.Nullable ? "WrapEntity" : "WrapEntityNotNull")};
-                            out << CS_INDENT << "        " << MakeCsTypeName(event.Args[i].Type, slot.Nullable) << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << ")));\n";
+                            out << CS_INDENT << "        " << MakeCsTypeName(event.Args[i].Type, slot.Nullable) << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << ")));\n";
                         }
                         else {
                             out << CS_INDENT << "        " << arg_type << " " << arg_name << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << arg_type << ">(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << slot.Offset << "));\n";
@@ -1433,7 +1440,7 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         // A woven assembly is left alone, so a changed weaver has to compile the scripts again
         file << "  <ItemGroup Condition=\" '$(Configuration)' != 'Mapper' \">\n";
 
-        for (const string& input : CollectPatchPointWeaverInputs(analysis)) {
+        for (const string& input : CollectManagedProjectInputs(analysis.PatchPointWeaver)) {
             file << "    <CustomAdditionalCompileInputs Include=\"" << EscapeXml(MakeRelativeProjectPath(project_dir, std::filesystem::path {fs::make_path(input)})) << "\" />\n";
         }
 
@@ -1580,7 +1587,7 @@ auto ManagedScriptBaker::CollectReferences(const vector<string>& extra_reference
     unordered_set<string> unique_refs {result.begin(), result.end()};
 
     for (const string& reference_value : CollectScopedValues(extra_references, assembly_name, target_name)) {
-        bool is_path_reference {reference_value.find('\\') != string::npos || reference_value.find('/') != string::npos || std::filesystem::path(fs::make_path(reference_value)).extension() == ".dll"};
+        bool is_path_reference {IsManagedProjectReference(reference_value) || reference_value.find('\\') != string::npos || reference_value.find('/') != string::npos || std::filesystem::path(fs::make_path(reference_value)).extension() == ".dll"};
         string reference {reference_value};
 
         if (is_path_reference) {
@@ -1653,27 +1660,24 @@ static auto GetManagedBakeStamp(const BakingContext& context, string_view target
         merge_disk_file(strex("{}", (*runtime_dir / fs::make_path(MANAGED_RUNTIME_MANIFEST_FILE)).string()).str());
     }
 
-    for (const string& reference : references) {
-        if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == ResourceExtensions::Dll) {
-            merge_disk_file(reference);
+    auto merge_project {[&](string_view project, bool analyzer = false) {
+        for (const string& input : CollectManagedProjectInputs(project, analyzer)) {
+            merge_disk_file(input);
         }
+    }};
 
-        // A referenced project compiles into the target, so the sources beside it are inputs of the bake as well
+    for (const string& reference : references) {
         if (IsManagedProjectReference(reference)) {
-            std::error_code ec {};
-
-            for (std::filesystem::directory_iterator it {std::filesystem::path {fs::make_path(reference)}.parent_path(), ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-                if (it->is_regular_file() && it->path().extension() == ".cs") {
-                    merge_disk_file(fs::path_to_string(it->path()));
-                }
-            }
+            merge_project(reference);
+        }
+        else if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == ResourceExtensions::Dll) {
+            merge_disk_file(reference);
         }
     }
 
-    // An analyzer decides which diagnostics are reported, so editing one must recompile the scripts:
-    // otherwise an added rule stays silent until something else changes, reading as a rule that found nothing
+    // RunAnalyzers=false skips diagnostics in the script compilation. MSBuild still builds the analyzer projects
     for (const string& analyzer_project : analysis.AnalyzerProjects) {
-        merge_disk_file(analyzer_project);
+        merge_project(analyzer_project, true);
     }
 
     for (const string& additional_file : analysis.AdditionalFiles) {
@@ -1682,9 +1686,7 @@ static auto GetManagedBakeStamp(const BakingContext& context, string_view target
 
     // The weaver rewrites the compiled assembly, so its sources decide the output as much as the scripts do
     if (target_name != "Mapper") {
-        for (const string& input : CollectPatchPointWeaverInputs(analysis)) {
-            merge_disk_file(input);
-        }
+        merge_project(analysis.PatchPointWeaver);
     }
 
     // The same covers .editorconfig, where severities live: the stamp walks up from each source file exactly
@@ -2174,26 +2176,35 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
     };
 }
 
-// The weaver project and its sources: whatever changes how the scripts are woven
-static auto CollectPatchPointWeaverInputs(const ManagedProjectAnalysis& analysis) -> vector<string>
+// Managed helper projects keep their sources beside the project file. Subdirectories include independent
+// test projects and the SDK's generated bin/obj trees
+static auto CollectManagedProjectInputs(string_view project, bool analyzer) -> vector<string>
 {
     vector<string> inputs {};
 
-    if (analysis.PatchPointWeaver.empty()) {
+    if (project.empty()) {
         return inputs;
     }
 
-    inputs.emplace_back(analysis.PatchPointWeaver);
+    inputs.emplace_back(project);
+    auto project_dir {std::filesystem::path {fs::make_path(project)}.parent_path()};
     vector<string> sources {};
     std::error_code ec {};
 
-    for (std::filesystem::directory_iterator it {std::filesystem::path {fs::make_path(analysis.PatchPointWeaver)}.parent_path(), ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-        if (it->is_regular_file() && it->path().extension() == ".cs") {
-            sources.emplace_back(fs::path_to_string(it->path()));
+    for (std::filesystem::directory_iterator it {project_dir, ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        const auto& path {it->path()};
+        bool analyzer_release {analyzer && path.extension() == ".md" && fs::path_to_string(path.filename()).starts_with("AnalyzerReleases.")};
+
+        if ((path.extension() == ".cs" || analyzer_release) && it->is_regular_file()) {
+            sources.emplace_back(fs::path_to_string(path));
         }
     }
 
-    // Directory order differs between file systems, and the stamp must not
+    if (ec) {
+        throw ManagedScriptBakerException("Can't enumerate Managed project directory", project_dir.string(), ec.message());
+    }
+
+    // Keep CustomAdditionalCompileInputs stable across directory enumeration orders
     std::ranges::sort(sources);
     inputs.insert(inputs.end(), sources.begin(), sources.end());
     return inputs;
@@ -2911,7 +2922,7 @@ static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys,
 
         if (slot.Kind == ManagedAbiValueKind::Handle) {
             string_view wrap {args[i].BaseType.IsRefType ? "WrapRefNotNull" : "WrapEntityNotNull"};
-            out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">((global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(" << slot_ref << "));\n";
+            out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::FOnline.Native." << wrap << "<" << arg_type << ">(global::FOnline.Native.ReadHandleSlot(" << slot_ref << "));\n";
         }
         else {
             out << CS_INDENT << "    " << arg_type << " " << arg_name << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << arg_type << ">(" << slot_ref << ");\n";
@@ -2991,7 +3002,7 @@ static void AppendCallbackAdapter(ostringstream& out, set<string>& emitted_keys,
 
 // as one non-generic overload per distinct simple property value type; overload resolution then picks
 // the match from the supplied setter method group with no explicit type argument
-static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta)
+static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMetadata& meta, string_view target_name)
 {
     FO_TRACE_ZONE(Baking);
 
@@ -3047,7 +3058,16 @@ static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMet
         out << CS_INDENT << "public static void SetPropertyGetter<T>(" << enum_type << " property, global::System.Func<" << entity_type << ", T> getter)\n";
         out << CS_INDENT << "{\n";
         out << CS_INDENT << "    global::FOnline.Native.SetPropertyGetter(\"" << type_name << "\", GetPropertyCallbackName(property), getter);\n";
+
+        if (HasDirectPropertyGetters(*desc, target_name)) {
+            out << CS_INDENT << "    SetDirectPropertyGetter(property, getter);\n";
+        }
+
         out << CS_INDENT << "}\n\n";
+
+        if (HasDirectPropertyGetters(*desc, target_name)) {
+            AppendDirectPropertyGetterSwitch(out, entity_type, enum_type, registrar.as_ptr());
+        }
 
         // Deferred (post-set) reaction setter: receives only the entity, so a single non-generic
         // Action<Entity> overload covers every property of this type
@@ -3165,6 +3185,72 @@ static void AppendPropertyCallbackRegistrars(ostringstream& out, const EngineMet
     }
 
     out << "}\n\n";
+}
+
+// Client and mapper scripts are single-threaded, so nothing of the native read of a virtual property is needed there
+// besides the getter itself. The server keeps that read: it takes the property lock and checks the entity cover
+static auto HasDirectPropertyGetters(const EntityTypeDesc& desc, string_view target_name) -> bool
+{
+    return target_name != "Server" && !desc.IsGlobal && !desc.HasAbstract;
+}
+
+static auto CanReadPropertyGetterDirectly(ptr<const Property> prop) -> bool
+{
+    return prop->IsVirtual() && !prop->IsDisabled() && !prop->IsNullable() && !prop->IsArray() && !prop->IsDict() && IsManagedAbiFixedPropertyValue(prop->GetBaseType());
+}
+
+static auto MakeDirectPropertyGetterName(ptr<const Property> prop) -> string
+{
+    return strex("DirectGetter_{}", prop->GetName()).replace('.', '_').str();
+}
+
+static void AppendDirectPropertyGetterFields(ostringstream& out, string_view entity_type, ptr<const PropertyRegistrar> registrar)
+{
+    bool has_fields {};
+
+    for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
+        auto prop {registrar->GetPropertyByIndexUnsafe(i)};
+
+        if (CanReadPropertyGetterDirectly(prop)) {
+            if (!has_fields) {
+                out << CS_INDENT << "// Getters scripts registered for virtual properties, so a read calls one without crossing into native code\n";
+                has_fields = true;
+            }
+
+            out << CS_INDENT << "internal static global::System.Func<" << EscapeCsIdentifier(entity_type) << ", " << MakeCsPropertyTypeName(prop) << ">? " << MakeDirectPropertyGetterName(prop) << ";\n";
+        }
+    }
+
+    if (has_fields) {
+        out << "\n";
+    }
+}
+
+static void AppendDirectPropertyGetterSwitch(ostringstream& out, string_view entity_type, string_view enum_type, ptr<const PropertyRegistrar> registrar)
+{
+    out << CS_INDENT << "private static void SetDirectPropertyGetter(" << enum_type << " property, global::System.Delegate getter)\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    switch (property)\n";
+    out << CS_INDENT << "    {\n";
+
+    for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
+        auto prop {registrar->GetPropertyByIndexUnsafe(i)};
+
+        if (!CanReadPropertyGetterDirectly(prop)) {
+            continue;
+        }
+
+        string getter_name {MakeDirectPropertyGetterName(prop)};
+
+        out << CS_INDENT << "    case " << enum_type << "." << EscapeCsIdentifier(prop->GetName()) << ":\n";
+        out << CS_INDENT << "        " << entity_type << "." << getter_name << " = getter as global::System.Func<" << entity_type << ", " << MakeCsPropertyTypeName(prop) << ">;\n";
+        out << CS_INDENT << "        return;\n";
+    }
+
+    out << CS_INDENT << "    default:\n";
+    out << CS_INDENT << "        return;\n";
+    out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
 }
 
 static void AppendPropertyInfoAccessor(ostringstream& out, string_view type_name, ptr<const PropertyRegistrar> registrar, const map<int32_t, string>& enum_values)
@@ -3406,7 +3492,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        ident result = new ident(global::FOnline.Native.GetEntityId(_entityPtr));\n";
+    out << CS_INDENT << "        ident result = new ident(global::FOnline.Native.GetEntityId(_boundEntityPtr));\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3415,7 +3501,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        hstring result = new hstring(global::FOnline.Native.GetEntityProtoId(_entityPtr));\n";
+    out << CS_INDENT << "        hstring result = new hstring(global::FOnline.Native.GetEntityProtoId(_boundEntityPtr));\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3424,7 +3510,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroyed(_entityPtr);\n";
+    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroyed(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3442,7 +3528,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroying(_entityPtr);\n";
+    out << CS_INDENT << "        bool result = global::FOnline.Native.IsEntityDestroying(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3453,7 +3539,7 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
-    out << CS_INDENT << "        string result = global::FOnline.Native.GetEntityName(_entityPtr);\n";
+    out << CS_INDENT << "        string result = global::FOnline.Native.GetEntityName(_boundEntityPtr);\n";
     out << CS_INDENT << "        global::System.GC.KeepAlive(this);\n";
     out << CS_INDENT << "        return result;\n";
     out << CS_INDENT << "    }\n";
@@ -3494,17 +3580,29 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    return _entityPtrValue.GetHashCode();\n";
     out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "// Scripts compare entities on every step, so both operators compare the pointers in place and are inlined\n";
+    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
     out << CS_INDENT << "public static bool operator ==(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
-    out << CS_INDENT << "    return object.ReferenceEquals(left, right) || (!object.ReferenceEquals(left, null) && left.Equals(right));\n";
+    out << CS_INDENT << "    return object.ReferenceEquals(left, right) || (left is not null && right is not null && left._entityPtrValue == right._entityPtrValue);\n";
     out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]\n";
     out << CS_INDENT << "public static bool operator !=(Entity? left, Entity? right)\n";
     out << CS_INDENT << "{\n";
-    out << CS_INDENT << "    return !(left == right);\n";
+    out << CS_INDENT << "    return !object.ReferenceEquals(left, right) && (left is null || right is null || left._entityPtrValue != right._entityPtrValue);\n";
     out << CS_INDENT << "}\n\n";
     out << CS_INDENT << "private IntPtr _entityPtrValue;\n";
     out << CS_INDENT << "private readonly long _trackerId;\n\n";
+    out << CS_INDENT << "// Calls that pass the bound backend refuse an unbound one themselves\n";
     out << CS_INDENT << "protected IntPtr _entityPtr\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    get\n";
+    out << CS_INDENT << "    {\n";
+    out << CS_INDENT << "        return _entityPtrValue;\n";
+    out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "// Calls that take only the pointer would read a freed entity once the backend is unbound\n";
+    out << CS_INDENT << "private IntPtr _boundEntityPtr\n";
     out << CS_INDENT << "{\n";
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
@@ -3535,6 +3633,10 @@ static void AppendEntityBaseClass(ostringstream& out)
     out << CS_INDENT << "        global::FOnline.EntityWrapperTracker.Unregister(_entityPtrValue, _trackerId);\n";
     out << CS_INDENT << "        _entityPtrValue = IntPtr.Zero;\n";
     out << CS_INDENT << "    }\n";
+    out << CS_INDENT << "}\n\n";
+    out << CS_INDENT << "internal bool IsWrapperOf(IntPtr entityPtr)\n";
+    out << CS_INDENT << "{\n";
+    out << CS_INDENT << "    return _entityPtrValue == entityPtr;\n";
     out << CS_INDENT << "}\n\n";
     out << CS_INDENT << "internal IntPtr EntityPtr\n";
     out << CS_INDENT << "{\n";
@@ -3716,10 +3818,10 @@ static auto MakeCsFrameValueExpression(const ManagedAbiSlot& slot, const Complex
     string_view ptr_member {type.BaseType.IsRefType ? "RefPtr" : "EntityPtr"};
 
     if (slot.Nullable) {
-        return strex("(long)({} == null ? global::System.IntPtr.Zero : {}.{})", value_name, value_name, ptr_member).str();
+        return strex("global::FOnline.Native.MakeHandleSlot({} == null ? global::System.IntPtr.Zero : {}.{})", value_name, value_name, ptr_member).str();
     }
 
-    return strex("(long){}.{}", value_name, ptr_member).str();
+    return strex("global::FOnline.Native.MakeHandleSlot({}.{})", value_name, ptr_member).str();
 }
 
 static void AppendIndexedMethodCall(ostringstream& out, string_view indent, const ManagedAbiMethodEntry& method, string_view entity_ptr, const_span<ArgDesc> args, string_view ret, bool keep_receiver)
@@ -3727,11 +3829,23 @@ static void AppendIndexedMethodCall(ostringstream& out, string_view indent, cons
     vector<string> arg_names {MakeCsArgumentNames(args)};
     out << indent << "global::FOnline.ScalarCallFrame __frame = default;\n";
 
+    if (method.UsesTexts) {
+        out << indent << "global::FOnline.NativeCallTexts __texts = default;\n";
+    }
+
+    size_t text_index {0};
+
     for (size_t i {0}; i < args.size(); i++) {
+        if (method.Args[i].Kind == ManagedAbiValueKind::Text) {
+            out << indent << "__texts.Arg" << text_index << " = " << arg_names[i] << ";\n";
+            text_index++;
+            continue;
+        }
+
         out << indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << method.Args[i].Offset << "], " << MakeCsFrameValueExpression(method.Args[i], args[i].Type, arg_names[i]) << ");\n";
     }
 
-    out << indent << "global::FOnline.Native.CallMethodIndexed(" << method.Id << ", " << entity_ptr << ", ref __frame[0], " << method.FrameSize << ");\n";
+    out << indent << "global::FOnline.Native." << (method.UsesTexts ? "CallMethodTexts(" : "CallMethodIndexed(") << method.Id << ", " << entity_ptr << ", ref __frame[0], " << method.FrameSize << (method.UsesTexts ? ", ref __texts" : "") << ");\n";
 
     if (keep_receiver) {
         out << indent << "global::System.GC.KeepAlive(this);\n";
@@ -3752,10 +3866,13 @@ static void AppendIndexedMethodCall(ostringstream& out, string_view indent, cons
         out << indent << arg_names[i] << " = global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<" << MakeCsTypeName(args[i].Type) << ">(ref __frame[" << method.Args[i].Offset << "]);\n";
     }
 
-    if (method.Ret.Kind == ManagedAbiValueKind::Handle) {
+    if (method.Ret.Kind == ManagedAbiValueKind::Text) {
+        out << indent << "return __texts.Result;\n";
+    }
+    else if (method.Ret.Kind == ManagedAbiValueKind::Handle) {
         // The wrapper takes a reference of its own, so a reference the export handed over is given back after it
         string_view wrap {method.Ret.Nullable ? "WrapEntity" : "WrapEntityNotNull"};
-        out << indent << "global::System.IntPtr __handle = (global::System.IntPtr)global::System.Runtime.CompilerServices.Unsafe.ReadUnaligned<long>(ref __frame[" << method.ResultOffset << "]);\n";
+        out << indent << "global::System.IntPtr __handle = global::FOnline.Native.ReadHandleSlot(ref __frame[" << method.ResultOffset << "]);\n";
 
         if (method.PassOwnership) {
             out << indent << ret << (method.Ret.Nullable ? "? " : " ") << "__result;\n";
@@ -3864,7 +3981,7 @@ static void AppendProperty(ostringstream& out, const string& type_name, const st
     out << "\n\n";
 }
 
-static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, unordered_set<string>& member_names)
+static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, bool is_static, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names)
 {
     string type_name {MakeCsPropertyTypeName(prop)};
     string decl_type {prop->IsNullable() ? type_name + "?" : type_name};
@@ -3880,6 +3997,11 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
 
     string entity_ptr {string {MakeTargetPtrExpression(is_static, false)}};
     string result_prefix {is_static ? "return " : decl_type + " result = "};
+    string direct_getter {};
+
+    if (!direct_getter_owner.empty() && CanReadPropertyGetterDirectly(prop)) {
+        direct_getter = strex("{}.{}", EscapeCsIdentifier(direct_getter_owner), MakeDirectPropertyGetterName(prop)).str();
+    }
 
     out << CS_INDENT << "public ";
 
@@ -3895,14 +4017,26 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
     out << CS_INDENT << "    get\n";
     out << CS_INDENT << "    {\n";
 
+    if (!direct_getter.empty()) {
+        string getter_entity {prop->GetComponentName().empty() ? string {"this"} : strex("global::FOnline.Native.WrapEntityNotNull<{}>(_entityPtr)", EscapeCsIdentifier(direct_getter_owner)).str()};
+
+        out << CS_INDENT << "        if (" << direct_getter << " != null) {\n";
+        out << CS_INDENT << "            return " << direct_getter << "(" << getter_entity << ");\n";
+        out << CS_INDENT << "        }\n\n";
+    }
+
     if (use_integer_bridge) {
         out << CS_INDENT << "        " << result_prefix << "(" << decl_type << ")global::FOnline.Native.GetEntityValueAsInt(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
     else if (use_scalar_bridge) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyValue<" << decl_type << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
-    else if (use_array_bridge) {
+    // The raw list reader can retry with a larger buffer. A virtual getter must produce just one snapshot per read
+    else if (use_array_bridge && !prop->IsVirtual()) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyList<" << MakeCsTypeName(base_type) << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
+    }
+    else if (prop->IsArray() || prop->IsDict()) {
+        out << CS_INDENT << "        " << result_prefix << "(" << type_name << "?)global::FOnline.Native.GetPropertyCollection(" << entity_ptr << ", " << prop->GetRegIndex() << ") ?? new " << type_name << "();\n";
     }
     else {
         out << CS_INDENT << "        " << result_prefix << "(" << decl_type << ")global::FOnline.Native.GetProperty(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
@@ -4350,8 +4484,16 @@ static void AppendMethodProperties(ostringstream& out, const vector<MethodDesc>&
             if (setter_abi->UsesScalarFrame) {
                 FO_VERIFY_AND_THROW(!setter_abi->Args.empty(), "Managed scalar setter has no argument slot", owner_type_name, setter->Name);
                 out << body_indent << "global::FOnline.ScalarCallFrame __frame = default;\n";
-                out << body_indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << setter_abi->Args[0].Offset << "], " << MakeCsFrameValueExpression(setter_abi->Args[0], setter->Args.front().Type, "value") << ");\n";
-                out << body_indent << "global::FOnline.Native.CallMethodIndexed(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ");\n";
+
+                if (setter_abi->UsesTexts) {
+                    out << body_indent << "global::FOnline.NativeCallTexts __texts = default;\n";
+                    out << body_indent << "__texts.Arg0 = value;\n";
+                    out << body_indent << "global::FOnline.Native.CallMethodTexts(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ", ref __texts);\n";
+                }
+                else {
+                    out << body_indent << "global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref __frame[" << setter_abi->Args[0].Offset << "], " << MakeCsFrameValueExpression(setter_abi->Args[0], setter->Args.front().Type, "value") << ");\n";
+                    out << body_indent << "global::FOnline.Native.CallMethodIndexed(" << setter_abi->Id << ", " << entity_ptr << ", ref __frame[0], " << setter_abi->FrameSize << ");\n";
+                }
 
                 if (!is_static) {
                     out << body_indent << "global::System.GC.KeepAlive(this);\n";
@@ -4422,7 +4564,7 @@ static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const Propert
     }
 }
 
-static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, unordered_set<string>& member_names)
+static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names)
 {
     for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
         auto prop {registrar->GetPropertyByIndexUnsafe(i)};
@@ -4443,7 +4585,7 @@ static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistr
         string prop_name {EscapeCsIdentifier(prop->GetNameWithoutComponent())};
 
         if (allow_native_bridge && CanUseManagedPropertyBridge(prop)) {
-            AppendNativeProperty(out, prop, is_static, shadows_entity_base, member_names);
+            AppendNativeProperty(out, prop, is_static, shadows_entity_base, direct_getter_owner, member_names);
         }
         else {
             AppendProperty(out, prop_type, prop_name, force_writable || prop->IsMutable(), is_static, shadows_entity_base, member_names);
@@ -4597,9 +4739,17 @@ static void AppendEntityClass(ostringstream& out, string_view class_name, string
         out << CS_INDENT << "    }\n";
         out << CS_INDENT << "}\n\n";
     }
+
+    bool has_direct_getters {!is_fixed_type && !data_only && HasDirectPropertyGetters(desc, target_name)};
+    string_view direct_getter_owner {has_direct_getters ? owner : string_view {}};
+
+    if (has_direct_getters) {
+        AppendDirectPropertyGetterFields(out, owner, desc.PropRegistrar.get());
+    }
+
     // A non-static entity class derives from the Entity base (`: base_name`), so a Name/Id/ProtoId/IsDestroyed
     // property shadows the base member and needs `new`; the static `Game` class has no such base
-    AppendEntityProperties(out, desc.PropRegistrar.get(), {}, is_static, true, false, !is_static, member_names);
+    AppendEntityProperties(out, desc.PropRegistrar.get(), {}, is_static, true, false, !is_static, direct_getter_owner, member_names);
 
     // A prototype is authored data, not a live entity: it carries the type's properties and components and stops
     // there
@@ -4659,7 +4809,7 @@ static void AppendEntityClass(ostringstream& out, string_view class_name, string
     out << "}\n\n";
 }
 
-static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc)
+static void AppendComponentClasses(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool has_direct_getters)
 {
     for (const auto& [component_name, prop] : MakeSortedComponents(desc)) {
         unordered_set<string> member_names {};
@@ -4674,11 +4824,31 @@ static void AppendComponentClasses(ostringstream& out, string_view owner_type_na
         out << CS_INDENT << "{\n";
         out << CS_INDENT << "}\n\n";
         // A component class derives from Entity (`: Entity`), so its shadow-named properties need `new`
-        AppendEntityProperties(out, desc.PropRegistrar.get(), component_name, false, true, false, true, member_names);
+        AppendEntityProperties(out, desc.PropRegistrar.get(), component_name, false, true, false, true, has_direct_getters ? owner_type_name : string_view {}, member_names);
         out << "}\n\n";
 
         ignore_unused(prop);
     }
+}
+
+// Components are absent from the bridge manifest because the native side never wraps them, yet every component access in
+// scripts builds one, so they need the same reflection-free factory
+static auto CollectWrapperFactoryClasses(const EngineMetadata& meta) -> vector<string>
+{
+    vector<string> result {CollectManagedAbiWrapperClasses(meta)};
+
+    auto add_components {[&](const auto& types) {
+        for (const auto& [type_name, desc] : MakeSortedEntityTypes(types)) {
+            for (const auto& component_name : MakeSortedComponents(*desc) | std::views::keys) {
+                result.emplace_back(strex("{}{}Component", type_name, component_name).str());
+            }
+        }
+    }};
+
+    add_components(meta.GetEntityTypes());
+    add_components(meta.GetFixedTypes());
+
+    return result;
 }
 
 static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, string_view target_name, bool is_static, unordered_set<string>& member_names, const ManagedAbiManifest& abi)
@@ -5184,9 +5354,16 @@ static void WriteGeneratedAbiFile(const std::filesystem::path& project_dir, stri
     }
 
     if (target_name == "Server") {
+        // With AngelScript compiled in, a migrator absent from the assemblies can belong to it
+#if FO_ANGELSCRIPT_SCRIPTING
+        string_view required {"false"};
+#else
+        string_view required {"true"};
+#endif
+
         for (const auto& [owner, functions] : meta.GetProtoMigrators()) {
             for (const auto& [source, migrator] : functions) {
-                out << CS_INDENT << "    global::FOnline.Native.RegisterProtoMigrator(\"" << owner.as_str() << "\", \"" << source.as_str() << "\", \"" << migrator.Name << "\");\n";
+                out << CS_INDENT << "    global::FOnline.Native.RegisterProtoMigrator(\"" << owner.as_str() << "\", \"" << source.as_str() << "\", \"" << migrator.Name << "\", " << required << ");\n";
             }
         }
 
@@ -5195,7 +5372,7 @@ static void WriteGeneratedAbiFile(const std::filesystem::path& project_dir, stri
                 auto prop {entity.PropRegistrar->GetPropertyByIndexUnsafe(index)};
 
                 if (!prop->GetMigratorName().empty() && !prop->IsDisabled()) {
-                    out << CS_INDENT << "    global::FOnline.Native.RegisterPropertyMigrator<" << MakeCsPropertyTypeName(prop) << ">(\"" << name.as_str() << "\", \"" << prop->GetName() << "\", \"" << prop->GetMigratorName() << "\");\n";
+                    out << CS_INDENT << "    global::FOnline.Native.RegisterPropertyMigrator<" << MakeCsPropertyTypeName(prop) << ">(\"" << name.as_str() << "\", \"" << prop->GetName() << "\", \"" << prop->GetMigratorName() << "\", " << required << ");\n";
                 }
             }
         }

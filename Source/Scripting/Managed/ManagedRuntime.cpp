@@ -5,6 +5,7 @@
 
 #if FO_MANAGED_SCRIPTING
 
+#include "DiskSpace.h"
 #include "Platform.h"
 #include "ScriptSystem.h"
 
@@ -21,6 +22,7 @@ static mutex ManagedRuntimeRestoreLocker {};
 static constexpr int32_t MANAGED_RUNTIME_PUBLISH_ATTEMPTS {10};
 static constexpr int32_t MANAGED_RUNTIME_PUBLISH_RETRY_MS {200};
 
+static std::filesystem::path RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& runtime_resources, string_view cache_dir) FO_TSA_REQUIRES(ManagedRuntimeRestoreLocker);
 static auto IsRuntimeLayoutPath(const std::filesystem::path& dir) -> bool;
 static auto CollectManagedRuntimeResources(const FileSystem& resources) -> vector<ManagedRuntimeResource>;
 static auto MakeManagedRuntimeCacheKey(const vector<ManagedRuntimeResource>& runtime_resources) noexcept -> string;
@@ -78,6 +80,13 @@ auto RestoreManagedRuntimeResources(const FileSystem& resources, string_view cac
 
     scoped_lock restore_locker {ManagedRuntimeRestoreLocker};
 
+    return RestoreManagedRuntimeCache(runtime_resources, cache_dir);
+}
+
+static auto RestoreManagedRuntimeCache(const vector<ManagedRuntimeResource>& runtime_resources, string_view cache_dir) -> std::filesystem::path
+{
+    FO_TRACE_ZONE(Script);
+
     auto runtime_cache_root {std::filesystem::path {fs::make_path(cache_dir)} / fs::make_path(MANAGED_RUNTIME_RESOURCE_DIR)};
     string cache_key {MakeManagedRuntimeCacheKey(runtime_resources)};
     auto cache_root {runtime_cache_root / fs::make_path(cache_key)};
@@ -87,8 +96,16 @@ auto RestoreManagedRuntimeResources(const FileSystem& resources, string_view cac
     }
 
     string runtime_cache_root_str {fs::path_to_string(runtime_cache_root)};
+    uint64_t runtime_size {0};
+
+    for (const ManagedRuntimeResource& resource : runtime_resources) {
+        runtime_size = checked_add(runtime_size, numeric_cast<uint64_t>(resource.Data.size()));
+    }
+
+    VerifyDiskSpace(runtime_cache_root_str, runtime_size);
 
     if (!fs::create_directories(runtime_cache_root_str)) {
+        ThrowIfDiskWriteLackedSpace(runtime_cache_root_str, runtime_size);
         throw ScriptSystemException("Can't create Managed runtime cache root", runtime_cache_root_str);
     }
 
@@ -102,9 +119,11 @@ auto RestoreManagedRuntimeResources(const FileSystem& resources, string_view cac
         string disk_dir {fs::path_to_string(disk_path.parent_path())};
 
         if (!fs::create_directories(disk_dir)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource.Data.size());
             throw ScriptSystemException("Can't create Managed runtime cache directory", disk_dir);
         }
         if (!fs::write_file(fs::path_to_string(disk_path), resource.Data)) {
+            ThrowIfDiskWriteLackedSpace(disk_dir, resource.Data.size());
             throw ScriptSystemException("Can't restore Managed runtime resource", resource.ResourcePath);
         }
     }

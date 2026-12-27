@@ -126,7 +126,6 @@ void AnimationViewer::LoadSettings()
     _pendingImguiLayout = _settings.GetString("ImGuiLayout");
     _zoom = numeric_cast<float32_t>(_settings.GetFloat("Zoom", _zoom));
     _dirAngle = numeric_cast<float32_t>(_settings.GetFloat("DirAngle", _dirAngle));
-    _directDraw = _settings.GetBool("DirectDraw", _directDraw);
     _looped = _settings.GetBool("Looped", _looped);
     _sortAnimations = _settings.GetBool("SortAnimations", _sortAnimations);
     _drawRoot = _settings.GetBool("DrawRoot", _drawRoot);
@@ -162,7 +161,6 @@ void AnimationViewer::SaveSettings()
 
     _settings.SetFloat("Zoom", _zoom);
     _settings.SetFloat("DirAngle", _dirAngle);
-    _settings.SetBool("DirectDraw", _directDraw);
     _settings.SetBool("Looped", _looped);
     _settings.SetBool("SortAnimations", _sortAnimations);
     _settings.SetBool("DrawRoot", _drawRoot);
@@ -350,8 +348,6 @@ void AnimationViewer::DrawPreview()
 
 void AnimationViewer::DrawDebugToggles()
 {
-    ImGui::Checkbox("Direct draw", &_directDraw);
-    ImGui::SameLine();
     ImGui::Checkbox("Root", &_drawRoot);
     ImGui::SameLine();
     ImGui::Checkbox("Name level", &_drawNameLevel);
@@ -439,7 +435,6 @@ void AnimationViewer::SelectCritter(hstring proto_id)
     _animationLowerLabels.clear();
     _enabledBones.clear();
     _enabledAttachments.clear();
-    _appliedModelScale = 0.0f;
     _pan = {};
     _protoNameOffset = 0;
     _playingIndex = -1;
@@ -626,40 +621,8 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         PlayIdle();
     }
 
-    // Sprite mode magnifies the baked atlas frame, so zoom shows the same pixelation the game shows;
-    // direct draw renders real geometry at the zoom and is possible only for 3D models
-    float32_t draw_scale {_zoom};
-    bool direct {false};
-
-#if FO_ENABLE_3D
-    auto model_spr {_previewSprite.dyn_cast<ModelSprite>()};
-
-    if (model_spr) {
-        direct = _directDraw;
-
-        // Direct: scale the model to the zoom and draw it 1:1. Sprite: keep it at
-        // native scale and let the baked frame be magnified (`draw_scale`)
-        float32_t model_scale {direct ? _zoom : 1.0f};
-
-        if (model_scale != _appliedModelScale) {
-            model_spr->GetModel()->SetScale(model_scale, model_scale, model_scale);
-            _appliedModelScale = model_scale;
-        }
-
-        draw_scale = _zoom / model_scale;
-    }
-#endif
-
-    // Direct mode draws the model itself below; atlas mode renders it to the
-    // atlas now (skipped for direct so the global atlas path is not triggered)
-    if (direct) {
-#if FO_ENABLE_3D
-        model_spr->GetModel()->PrepareFrameLayout();
-#endif
-    }
-    else {
-        (void)_previewSprite->Update();
-    }
+    // The frame reaches the atlas before the preview target is bound
+    (void)_previewSprite->Update();
 
     auto prev_rt {GetApp()->Render.GetRenderTarget()};
     GetApp()->Render.SetRenderTarget(_renderTarget);
@@ -668,6 +631,9 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
 
     // Camera pan shifts the whole view (model + crosshair + overlays) together
     ipos32 anchor {ROOT_ANCHOR.x + iround<int32_t>(_pan.x), ROOT_ANCHOR.y + iround<int32_t>(_pan.y)};
+
+    // The preview magnifies the baked atlas frame, so zoom shows the same pixelation the game shows
+    float32_t draw_scale {_zoom};
 
     // Anchored by the root — the hex ground point critters stand on, as MapSprite::GetSpriteRootOffset
     // computes it — rather than by the bounds, so the preview holds still while a clip changes the shape
@@ -679,20 +645,9 @@ void AnimationViewer::RenderPreview(fpos32 image_pos)
         anchor.y - iround<int32_t>(numeric_cast<float32_t>(root_in_sprite.y) * draw_scale),
     };
 
-    if (direct) {
-#if FO_ENABLE_3D
-        // Widen the ortho range so a scaled-up model is not clipped by the near/far planes
-        float32_t depth_half {std::max(64.0f, _appliedModelScale * 64.0f)};
-        GetApp()->Render.SetOrthoDepthRange(-depth_half, depth_half);
-        auto restore_depth {scope_exit([]() noexcept { GetApp()->Render.SetOrthoDepthRange(ORTHO_DEPTH_DEFAULT_NEAR, ORTHO_DEPTH_DEFAULT_FAR); })};
-        _previewSprite->DrawInScene(fpos32 {numeric_cast<float32_t>(anchor.x), numeric_cast<float32_t>(anchor.y)}, 0.0f);
-#endif
-    }
-    else {
-        isize32 scaled {iround<int32_t>(numeric_cast<float32_t>(sprite_size.width) * draw_scale), iround<int32_t>(numeric_cast<float32_t>(sprite_size.height) * draw_scale)};
-        // The frame replaces the target's pixels, so the window blends the sprite's own alpha over itself as the game blends it over the map
-        _sprMngr->DrawSpriteSizeUnblended(_previewSprite.get(), pos, scaled, Color::Neutral);
-    }
+    isize32 scaled {iround<int32_t>(numeric_cast<float32_t>(sprite_size.width) * draw_scale), iround<int32_t>(numeric_cast<float32_t>(sprite_size.height) * draw_scale)};
+    // The frame replaces the target's pixels, so the window blends the sprite's own alpha over itself as the game blends it over the map
+    _sprMngr->DrawSpriteSizeUnblended(_previewSprite.get(), pos, scaled, Color::Neutral);
 
     GetApp()->Render.SetRenderTarget(prev_rt);
 

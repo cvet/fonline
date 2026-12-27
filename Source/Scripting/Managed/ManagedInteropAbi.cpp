@@ -20,7 +20,10 @@ static void MixHash(uint64_t& hash, uint64_t value) noexcept;
 auto BuildManagedAbiNativeFrame(span<uint8_t> frame, const_span<ManagedAbiSlot> args, ManagedAbiSlot ret) -> ManagedAbiNativeFrame
 {
     FO_VERIFY_AND_THROW(args.size() <= MAX_CALL_ARGS, "Managed frame argument count exceeds bridge limit", args.size());
-    ManagedAbiNativeFrame native_frame {.PackedFrame = frame, .Args = args, .Ret = ret};
+    ManagedAbiNativeFrame native_frame {};
+    native_frame.PackedFrame = frame;
+    native_frame.Args = args;
+    native_frame.Ret = ret;
     size_t offset {0};
     auto copy_slot {[&](const ManagedAbiSlot& slot) {
         size_t aligned_offset {(offset + alignof(std::max_align_t) - 1) / alignof(std::max_align_t) * alignof(std::max_align_t)};
@@ -157,6 +160,12 @@ auto IsManagedAbiFixedValueType(const ComplexTypeDesc& type) noexcept -> bool
     return type.Kind == ComplexTypeKind::Simple && IsManagedAbiFixedPropertyValue(type.BaseType);
 }
 
+// `any` is a value type of its own on the script side, so it keeps the boxed path
+auto IsManagedAbiTextType(const ComplexTypeDesc& type) noexcept -> bool
+{
+    return type.Kind == ComplexTypeKind::Simple && type.BaseType.IsString && type.BaseType.Name != "any";
+}
+
 // A value that crosses as raw bytes. IsStruct is a plain value type by registration (RegisterValueTypeLayout), so
 // it needs no layout check of its own here; anything that holds complex data is a ref type instead
 auto IsManagedAbiFixedPropertyValue(const BaseTypeDesc& type) noexcept -> bool
@@ -285,9 +294,10 @@ static auto MakeAbiSlot(const ComplexTypeDesc& type, uint16_t offset) -> Managed
 
 // An entity or native ref-type argument travels by value as its pointer in an 8-byte slot, and so does an entity
 // result; a ref-type result stays boxed, because its ownership rules live in the boxing path
-static auto PackScalarSlots(const_span<ArgDesc> args, bool args_wrapped, const ComplexTypeDesc& ret, bool ret_nullable, vector<ManagedAbiSlot>& out_args, ManagedAbiSlot& out_ret, uint16_t& frame_size, uint16_t& result_offset) -> bool
+static auto PackScalarSlots(const_span<ArgDesc> args, bool args_wrapped, bool texts_supported, const ComplexTypeDesc& ret, bool ret_nullable, vector<ManagedAbiSlot>& out_args, ManagedAbiSlot& out_ret, uint16_t& frame_size, uint16_t& result_offset) -> bool
 {
     uint16_t offset {0};
+    size_t text_args_count {0};
     out_args.clear();
     out_args.reserve(args.size());
 
@@ -300,6 +310,17 @@ static auto PackScalarSlots(const_span<ArgDesc> args, bool args_wrapped, const C
             handle_slot.Offset = offset;
             offset = numeric_cast<uint16_t>(offset + handle_slot.Size);
             out_args.emplace_back(handle_slot);
+            continue;
+        }
+
+        if (texts_supported && !arg.Type.IsMutable && IsManagedAbiTextType(arg.Type)) {
+            text_args_count++;
+
+            if (text_args_count > MANAGED_ABI_MAX_TEXT_ARGS) {
+                return false;
+            }
+
+            out_args.emplace_back(ManagedAbiSlot {.Kind = ManagedAbiValueKind::Text, .Nullable = arg.Nullable, .Offset = offset});
             continue;
         }
 
@@ -326,6 +347,11 @@ static auto PackScalarSlots(const_span<ArgDesc> args, bool args_wrapped, const C
         out_ret.Size = MANAGED_ABI_HANDLE_SLOT_SIZE;
         out_ret.Offset = offset;
         offset = numeric_cast<uint16_t>(offset + out_ret.Size);
+    }
+    else if (texts_supported && IsTypeDefined(ret) && !ret.IsMutable && IsManagedAbiTextType(ret)) {
+        out_ret.Kind = ManagedAbiValueKind::Text;
+        out_ret.Nullable = ret_nullable;
+        out_ret.Offset = offset;
     }
     else if (IsTypeDefined(ret)) {
         if (!IsManagedAbiFixedValueType(ret)) {
@@ -385,6 +411,9 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
     ManagedAbiManifest abi {};
     abi.GeneratorIdentity = MANAGED_ABI_GENERATOR_IDENTITY;
 
+    MixHash(abi.Hash, numeric_cast<uint64_t>(abi.GeneratorIdentity));
+    MixHash(abi.Hash, target_name);
+
     auto append_methods {[&](string_view owner, const vector<MethodDesc>& methods, bool is_ref_type) {
         for (size_t method_index {0}; method_index < methods.size(); method_index++) {
             const MethodDesc& method {methods[method_index]};
@@ -392,6 +421,12 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
             if (!IsManagedAbiBridgeMethod(method)) {
                 continue;
             }
+
+            // The packed slots alone omit boxed arguments and cannot distinguish equal-width script types
+            MixHash(abi.Hash, MakeScriptTypeSignature(method.Ret));
+            MixHash(abi.Hash, numeric_cast<uint64_t>(method.ReturnNullable ? 1 : 0));
+            MixHash(abi.Hash, numeric_cast<uint64_t>(method.PassOwnership ? 1 : 0));
+            MixHash(abi.Hash, MakeScriptArgsSignature(method.Args));
 
             ManagedAbiMethodEntry entry {};
             entry.Id = numeric_cast<int32_t>(abi.Methods.size());
@@ -402,7 +437,8 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
             entry.IsFactory = is_ref_type && method.Name == "__Factory";
             entry.PassOwnership = method.PassOwnership;
             // Method arguments only travel into native code, so no argument slot is ever wrapped
-            entry.UsesScalarFrame = PackScalarSlots(method.Args, false, method.Ret, method.ReturnNullable, entry.Args, entry.Ret, entry.FrameSize, entry.ResultOffset);
+            entry.UsesScalarFrame = PackScalarSlots(method.Args, false, true, method.Ret, method.ReturnNullable, entry.Args, entry.Ret, entry.FrameSize, entry.ResultOffset);
+            entry.UsesTexts = entry.UsesScalarFrame && (entry.Ret.Kind == ManagedAbiValueKind::Text || std::ranges::any_of(entry.Args, [](const ManagedAbiSlot& slot) { return slot.Kind == ManagedAbiValueKind::Text; }));
             abi.Methods.emplace_back(std::move(entry));
         }
     }};
@@ -411,15 +447,18 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         append_methods(type_name, desc->Methods, false);
 
         for (const EntityEventDesc& event : desc->Events) {
+            MixHash(abi.Hash, MakeScriptArgsSignature(event.Args));
+
             ManagedAbiEventEntry entry {};
             entry.Id = numeric_cast<int32_t>(abi.Events.size());
             entry.Owner = type_name;
             entry.Name = event.Name;
             entry.IsGlobal = desc->IsGlobal;
+            entry.Exported = event.Exported;
 
             ManagedAbiSlot unused_ret {};
             uint16_t result_offset {0};
-            entry.UsesScalarFrame = PackScalarSlots(event.Args, true, {}, false, entry.Args, unused_ret, entry.FrameSize, result_offset);
+            entry.UsesScalarFrame = PackScalarSlots(event.Args, true, false, {}, false, entry.Args, unused_ret, entry.FrameSize, result_offset);
             abi.Events.emplace_back(std::move(entry));
         }
 
@@ -473,9 +512,6 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         abi.Settings[numeric_cast<size_t>(i)].Id = i;
     }
 
-    MixHash(abi.Hash, numeric_cast<uint64_t>(abi.GeneratorIdentity));
-    MixHash(abi.Hash, target_name);
-
     for (const ManagedAbiMethodEntry& method : abi.Methods) {
         MixHash(abi.Hash, "method");
         MixHash(abi.Hash, numeric_cast<uint64_t>(method.Id));
@@ -502,6 +538,8 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.Id));
         MixHash(abi.Hash, event.Owner);
         MixHash(abi.Hash, event.Name);
+        MixHash(abi.Hash, numeric_cast<uint64_t>(event.IsGlobal ? 1 : 0));
+        MixHash(abi.Hash, numeric_cast<uint64_t>(event.Exported ? 1 : 0));
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.UsesScalarFrame ? 1 : 0));
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.Args.size()));
 

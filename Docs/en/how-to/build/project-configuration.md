@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/build/project-configuration.html
 
 # Configure a Game Project
 
-Author `.fomain`, resource packs and sub-configs here. [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) owns runtime rules; [generated settings](../../../generated/api/settings.md) lists built-in names.
+Author `.fomain`, resource packs and sub-configs here. [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) owns runtime rules; [generated settings](../../reference/script-api/settings.md) lists built-in names.
 
 ## Source paths inspected
 
@@ -16,6 +16,8 @@ Author `.fomain`, resource packs and sub-configs here. [Configuration and Data S
 - `Source/Common/Settings.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Frontend/ApplicationInit.cpp`
+- `Source/Tools/ConfigBaker.cpp`
+- `Source/Client/Updater.cpp`
 - `Source/Tests/Test_Settings.cpp`
 - `BuildTools/cmake/stages/ScriptsAndBaking.cmake`
 - `Examples/MinimalProject/CMakeLists.txt`
@@ -37,37 +39,52 @@ SetOption(FO_NICE_NAME "My Game")
 
 `FO_MAIN_CONFIG` selects the project config at configure time; `.fomain` owns runtime/baking settings. Keep product values in the project, not Engine defaults.
 
-`Common.ResourcesPath` is the runtime resource location, default `Resources`.
-Server packages use its `Client` child for client distribution. There is no CMake
-resource-directory option. Packaged bootstrap reads only this setting's embedded
-line before selecting the one full profile; CLI overrides remain supported.
+`Common.ResourcesPath` locates runtime resources. Its declaration lists
+`Resources` as a reference value. Set it in the project because ordinary
+applications start with zero-valued settings. Server packages use its
+`Client` child for client distribution. There is no CMake option for
+this directory.
 
 ## Understand precedence
 
-Unpackaged settings apply in this order:
+**Unpackaged launch.** Start from the root values of the selected `.fomain`.
+The launch command determines which overlays follow.
 
-1. the selected `.fomain`, found from `-ApplyConfig` or by walking upward for `FO_MAIN_CONFIG`;
-2. each explicitly selected `-ApplySubConfig`, in command-line order;
-3. the installed-client local config stored in the writable cache, when present;
-4. ordinary command-line setting overrides;
-5. platform/build auto-settings.
+| Launch arguments | Config selection | Sub-config selection |
+|---|---|---|
+| Neither selector | Search upward from the working directory for `FO_MAIN_CONFIG` | Apply `Common.UnpackagedSubConfig` when set |
+| `-ApplyConfig MyGame.fomain` alone | Use the explicit file | Root only, even when `Common.UnpackagedSubConfig` is set |
+| One or more `-ApplySubConfig` arguments | Explicit file if given, otherwise upward search | Apply the named overlays in argument order. `NONE` alone leaves the root unchanged |
 
-Packaged startup chooses the resource profile, or the binary profile when optional
-resources are missing, and applies that one profile directly to zero. No default
-apply precedes it. The 40000-byte binary patch area is fixed and capacity-checked.
-Profiles contain all nonzero declared values, rather than metadata deltas; omitted
-typed values remain zero even after metadata loads. Local config, CLI and auto
-settings follow. Packaged `-ApplySubConfig` is reported with `FO_VERIFY_AND_CONTINUE`; select the profile at packaging.
+**Packaged launch.** Select the profile at packaging time.
+`-ApplySubConfig` is reported through `FO_VERIFY_AND_CONTINUE` and cannot
+switch a packaged profile. Startup reads the embedded `Common.ResourcesPath`
+line, honors its command-line override and looks for the profile in
+`Metadata`. It initializes settings once, using one of these sources.
 
-Author every required setting, including intentional zeros. Filtering belongs to
-the baker. `Baking.BootstrapGameSettings` remains a declared-name check; all nonzero
-game settings already reach `ApplicationInitHook` in the selected full profile.
+| Source | When selected | Game settings available at `ApplicationInitHook` |
+|---|---|---|
+| Resource profile | A usable profile is available | Declared values for that side |
+| Embedded profile | Optional resource config is absent, or the standalone client defers an incompatible profile until update | Only game settings selected by `Baking.BootstrapGameSettings`, alongside native settings |
 
-Use fully qualified names such as `Server.DbStorage` in authored files and operational commands. The parser accepts short built-in names, but qualified names make ownership and review unambiguous.
+Include a game setting in `Baking.BootstrapGameSettings` if early startup
+needs it without resources. The baker checks that the name is declared.
+Keep this list small. The binary reserves 40000 bytes for the embedded
+config. Author required values even when zero. The baker checks
+completeness before omitting typed zeros from the profiles. Loading metadata
+does not fill missing values from defaults.
+
+**Both launch modes** then apply local preferences from the selected cache,
+ordinary command-line overrides and finally derived auto settings.
+Use qualified names such as `Server.DbStorage`. For a setting that changes
+after a resource update, see [Client Updater](../../explanation/runtime/client-updater.md)
+and [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md).
 
 ## Author the root settings
 
-Keep one deliberate value per line:
+This excerpt illustrates a Managed project. Merge the relevant keys into
+a working config that already supplies the other settings, network identity
+and resource packs. Keep one deliberate value per line.
 
 ```ini
 Common.GameName = My Game
@@ -129,7 +146,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its assembly, analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract.
+Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its assembly, analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract. A pack with the `NativeScript` baker builds the `.cppm` and `.ixx` modules of its input directories into one library per role; it needs `FO_NATIVE_SCRIPTING`, and [Native C++ Scripting](../scripting/native-cpp.md#enable-the-backend) shows its configuration. One build can enable several backends.
 
 The accepted fields are:
 
@@ -192,20 +209,22 @@ Keep sub-configs narrow:
 6. Run a project test that resolves custom settings and content-backed references.
 7. Build/package once when internal config or runtime resource entry composition changed.
 
-The two Engine-owned examples are executable configuration fixtures:
+Two examples cover different cases. Run the linked setup once in each
+example to provide its `Engine/` link. Then run its validator from its
+own root after edits.
 
-```bash
-(cd Examples/MinimalProject && python3 validate.py)
-(cd Examples/MinimalMultiplayer && python3 validate.py)
-```
-
-Use the `win64-` equivalents on Windows.
+- [MinimalProject](../../tutorials/first-project.md) uses a small hand-written
+  config for an unpackaged server.
+- [MinimalMultiplayer](../../tutorials/first-client.md) generates its
+  complete profile from `generate_config.py` and Engine declarations.
+  Confirm the generator's `--check` result before testing the packaged profile.
 
 ## Common failures
 
 | Symptom | Cause | Recovery |
 |---|---|---|
-| `Config file not found` | Wrong working directory, `FO_MAIN_CONFIG`, or `-ApplyConfig` path | Pass the explicit config path or launch below the project root |
+| `Config file not found` | Upward search missed `FO_MAIN_CONFIG` | Launch from the project tree or use `-ApplyConfig` |
+| `Config not found` | Explicit config path is wrong | Resolve the path from the process working directory |
 | `Sub config not found` | Misspelled name or section not loaded | Check section order/name and the applied master config |
 | `Parent sub config not found` | Parent appears later or is absent | Move parent before child or correct the name |
 | `Resource pack name not specified` | Missing `Name` | Add a unique pack name |

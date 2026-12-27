@@ -14,8 +14,8 @@ FO_BEGIN_NAMESPACE
 ClientConnection::ClientConnection(ptr<ClientNetworkSettings> settings, ResourceMode resource_mode) :
     _settings {settings},
     _resourceMode {resource_mode},
-    _netIn(_settings->Network.NetBufferSize),
-    _netOut(_settings->Network.NetBufferSize),
+    _netIn(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
+    _netOut(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _downlinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}}
 {
     _connectCallback = [](auto&&) FO_DEFERRED { };
@@ -41,6 +41,19 @@ void ClientConnection::AddMessageHandler(NetMessage msg, MessageCallback handler
     FO_VERIFY_AND_THROW(_handlers.count(msg) == 0, "Duplicate client network message handler registration", msg, _handlers.size());
 
     _handlers.emplace(msg, std::move(handler));
+}
+
+void ClientConnection::QueueRemoteCall(hstring name, nptr<const uint8_t> data, size_t size)
+{
+    int32_t encoded_size {numeric_cast<int32_t>(size)};
+
+    _netOut.StartMsg(NetMessage::RemoteCall);
+    auto abort_on_error {scope_fail([this]() noexcept { _netOut.AbortMsg(); })};
+
+    _netOut.Write<hstring>(name);
+    _netOut.Write<int32_t>(encoded_size);
+    _netOut.Push(data, size);
+    _netOut.EndMsg();
 }
 
 void ClientConnection::CreateNetworkConnection(bool use_udp)

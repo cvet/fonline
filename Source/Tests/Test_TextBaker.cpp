@@ -7,6 +7,7 @@
 
 #include "BakingReport.h"
 #include "ProtoTextBaker.h"
+#include "ResourceUsage.h"
 #include "Test_BakerHelpers.h"
 #include "TextBaker.h"
 
@@ -107,6 +108,18 @@ TEST_CASE("TextBaker")
         CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), TextBakerException);
     }
 
+    SECTION("RequiresTheDefaultLanguageForEachCollection")
+    {
+        TestRig rig {};
+        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        rig.AddSourceFile("Game.engl.fotxt", "Greeting = Hello\n");
+        rig.AddSourceFile("Notes.russ.fotxt", "Title = Privet\n");
+
+        TextBaker baker {rig.MakeContext("CorePack")};
+        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), TextBakerException);
+        CHECK(rig.Outputs.empty());
+    }
+
     SECTION("BakeCheckerCanSkipTextBake")
     {
         TestRig rig {};
@@ -139,6 +152,81 @@ TEST_CASE("TextBaker")
         CHECK(rig.Outputs.contains("CorePack.Game.engl.fotxt-bin"));
         CHECK(rig.Outputs.contains("CorePack.Game.russ.fotxt-bin"));
         CHECK(rig.Outputs.size() == 2);
+    }
+
+    SECTION("RegistersFallbackOutputsWithoutRebaking")
+    {
+        TestRig rig {};
+        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "child:russ", "leaf:child", "other"});
+        rig.AddSourceFile("Quest.engl.fotxt", "Title = Hello\n", 7);
+        rig.AddSourceFile("Quest.russ.fotxt", "Title = Privet\n", 11);
+        rig.AddSourceFile("Quest.leaf.fotxt", "Title = Welcome\n", 9);
+        rig.AddSourceFile("Quest.unknown.fotxt", "Title = Ignored\n", 15);
+        rig.AddSourceFile("Items.engl.fotxt", "Knife = Knife\n", 16);
+
+        auto excluded {safe_alloc::make_shared<ExcludedContent>()};
+        excluded->MaxWriteTime = 8;
+        auto usage {safe_alloc::make_shared<ResourceUsage>()};
+        vector<pair<string, uint64_t>> checks {};
+        auto options {rig.MakeContextOptions("CorePack", [&checks](string_view path, uint64_t write_time) {
+            checks.emplace_back(string(path), write_time);
+            return false;
+        })};
+        options.RequestedBakers = {string(TextBaker::NAME), string(ProtoTextBaker::NAME)};
+        options.Usage = usage;
+
+        TextBaker baker {safe_alloc::make_shared<BakingContext>(std::move(options))};
+        baker.SetExcludedContent(excluded);
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+
+        CHECK(rig.Outputs.empty());
+        REQUIRE(checks.size() == 5);
+        CHECK(checks[0] == pair<string, uint64_t> {"CorePack.Quest.engl.fotxt-bin-server", 8});
+        CHECK(checks[1] == pair<string, uint64_t> {"CorePack.Quest.russ.fotxt-bin-server", 11});
+        CHECK(checks[2] == pair<string, uint64_t> {"CorePack.Quest.child.fotxt-bin-server", 11});
+        CHECK(checks[3] == pair<string, uint64_t> {"CorePack.Quest.leaf.fotxt-bin-server", 11});
+        CHECK(checks[4] == pair<string, uint64_t> {"CorePack.Quest.other.fotxt-bin-server", 8});
+
+        auto outputs {usage->GetOutputs()};
+        REQUIRE(outputs.size() == checks.size());
+
+        for (const auto& output : outputs) {
+            CHECK(output.Baker == TextBaker::NAME);
+            CHECK(output.Kind == BakingOutputKind::Required);
+            CHECK(std::ranges::find(checks, output.Path, &pair<string, uint64_t>::first) != checks.end());
+        }
+    }
+
+    SECTION("RestoresMissingFallbackOutputAndItsWholeCollection")
+    {
+        TestRig rig {};
+        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "child:russ"});
+        rig.AddSourceFile("Game.engl.fotxt", "Greeting = Hello\nFarewell = Goodbye\n", 7);
+        rig.AddSourceFile("Game.russ.fotxt", "Greeting = Privet\n", 8);
+        rig.AddSourceFile("Notes.engl.fotxt", "Title = Test\n", 9);
+
+        TextBaker initial {rig.MakeContext("CorePack")};
+        initial.BakeFiles(rig.GetAllSourceFiles(), "");
+        auto previous {std::move(rig.Outputs)};
+        REQUIRE(previous.size() == 6);
+
+        string missing {"CorePack.Game.child.fotxt-bin"};
+        auto expected {previous.at(missing)};
+        previous.erase(missing);
+
+        TextBaker repair {rig.MakeContext("CorePack", [&previous](string_view path, uint64_t) { return !previous.contains(string {path}); })};
+        repair.BakeFiles(rig.GetAllSourceFiles(), missing);
+
+        REQUIRE(rig.Outputs.size() == 3);
+        CHECK(rig.Outputs.at("CorePack.Game.engl.fotxt-bin") == previous.at("CorePack.Game.engl.fotxt-bin"));
+        CHECK(rig.Outputs.at("CorePack.Game.russ.fotxt-bin") == previous.at("CorePack.Game.russ.fotxt-bin"));
+        CHECK(rig.Outputs.at(missing) == expected);
+
+        hash_storage hashes {};
+        TextPack restored {&hashes};
+        REQUIRE(restored.LoadFromBinaryData(rig.Outputs.at(missing), "Game"));
+        CHECK(restored.GetText(TextPackKey::FromParts(hashes, "Game", "Greeting")) == "Privet");
+        CHECK(restored.GetText(TextPackKey::FromParts(hashes, "Game", "Farewell")) == "Goodbye");
     }
 
     SECTION("RejectsInvalidTextPack")

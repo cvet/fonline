@@ -269,14 +269,14 @@ NativeScriptHost::~NativeScriptHost()
 
 void NativeScriptHost::SetLastError(string message)
 {
-    std::scoped_lock locker {_lastErrorsLocker};
+    scoped_lock locker {_lastErrorsLocker};
 
     _lastErrors[std::this_thread::get_id()] = std::move(message);
 }
 
 auto NativeScriptHost::TakeLastError() -> string
 {
-    std::scoped_lock locker {_lastErrorsLocker};
+    scoped_lock locker {_lastErrorsLocker};
 
     auto it {_lastErrors.find(std::this_thread::get_id())};
 
@@ -678,7 +678,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     bool is_global {entry.IsGlobal};
     nptr<BaseEngine> engine {_engine};
     ptr<EngineMetadata> meta {_meta};
-    uintptr_t subscription {make_ptr(callback.get()).as_uintptr()};
+    uintptr_t subscription {AllocateEventSubscription()};
 
     Entity::EventCallbackData callback_data {};
     callback_data.SubscriptionPtr = subscription;
@@ -728,7 +728,7 @@ void NativeScriptHost::UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, ui
     VerifyNotInHook("UnsubscribeEvent");
 
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
-    entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription));
+    entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription), make_ptr(this).as_uintptr());
 }
 
 auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
@@ -737,7 +737,9 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     const EntityEventDesc& event {*entry.Event};
-    FO_VERIFY_AND_THROW(event.Args.size() + 1 <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
+    FO_VERIFY_AND_THROW(!event.Exported, "Only the engine can fire an exported event", entry.Owner, event.Name);
+    size_t first_arg {entry.IsGlobal ? size_t {0} : size_t {1}};
+    FO_VERIFY_AND_THROW(event.Args.size() + first_arg <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
 
     entity->ValidateAccess();
 
@@ -764,7 +766,6 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     // Entities a handler left in a mutable argument carry references the library adopts, as results do
     data_writer writer {fired.MutableArgs, VALUE_BUFFER_RESERVE};
-    size_t first_arg {entry.IsGlobal ? size_t {0} : size_t {1}};
 
     for (size_t i {0}; i < event.Args.size(); i++) {
         if (event.Args[i].Type.IsMutable) {
@@ -842,6 +843,12 @@ auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -
     const vector<ComplexTypeDesc>& callback_args {*callback_type.CallbackArgs};
     span<const ComplexTypeDesc> args {callback_args.data() + 1, callback_args.size() - 1};
     hstring func_name {_meta->Hashes.to_hashed_string(name)};
+
+    // The registry matches a function without a result only through the lookup that takes no result type
+    if (!IsTypeDefined(callback_args.front())) {
+        return GetScriptSystem()->FindFunc(func_name, args);
+    }
+
     return GetScriptSystem()->FindFunc(func_name, args, callback_args.front());
 }
 
@@ -1138,6 +1145,20 @@ auto NativeScriptHost::ResolveEvent(ptr<const Entity> entity, int32_t event_id) 
     FO_VERIFY_AND_THROW(entity->GetTypeName().as_str() == entry.Owner, "Native script event does not belong to the entity", entry.Owner, entry.Event->Name, entity->GetTypeName());
 
     return entry;
+}
+
+// A retired token must stay inert even when the allocator reuses the callback's address
+auto NativeScriptHost::AllocateEventSubscription() -> uintptr_t
+{
+    uintptr_t previous {_lastEventSubscription.load(std::memory_order_relaxed)};
+
+    for (;;) {
+        uintptr_t next {checked_add(previous, uintptr_t {1})};
+
+        if (_lastEventSubscription.compare_exchange_weak(previous, next, std::memory_order_relaxed)) {
+            return next;
+        }
+    }
 }
 
 auto NativeScriptHost::ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&

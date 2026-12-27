@@ -1523,10 +1523,14 @@ TEST_CASE("ServerMovementAuthority")
         }
     })};
 
-    SECTION("ExplicitDriverGrantMovesTurnsAndStops")
-    {
+    auto subscribe_authority {[&] {
         server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
         subscribed = true;
+    }};
+
+    SECTION("ExplicitDriverGrantMovesTurnsAndStops")
+    {
+        subscribe_authority();
         SendCritterMove(net, server, map->GetId(), vehicle->GetId(), uint16_t {300}, start, vector<mdir>(12, mdir {hdir::East}), nanotime::now().milliseconds(), 7, 200.0f);
 
         CHECK(wait([&] { return vehicle->IsMoving() && vehicle->GetHex() != start && vehicle->GetMoving()->IsHeldByLease(); }));
@@ -1567,8 +1571,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("ReconnectInsideMovePolicyRetiresTheOriginalRequestAndBuffer")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         auto next_net {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
         bool reconnected {false};
         bool restored_same {false};
@@ -1614,8 +1617,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("ReconnectInsideNestedScriptContextRetiresTheOriginalBuffer")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         auto next_net {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
         bool reconnected {false};
         bool restored_same {false};
@@ -1677,8 +1679,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("PassengerCannotRenewStopFinishOrTurnOwnersPlan")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(12, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {12}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
@@ -1708,8 +1709,7 @@ TEST_CASE("ServerMovementAuthority")
     SECTION("AnotherGrantedPlayerCannotRenewOwnersPlan")
     {
         allow_passenger = true;
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(12, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {12}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
@@ -1730,8 +1730,7 @@ TEST_CASE("ServerMovementAuthority")
     SECTION("StopPolicyReplacementPreservesTheNewOwnersPlan")
     {
         allow_passenger = true;
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(6, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {6}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
@@ -1766,8 +1765,7 @@ TEST_CASE("ServerMovementAuthority")
     SECTION("OnlyThePlanOwnerCanReportTheVehiclesArrival")
     {
         allow_passenger = true;
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(3, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {400}, steps, vector<uint16_t> {3}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(moving->GetWholeTime() - timespan {std::chrono::milliseconds {5}}, server->GameTime.GetFrameTime());
@@ -1796,8 +1794,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("LivePlanRetiresWhenAuthorityOrDriverLinkChanges")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(12, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {12}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
@@ -1827,8 +1824,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("DriverDisconnectRetiresLivePlan")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         vector<mdir> steps(12, mdir {hdir::East});
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {12}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
@@ -1843,8 +1839,7 @@ TEST_CASE("ServerMovementAuthority")
 
     SECTION("DestroyedGrantArgumentsDoNotLeaveMovementOrDanglingBorrows")
     {
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
 
         SECTION("TargetDestroyed")
         {
@@ -1892,8 +1887,7 @@ TEST_CASE("ServerMovementAuthority")
             server->MapMngr.TransferToMap(actor, next_map, mpos {40, 40}, mdir {}, std::nullopt);
         };
 
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         SendCritterMove(net, server, map->GetId(), vehicle->GetId(), uint16_t {300}, start, vector<mdir>(6, mdir {hdir::East}), nanotime::now().milliseconds());
         drain(net);
 
@@ -1908,8 +1902,7 @@ TEST_CASE("ServerMovementAuthority")
     SECTION("AttachmentChangeInsideGrantInvalidatesRequest")
     {
         mutate_attachment = true;
-        server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
-        subscribed = true;
+        subscribe_authority();
         SendCritterMove(net, server, map->GetId(), vehicle->GetId(), uint16_t {300}, start, vector<mdir>(6, mdir {hdir::East}), nanotime::now().milliseconds());
         drain(net);
 
@@ -2347,8 +2340,9 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
 
     int32_t move_calls {0};
     int32_t dir_calls {0};
+    uintptr_t authority_id {reinterpret_cast<uintptr_t>(&chosen)};
     Entity::EventCallbackData authority_callback {};
-    authority_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&authority_callback);
+    authority_callback.SubscriptionPtr = authority_id;
     authority_callback.Callback = [&](FuncCallData& call) {
         ptr<void> target_data {call.ArgsData[1]};
         ptr<void> allowed_data {call.ArgsData[2]};
@@ -2373,7 +2367,7 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
     dir_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&dir_calls);
     server->OnPlayerDirCritter.Subscribe(std::move(dir_callback));
     auto unsubscribe {scope_exit([&]() noexcept {
-        server->OnPlayerMovementAuthority.Unsubscribe(reinterpret_cast<uintptr_t>(&authority_callback));
+        server->OnPlayerMovementAuthority.Unsubscribe(authority_id);
         server->OnPlayerMoveCritter.Unsubscribe(reinterpret_cast<uintptr_t>(&move_calls));
         server->OnPlayerDirCritter.Unsubscribe(reinterpret_cast<uintptr_t>(&dir_calls));
     })};
@@ -2599,6 +2593,75 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
     server->CrMngr.DestroyCritter(chosen);
     server->CrMngr.DestroyCritter(master);
     server->CrMngr.DestroyCritter(stranger);
+    server->MapMngr.DestroyLocation(loc);
+}
+
+TEST_CASE("ServerCritterVisibilityUnion")
+{
+    auto settings {MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    auto map {loc->GetMapByIndex(0)};
+    REQUIRE(map);
+
+    auto actor {server->CreateCritter(fn("TestCritter"), false)};
+    auto observer {server->CreateCritter(fn("TestCritter"), false)};
+    auto seen {server->CreateCritter(fn("TestCritter"), false)};
+    auto mutual {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(actor, map, mpos {20, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(observer, map, mpos {19, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(seen, map, mpos {21, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(mutual, map, mpos {20, 21}, mdir {}, std::nullopt);
+
+    // Install two different orders independently of automatic sight checks on map entry
+    actor->ClearVisibleEnitites();
+    REQUIRE(actor->AddVisibleCritter(mutual, CritterVisibilityMode::Full));
+    REQUIRE(actor->AddVisibleCritter(observer, CritterVisibilityMode::Full));
+    REQUIRE(seen->AddVisibleCritter(actor, CritterVisibilityMode::Full));
+    REQUIRE(mutual->AddVisibleCritter(actor, CritterVisibilityMode::Full));
+
+    auto all {actor->GetCritters(CritterSeeType::Any, CritterFindType::Any)};
+    REQUIRE(all.size() == 3);
+    CHECK(all[0] == mutual.get());
+    CHECK(all[1] == observer.get());
+    CHECK(all[2] == seen.get());
+
+    auto players {actor->GetCritters(CritterSeeType::Any, CritterFindType::Players)};
+    REQUIRE(players.size() == 1);
+    CHECK(players[0] == mutual.get());
+
+    auto non_players {actor->GetCritters(CritterSeeType::Any, CritterFindType::NonPlayers)};
+    REQUIRE(non_players.size() == 2);
+    CHECK(non_players[0] == observer.get());
+    CHECK(non_players[1] == seen.get());
+
+    REQUIRE(actor->RemoveVisibleCritter(mutual));
+    auto changed {actor->GetCritters(CritterSeeType::Any, CritterFindType::Any)};
+    REQUIRE(changed.size() == 3);
+    CHECK(changed[0] == observer.get());
+    CHECK(changed[1] == seen.get());
+    CHECK(changed[2] == mutual.get());
+
+    mutual->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(mutual);
+    server->CrMngr.DestroyCritter(seen);
+    server->CrMngr.DestroyCritter(observer);
+    server->CrMngr.DestroyCritter(actor);
     server->MapMngr.DestroyLocation(loc);
 }
 

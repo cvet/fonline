@@ -6,33 +6,41 @@ document_id: minimal-project-readme
 
 # FOnline Minimal Project
 
-This is the engine-owned executable starter and opt-in validation project. It is intentionally small enough to explain completely:
+This example starts a server, calls a native method from AngelScript and
+shuts down. It has no client session, map or player. Follow the call through
+the project files to see where a problem can arise.
 
-- `CMakeLists.txt` composes FOnline through the public stage helpers and routes
-  one server-only `INTERFACE` dependency through the current revision-pinned
-  `FO_SERVER_LIBS` integration list, and provisions the throwaway local channel key before every bake;
-- `CMakePresets.json` provides standalone Windows x64 and Linux GCC configure/smoke presets;
-- `FOnlineStarter.fomain` defines one smoke sub-config, the minimum reusable resource packs, and the settings an unpackaged server needs from a zero start (map grid types and the channel key);
-- `Scripts/Starter.fos` subscribes to the server start event and declares one remote call in each direction;
-- `StarterServerExtension.cpp` demonstrates a server-scoped native script export and an optional engine hook;
-- `run_starter_smoke.py` enforces a timeout, native/script lifecycle markers, and paired baked remote-call metadata;
-- `validate.py` selects the supported host preset and runs the complete configure/build/smoke route;
-- `Engine/` is a submodule in a game-project checkout. Run in place inside the Engine repository, it must be a junction or symlink to the repository root; the example's `.gitignore` excludes it.
-
-The project has no maps, critters, items, dialogs, GUI, authentication, or product policy. Those belong in later tutorials and public showcase repositories.
+| File | What to check |
+|---|---|
+| `CMakeLists.txt` | Selects AngelScript, adds the server extension and passes a compile definition through an `INTERFACE` dependency. |
+| `CMakePresets.json` | Selects the compiler and output directory for each host. |
+| `FOnlineStarter.fomain` | Lists resource packs and overrides the server settings for `StarterSmoke`. |
+| `StarterServerExtension.cpp` | Exports `Game.NativeStarterValue()` and installs a visibility rule in `ServerInitHook`. |
+| `Scripts/Starter.fos` | Calls the method on startup, logs its return value and requests shutdown. Also declares a remote call in each direction. |
+| `validate.py` | Configures and builds the smoke target for this host. |
+| `run_starter_smoke.py` | Runs the server and checks its log and both sets of baked metadata. |
 
 ## Automated smoke
 
-From the example root with `Engine/` initialized (inside the Engine repository, first link it with `New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)` on Windows or `ln -s ../.. Engine` on Linux):
+Run from the **example root** next to `CMakeLists.txt`.
+In an Engine checkout, [create the local link](../../Docs/en/tutorials/first-project.md#run-the-starter)
+first. A standalone game project needs its `Engine/` submodule initialized.
 
-```bash
-cd Examples/MinimalProject
-python validate.py
+**Windows x64**
+
+```powershell
+py -3 validate.py
 ```
 
-The local validator configures/builds the headless server and baker, bakes resources, then runs `RunStarterSmoke`. The current required Engine workflow does not execute this route.
+**Linux x64**
 
-Success requires the server log to reach every marker and exit with code zero:
+```bash
+python3 validate.py
+```
+
+The local validator builds the headless server and baker, bakes resources and
+runs `RunStarterSmoke`. Run this check locally. The Engine validation workflow skips it.
+Require exit code zero, a successful metadata check and all three server markers.
 
 ```text
 starter_native_extension_value=42
@@ -40,9 +48,21 @@ starter_server_started
 starter_smoke_passed
 ```
 
-The native marker proves that a `SERVER` source was compiled into `ServerLib`, its `ExportMethod` declaration entered codegen, and baked AngelScript called the generated `Game.NativeStarterValue()` binding at runtime. The same translation unit requires `FO_STARTER_PROJECT_DEPENDENCY=1`, so compilation also proves that the server-role `INTERFACE` target propagated through `FO_SERVER_LIBS`. The visibility hook proves optional hook discovery and fallback suppression during code generation. The self-contained runner also rejects a process that hangs for more than 60 seconds, exits without every marker, or produces inconsistent `Metadata.fometa-server` / `Metadata.fometa-client` contracts. The baked outputs must contain `script.remote-call.server.StarterPing` and `script.remote-call.client.StarterNotice`; this exercises the same `MetadataBaker` format consumed by the richer Engine-side `BuildTools/docs_metadata.py` catalog generator without making the standalone example depend on that documentation tool. The Windows x64 route was run successfully on 2026-07-31. These standalone build routes are opt-in local evidence; the current Engine validation workflow does not execute them.
+If a check fails, work through these stages in order.
 
-`FO_SERVER_LIBS` is current revision-pinned integration state, not a helper declared by `BuildTools/cmake/ProjectInterface.json`. Re-audit it whenever the Engine pin changes.
+1. **Compilation.** The `SERVER` source requires `FO_STARTER_PROJECT_DEPENDENCY=1`.
+   Check the `INTERFACE` dependency in `FO_SERVER_LIBS` if it is missing. This
+   list is specific to the pinned revision. Review it on upgrade because
+   `BuildTools/cmake/ProjectInterface.json` does not guarantee it.
+2. **Binding and execution.** The `42` in the log comes from AngelScript
+   calling the generated binding for the C++ `ExportMethod`. A successful
+   build alone cannot confirm the return value. The runner gives the server
+   60 seconds to exit and checks its exit code and all three markers.
+3. **Remote calls.** The runner compares `Metadata.fometa-server` with
+   `Metadata.fometa-client`. Each must contain matching declarations for
+   `script.remote-call.server.StarterPing` and `script.remote-call.client.StarterNotice`.
+   This checks the baked signatures. To exercise a connection, continue
+   with [MinimalMultiplayer](../MinimalMultiplayer/README.md).
 
 ## Settings and local channel key
 
@@ -52,40 +72,38 @@ The `ProvisionStarterChannelKey` target, which `BakeResources` depends on, runs 
 
 ## Deliberate limits
 
-The starter does not enable the `Config` baker because distributable configuration requires a complete explicit settings set. It also does not import all engine `CoreScripts`; client-facing core modules depend on project-owned settings, enums, and generated GUI symbols. These are integration contracts for later examples, not hidden starter prerequisites.
+The starter does not enable the `Config` baker because distributable configuration requires a complete explicit settings set. The script pack takes its input from `Scripts/`. Client modules in `CoreScripts` depend on game settings, enums and generated GUI symbols. You can start the server without them.
 
 ## Manual project checkout
 
-To use the scaffold outside the engine validation wrapper, copy this directory as a new repository and add FOnline at `Engine/`. Configure from the project root with the platform/toolchain appropriate for that host, build `BakeResources` and `FOSTART_ServerHeadless`, then run the generated headless server with:
+For a separate project, copy the example sources and add the pinned
+FOnline checkout at `Engine/`. Omit the local link, build outputs and
+`Workspace/`. If you add a Git submodule, account for the example's
+`/Engine/` ignore rule. The Engine itself vendors its dependencies.
+
+Run `validate.py` as above or use the matching preset pair from the project root.
+The Windows preset leaves the Visual Studio version to CMake.
+
+```powershell
+cmake --preset windows
+cmake --build --preset windows-smoke
+```
+
+```bash
+cmake --preset linux
+cmake --build --preset linux-smoke
+```
+
+The build preset runs `RunStarterSmoke` in Release. To debug only the server
+after a successful build, use `Build/windows` or `Build/linux` as the working
+directory. Pass these arguments to `FOSTART_ServerHeadless`, replacing
+`<project-root>` with the absolute path to the example.
 
 ```text
 -ApplyConfig <project-root>/FOnlineStarter.fomain -ApplySubConfig StarterSmoke
 ```
 
-The Engine repository vendors its dependencies and has no `.gitmodules`, so an empty `git submodule status` inside `Engine/` is expected.
-
-With `Engine/` initialized, the standalone preset route is:
-
-```bash
-# Debian/Ubuntu host prerequisites (first Linux run only)
-Engine/BuildTools/prepare-workspace.sh linux-packages
-
-# Cross-platform wrapper (Windows or Linux)
-python validate.py
-
-# Equivalent explicit commands
-# Windows
-cmake --preset windows
-cmake --build --preset windows-smoke
-
-# Linux
-cmake --preset linux
-cmake --build --preset linux-smoke
-```
-
-The repository workflows run the same Engine-owned Linux preparation command before validation, so their system package set stays aligned with the pinned revision rather than being duplicated in example YAML.
-
-The Windows preset deliberately leaves generator selection to CMake, which chooses the newest installed Visual Studio; pinning `Visual Studio 17 2022` would reject otherwise compatible newer installations. The presets build only the headless server and baker required by `RunStarterSmoke`; project-specific client, mapper, editor, packaging, and deployment presets belong in later examples. Do not rename source/config identifiers one at a time. Change `FO_DEV_NAME`, `FO_NICE_NAME`, the `.fomain` filename, and any package/application identity together as one project-bootstrap operation.
-
-The tested first lesson is
-[First FOnline Headless Project](../../Docs/en/tutorials/first-project.md).
+When you rename the project, update `FO_DEV_NAME`, `FO_NICE_NAME`,
+`FO_MAIN_CONFIG`, the `.fomain` filename and any application or package
+identifiers together. See [First FOnline Headless Project](../../Docs/en/tutorials/first-project.md)
+for a smaller first change.

@@ -7,26 +7,19 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"c81bb1c6a3c44ef557a5cd670c084d3f64dd43ced3a61d176d9ed2a164fa0ee5"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"dce23d96f3f1bbb4aefc4f27d1ba782acb82b17f3001cb531b312f45a2ad761e"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
-
-
-Managed-обёртки native ref-type с `HasFactory` имеют открытый пустой конструктор, вызывающий native-фабрику; у типов без фабрики доступно только внутреннее создание по указателю. Поэтому `new MapSpriteHolder()` возвращает действительный native-держатель до обращения к полям. Сохраняйте держатель до последнего отрисованного кадра, затем вызовите `StopDraw()` и `Dispose()` в клиентском потоке. Текущий Managed-механизм владения также позволяет сборке мусора освобождать native-ссылку, но время этого освобождения не определено; детерминированная очистка отрисовки использует `Dispose()` или правильно ограниченный `using`. Его `Elevation` применяется при прикреплении спрайта независимо от `Offset`.
-
-`Game.CreateItem(protoId, properties)` принимает `Dictionary<ItemProperty, any>` и применяет переопределения к копии прототипа через `Properties::SetValueAsAnyProps` до `OnItemInit` и `InitScript`. Каждый ключ должен обозначать включённое хранимое свойство с Mutable; неизменяемые, отключённые и виртуальные свойства отклоняются до регистрации предмета. Значения разбираются существующим текстовым парсером свойств, включая составные значения вроде `Offset`. Создание сбрасывает native-поля размещения и владения; разместите предмет через `MoveItem`. Прежние целочисленные перегрузки сохраняют семантику. Для выбора перегрузки указывайте тип значения словаря явно.
-
-Начальный снимок предмета соблюдает обычный объявленный фильтр синхронизации. `PicMap` и `Offset` имеют Mutable PublicSync и приходят до создания спрайта. Неизменяемые Common, Common NoSync и серверные значения не передаются; OwnerSync остаётся только владельцу. `CreateItem` не меняет эти правила: синхронизируемые значения экземпляра задаются при создании, а общая несинхронизируемая структура — в прототипе предмета.
 
 ## Статус контракта
 
-Managed C# встраивает Mono и компилирует скрипты настроенным .NET SDK для сервера, клиента, Mapper, bakers и тестов. Он использует общие backend-neutral метаданные с AngelScript. Native scripting — нереализованная заготовка source root.
+Managed C# встраивает Mono и компилирует скрипты настроенным .NET SDK для сервера, клиента, Mapper, bakers и тестов. Он использует общие backend-neutral метаданные с AngelScript и с опциональным backend [нативных скриптов C++](native-cpp.md), который добавляет к скриптам C# модули C++20.
 
 Подключающий проект выбирает скриптовый backend при конфигурации. Для полностью managed-проекта включите `FO_MANAGED_SCRIPTING` и отключите `FO_ANGELSCRIPT_SCRIPTING`. Наличие каталога исходников само по себе не включает backend: project configuration, resource packs, generated metadata, script sources, packages и tests должны совпадать.
 
 Используйте это руководство вместе со следующими страницами:
 
 - [Скриптовый runtime](../../explanation/scripting-runtime/) — backend-neutral façade и сравнение с AngelScript;
-- [Жизненный цикл и конкурентность скриптов](lifecycle-and-concurrency.md) — общие правила lifecycle для обоих реализованных backend;
+- [Жизненный цикл и конкурентность скриптов](lifecycle-and-concurrency.md) — общие правила lifecycle для всех backend;
 - [Удалённые вызовы](../../reference/scripting/remote-calls.md) — wire contract;
 - [Сгенерированный API и метаданные](../../reference/metadata/) — граф зависимостей от исходника до generated output;
 - [Упаковка](../release/packaging.md) и [Client Updater](../../explanation/runtime/client-updater.md) — доставка.
@@ -47,7 +40,7 @@ Managed C# встраивает Mono и компилирует скрипты н
 
 ## Настройка backend
 
-`FO_MANAGED_SCRIPTING` включает runtime, backend, baker, тесты CoreScripts и wiring приложений. Он независим от `FO_NATIVE_SCRIPTING` и `FO_ANGELSCRIPT_SCRIPTING`. Production-проекты выбирают один gameplay backend; тесты cross-backend invocation могут включать несколько.
+`FO_MANAGED_SCRIPTING` включает runtime, backend, baker, тесты CoreScripts и wiring приложений. Он независим от `FO_NATIVE_SCRIPTING` и `FO_ANGELSCRIPT_SCRIPTING`. Обычно проект поставляет один языковой backend и при необходимости добавляет рядом нативные модули; оба языковых backend включают для постепенного переноса и тестов cross-backend invocation.
 
 Immutable startup settings группы `ManagedScript` определяют generated project:
 
@@ -178,7 +171,11 @@ Component callbacks восстанавливают имена metadata с точ
 
 ## Events, callbacks, timers и named calls
 
-Generated event wrappers поддерживают handlers, возвращающие `void`, `Task`, `EventResult` или `Task<EventResult>`. Native dispatch ожидает tasks с результатом до решения о продолжении subscriber chain. Используйте `Task<EventResult>`, если handler после await может употребить или уничтожить argument, который не должны получить последующие subscribers.
+Только движок может вызвать событие с пометкой `ExportEvent`, например `Game.OnStart`. Сгенерированная обёртка C# даёт доступ только к управлению подписками. Движок отклоняет попытку вызвать такое событие из скрипта как при передаче аргументов через кадр, так и при их упаковке в объекты. Проект может объявить собственное событие через `///@ Event`. Например, [система запуска тестов](../project/script-test-harness.md) подписывается на запуск сервера через `Game.OnStart.Subscribe(StartTesting)`, объявляет `///@ Event Server Game OnTestingInit()` и вызывает `Game.OnTestingInit.Fire()`, когда можно регистрировать тесты.
+
+Подписки хранит нативная сущность. Повторная подписка с равным делегатом сохраняет одну регистрацию. Вызвать `Unsubscribe(handler)` можно через любую обёртку той же сущности. Используйте этот вариант для снятия отдельного обработчика модуля. Вызов `UnsubscribeAll()` снимает **все** подписки данного экземпляра Managed на это событие этой сущности, включая подписки из других модулей C#. Подписки AngelScript, нативных скриптов C++ и самого движка сохраняются. Перед каждым вызовом события движок делает снимок подписок, поэтому изменения из обработчика вступают в силу при следующем вызове. При уничтожении сущности движок удаляет все её подписки.
+
+Сгенерированные обёртки событий принимают обработчики, которые возвращают `void`, `Task`, `EventResult` или `Task<EventResult>`. Если `Task` ещё выполняется, диспетчер включает наблюдение за ошибками задачи и переходит к следующему подписчику. В случае `Task<EventResult>` он дожидается результата, чтобы решить, продолжать ли вызов подписчиков. Используйте `Task<EventResult>`, если после `await` обработчик может использовать или уничтожить переданный ему объект так, что последующие подписчики уже не должны его получить.
 
 Синхронные обработчики изменяемых списков и словарей следуют [контракту обратной записи коллекций](#изменяемые-коллекции-событий).
 
@@ -269,15 +266,16 @@ Refcounted-обёртки реализуют `IDisposable` и владеют о�
 
 Реестр entry assembly удерживает записи владения, а не обёртки. Shutdown закрывает его и очищает
 очередь и живые объекты до финальной сборки сущностей/unbind; поздние финализаторы ничего не делают.
-Пересоберите согласованные нативные компоненты и перевыпеките все managed-роли с ABI identity `9`;
-совместимость runtime определяется центральным маркером `MigrationRule Version` в
-[`Common.h`](../../../../Source/Common/Common.h).
 
 `hstring` — восьмибайтовый blittable указатель на native intern entry. Frames/value types копируют его без изменений; property/RPC storage преобразует его в 64-bit hash и обратно. Interning и поиск текста используют точные Engine metadata entry assembly, без process-wide hash table. Static fields инициализируются отдельно в каждом load context.
 
-Массивы primitives, enums, `hstring` и зарегистрированных value types проходят как raw bytes через `GetPropertyList<T>` / `SetPropertyList<T>`. Длинный read повторяется прямо в итоговый storage списка при сохранённом cover. Strings, dictionaries, dynamic ref types, nullable proto/fixed-type values и другие structured forms остаются на converting bridge, но generated access выбирает property по registrar index и не передаёт имена owner/property повторно.
+Хранимые массивы примитивов, перечислений, `hstring` и зарегистрированных типов значений передаются блоком байтов через `GetPropertyList<T>`. Если массив не помещается в буфер на стеке, чтение повторяется прямо в память итогового списка при том же покрытии сущности. Для виртуального массива сгенерированный геттер использует `GetPropertyCollection`. Обработчик вызывается ровно один раз за чтение, даже если длина массива меняется при каждом вызове. Результат — отдельная копия списка. Сохраните её в локальной переменной, чтобы проверить длину и прочитать элементы одного снимка. Запись массивов с такими элементами фиксированного размера по-прежнему идёт через `SetPropertyList<T>`.
 
-Обычные аргументы и результаты `List<T>` пересекают native/managed границу одним блоком байтов для `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float` и `double`. Другие типы элементов сохраняют поэлементное преобразование. Принимающая сторона отклоняет блок, длина которого не кратна размеру элемента; порядок списка и сигнатура метода не меняются.
+Мост преобразования находит свойство по индексу в реестре. Через него проходят строки, словари, динамические RefType, ссылки на прототипы и фиксированные типы с поддержкой `null` и другие структурированные значения. Если мост вернул `null` для коллекции, сгенерированный геттер создаёт пустой список или словарь. При чтении непустого хранимого списка `string` или `any` движок входит в managed-код один раз. То же относится к хранимым словарям с ключами фиксированного размера, если значениями служат элементы фиксированного размера, списки таких элементов, `List<string>` или `List<any>`. Ключи и значения типа прототипа или фиксированного типа, а также списки динамических RefType требуют поэлементного преобразования.
+
+Когда C# передаёт словарь движку как аргумент метода или события, результат обратного вызова или значение записываемого свойства, `Native.GetDictionaryEntries` за один проход собирает пары ключей и значений в порядке перечисления. Движок удерживает снимок через корень GC. Доступ к каждому элементу идёт через этот корень, поскольку при преобразовании ключа сборщик мусора может переместить массив. Для преобразования отдельных значений, в том числе вложенных списков в свойствах, могут понадобиться дополнительные вызовы managed-кода. Каждый новый обход читает актуальные записи.
+
+Обычные аргументы и результаты `List<T>` пересекают native/managed границу одним блоком байтов для `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float` и `double`. Список сущностей, прототипов или fixed types одного конкретного типа проходит одним блоком нативных указателей, поэтому его длина не умножает число вызовов между движком и скриптами; элементы абстрактного типа по-прежнему оборачиваются по одному, потому что каждый получает обёртку своего типа. Другие типы элементов сохраняют поэлементное преобразование. Коллекция, которую вернул метод движка, создаётся один раз и передаётся как есть. Принимающая сторона отклоняет блок, длина которого не кратна размеру элемента; порядок списка и сигнатура метода не меняются.
 
 Запись блока байтов требует GC root списка назначения и удерживает временный byte[] своим root.
 Нативные указатели перечитываются из этих владельцев после выделения byte[],
@@ -285,6 +283,14 @@ Refcounted-обёртки реализуют `IDisposable` и владеют о�
 владение, но прежний заимствованный указатель может устареть при перемещении GC.
 Proxy writeback удерживает root нового списка до передачи владения; старый список
 остаётся в bridge до полного заполнения его замены.
+
+### Фабрики ref-type и создание предметов
+
+Managed-обёртки native ref-type с `HasFactory` имеют открытый пустой конструктор, вызывающий native-фабрику; у типов без фабрики доступно только внутреннее создание по указателю. Поэтому `new MapSpriteHolder()` возвращает действительный native-держатель до обращения к полям. Сохраняйте держатель до последнего отрисованного кадра, затем вызовите `StopDraw()` и `Dispose()` в клиентском потоке. Текущий Managed-механизм владения также позволяет сборке мусора освобождать native-ссылку, но время этого освобождения не определено; детерминированная очистка отрисовки использует `Dispose()` или правильно ограниченный `using`. Его `Elevation` применяется при прикреплении спрайта независимо от `Offset`.
+
+`Game.CreateItem(protoId, properties)` принимает `Dictionary<ItemProperty, any>` и применяет переопределения к копии прототипа через `Properties::SetValueAsAnyProps` до `OnItemInit` и `InitScript`. Каждый ключ должен обозначать включённое хранимое свойство с Mutable; неизменяемые, отключённые и виртуальные свойства отклоняются до регистрации предмета. Значения разбираются существующим текстовым парсером свойств, включая составные значения вроде `Offset`. Создание сбрасывает native-поля размещения и владения; разместите предмет через `MoveItem`. Прежние целочисленные перегрузки сохраняют семантику. Для выбора перегрузки указывайте тип значения словаря явно.
+
+Начальный снимок предмета соблюдает обычный объявленный фильтр синхронизации. `PicMap` и `Offset` имеют Mutable PublicSync и приходят до создания спрайта. Неизменяемые Common, Common NoSync и серверные значения не передаются; OwnerSync остаётся только владельцу. `CreateItem` не меняет эти правила: синхронизируемые значения экземпляра задаются при создании, а общая несинхронизируемая структура — в прототипе предмета.
 
 ### Изменяемые коллекции событий
 
@@ -296,7 +302,7 @@ Proxy writeback удерживает root нового списка до пер�
 
 Общие правила также поддерживают [миграции документов AngelScript](style-and-refactoring.md#миграции-документов); синтаксис callback и контекста отличается.
 
-Мигратор значения объявляется как `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. Свойство должно существовать и иметь `Persistent`; Managed backend связывает одну статическую синхронную функцию с `[PropertyMigrator]` и точной сигнатурой `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` — сгенерированный тип свойства. До загрузки БД отклоняются отсутствующие, неоднозначные, generic, асинхронные, неатрибутированные функции и несовпадающие сигнатуры. Связывание кэшируется; при вызове reflection не выполняется.
+Мигратор значения объявляется как `///@ MigrationRule Property Critter Transform MyProp GameMigrations.RewriteMyProp`. Свойство должно существовать и иметь `Persistent`; Managed backend связывает одну статическую синхронную функцию с `[PropertyMigrator]` и точной сигнатурой `bool RewriteMyProp(ref T value, DatabaseDocument document)`. `T` — сгенерированный тип свойства. До загрузки БД отклоняются неоднозначные, generic, асинхронные, неатрибутированные функции и несовпадающие сигнатуры. Связывание кэшируется; при вызове reflection не выполняется. Отсутствующий метод останавливает запуск сервера, если функцию не определяет AngelScript, который тоже включён; см. [Миграции данных](../project/data-migrations.md).
 
 Функция выполняется при загрузке сохранённого документа: она меняет отделённое значение до того, как документ декодируется в свойства сущности, и до того, как восстановленную сущность увидит любое событие или скрипт. Возврат `true` сериализует результат, `false` сохраняет исходное представление точно. `DatabaseDocument.EntityType`, `Read<T>(property)` и `ReadEncoded(field)` дают исходный контекст документа. Типизированное чтение декодирует объявленные свойства и использует базовые значения прототипа при отсутствии поля; encoded-чтение предоставляет произвольное поле без предположения о его смысловом типе. Контекст заканчивается при возврате и не должен сохраняться. Все функции одного документа видят одинаковый исходный контекст, даже когда другая функция меняет соседнее свойство. Декодированные коллекции являются отделёнными копиями.
 
@@ -310,15 +316,23 @@ Proxy writeback удерживает root нового списка до пер�
 
 ### Indexed native interop ABI
 
-`ManagedScriptBaker` и native backend используют общий `ManagedInteropAbi`: manifest плотных ids methods, events, settings и inner entities плюс content hash. Generated bind stubs `*Abi.gen.cs` вызывают `Native.BindAbi` из `Initializator.InitializeEarly`; несовпадение hash или count останавливает load до выполнения scripts. Generated ABI files входят в incremental bake stamp, поэтому generator-only change не может опубликовать новые wrappers со старой assembly.
+Пересоберите нативные компоненты вместе и повторите запекание для всех ролей Managed с идентификатором генератора ABI `11`. Совместимость среды выполнения определяет общий маркер `MigrationRule Version` в [`Common.h`](../../../../Source/Common/Common.h).
 
-Indexed path покрывает primitives, enums, `hstring`, зарегистрированные value types и by-value handles entity/proto/fixed/ref types. Methods используют `CallMethodIndexed`, подходящие events — `FireEventIndexed`, numeric/bool settings — `GetSettingValue<T>`, а inner entities собираются одним snapshot `FillInnerEntities` вместо `Count` и серии indexed lookups. Complex signatures используют соответствующий boxed path с тем же плотным id. Nullability входит в manifest: non-nullable handle slot отклоняет zero, nullable handle может нести zero, а dynamic ref types, by-ref handles и results abstract/base entity остаются boxed там, где нужен runtime type.
+`ManagedScriptBaker` и нативная часть Managed используют общий манифест `ManagedInteropAbi` с хешем содержимого и последовательными идентификаторами методов, событий, настроек и вложенных сущностей. Сгенерированные привязки из `*Abi.gen.cs` вызывают `Native.BindAbi` во время `Initializator.InitializeEarly`. Несовпадение хеша или количества записей прерывает загрузку до запуска скриптов. Сгенерированные файлы ABI входят в число исходных данных для инкрементального запекания, поэтому изменение привязок приводит и к пересборке скриптов.
+
+В хеш входят объявленные сигнатуры методов и событий, включая упакованные в объекты аргументы, типы коллекций и обратных вызовов, порядок аргументов, их изменяемость и допустимость `null`. Для результата метода учитываются тип, допустимость `null` и передача владения. Для события учитывается, глобальное ли оно и экспортирует ли его движок. Замена параметра события `List<int>` на `ref List<int>` меняет хеш, хотя в обоих случаях список передаётся как объект.
+
+Indexed path покрывает primitives, enums, `hstring`, зарегистрированные value types и by-value handles entity/proto/fixed/ref types. Methods используют `CallMethodIndexed`, а если в сигнатуре есть до двух `string` по значению или метод возвращает `string`, — `CallMethodTexts`: строки остаются рядом с frame, потому что packed frame не может нести reference, за которым следит сборщик мусора. Подходящие events — `FireEventIndexed`, numeric/bool settings — `GetSettingValue<T>`, а inner entities собираются одним snapshot `FillInnerEntities` вместо `Count` и серии indexed lookups. Complex signatures используют соответствующий boxed path с тем же плотным id. Nullability входит в manifest: non-nullable handle slot отклоняет zero, nullable handle может нести zero, а dynamic ref types, by-ref handles и results abstract/base entity остаются boxed там, где нужен runtime type.
 
 Managed frames являются compact packed buffers, но native code не разыменовывает unaligned slot. `BuildManagedAbiNativeFrame` копирует inputs/result slots в aligned stack storage, native dispatch работает с ним, а `CopyBackManagedAbiNativeFrame` возвращает только mutable arguments и result. Event adapter возвращает `EventResult` через trailing `ref int`, копирует by-ref arguments после вызова и не boxing-ит result.
 
-Native-to-managed callbacks, сигнатура которых состоит только из fixed values и handles entity/ref type, используют generated методы `CallbackAdapters.Adapt_<key>`. Один `ManagedCallbackPlan` разрешает adapter при регистрации; wrapper factories и native wrapper classes также регистрируются/кэшируются при ABI bind, поэтому dispatch не повторяет reflection и поиск constructor. Неподдерживаемые callback shapes остаются на boxed `MonoArray`/`DynamicInvoke`. Entity event subscriptions принадлежат native entity, а не одному wrapper: equal handler регистрируется идемпотентно, любой wrapper этой entity может его отписать, destruction удаляет subscriptions.
+Обратные вызовы из нативного кода в C#, сигнатура которых содержит только значения фиксированного размера и ссылки на сущности или RefType, используют сгенерированные методы `CallbackAdapters.Adapt_<key>`. При регистрации `ManagedCallbackPlan` находит адаптер. При связывании ABI движок регистрирует фабрики обёрток и кэширует классы обёрток на нативной стороне. Это позволяет обходиться без повторной рефлексии и поиска конструктора при каждом вызове. Для остальных сигнатур аргументы упаковываются в объекты и передаются через `MonoArray` и `DynamicInvoke`.
 
 Каждый сгенерированный тип обёртки сущности принадлежит одному контексту загрузки backend. Внутри этого типа для сравнения и хеширования достаточно нативного указателя. У обёрток разных экземпляров движка типы различаются. Backend считает обёртки каждой сущности на самой сущности, оставляя managed-объекты доступными для сборки мусора, и удерживает для всех них одну нативную ссылку. Создание или финализация обёртки сущности, которую уже удерживают другие обёртки, стоит одного атомарного обновления этого счёта и не трогает общий счётчик ссылок сущности; блокировку backend и эту одну нативную ссылку берут только первая обёртка и последняя финализация. Сгенерированные вызовы удерживают обёртки аргументов до последнего использования их нативных указателей. После отвязки entry assembly доступ к указателю бросает `ObjectDisposedException`. Поздний финализатор обновляет только диагностику, поскольку backend возвращает нативную ссылку при остановке.
+
+Клиентские скрипты читают одни и те же немногие сущности много раз за кадр, поэтому на клиенте для каждого типа обёртки хранится ограниченное число недавних обёрток, и доступ к такой сущности ничего не создаёт. Обёртка в кэше удерживает нативную ссылку, поэтому память уничтоженной сущности может вернуться, только когда её место займёт другая; состояние сущности и `IsDestroyed` остаются актуальными, потому что копии в обёртке нет. Перед остановкой кэш очищается до подсчёта живых обёрток. Сервер создаёт обёртку на каждый доступ: его потоки соперничали бы за ячейки. У обёрток компонентов, как и у остальных, есть сгенерированные фабрики, поэтому доступ к компоненту не проходит через reflection. Не полагайтесь на идентичность обёрток ни на одной из сторон: сравнивайте сущности через `==`, а не через `ReferenceEquals`.
+
+Скрипт клиента или Mapper, который читает виртуальное свойство скалярного типа, `hstring` или value type, вызывает зарегистрированный через `Game.SetPropertyGetter` getter напрямую: этот делегат хранит сгенерированный accessor, а нативный код получает ту же регистрацию для собственных чтений. Поэтому исключение getter доходит до читающего скрипта в исходном виде. Через нативный getter идут nullable-свойства, списки, словари, строки и сущности, свойства абстрактных типов сущностей и `Game`, а также все чтения на сервере, где он ещё берёт блокировку свойства и проверяет cover сущности.
 
 Backend-owned caches строятся до hot-path use: managed helper methods, classes по metadata name, accessors dynamic ref type, wrapper constructors, callback adapters, list factories и per-event adapters. Typed custom setting хранит parsed cell за `GlobalSettings::GetCustomSettingsGeneration()`; каждый writer custom settings увеличивает generation, а warmed read выполняет только сравнение generation и копирование value. `ScriptSynchronizationContext` так же создаёт continuation queue только при первом post.
 
@@ -374,7 +388,11 @@ Backend отвязывает все entry assemblies, возвращает на�
 
 `FO_DOTNET_DIR` выбирает рабочий каталог runtime toolchain: непустое значение CMake имеет приоритет перед окружением, затем используется `dotnet` в дереве сборки. На Windows CMake нормализует разделители пути из окружения до вычисления путей runtime, payload и stamp; пробелы и выбранный каталог сохраняются. На других хостах символы пути не меняются. Смена рабочего каталога не меняет контракт runtime.
 
-Generated CMake target `CompileManagedScripts` запускает standalone `<ProjectDevName>_ManagedScriptBaker`. Он зависит от `ForceCodeGeneration`, загружает project configuration, готовит metadata, генерирует managed API/project, включая `*Abi.gen.cs`, и компилирует target assemblies без полного resource bake. Generated API files входят в assembly stamp.
+Generated CMake target `CompileManagedScripts` запускает standalone `<ProjectDevName>_ManagedScriptBaker`. Он зависит от `CodeGeneration`, загружает project configuration, готовит metadata, генерирует managed API/project, включая `*Abi.gen.cs`, и компилирует target assemblies без полного resource bake. Generated API files входят в assembly stamp.
+
+Отдельный компилятор и полный конвейер используют общую исключительную блокировку каталога `Baking.BakeOutput`. Компиляция скриптов записывает лишь часть результатов и аннулирует манифест поставки и маркер успеха. Перед упаковкой повторите выпечку с нужным профилем.
+
+При проверке времени сборки учитываются файлы рядом с проектами зависимостей. Это соседние исходники `.cs` вспомогательных проектов, анализаторов и инструмента внедрения точек патча, а для анализаторов ещё и `AnalyzerReleases.*.md`. Внедрение точек патча затрагивает только Server и Client. MSBuild собирает проекты анализаторов даже при `RunAnalyzers=false`. Проверка не обходит вложенные каталоги, включая `bin`, `obj` и отдельные тестовые проекты. После изменения внешних или вложенных входов за пределами этого соглашения нужна принудительная выпечка.
 
 `.csproj` в `ManagedScript.ExtraReferences` строится как project reference, а package dependencies копируются для этого target. Каждый packed helper assembly объявляется bake output, в том числе если target актуален; freshness проверяется по pack output, не по временному MSBuild output directory, который может удалить outdated sweep.
 
@@ -431,6 +449,8 @@ Managed-обработчик события, который бросает ис�
 
 Имена методов и source locations один раз разрешаются в process-wide table, общую для всех managed backend, а затем читаются под shared lock. В именах зон нет parameter lists и запятых, потому что Tracy CSV hotspot exporter не заключает это поле в кавычки. Callbacks Mono profiler являются `noexcept` C-ABI boundaries и не должны разворачивать стек через JIT-generated code. Как читать эти зоны под entry `Script execution overrun`, описано в [профилировании](../quality/profiling.md#зоны-managed-скриптов).
 
+`ManagedScript.InterpreterOnly = True` заставляет desktop-приложение выполнять скрипты интерпретатором Mono — единственным режимом, доступным в браузере. Снимите профиль одной и той же сцены с этой настройкой и без неё, чтобы обычными native-инструментами увидеть, за какой код скриптов и связки платит цель без JIT. Режим закрепляет первый script backend процесса, baker настройку не читает, а абсолютное время не равно браузерному: сам интерпретатор в WebAssembly работает медленнее native-сборки.
+
 Используйте generated solution/project для IDE navigation и Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` печатает, куда `ManagedScriptBaker` их записал, а `--open` открывает solution; см. [Поиск сгенерированного управляемого проекта](../project/content-and-diagnostics-tools.md#поиск-сгенерированного-управляемого-проекта). Native startup и P/Invoke отлаживайте на границе host process; managed behavior — через runtime logs и focused callbacks, если подключающий проект не поддерживает проверенный managed debugger attach. UDP debugger AngelScript не отлаживает C#, и его settings нельзя выдавать за managed debugger.
 
 Первичные маршруты диагностики:
@@ -461,7 +481,7 @@ Native-снимок сервера блокируется, пока остают
 | Динамические сборки или live compiler | `test_managed_dynamic_assemblies.py`, `test_managed_script_compiler.py`, проверка target package/closure и проектная runtime-проверка авторизации и выполнения. |
 | Patch-point weaving или live patches | `test_managed_patch_points.py`, входы managed baker/incremental build, bake точного target и проектные проверки применения, отката и авторизации каждой включённой стороны; производительность каждого runtime измеряется отдельно. |
 | Ошибки синхронизации | `FOnline.Sync.Tests.csproj`, тесты анализатора и поведение проектных подписчиков/журналов. |
-| Generated API shape или native export | Codegen, managed baker, generated diff, API contract diff и tests обоих backend для общего контракта. |
+| Изменение сгенерированного API или нативного экспорта | Генерация кода, запекание Managed, сравнение сгенерированных файлов и контрактов API и тесты каждого backend, который использует общий контракт. |
 | Attribute, event, callback, timer или named call | Managed reflection/registration test и owning native/runtime dispatch. |
 | Изменяемые коллекции аргументов событий | `test_managed_event_collections.py` с настоящими native-входами, unit-тесты нативных прокси коллекций и затронутое событие инструмента/игры. |
 | Async scheduler | `test_managed_async_callbacks.py`, tests isolation/frame pump и awaited gameplay path подключающего проекта. |

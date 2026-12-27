@@ -24,6 +24,8 @@ This document explains how to approach FOnline builds without hard-coding assump
 - `en/reference/packages/index.md`
 - `../Examples/MinimalProject/`
 - `../Examples/MinimalMultiplayer/`
+- `../Examples/MechanicsSandbox/`
+- `../.github/workflows/validate.yml`
 - `../BuildTools/cmake/stages/Init.cmake`
 - `../BuildTools/cmake/stages/ProjectOptions.cmake`
 - `../BuildTools/cmake/stages/EngineSources.cmake`
@@ -59,42 +61,21 @@ Reasons:
 
 ## Engine-owned first build
 
-The repository includes one stable exception to project-specific target naming: [Examples/MinimalProject](../../../../Examples/MinimalProject/README.md). It proves a clean headless embedding path without Last Frontier, TLA, or another game checkout.
+Each checked-in example is a project root. There is no game preset to run
+at the top of the Engine checkout. Choose a row and follow its linked
+instructions, including the one-time `Engine/` link **inside that example**.
 
-From the engine root, use the host-specific validation target:
+| Goal | Start here | What constitutes a pass |
+|---|---|---|
+| Start a server without a client | [MinimalProject](../../tutorials/first-project.md) | `RunStarterSmoke` sees the script call a native method and checks both metadata files |
+| Run a client/server pair | [MinimalMultiplayer](../../tutorials/first-client.md) | `RunTutorialChecks` checks baked metadata, a server content scenario and a headless client interaction. Launch the desktop client separately to check rendering and input |
+| Exercise a game mechanic | [Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.md) | Follow the scenario and backend evidence for [the chosen recipe](../mechanics/index.md) |
 
-```powershell
-cd Examples\MinimalProject
-python validate.py
-```
-
-```bash
-cd Examples/MinimalProject
-python3 validate.py
-```
-
-Both routes configure and build the baker plus headless server, bake the
-minimal AngelScript project, run the server with networking disabled and an
-in-memory database, and require the lifecycle markers documented in
-[First FOnline Headless Project](../../tutorials/first-project.md). Pinned Windows and Linux CI lanes are verified.
-
-The next Engine-owned route builds the desktop client, headless client,
-headless server, and baker, then tests metadata, content, login, map loading,
-localized text, remote calls, and replicated state:
-
-```powershell
-cd Examples\MinimalMultiplayer
-python validate.py
-```
-
-```bash
-cd Examples/MinimalMultiplayer
-python3 validate.py
-```
-
-The source and manual launch path are documented in
-[Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) and
-[First Playable Client](../../tutorials/first-client.md).
+The required example workflow runs the Minimal Multiplayer and Mechanics
+Sandbox validators on Windows and Ubuntu. The starter is an opt-in local
+check. Package checks are separate. See [workstation setup](../project/workstation-setup.md)
+for host preparation and [generated content](generated-content.md) for
+what to rebuild after an edit.
 
 ## Prerequisites
 
@@ -130,6 +111,8 @@ The check parses PE imports and rejects the curated Windows 8+ exports, absent l
 `AddExecutableApplication` in `BuildTools/cmake/helpers/Build.cmake` links every 32-bit Windows engine executable with `/LARGEADDRESSAWARE`, including client hosts, headless applications, servers and tools. The decision follows platform and pointer size, not a project target name or binary postfix; shared libraries do not set the process limit.
 
 On 64-bit Windows, this permits an x86 user address space of up to 4 GB rather than 2 GB. On 32-bit Windows 7 the default remains 2 GB; the flag adds no physical RAM. `check_windows7_imports.py --require-large-address-aware` checks the finished EXE's PE flag alongside import compatibility and does not impose that flag on DLLs. Neither gate proves representative map loading, sustained memory behavior or acceptance on an actual Windows 7 host.
+
+With this flag a native address may have its top bit set. Code that crosses the Managed boundary must keep it unsigned; see [handle slots](../../contributing/coding-contracts/nullability.md#runtime-enforcement).
 
 ## Unity builds
 
@@ -216,6 +199,7 @@ When package declarations or payload behavior change, update `BuildTools/Package
 - **Mapper/tooling:** follow [Tools](../../../Tools.md) and [Mapper Tools](../tools/mapper.md).
 - **AngelScript source/refactor:** follow [AngelScript Style and Refactoring](../scripting/style-and-refactoring.md), run the Engine or project formatter wrapper, compile every affected side warning-free, and execute the narrowest behavior or contract test.
 - **Managed C# source/refactor:** follow [Managed C# Scripting](../scripting/managed-csharp.md), run the configured formatter and Roslyn analyzer, build `CompileManagedScripts`, then bake and execute the narrowest affected callback, async, synchronization, or packaging test.
+- **Native C++ script source:** follow [Native C++ Scripting](../scripting/native-cpp.md), bake to build the libraries, and rebuild every executable that links one.
 - **Nullability/script boundary:** follow [Scripting](../../explanation/scripting-runtime/), [Script Methods Map](../../reference/script-api/method-ownership.md), and [Nullability](../../contributing/coding-contracts/nullability.md).
 - **Configuration/resources:** follow [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) and [Baking Pipeline](../../explanation/content-pipeline/baking.md).
 - **Essentials/low-level utilities:** follow [Essentials](../../reference/native/essentials.md) and run the matching essentials tests from [Testing](../../contributing/testing/).

@@ -40,6 +40,10 @@ Native `CritterStateAnim` and `CritterActionAnim` declare only `None = 0`. Other
 
 The Action context receives the same effective movement speed, or zero when stationary. A frozen model body owns the whole skeleton even while moving, and normalized time 1 holds the final pose without wrapping. Changing only the selected 3D playback speed preserves the current phase; changing normalized time seeks to that position. Frozen turns can be selected again with a different time or flags. Stopping the action queue immediately selects the current default or movement animation again.
 
+For a queued action, a selection, sprite-resolution, or processing callback can stop the action or replace it with another. The interrupted action does not continue into playback, and its context stays alive through the callback. A replacement remains selected even if validation of the interrupted selection subsequently fails. If a callback unloads the map and destroys the actor, queued processing stops before using its model or sprite again.
+
+During a direction change, an animation-selection callback can also unload the map or replace the model. The active actor and model remain alive until the callback returns, and the interrupted direction change stops before firing another selection for a destroyed actor.
+
 A non-frozen turn completes after the remaining clip duration from its selected normalized start. Changing its speed updates the completion deadline from its current position.
 
 `Animation.PreviewStateAnim` and `Animation.PreviewActionAnim` default to 0/0. Mapper and AnimationViewer use this exact pair. `ModelInfoBaker` prefers its bounds, then the first available clip bounds (or static bounds without clips); no numeric pair is recognized as an idle posture. The baking report counts exact selections as `viewBoundsPreview`. Projects that require a familiar preview must configure its pair explicitly.
@@ -76,6 +80,13 @@ event replaces an active ramp of that kind from its own start time. Equal-time
 events retain insertion order. `ResetEvents` clears schedules and resets event time
 without seeking the current tracks; `Copy` shares animation bindings but creates
 fresh tracks and event time.
+
+A joint supplied by one active track takes its full local transform even while
+the track's weight is below one. A joint absent from both body tracks uses the
+rest pose. Movement replaces only the joints supplied by its active tracks and
+their masks. A stationary character without a movement track skips evaluation
+of that layer. The final rotation still goes through normalization before
+procedural adjustments and the calculation of world matrices.
 
 Tracks loop by default. One-shot actions, frozen poses, initialization and movement
 turns use non-looping sampling; their position at or beyond the clip duration samples

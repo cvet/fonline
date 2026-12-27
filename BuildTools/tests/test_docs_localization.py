@@ -81,8 +81,8 @@ class LocalizationDocumentationTests(unittest.TestCase):
         second = docs_localization.generate_localization_status(ENGINE_ROOT)
         self.assertEqual(first, second)
         self.assertGreater(first["summary"]["required_document_count"], 100)
-        self.assertEqual(first["summary"]["required_document_count"], 237)
-        self.assertEqual(first["summary"]["current_translation_count"], 237)
+        self.assertEqual(first["summary"]["required_document_count"], 238)
+        self.assertEqual(first["summary"]["current_translation_count"], 238)
         self.assertEqual(
             first["summary"]["missing_translation_count"],
             0,
@@ -261,6 +261,7 @@ class LocalizationDocumentationTests(unittest.TestCase):
                 "content-showcase-readme",
                 "minimal-project-readme",
                 "minimal-multiplayer-readme",
+                "native-cpp-scripting",
                 "native-extension-sample-readme",
                 "native-extensions-guide",
                 "native-essentials",

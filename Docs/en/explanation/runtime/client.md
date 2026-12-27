@@ -21,8 +21,9 @@ Read this page together with:
 - [Image And Sprite Formats](../../how-to/content/image-format.md) for image import, FOFRM composition, baked sprite loading, atlases, and cache behavior.
 - [Font Formats And Text Layout](../../how-to/content/font-format.md) for TrueType face binding, the default font, colored faces, the bitmap-font converter, text layout, rendering flags, and inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) for 2D per-frame offsets and movement-driven walk/run cycle alignment.
-- [Video.md](../../../Video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
+- [Video.md](../../how-to/content/video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
 - [Networking](../authority-and-networking/) for command buffers, transports, and property sync.
+- [Embed the Agent Host](../../how-to/project/agent-host.md) for the optional development endpoint that a client can carry (`ClientEngine::GetAgentHost()`).
 - [Frontend and Rendering](../rendering/) for platform windows, input, audio, and renderer backends.
 - [Web Build, Packaging, and Browser Debugging](../../how-to/platforms/web-debugging.md), [Android Build, Packaging, and Device Debugging](../../how-to/platforms/android-debugging.md), and [Native, AngelScript, and Managed C# Debugging](../../troubleshooting/debugging.md) for platform-specific validation flows.
 
@@ -30,6 +31,7 @@ Read this page together with:
 
 - `Source/Client/Client.h`
 - `Source/Client/Client.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientConnection.h`
 - `Source/Client/ClientConnection.cpp`
 - `Source/Client/ResourceManager.h`
@@ -102,22 +104,32 @@ Major responsibilities:
 - own client-facing managers such as sprites, effects, fonts, sounds, video playback, resources, cache storage, and render targets;
 - raise engine events such as `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected`, render-map stages, input events, entity in/out events, and map load/unload events.
 
-`ClientEngine` is intentionally broad: it is the composition root where Common-layer data (`Entity`, properties, prototypes, networking buffers) meets Frontend-layer services (`Application`, render, input, audio) and game scripts. Game-facing media contracts are documented separately in [Audio.md](../../../Audio.md) and [Video.md](../../../Video.md).
+`ClientEngine` is intentionally broad: it is the composition root where Common-layer data (`Entity`, properties, prototypes, networking buffers) meets Frontend-layer services (`Application`, render, input, audio) and game scripts. Game-facing media contracts are documented separately in [Audio.md](../../how-to/content/audio.md) and [Video.md](../../how-to/content/video.md).
 
 ## Client lifecycle
 
-A typical client lifetime has these phases:
+Follow `Source/Client/ClientMainLoop.cpp` for the application loop shared by
+the executable and runtime library. An embedded client constructed directly
+by a test can skip the host and updater entirely.
 
-1. **Application initialization** happens in the frontend layer. `Application` owns the main window, renderer, input, and audio. See [Frontend and Rendering](../rendering/).
-2. **Resource filesystem selection** starts through `GetClientResources(const ClientSettings&)` in `Source/Client/Client.cpp`, which builds the client-side `FileSystem` view used by runtime managers and by the updater's local metadata-version check. Installed clients add a higher-priority writable resource overlay above the read-only base resources; see [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) and [Client Updater](client-updater.md).
-3. **Engine construction** wires settings, resources, the main application window, generated metadata, script modules, and client managers.
-4. **`OnStart`/script initialization** gives scripts their first client-side entry point. `Source/Tests/Test_AngelScriptClientEngine.cpp` validates that script module init and loop calls are callable on a self-contained client runtime.
-5. **The main loop** processes frontend input, network packets, scripted loop callbacks, visual effects, video playback, map processing, and rendering-facing updates.
-6. **Network connection** starts with `Connect()`, which delegates transport setup and handshake work to `ClientConnection`.
-7. **Map and entity state** arrive through network messages, are represented as client view entities, and are updated through property sync and movement/action packets.
-8. **Shutdown** disconnects networking, destroys inner entities, clears caches and render targets, and releases frontend resources.
+1. The [frontend](../rendering/) initializes the window, renderer, input and audio services. In a headless run there is no visible window to interact with.
+2. `SyncClientResources()` skips the updater when `Common.Packaged` is false. In a package, `ResourcesReady` allows construction on a **later frame**. `SettingsRestartRequired` requests exit. `BinariesStaged` also records the staged runtime path for the host. See [Client Updater](client-updater.md) before diagnosing a missing login screen.
+3. `GetClientResources` mounts the [resource sources](../../reference/settings/configuration-and-data-sources.md), including the higher-priority writable overlay for installed clients. The constructor loads metadata and initializes the selected script backends. `ClientInitHook` runs before `InitModules()`, which runs before `OnStart`.
+4. The headless loop calls `Connect()` automatically after construction. A graphical game can connect in response to a UI action. `MainLoop()` advances input, network processing, scripts and presentation. A single client can disconnect and connect again.
+5. On shutdown `ClientEngine::Shutdown()` calls `Disconnect()`, fires `OnFinish` and drains deferred teardown before releasing subscriptions and managers. An outdated-resource exception in the main loop can also shut down the instance and return to resource synchronization. Keep session state out of process globals.
 
-When changing startup or shutdown behavior, keep script events, manager lifetime, entity registration, and network callbacks in sync; these paths are tightly coupled.
+For the normal player path, choose the earliest event that actually supplies the data you need.
+
+| Event | Safe conclusion | Common mistake |
+|---|---|---|
+| `OnConnected` | The handshake succeeded and the client created a `PlayerView` with an empty ID. | Drawing the character screen as if login had succeeded. |
+| `OnLoginSuccess` | The server accepted login. | Assuming a controlled critter and map already exist. |
+| `OnMapLoad` | A local or off-map context has been established. | Treating the initial list of entities as complete. |
+| `OnMapLoaded` | `Net_OnPlaceToGameComplete` has set `_mapLoaded`. | Assuming a local map exists. Check the current map and chosen critter before accessing either. |
+
+Use [the first client](../../tutorials/first-client.md) to observe a game-specific
+readiness signal. For failures, match [log files](../../reference/runtime/log-files.md)
+to the current run. A previous map's completion line cannot establish readiness after travel.
 
 `ClientSessionMarker` is a best-effort record in the writable client root, shared by the host and runtime. It records build/start time, process identity (`Pid` plus `ProcessStart`), and the last shutdown stage: `MainLoopExited`, `ClientStopped`, `ApplicationReset`, `ShutdownHookDone`, `GlobalDataTeardown` (with the active global-data set), `RuntimeReturned`, then `ExitRequested`. Numeric stage values retain their historical meanings rather than their order here. The host leaves the marker through process exit, because DLL detach and runtime callbacks can still hang. The next launch consumes a marker at `ExitRequested` silently only when its exact process is gone; other markers report either a still-running previous process or an unclean exit. An unknown/malformed stage or missing process identity cannot prove clean exit. Every write checks identity so an older instance cannot mark a newer instance's marker complete. This file is diagnostic, not a cross-process registry or lock. Windows liveness polls the handle rather than treating exit code `259` as proof of life.
 
@@ -143,7 +155,7 @@ On an ordinary failed connection attempt, `Net_OnConnect()` clears the pending
 request before firing `OnConnectingFailed`. The main loop does not retry every
 frame; a script or user action must request another `Game.Connect()` explicitly.
 
-For protocol format details, use [Networking](../authority-and-networking/). For client/server handshake validation, see `Source/Tests/Test_ClientServerIntegration.cpp`, especially `ClientAndServerHandshakeOverInterthreadTransport`.
+For protocol format details, use [Networking](../authority-and-networking/). For client/server handshake validation, see `Source/Tests/Test_AngelScriptClientServerIntegration.cpp`, especially `AngelScriptClientAndServerHandshakeOverInterthreadTransport`.
 
 Client-side script continuations scheduled through `ScheduleDelayedCallback()` are processed once per main-loop pass from a snapshot of callbacks already due at the start of that pass. A callback that schedules another zero-delay callback, including `Yield(0)`, resumes on the next pass instead of re-entering immediately. This prevents script wait loops from starving the next network/input tick.
 
@@ -161,6 +173,8 @@ Primary view types:
 - `ItemView` — item entity visible in inventory or generic client contexts.
 - `ItemHexView` — item placed on a map hex, with map flags, sprite placement, blockers, and lighting implications.
 - custom client entities — created by `CreateCustomEntityView()` when a synced custom entity entry arrives.
+
+`ItemHexView::RefreshAnim()` prepares the replacement sprite before switching the animation owner and display pointer. If sprite setup throws, the previous animation remains selected; changes already made by a loader, shared sprite, or property setter are not rolled back. `Test_ClientEntityLifetime.cpp` exercises failed phase, direction and playback setup followed by a successful refresh.
 
 `ClientEngine::RegisterEntity()` and `ClientEngine::UnregisterEntity()` maintain the id-to-entity lookup used by network handlers and scripts. `Source/Tests/Test_ClientEngine.cpp` validates that client entities can be registered and removed from the lookup.
 
@@ -181,20 +195,16 @@ the occupied slot with a peer when the destination is exclusive.
 Ordinary moves, prediction echoes and multi-item destinations preserve their
 existing semantics (`Test_ClientEntityLifetime.cpp`).
 
-Script GUI `ItemView` widgets cache the item handles bound to their cells. `Resort()` drops destroyed handles returned by a stale supplier, keeps a cell only when the source returns the same live handle instance, and rebinds a replacement clone with the same entity id so item draw callbacks observe its current count and other projected properties.
-
 `Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
 
 For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
 
 ## 3D model runtime architecture
 
-The former `3dAnimation` and `3dStuff` umbrella modules have been removed. The
-client 3D path now uses same-named `Model*.h` / `Model*.cpp` module pairs with
-one ownership boundary per module. There is no client-side `ModelMesh` utility
-module: mesh representation types live with `ModelHierarchy`. There is also no
-separate `ModelPoseRuntime` module: renderer-independent pose/link operations
-are part of `ModelAnimation`.
+The client 3D path uses same-named `Model*.h` / `Model*.cpp` module pairs with
+one ownership boundary per module. Mesh representation types live with
+`ModelHierarchy`; renderer-independent pose/link operations are part of
+`ModelAnimation`.
 
 | Module | Responsibility |
 | --- | --- |
@@ -204,7 +214,9 @@ are part of `ModelAnimation`.
 | `ModelInstance` | All mutable per-instance state: controller timelines, runtime pose, world-matrix snapshots, mesh state and batching, cuts, attachments, particles, procedural transforms, projection, and draw submission. |
 | `ModelAnimation` | Engine animation-controller timeline, transition, callback, reverse/freeze/play-once, and binding semantics together with the engine-owned clip/rig/pose contract, Ozz-backed sampling and blending behind PImpl, canonical-joint mapping, linked-pose resolution, and validated rest-pose matrix construction for direct raw models. |
 | `ModelBakedData` | Small defensive reader helpers shared by client model loaders, especially count-versus-unread-data preflight before allocation. |
-| `ModelSprites` | Adapter from `ModelManager` / `ModelInstance` to atlas-backed and direct-scene sprite rendering. |
+| `ModelCut` | Geometry operations of cuts: removing the inside of a cut volume and severing a skinned subtree. |
+| `ModelSpriteLayout` | Calculations for model sprites: quality level, update budget, frame size and placement, and shadow blur margins. |
+| `ModelSprites` | Adapter from `ModelManager` / `ModelInstance` to atlas-backed sprite rendering. |
 
 The ownership direction is deliberate:
 
@@ -217,7 +229,7 @@ The ownership direction is deliberate:
   canonical indexing and cross-model pose links belong to
   `ModelAnimation`, not `ModelHierarchy`.
 
-This split removes the old include-everything dependency. A caller includes the
+A caller includes the
 manager, information, hierarchy, instance, animation, or baked-data contract it
 actually consumes. Small passive types stay with their owning module instead of
 forming empty translation units.
@@ -242,19 +254,20 @@ movement-speed scaling to the movement controller's track. When both are active,
 the model base/link/global speed only; it must not inherit the current body action's `AnimSpeed`, otherwise fast actions
 such as use/pick-up make the leg cycle run too quickly while the critter is moving.
 
+Movement animation selection retains its current initialization callback until it returns. If the callback replaces or clears itself, or a nested selection starts a newer request, the older selection is discarded before its output is applied.
+
 An animation name prefixed with `~` plays the source clip in reverse: playback time `t` samples the clip at
 `duration - fmod(t, duration)`, so an exact loop boundary restarts at the clip end. If interpolation is disabled, the
 same nearest-key rule is applied at that reversed source time.
 
-Every baked `.fo3d` has the required versioned `LFMODINF` schema-1 header and a
-required `LFOZZRIG` payload generated for pinned `ozz-animation` 0.16.0.
+Every baked `.fo3d` has the required versioned `LFMODINF` schema-6 header and a
+required `LFOZZRIG` schema-2 payload generated for pinned `ozz-animation` 0.16.0.
 `ModelInformation` strictly loads and owns one immutable
 `ModelAnimationRuntimeRig`. Its PImpl contains the canonical Ozz skeleton,
 unique clips, base/clip remaps, presence masks, nearest timelines, and resolved
-state/action binding table. The loader rejects old unversioned files and any
+state/action binding table. The loader rejects unversioned files and any
 partial or inconsistent rig; it never falls back to another payload after an
-Ozz load error. The final mesh-only wire transition uses compatibility marker
-`0.0.30` and requires a full resource rebake.
+Ozz load error.
 
 Ozz is the production animated-pose path. The body and movement controllers
 advance timeline/event state only. Each registered animation stores direct Ozz
@@ -290,6 +303,16 @@ Only direct raw-model instances remain outside Ozz and build parent-ordered
 world matrices through the validation helpers owned by
 `ModelAnimation`.
 
+Use `Game.DrawMountedCritter3d(...)` to preview a model with a rider. Supply the
+same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
+then a seat declared by the base model, a rider model, its state, action and
+layers. The rider follows the seat and its IK targets. Both models share one
+rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
+includes the seated rider above the idle silhouette of the base model.
+World nameplates retain their usual anchor. Repeated calls reuse the
+rider until the model or seat changes. A plain draw on the same instance
+clears the rider. An empty model name for the rider or a missing seat is an error.
+
 The client script pair `Game.DrawCritter3d(...)` and
 `Game.GetDrawCritter3dBounds(...)` supports reusable GUI layout around a model
 sprite. After drawing an instance, the bounds query returns two rectangles
@@ -300,13 +323,13 @@ stable logical model-and-layers rectangle used by names, coarse picking, and
 similar presentation. GUI preview code fits and centres the view rectangle;
 world-space overlays use the stable view rectangle as their logical anchor,
 without duplicating 3D projection rules or depending on the current atlas crop.
-The former custom pose evaluator and shared mutable matrix-output table have
-been removed. Baked model meshes now begin with the mandatory `LFMODMSH`
+Baked model meshes begin with the mandatory `LFMODMSH`
 schema-1 header and contain only the recursive hierarchy/bind/drawable mesh
-payload. The client consumes it exactly and rejects headerless, mismatched,
-truncated, or trailing data; no serialized TRS tail and no legacy mesh fallback
-remain. Runtime clip identity, duration, joint presence, and sampling come
-exclusively from the baked Ozz rig.
+payload, with an optional tail of reduced index streams under flag `1`. The
+client consumes it exactly and rejects headerless, mismatched, truncated, or
+trailing data.
+Runtime clip identity, duration, joint presence, and sampling come exclusively
+from the baked Ozz rig.
 
 The nested LF archive hash detects accidental corruption but is not an
 authentication mechanism. Ozz deserialization assumes the baked resource pack
@@ -319,7 +342,7 @@ The stock client does not decode source PNG/TGA or legacy image bytes. `Resource
 
 The complete source-format, FOFRM, baked-record, default-extension, atlas, and cache contract is [Image And Sprite Formats](../../how-to/content/image-format.md). Project code should feed supported sources through the pinned baker rather than parse the private baked stream.
 
-Particle resources follow a separate backend-neutral factory path. `ParticleManager` selects the enabled SPARK or Effekseer backend from a baked `.spk` or `.efk` extension, caches immutable backend data and failed loads by exact path, and creates independent simulation state per instance. `ParticleSpriteFactory` derives sprite framing from mandatory baked bounds and then selects atlas-backed or direct map-scene rendering; model-bone attachments use the 3D composition path. The complete authoring, baking, renderer, cache, tooling, script, and validation contract is [Particle Format And Runtime](../../how-to/content/particle-format.md).
+Particle resources follow a separate backend-neutral factory path. `ParticleManager` selects the enabled SPARK or Effekseer backend from a baked `.spk` or `.efk` extension and creates independent simulation state per instance. The SPARK backend caches parsed graphs by exact path; failed loads are not cached. `ParticleSpriteFactory` derives sprite framing from mandatory baked bounds and then selects atlas-backed or direct map-scene rendering; model-bone attachments use the 3D composition path. The complete authoring, baking, renderer, cache, tooling, script, and validation contract is [Particle Format And Runtime](../../how-to/content/particle-format.md).
 
 ## 2D sprite root motion
 
@@ -351,8 +374,8 @@ faded by an egg. Passing `true` removes that preference while retaining sprite
 alpha checks and ordinary entity draw-order selection; a tool can target the
 faded structure itself. It changes picking policy, not either render mask.
 Native `MapView::GetItemAtScreen` and `GetEntityAtScreen` expose the same
-default-false option. The script default applies to both AngelScript and Managed
-C#; an embedding project owns when its input mode opts in.
+default-false option. The script default applies to every script backend;
+an embedding project owns when its input mode opts in.
 
 `map.GetVisibleItemOnHex(itemId, hex)` resolves an exact item ID only when a
 valid, nonhidden sprite represents it at the requested occupied hex. This
@@ -421,8 +444,8 @@ light render target and are lit by it alone, so `ItemHexView::SetupSprite()`
 gives them no vertex light.
 
 No map-sized allocation or whole-map pass remains on construction, scrolling or
-lighting. Roof groups are numbered from the tracked set of roof fields, in the
-former x-major, y-minor order, so group numbers are unchanged. A map without a
+lighting. Roof groups are numbered from the tracked set of roof fields in
+x-major, y-minor order. A map without a
 scroll axial area clears only the fields it blocked before; a map with one still
 visits every cell to mark its lines. Mapper resize destroys the views outside the
 new size from the view lists. Populated blocks consume their full capacity, so a
@@ -441,6 +464,8 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 ### Map unload and native storage lifetime
 
 `ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
+
+Pathfinding asks the gag callback about a snapshot of the cell's items and skips an item that an earlier callback destroyed or moved out of the cell. After the last callback the live cell decides: a new solid obstacle blocks it, and a gag item the callback was not asked about raises an error. The search also raises an error when a callback unloads the map. Callback side effects are not rolled back.
 
 All three manager-owned map targets are retired at unload, and failed construction releases any already-created targets. Queued draws are flushed before teardown and matching cached indoor-mask borrows are cleared before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite-cache eviction also deletes empty atlas pages and their targets while preserving live allocations. Model mesh/animation definitions remain a separate resource-identity cache, not owners of retired maps.
 
@@ -504,10 +529,11 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
   to the root model's idle-only view; otherwise a turn animation temporarily
   moves the name and flying-text anchor for equipped critters.
 
-  The model is rendered into a reusable 2x scratch target for the automatic
-  frame. Per-animation prediction is united with the baked AABBs of selected
-  geometry links; runtime projects envelope corners instead of skinning
-  combined-mesh vertices for sizing. If live particle bounds require a larger scratch frame,
+  The model is rendered into a reusable scratch target for the automatic frame,
+  at 1x, 2x or 4x scale by character quality. Per-animation prediction is united
+  with the baked AABBs of selected geometry links; runtime projects envelope corners
+  instead of skinning combined-mesh vertices for sizing. If live particle bounds
+  require a larger scratch frame,
   the factory merges the current and required placements as signed root-relative
   intervals before expanding and rerendering. This absorbs adjacent pixel-rounded
   pivot alternation and allows a tight frame to sit wholly on one side of the
@@ -540,7 +566,7 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
 
 For 3D critter views, idle refresh plays the identifiers, start position and flags that `OnCritterAnimationPlaybackInit` selects. A selection with `CritterAnimationFlags::Freeze` holds the pose at its `normalizedPosition` instead of playing, so embedding projects express resting poses of their own critter states, such as the last frame of a death animation, through that selection.
 
-These managers are renderer-facing but not renderer-specific. They talk through `IAppRender` / `Renderer` abstractions, so the same client logic can run against OpenGL, Direct3D, or the null renderer depending on platform/build configuration.
+These managers are renderer-facing but not renderer-specific. They talk through `IAppRender` / `Renderer` abstractions, so the same client logic can run against OpenGL, Direct3D, Vulkan, SDL GPU, or the null renderer depending on platform/build configuration.
 
 `ParticleManager` and `ParticleSystem` are backend-neutral dispatch facades used
 by sprites and model attachments. `ParticleRuntime.cpp` is the composition point:
@@ -687,6 +713,7 @@ Use the smallest relevant test scope when changing client runtime behavior:
 - `Source/Tests/Test_ClientEngine.cpp` — native client construction, entity registration and rendering resources with either scripting backend.
 - `Source/Tests/Test_AngelScriptClientEngine.cpp` — AngelScript initialization, loop callbacks and client bindings.
 - `Source/Tests/Test_ManagedScriptRuntime.cpp` — real managed client assembly loading and module initialization.
+- `Source/Tests/Test_NativeScripting.cpp` — native script library loading and calls, in builds with `FO_NATIVE_SCRIPTING`.
 - `Source/Tests/Test_ClientServerIntegration.cpp` — native transport, malformed payload and connection behavior.
 - `Source/Tests/Test_AngelScriptClientServerIntegration.cpp` — client/server handshake, login, shared maps and connection events through AngelScript.
 - `Source/Tests/Test_ClientDataValidation.cpp` — inbound remote-call payload validation for UTF-8, enums, floats, hashed strings, bools, truncation, and ref-type payloads.

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/migration/script-owned-sprite-animations.html
 ---
 
 # Перенос анимаций спрайтов в скрипты
-<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"d499c1f78e3eb196697eceae83cbd5e3f7b1161a0c6e643247d5fbfaea7a94fc"} -->
+<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"4a4b354878004f73678653903712206460fb50bf3d9ca243c5edf326669b5a11"} -->
 ### Скриптовые 2D-анимации существ
 
 Удалите OnCritterAnimationFrames(modelName,stateAnim,actionAnim,pass,flags,ox,oy,animName) и
@@ -76,6 +76,8 @@ Native `CritterStateAnim` и `CritterActionAnim` содержат только `
 В 2D `Freeze` выбирает округлённый `lerp(0, frameCount-1, normalizedPosition)` при инициализации, повторном выборе и обработке. Иначе настоящее движение с `Movement` использует мировое смещение; остановленный `Movement` допускает воспроизведение по таймеру. Положительная длительность использует фазу с весами длительностей кадров: покой зацикливается, действие очереди ограничивается концом. Нулевая длительность сохраняет ручной округлённый выбор без autoplay; незамороженное действие очереди завершается при первом Process, замороженное удерживается. Неизменный выбор покоя сохраняет начало отсчёта. Семантика начала/удержания 3D-клипа, скорости и оставшейся длительности сохранена.
 
 Замените native `Sprite::GetTime/SetTime` на `GetPhase/SetPhase`, `Game.SetSpriteTime` на `Game.SetSpritePhase`, `Item.SetAnimTime` на `Item.SetAnimPhase`. Aliases и новый script getter отсутствуют. Перенесите overrides производных спрайтов; часы ModelInstance, VideoClip и ParticleSystem не меняйте. Scalar types/порядок и no-op случаи сохранены. Фаза спрайта следует взвешенной шкале; листы нулевой длительности сохраняют ручной выбор кадра. Перегенерируйте bindings/metadata и совместно пересоберите native extensions и все затронутые script roles.
+
+Для предмета на карте `Item.SetAnimPhase` требует конечную фазу даже до инициализации спрайта. Отклонённое значение не заменяет сохранённую фазу анимации предмета. Для предмета вне представления карты метод по-прежнему ничего не делает.
 
 Прежние `Render.WalkAnimBaseSpeed`, `Render.RunAnimStartSpeed` и `Render.RunAnimBaseSpeed` перенесите в настройки проекта, если сохраняете эту политику. Явно задайте `Animation.PreviewStateAnim` и `Animation.PreviewActionAnim` для Mapper, AnimationViewer и базовых границ модели; defaults движка равны нулю. Baker выбирает указанную пару, а при её отсутствии — доступные границы, без эвристики Unarmed/Idle. После смены пары перепеките модели. Native callback ModelInstance принимает контекст, скорость движения и параметры воспроизведения; `GetMovingContext()` заменяет `GetMovingAnim()`.
 

@@ -193,7 +193,7 @@ auto MetadataBaker::BakeMetadata(const vector<File>& files, string_view target) 
 
             auto it_begin {file_str.begin() + numeric_cast<ptrdiff_t>(prev_pos)};
             auto it_end {file_str.begin() + numeric_cast<ptrdiff_t>(pos)};
-            line_number += std::count(it_begin, it_end, '\n');
+            line_number += numeric_cast<size_t>(std::count(it_begin, it_end, '\n'));
 
             string_view line {};
             size_t end_pos {file_str.find('\n', pos)};

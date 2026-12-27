@@ -81,6 +81,7 @@ namespace lib {
         // a standalone Asio version of 1.8+ we are guaranteed to have 
         // steady_timer available. By convention we require the chrono library
         // (either boost or std) for use with standalone Asio.
+        // (FOnline Patch) Takes the expiry time itself: Asio no longer returns the remaining duration
         template <typename T>
         bool is_neg(T tp) {
             return tp < T::clock::now();
@@ -97,6 +98,7 @@ namespace lib {
         // See note above about boost <1.49 compatibility
         #if (BOOST_VERSION/100000) == 1 && ((BOOST_VERSION/100)%1000) > 48
             // Using boost::asio >=1.49 so we use chrono and steady_timer
+            // (FOnline Patch) Takes the expiry time itself: Asio no longer returns the remaining duration
             template <typename T>
             bool is_neg(T tp) {
                 return tp < T::clock::now();
@@ -120,6 +122,7 @@ namespace lib {
             // appropriately.
             typedef boost::asio::deadline_timer steady_timer;
             
+            // (FOnline Patch) Takes the expiry time itself: Asio no longer returns the remaining duration
             template <typename T>
             bool is_neg(T tp) {
                 return tp < T::clock::now();

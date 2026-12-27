@@ -412,7 +412,7 @@ void TextureAtlasLayout::DrawAllocationOverlay(const Allocation& allocation, spa
             ipos32 vertex_pos {sprite_origin + vertex};
 
             if (_size.is_valid_pos(vertex_pos)) {
-                pixels[numeric_cast<size_t>(vertex_pos.y) * _size.width + vertex_pos.x] = ATLAS_DUMP_VERTEX_COLOR;
+                pixels[numeric_cast<size_t>(vertex_pos.y) * numeric_cast<size_t>(_size.width) + numeric_cast<size_t>(vertex_pos.x)] = ATLAS_DUMP_VERTEX_COLOR;
             }
         }
     }
@@ -428,7 +428,7 @@ void TextureAtlasLayout::DrawAtlasDumpLine(span<ucolor> pixels, isize32 atlas_si
 
     while (true) {
         if (atlas_size.is_valid_pos(from)) {
-            pixels[numeric_cast<size_t>(from.y) * atlas_size.width + from.x] = color;
+            pixels[numeric_cast<size_t>(from.y) * numeric_cast<size_t>(atlas_size.width) + numeric_cast<size_t>(from.x)] = color;
         }
 
         if (from == to) {
@@ -491,6 +491,11 @@ auto TextureAtlasManager::CreateAtlas(AtlasType atlas_type, isize32 request_size
         result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, 8192);
         break;
     case AtlasType::MeshTextures:
+        // Parts of one character draw together only from one page
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(4096, request_size.width));
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(4096, request_size.height));
+        break;
+    case AtlasType::ParticleTextures:
         result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(1024, request_size.width));
         result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(2048, request_size.height));
         break;
@@ -625,6 +630,9 @@ void TextureAtlasManager::DumpAtlases(string_view writable_root) const
             break;
         case AtlasType::MeshTextures:
             atlas_type_name = "MeshTextures";
+            break;
+        case AtlasType::ParticleTextures:
+            atlas_type_name = "ParticleTextures";
             break;
         }
 

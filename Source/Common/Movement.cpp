@@ -138,7 +138,7 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
             mpos current_hex {next_start_hex};
 
             for (int32_t j {control_step_begin}; j < step_index; j++) {
-                bool move_ok {GeometryHelper::MoveHexByDir(current_hex, _steps[j], _mapSize)};
+                bool move_ok {GeometryHelper::MoveHexByDir(current_hex, _steps[numeric_cast<size_t>(j)], _mapSize)};
                 FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
             }
 

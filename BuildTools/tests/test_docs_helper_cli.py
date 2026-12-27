@@ -101,6 +101,8 @@ class DocumentationHelperCliTests(unittest.TestCase):
             cwd=ENGINE_ROOT, env=environment, capture_output=True, check=True, text=True,
         )
         self.assertIn(
+            "    lock-annotations\n"
+            "                    reject a mutex or lock that the thread safety analysis cannot see\n"
             "    sync-scope      reject native code that obtains, replaces or releases entity cover for script exports\n"
             "    exception-safety\n"
             "                    check per-function exception-safety classifications against the baselines\n",
@@ -113,10 +115,10 @@ class DocumentationHelperCliTests(unittest.TestCase):
         self.assertEqual(model["schema_version"], 1)
         self.assertEqual(model["generated_by"], "BuildTools/docs_helper_cli.py")
         self.assertEqual(model["summary"], {
-            "helper_count": 27,
-            "command_count": 34,
-            "global_argument_count": 171,
-            "command_argument_count": 187,
+            "helper_count": 28,
+            "command_count": 35,
+            "global_argument_count": 175,
+            "command_argument_count": 191,
         })
         self.assertEqual(model["helpers"][0]["id"], "helper-cli.codegen")
         self.assertEqual(model["helpers"][-1]["id"], "helper-cli.mechanics-recipes")

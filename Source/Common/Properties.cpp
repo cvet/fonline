@@ -300,8 +300,11 @@ void Property::AddSetter(PropertySetCallback setter) const
     _setters.emplace(_setters.begin(), std::move(setter));
 }
 
-void Property::AddPostSetter(PropertyPostSetCallback setter) const
+void Property::AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction) const
 {
+    // The engine writes such a property in the middle of its own change, where an outside reaction could not run safely
+    FO_VERIFY_AND_THROW(!_isNoPostSetter || ignore_restriction, "Property does not accept post-setters", GetName());
+
     _postSetters.emplace(_postSetters.begin(), std::move(setter));
 }
 
@@ -931,7 +934,7 @@ void Properties::StoreAllData(vector<uint8_t>& all_data, set<hstring>& str_hashe
             }
             else {
                 if (start_pos != -1) {
-                    size_t len {i - start_pos};
+                    size_t len {i - numeric_cast<size_t>(start_pos)};
                     writer.write<uint32_t>(numeric_cast<uint32_t>(start_pos));
                     writer.write<uint32_t>(numeric_cast<uint32_t>(len));
                     const_span<uint8_t> pod_data {get_pod_data()};
@@ -943,7 +946,7 @@ void Properties::StoreAllData(vector<uint8_t>& all_data, set<hstring>& str_hashe
         }
 
         if (start_pos != -1) {
-            size_t len {_registrar->_wholePodDataSize - start_pos};
+            size_t len {_registrar->_wholePodDataSize - numeric_cast<size_t>(start_pos)};
             writer.write<uint32_t>(numeric_cast<uint32_t>(start_pos));
             writer.write<uint32_t>(numeric_cast<uint32_t>(len));
             const_span<uint8_t> pod_data {get_pod_data()};
@@ -1795,8 +1798,22 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
     }
 }
 
-void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data)
+void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
+    auto run_callback {[report_callback_errors](auto&& callback) {
+        if (!report_callback_errors) {
+            callback();
+            return;
+        }
+
+        try {
+            callback();
+        }
+        catch (const std::exception& ex) {
+            exceptions::report_and_continue(ex);
+        }
+    }};
+
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
@@ -1805,13 +1822,13 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
         FO_VERIFY_AND_THROW(!prop->_setters.empty(), "Virtual property has no setter while applying raw property data", prop->GetName(), prop_data.GetSize());
 
         for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
+            run_callback([&] { setter(_entity, prop, prop_data); });
         }
     }
     else {
         if (!prop->_setters.empty() && _entity) {
             for (const auto& setter : prop->_setters) {
-                setter(_entity, prop, prop_data);
+                run_callback([&] { setter(_entity, prop, prop_data); });
             }
 
             // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
@@ -1822,7 +1839,7 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
 
         if (_entity) {
             for (const auto& setter : prop->_postSetters) {
-                setter(_entity, prop);
+                run_callback([&] { setter(_entity, prop); });
             }
         }
     }
@@ -2226,7 +2243,7 @@ void Properties::SetValueAsIntProps(int32_t property_index, int32_t value)
     const auto& base_type {prop->IsBaseTypeSimpleStruct() ? prop->GetStructFirstType() : prop->GetBaseType()};
 
     if (base_type.IsHashedString) {
-        SetValue<hstring>(prop, ResolveHash(value));
+        SetValue<hstring>(prop, ResolveHash(std::bit_cast<hstring::hash_t>(numeric_cast<int64_t>(value))));
     }
     else if (base_type.IsEnum) {
         if (base_type.Size == 1) {
@@ -2671,6 +2688,10 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         else if (tokens[i] == "NoDataBase") {
             FO_VERIFY_AND_THROW(!prop->_isNoDataBase, "Property declaration contains duplicate NoDataBase tag", _typeName, prop->GetName(), i);
             prop->_isNoDataBase = true;
+        }
+        else if (tokens[i] == "NoPostSetter") {
+            FO_VERIFY_AND_THROW(!prop->_isNoPostSetter, "Property declaration contains duplicate NoPostSetter tag", _typeName, prop->GetName(), i);
+            prop->_isNoPostSetter = true;
         }
         else if (tokens[i] == "Virtual") {
             FO_VERIFY_AND_THROW(!prop->_isVirtual, "Property declaration contains duplicate Virtual tag", _typeName, prop->GetName(), i);

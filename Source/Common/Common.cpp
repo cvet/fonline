@@ -134,11 +134,21 @@ auto HasInterthreadListener(uint16_t port) -> bool
 }
 
 FrameBalancer::FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps) :
-    _enabled {enabled && (sleep >= 0 || fixed_fps > 0)},
+    _enabled {enabled},
     _sleep {std::chrono::milliseconds {std::max(sleep, 0)}},
     _yieldAfterLoop {sleep == 0},
     _fixedFps {fixed_fps}
 {
+}
+
+void FrameBalancer::SetFixedFps(int32_t fixed_fps) noexcept
+{
+    if (_fixedFps == fixed_fps) {
+        return;
+    }
+
+    _fixedFps = fixed_fps;
+    _idleTimeBalance = {};
 }
 
 void FrameBalancer::StartLoop()

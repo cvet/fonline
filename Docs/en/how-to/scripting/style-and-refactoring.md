@@ -233,7 +233,8 @@ the other backend's syntax.
 Declare an attributed global function. Qualify ambiguous names with
 `Namespace::Function`. Compilation and bytecode loading validate its attribute
 and signature; the server binds it automatically. Neither callback may be
-`[[Async]]` or suspend.
+`[[Async]]` or suspend. When Managed C# is enabled too, either language can
+define the function, but not both; see [Data Migrations](../project/data-migrations.md).
 
 ```angelscript
 ///@ MigrationRule Property Critter Transform Identity Migrations::RewriteIdentity

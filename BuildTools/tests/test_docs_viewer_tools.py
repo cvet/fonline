@@ -94,7 +94,6 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::InputTextWithHint("##Filter", "Filter"',
             'ImGui::SliderFloat("Angle"',
             'ImGui::SliderFloat("Zoom"',
-            'ImGui::Checkbox("Direct draw"',
             'ImGui::Checkbox("Root"',
             'ImGui::Checkbox("Name level"',
             'ImGui::Checkbox("Draw rect"',

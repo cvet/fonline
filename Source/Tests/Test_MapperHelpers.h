@@ -158,7 +158,7 @@ namespace MapperTests
 
     private:
         static constexpr array<string_view, 4> STRING_KEYS {"ImGuiLayout", "SelectedPicture", "SelectedProto", "FigureProto"};
-        static constexpr array<string_view, 6> INT_KEYS {"Layers", "Tab", "SelectedDir", "FigureDir", "FigureHexX", "FigureHexY"};
+        static constexpr array<string_view, 8> INT_KEYS {"Layers", "Tab", "SelectedDir", "FigureDir", "FigureHexX", "FigureHexY", "FigureOffsetX", "FigureOffsetY"};
         static constexpr array<string_view, 2> FLOAT_KEYS {"Zoom", "ListWidth"};
         static constexpr array<string_view, 2> BOOL_KEYS {"Grid", "FigureShown"};
 
@@ -946,7 +946,7 @@ namespace MapperMergeTest
         return resources;
     }
 
-    inline auto MakeMapperTestResources(string_view critter_model = {}) -> FileSystem
+    inline auto MakeMapperTestResources(string_view critter_model = {}, bool animated_tile = false) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property",
             {
@@ -1108,7 +1108,7 @@ namespace MapperMergeTest
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
 
-        runtime_source->AddFile(TILE_PICTURE, BakerTests::MakeMinimalBakedSprite(32, 16));
+        runtime_source->AddFile(TILE_PICTURE, animated_tile ? BakerTests::MakeMultiFrameBakedSprite(3, 32, 16, 120) : BakerTests::MakeMinimalBakedSprite(32, 16));
 
         for (auto& [path, data] : MakeMapperGeometryResources()) {
             runtime_source->AddFile(path, std::move(data));

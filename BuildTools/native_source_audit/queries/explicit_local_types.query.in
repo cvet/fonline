@@ -6,7 +6,7 @@ set traversal IgnoreUnlessSpelledInSource
 # can never become an explicit type, so skipping it costs no coverage. It also avoids dumping the closure
 # body: clang-query 20 segfaults in the AST dumper on some lambdas under IgnoreUnlessSpelledInSource
 # (observed on Source/Applications/ServerApp.cpp, and only under that traversal).
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), hasAutomaticStorageDuration(), unless(hasInitializer(lambdaExpr())), anyOf(hasType(autoType()), hasType(qualType(hasDescendant(qualType(autoType())))))).bind("auto_local")
+match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), hasAutomaticStorageDuration(), unless(hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr()))))), anyOf(hasType(autoType()), hasType(qualType(hasDescendant(qualType(autoType())))))).bind("auto_local")
 
 let qualifiedRecordAuto autoType(hasDeducedType(hasDeclaration(cxxRecordDecl(hasAncestor(anyOf(recordDecl(), namespaceDecl(unless(hasName("fo")))))))), unless(hasDeducedType(hasDeclaration(typedefNameDecl()))))
 

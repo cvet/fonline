@@ -37,7 +37,7 @@ For each declared application variant, build the exact target, run
 `ForceBakeResources` for its release configuration, then invoke the generated
 `MakePackage` target and inspect the isolated artifact. The current
 output-producing packs are `Raw`, `Zip`, `SingleZip`, `Tar`, `TarGz`, `Root`,
-`Wix`, and `Apk`; valid packs still depend on target and platform. An
+`Wix`, `Apk`, and `AppImage`; valid packs still depend on target and platform. An
 implemented payload or pack is capability, not a support claim. The embedding project owns its package
 matrix, release policy, signing credentials, distribution, acceptance, rollout,
 and rollback. Engine package capability proves none of those project decisions.
@@ -61,7 +61,8 @@ Name the artifact produced by the chosen compatible output pack: `Raw` retains
 the staged directory; `Zip` emits a ZIP; `SingleZip` appends to one package-wide
 ZIP; `Tar` emits a tar archive; `TarGz` emits a gzip-compressed tar archive;
 `Root` merges the staged directory into the package output root; `Wix` emits an
-MSI; and `Apk` copies the selected signed or debug APK. These are tested
+MSI; `Apk` copies the selected signed or debug APK; and `AppImage` emits a
+portable Linux image. These are tested
 packager capabilities, not universal Engine guarantees or project release
 evidence.
 
@@ -132,7 +133,23 @@ Each `BINARY` clause has this shape:
 BINARY <target> <platform> <architecture> <pack+tokens> [POSTFIX <variant>]
 ```
 
-`CONFIG` selects a baked sub-config. For resource-bearing client and server packages, baking must have produced `Baking/Metadata/<config>.fomain-client` or `...-server` through the `Config` baker. The package target does not silently create missing application binaries or baked resources.
+`CONFIG` selects a baked sub-config. For example, with `CONFIG PackageSmoke`,
+check the following pairs in the `Metadata` directory under `Baking.BakeOutput`
+before packaging. The `Config` baker writes both server profiles. If the same pack
+lists `ClientConfig`, that baker writes both client profiles. Otherwise `Config`
+also writes the client pair.
+
+| Role | Full profile for resources | Profile patched into binaries |
+|---|---|---|
+| Client | `PackageSmoke.fomain-client` | `PackageSmoke.fomain-embedded-client` |
+| Server | `PackageSmoke.fomain-server` | `PackageSmoke.fomain-embedded-server` |
+
+The package log names both files under `Config` and `Embedded config`.
+If a game setting is missing early in startup, check when it is first read
+and whether it belongs in `Baking.BootstrapGameSettings`. If a file is missing
+from the delivered game, inspect resource selection and target suffixes.
+[Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md)
+explains when each profile becomes available.
 
 Use `POSTFIX` when a separately built binary variant has `FO_BINARY_OUTPUT_POSTFIX`. The declaration value must match the build output. This keeps package input selection, packaged runtime identity, and server-staged updater payload names aligned. Do not use a package name as an implicit variant selector.
 
@@ -177,18 +194,45 @@ Each embedded-data or configuration patch locates the first matching marker, che
 
 Example generators exclude runtime-owned `SettingNames` keys. Regenerate and `--check` after schema changes.
 
-In a standalone checkout of `Examples/PackagingMatrix` with its `Engine`
-submodule initialized, configure the host build and build the fixture-owned
-`RunPackagingChecks` target. This target is not registered as a required
-Engine `BuildTools validate` lane.
+On Linux x64, start at the Engine root with the [build prerequisites](../build/)
+and Ninja installed. The fixture has no preset. Create the link once in a
+clean checkout. If `Engine` already exists, first check it points to the
+revision you intend to test. The final target is opt-in and runs a real local
+server and client.
 
 ```bash
-cmake --build <packaging-matrix-build-dir> --config Release --target RunPackagingChecks
+cd Examples/PackagingMatrix
+ln -s ../.. Engine
+python3 generate_config.py --check
+cmake -S . -B Build -G "Ninja Multi-Config" -DFO_BUILD_CLIENT=ON -DFO_BUILD_SERVER=ON -DFO_BUILD_BAKER=ON
+cmake --build Build --config Release --target RunPackagingChecks
 ```
 
-Each route builds the client, headless client, server, headless server, host service/daemon role, and baker; force-bakes resources plus server/client `PackageSmoke` configs; creates raw payloads and ZIP or TAR.GZ archives; compares archive members with staged payloads; and starts the packaged headless client against the packaged server through the real updater handshake. Both processes must observe `Common.Packaged`, consume the embedded fixture setting, emit success markers, and stop with code zero.
+Look for `Packaging matrix passed` and a fresh `Build/FOPKG-PackageSmoke/packaging-manifest.json`. The fixture adds the binary and bake dependencies to `MakePackage-PackageSmoke` explicitly. Check your game’s target dependencies before relying on the same build order.
 
-The verifier writes `FOPKG-PackageSmoke/packaging-manifest.json` with the exact Engine revision, archive hashes and sizes, complete payload inventories, role presence, and runtime results. Preserve the manifest and archives in the embedding project's release lane when this evidence is required; the current Engine workflow does not publish them.
+The fixture builds the client, server, both headless variants, the host service
+or daemon and the baker. It forces a bake, creates the raw packages and ZIP
+or TAR.GZ archives, then checks the file lists.
+It runs the packaged headless client against the packaged server through the
+updater handshake.
+
+Both processes must see `Common.Packaged` and `PackageSmoke.Automation` enabled,
+emit success markers and exit with code zero. The fixture leaves
+`Baking.BootstrapGameSettings` empty, so the embedded profiles omit the game
+setting `PackageSmoke.Automation`. Seeing it enabled in `Scripts/PackageSmoke.fos`
+checks that the full profile was loaded.
+
+Read `packaging-manifest.json` in two parts. The `artifacts` entries give
+the sizes and SHA-256 hashes of the archives. The `payloads` lists describe the
+staged directories **after** the runtime check. They can include logs,
+session files and cache entries. On Linux the [client updater](../../explanation/runtime/client-updater.md)
+also built `Resources/Resources.foindex` on this first run. To determine what
+players receive, inspect the client archive itself. The verifier compares
+archive member names with the staged files **before** starting either process.
+
+Keep the manifest and archives together when you need release evidence. The
+manifest also records the Engine revision, binary roles and runtime results.
+The Engine workflow does not publish these artifacts.
 
 The package never contains the server's secure-channel secret. Before every bake, the fixture's `ProvisionPackageSmokeChannelKey` target runs `BuildTools/secure_channel_key.py ensure-pair` and keeps a throwaway local pair in the fixture's ignored `Workspace/`. The bake embeds only the public pin from `ClientNetwork.ChannelServerKeys = $FILE{Workspace/PackageSmokeChannel.pub}` in the client config, while the server config keeps the `ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/PackageSmokeChannel.key}` directive, which the packaged server resolves from the directory of its executable, the server package root. For the runtime check, the verifier copies the local secret to that path inside the raw server payload, as an operator would on the server host, and removes it before taking the inventory, so payload inventories and archives never include it. A real deployment generates its own secret on the server host, places it where that directive points, and bakes clients with the matching public pin; see [Security and Secrets](security-and-secrets.md).
 
@@ -196,14 +240,19 @@ This fixture provides opt-in evidence for the Windows x64 or Ubuntu/Linux x64 En
 
 ### Public multiplayer package acceptance
 
-`Examples/MinimalMultiplayer` applies that pattern to a readable game source.
-Its `Tutorial` package force-bakes the automated gameplay configuration and
-emits native raw plus ZIP/tar.gz client/server payloads. The example-owned
-verifier checks archive/payload parity, records SHA-256 for every archive and
-payload file, and runs the packaged headless server/client map and item
-interaction through the shared gameplay process runner. Its
-`ProvisionTutorialChannelKey` target and verifier handle the secure-channel key
-the same way as the packaging fixture.
+Follow [MinimalMultiplayer](../../../../Examples/MinimalMultiplayer/README.md)
+for a package with a playable map. `ForceBakeResources` runs the baker with
+`-ApplySubConfig NONE`. The configuration bakers emit profiles for the sub-configs.
+The `Tutorial` package selects `CONFIG TutorialSmoke` when it reads those files.
+If the packaged client enters the automated scenario, check the selected
+profile before changing the gameplay code.
+
+The verifier compares archive member names with the staged files, records
+SHA-256 hashes for archives and individual files, and runs the **staged**
+headless server and client through the map and item interaction. To verify
+an extracted archive, unpack it separately and exercise that copy.
+`ProvisionTutorialChannelKey` and the verifier handle the local key as in
+the packaging fixture.
 
 The checked-in `.fomain` is generated from current `Settings.inc` defaults plus
 reviewed tutorial overrides and sections. `CheckTutorialConfig` runs before
@@ -214,12 +263,12 @@ The `windows-package` and `linux-package` presets in `Examples/MinimalMultiplaye
 build the fixture-owned `RunTutorialPackageChecks` target on demand. Preserve
 the archives, package manifest, and runtime report in a project workflow when
 they are required; the current Engine workflow does not run these presets.
-This evidence remains narrower than a product release: the
-archives are unsigned, headless, audio-disabled fixtures with no installer,
-store, public deployment, durable backend, upgrade, or rollback claim.
+The checks use unsigned archives and headless processes with audio disabled.
+Test installers, store delivery, public deployment, persistent storage, upgrades
+and rollback separately for the game.
 
-The Windows x64 lane passed locally on Engine `fac978a67`: two archives matched
-their raw payloads, the 28-file client and 37-file server inventories were
+The Windows x64 lane passed locally on Engine `fac978a67`: two archive member lists matched
+their staged file lists, the 28-file client and 37-file server inventories were
 hashed, and the packaged interaction scenario passed. This is local host
 evidence only. Linux support and immutable example-release evidence require a
 green landed job and a reviewed external repository commit/tag.
@@ -281,7 +330,7 @@ When `FO_MANAGED_SCRIPTING` is enabled, the `Managed` baker puts target-specific
 
 ### Web client
 
-The Web client payload contains JavaScript, patched Wasm, an HTML shell, preloaded `Resources.data` / `Resources.js`, target-specific Managed assemblies/runtime resources when enabled, and optionally the local `WebServer` helper. The Engine-owned Content Showcase command `python validate.py --web-runtime` can provide opt-in evidence for native-host baking, exact raw/ZIP package inventory, localhost HTTP delivery, a native server connection, required lifecycle markers, a real WebGL 2 context, and compositor pixels for one deterministic fixture under pinned Chromium. It is not a required Engine workflow lane and does not prove an embedding game's public browser deployment.
+The Web client payload contains JavaScript, patched Wasm, an HTML shell, preloaded `Resources-<index>.data` bundles with their `Resources.js` loader, target-specific Managed assemblies/runtime resources when enabled, and optionally the local `WebServer` helper. The Engine-owned Content Showcase command `python validate.py --web-runtime` can provide opt-in evidence for native-host baking, exact raw/ZIP package inventory, localhost HTTP delivery, a native server connection, required lifecycle markers, a real WebGL 2 context, and compositor pixels for one deterministic fixture under pinned Chromium. It is not a required Engine workflow lane and does not prove an embedding game's public browser deployment.
 
 Follow [Web Build, Packaging, and Browser Debugging](../platforms/web-debugging.md) for local staging. A release lane must additionally verify HTTPS hosting, MIME types, cache policy, cross-origin isolation or other required headers, WebSocket reachability, browser compatibility, storage persistence, audio activation, loading failure UX, and at least one visible representative scene.
 
@@ -412,7 +461,7 @@ Promote a package row to project-qualified only when the named lane is versioned
 2. Confirm the target rows are package-capable and their support labels are current.
 3. Start from a clean workspace and record toolchain/SDK versions.
 4. Build every declared application variant with zero warnings.
-5. force-bake and validate the exact release configs and content.
+5. Force-bake and validate the exact release configs and content.
 6. Package each host-owned package ID separately and retain complete logs.
 7. Audit payload contents, license/provenance records, writable-path behavior, symbols, and secret absence.
 8. Sign where required, verify signatures, then hash final artifacts and write the manifest.
@@ -463,6 +512,18 @@ Promote a package row to project-qualified only when the named lane is versioned
 - `Examples/MinimalProject/`
 - `Examples/MinimalMultiplayer/`
 
+## Configuration profiles
+
+`Common.ResourcesPath` owns application placement (default `Resources`). A Server
+package separates its own packs at this root from client distribution in `Client`.
+The config bakers omit typed zeros after author completeness checks. Metadata
+Setting stores name/type only. Native roles and baked resources must come from
+one matching build and bake before these profiles are distributed.
+
+Each role and sub-config has two profiles. `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
+
+The packager moves the main-section `Common.ResourcesPath` line to the first line of each embedded profile so bootstrap finds it immediately. Its value and all other line ordering are preserved; full resource profiles and baked source files are unchanged.
+
 ## See also
 
 - [Generated Package Interface](../../reference/packages/index.md)
@@ -476,14 +537,3 @@ Promote a package row to project-qualified only when the named lane is versioned
 - [Client Runtime Split and Updater](../../explanation/runtime/client-updater.md)
 - [Release Operations](operations.md)
 - [Engine Upgrade Guide](../migration/engine-upgrade.md)
-
-
-`Common.ResourcesPath` owns application placement (default `Resources`). A Server
-package separates its own packs at this root from client distribution in `Client`.
-The config bakers omit typed zeros after author completeness checks. Metadata
-Setting stores name/type only (file version 6). Compatibility `0.0.87` requires
-rebuilding native roles and one matching rebake before distributing these profiles.
-
-The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
-
-The packager moves the main-section `Common.ResourcesPath` line to the first line of each embedded profile so bootstrap finds it immediately. Its value and all other line ordering are preserved; full resource profiles and baked source files are unchanged.

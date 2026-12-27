@@ -5,72 +5,69 @@ locale: ru
 document_id: engine-architecture
 permalink: /Docs/ru/explanation/architecture/
 ---
-<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"ed29a41d3c3a6b2ccfa73bd8a892142f2657683129e26e7b2d7137403110ad61"} -->
+<!-- docs-translation: {"document_id":"engine-architecture","locale":"ru","source_path":"Docs/en/explanation/architecture/index.md","source_sha256":"0da8ace4d69d236195ea9dc4bcd433e7c83c6bf401a21ec69df30c76d4ef59c9"} -->
 # Архитектура движка
 
-Этот документ содержит основанную на исходном коде карту слоёв FOnline. Используйте её, чтобы определить владельца поведения перед переходом к документации конкретной подсистемы.
+Здесь показано, как связаны слои FOnline. Прежде чем переходить к описанию
+подсистемы, определите, где должно меняться поведение.
 
 ## Решение о владении
 
-Маршрутизируйте изменение через четыре решения:
+Представьте дверь, которую может открыть только охранник. Место изменения
+зависит от того, какую часть задачи вы решаете.
 
-1. Поведение, которое должно одинаково работать в нескольких играх, помещайте
-   во владеющий слой исходников Engine и руководство соответствующей подсистемы.
-   Правила игры, авторский контент, конфигурация продукта, пороги приёмки и
-   release policy оставляйте во встраивающем проекте.
-2. Используйте эту страницу архитектуры, когда поведение пересекает несколько
-   слоёв Engine или границу Engine/project. Используйте [Дерево исходников](../../contributing/source-tree/),
-   когда требуется узнать расположение кода или первый каталог для проверки.
-3. Привязывайте генерируемые контракты Engine к владеющим исходникам Engine,
-   машинной модели и generator. Входы проекта и генерируемые результаты проекта
-   не становятся переиспользуемым авторитетом Engine только потому, что их
-   читает или создаёт инструмент Engine.
-4. Ссылайтесь с невладеющей страницы на владельца вместо повторения контракта.
-   Перечень каталогов исходников не является архитектурным решением, а
-   интеграция одного проекта не доказывает общее поведение Engine.
+| Вопрос | Где реализовать | Что прочитать |
+|---|---|---|
+| Какие двери требуют ключа? | Игра задаёт данные в прототипах и размещает экземпляры на картах. | [Представление данных](../entity-and-property-model/choosing-a-representation.md) → [создание карты](../../how-to/content/map-format.md) |
+| Может ли этот игрок сейчас открыть дверь? | Серверный код игры сверяет запрос с текущим состоянием мира. | [Проверка действия](../../how-to/mechanics/validated-action.md) → [полномочия и сеть](../authority-and-networking/) |
+| Пройдёт ли маршрут через заблокированную ячейку? | Движок реализует сетку и правила движения. Игра задаёт текущее состояние двери. | [Карты и движение](../maps-and-movement.md) → [работа сервера](../runtime/server.md) |
+| Как вызвать библиотеку проекта из скрипта? | Расширение игры подключает зависимость к нужной роли. Генератор движка открывает скриптам объявленный метод. | [Нативные расширения](../../how-to/native-extensions.md) → [метаданные](../../reference/metadata/index.md) |
 
-Полный ответ о границе называет и владельца, и маршрут документации:
-используйте эту страницу для поведения уровня всей архитектуры, «Дерево
-исходников» для навигации по коду, а руководство владеющей подсистемы для её
-подробного контракта.
+Реализацию поможет найти [дерево исходников](../../contributing/source-tree/).
+Если механизм нужен нескольким играм, поместите его общую часть и тесты в движок,
+а особенности конкретной игры опишите в её репозитории.
 
 ## Общая картина
 
-FOnline состоит из переиспользуемого движка, встраиваемого игровым проектом. Игровой проект владеет контентом, скриптами, конфигурацией продукта и release policy; движок владеет переиспользуемыми runtime systems, tools, инфраструктурой generated API, platform frontends и композицией сборки.
+Игра встраивает FOnline и определяет контент, скрипты, конфигурацию и правила
+выпуска. Движок предоставляет общие подсистемы, инструменты, генерацию API,
+платформенный слой и средства сборки.
 
 <figure class="docs-diagram">
 <picture>
 <source media="(max-width: 700px)" srcset="../../../assets/diagrams/engine-game-boundary-mobile.svg">
-<img src="../../../assets/diagrams/engine-game-boundary.svg" alt="Диаграмма показывает переиспользуемый движок FOnline слева и встраивающий игровой проект справа. Движок предоставляет runtime systems, tools, code generation и platform applications. Игра предоставляет project configuration, scripts, content, tests и release policy. Стороны соединяются generated contracts и extension hooks." loading="lazy">
+<img src="../../../assets/diagrams/engine-game-boundary.svg" alt="Слева движок FOnline с общими подсистемами, инструментами, генерацией кода и приложениями. Справа игровой проект с конфигурацией, скриптами, контентом, тестами и правилами выпуска. Обе стороны соединяют сгенерированные контракты и точки расширения." loading="lazy">
 </picture>
-<figcaption>Движок владеет переиспользуемыми runtime и tooling; встраивающий проект владеет правилами игры, контентом, конфигурацией продукта, валидацией и release policy. Зависимости пересекают границу только через объявленную конфигурацию, generated contracts и extension hooks.</figcaption>
+<figcaption>Движок предоставляет общие механизмы и инструменты. Игра задаёт правила, контент, конфигурацию, проверки и порядок выпуска. Их связывают объявленные настройки, сгенерированные контракты и точки расширения.</figcaption>
 </figure>
 
-Основные слои:
+Основные слои движка
 
-- **Applications** - точки входа исполняемых файлов и библиотек в `Source/Applications/`.
-- **Essentials** - низкоуровневые platform, memory, filesystem, logging, serialization, sockets и utilities в `Source/Essentials/`.
-- **Common runtime** - общая модель движка в `Source/Common/`: entities, properties, prototypes, maps, networking primitives, config, scripts и базовые services движка.
-- **Client runtime** - presentation/resource/network-client сторона в `Source/Client/`.
-- **Server runtime** - authoritative world, managers, database backends, network-server сторона и updater backend в `Source/Server/`.
-- **Frontend** - абстракция application/window/rendering в `Source/Frontend/`.
-- **Scripting** - реализованные backend AngelScript и Managed C#, зарезервированный placeholder Native и регистрация script methods в `Source/Scripting/`.
-- **Tools** - baker, редактирование вокруг Mapper, asset processors и связанный developer tooling в `Source/Tools/`.
-- **BuildTools** - CMake stages, helpers, toolchains, генерация platform projects, package layout и поддержка валидации в `BuildTools/`.
+- **Applications** — точки входа исполняемых файлов и библиотек в `Source/Applications/`.
+- **Essentials** — работа с платформой, памятью, файлами, журналом, сериализацией и сокетами в `Source/Essentials/`.
+- **Common** — сущности, свойства, прототипы, карты, сетевые примитивы, конфигурация, скрипты и базовые службы в `Source/Common/`.
+- **Client** — отображение игры, доступ к ресурсам и клиентская часть сети в `Source/Client/`.
+- **Server** — состояние мира, менеджеры, хранилища, сетевой сервер и раздача обновлений в `Source/Server/`.
+- **Frontend** — абстракции приложения, окна и отрисовки в `Source/Frontend/`.
+- **Scripting** — поддержка AngelScript, Managed C# и нативных скриптов C++, регистрация скриптовых методов в `Source/Scripting/`.
+- **Tools** — сборщик ресурсов, редактор карт Mapper и обработчики ресурсов в `Source/Tools/`.
+- **BuildTools** — этапы CMake, вспомогательные команды, инструменты платформ, генерация проектов, формирование пакетов и проверки в `BuildTools/`.
 
 ## Слой приложений
 
-`Source/Applications/` является практическим каталогом точек входа. Он содержит обёртки приложений:
+В `Source/Applications/` находятся точки входа.
 
-- `ClientApp.cpp` и `ClientLib.cpp` для client host/runtime flows.
-- `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp` и `ServerServiceApp.cpp` для вариантов server.
-- `MapperApp.cpp` для центрального интерактивного инструмента редактирования.
-- `BakerApp.cpp` и `ASCompilerApp.cpp` для поддержки generation/build.
-- `TestingApp.cpp` для выполнения тестов.
+- `ClientApp.cpp` и `ClientLib.cpp` запускают клиент из приложения или библиотеки. Обе точки используют один цикл обработки кадра из `Source/Client/ClientMainLoop.cpp`.
+- `ServerApp.cpp`, `ServerDaemonApp.cpp`, `ServerHeadlessApp.cpp` и `ServerServiceApp.cpp` запускают разные варианты сервера.
+- `MapperApp.cpp` запускает интерактивный редактор.
+- `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` и `GeometryViewerApp.cpp` запускают просмотрщики анимации, частиц и геометрии спрайтов.
+- `BakerApp.cpp`, `BakerLib.cpp`, `ASCompilerApp.cpp` и `ManagedScriptBakerApp.cpp` участвуют в подготовке ресурсов и компиляции скриптов.
+- `TestingApp.cpp` запускает тесты.
 
-`BuildTools/cmake/stages/Applications.cmake` подключает эти файлы к project-specific targets в зависимости от build options, включая режимы client/server/tool/platform/library/headless. Не фиксируйте target names в документации движка: они часто выводятся из `FO_DEV_NAME` и presets встраивающего проекта.
-
-Карта приложений приведена в [Applications](../../reference/applications.md).
+`BuildTools/cmake/stages/Applications.cmake` выбирает цели проекта по параметрам
+сборки клиента, сервера, инструментов, платформы и библиотек. Имена целей
+зависят от `FO_DEV_NAME` и пресетов проекта. Подробности см. в
+[справочнике приложений](../../reference/applications.md).
 
 ## Проверенные пути исходного кода
 
@@ -83,98 +80,115 @@ FOnline состоит из переиспользуемого движка, в�
 - `Source/Common/ScriptSystem.cpp`
 - `Source/Client/Client.h`
 - `Source/Server/Server.h`
+- `Source/Server/Server.cpp`
+- `Source/Client/ClientMainLoop.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Frontend/Application.h`
 - `Source/Frontend/ApplicationInit.cpp`
 - `BuildTools/cmake/stages/Applications.cmake`
 
 ## Слой общей среды выполнения
 
-`Source/Common/` содержит общие понятия, используемые client, server, tools и scripts. Важные точки входа:
+Клиент, сервер, инструменты и скрипты используют общие механизмы из `Source/Common/`.
 
-- `EngineBase.h` / `EngineBase.cpp` - базовые services движка и общее runtime state.
-- `Entity.h` / `Entity.cpp` - экспортируемые entity concepts, общие для runtime sides.
-- `Properties.h`, `EntityProperties.h`, `EntityProtos.h`, `ProtoManager.h` - модель property/prototype.
-- `ScriptSystem.h` / `ScriptSystem.cpp` - абстракция script engine для runtime sides и tools.
-- `Geometry.h`, `Movement.h`, `PathFinding.h`, `MapLoader.h` - переиспользуемые primitives карт и движения.
-- `NetBuffer.h`, `NetworkUdp.h` - общие networking primitives.
-- `ConfigFile.h`, `DataSource.h`, `FileSystem.h`, `CacheStorage.h` - поддержка config и data access.
-- `ImageWriter.h` - кодировщики PNG для screenshots, dumps render target и atlas. `WritePng` записывает RGBA в файл; `EncodeCompactPng` создаёт фильтрованный непрозрачный RGB в памяти для передачи. `Game.CaptureScreenshot(maxSide)` читает последний завершённый кадр, при необходимости уменьшает его целочисленным коэффициентом (`0` сохраняет полный размер) и запрещает захват внутри render callback, когда кадр ещё не дорисован.
+- `EngineBase.h` и `EngineBase.cpp` — базовые службы и общее состояние движка.
+- `Entity.h` и `Entity.cpp` — общая модель сущности.
+- `Properties.h`, `EntityProperties.h`, `EntityProtos.h`, `ProtoManager.h` — свойства и прототипы.
+- `ScriptSystem.h` и `ScriptSystem.cpp` — общий интерфейс скриптовой подсистемы.
+- `Geometry.h`, `Movement.h`, `PathFinding.h`, `MapLoader.h` — работа с картами и движением.
+- `NetBuffer.h` и `NetworkUdp.h` — сетевые примитивы.
+- `ConfigFile.h`, `DataSource.h`, `FileSystem.h`, `CacheStorage.h` — настройки и доступ к данным.
+- `ImageWriter.h` — кодирование снимков экрана, поверхностей отрисовки и атласов в PNG. `WritePng` записывает RGBA в файл, `EncodeCompactPng` готовит для передачи непрозрачное изображение RGB с фильтрацией. `Game.CaptureScreenshot(maxSide)` читает последний завершённый кадр и при необходимости уменьшает его в целое число раз (`0` сохраняет размер). Захват неполного кадра из обработчика отрисовки запрещён.
 
-Этот слой должен оставаться переиспользуемым. Правила игры обычно выражаются через content/scripts или project-native extensions, а не через включение policy одного проекта в common engine code.
+Оставляйте общие механизмы пригодными для других игр. Правила одной игры
+выражайте в её контенте, скриптах или нативных расширениях.
 
 ### Состояние генератора случайных чисел
 
-`random_generator` владеет своим состоянием: `capture_state()` возвращает четыре 64-битных слова, задающих последовательность, а `restore_state()` кладёт их обратно, отвергая полностью нулевое состояние, потому что xoshiro256++ на нём стоит в неподвижной точке. `BaseEngine::CaptureRandomState()` и `RestoreRandomState()` делегируют генератору под тем же mutex, что и обычные розыгрыши. Формата сериализации на уровне движка нет: вызывающий, которому нужно сохранить состояние, сериализует четыре слова сам.
+`random_generator` хранит состояние в четырёх 64-битных словах. `capture_state()`
+возвращает их, `restore_state()` восстанавливает последовательность. Состояние
+из одних нулей отклоняется, поскольку xoshiro256++ из него не выходит.
+`BaseEngine::CaptureRandomState()` и `RestoreRandomState()` вызывают эти методы
+под тем же мьютексом, что используется при получении случайных чисел.
+Для отдельного хранения четырёх слов вызывающий код выбирает формат сериализации.
 
-Этот API — примитив сохранения, а не полная граница снимка. Авторитетный сервер обязан сначала остановить изменение игрового состояния и только потом снимать генератор вместе с соответствующими миром, временем, событиями и хранилищем. Клиентская презентация, транспорт и генераторы отдельных подсистем независимы и в это состояние не входят.
+Чтобы воспроизвести состояние сервера, остановите изменения мира и зафиксируйте
+вместе с генератором время, события и данные хранилища. У клиентской отрисовки,
+транспорта и отдельных подсистем могут быть собственные генераторы. Их состояния
+в эти четыре слова не входят.
 
-Серверная операция `RunInQuiescence()` даёт такую переиспользуемую внутрипроцессную границу остановки: приём новых соединений закрывается, исполнение main/worker вычерпывается, кадровое и синхронизированное время вместе с планированием отложенных задач замораживаются, живой граф сущностей покрывается, а синхронизированное время и состояние генератора снимаются до вызова callback. `ServerEngine::CreateSnapshot()` собирает стабильное подмножество: отвергает подсчитанные runtime-блокеры скриптов, отложенных задач, событий времени и движения, сбрасывает точные время и id и возвращает байты базы данных вместе с описывающим их состоянием. Свежая конструкция принимает эту пару обратно, восстанавливает состояние генератора до стартовых задач, загружает байты в хранилище и проверяет время и id до игровых хуков. Атомарная публикация слота, персистентные формы событий времени и движения, пригодность на стороне проекта, политика UI, целостность и ротация, а также согласованная перезагрузка клиента остаются работой встраивающего слоя. Точные гарантии и исключения — в [серверной среде выполнения](../runtime/server.md) и [хранении данных](../persistence/index.md).
+`RunInQuiescence()` закрывает приём соединений, дожидается завершения игровых задач и останавливает время симуляции на время вызова обработчика. В этой точке `ServerEngine::CreateSnapshot()` получает согласованную пару из байтов базы и состояния сервера, включая генератор, поддерживаемые именованные таймеры и текущее движение. Снятию снимка могут помешать, например, таймеры с делегатами. Храните обе части вместе и проверяйте возможность сохранить игру, прежде чем предлагать это игроку. [Устройство сервера](../runtime/server.md) объясняет, что можно захватить и восстановить. О хранении и ответственности игры за публикацию и восстановление сохранений см. [сохранение данных](../persistence/).
 
 ## Слои клиента и сервера
 
-`Source/Client/Client.h` включает точки композиции client-side: интеграцию application, доступ к resource/cache, views для critters/items/locations/maps, effects, rendering-facing structures и client connection code.
+`Source/Client/Client.h` объединяет службы приложения, ресурсы и кеш, представления персонажей, предметов, локаций и карт, эффекты, данные для отрисовки и клиентское соединение.
 
-`Source/Server/Server.h` включает authoritative runtime: entities, managers, database, geometry, scripting-facing server objects, client validation, networking и поддержку updater backend.
+`Source/Server/Server.h` объединяет сущности, менеджеры, базу данных, геометрию, объекты для скриптов, проверку клиентских сообщений, сеть и раздачу обновлений.
 
-Документируйте client и server раздельно, потому что у них разные владельцы:
-
-- **Client** представляет локальные views, resources, UI-facing objects и network-client behavior.
-- **Server** владеет authoritative world state, persistence, entity managers, validation и network-server behavior.
+Клиент отвечает за локальные представления, ресурсы, интерфейс и клиентскую сторону соединения. Сервер определяет состояние мира, сохраняет его, управляет сущностями, проверяет действия и обслуживает соединения. Документируйте поведение каждой стороны отдельно.
 
 ## Слой frontend
 
-`Source/Frontend/Application.h` и связанные файлы `Application*.cpp` / `Rendering*.cpp` абстрагируют запуск platform app и rendering backends. Различия headless/stub/native frontend принадлежат этому слою, а не документации игры.
+В `Source/Frontend/Application.h` и связанных файлах `Application*.cpp` и `Rendering*.cpp` скрыты различия платформ при запуске и отрисовке. Здесь определяются и особенности запуска без графики или с заглушками.
 
-Документация platform workflow:
+Руководства по платформам и отладке
 
 - [Сборка, упаковка и отладка в браузере](../../how-to/platforms/web-debugging.md)
 - [Сборка, упаковка и отладка на Android](../../how-to/platforms/android-debugging.md)
-- [Нативная отладка, AngelScript и Managed C#](../../troubleshooting/debugging.md)
+- [Отладка нативного кода, AngelScript и Managed C#](../../troubleshooting/debugging.md)
 
 ## Слой scripting
 
-`Source/Common/ScriptSystem.*` определяет общую абстракцию script system. `Source/Scripting/` предоставляет runtime-specific регистрацию methods и integration folders:
+Общий интерфейс скриптовой подсистемы задан в `Source/Common/ScriptSystem.*`.
+Реализации и регистрация методов находятся в `Source/Scripting/`.
 
-- `Source/Scripting/AngelScript/`
-- `Source/Scripting/Native/`
-- `Source/Scripting/Managed/` — реализованный backend Managed C#, bridge CoreScripts, analyzers, load-context host и tests
-- `Source/Scripting/*ScriptMethods.cpp`
+- `Source/Scripting/AngelScript/` — поддержка AngelScript.
+- `Source/Scripting/Managed/` — Managed C#, связующий код CoreScripts, анализаторы, загрузка сборок и тесты.
+- `Source/Scripting/Native/` — нативные скрипты C++, интерфейс на C, заголовки SDK, манифест роли и загрузка библиотеки.
+- `Source/Scripting/*ScriptMethods.cpp` — методы движка, доступные скриптам.
 
-Движок владеет переиспользуемым script/native bridge. Игровой проект владеет конкретными game script modules и gameplay logic.
+Подсистемы подключаются при сборке независимо и могут работать вместе.
+См. [сравнение вариантов](../scripting-runtime/choosing-a-backend.md),
+[Managed C#](../../how-to/scripting/managed-csharp.md) и
+[нативные скрипты C++](../../how-to/scripting/native-cpp.md).
+
+Движок связывает скрипты с нативным кодом. Сами игровые модули и правила реализует проект.
 
 ## Слой сборки и генерации
 
-`BuildTools/cmake/stages/` является staged CMake pipeline. Текущие stage files:
-
-- `Init.cmake`
-- `ProjectOptions.cmake`
-- `CoreLibs.cmake`
-- `ThirdParty.cmake`
-- `EngineSources.cmake`
-- `Codegen.cmake`
-- `Applications.cmake`
-- `ScriptsAndBaking.cmake`
-- `Packages.cmake`
-- `Finalize.cmake`
-
-Эти stages компонуют code движка с конфигурацией встраивающего проекта. Перед изменением build behavior прочитайте [Процесс сборки](../../how-to/build/).
+[Десять этапов CMake](../../reference/cmake/stages.md) выполняются в заданном
+порядке, каждый по одному разу. Зарегистрируйте зависимости и файлы расширения
+до `RegisterEngineSources()`. Функция `SetupCodeGeneration()` получает этот
+список до создания целей в `BuildCoreLibraries()` и `BuildApplications()`.
+Затем объявляются цели работы со скриптами, запекания и упаковки. Объявление
+цели само по себе её не запускает. Выберите нужные цели по [руководству по сборке](../../how-to/build/).
 
 ## Типичный runtime flow
 
-Обычный workflow встраивающего проекта:
+У сборки игры и игровой сессии разные зависимости. Конфигурация **игры**
+определяет набор приложений и скриптовых подсистем. Результаты генерации
+кода нужны для сборки нативных целей. Цель `BakeResources` сама зависит от
+исполняемого файла сборщика ресурсов и готовит данные для приложений. Успешная сборка
+клиента ещё не подтверждает, что он прочитает текущие данные игры. Сверьте
+[порядок генерации](../../how-to/build/generated-content.md) для выбранных целей.
 
-1. Repository игры конфигурирует CMake из корня проекта.
-2. BuildTools загружает project options и engine sources.
-3. Шаги codegen и baking подготавливают generated API/resources/scripts.
-4. Applications собираются из точек входа `Source/Applications/`.
-5. Runtime запускается через выбранное приложение: client, server, mapper, baker, test app или platform package.
-6. Client/server/tools используют common runtime services и при необходимости вызывают принадлежащие игре scripts/content.
+| Этап | Что уже доступно | Чего дождаться |
+|---|---|---|
+| [Сервер](../runtime/server.md) загружает модули | В `ServerInitHook` можно зарегистрировать игровые обработчики. Движок закрывает регистрацию этих хуков, инициализирует модули и вызывает `OnInit`. | Мир ещё предстоит создать или восстановить. Подпишитесь на события до их вызова. |
+| Запуск мира | При пустом документе глобальных данных сервер вызывает `OnGenerateWorld`. Иначе он загружает и инициализирует сохранённые сущности. Оба пути ведут к `OnStart`. | Нужно завершить запись начальных изменений и возобновить работу потоков. Проверяйте `IsStarted()` и `IsStartingError()`. Строка `Start server complete!` появляется в журнале до установки признака готовности. |
+| Запуск [клиента](../runtime/client.md) | Упакованный клиент проверяет обновления до создания движка. Клиентский `OnStart` вызывается после инициализации модулей. | Дождитесь соединения и входа в игру. Сам по себе запуск клиента ничего не говорит о сервере или карте. |
+| Вход в мир | Сервер передаёт клиенту представление мира. На клиенте `OnMapLoaded` может завершить и переход в режим вне карты. | Перед тем как разрешить действие, проверьте текущую карту, управляемого персонажа и наличие цели на клиенте. |
+| Действие игрока | Скрипты игры запрашивают действие. Сервер проверяет условия и применяет изменения. | Отдельно проверьте ответ, [репликацию состояния](../authority-and-networking/) и [сохранение](../persistence/). Получение ответа ещё не подтверждает запись в хранилище. |
+
+Два события `OnStart` относятся к разным экземплярам движка. Проследите эту
+границу на примере [первого клиента](../../tutorials/first-client.md) и сравните
+[поиск по одному ID на обеих сторонах](../scripting-runtime/).
 
 ## Где документировать изменения
 
 - Поведение уровня архитектуры: этот файл.
-- Навигация по исходному коду: [Source Tree Guide](../../contributing/source-tree/).
-- Точки входа приложений: [Applications](../../reference/applications.md).
-- Workflow сборки: [процесс сборки](../../how-to/build/) и [конвейер BuildTools](../../reference/cmake-and-buildtools/pipeline.md).
-- Граница script/native: [Nullability](../../../Nullability.md) и [Scripting](../../../Scripting.md).
-- Отладка платформ: [Web](../../how-to/platforms/web-debugging.md), [Android](../../how-to/platforms/android-debugging.md) и [native debugging](../../troubleshooting/debugging.md).
+- Навигация по исходному коду: [дерево исходников](../../contributing/source-tree/).
+- Точки входа приложений: [приложения](../../reference/applications.md).
+- Сборка игры — [процесс сборки](../../how-to/build/) и [конвейер BuildTools](../../reference/cmake-and-buildtools/pipeline.md).
+- Связь скриптов с нативным кодом — [допустимость null](../../contributing/coding-contracts/nullability.md) и [скрипты](../scripting-runtime/).
+- Отладка платформ: [Web](../../how-to/platforms/web-debugging.md), [Android](../../how-to/platforms/android-debugging.md) и [отладка нативного кода](../../troubleshooting/debugging.md).

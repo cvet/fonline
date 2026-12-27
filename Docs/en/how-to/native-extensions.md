@@ -32,7 +32,36 @@ The embedding project owns:
 - package payloads, signing, deployment, and release compatibility policy;
 - project tests and documentation for player-visible behavior.
 
-`FO_NATIVE_SCRIPTING` selects a scripting backend. It is not the switch for project-native extensions and must not be used as an extension-availability test.
+`FO_NATIVE_SCRIPTING` enables the native C++ script backend. It is not the switch for project-native extensions and must not be used as an extension-availability test. [Native C++ Scripting](scripting/native-cpp.md) compares script modules with extensions and shows which one suits a task.
+
+## Trace one export from CMake to a running script
+
+Start with the [headless project](../tutorials/first-project.md). All paths in
+this exercise are relative to [MinimalProject](../../../Examples/MinimalProject/README.md).
+
+1. In `CMakeLists.txt`, find `AddEngineSources(SERVER ...)` before `RegisterEngineSources()`.
+   The source enters metadata scanning and the server library. A separate
+   `StarterProjectDependency` supplies the compile definition checked by the file.
+2. Open `StarterServerExtension.cpp`. The declaration marked `///@ ExportMethod`
+   is `Server_Game_NativeStarterValue`. Its first parameter supplies the engine
+   receiver. The AngelScript caller in `Scripts/Starter.fos` writes
+   `Game.NativeStarterValue()` with no explicit engine argument.
+3. Build `RunStarterSmoke`. Find `starter_native_extension_value=42` in the
+   server output. In a disposable copy, change only the return value from `42` to `43` and
+   rebuild. The method still binds, but `run_starter_smoke.py` rejects the
+   missing marker. Restore the constant and rerun before adding a new method.
+4. For a method that needs state, follow [NativeExtensionSample](../../../Examples/NativeExtensionSample/README.md).
+   It reserves `ServerEngine::UserData` in `ServerInitHook` and supplies a deleter.
+   If your project already uses that slot, compose the two services in its owner.
+
+If the method is missing after generation, look for `NativeStarterValue` in
+`Build/<host>/GeneratedSource/MetadataRegistration-Server.gen.cpp`
+(`<host>` is `windows` or `linux`). The server entry refers to
+`Server_Game_NativeStarterValue`. A match in `MetadataRegistration-ServerStub.gen.cpp`
+alone does not confirm the implementation. Check the source registration and spelling.
+A link failure after generation can mean the declaration reached codegen but
+its implementation missed the selected library. A project export will never
+appear in the [Engine-only API reference](../reference/script-api/index.md).
 
 ## Source paths inspected
 
@@ -72,7 +101,7 @@ RegisterEngineSources()
 SetupCodeGeneration()
 ```
 
-Paths and globs resolve against the embedding project's contribution root. Arguments are role/path pairs, and an odd argument count is a configure-time error. The current helper does not reject an unknown role token: it creates an `FO_<ROLE>_SOURCE` list and still adds the file to metadata inputs, but no Engine target consumes that source list unless the role is one of the six documented below. There are no consumed `EDITOR`, `ANIMATION_VIEWER`, or `PARTICLE_VIEWER` source roles. Mapper, both focused viewers, Baker, and ASCompiler link `BakerLib`, so reusable authoring/baking support normally belongs in `BAKER`; code that is truly shared by all applications belongs in `COMMON`. Project-native Catch2 translation units belong in `TESTS`, which compiles them directly into enabled unit-test and coverage executables without adding them to runtime libraries.
+Paths and globs resolve against the embedding project's contribution root. Arguments are role/path pairs, and an odd argument count is a configure-time error. The current helper does not reject an unknown role token: it creates an `FO_<ROLE>_SOURCE` list and still adds the file to metadata inputs, but no Engine target consumes that source list unless the role is one of the six documented below. There are no consumed `EDITOR`, `ANIMATION_VIEWER`, `PARTICLE_VIEWER`, or `GEOMETRY_VIEWER` source roles. Mapper, the animation, particle and geometry viewers, Baker, and ASCompiler link `BakerLib`, so reusable authoring/baking support normally belongs in `BAKER`; code that is truly shared by all applications belongs in `COMMON`. Project-native Catch2 translation units belong in `TESTS`, which compiles them directly into enabled unit-test and coverage executables without adding them to runtime libraries.
 
 Every resolved file is appended to both its role source list and `FO_SOURCE_META_FILES`. A header registered as `COMMON` is also added to generated common-header inputs. Register only files intended for codegen inspection: a vendored source tree belongs in a dedicated library target, not in a broad extension glob.
 
@@ -171,9 +200,10 @@ Implement each hook exactly once. Multiple declarations with one generated fallb
 Hook bodies run at lifecycle or policy boundaries. They must preserve engine invariants and follow the owning subsystem's exception contract. In particular:
 
 - shutdown hooks are called through guarded shutdown paths and should release resources without throwing;
-- visibility hooks execute on authoritative server paths and must not introduce unsynchronized mutable global state;
-- configuration hooks run while parsing settings and must return the documented changed/not-changed signal;
+- `ApplicationInitHook` and `ClientStartupSettingsHook` may adjust the settings they receive before the application or client starts, and return nothing;
 - baker setup should append only requested project bakers and retain shared baking context ownership correctly.
+
+Visibility rules are not `///@ EngineHook` entry points. They live in the gameplay hook table `ServerEngine::Hooks`. A server extension claims a rule from `ServerInitHook`, for example with `server->Hooks.SetCritterVisibility(owner, fn)`. Each hook has at most one owner, which may also be a native script library; a second claim stops the server start, and no hook can change after initialization. The callbacks run on any server thread, so they must not introduce unsynchronized mutable global state.
 
 Map-view visibility has its own critter and item hooks, separate from ordinary observer visibility. They receive a nullable Entity context and view center; the project casts/interprets the context and chooses null behavior. The server supplies complete cover and requires synchronous read-only hooks. See [map-view visibility](../explanation/runtime/server.md#bounded-map-views).
 
@@ -256,6 +286,7 @@ Treat an Engine gitlink change as an extension compatibility event:
 - [Embedding Project](build/embedding-project.md) - engine/game repository ownership.
 - [BuildTools Pipeline](../reference/cmake-and-buildtools/pipeline.md) - stage and library composition.
 - [Generated API and Metadata](../reference/metadata/index.md) - metadata and generated script API.
+- [Native C++ Scripting](scripting/native-cpp.md) - game logic as C++20 script modules built by the baker.
 - [Smart Pointers](../contributing/coding-contracts/smart-pointers.md) - native pointer vocabulary.
 - [Nullability](../contributing/coding-contracts/nullability.md) - native/script nullability boundary.
 - [Exception Safety](../contributing/coding-contracts/exception-safety.md) - lifecycle and mutation exception contracts.

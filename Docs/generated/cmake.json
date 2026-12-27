@@ -28,11 +28,11 @@
     "declared interface default"
   ],
   "summary": {
-    "option_count": 67,
+    "option_count": 68,
     "required_option_count": 8,
-    "optional_option_count": 59,
+    "optional_option_count": 60,
     "options_by_cache_type": {
-      "BOOL": 38,
+      "BOOL": 39,
       "STRING": 29
     },
     "options_by_category": {
@@ -46,7 +46,7 @@
       "output": 2,
       "profiling": 2,
       "project-identity": 4,
-      "quality": 2,
+      "quality": 3,
       "rendering": 2,
       "rendering-shape": 2,
       "scripting": 5,
@@ -55,7 +55,7 @@
       "tooling": 1
     },
     "stage_count": 10,
-    "helper_count": 9
+    "helper_count": 10
   },
   "options": [
     {
@@ -798,6 +798,17 @@
       "description": "Generate the code-coverage configuration; this mode cannot be combined with application or unit-test build modes.",
       "affects_baking": false,
       "id": "cmake.option.FO_CODE_COVERAGE"
+    },
+    {
+      "name": "FO_FUZZING",
+      "cache_type": "BOOL",
+      "value_kind": "boolean",
+      "required": false,
+      "default": "OFF",
+      "category": "quality",
+      "description": "Generate the libFuzzer application that feeds mutated input to parsers of external data; requires Clang on a non-Windows host.",
+      "affects_baking": false,
+      "id": "cmake.option.FO_FUZZING"
     }
   ],
   "stages": [
@@ -970,6 +981,14 @@
       "source": "BuildTools/cmake/helpers/Build.cmake",
       "description": "Add project-relative include directories when Native scripting is enabled.",
       "id": "cmake.helper.AddNativeIncludeDir"
+    },
+    {
+      "name": "AddSystemIncludeDirectories",
+      "kind": "macro",
+      "signature": "AddSystemIncludeDirectories(<directory> [...])",
+      "source": "BuildTools/cmake/helpers/Build.cmake",
+      "description": "Add include directories of vendored libraries for every later target. Warnings inside their headers are not reported, while a warning in an own source is a build error.",
+      "id": "cmake.helper.AddSystemIncludeDirectories"
     },
     {
       "name": "AddBakingTarget",

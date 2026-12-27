@@ -42,10 +42,13 @@ private:
     void StartAsyncWrite();
     void AsyncWriteComplete(std::error_code error, size_t bytes);
     void NextAsyncWrite();
+    void WriteSendBuf();
+    void CloseSocket();
 
     void DispatchImpl() override;
     void DisconnectImpl() override;
 
+    // Belongs to the io thread once reading starts; other threads only take its executor and queue work there
     asio::ip::tcp::socket _socket;
     std::atomic_bool _writePending {};
     vector<uint8_t> _inBufData {};
@@ -68,10 +71,16 @@ private:
     void Run();
     void AcceptNext();
     void AcceptConnection(std::error_code error, unique_ptr<asio::ip::tcp::socket> socket);
+    void RetryAcceptLater();
+
+    // Long enough not to spin while the system is out of descriptors, short enough for a player not to notice
+    static constexpr std::chrono::milliseconds ACCEPT_RETRY_DELAY {500};
 
     ptr<ServerNetworkSettings> _settings;
     asio::io_context _context {};
     asio::ip::tcp::acceptor _acceptor;
+    asio::steady_timer _acceptRetryTimer;
+    bool _acceptFailing {};
     NewConnectionCallback _connectionCallback;
     thread _runThread {};
 };
@@ -112,7 +121,7 @@ NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSett
         LogSocketOperationError("set TCP_NODELAY", no_delay_error);
     }
 
-    _inBufData.resize(_settings->Network.NetBufferSize);
+    _inBufData.resize(numeric_cast<size_t>(_settings->Network.NetBufferSize));
 }
 
 void NetworkServerConnection_Asio::LogSocketOperationError(string_view operation, const std::error_code& error)
@@ -168,7 +177,7 @@ void NetworkServerConnection_Asio::NextAsyncRead()
         AsyncReadComplete(error, bytes);
     }};
 
-    async_read(_socket, asio::buffer(_inBufData), asio::transfer_at_least(1), read_handler);
+    asio::async_read(_socket, asio::buffer(_inBufData), asio::transfer_at_least(1), read_handler);
 }
 
 void NetworkServerConnection_Asio::StartAsyncWrite()
@@ -200,18 +209,37 @@ void NetworkServerConnection_Asio::NextAsyncWrite()
     _sendBuf = SendCallback();
 
     if (!_sendBuf.empty()) {
-        auto write_handler {[lifetime = shared_from_this(), this](std::error_code error, size_t bytes) FO_DEFERRED {
+        asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
             ignore_unused(lifetime);
-            AsyncWriteComplete(error, bytes);
-        }};
-
-        // A member, unlike the other transports: the write reads the bytes after this returns, and
-        // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
-        async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_handler);
+            WriteSendBuf();
+        });
     }
     else {
         _writePending = false;
     }
+}
+
+void NetworkServerConnection_Asio::WriteSendBuf()
+{
+    auto write_guard {scope_fail([this]() noexcept { _writePending = false; })};
+
+    auto write_handler {[lifetime = shared_from_this(), this](std::error_code error, size_t bytes) FO_DEFERRED {
+        ignore_unused(lifetime);
+        AsyncWriteComplete(error, bytes);
+    }};
+
+    // The system takes a large batch in parts as the peer frees its window, so each part shows a live peer
+    auto write_progress {[this](const std::error_code& error, size_t bytes) FO_DEFERRED -> size_t {
+        if (!error && bytes != 0) {
+            RegisterDelivery(nanotime::now());
+        }
+
+        return asio::transfer_all()(error, bytes);
+    }};
+
+    // A member, unlike the other transports: the write reads the bytes after this returns, and
+    // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
+    asio::async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_progress, write_handler);
 }
 
 void NetworkServerConnection_Asio::DispatchImpl()
@@ -220,6 +248,15 @@ void NetworkServerConnection_Asio::DispatchImpl()
 }
 
 void NetworkServerConnection_Asio::DisconnectImpl()
+{
+    // Queued behind a batch that was dispatched before, so its bytes still reach the socket first
+    asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
+        ignore_unused(lifetime);
+        CloseSocket();
+    });
+}
+
+void NetworkServerConnection_Asio::CloseSocket()
 {
     std::error_code shutdown_error {};
     _socket.shutdown(asio::ip::tcp::socket::shutdown_both, shutdown_error);
@@ -233,6 +270,7 @@ void NetworkServerConnection_Asio::DisconnectImpl()
 NetworkServer_Asio::NetworkServer_Asio(ptr<ServerNetworkSettings> settings, NewConnectionCallback callback) :
     _settings {settings},
     _acceptor(_context, asio::ip::tcp::endpoint(asio::ip::tcp::v6(), numeric_cast<uint16_t>(settings->Network.ServerPort))),
+    _acceptRetryTimer {_context},
     _connectionCallback {std::move(callback)}
 {
     AcceptNext();
@@ -243,7 +281,8 @@ void NetworkServer_Asio::ShutdownImpl()
 {
     FO_TRACE_ZONE(Network);
 
-    _context.stop();
+    // Queued behind the closes of the connections that shutdown has just disconnected
+    asio::post(_context, [this] { _context.stop(); });
     _runThread.join();
 }
 
@@ -278,6 +317,11 @@ void NetworkServer_Asio::AcceptConnection(std::error_code error, unique_ptr<asio
     }};
 
     if (!error) {
+        if (_acceptFailing) {
+            _acceptFailing = false;
+            logging::write("TCP connections are accepted again");
+        }
+
         try {
             auto connection {safe_alloc::make_shared<NetworkServerConnection_Asio>(_settings, std::move(socket))};
             connection->StartAsyncRead(); // shared_from_this() is not available in constructor so StartRead/NextAsyncRead is called after
@@ -307,11 +351,24 @@ void NetworkServer_Asio::AcceptConnection(std::error_code error, unique_ptr<asio
 
         rearm_accept();
     }
-    else {
-        if (error != asio::error::operation_aborted) {
+    else if (error != asio::error::operation_aborted) {
+        if (!_acceptFailing) {
+            _acceptFailing = true;
             logging::write(logging::type::warning, "Accept error: {}", GetAsioErrorText(error));
         }
+
+        RetryAcceptLater();
     }
+}
+
+void NetworkServer_Asio::RetryAcceptLater()
+{
+    _acceptRetryTimer.expires_after(ACCEPT_RETRY_DELAY);
+    _acceptRetryTimer.async_wait([this](std::error_code error) FO_DEFERRED {
+        if (!error) {
+            AcceptNext();
+        }
+    });
 }
 
 FO_END_NAMESPACE

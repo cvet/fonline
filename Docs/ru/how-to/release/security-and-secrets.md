@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/security-and-secrets.html
 ---
 
 # Безопасность и секреты
-<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"573d23b2e91a3d6ba851db65298ef34bc6f2b37a210711ec701b1ccce187d016"} -->
+<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"5130daa5b509df382e72a1326bb2ef0a7a680867e1477123d2105fe6a46b420a"} -->
 Это руководство определяет переиспользуемые границы FOnline для credentials, подстановки конфигурации, подписи пакетов, CI, диагностики и incident response. Оно не выбирает secret manager, поставщика сертификатов, production account, срок хранения или incident policy для подключающей игры.
 
 Используйте [Project Configuration](../build/project-configuration.md) для общего precedence `.fomain`, [Packaging and Release](packaging.md) для производства артефактов и [Client Updater](../../explanation/runtime/client-updater.md) для границы загружаемого native runtime.
@@ -90,9 +90,8 @@ Engine **не** определяет тип credential, не шифрует sett
 - config values после разрешения являются обычными strings;
 - `GlobalSettings::Save()` выводит применённые значения в baking mode;
 - `ConfigBaker` записывает применимые значения в side-specific internal configs;
-  game settings из `Baking.BootstrapGameSettings` записываются полностью во
-  все baked sub-configs, поскольку их consumers запускаются до появления
-  metadata;
+  game settings из `Baking.BootstrapGameSettings` попадают также в меньший
+  профиль, который упаковщик встраивает в executables и runtime libraries;
 - `GlobalSettings::Draw()` отображает зарегистрированные setting values;
 - project code, third-party libraries, crash handlers, CI shells и signing tools могут логировать свои inputs;
 - custom setting, признанный неизвестным во время baking, логируется вместе с текущим значением.

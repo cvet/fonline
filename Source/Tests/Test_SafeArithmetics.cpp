@@ -308,6 +308,18 @@ TEST_CASE("SafeArithmetics")
         CHECK(iround<int32_t>(1.4f) == 1);
         CHECK(iround<int32_t>(1.6f) == 2);
         CHECK(iround<int32_t>(-1.6f) == -2);
+
+        // Halves go away from zero, and their neighbours must not be pulled over by a rounding addition
+        for (float64_t value : {0.0, -0.0, 0.5, -0.5, 1.5, -1.5, 2.5, -2.5, 0.49999999999999994, -0.49999999999999994, 2147483646.5, -2147483647.5, 4503599627370495.5, -4503599627370495.5, 9007199254740993.0, 9223372036854774784.0, -9223372036854775808.0}) {
+            CHECK(iround<int64_t>(value) == std::llround(value));
+        }
+        for (float32_t value : {0.5f, -0.5f, 2.5f, -2.5f, 0.49999997f, -0.49999997f, 8388607.5f, -8388607.5f, 16777216.0f}) {
+            CHECK(iround<int32_t>(value) == std::lroundf(value));
+        }
+
+        CHECK(iround<int32_t>(2147483647.4) == std::numeric_limits<int32_t>::max());
+        CHECK_THROWS_AS((iround<int32_t>(2147483647.5)), OverflowException);
+        CHECK_THROWS_AS((iround<uint8_t>(-0.5f)), OverflowException);
         CHECK_THROWS_AS((iround<int32_t>(std::numeric_limits<float32_t>::infinity())), OverflowException);
         CHECK_THROWS_AS((iround<int32_t>(-std::numeric_limits<float32_t>::infinity())), OverflowException);
         CHECK_THROWS_AS((iround<int32_t>(std::numeric_limits<float32_t>::quiet_NaN())), OverflowException);

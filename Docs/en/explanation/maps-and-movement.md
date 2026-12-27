@@ -8,13 +8,15 @@ permalink: /Docs/en/explanation/maps-and-movement.html
 
 # Maps, Movement, and Geometry
 
-Engine geometry/movement owners: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers and tests.
+A door can look open, still block a path and change state again before a critter arrives. Trace these decisions separately.
 
-For `.fomap` sections, placement identity/ownership, Mapper round-trips, side-specific baking and runtime materialization, see [Map Format](../how-to/content/map-format.md).
+1. The [map file](../how-to/content/map-format.md) places the item. Its [footprint](#item-direction-and-footprint) determines which cells the server and client index.
+2. [Blocking flags](#blocking-model) describe those cells. [Path finding](#path-finding) chooses a route for one body and one goal using the current flags.
+3. A [movement context](#movement-contexts) evaluates the route over time. Check how it finished before running the next action. The [NPC patrol recipe](../how-to/mechanics/npc-patrol.md) does this on the server.
 
 ## Ownership model
 
-Engine owns coordinate types, path algorithms, interpolation and file loading. Projects own maps, blockers, encounter rules and gameplay navigation/quests.
+The Engine provides coordinates, loading, search and interpolation in `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*` and `MapLoader.*`. The project decides who may open a door, when it changes the item's flags and how to handle a failed move.
 
 ## Coordinate and direction types
 
@@ -50,16 +52,16 @@ Sub-hex pixel offsets use the hex **visual center**, bounded by `±{MAP_HEX_WIDT
 
 `GeometryHelper::GetHexPos`, `MapView::GetHexMapPos` and per-`Field` `Offset` return the **top-left** origin, stepping by `MAP_HEX_WIDTH` / `MAP_HEX_LINE_HEIGHT`. `HexView::AddSprite` anchors critters/items at origin `+ {MAP_HEX_WIDTH/2, MAP_HEX_HEIGHT/2}`; `MapView::GetHexScreenPos` returns this visual center (critter feet).
 
-When combining center offsets with `GetHexMapPos`, apply that half-hex bias. `GetHexAtScreen` subtracts it before `GetHexPosCoord`, selecting the nearest visual center and returning an in-range center offset without clamping. `UpdateTransparentEgg` and critter-based `SetTransparentEgg` add/subtract the same bias. `GetHexScreenPos(hex) + offset` projects directly without another bias.
+When combining center offsets with `GetHexMapPos`, apply that half-hex bias. `GetHexAtScreen` subtracts it before `GetHexPosCoord`, selecting the nearest visual center and returning an in-range center offset without clamping. `UpdateTransparentEgg` and critter-based `SetTransparentEgg` add/subtract the same bias. `GetHexScreenPos(hex) + offset` projects directly without another bias. `MapView::InstantScrollTo` and `MapView::ScrollToHex` put this visual center in the middle of the view, the latter with the given center offset added.
 
 ## Geometry modes
 
 `hdir` is compiled differently depending on `FO_GEOMETRY`:
 
 - `FO_GEOMETRY == 1` — six directions: north-east, east, south-east, south-west, west, north-west.
-- `FO_GEOMETRY == 2` — eight directions: the six above plus south and north.
+- `FO_GEOMETRY == 2` — eight directions in index order: north-east, east, south-east, south, south-west, west, north-west, north.
 
-`GameSettings::MAP_DIR_COUNT` participates in direction normalization. When changing geometry, inspect compile-time geometry settings, generated value types, path-finding tests, and any rendering code that projects map positions.
+For example, index `3` means south-west (210°) on a hex grid and south (180°) on a square grid. Check authored [`MultihexLines`](../how-to/content/prototype-format.md) when changing geometry. Their indices depend on `GameSettings::MAP_DIR_COUNT`. Review generated value types, path-finding tests and projection code too.
 
 `mdir` stores normalized angles and `hdir` stores discrete map directions. Use the shared conversion helpers when moving or reversing directions: square builds place the north direction at angle `0`, so hand-written angle bucketing must handle wraparound at `360`/`0`.
 
@@ -75,7 +77,7 @@ The map camera uses a world frame of `+X` right, `+Y` up, and `+Z` map-south, wi
 
 ## Geometry helper responsibilities
 
-`GeometryHelper` is a static utility class. It owns coordinate projection and directional math such as:
+`GeometryHelper` is a namespace. It owns coordinate projection and directional math such as:
 
 - map hex/tile to projected screen/map coordinate conversion: `GetHexPos()`, `GetHexPosCoord()`, `GetHexOffset()`;
 - hex/offset canonicalization: `NormalizeHexOffset()` rewrites a projected point to the nearest in-bounds hex plus a small local offset;
@@ -130,21 +132,19 @@ its center. The same hex and a blocked target both have length zero; the path
 and its reported length agree. `Test_ClientMapPaths.cpp` exercises these script
 exports with a real client map and multihex critter.
 
+The client coordinate overloads in `Source/Scripting/ClientMapScriptMethods.cpp` have a shortcut. For identical hexes they return an empty path and length zero. For distinct **adjacent** hexes at `cut = 0`, both coordinate versions of `GetPath` return one direction and `GetPathLength` returns one, even across a blocker. The callback overload requires a callback but does not invoke it here. With positive `cut` the move is empty. With negative `cut` these adjacent cases disagree in the current implementation (empty path, length one). Use a nonnegative cut and the critter overload to preview actual clearance. The server checks its own map.
+
 For non-adjacent hexes, the client `Map.GetPath(fromHex, toHex, cut, gagCallback)`
 overload applies `cut` and the gag predicate in one native search. A permitted gag
 may be crossed even when the ordinary physical route is blocked; a refused gag
 or a solid non-gag blocker still prevents that route. Cut zero reaches the exact
 target, a positive cut stops within the requested distance, and a start already
 within that distance needs no movement. Negative cut follows native zero-cut
-normalization. The existing adjacent-hex shortcut is unchanged. The native client
+normalization. The native client
 map tests exercise the exported callback, real script-function argument/return
 conversion and a complete wall barrier, separately from core path-finding tests.
 
-`MapManager::FindPathToAny()` builds an indexed target set and supplies it through `CheckTarget`,
-so a server caller can find the nearest reachable exact target with one search instead of launching a
-full path search for every candidate. The server script `Map.FindPathToAny(...)` overloads expose
-the same operation for a raw start hex or a critter and return both the selected target and route
-length through output arguments.
+On the server, `Map.GetPathLength` returns zero for both an already satisfied goal and a failed search. To distinguish them for **exact** targets, use `Map.FindPathToAny` with a nonempty list of in-bounds cells, even for one candidate. Check the boolean before reading the selected target. A start already in the list succeeds with length zero. Failure returns false and sets the length to zero. The critter overload takes its body size into account. `MapManager::FindPathToAny()` indexes candidates for one `CheckTarget` search. Route costs can make a farther cell cheaper to reach.
 
 For a set of targets that each needs a reachability answer rather than one chosen route,
 `PathFinding::FindReachable()` performs one breadth-first flood from `FromHex` and stops when
@@ -162,9 +162,9 @@ estimate is zero, so the search spreads evenly toward the nearest reachable
 goal. Each step costs one; `DeferGag` adds ten, and `DeferCritter` adds
 `CritterDetour` (clamped to zero if negative). A shorter way around a critter is
 preferred, but a critter standing in a doorway may be crossed instead of routing
-around the whole building. This replaces the former rule that charged more than
-any critter-free route: a ring of critters no longer makes the search exhaust a
-large free region before considering a route through them.
+around the whole building. The bounded cost also keeps a ring of critters from
+making the search exhaust a large free region before it considers a route
+through them.
 
 For a single `ToHex`/`Cut` goal, the search checks the goal disk before its first
 step. A hex occupied by a critter may be crossed at its detour cost but is not a
@@ -181,6 +181,17 @@ search returns `TooFar`; closing the whole reachable region returns `NoWay`.
 The engine caches each single-hex `CheckHex` answer, while multihex footprints
 are checked for the entry direction, so an actor can enter the same center hex
 from one side but not another.
+
+The step limit applies independently of cost. The first pass keeps only the
+cheapest route to each hex. Its answer stands unless the pass met an obstacle
+that costs extra and the limit cut a route that could have ended cheaper than
+the one found. If the first pass found no route, a second pass by steps alone
+tells whether any fits the limit. The last pass keeps every route that is
+cheaper or shorter than the others through the same hex. A detour that exceeds
+the limit therefore cannot displace a shorter route through an obstacle, and an
+ordinary request does not pay for the extra routes. The passes share the cached
+`CheckHex` answers. The `PathFindingCost` benchmark covers obstacles, a tight
+limit and multihex actors.
 
 After finding the cheapest goal, the search settles all equally cheap choices
 and backtracks along the straightest cheapest route. For equally cheap goals
@@ -225,14 +236,20 @@ distances. Behavior:
   snapped to the reached hex center. `MapView::FindPath` and `MapManager::FindPath` fill
   `FromHexOffset` from the supplied critter automatically.
 
-Callers supply `ToHexOffset` and consume `EndHexOffset` directly: on the client through
-`MapView::FindPath` plus the cut-aware `Critter.MoveToHex(hex, cut, hexOffset, speed)` script
-overload; on the server through `MapManager::FindPath` plus
-`Critter.MoveToHex(hex, cut, endHexOffset, speed)`. The resolved offset travels in the existing
-`SendCritterMove` end-offset field (a concrete `ipos16`), so client prediction and server
-authority stop at the same continuous point and there is no protocol change.
+Both movement requests clamp the target offset to half a hex on each axis. The client overload `Critter.MoveToHex(hex, cut, hexOffset, speed)` accepts `ipos32` and returns a nullable movement context. The corresponding server overload `Critter.MoveToHex(hex, cut, endHexOffset, speed, gagCallback)` accepts `ipos16` and returns a [context that may already be complete](#movement-contexts). The resolved `ipos16` travels in the `SendCritterMove` end-offset field.
 
 ## Blocking model
+
+Read these as the contribution of **one item** on each cell it covers. A shot blocker always blocks ordinary movement too.
+
+| `NoBlock` | `ShootThru` | Movement | Shots |
+| --- | --- | --- | --- |
+| `False` | `False` | Blocked | Blocked |
+| `True` | `False` | Blocked | Blocked |
+| `False` | `True` | Blocked | Allowed |
+| `True` | `True` | Allowed | Allowed |
+
+For example, open a passable door by setting both flags to `True`. If a path still fails, inspect overlapping footprints, static scenery, scroll boundaries and manual blocks. `StaticMap::ApplyItemToField`, `Map::RecacheHexFlags` and `MapView::RecacheHexFlags` apply the same item rule. Allowing an `IsGag` item in a path query only changes the search. Gameplay must still arrange passage.
 
 `HexBlockResult` expresses path-finding priority:
 
@@ -252,7 +269,7 @@ the origin, `MultihexMesh` cells and the lines expanded from each origin, as
 [resolved from the item and its sprite geometry](#item-direction-and-footprint).
 Changes to `NoBlock`, `ShootThru`, `IsGag` or `IsTrigger` recache all those fields.
 Recaching only the sprite origin leaves stale server blockers after a wide door
-opens even when the client already admits the route. The `MapHexOperations`
+opens even when the client already admits the route. The `AngelScriptMapHexOperations`
 `MultihexItemFlagChanges` regression covers movement/shooting transitions and
 retains blocking contributed by a different item on a shared cell.
 
@@ -350,13 +367,10 @@ static map is loaded. Controls and layers are in the
 `GetDistance` involving an item measures from the nearest footprint hex, through
 `GeometryHelper::GetDistanceToHexes`: critter-to-item, hex-to-item and
 item-to-critter use that hex, item-to-item takes the minimum over the pairs of
-footprint hexes. The critter's multihex radius is still subtracted where it was
-before. The signatures are unchanged and nothing fails to compile or bake, so
-the results of existing calls change for every item that has `MultihexLines`,
-`MultihexMesh` or baked sprite geometry; items without any keep their results.
-Find affected call sites by searching scripts for `GetDistance(` calls that take
-an `Item` or `StaticItem`. The server adds `Game.GetDistance` overloads for a critter
-and a `StaticItem` in both orders.
+footprint hexes. The critter's multihex radius is subtracted from the distance.
+An item without `MultihexLines`, `MultihexMesh` or baked sprite geometry is
+measured from its own hex. The server also has `Game.GetDistance` overloads for a
+critter and a `StaticItem` in both orders.
 
 `Game.GetContactHexes(a, b, aHex, bHex)` takes the same argument pairs as
 `GetDistance` (server: `Critter`, `Item`, `StaticItem`, `mpos`; client:
@@ -406,25 +420,15 @@ the origin first:
   the direction for a script preview; `Map.DrawMapSprite` then applies the screen
   shift of that angle as `ItemHexView` does for a placed item.
 
-`Map.CheckPlaceForItem` (both overloads) and the native
-`Map::IsValidPlaceForItem` are removed, and a script that calls them fails to
-compile: AngelScript reports `No matching signatures to
-'Map::CheckPlaceForItem(...)'`, Managed C# reports `CS1061`. The old check
-answered whether `IsHexMovable(hex)` held and no critter stood on the cells of the
-prototype's `MultihexLines` walked from `hex`, ignoring `MultihexMesh`, the sprite
-geometry and the direction. For the `hstring` overload resolve the prototype with
-`Game.GetProtoItem(pid)` first, and pass the prototype's own `proto.Dir`. For a
-prototype without mesh and sprite geometry the footprint beyond the origin is
-exactly its line cells, so the equivalent is, in AngelScript, `mpos[] fp =
-map.GetItemFootprintHexes(proto, hex, proto.Dir); bool ok = map.IsHexMovable(fp[0]);
-for (uint i = 1; ok && i < fp.length(); i++) { ok =
-map.GetCrittersOnHex(fp[i], CritterFindType::Any).length() == 0; }` and, in
-Managed C#, `List<mpos> fp = ...; bool ok = map.IsHexMovable(fp[0]); for (int i = 1;
-ok && i < fp.Count; i++) { ok = map.GetCrittersOnHex(fp[i],
-CritterFindType.Any).Count == 0; }`. With a mesh or sprite geometry the same
-code also covers those cells, which is the new footprint. Requiring `IsHexMovable` for every footprint
-hex is a stricter policy, not the old check. The full migration record is in the
-[changelog](../reference/changelog.md).
+The Engine has no method that decides whether an item may be placed on a hex,
+because that policy belongs to the project. A script checks the footprint itself:
+
+1. Resolve the prototype with `Game.GetProtoItem(pid)` when only its ID is known.
+2. Get the footprint with `map.GetItemFootprintHexes(proto, hex, proto.Dir)`, or
+   with the direction the item will have.
+3. Require `map.IsHexMovable` for the origin, which comes first, and no critter
+   from `map.GetCrittersOnHex` on the other hexes. Requiring `IsHexMovable` for
+   every footprint hex is a stricter policy.
 
 ## Static item removal
 
@@ -434,7 +438,7 @@ Baked static items live in `StaticMap` (`Source/Server/StaticMap.h`), which `Map
 
 The mechanics:
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
+- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
 - `Map` derives three caches from it in `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: the removed-id set, a `vector` of the surviving static items, and a `StaticMap::Field` override for each hex a removed item covered. All three stay empty while the map keeps every baked item, so an untouched map reads the shared grid with no extra indirection.
 - `Map::RemoveStaticItem()` owns the append-only rule: it refuses a runtime static item, returns `false` for an id already in the list, and otherwise appends the id and rebuilds the caches itself.
 - `Map::GetStaticField()` returns the override when one exists, otherwise a non-empty field of the map's [runtime static items](#runtime-map-content), otherwise the shared cell. Every static query (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) and both blocking queries go through it, so a removed item is gone from movement, shooting, triggers, and lookup alike.
@@ -477,6 +481,12 @@ Under caller-held map cover, native `Map::GetMovableHexesInSight` / script `Map.
 `MapView::TraceMoveWay()` adds map blocking; only the client's [direct-move controller](runtime/client.md#held-direction-movement) calls it.
 
 ## Movement contexts
+
+On the server, hold cover for the critter and map. `StartCritterMoveToHex` in `Source/Scripting/ServerCritterScriptMethods.cpp` validates the request, searches and can stop a previous route even when the new one fails. Use a path query for a preview.
+
+- Check `IsCompleted()` on the returned context immediately. A zero speed completes as `CantMove`. Speeds outside `0..65535` throw. For a moving leg, speed is distance per second in the map's projected pixel metric (`MovingContext::EvaluateSegment` applies `GetYProj()` to Y).
+- If complete, read `GetCompleteReason()`. Already within range counts as `Success`. A busy exact target can give `HexBusy`, a length limit `HexTooFar` and no route `Deadlock`. Waiting for a future stop event for this request would stall the action.
+- Otherwise observe `Game.OnCritterStopMoving`, verify the critter still belongs to the intended action and inspect `GetMovingState()`. A script can stop or replace a route. Recheck interaction conditions at the destination.
 
 `Source/Common/Movement.h` defines movement state and interpolation:
 
@@ -527,15 +537,15 @@ shrink/grow preservation and removal independently of map geometry.
 
 ## Map loading
 
-`Source/Common/MapLoader.h` exposes `MapLoader::Load()`:
+`Source/Common/MapLoader.h` declares this function inside namespace `MapLoader`.
 
 ```cpp
-static void Load(
+void Load(
     string_view name,
     string_view file_name,
     const string& buf,
     const EngineMetadata& meta,
-    HashResolver& hash_resolver,
+    hash_resolver& hashes,
     const CrLoadFunc& cr_load,
     const ItemLoadFunc& item_load);
 ```
@@ -545,7 +555,7 @@ The loader parses a map buffer, uses `file_name` in source diagnostics, and call
 - `CrLoadFunc(ident_t id, ptr<const ProtoCritter> proto, ptr<const map<string_view, string_view>> kv)`
 - `ItemLoadFunc(ident_t id, ptr<const ProtoItem> proto, ptr<const map<string_view, string_view>> kv)`
 
-This keeps file parsing generic while letting server/tools decide how loaded critters/items become live entities or editor objects.
+`MapBaker` and Mapper use the parser for authored source. At runtime the server and client read their own baked binaries, checking the header with `MapLoader::ReadBakedFileHeader`. Rebuild both sides from the same source when the file version changes.
 
 `MapLoader::EnumerateMaps(file_name, buf)` returns the map names declared by a source file without materializing their entities. Keep source-name diagnostics and multi-map enumeration covered when changing the parser.
 

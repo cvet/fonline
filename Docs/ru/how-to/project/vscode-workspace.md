@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/vscode-workspace.html
 ---
 
 # Настройка рабочей области VS Code для проекта FOnline
-<!-- docs-translation: {"document_id":"project-vscode-workspace","locale":"ru","source_path":"Docs/en/how-to/project/vscode-workspace.md","source_sha256":"fe1616d11f27cdc8be42efcf9bda67d8709db4d86003195b2ff5589be0ebf5c9"} -->
+<!-- docs-translation: {"document_id":"project-vscode-workspace","locale":"ru","source_path":"Docs/en/how-to/project/vscode-workspace.md","source_sha256":"0cfda8d6af4263ca42766e30aaab94541f6a96254036fa000fd88723e7680d6d"} -->
 Это руководство показывает, как настроить Visual Studio Code для встраивающего
 игрового проекта, который использует расширения, принадлежащие движку: FOnline
 Tools и отладчик AngelScript. Оно описывает грамматику меток задач и запусков,
@@ -354,8 +354,9 @@ linux, `darwin` - macOS. Любое другое значение или отс�
 
 Не ставьте голый `python` в общую задачу. На рабочем хосте Windows это имя может
 указывать на Python 2, а скрипты BuildTools движка под Python 2 не разбираются.
-`BuildTools/build.cmd` предпочитает лаунчер `py -3` и откатывается на `python`.
-`BuildTools/build.sh` предпочитает `python3` и откатывается на `python`.
+`BuildTools/build.cmd` пробует лаунчер `py -3`, затем `python`.
+`BuildTools/build.sh` пробует `python3`, самый новый `python3.N`, затем
+`python`. Оба пропускают интерпретатор ниже 3.12.
 Повторите это в задачах с блоками по ОС: `py` с первым аргументом `-3` в Windows
 и `python3` в Linux. У такой задачи есть блоки `windows` и `linux`, поэтому в
 macOS она не показывается.

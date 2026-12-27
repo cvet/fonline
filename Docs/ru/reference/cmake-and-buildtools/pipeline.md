@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"644506dce7a6fced3b02cc0165d797054d2e569dd81f08e2cad4d78bf1b86e23"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"6855f3f0b3948d15d97e46e885b1a1aa8eac2e5bcc29b2da10a45cefa227e7ef"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -209,11 +209,16 @@ library Engine.
 generated output path, project names, embedded data capacity, metadata source
 files и добавленные common headers.
 
-`CodeGeneration` отслеживает аргументы, metadata и скрипт генератора через stamp
-`CodeGenTouch`. Сгенерированные headers, includes и C++ files объявлены как
-byproducts: неизменившееся содержимое сохраняет timestamp даже после
-`ForceCodeGeneration`, поэтому обновление stamp само по себе не пересобирает
-потребителей. Перед их запуском `EnsureCodegenOutputs.cmake` восстанавливает
+`CodeGeneration` через метку `CodeGenTouch` отслеживает файл аргументов,
+метаданные, шаблоны, генератор, версию Engine и состояние Git. Переключение
+веток проекта на одном коммите обновляет `FO_GIT_BRANCH`. В рабочей копии
+Engine цель `CodeGenerationRevision` при каждой сборке проверяет отслеживаемые
+файлы и обновляет свой файл при смене ревизии или её суффикса `-dirty`.
+Генератор атомарно заменяет каждый изменившийся файл. Сравнение учитывает
+границы строк и считает LF и CRLF эквивалентными. Неизменившиеся заголовки,
+включаемые файлы и исходники C++ сохраняют время записи даже после
+`ForceCodeGeneration`.
+Перед запуском потребителей `EnsureCodegenOutputs.cmake` восстанавливает
 отсутствующие outputs той же командой генератора, в том числе для Makefiles,
 где одних зависимостей byproducts недостаточно. Ошибка генератора остаётся
 ошибкой сборки. Изменения аргументов или metadata по-прежнему вызывают генерацию
@@ -223,14 +228,21 @@ byproducts: неизменившееся содержимое сохраняет
 и Ninja. Эти проверки конкретных generators не доказывают отсутствие повторной
 генерации Visual Studio после reconfigure без изменений.
 
+В сборках Managed цель `ManagedPInvokeTable` ждёт завершения `SetupManagedRuntime`.
+Таблица адресов зависит от утилиты чтения символов, генератора и самих
+архивов библиотек. Замена архива обновляет таблицу, даже когда метка
+подготовки среды выполнения осталась прежней. Исходник с постоянным именем
+`ManagedPInvokeTable.gen.cpp` подключает таблицу Debug или Release в той же
+конфигурации, которую использует Mono.
+
 Связанный документ: [GeneratedApiAndMetadata.md](../metadata/index.md).
 
 ### `CoreLibs.cmake`
 
 Создаёт core static libraries из списков, подготовленных в
 `EngineSources.cmake`. В зависимости от включённых options текущие обязанности
-охватывают Essentials, Common, frontend/headless app layers, scripting
-integration libraries, client/server libraries, baker libraries и testing
+охватывают Essentials, Common, frontend/headless app layers, библиотеки скриптов
+AngelScript, Managed и Native, client/server libraries, baker libraries и testing
 support.
 
 `EngineSources.cmake` включает нативный модуль `EffekseerCompiler.h/.cpp` в
@@ -241,6 +253,11 @@ path/size/write-time эффекта в `BakeOutput/.baker-cache`. Runtime librar
 Web clients не зависят от compiler target или host process: они используют
 предварительно запечённый `.efk`. Server-only build больше не включает
 BakerLib только из-за `FO_BUILD_SERVER`.
+
+Когда `FO_NATIVE_SCRIPTING_STATIC_ROLES` называет роль, `Init.cmake` ищет
+проект Native-скриптов, созданный при bake, а эта стадия добавляет его в сборку.
+Приложения этой роли линкуют его библиотеку; см.
+[Скрипты на Native C++](../../how-to/scripting/native-cpp.md).
 
 Начинайте здесь при изменении группировки исходников, dependencies библиотек
 или границ runtime layers.
@@ -253,8 +270,9 @@ BakerLib только из-за `FO_BUILD_SERVER`.
 platform flags и включённые build modes.
 
 В зависимости от options здесь подключаются client, client runtime library,
-headless variants client, server variants, Mapper, viewers анимаций и частиц,
-baker, AngelScript compiler, Managed script baker и testing app. Универсального приложения Editor и
+headless variants client, server variants, Mapper, viewers анимаций, частиц и
+геометрии, baker, baker library, AngelScript compiler, Managed script baker,
+приложение для фаззинга и testing app. Универсального приложения Editor и
 соответствующей validation target нет.
 
 Когда собирается `<FO_DEV_NAME>_BakerLib`, стадия также копирует его рядом с
@@ -270,7 +288,10 @@ FOnline во встраивающем проекте.
 runner `BuildTools/cmake/RunTestExecutable.cmake`. Runner сохраняет stdout и
 stderr в `<build-dir>/Testing/<target>-<config>.log` и завершает CMake command
 ошибкой, если process exit code ненулевой (сначала выводя captured output) или
-в output нет сводки Catch2. Так ожидаемая диагностика negative tests
+в output нет сводки Catch2. Положительная переменная окружения
+`FO_TEST_SHARD_COUNT` заставляет его запустить столько же шардов Catch2 в
+отдельных процессах, каждый со своим log `-shard<index>` и теми же условиями
+успеха. `FO_TEST_SHARD_JOBS` задаёт, сколько из них идут одновременно, по умолчанию один. Так ожидаемая диагностика negative tests
 сохраняется, а MSBuild не трактует строки со словом `error` как build failures.
 Run targets покрытия кода вместо этого вызывают `BuildTools/codecoverage.py`.
 
@@ -292,16 +313,21 @@ C ABI library не зависит от Engine allocator, profiling и sanitizer 
   AngelScript scripting.
 - Компиляция Managed C# через standalone project `ManagedScriptBaker` при
   включённом `FO_MANAGED_SCRIPTING`. `CompileManagedScripts` выполняется после
-  `ForceCodeGeneration`, использует настроенные managed source dirs/references/analyzers
+  `CodeGeneration`, использует настроенные managed source dirs/references/analyzers
   и создаёт target assemblies каждого pack вместе с API/ABI `.gen.cs`, `.gen.csproj` и
   `.gen.sln`. Setup runtime и подготовка payload являются отдельными targets.
-- Resource baking через project baker target.
+- Resource baking через project baker target. При этом собираются и библиотеки
+  скриптов Native C++: baker `NativeScript` настраивает и компилирует созданный
+  им CMake-проект во время bake, поэтому отдельной цели для них в этой стадии
+  нет.
 - Поддержка build-hash/write-hash для baked resources.
 - Обычные и принудительные bake targets.
 - Публичный helper `AddBakingTarget(<target> [SUB_CONFIG <name>] [FORCE] [COMMENT <text>])` для принадлежащих проекту вариантов запекания. Вызывайте его после `SetupScriptsAndBaking()`, когда project baker уже существует; каждая добавленная цель переиспользует стандартные зависимость от codegen, рабочий каталог output, применение конфигурации и обновление resource build hash.
 
-Связанные документы: [Baking Pipeline](../../explanation/content-pipeline/baking.md) и
-[Scripting](../../explanation/scripting-runtime/).
+Связанные документы: [Baking Pipeline](../../explanation/content-pipeline/baking.md),
+[Scripting](../../explanation/scripting-runtime/),
+[Managed C# scripting](../../how-to/scripting/managed-csharp.md) и
+[скрипты на Native C++](../../how-to/scripting/native-cpp.md).
 
 ### `Packages.cmake`
 
@@ -381,14 +407,15 @@ Installer values читаются из
 - стабильный WiX `UpgradeCode` берётся из `Packaging.MsiUpgradeCode` и не
   должен меняться после первого выпуска MSI;
 - icon Add/Remove Programs берётся из optional `Packaging.AppIcon`;
-- имя install directory и MSI base name берутся из package nice name.
+- имя install directory и MSI base name берутся из package nice name; к base name
+  добавляется значение `POSTFIX` в виде `_<postfix>`.
 
 Product использует `InstallScope="perUser"`. Компоненты shortcuts Start Menu и
 Desktop имеют разные key paths в `HKCU`, регистрация PATH задаёт `System="no"`,
 а сгенерированные directory components включают cleanup при uninstall. Явный
 `INSTALLDIR`, переданный в `msiexec`, имеет высший приоритет. Иначе первая
 интерактивная установка предпочитает путь, запомненный предыдущим MSI, а затем
-per-user writable fallback `%LOCALAPPDATA%\<Common.GameName>`. Выбранный путь
+per-user writable fallback `%LOCALAPPDATA%\<nice-name>`. Выбранный путь
 сохраняется в `HKCU\Software\<nice-name>\InstallLocation`, а экран выбора
 каталога всегда допускает прямое редактирование или обзор, включая явный выбор
 `Program Files`. Standalone MSI не обращается к installation infrastructure
@@ -416,8 +443,9 @@ CoreLib payloads не обязаны быть byte-identical.
 Embedding build может задать `FO_RESOURCE_ARCHIVE_CACHE_HELPER` как Python
 helper с интерфейсом `restore|store|release --key <sha256> --archive <path>`.
 Ключ охватывает стабильные имена и содержимое entries вместе с compression
-level. Восстановленный или только что записанный archive всегда проходит ту же
-проверку точного entry list и CRC; cache miss и результат недоступности
+level и минимальным выигрышем. Восстановленный или только что записанный archive
+всегда проходит ту же проверку точных имён, размеров и content hashes entries;
+cache miss и результат недоступности
 optional cache переходят к локальному созданию, а прочие failures helper
 остаются packaging errors. Повторный идентичный archive в одном процессе
 packaging использует первый проверенный результат.
@@ -521,8 +549,9 @@ configure-time authority остаётся у `BuildTools/Init.cmake`.
   и `BuildTools/docs_native_extension.py`.
 - Новое script compile или resource bake behavior:
   `ScriptsAndBaking.cmake`, [Baking Pipeline](../../explanation/content-pipeline/baking.md),
-  [Scripting](../../explanation/scripting-runtime/) и backend-specific руководство AngelScript либо
-  [Managed C#](../../how-to/scripting/managed-csharp.md).
+  [Scripting](../../explanation/scripting-runtime/) и backend-specific руководство AngelScript,
+  [Managed C#](../../how-to/scripting/managed-csharp.md) либо
+  [Native C++](../../how-to/scripting/native-cpp.md).
 - Новый executable/tool entry point: `Applications.cmake` и
   [Applications](../applications.md).
 - Рецепты сборки auxiliary tool: `BuildTools/buildtools.py build-auxiliary`,

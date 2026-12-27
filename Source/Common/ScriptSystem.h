@@ -80,6 +80,10 @@ using readonly_vector = const vector<T>&;
 template<typename K, typename V>
 using readonly_map = const map<K, V>&;
 
+// Both manifests use the metadata spelling, including mutable slots, nullable arguments and nested callbacks
+auto MakeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
+auto MakeScriptArgsSignature(const_span<ArgDesc> args) -> string;
+
 struct ScriptFuncDesc;
 
 class DataAccessor
@@ -817,7 +821,16 @@ namespace NativeDataCaller
                 accessor.ClearArray(data);
 
                 for (auto& e : v) {
-                    accessor.AddArrayElement(data, make_nptr(&e).void_cast());
+                    if constexpr (specialization_of<typename raw_t::value_type, refcount_ptr>) {
+                        static_assert(std::is_base_of_v<Entity, typename raw_t::value_type::element_type>, "Owning script result vectors require entity elements");
+
+                        // The native vector retains every owner while the backend copies a borrowed entity slot
+                        nptr<Entity> element {e.get()};
+                        accessor.AddArrayElement(data, make_ptr(&element).void_cast());
+                    }
+                    else {
+                        accessor.AddArrayElement(data, make_nptr(&e).void_cast());
+                    }
                 }
             }
             else if constexpr (map_collection<raw_t>) {

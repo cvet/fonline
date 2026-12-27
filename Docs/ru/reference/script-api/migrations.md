@@ -5,17 +5,17 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-migrations","locale":"ru","source_path":"Docs/en/reference/script-api/migrations.md","source_sha256":"c40da0943400f46815a4b500a791da10c98b317ea78475314f79777993d71a9f"} -->
+<!-- docs-translation: {"document_id":"generated-api-migrations","locale":"ru","source_path":"Docs/en/reference/script-api/migrations.md","source_sha256":"7e5036227df9b63acfc0731da262b4f737a3afbf4c54b6afa10ffc134f086e5e"} -->
 
 # Правила миграции
 
-> Сгенерированный справочник. Не редактируйте эту страницу вручную. Обновите metadata движка, перегенерируйте `Docs/generated/api.json`, затем запустите `python BuildTools/docs_reference.py --write`.
+> Сгенерированный справочник. Не редактируйте эту страницу вручную. Обновите метаданные движка, заново создайте `Docs/generated/api.json`, затем запустите `python BuildTools/docs_reference.py --write`.
 
-Прочерк в столбце описания означает, что владеющая source metadata не содержит документационного комментария. Каждая ячейка контракта указывает точную классификацию исходника, закреплённый инвентарём контракт области либо неклассифицированное значение по умолчанию; одна лишь доступность символа из скрипта не делает его стабильным.
+Прочерк в столбце описания означает, что в исходных метаданных нет комментария к объявлению. В столбце контракта указано, задан ли статус явно в исходнике, унаследован ли он от всей области с фиксированным составом символов или по умолчанию не определён. Доступность символа из скрипта сама по себе не гарантирует стабильности.
 
 [Индекс справочника](index.md) | [Каноническая JSON-модель](../../../generated/api.json) | [Контракт генерации](../metadata/)
 
-Эта страница содержит **26** нативных правил миграции metadata.
+Эта страница содержит **26** правил миграции из нативных метаданных.
 
 <a id="group-migration-property-6e343be3f7"></a>
 ## <code>Property</code>
@@ -53,4 +53,4 @@ generated: true
 
 | Область | Прежнее имя | Замена | ID символа | Контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>0</code> | <code>0</code> | <code>99</code> | <a id="symbol-migration-version-0-0-44f81ee08d"></a><code>migration.Version.0.0</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:18](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L18) | Принудительно изменяет версию совместимости |
+| <code>0</code> | <code>0</code> | <code>103</code> | <a id="symbol-migration-version-0-0-44f81ee08d"></a><code>migration.Version.0.0</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:18](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L18) | Принудительно изменяет версию совместимости |

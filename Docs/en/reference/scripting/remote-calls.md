@@ -12,29 +12,32 @@ permalink: /Docs/en/reference/scripting/remote-calls.html
 
 ## Purpose
 
-Use remote calls for one-way script messages between an authenticated client runtime and the server, or from the server to a connected player's client. A remote call has four parts:
+A remote call (RPC) sends one message in one direction. Use it for an intent such as “activate this device” or a one-time result such as “request refused”. A reply needs its own declaration. Put the current state in [synchronized properties](../../explanation/authority-and-networking/index.md#relationship-to-entity-and-property-state) so that a later observer can reconstruct the view without replaying old calls.
 
-1. one common `///@ RemoteCall` declaration;
-2. an outbound method generated on the sending side;
-3. a side-specific AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` or Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]` handler, or with `FO_NATIVE_SCRIPTING` the `Bind_<Name>` handler of a native library;
-4. baked metadata that gives both runtimes the same name, argument order, types, nullability, and source-file hint.
+A call needs a common `///@ RemoteCall` declaration, matching baked metadata on both sides, a generated sender and a handler on the receiving side. The [validated action](../../how-to/mechanics/validated-action.md) shows all four in a client/server test.
 
-Remote calls are not engine events, ordinary function calls, or request/response functions. They return `void`; a response is another explicitly declared remote call.
+### When a client can send
 
-Outbound client RPCs require the completed Engine handshake, including login before account authentication. Before handshake/after disconnect, `ClientEngine::HandleOutboundRemoteCall` throws `VerificationException` (`Remote call requires an established client connection`, call name) before buffering; calls neither wait nor replay in another session. AngelScript receives a script exception; Managed receives `NativeCallException : InvalidOperationException`.
+1. Wait for `Game.OnConnected`. On successful handshake, `ClientEngine::Net_OnConnect` creates the current player view and fires this event. Before connection or after disconnect, `ClientEngine::HandleOutboundRemoteCall` throws `VerificationException` (`Remote call requires an established client connection`, call name) before buffering. AngelScript gets a script exception and Managed gets `NativeCallException : InvalidOperationException`. No call is replayed in a later session.
+2. **Check login separately.** Both `ServerEngine::ProcessNotLoggedInPlayer` after the handshake and `ProcessPlayer` dispatch `RemoteCall`. The supplied `Player` identifies the sender even before account login. A gameplay handler must check the project's authentication and authorization conditions before acting.
+3. Wait for the state your request needs. In `Examples/MinimalMultiplayer/Scripts/Tutorial.fos`, `OnConnected` sends `EnterWorld` to create the tutorial session. Automation waits for both `WorldReady` and `OnMapLoaded` before collecting a supply. This example creates a fresh player record and supplies no account verification policy.
+
+An outbound RPC checks the payload length before starting a frame. A write failure discards only the unfinished frame. Completed messages stay queued and a rejected attempt to start a second frame leaves the active frame intact.
 
 ## Source paths inspected
 
 - `Source/Tools/MetadataBaker.cpp`
 - `Source/Common/EngineBase.cpp`
 - `Source/Common/MetadataRegistration.cpp`
-- `Source/Common/EngineBase.cpp`
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
 - `Source/Common/ClientDataValidation.h`
 - `Source/Common/ClientDataValidation.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Server/Server.cpp`
+- `Source/Server/Critter.cpp`
+- `Examples/MinimalMultiplayer/Scripts/Tutorial.fos`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
@@ -66,13 +69,13 @@ The declaration target names the receiving side.
 
 For a `Server` target, the receiving handler gets the calling `Player` as its first argument. That argument is supplied by the engine and is not written in the `///@ RemoteCall` declaration. A `Client` target handler receives only the declared arguments.
 
-`Player.ClientCall` targets that player's client. `Critter.PlayerClientCall` routes through the player associated with the critter. `Critter.ObserversClientCall` sends one call to every observer of the critter: the players whose critters currently see it, plus the spectators of its map. The critter's own player is never an observer, members of the critter's off-map group are not observers, and a critter without observers sends nothing. The caller object is part of routing; it is not serialized as a declared argument.
+`Player.ClientCall` targets that player's client. `Critter.PlayerClientCall` routes through the player associated with the critter. `Critter.ObserversClientCall` sends one call to every observer of the critter: the players whose critters currently see it, plus map spectators selected for its ID and hex by `GetSpectatorPlayersForSend`. The critter's own player is never an observer, members of the critter's off-map group are not observers, and a critter without observers sends nothing. The caller object is part of routing; it is not serialized as a declared argument.
 
 The server routes `PlayerClientCall` and `ClientCall` with the owner audience and `ObserversClientCall` with the observer audience; the observer audience requires a critter caller and otherwise throws `Observer remote call requires a critter caller`. The Engine does not filter an observer payload: a call that names an item or other state must send only what every observer may learn, for example an item for which `Item.IsPublic()` is true.
 
 The mapper side does not support remote calls. `[[AdminRemoteCall]]` belongs to the separate admin-command path and is not declared as `///@ RemoteCall Admin` or emitted in project remote-call catalogs.
 
-The transport contract is shared, while authoring syntax and current type coverage differ:
+The transport contract is shared, while authoring syntax and current type coverage differ. The table compares the language backends; [Native module binding contract](#native-module-binding-contract) covers C++ modules:
 
 | Concern | AngelScript | Managed C# |
 | --- | --- | --- |
@@ -82,7 +85,7 @@ The transport contract is shared, while authoring syntax and current type covera
 | Handler return | `void`; `[[Async]]` uses AngelScript suspension | `void`, `Task`, or `Task<T>`; task completion/fault is observed and a `Task<T>` value is ignored because the wire call has no result |
 | Current collection coverage | arrays, dictionaries, and dictionaries of arrays supported by the AngelScript serializer | scalars and arrays only; dictionaries are rejected until the Managed bridge adds them |
 
-Both backends use the same baked `RemoteCallDesc`, native hostile-input validation, byte format, per-argument limits, routing, and authority boundary. Backend parity means one network contract with explicitly documented capability differences, not two incompatible protocols.
+Every backend uses the same baked `RemoteCallDesc`, native hostile-input validation, byte format, per-argument limits, routing, and authority boundary. Backend parity means one network contract with explicitly documented capability differences, not two incompatible protocols.
 
 ## Declaration grammar
 
@@ -112,7 +115,7 @@ A limit without a node applies to the argument itself. A node names the values t
 | `K=>V` | `MaxCount`: the dictionary | `MaxBytes`: the whole dictionary; `Key.MaxBytes`: each key; `Value.MaxBytes`: each value |
 | `K=>V[]` | `MaxCount`: the dictionary; `Value.MaxCount`: each nested array | `MaxBytes`: the whole dictionary; `Key.MaxBytes`: each key; `Value.MaxBytes`: each nested array; `Value.Item.MaxBytes`: each item of a nested array |
 
-`MaxBytes` is a serialized size in bytes, including the 4-byte length or count prefix of that value; for a string it is the UTF-8 length plus 4. `MaxCount` is an element count. `Key.`, `Value.` and `Item.` limits apply only to a string or ref-type value; a value of fixed size is already bounded by its type.
+For a string, `MaxBytes` includes the 4-byte length prefix. The `RequestRename` limit above leaves **252 UTF-8 bytes** for the name. A collection's `MaxBytes` includes its 4-byte count prefix and all serialized entries. `MaxCount` counts elements. For a dictionary of arrays, use `Value.MaxCount` for each nested array and `Value.Item.MaxBytes` for each variable-size element inside it. A fixed-size element already has a wire size.
 
 ```angelscript
 ///@ RemoteCall Server SubmitLines([MaxCount 200, Item.MaxBytes 4096] string[] lines)
@@ -145,7 +148,7 @@ namespace AccountUi
 {
 
 ///@ RemoteCall Server RequestRename([MaxBytes 256] string name)
-///@ RemoteCall Client RenameResult(bool accepted, string reason)
+///@ RemoteCall Client RenameResult(bool accepted, [MaxBytes 512] string reason)
 
 #if SERVER
 
@@ -184,12 +187,13 @@ player.ClientCall.RenameResult(true, "");
 
 ## Managed C# binding contract
 
-Place the same declaration tag in a `.cs` source included by the Managed resource pack. The Managed baker emits a typed `RemoteCaller` method for every outbound metadata record and adds the appropriate `ServerCall`, `ClientCall`, `PlayerClientCall`, or `ObserversClientCall` property to generated entity types. `ObserversClientCall` constructs its `RemoteCaller` with the observer audience; the other properties use the owner audience. Inbound methods are discovered across the project assembly; they must be static, carry the receiving-side attribute, have the exact call name and arguments, and add the engine-supplied `Player` first on the server:
+Use the same declarations in a `.cs` file in the Managed resource pack. The baker generates the typed `RemoteCaller` methods and entity properties listed above. Keep the declarations visible to both sides and compile each handler only on its receiving side. The example shows binding signatures. Implement authorization and game rules in the server body.
+
+`RemoteCallScriptFuncs` discovers attributed static methods by name across the assembly. It accepts both public and nonpublic methods. The [Engine analyzers](../../how-to/project/engine-contract-analyzers.md) require `internal` (`FOENTRY002`) and a declaration of the cover the dispatcher supplies for the server's `Player` (`FOSYNC003`). `[RequiresCover]` records that precondition. Only synchronization calls acquire cover.
 
 ```csharp
 namespace Game.Scripts;
 
-using System.Threading.Tasks;
 using FOnline;
 
 ///@ RemoteCall Server RequestRename([MaxBytes 256] string name)
@@ -197,39 +201,47 @@ using FOnline;
 
 public static class AccountUi
 {
+#if SERVER
     [ServerRemoteCall]
-    public static async Task RequestRename(Player player, string name)
+    internal static void RequestRename([RequiresCover] Player player, string name)
     {
-        // Authorize, validate, and reacquire cover after every await.
-        await ScriptTask.Delay(1);
+        // Authorize and validate before changing server state
     }
+#endif
 
+#if CLIENT
     [ClientRemoteCall]
-    public static void RenameResult(bool accepted, string reason)
+    internal static void RenameResult(bool accepted, string reason)
     {
-        // Update client presentation only.
+        // Update client presentation only
     }
+#endif
 }
 ```
 
-Send through the generated typed surface:
+Send the request on the client and the reply on the server using the generated methods.
 
 ```csharp
+#if CLIENT
 player.ServerCall.RequestRename("Ranger");
+#endif
+
+#if SERVER
 player.ClientCall.RenameResult(true, "");
+#endif
 ```
 
 `FOnline.RemoteCall.Send(...)` remains a low-level named entry point used by the generated surface and diagnostics; project gameplay should prefer the generated method so C# compilation checks the argument list. `RemoteCall.Loopback(...)` is diagnostic/test-only and does not prove a real peer, authentication, or transport path.
 
 ## Native module binding contract
 
-With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Scripting runtime](../../explanation/scripting-runtime/index.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments. `Send_<Name>` sends with the owner audience. A server module also gets `SendToObservers_<Name>(critter, args...)` for every client call, the counterpart of `ObserversClientCall`, with the same observer set and payload rule. A native declaration takes the same per-argument limits as the other backends: the server checks every inbound payload against them before the library handler runs, and a client checks the inbound calls that declare limits.
+With `FO_NATIVE_SCRIPTING`, a declaration may sit in a native module (`.cppm` or `.ixx`, see [Native C++ Scripting](../../how-to/scripting/native-cpp.md)). The generated `NativeApi::ModuleContext` of each role carries `Send_<Name>(target, args...)` for an outbound call, whose first argument is the player that routes it, and `Bind_<Name>(fn)` and `Loopback_<Name>(caller, args...)` for an inbound one; `fn` receives the nullable caller entity, then the declared arguments. `Send_<Name>` sends with the owner audience. A server module also gets `SendToObservers_<Name>(critter, args...)` for every client call, the counterpart of `ObserversClientCall`, with the same observer set and payload rule. A native declaration takes the same per-argument limits as the other backends: the server checks every inbound payload against them before the library handler runs, and a client checks the inbound calls that declare limits.
 
-A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both script backends register theirs as fallbacks.
+A call declared in a native module takes its handler from the native library of the receiving role, which binds it while it initializes. A Server or Client library that leaves such an inbound call without a handler fails `NativeScriptBackend::Start`, since otherwise the first call a peer sends would fail on arrival. The Managed backend refuses a `[ServerRemoteCall]` or `[ClientRemoteCall]` method for such a call, because it would never run. A library may still claim the handler of a call declared in a `.fos` or `.cs` source with `Bind_<Name>`, as both language backends register theirs as fallbacks.
 
 ## Arguments and serialization
 
-The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
+The shared wire format handles metadata-resolved primitives, integer-backed enums, `string`, `hstring`, registered reference types, fixed-layout structs, arrays, dictionaries, and dictionaries of arrays. The AngelScript bridge covers that complete list. The current Managed bridge accepts scalar values and arrays, and accepts only dynamic managed ref types; it rejects dictionaries, dictionary-of-array shapes, and native-only ref wrappers. The native bridge accepts scalar values, arrays and dictionaries, and accepts only script ref types with fields. The generated `NativeApi` omits a call that takes a dictionary of arrays or an Engine ref type, so a module can neither send nor bind it. A type being known to metadata is therefore not by itself a complete backend or transport test: compile/bake both sides and exercise the call through every shipped scripting backend and intended network path.
 
 Use [Nullability.md](../../../Nullability.md) for the `T?` rules. The declaration is authoritative: the receiving handler must reproduce each argument's type and nullability exactly. Do not use nullable syntax to stand in for an optional field with domain-specific meaning; define that meaning explicitly in the protocol.
 
@@ -324,11 +336,11 @@ name, source-file hint, In|Out, type, nullable marker, argument name, limit coun
 
 For a `Server` target, server metadata records `In` and client metadata records `Out`. For a `Client` target, those directions are reversed. Every argument is its type, nullable marker and name, then the number of its declared limits and a selector/value pair for each, such as `Item.MaxBytes 4096`. Pairs follow the order of the grammar table, whole-argument limits first. A value is a positive decimal literal or a `Group.Name` setting that the receiving side resolves at runtime. Registration rejects a selector the argument type does not have. The metadata file version identifies this layout, so files baked with the older call-level `Limits` trailer are refused as stale before registration. Registration turns valid records into `RemoteCallDesc` entries. AngelScript registers caller methods and binds the file/namespace handlers; the Managed baker generates typed caller methods and the Managed runtime binds attributed assembly methods by name.
 
-The baked format retains an AngelScript source file name, or `cs` for a Managed declaration, but not a repository-relative path or declaration line. Documentation generated from `.fometa` must therefore expose that field as a source hint, not fabricate full provenance.
+The source hint is the declaration file name for AngelScript and native modules (`.fos`, `.cppm`, `.ixx`) or the token `cs` for Managed C#. Metadata carries neither a repository-relative path nor a line number. For Managed declarations search the project's sources by the call name.
 
 ## Generate a project catalog
 
-The engine-owned generator consumes the parser-owned baked files. It does not parse `.fos` or `.cs` with a second grammar:
+Run from the **game project root** after [baking both targets](../../how-to/build/generated-content.md) together. The example assumes an Engine checkout under `Engine/` and the metadata pack under `Baking/Metadata/`. If your build writes packs under a build tree, use the actual paths relative to `--root` in both commands. The generator reads the baked files directly.
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \
@@ -345,13 +357,13 @@ By default it writes these project-owned artifacts:
 
 Each call receives a stable ID of the form `script.remote-call.<target>.<name>` and the status `project-owned`. This status is an ownership boundary, not a promise that a game maintains backward compatibility for the call.
 
-The generator strictly decodes the binary container, validates UTF-8 and every argument's limit tokens, rejects duplicate inputs/calls, and requires matching server/client source hints, signatures and argument limits for every call. Each JSON argument carries `limits` as an object mapping each declared selector, such as `Item.MaxBytes`, to an integer or a setting name. The model and Markdown table show the limits in brackets.
+Review three things in the output.
 
-The source hint identifies the declaration backend. AngelScript keeps its `.fos` file name. Managed C# uses the marker `cs`. The catalog shows the corresponding handler attribute and leaves the Managed lookup signature unqualified because the bake omits the declaring C# type and the actual `void` or `Task` return.
+- Check that `summary.paired_remote_call_count` equals `summary.remote_call_count` and that the expected calls are present. The generator validates the binary format, UTF-8 and argument limit tokens. It rejects duplicate inputs or calls, missing counterparts and differences in source hint, ordered argument names, types, nullability or limits. Pairing alone cannot establish that the rest of the metadata matches.
+- Inspect `arguments[].limits`. Each selector such as `Item.MaxBytes` maps to a number or a setting name. The declaration in JSON and Markdown uses bracketed limits. Check a named setting's effective value separately.
+- Check the backend and caller or handler syntax. A Managed signature omits the declaring C# type and return type because metadata stores neither. Input paths and SHA-256 hashes identify the files used for the catalog.
 
-A `.cppm` or `.ixx` hint identifies a native declaration. The catalog sets `script_backend` to `native` and leaves `handler_attribute` and `handler_attribute_syntax` empty. The receiving role registers `fn` with `ctx.Bind_<Name>(fn)`. The callback receives a nullable caller entity followed by the declared arguments. Caller signatures show `ctx.Send_<Name>` and, for client targets, `ctx.SendToObservers_<Name>` with metadata types. The declaration file can differ from the module that registers the callback.
-
-The generator records SHA-256 hashes for the inputs. Use the same input paths with `--check` in project CI after baking:
+Run the following check in project CI after baking. It compares both generated files with fresh output from the same input paths.
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \

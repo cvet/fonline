@@ -22,12 +22,10 @@ static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t d
 static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
 static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool;
 static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -> bool;
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool;
 static auto IsNativeScriptCallType(const ComplexTypeDesc& type, bool allow_callback) noexcept -> bool;
 static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_t;
 static void MixManifestHash(uint64_t& hash, string_view text) noexcept;
 static void MixManifestHash(uint64_t& hash, uint64_t value) noexcept;
-static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string;
 
 auto GetNativeScriptLibraryRoles() -> const vector<string>&
 {
@@ -118,7 +116,7 @@ static auto IsAbiType(const ComplexTypeDesc& type, bool allow_callback, size_t d
         }
 
         // A RefType object crosses alone: containers and mutable slots would hand references over implicitly
-        if (type.BaseType.IsRefType && !IsScriptRefType(type.BaseType)) {
+        if (type.BaseType.IsRefType && !IsNativeScriptFieldRefType(type.BaseType)) {
             return type.Kind == ComplexTypeKind::Simple && !type.IsMutable && IsNativeScriptAbiRefType(type.BaseType);
         }
 
@@ -203,6 +201,11 @@ auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool
     return IsValueRefType(type, 0);
 }
 
+auto IsNativeScriptFieldRefType(const BaseTypeDesc& type) noexcept -> bool
+{
+    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
+}
+
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>
 {
     for (const MethodDesc& method : ref_type.Methods) {
@@ -212,52 +215,6 @@ auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name
     }
 
     return nullptr;
-}
-
-auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string
-{
-    string result {};
-
-    switch (type.Kind) {
-    case ComplexTypeKind::None:
-        result = "void";
-        break;
-    case ComplexTypeKind::Simple:
-        result = type.BaseType.Name;
-        break;
-    case ComplexTypeKind::Array:
-        result = strex("{}[]", type.BaseType.Name);
-        break;
-    case ComplexTypeKind::Dict:
-        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
-        result = strex("{}=>{}", type.KeyType->Name, type.BaseType.Name);
-        break;
-    case ComplexTypeKind::DictOfArray:
-        FO_VERIFY_AND_THROW(type.KeyType.has_value(), "Dictionary type has no key type", type.BaseType.Name);
-        result = strex("{}=>{}[]", type.KeyType->Name, type.BaseType.Name);
-        break;
-    case ComplexTypeKind::Callback: {
-        FO_VERIFY_AND_THROW(type.CallbackArgs && !type.CallbackArgs->empty(), "Callback type has no signature");
-        result = "callback(";
-
-        for (size_t i {0}; i < type.CallbackArgs->size(); i++) {
-            if (i != 0) {
-                result += ",";
-            }
-
-            result += MakeNativeScriptTypeSignature((*type.CallbackArgs)[i]);
-        }
-
-        result += ")";
-        break;
-    }
-    }
-
-    if (type.IsMutable) {
-        result += "&";
-    }
-
-    return result;
 }
 
 auto MakeNativeScriptPropertyType(ptr<const Property> prop) -> ComplexTypeDesc
@@ -447,7 +404,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             MixManifestHash(hash, entry.IsComponent ? "component" : "property");
             MixManifestHash(hash, entry.Owner);
             MixManifestHash(hash, entry.Name);
-            MixManifestHash(hash, MakeNativeScriptTypeSignature(entry.Type));
+            MixManifestHash(hash, MakeScriptTypeSignature(entry.Type));
             MixManifestHash(hash, numeric_cast<uint64_t>(entry.Writable ? 1 : 0));
             MixManifestHash(hash, numeric_cast<uint64_t>(entry.PlainSize));
             // Property callbacks depend on these: only a virtual property takes a getter, an engine one no setter
@@ -469,8 +426,10 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             MixManifestHash(hash, "method");
             MixManifestHash(hash, entry.Owner);
             MixManifestHash(hash, method.Name);
-            MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
-            MixManifestHash(hash, MakeArgsSignature(method.Args));
+            MixManifestHash(hash, MakeScriptTypeSignature(method.Ret));
+            MixManifestHash(hash, numeric_cast<uint64_t>(method.ReturnNullable ? 1 : 0));
+            MixManifestHash(hash, numeric_cast<uint64_t>(method.PassOwnership ? 1 : 0));
+            MixManifestHash(hash, MakeScriptArgsSignature(method.Args));
             manifest.Methods.emplace_back(std::move(entry));
         }
 
@@ -486,7 +445,8 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             MixManifestHash(hash, "event");
             MixManifestHash(hash, entry.Owner);
             MixManifestHash(hash, event.Name);
-            MixManifestHash(hash, MakeArgsSignature(event.Args));
+            MixManifestHash(hash, numeric_cast<uint64_t>(event.Exported ? 1 : 0));
+            MixManifestHash(hash, MakeScriptArgsSignature(event.Args));
             manifest.Events.emplace_back(std::move(entry));
         }
     }
@@ -533,8 +493,10 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             MixManifestHash(hash, method_entry.Owner);
             MixManifestHash(hash, method.Name);
             MixManifestHash(hash, numeric_cast<uint64_t>((method.Getter ? 1 : 0) | (method.Setter ? 2 : 0)));
-            MixManifestHash(hash, MakeNativeScriptTypeSignature(method.Ret));
-            MixManifestHash(hash, MakeArgsSignature(method.Args));
+            MixManifestHash(hash, MakeScriptTypeSignature(method.Ret));
+            MixManifestHash(hash, numeric_cast<uint64_t>(method.ReturnNullable ? 1 : 0));
+            MixManifestHash(hash, numeric_cast<uint64_t>(method.PassOwnership ? 1 : 0));
+            MixManifestHash(hash, MakeScriptArgsSignature(method.Args));
             manifest.Methods.emplace_back(std::move(method_entry));
         }
     }
@@ -554,7 +516,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
         for (size_t i {1}; i < fields->GetPropertiesCount(); i++) {
             ptr<const Property> field {fields->GetPropertyByIndexUnsafe(i)};
             MixManifestHash(hash, field->GetName());
-            MixManifestHash(hash, MakeNativeScriptTypeSignature(MakeNativeScriptPropertyType(field)));
+            MixManifestHash(hash, MakeScriptTypeSignature(MakeNativeScriptPropertyType(field)));
         }
     }
 
@@ -576,7 +538,7 @@ auto BuildNativeScriptManifest(const EngineMetadata& meta, string_view role) -> 
             entry.Inbound = inbound;
             MixManifestHash(hash, inbound ? "inbound" : "outbound");
             MixManifestHash(hash, entry.Name);
-            MixManifestHash(hash, MakeArgsSignature(call->Args));
+            MixManifestHash(hash, MakeScriptArgsSignature(call->Args));
             manifest.RemoteCalls.emplace_back(std::move(entry));
         }
     }};
@@ -622,7 +584,7 @@ static auto IsAbiBaseType(const BaseTypeDesc& type, size_t depth) noexcept -> bo
 
 static auto IsValueRefType(const BaseTypeDesc& type, size_t depth) noexcept -> bool
 {
-    if (!IsScriptRefType(type) || depth > MAX_VALUE_REFTYPE_DEPTH) {
+    if (!IsNativeScriptFieldRefType(type) || depth > MAX_VALUE_REFTYPE_DEPTH) {
         return false;
     }
 
@@ -642,16 +604,11 @@ static auto IsPropertyType(const ComplexTypeDesc& type, size_t depth) noexcept -
 {
     const BaseTypeDesc& base {type.BaseType};
 
-    if ((base.IsEntity && !base.IsEntityProto) || (base.IsRefType && !IsScriptRefType(base))) {
+    if ((base.IsEntity && !base.IsEntityProto) || (base.IsRefType && !IsNativeScriptFieldRefType(base))) {
         return false;
     }
 
     return IsAbiType(type, false, depth);
-}
-
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool
-{
-    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 // Calls pass dictionary values through the data accessor as plain values, which an array value is not
@@ -672,26 +629,6 @@ static auto GetNativeScriptPlainSize(ptr<const Property> prop) noexcept -> size_
     }
 
     return 0;
-}
-
-static auto MakeArgsSignature(const vector<ArgDesc>& args) -> string
-{
-    string result {"("};
-
-    for (size_t i {0}; i < args.size(); i++) {
-        if (i != 0) {
-            result += ",";
-        }
-
-        result += MakeNativeScriptTypeSignature(args[i].Type);
-
-        if (args[i].Nullable) {
-            result += "?";
-        }
-    }
-
-    result += ")";
-    return result;
 }
 
 static void MixManifestHash(uint64_t& hash, uint64_t value) noexcept

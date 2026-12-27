@@ -1466,6 +1466,24 @@ namespace EntityOps
     int CoverageTargetEventTrace = 0;
 
     [[Event]]
+    void ClearStartSubscriptions()
+    {
+        Game.OnStart.UnsubscribeAll();
+    }
+
+    [[Event]]
+    EventResult StopStartChain()
+    {
+        return EventResult::StopChain;
+    }
+
+    void SubscribeStartHandlers()
+    {
+        Game.OnStart.Subscribe(ClearStartSubscriptions, EventPriority::High);
+        Game.OnStart.Subscribe(StopStartChain);
+    }
+
+    [[Event]]
     void OnCoveragePulseVoid(CoverageTarget target, int value)
     {
         CoverageTargetEventTrace = CoverageTargetEventTrace * 10 + 1;
@@ -2021,7 +2039,7 @@ namespace EntityOps
     }
 }
 
-#define MAKE_SERVER() \
+#define ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER() \
     auto settings {AngelScriptEntityOpsMakeSettings()}; \
     refcount_ptr<ServerEngine> server {AngelScriptEntityOpsMakeServerEngine(settings)}; \
     auto shutdown {scope_exit([&server]() noexcept { \
@@ -2108,7 +2126,7 @@ TEST_CASE("AngelScriptEntityConstGlobalStartupFailures")
 
 TEST_CASE("EntityBaseOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("Equality")
     {
@@ -2148,7 +2166,7 @@ TEST_CASE("EntityBaseOperations")
 
 TEST_CASE("ScriptEntityPromotionRejectsPrototypes")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("ScalarArg")
     {
@@ -2180,7 +2198,7 @@ TEST_CASE("ScriptEntityPromotionRejectsPrototypes")
 // the marshaller directly rather than through a script call
 TEST_CASE("ScriptEntityArgumentPromotion")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     nptr<const ProtoItem> item_proto {server->GetProtoItem(get_func("TestItem"))};
     REQUIRE(item_proto);
@@ -2257,7 +2275,7 @@ TEST_CASE("ScriptEntityArgumentPromotion")
 
 TEST_CASE("ReflectionOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("BasicTypes")
     {
@@ -2272,7 +2290,7 @@ TEST_CASE("ReflectionOperations")
 
 TEST_CASE("EnumParsingOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("EnumParsing")
     {
@@ -2287,7 +2305,7 @@ TEST_CASE("EnumParsingOperations")
 
 TEST_CASE("DatabaseScriptOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("DatabaseHasRecord")
     {
@@ -2302,7 +2320,7 @@ TEST_CASE("DatabaseScriptOperations")
 
 TEST_CASE("TimeEventOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("TimeEventCreation")
     {
@@ -2317,7 +2335,7 @@ TEST_CASE("TimeEventOperations")
 
 TEST_CASE("AdvancedCollectionOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("StringArrayOps")
     {
@@ -2362,7 +2380,7 @@ TEST_CASE("AdvancedCollectionOperations")
 
 TEST_CASE("AdvancedStringOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("StringSplit")
     {
@@ -2392,7 +2410,7 @@ TEST_CASE("AdvancedStringOperations")
 
 TEST_CASE("AdvancedServerOperations")
 {
-    MAKE_SERVER();
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
 
     SECTION("SetConstGlobalVarAssignedValues")
     {
@@ -2562,6 +2580,30 @@ TEST_CASE("AdvancedServerOperations")
     SECTION("CustomEntityEventCallbacks")
     {
         RUN_SCRIPT_FUNC("TestCustomEntityEventCallbacks");
+    }
+
+    SECTION("UnsubscribeAllKeepsTheCurrentSnapshotAndOtherBackends")
+    {
+        int32_t calls {};
+        Entity::EventCallbackData observer {};
+        observer.Priority = Entity::EventPriority::Low;
+        observer.SubscriptionPtr = make_ptr(&calls).as_uintptr();
+        observer.Callback = [&calls](FuncCallData&) {
+            calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnStart.Subscribe(std::move(observer));
+        auto unsubscribe {scope_exit([&]() noexcept { server->OnStart.Unsubscribe(make_ptr(&calls).as_uintptr()); })};
+
+        auto subscribe {server->FindFunc<void>(get_func("EntityOps::SubscribeStartHandlers"))};
+        REQUIRE(subscribe);
+        REQUIRE(subscribe.Call());
+
+        // The script removes both handlers in the first dispatch, but its second handler still stops that snapshot
+        CHECK(server->OnStart.Fire() == Entity::EventResult::StopChain);
+        CHECK(calls == 0);
+        CHECK(server->OnStart.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
     }
 
     SECTION("CustomEntityEventRefArgs")

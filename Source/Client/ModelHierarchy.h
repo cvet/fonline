@@ -29,6 +29,9 @@ struct MeshData
     ptr<ModelBone> Owner;
     vector<Vertex3D> Vertices {};
     vector<vindex_t> Indices {};
+    array<vector<vindex_t>, 2> ReducedIndices {};
+    vector<Vertex3D> DetailVertices {};
+    vector<vindex_t> DetailIndices {};
     string DiffuseTexture {};
     vector<hstring> SkinBoneNames {};
     vector<mat44> SkinBoneOffsets {};

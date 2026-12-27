@@ -11,6 +11,18 @@ FO_BEGIN_NAMESPACE
 
 using namespace TestClientServerIntegration;
 
+// Remote calls write the script globals on server workers, so a read from the test thread has to stop the server
+static auto ReadServerValue(ptr<ServerEngine> server, string_view func_name, int32_t& value) -> bool
+{
+    if (!server->Lock(timespan {std::chrono::seconds {60}})) {
+        return false;
+    }
+
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    return server->CallFunc(server->Hashes.to_hashed_string(func_name), value);
+}
+
 TEST_CASE("AngelScriptClientAndServerHandshakeOverInterthreadTransport")
 {
     using namespace TestClientServerIntegration;
@@ -155,7 +167,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     CHECK(login_success_calls >= 1);
 
     int32_t server_login_calls {0};
-    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetLoginCalls"), server_login_calls));
+    REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetLoginCalls", server_login_calls));
     CHECK(server_login_calls == 1);
 
     CHECK(client->IsConnected());
@@ -165,7 +177,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     int32_t switched_critters {0};
 
     for (int32_t i {0}; i < 2000 && switched_critters == 0; i++) {
-        REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetSwitchedCritters"), switched_critters));
+        REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetSwitchedCritters", switched_critters));
 
         if (switched_critters == 0) {
             client->MainLoop();
@@ -209,7 +221,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     }
 
     int32_t npc_critters {0};
-    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetNpcCritters"), npc_critters));
+    REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetNpcCritters", npc_critters));
     CHECK(npc_critters == 1);
 
     int32_t write_result {-1};
@@ -220,7 +232,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
 
     for (int32_t i {0}; i < 1000 && client_property_mismatch == -1; i++) {
         client->MainLoop();
-        REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetClientPropertyMismatch"), client_property_mismatch));
+        REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetClientPropertyMismatch", client_property_mismatch));
         std::this_thread::sleep_for(std::chrono::milliseconds {2});
     }
 
@@ -292,15 +304,15 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     CHECK(every_arg_echo_mismatch == 0);
 
     int32_t every_arg_calls {0};
-    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetEveryArgCalls"), every_arg_calls));
+    REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetEveryArgCalls", every_arg_calls));
     CHECK(every_arg_calls == 1);
 
     int32_t every_arg_mismatch {-1};
-    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetEveryArgMismatch"), every_arg_mismatch));
+    REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetEveryArgMismatch", every_arg_mismatch));
     CHECK(every_arg_mismatch == 0);
 
     int32_t world_steps {0};
-    REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetWorldSteps"), world_steps));
+    REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetWorldSteps", world_steps));
     CHECK(world_steps == 6);
 
     // The world arrives asynchronously and the instrumented build is much slower, so the inspection polls
@@ -603,7 +615,7 @@ TEST_CASE("AngelScriptServerSurvivesRemoteCallHandlerFaultWithoutExceptionReport
 
     auto read_world_steps {[&]() {
         int32_t world_steps {-1};
-        REQUIRE(server->CallFunc(server->Hashes.to_hashed_string("ClientServerIntegrationServer::UnitTestGetWorldSteps"), world_steps));
+        REQUIRE(ReadServerValue(server, "ClientServerIntegrationServer::UnitTestGetWorldSteps", world_steps));
         return world_steps;
     }};
 

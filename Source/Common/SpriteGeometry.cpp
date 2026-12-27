@@ -301,57 +301,6 @@ static void KeepNearBestSpriteGeometryPlacements(vector<size_t>& candidates, con
     std::erase_if(candidates, [&values, best_value, tolerance](size_t index) { return best_value - values[index] > tolerance; });
 }
 
-// Column k spans [k * C, (k + 1) * C) of screen X from the main hex and belongs to the covering hex
-// nearest to the camera, which is the front edge of the footprint
-static void FillSpriteGeometryStrips(SpriteGeometryAngle& geometry_angle, const_span<ipos32> walk_hexes)
-{
-    constexpr int32_t column_width {GameSettings::MAP_HEX_WIDTH / 2};
-
-    ipos32 origin_pos {GeometryHelper::GetHexPos(walk_hexes.front())};
-    vector<ipos32> hex_positions {};
-    int32_t min_column {std::numeric_limits<int32_t>::max()};
-    int32_t max_column {std::numeric_limits<int32_t>::min()};
-
-    for (const ipos32& raw_hex : walk_hexes) {
-        ipos32 hex_pos {GeometryHelper::GetHexPos(raw_hex)};
-        ipos32 relative_pos {hex_pos.x - origin_pos.x, hex_pos.y - origin_pos.y};
-        hex_positions.emplace_back(relative_pos);
-        min_column = std::min(min_column, relative_pos.x / column_width - 1);
-        max_column = std::max(max_column, relative_pos.x / column_width);
-    }
-
-    vector<int32_t> column_hexes {};
-    vector<int32_t> column_rows {};
-    column_hexes.resize(numeric_cast<size_t>(max_column - min_column + 1), -1);
-    column_rows.resize(column_hexes.size());
-
-    for (size_t i {0}; i < hex_positions.size(); i++) {
-        int32_t column {hex_positions[i].x / column_width};
-
-        for (int32_t covered_column {column - 1}; covered_column <= column; covered_column++) {
-            size_t slot {numeric_cast<size_t>(covered_column - min_column)};
-
-            if (column_hexes[slot] == -1 || hex_positions[i].y > column_rows[slot]) {
-                column_hexes[slot] = numeric_cast<int32_t>(i);
-                column_rows[slot] = hex_positions[i].y;
-            }
-        }
-    }
-
-    for (int32_t column {min_column}; column <= max_column; column++) {
-        int32_t hex_index {column_hexes[numeric_cast<size_t>(column - min_column)]};
-        FO_VERIFY_AND_THROW(hex_index != -1, "Footprint strip column has no hex", column);
-
-        if (geometry_angle.StripHexes.empty()) {
-            geometry_angle.StripHexes.emplace_back(hex_index);
-        }
-        else if (hex_index != geometry_angle.StripHexes.back()) {
-            geometry_angle.StripCuts.emplace_back(column * column_width);
-            geometry_angle.StripHexes.emplace_back(hex_index);
-        }
-    }
-}
-
 auto SpriteGeometryHelper::ComputeAngle(const SpriteGeometryBox& box, int16_t angle, int32_t coverage_percent) -> SpriteGeometryAngle
 {
     FO_TRACE_ZONE(Baking);
@@ -387,9 +336,66 @@ auto SpriteGeometryHelper::ComputeAngle(const SpriteGeometryBox& box, int16_t an
     vector<ipos32> walk_hexes {SpriteGeometryHelper::GetWalkOrder(geometry_angle.MultihexLines, ipos32 {})};
     FO_VERIFY_AND_THROW(walk_hexes.size() == best.Hexes.size(), "Footprint walk does not reach every claimed hex", walk_hexes.size(), best.Hexes.size());
 
-    FillSpriteGeometryStrips(geometry_angle, walk_hexes);
+    SpriteGeometryStrips strips {ComputeStrips(walk_hexes)};
+    geometry_angle.StripCuts = std::move(strips.Cuts);
+    geometry_angle.StripHexes = std::move(strips.Hexes);
 
     return geometry_angle;
+}
+
+auto SpriteGeometryHelper::ComputeStrips(const_span<ipos32> raw_hexes) -> SpriteGeometryStrips
+{
+    constexpr int32_t column_width {GameSettings::MAP_HEX_WIDTH / 2};
+
+    FO_VERIFY_AND_THROW(!raw_hexes.empty(), "Footprint strips need at least one hex");
+
+    ipos32 origin_pos {GeometryHelper::GetHexPos(raw_hexes.front())};
+    vector<ipos32> hex_positions {};
+    int32_t min_column {std::numeric_limits<int32_t>::max()};
+    int32_t max_column {std::numeric_limits<int32_t>::min()};
+
+    for (const ipos32& raw_hex : raw_hexes) {
+        ipos32 hex_pos {GeometryHelper::GetHexPos(raw_hex)};
+        ipos32 relative_pos {hex_pos.x - origin_pos.x, hex_pos.y - origin_pos.y};
+        hex_positions.emplace_back(relative_pos);
+        min_column = std::min(min_column, relative_pos.x / column_width - 1);
+        max_column = std::max(max_column, relative_pos.x / column_width);
+    }
+
+    vector<int32_t> column_hexes {};
+    vector<int32_t> column_rows {};
+    column_hexes.resize(numeric_cast<size_t>(max_column - min_column + 1), -1);
+    column_rows.resize(column_hexes.size());
+
+    for (size_t i {0}; i < hex_positions.size(); i++) {
+        int32_t column {hex_positions[i].x / column_width};
+
+        for (int32_t covered_column {column - 1}; covered_column <= column; covered_column++) {
+            size_t slot {numeric_cast<size_t>(covered_column - min_column)};
+
+            if (column_hexes[slot] == -1 || hex_positions[i].y > column_rows[slot]) {
+                column_hexes[slot] = numeric_cast<int32_t>(i);
+                column_rows[slot] = hex_positions[i].y;
+            }
+        }
+    }
+
+    SpriteGeometryStrips strips {};
+
+    for (int32_t column {min_column}; column <= max_column; column++) {
+        int32_t hex_index {column_hexes[numeric_cast<size_t>(column - min_column)]};
+        FO_VERIFY_AND_THROW(hex_index != -1, "Footprint strip column has no hex", column);
+
+        if (strips.Hexes.empty()) {
+            strips.Hexes.emplace_back(hex_index);
+        }
+        else if (hex_index != strips.Hexes.back()) {
+            strips.Cuts.emplace_back(column * column_width);
+            strips.Hexes.emplace_back(hex_index);
+        }
+    }
+
+    return strips;
 }
 
 auto SpriteGeometryHelper::SelectPlacement(const SpriteGeometryBox& box, int16_t angle, const vector<SpriteGeometryPlacement>& placements) -> size_t

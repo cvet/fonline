@@ -517,6 +517,28 @@ FO_SCRIPT_API void Client_Game_SetAlwaysOnTop(ptr<ClientEngine> client, bool ena
     client->SprMngr.SetAlwaysOnTop(enable);
 }
 
+// Returns the frame rate cap in frames per second or zero without one; where the display paces the frames (iOS, Android, Web, VSync) the cap is its refresh rate, or zero when the platform does not report it
+///@ ExportMethod
+FO_SCRIPT_API int32_t Client_Game_GetFrameRateCap(ptr<ClientEngine> client)
+{
+    ignore_unused(client);
+
+    return GetApp()->GetFrameRateCap();
+}
+
+// Changes the live frame rate cap of the application loop without mutating startup settings; zero removes the cap, and where the display paces the frames the call has no effect
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SetFrameRateCap(ptr<ClientEngine> client, int32_t fps)
+{
+    ignore_unused(client);
+
+    if (fps < 0) {
+        throw ScriptException("Frame rate cap can't be negative", fps);
+    }
+
+    GetApp()->SetFrameRateCap(fps);
+}
+
 // Returns the live music-volume percentage owned by the audio manager
 ///@ ExportMethod
 FO_SCRIPT_API int32_t Client_Game_GetMusicVolume(ptr<ClientEngine> client)
@@ -1357,7 +1379,7 @@ FO_SCRIPT_API ipos32 Client_Game_GetSpriteFrameMotion(ptr<ClientEngine> client, 
     auto sprite {RequireAnimationSprite(client, sprId)};
     auto sheet {sprite.dyn_cast<SpriteSheet>()};
 
-    return sheet ? sheet->GetDirection(dir)->GetSpriteMotion()[frame] : ipos32 {};
+    return sheet ? sheet->GetDirection(dir)->GetSpriteMotion()[numeric_cast<size_t>(frame)] : ipos32 {};
 }
 
 // Creates a stopped independent 2D sequence from explicit direction-major frame arrays and duration
@@ -1738,9 +1760,16 @@ FO_SCRIPT_API void Client_Game_DrawCritter2d(ptr<ClientEngine> client, hstring m
     }
 }
 
-// Draws a cached 3D critter instance using layers and optional position values x, y, rotations, scales, speed, normalized time, and scissor bounds; throws without 3D support
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color)
+struct CritterPreviewRider
+{
+    hstring Seat {};
+    hstring Model {};
+    CritterStateAnim State {};
+    CritterActionAnim Action {};
+    const_span<int32_t> Layers {};
+};
+
+static void DrawCritter3dPreview(ptr<ClientEngine> client, uint32_t instance, hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, const_span<int32_t> layers, const_span<float32_t> position, ucolor color, const CritterPreviewRider& rider)
 {
 #if FO_ENABLE_3D
     size_t instance_index {numeric_cast<size_t>(instance)};
@@ -1752,16 +1781,16 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
         client->DrawCritterModelFailedToLoad.resize(instance_index + 1);
     }
 
-    if (client->DrawCritterModelFailedToLoad[instance_index] && client->DrawCritterModelCrType[instance_index] == modelName) {
+    if (client->DrawCritterModelFailedToLoad[instance_index] && client->DrawCritterModelCrType[instance_index] == model_name) {
         return;
     }
 
     auto& model_spr {client->DrawCritterModel[instance_index]};
 
-    if (!model_spr || client->DrawCritterModelCrType[instance_index] != modelName) {
-        model_spr = client->ResMngr.LoadSprite(modelName, AtlasType::IfaceSprites).dyn_cast<ModelSprite>();
+    if (!model_spr || client->DrawCritterModelCrType[instance_index] != model_name) {
+        model_spr = client->ResMngr.LoadSprite(model_name, AtlasType::IfaceSprites).dyn_cast<ModelSprite>();
 
-        client->DrawCritterModelCrType[instance_index] = modelName;
+        client->DrawCritterModelCrType[instance_index] = model_name;
         client->DrawCritterModelFailedToLoad[instance_index] = false;
 
         if (!model_spr) {
@@ -1814,7 +1843,18 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
     model->SetRotation(rx * DEG_TO_RAD_FLOAT, ry * DEG_TO_RAD_FLOAT, rz * DEG_TO_RAD_FLOAT);
     model->SetScale(sx, sy, sz);
     model->SetSpeed(speed);
-    model->PlayAnim(stateAnim, actionAnim, client->DrawCritterModelLayers, ntime, ModelAnimFlags::NoSmooth);
+    model->PlayAnim(state_anim, action_anim, client->DrawCritterModelLayers, ntime, ModelAnimFlags::NoSmooth);
+
+    if (auto mounted {model->SetPreviewRider(rider.Model, rider.Seat)}) {
+        int32_t rider_layers[MODEL_LAYERS_COUNT] {};
+
+        for (size_t i {0}; i < rider.Layers.size() && i < MODEL_LAYERS_COUNT; i++) {
+            rider_layers[i] = rider.Layers[i];
+        }
+
+        mounted->SetSpeed(speed);
+        mounted->PlayAnim(rider.State, rider.Action, rider_layers, ntime, ModelAnimFlags::NoSmooth);
+    }
 
     if (count > 13) {
         int32_t max_height {iround<int32_t>(stb - stt) * 4 / 3};
@@ -1835,15 +1875,36 @@ FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t 
 #else
     ignore_unused(client);
     ignore_unused(instance);
-    ignore_unused(modelName);
-    ignore_unused(stateAnim);
-    ignore_unused(actionAnim);
+    ignore_unused(model_name);
+    ignore_unused(state_anim);
+    ignore_unused(action_anim);
     ignore_unused(layers);
     ignore_unused(position);
     ignore_unused(color);
+    ignore_unused(rider);
 
     throw NotEnabled3DException("3D submodule not enabled");
 #endif
+}
+
+// Draws a cached 3D critter instance using layers and optional position values x, y, rotations, scales, speed, normalized time, and scissor bounds; throws without 3D support
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_DrawCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color)
+{
+    DrawCritter3dPreview(client, instance, modelName, stateAnim, actionAnim, layers, position, color, {});
+}
+
+///@ ApiContract script.method.client.Game.DrawMountedCritter3d experimental Since=2026.1.246-dev
+// Draws a cached 3D preview with an independently posed rider on a declared seat. Uses the same placement and bounds as DrawCritter3d
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_DrawMountedCritter3d(ptr<ClientEngine> client, uint32_t instance, hstring modelName, CritterStateAnim stateAnim, CritterActionAnim actionAnim, readonly_vector<int32_t> layers, readonly_vector<float32_t> position, ucolor color, hstring seatBone, hstring riderModelName, CritterStateAnim riderStateAnim, CritterActionAnim riderActionAnim, readonly_vector<int32_t> riderLayers)
+{
+    if (!seatBone || !riderModelName) {
+        throw GenericException("A mounted preview requires a seat and a rider model", seatBone, riderModelName);
+    }
+
+    CritterPreviewRider rider {seatBone, riderModelName, riderStateAnim, riderActionAnim, riderLayers};
+    DrawCritter3dPreview(client, instance, modelName, stateAnim, actionAnim, layers, position, color, rider);
 }
 
 // Returns positive draw and view bounds for a previously loaded 3D critter instance, false when unavailable, and throws without 3D support
@@ -2118,7 +2179,7 @@ FO_SCRIPT_API void Client_Game_SetCacheData(ptr<ClientEngine> client, string_vie
     }
 
     vector<uint8_t> data_copy {to_vector(data)};
-    data_copy.resize(dataSize);
+    data_copy.resize(numeric_cast<size_t>(dataSize));
     client->Cache.SetData(name, data_copy);
 }
 
@@ -2157,7 +2218,27 @@ FO_SCRIPT_API void Client_Game_RemoveCacheEntry(ptr<ClientEngine> client, string
     client->Cache.RemoveEntry(name);
 }
 
-// Replaces the cached user configuration with key/value lines serialized as `key = value`
+static void SaveUserConfig(ptr<ClientEngine> client, string_view text)
+{
+    auto cache_path {client->Settings->GetLocalConfigCachePath()};
+    const_span<uint8_t> data {make_nptr(text.data()).reinterpret_as<const uint8_t>().get(), text.size()};
+    bool saved {false};
+
+    if (cache_path.has_value()) {
+        CacheStorage cache {*cache_path};
+        saved = cache.SetDataChecked(LOCAL_CONFIG_NAME, data);
+    }
+    else {
+        saved = client->Cache.SetDataChecked(LOCAL_CONFIG_NAME, data);
+    }
+
+    if (!saved) {
+        throw SettingsException("Can't write user configuration");
+    }
+}
+
+// Replaces the cached user configuration with key/value lines serialized as `key = value`.
+// Reports a write failure to the caller
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_map<string, string> keyValues)
 {
@@ -2167,10 +2248,11 @@ FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_
         cfg_user += strex("{} = {}\n", key, value);
     }
 
-    client->Cache.SetString(LOCAL_CONFIG_NAME, cfg_user);
+    SaveUserConfig(client, cfg_user);
 }
 
-// Replaces the cached user configuration with consecutive key/value pairs serialized as `key = value`, ignoring an unmatched final element
+// Replaces the cached user configuration with consecutive key/value pairs serialized as `key = value`, ignoring an unmatched final element.
+// Reports a write failure to the caller
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues)
 {
@@ -2180,7 +2262,7 @@ FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_
         cfg_user += strex("{} = {}\n", keyValues[i], keyValues[i + 1]);
     }
 
-    client->Cache.SetString(LOCAL_CONFIG_NAME, cfg_user);
+    SaveUserConfig(client, cfg_user);
 }
 
 // Moves the native input backend's mouse cursor to the supplied client position

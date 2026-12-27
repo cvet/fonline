@@ -26,7 +26,7 @@ vendored `vkd3d` integration follows this pattern. Do not mistake build glue
 for an upstream patch or overwrite it during an upstream refresh.
 
 Plain files directly under `ThirdParty/`, such as `emscripten`,
-`android-sdk`, `dotnet-runtime`, and `xwin`, are version pins consumed by
+`android-sdk`, `dotnet-runtime`, `wix`, and `xwin`, are version pins consumed by
 `BuildTools/buildtools.py` and workspace/package preparation scripts. Do not add
 a root-level `ThirdParty/FONLINE_PRUNED_FILES.md`; prune notes belong inside
 actual vendored library directories.
@@ -107,10 +107,10 @@ deliberately tracked at a branch).
 
 Vendored CMake logic is part of the toolchain contract. In particular,
 AngelScript's x64 assembly selection must test
-`CMAKE_ASM_MASM_COMPILER` for the MSVC/MASM path and
-`CMAKE_ASM_COMPILER` for other assemblers after the language is enabled; a
-generic `CMAKE_ASM_COMPILER_WORKS` probe is not a portable substitute on modern
-CMake and Visual Studio generators. Keep local corrections marked
+`CMAKE_ASM_MASM_COMPILER_WORKS` for the MSVC/MASM path and
+`CMAKE_ASM_COMPILER_WORKS` for other assemblers after the language is enabled.
+`enable_language(ASM_MASM)` does not set the generic `CMAKE_ASM_COMPILER_WORKS`,
+so that variable cannot replace the MASM one. Keep local corrections marked
 `(FOnline Patch)`, run
 `python -m unittest BuildTools.tests.test_angelscript_cmake`, and complete at
 least one configure plus assemble/link path on the affected host.
@@ -118,12 +118,12 @@ least one configure plus assemble/link path on the affected host.
 ## Root Version Pins
 
 The plain files directly under `ThirdParty/` (`emscripten`, `android-ndk`,
-`android-sdk`, `android-api`, `dotnet-runtime`, `iOS-sdk`, `xwin`) pin toolchain
-versions that `BuildTools/buildtools.py` downloads during workspace and package
+`android-sdk`, `android-api`, `dotnet-runtime`, `iOS-sdk`, `wix`, `xwin`) pin toolchain
+versions that `BuildTools/buildtools.py` reads during workspace and package
 preparation. They are part of the regular update sweep: bump the pin file and
 the matching `ThirdParty/README.md` entry in one commit per pin, and validate
-through the platform build that consumes it (web, Android, iOS, or Windows
-cross build). Two pins are policy values rather than freshness targets:
+through the platform build or package that consumes it (web, Android, iOS, the
+Windows cross build, or the Windows MSI installer). Two pins are policy values rather than freshness targets:
 `android-api` is the deliberate minimum-supported-device floor, and `iOS-sdk`
 follows the embedding project's shipping requirements — change these only as an
 explicit product decision, not as part of a mechanical refresh.
@@ -162,7 +162,7 @@ For a new engine dependency:
   library use;
 - mark local vendored-file edits as `(FOnline Patch)`;
 - **check whether the library exposes an allocator hook, and either wire it to
-  `SafeAlloc` or record why not.** Libraries that allocate through C `malloc`
+  `safe_alloc` or record why not.** Libraries that allocate through C `malloc`
   land in the CRT heap rather than rpmalloc, outside the engine
   out-of-memory contract and invisible to allocator statistics and Tracy. Hooks
   come in several shapes — a runtime setter (`SDL_SetMemoryFunctions`,

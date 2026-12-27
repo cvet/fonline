@@ -57,9 +57,9 @@ Treat one recoverable release as a compatible unit: immutable server package, ef
 
 JSON/SQLite preserve internal directory spaces. See the [connection grammar](../../explanation/persistence/).
 
-JSON records now use ordinary JSON and SQLite records use CBOR. Both require fresh storage; historical BSON-backed stores have no reader or automatic migration. See [storage formats and upgrade boundary](../../explanation/persistence/#storage-formats-and-upgrade-boundary) before selecting or restoring a backup.
+JSON records use ordinary JSON and SQLite records use CBOR. Both require fresh storage; historical BSON-backed stores have no reader or automatic migration. See [storage formats and upgrade boundary](../../explanation/persistence/#storage-formats-and-upgrade-boundary) before selecting or restoring a backup.
 
-The Engine also opens `DataBase.OpLogPath` and derives the committed-progress path by replacing `.oplog` with `-committed.oplog`. Their default names are `DbPendingChanges.oplog` and `DbPendingChanges-committed.oplog`. Paths are relative to the server working directory unless the project makes them absolute. Startup rejects only an empty configured path; it does not enforce the `.oplog` suffix. Keep the conventional suffix and verify that the two resolved paths are distinct before deployment.
+The Engine also opens `DataBase.OpLogPath` and derives the committed-progress path by replacing `.oplog` with `-committed.oplog`. Their default names are `DbPendingChanges.oplog` and `DbPendingChanges-committed.oplog`. A relative path resolves below `Common.UserWritablePath` when that setting is non-empty, and from the server working directory otherwise. Startup rejects only an empty configured path; it does not enforce the `.oplog` suffix. Keep the conventional suffix and verify that the two resolved paths are distinct before deployment.
 
 Both oplog files belong to capture and incident evidence. Preserve them with the backend snapshot, even when empty. Never edit, merge, reorder, partially copy, or manually truncate them.
 

@@ -59,7 +59,6 @@ public:
 static const NativeScriptDataAccessor NATIVE_SCRIPT_DATA_ACCESSOR {};
 
 static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination);
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool;
 
 // Handles are addresses this process gave the library earlier; turning one back is the boundary conversion
 template<typename T>
@@ -100,7 +99,7 @@ auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<Scrip
 
     ptr<ScriptFuncDesc> desc {func.get()};
 
-    std::scoped_lock locker {_locker};
+    scoped_lock locker {_locker};
 
     _funcs.emplace(desc, Entry {.Func = std::move(func), .Pinned = false, .Released = false});
     return desc;
@@ -108,7 +107,7 @@ auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<Scrip
 
 void NativeScriptFuncRegistry::Pin(ptr<const ScriptFuncDesc> func)
 {
-    std::scoped_lock locker {_locker};
+    scoped_lock locker {_locker};
 
     auto it {_funcs.find(func)};
     FO_VERIFY_AND_THROW(it != _funcs.end(), "Native script function is not created by the library", func->Name);
@@ -121,7 +120,7 @@ void NativeScriptFuncRegistry::Release(ptr<const ScriptFuncDesc> func)
     shared_ptr<ScriptFuncDesc> released {};
 
     {
-        std::scoped_lock locker {_locker};
+        scoped_lock locker {_locker};
 
         auto it {_funcs.find(func)};
 
@@ -144,7 +143,7 @@ auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_d
     shared_ptr<ScriptFuncDesc> owner {};
 
     {
-        std::scoped_lock locker {_locker};
+        scoped_lock locker {_locker};
 
         if (auto it {_funcs.find(func)}; it != _funcs.end()) {
             owner = it->second.Func;
@@ -215,7 +214,7 @@ auto NativeScriptValueStorage::Decode(data_reader& reader, const ComplexTypeDesc
         break;
     }
 
-    throw NativeScriptValueException("Native script value type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script value type is not supported", MakeScriptTypeSignature(type));
 }
 
 auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<void>
@@ -238,7 +237,7 @@ auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<vo
         break;
     }
 
-    throw NativeScriptValueException("Native script output type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script output type is not supported", MakeScriptTypeSignature(type));
 }
 
 auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> value) -> ptr<void>
@@ -246,7 +245,7 @@ auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> va
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(NativeDataProvider::ReadTypedHandleSlot<Entity>(value));
     }
-    if (IsScriptRefType(type)) {
+    if (IsNativeScriptFieldRefType(type)) {
         nptr<DynamicRefTypeInstance> instance {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value)};
         return AllocateRefValue(refcount_nptr<DynamicRefTypeInstance>::from_addref(instance.get()));
     }
@@ -273,7 +272,7 @@ auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeD
     if (IsNativeScriptHandleType(type)) {
         return AllocateHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
     }
-    if (IsScriptRefType(type)) {
+    if (IsNativeScriptFieldRefType(type)) {
         return AllocateRefValue(ReadNativeScriptRefTypeValue(reader, type, _meta->Hashes, *_meta));
     }
     // The library keeps its reference for the whole call, so the engine borrows the object
@@ -314,7 +313,7 @@ auto NativeScriptValueStorage::MakeSimpleOutput(const BaseTypeDesc& type) -> ptr
         return AllocateHandle(nullptr);
     }
     // A script function hands a foreign caller the reference of its result, which the slot adopts
-    if (IsScriptRefType(type)) {
+    if (IsNativeScriptFieldRefType(type)) {
         return AllocateRefValue(nullptr);
     }
     if (type.IsRefType) {
@@ -414,7 +413,7 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
         return;
     }
 
-    if (IsScriptRefType(type)) {
+    if (IsNativeScriptFieldRefType(type)) {
         WriteNativeScriptRefTypeValue(writer, type, NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(data), meta.Hashes, meta);
         return;
     }
@@ -472,7 +471,7 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
         break;
     }
 
-    throw NativeScriptValueException("Native script value type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script value type is not supported", MakeScriptTypeSignature(type));
 }
 
 void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage)
@@ -507,7 +506,7 @@ void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& typ
         break;
     }
 
-    throw NativeScriptValueException("Native script result type is not supported", MakeNativeScriptTypeSignature(type));
+    throw NativeScriptValueException("Native script result type is not supported", MakeScriptTypeSignature(type));
 }
 
 static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination)
@@ -527,12 +526,6 @@ static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> so
     else {
         throw NativeScriptValueException("Native script result type is not supported", type.Name);
     }
-}
-
-// A script RefType has fields and crosses as a value; an engine one crosses as an object handle
-static auto IsScriptRefType(const BaseTypeDesc& type) noexcept -> bool
-{
-    return type.IsRefType && type.RefType && type.RefType->FieldsRegistrar;
 }
 
 FO_END_NAMESPACE

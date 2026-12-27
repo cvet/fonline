@@ -502,6 +502,7 @@
       "symbols": [
         "script.property.Item.IsTrigger",
         "script.property.Item.TriggerScript",
+        "script.property.Item.TriggerPolicy",
         "script.event.server.Game.OnStaticItemWalk",
         "script.method.server.Critter.TransferToMap#c9880f573836f54f",
         "script.method.server.Critter.MapTransfersLocked",

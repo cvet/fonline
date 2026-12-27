@@ -886,19 +886,26 @@ FO_SCRIPT_API nptr<ServerEntity> Server_Game_GetEntity(ptr<ServerEngine> server,
 
 // Return registered critters matching the find type
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetCritters(ptr<ServerEngine> server, CritterFindType findType)
+FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Game_GetCritters(ptr<ServerEngine> server, CritterFindType findType)
 {
     vector<refcount_ptr<Critter>> critters {server->EntityMngr.GetCritters()};
+
+    if (findType == CritterFindType::Any) {
+        return critters;
+    }
+
     vector<refcount_ptr<Critter>> result {};
     result.reserve(critters.size());
 
     for (size_t i {0}; i != critters.size(); i++) {
+        ValidateEntityAccess(critters[i]);
+
         if (critters[i]->CheckFind(findType)) {
             result.emplace_back(std::move(critters[i]));
         }
     }
 
-    return MakeScriptHandleVector<Critter>(result);
+    return result;
 }
 
 // Create a not-logged-in player session with a dummy connection
@@ -994,18 +1001,18 @@ FO_SCRIPT_API nptr<Map> Server_Game_GetMap(ptr<ServerEngine> server, ptr<ProtoMa
 
 // Return all registered maps
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server)
+FO_SCRIPT_API vector<refcount_ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server)
 {
     vector<refcount_ptr<Map>> maps {server->EntityMngr.GetMaps()};
-    return MakeScriptRefHandleVectorAs<Map, Map>(maps);
+    return maps;
 }
 
 // Return registered maps matching the optional prototype id
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, hstring pid)
+FO_SCRIPT_API vector<refcount_ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, hstring pid)
 {
     vector<refcount_ptr<Map>> maps {server->EntityMngr.GetMaps()};
-    vector<ptr<Map>> result {};
+    vector<refcount_ptr<Map>> result {};
 
     if (!pid) {
         result.reserve(maps.size());
@@ -1015,7 +1022,7 @@ FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, hst
         auto map {maps[i].as_ptr()};
 
         if (!pid || pid == map->GetProtoId()) {
-            result.emplace_back(map);
+            result.emplace_back(std::move(maps[i]));
         }
     }
 
@@ -1024,17 +1031,17 @@ FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, hst
 
 // Return registered maps matching the optional prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, nptr<ProtoMap> proto)
+FO_SCRIPT_API vector<refcount_ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, nptr<ProtoMap> proto)
 {
     nptr<const ProtoMap> proto_lookup {proto};
     vector<refcount_ptr<Map>> maps {server->EntityMngr.GetMaps()};
-    vector<ptr<Map>> result {};
+    vector<refcount_ptr<Map>> result {};
 
     if (!proto_lookup) {
         result.reserve(maps.size());
 
         for (size_t i {0}; i != maps.size(); i++) {
-            result.emplace_back(maps[i]);
+            result.emplace_back(std::move(maps[i]));
         }
 
         return result;
@@ -1044,7 +1051,7 @@ FO_SCRIPT_API vector<ptr<Map>> Server_Game_GetMaps(ptr<ServerEngine> server, npt
         auto map {maps[i].as_ptr()};
 
         if (proto_lookup->GetProtoId() == map->GetProtoId()) {
-            result.emplace_back(map);
+            result.emplace_back(std::move(maps[i]));
         }
     }
 
@@ -1094,7 +1101,7 @@ FO_SCRIPT_API nptr<Location> Server_Game_GetLocation(ptr<ServerEngine> server, L
 
 // Return all registered locations
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server)
+FO_SCRIPT_API vector<refcount_ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server)
 {
     vector<refcount_ptr<Location>> locs {server->EntityMngr.GetLocations()};
     vector<refcount_ptr<Location>> result {};
@@ -1104,12 +1111,12 @@ FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> s
         result.emplace_back(std::move(locs[i]));
     }
 
-    return MakeScriptHandleVector<Location>(result);
+    return result;
 }
 
 // Return registered locations matching the optional prototype id
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, hstring pid)
+FO_SCRIPT_API vector<refcount_ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, hstring pid)
 {
     vector<refcount_ptr<Location>> locs {server->EntityMngr.GetLocations()};
     vector<refcount_ptr<Location>> result {};
@@ -1124,12 +1131,12 @@ FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> s
         }
     }
 
-    return MakeScriptHandleVector<Location>(result);
+    return result;
 }
 
 // Return registered locations matching the optional prototype descriptor
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, nptr<ProtoLocation> proto)
+FO_SCRIPT_API vector<refcount_ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, nptr<ProtoLocation> proto)
 {
     nptr<const ProtoLocation> proto_lookup {proto};
     vector<refcount_ptr<Location>> locs {server->EntityMngr.GetLocations()};
@@ -1142,7 +1149,7 @@ FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> s
             result.emplace_back(std::move(locs[i]));
         }
 
-        return MakeScriptHandleVector<Location>(result);
+        return result;
     }
 
     for (size_t i {0}; i != locs.size(); i++) {
@@ -1151,12 +1158,12 @@ FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> s
         }
     }
 
-    return MakeScriptHandleVector<Location>(result);
+    return result;
 }
 
 // Return registered locations whose integer property equals the value
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, LocationProperty property, int32_t propertyValue)
+FO_SCRIPT_API vector<refcount_ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> server, LocationProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Location>(server, property)};
     vector<refcount_ptr<Location>> locs {server->EntityMngr.GetLocations()};
@@ -1169,12 +1176,12 @@ FO_SCRIPT_API vector<ptr<Location>> Server_Game_GetLocations(ptr<ServerEngine> s
         }
     }
 
-    return MakeScriptHandleVector<Location>(result);
+    return result;
 }
 
 // Return registered items matching the optional prototype id
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server, hstring pid)
+FO_SCRIPT_API vector<refcount_ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server, hstring pid)
 {
     vector<refcount_ptr<Item>> items {server->EntityMngr.GetItems()};
     vector<refcount_ptr<Item>> result {};
@@ -1189,12 +1196,12 @@ FO_SCRIPT_API vector<ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server
         }
     }
 
-    return MakeScriptHandleVector<Item>(result);
+    return result;
 }
 
 // Return registered items matching the optional prototype descriptor
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server, nptr<ProtoItem> proto)
+FO_SCRIPT_API vector<refcount_ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server, nptr<ProtoItem> proto)
 {
     nptr<const ProtoItem> proto_lookup {proto};
     vector<refcount_ptr<Item>> items {server->EntityMngr.GetItems()};
@@ -1207,7 +1214,7 @@ FO_SCRIPT_API vector<ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server
             result.emplace_back(std::move(items[i]));
         }
 
-        return MakeScriptHandleVector<Item>(result);
+        return result;
     }
 
     for (size_t i {0}; i != items.size(); i++) {
@@ -1216,12 +1223,12 @@ FO_SCRIPT_API vector<ptr<Item>> Server_Game_GetAllItems(ptr<ServerEngine> server
         }
     }
 
-    return MakeScriptHandleVector<Item>(result);
+    return result;
 }
 
 // Return all online players
 ///@ ExportMethod PassOwnership
-FO_SCRIPT_API vector<ptr<Player>> Server_Game_GetOnlinePlayers(ptr<ServerEngine> server)
+FO_SCRIPT_API vector<refcount_ptr<Player>> Server_Game_GetOnlinePlayers(ptr<ServerEngine> server)
 {
     vector<refcount_ptr<Player>> players {server->EntityMngr.GetPlayers()};
     vector<refcount_ptr<Player>> result {};
@@ -1231,7 +1238,7 @@ FO_SCRIPT_API vector<ptr<Player>> Server_Game_GetOnlinePlayers(ptr<ServerEngine>
         result.emplace_back(std::move(players[i]));
     }
 
-    return MakeScriptHandleVector<Player>(result);
+    return result;
 }
 
 // Return all player record ids from the database

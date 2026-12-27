@@ -251,6 +251,127 @@ TEST_CASE("MapSpriteListDrawOrder")
     }
 }
 
+TEST_CASE("MapSpriteListOrderAfterChanges")
+{
+    constexpr int32_t INITIAL_COUNT {400};
+    constexpr int32_t MAP_SIDE {200};
+    constexpr array<DrawOrderType, 5> DRAW_ORDERS {DrawOrderType::Tile, DrawOrderType::FlatItemAfterLight, DrawOrderType::Item, DrawOrderType::Critter, DrawOrderType::Roof};
+
+    struct ExpectedSprite
+    {
+        ptr<MapSprite> Sprite;
+        uint64_t OrderPos {};
+        int32_t Created {};
+    };
+
+    MapSpriteList list {};
+    vector<ExpectedSprite> expected {};
+    random_generator rnd {5112029};
+    int32_t created {0};
+
+    auto add_sprite {[&]() {
+        DrawOrderType draw_order {DRAW_ORDERS[rnd.next_below(numeric_cast<uint32_t>(DRAW_ORDERS.size()))]};
+        mpos hex {numeric_cast<mcoord_t>(rnd.next_between(0, MAP_SIDE - 1)), numeric_cast<mcoord_t>(rnd.next_between(0, MAP_SIDE - 1))};
+        int8_t sub_layer {numeric_cast<int8_t>(rnd.next_between(0, 2))};
+        expected.emplace_back(ExpectedSprite {.Sprite = AddTestSprite(list, draw_order, hex, sub_layer), .OrderPos = MapSpriteList::MakeDrawOrderPos(draw_order, hex, sub_layer), .Created = created++});
+    }};
+
+    auto remove_sprite {[&]() {
+        size_t index {rnd.next_below(numeric_cast<uint32_t>(expected.size()))};
+        expected[index].Sprite->Invalidate();
+        expected.erase(expected.begin() + numeric_cast<ptrdiff_t>(index));
+    }};
+
+    auto check_order {[&]() {
+        list.SortIfNeeded();
+        std::ranges::sort(expected, [](const ExpectedSprite& left, const ExpectedSprite& right) { return std::tie(left.OrderPos, left.Created) < std::tie(right.OrderPos, right.Created); });
+
+        const_span<unique_ptr<MapSprite>> sprites {list.GetActiveSprites()};
+        REQUIRE(sprites.size() == expected.size());
+        size_t misplaced {0};
+
+        for (size_t i {0}; i < sprites.size(); i++) {
+            ptr<const MapSprite> drawn {sprites[i]};
+            ptr<const MapSprite> wanted {expected[i].Sprite};
+
+            if (drawn != wanted || drawn->GetSortValue() != numeric_cast<uint32_t>(i)) {
+                misplaced++;
+            }
+        }
+
+        CHECK(misplaced == 0);
+    }};
+
+    for (int32_t i {0}; i < INITIAL_COUNT; i++) {
+        add_sprite();
+    }
+
+    check_order();
+
+    SECTION("FewReplacedSpritesReturnToTheirPlaces")
+    {
+        for (int32_t round {0}; round < 60; round++) {
+            for (int32_t i {rnd.next_between(0, 12)}; i > 0; i--) {
+                remove_sprite();
+            }
+            for (int32_t i {rnd.next_between(0, 12)}; i > 0; i--) {
+                add_sprite();
+            }
+
+            check_order();
+        }
+    }
+
+    SECTION("SpriteReplacedTwiceBeforeOneSort")
+    {
+        for (int32_t round {0}; round < 20; round++) {
+            for (int32_t i {0}; i < 6; i++) {
+                add_sprite();
+                size_t added {expected.size() - 1};
+                expected[added].Sprite->Invalidate();
+                expected.erase(expected.begin() + numeric_cast<ptrdiff_t>(added));
+                remove_sprite();
+                add_sprite();
+            }
+
+            check_order();
+        }
+    }
+
+    SECTION("ManyReplacedSprites")
+    {
+        for (int32_t i {0}; i < INITIAL_COUNT / 2; i++) {
+            remove_sprite();
+            add_sprite();
+        }
+
+        check_order();
+    }
+
+    SECTION("SortedByAnotherHexOfABodyStrip")
+    {
+        constexpr mpos BODY_HEX {150, 20};
+        constexpr mpos SORT_HEX {40, 160};
+        auto strip {AddTestSprite(list, DrawOrderType::Item, BODY_HEX, 0)};
+        list.SortIfNeeded();
+        strip->SetBodyStrip(-8, 8, SORT_HEX);
+        expected.emplace_back(ExpectedSprite {.Sprite = strip, .OrderPos = MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, SORT_HEX, 0), .Created = created++});
+
+        check_order();
+    }
+
+    SECTION("OnlyRemovedSprites")
+    {
+        while (expected.size() > 1) {
+            remove_sprite();
+            check_order();
+        }
+    }
+
+    list.Clear();
+    CHECK_FALSE(list.HasActiveSprites());
+}
+
 TEST_CASE("MapSpriteGroundBand")
 {
     constexpr mpos CORPSE_HEX {100, 100};
@@ -367,6 +488,97 @@ TEST_CASE("MapSpriteGroundBand")
         REQUIRE(replacement == band);
         CHECK_FALSE(replacement->GetClipY().has_value());
         CHECK(replacement->IsClipYOrigin());
+    }
+}
+
+TEST_CASE("MapSpriteBodyStrip")
+{
+    constexpr mpos BODY_HEX {100, 100};
+    constexpr mpos FARTHER_ROW {100, 99};
+    constexpr mpos NEARER_ROW {100, 101};
+    constexpr int32_t OPEN_LEFT {std::numeric_limits<int32_t>::min()};
+    constexpr int32_t OPEN_RIGHT {std::numeric_limits<int32_t>::max()};
+
+    SECTION("StripFollowsTheSpriteRootAndSortsWithTheRowOfItsColumnHex")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        ipos32 body_offset {6, -3};
+        auto origin {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &body_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto nearer {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &body_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        origin->SetBodyStrip(OPEN_LEFT, 16, BODY_HEX);
+        nearer->SetBodyStrip(16, OPEN_RIGHT, NEARER_ROW);
+
+        // The range starts at the sprite root, which a walking body carries between hexes
+        REQUIRE(nearer->GetClipMapX().has_value());
+        CHECK(nearer->GetClipMapX()->first == 112 + 6 + 16);
+        CHECK(nearer->GetClipMapX()->second == OPEN_RIGHT);
+        body_offset.x = -10;
+        CHECK(nearer->GetClipMapX()->first == 112 - 10 + 16);
+        CHECK(origin->GetClipMapX()->first == OPEN_LEFT);
+        CHECK(origin->GetClipMapX()->second == 112 - 10 + 16);
+
+        CHECK(origin->IsBodyStrip());
+        CHECK(nearer->IsBodyStrip());
+        CHECK(origin->IsClipXOrigin());
+        CHECK_FALSE(nearer->IsClipXOrigin());
+        CHECK(nearer->GetHex() == BODY_HEX);
+        CHECK_FALSE(nearer->GetClipY().has_value());
+
+        auto far_wall {list.AddSprite(DrawOrderType::Item, FARTHER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto near_wall {list.AddSprite(DrawOrderType::Item, NEARER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        list.SortIfNeeded();
+
+        CHECK(far_wall->GetSortValue() < origin->GetSortValue());
+        CHECK(origin->GetSortValue() < near_wall->GetSortValue());
+        CHECK(near_wall->GetSortValue() < nearer->GetSortValue());
+    }
+
+    SECTION("PlainColumnRangeEndsTheStripAndKeepsTheHexCenter")
+    {
+        // Item footprint strips belong to their hexes and do not follow the sprite offset
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        ipos32 item_offset {6, -3};
+        auto strip {list.AddSprite(DrawOrderType::Item, BODY_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, &item_offset, nullptr, nullptr, nullptr, nullptr, 0)};
+        strip->SetBodyStrip(-8, 8, BODY_HEX);
+        strip->SetClipX(-8, 8);
+
+        CHECK_FALSE(strip->IsBodyStrip());
+        CHECK(strip->GetClipMapX()->first == 112 - 8);
+    }
+
+    SECTION("OnlyStandingDrawOrdersWithAColumnRangeTakeAStrip")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto flat {list.AddSprite(DrawOrderType::FlatCritter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto band {list.AddSprite(DrawOrderType::GroundCritter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto body {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        CHECK_THROWS_AS(flat->SetBodyStrip(OPEN_LEFT, 0, BODY_HEX), VerificationException);
+        CHECK_THROWS_AS(band->SetBodyStrip(OPEN_LEFT, 0, BODY_HEX), VerificationException);
+        CHECK_THROWS_AS(body->SetBodyStrip(8, 8, BODY_HEX), VerificationException);
+        CHECK_FALSE(flat->GetClipX().has_value());
+        CHECK_FALSE(band->GetClipX().has_value());
+        CHECK_FALSE(body->GetClipX().has_value());
+        CHECK_FALSE(body->IsBodyStrip());
+    }
+
+    SECTION("PoolReuseClearsTheStrip")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {};
+        auto strip {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        strip->SetBodyStrip(16, OPEN_RIGHT, NEARER_ROW);
+        strip->Invalidate();
+        auto replacement {list.AddSprite(DrawOrderType::Critter, BODY_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+
+        // Invalidate pushes this object onto the same LIFO pool AddSprite reads
+        REQUIRE(replacement == strip);
+        CHECK_FALSE(replacement->IsBodyStrip());
+        CHECK_FALSE(replacement->GetClipX().has_value());
+        CHECK(replacement->IsClipXOrigin());
     }
 }
 

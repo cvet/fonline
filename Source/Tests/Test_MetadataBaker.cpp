@@ -9,8 +9,10 @@
 
 #include "DataSerialization.h"
 
+#include "ManagedInteropAbi.h"
 #include "MetadataBaker.h"
 #include "MetadataRegistration.h"
+#include "NativeScriptManifest.h"
 #include "PropertiesSerializer.h"
 
 FO_BEGIN_NAMESPACE
@@ -63,6 +65,53 @@ static void ExpectMetadataBakerError(string_view script, string_view message)
 
     MetadataBaker baker {local_rig.MakeContext()};
     REQUIRE_THROWS_WITH(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring(std::string(message)));
+}
+#endif
+
+#if FO_MANAGED_SCRIPTING || FO_NATIVE_SCRIPTING
+TEST_CASE("ScriptManifestsDistinguishEventProducersAndMutableArguments", "[scripting]")
+{
+    auto verify {[](const auto& build_hash) {
+        auto signature {[&](string_view arg_type, bool exported, string_view return_type = "int32[]", string_view callback_type = "callback(void, int32)") {
+            EngineMetadata meta {[] { }};
+            meta.RegisterSide(EngineSideKind::ServerSide);
+            meta.RegisterEntityType("Game", true, true, false, false, false);
+
+            meta.RegisterEntityEvent("Game", EntityEventDesc {.Name = "OnProbe", .Args = {{.Name = "data", .Type = meta.ResolveComplexType(arg_type)}}, .Exported = exported});
+
+            // A boxed first argument must not hide a change to the following callback
+            MethodDesc method {.Name = "ReadProbe"};
+            method.Args.emplace_back(ArgDesc {.Name = "values", .Type = meta.ResolveComplexType("int32[]")});
+            method.Args.emplace_back(ArgDesc {.Name = "visit", .Type = meta.ResolveComplexType(callback_type)});
+            method.Ret = meta.ResolveComplexType(return_type);
+            meta.RegisterEntityMethod("Game", std::move(method));
+
+            return build_hash(meta);
+        }};
+
+        uint64_t scalar {signature("int32", false)};
+        CHECK(scalar == signature("int32", false));
+        CHECK(scalar != signature("int32", true));
+        CHECK(scalar != signature("int32 &", false));
+        CHECK(scalar != signature("int32", false, "int32=>int32"));
+        CHECK(scalar != signature("int32", false, "int32[]", "callback(bool, int32)"));
+        CHECK(scalar != signature("int32", false, "int32[]", "callback(void, uint32)"));
+        CHECK(signature("int32[]", false) != signature("int32[] &", false));
+        CHECK(signature("int32=>int32", false) != signature("int32=>int32 &", false));
+    }};
+
+#if FO_MANAGED_SCRIPTING
+    SECTION("Managed")
+    {
+        verify([](const EngineMetadata& meta) { return BuildManagedAbiManifest(meta, "Server").Hash; });
+    }
+#endif
+#if FO_NATIVE_SCRIPTING
+    SECTION("Native")
+    {
+        verify([](const EngineMetadata& meta) { return BuildNativeScriptManifest(meta, "Server").Hash; });
+    }
+#endif
 }
 #endif
 
@@ -1463,7 +1512,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     MetadataBaker missing_baker {missing_rig.MakeContext()};
     REQUIRE_THROWS_WITH(missing_baker.BakeFiles(missing_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("setting has no configured value"));
 
-    const vector<vector<string_view>> invalid_settings {
+    vector<vector<string_view>> invalid_settings {
         {},
         {"Probe.Value"},
         {"Probe.Value", "int32", "540"},
@@ -1483,7 +1532,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
     vector<uint8_t> outdated_metadata {};
-    auto writer {data_writer(outdated_metadata)};
+    data_writer writer {outdated_metadata};
     writer.write<uint32_t>(METADATA_FILE_MAGIC);
     writer.write<uint16_t>(value_carrying_layout);
     writer.write<uint16_t>(numeric_cast<uint16_t>(TEST_METADATA_VERSION.length()));
@@ -1504,6 +1553,27 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     EngineMetadata outdated_meta {[] { }};
     outdated_meta.RegisterSide(EngineSideKind::ClientSide);
     CHECK_THROWS_AS(RegisterDynamicMetadata(&outdated_meta, outdated_metadata), MetadataOutdatedException);
+}
+
+TEST_CASE("NativeScriptMetadataNeedsABuildThatRunsIt")
+{
+    auto register_records {[](const vector<vector<string_view>>& records) {
+        vector<pair<string_view, vector<vector<string_view>>>> sections {};
+        sections.emplace_back(METADATA_NATIVE_SCRIPT_SECTION, records);
+
+        EngineMetadata meta {[] { }};
+        meta.RegisterSide(EngineSideKind::ClientSide);
+        RegisterDynamicMetadata(&meta, BakerTests::MakeMetadataBlob(sections));
+    }};
+
+    CHECK_NOTHROW(register_records({}));
+    CHECK_THROWS_WITH(register_records({{"Client", "extra"}}), Catch::Matchers::ContainsSubstring("must contain one role"));
+
+#if FO_NATIVE_SCRIPTING
+    CHECK_NOTHROW(register_records({{"Client"}}));
+#else
+    CHECK_THROWS_AS(register_records({{"Client"}}), MetadataOutdatedException);
+#endif
 }
 
 TEST_CASE("MetadataBakerCarriesPropertyRenameRules")

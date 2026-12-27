@@ -1807,58 +1807,52 @@ FO_NATIVE_SDK_EXPORT namespace NativeApi
         return Detail::UnpackPlainValues<typename Props::Value...>(data.data());
     }
 
-    // Event of the global entity; handlers receive the declared arguments
+    namespace Detail
+    {
+        // An entity handler receives its owner first. Only the producer supplies the declared arguments to Fire
+        template<typename Owner, bool CanFire, typename... Args>
+        class Event
+        {
+        public:
+            Event(Entity owner, int32_t event_id) noexcept :
+                _owner {std::move(owner)},
+                _eventId {event_id}
+            {
+            }
+
+            template<typename Fn>
+            auto Subscribe(Fn fn, EventPriority priority = EventPriority::Normal) const -> uint64_t
+            {
+                if constexpr (std::is_void_v<Owner>) {
+                    return SubscribeEvent<Args...>(_owner, _eventId, priority, std::move(fn));
+                }
+                else {
+                    return SubscribeEvent<Owner, Args...>(_owner, _eventId, priority, std::move(fn));
+                }
+            }
+
+            void Unsubscribe(uint64_t subscription) const { UnsubscribeEvent(_owner, _eventId, subscription); }
+
+            auto Fire(const Args&... args) const -> bool
+                requires CanFire
+            {
+                return FireEvent<Args...>(_owner, _eventId, args...);
+            }
+
+        private:
+            Entity _owner;
+            int32_t _eventId;
+        };
+
+        template<typename Owner, typename... Args>
+        using EventView = Event<Owner, false, Args...>;
+    }
+
     template<typename... Args>
-    class GlobalEvent
-    {
-    public:
-        GlobalEvent(Entity owner, int32_t event_id) noexcept :
-            _owner {std::move(owner)},
-            _eventId {event_id}
-        {
-        }
+    using GlobalEvent = Detail::Event<void, true, Args...>;
 
-        template<typename Fn>
-        auto Subscribe(Fn fn, EventPriority priority = EventPriority::Normal) const -> uint64_t
-        {
-            return Detail::SubscribeEvent<Args...>(_owner, _eventId, priority, std::move(fn));
-        }
-
-        void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
-
-        // Returns whether a handler stopped the chain; a mutable argument receives the value the handlers left
-        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent<Args...>(_owner, _eventId, args...); }
-
-    private:
-        Entity _owner;
-        int32_t _eventId;
-    };
-
-    // Event of one entity; handlers receive the entity first, then the declared arguments
     template<typename Owner, typename... Args>
-    class EntityEvent
-    {
-    public:
-        EntityEvent(Entity owner, int32_t event_id) noexcept :
-            _owner {std::move(owner)},
-            _eventId {event_id}
-        {
-        }
-
-        template<typename Fn>
-        auto Subscribe(Fn fn, EventPriority priority = EventPriority::Normal) const -> uint64_t
-        {
-            return Detail::SubscribeEvent<Owner, Args...>(_owner, _eventId, priority, std::move(fn));
-        }
-
-        void Unsubscribe(uint64_t subscription) const { Detail::UnsubscribeEvent(_owner, _eventId, subscription); }
-
-        auto Fire(const Args&... args) const -> bool { return Detail::FireEvent<Args...>(_owner, _eventId, args...); }
-
-    private:
-        Entity _owner;
-        int32_t _eventId;
-    };
+    using EntityEvent = Detail::Event<Owner, true, Args...>;
 
     namespace Detail
     {

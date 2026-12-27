@@ -166,7 +166,7 @@ def _validate_outputs(raw: object) -> dict[str, object]:
             "spv_sdl",
             "glsl",
             "glsl_es",
-            "hlsl",
+            "dxbc",
             "msl_mac",
             "msl_ios",
         ],

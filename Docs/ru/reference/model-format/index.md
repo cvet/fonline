@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-model-format-index","locale":"ru","source_path":"Docs/en/reference/model-format/index.md","source_sha256":"1773f00970d131a465129ead26c1952dd7c5f43e077b1b0564c5a8ceba258ceb"} -->
+<!-- docs-translation: {"document_id":"generated-model-format-index","locale":"ru","source_path":"Docs/en/reference/model-format/index.md","source_sha256":"5206cc55b545b5e30a4d5ecdac171aa4ecd2079f5c6623e54ff2aa2abcf77675"} -->
 
 # Справочник формата моделей
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт генерируется для закреплённой ревизии движка. Каталоги моделей, семантика слоёв, enum анимаций, визуальные правила и конкретные ресурсы принадлежат проектам. |
 | Исходный манифест | [BuildTools/ModelFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/ModelFormatInterface.json) |
-| Дайджест контракта | <code>11a43cc7df987c12b01887ff93a9078c921ba5d1a683850ee42fa7300489de03</code> |
+| Дайджест контракта | <code>4b0173e5d135411badfdc7cf7a4747ea00318703e81ab625b383c9e1a4eb3954</code> |
 | Расширение исходника | <code>.fo3d</code> |
 | Входные меши | <code>.fbx</code>, <code>.obj</code> |
 | Runtime-сторона | <code>client</code> |
@@ -31,7 +31,7 @@ generated: true
 | --- | --- | --- |
 | [Токены](tokens.md) | 37 группы / 64 написаний | Все принимаемые текущим parser токены. |
 | [Ресурсы](assets.md) | 6 | Входы мешей, описаний, текстур, эффектов и частиц. |
-| [Валидация](validation.md) | 17 | Правила авторинга, запекания, runtime и legacy. |
+| [Валидация](validation.md) | 18 | Правила авторинга, запекания, runtime и legacy. |
 
 ## Граница
 

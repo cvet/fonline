@@ -8,9 +8,16 @@ permalink: /Docs/en/explanation/content-pipeline/baking.html
 
 # Baking Pipeline
 
-This document explains the engine resource baking pipeline: where it is wired, which source files own baker behavior, and how to validate changes. For the broader engine tool map, see [Tools](../../../Tools.md).
+Start with the configured `BakeOutput` for the profile you built. A file can be present in development and absent from the installed game. Follow one resource from its source to the target.
 
-Use this for reusable engine behavior. Game-specific content folder rules and product package policy belong in the embedding project's docs.
+| Symptom | Where to check |
+| --- | --- |
+| Missing from the loose output tree | Check the pack's input directories, `Bakers`, file extensions and `Baking.ExcludeContent`. Look for the converted output name. For a [map](../../how-to/content/map-format.md), check its prototype name and placements. |
+| Present on disk, missing from `Resources.usage.json` | Check `Packs` for the exact pack-relative path. With [filtering](#resource-usage-manifest) enabled, follow a selected asset's `Reasons` and check for a typed root or dependency. A path composed in a script needs an explicit reference. |
+| Listed but absent from the installed game | Check the pack's role and file suffix against the application being [packaged](../../how-to/release/packaging.md). Test the installed build without development resource mounts. |
+| The log says `Baking complete!` but the command failed | This line precedes publication of the manifest, markers and [reports](#master-bake-report). Read the remaining diagnostics and check the exit code before using this tree. |
+
+See [Tools](../../../Tools.md) for the other engine tools.
 
 ## Contract status
 
@@ -90,6 +97,8 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tools/AngelScriptBaker.cpp`
 - `Source/Tools/ManagedScriptBaker.h`
 - `Source/Tools/ManagedScriptBaker.cpp`
+- `Source/Tools/NativeScriptBaker.h`
+- `Source/Tools/NativeScriptBaker.cpp`
 - `Source/Tests/Test_BakerSetup.cpp`
 - `Source/Tests/Test_MetadataBaker.cpp`
 - `Source/Tests/Test_ConfigBaker.cpp`
@@ -111,6 +120,7 @@ Baking writes loose target-specific outputs. Packaging then selects each logical
 - `Source/Tests/Test_OzzAnimation.cpp`
 - `Source/Tests/Test_AngelScriptBaker.cpp`
 - `Source/Tests/Test_ManagedScriptBaker.cpp`
+- `Source/Tests/Test_NativeScripting.cpp`
 
 ## What baking does
 
@@ -154,6 +164,8 @@ including a repeat call on a previously used `MasterBaker`. Check the running
 owner and directory permissions, then retry after it exits. Parent directories
 and the empty sibling lock may be created even when acquisition fails.
 
+The standalone Managed script compiler uses the same lock. When a Metadata or Managed pack is requested it invalidates `Resources.build-hash` and `Resources.usage.json` before processing the first pack. Both a partial failure and a successful compilation require another bake before packaging. The previous report describes the last full pipeline run.
+
 The native baker alone writes `Resources.build-hash`, using its compiled
 `FO_BUILD_HASH`, before releasing the output lock. `AddBakingTarget` has no
 post-process resource-marker writer; an unlocked CMake write could otherwise
@@ -186,7 +198,7 @@ The manifest carries integer `Version = 1`, `BuildHash` and `BakingConfigHash`. 
 
 ### Manifest lifecycle
 
-`BakeAll()` acquires the exclusive output lock before deleting the previous manifest or mutating outputs. A refused lock preserves resources, reports, manifest and markers. Success writes `Resources.usage.json.tmp`, renames it into place, then writes `Resources.baking-config-hash` and `Resources.build-hash`. Interrupted runs cannot reuse the old manifest; packaging requires both matching markers.
+`BakeAll()` acquires the exclusive output lock before deleting the previous manifest or mutating outputs. A refused lock preserves resources, reports, manifest and markers. Success writes `Resources.usage.json.tmp`, renames it into place, then writes `Resources.baking-config-hash`, `Resources.content-selection` and `Resources.build-hash` in order. The baker uses content selection when deciding whether to rebuild. Packaging checks the configuration and build hashes.
 
 Both incremental and forced bakes produce the complete loose tree. Disabled filtering includes unreferenced assets and standalone image outputs without root/dependency traversal. Unrelated files and private caches are not outputs; the sweep removes outputs no baker addressed. Required outputs must exist in both modes. Rebuild/rebake after changing the setting for coherent manifests and markers.
 
@@ -213,7 +225,7 @@ Every baker output is registered as `Required` or `Resource`:
 
 With filtering enabled, `ResourceUsage::CreateManifest()` first checks `Required` outputs, failing with `Required baked output is missing` when absent. Roots select every available provider of their path, preserving pack identity. Selected outputs contribute their owner's `CollectResourceDependencies()` transitively to a fixed point.
 
-That dependency edge is the runtime closure: what the output loads at runtime beyond itself. The default implementation returns no dependencies, so a custom baker that owns runtime companions must override it; the built-in closure covers font pages, effect current-pass companions, model meshes, attachments, textures, effects and cuts, and particle external dependencies. FOFRM composition inputs are bake-time dependencies only: after flattening, the composed `.fofrm` output is the export edge, and a source image a flattened sprite consumed does not become an export edge merely by having been read.
+That dependency edge is the runtime closure: what the output loads at runtime beyond itself. The default implementation returns no dependencies, so a custom baker that owns runtime companions must override it; the built-in closure covers effect current-pass companions, the render effect named by a FOFRM, model meshes, attachments, textures and effects, and the textures, effects and external files of particles. FOFRM composition inputs are bake-time dependencies only: after flattening, the composed `.fofrm` output is the export edge, and a source image a flattened sprite consumed does not become an export edge merely by having been read.
 
 In this opt-in mode, a complete local cache therefore does not imply export. An output that stays baked and up to date is dropped from the manifest as soon as nothing requires it: removing the last reference removes the file from packaging on the next bake even though the cached asset remains in the local tree, and flattening an FOFRM never ships its input PNG merely because the image cache consumed it. The reverse also holds — a standalone consumed source is exported when an independent `Resource` reference or a model-texture dependency names its path, while unreferenced source copies in the cache are absent from package lists.
 
@@ -226,7 +238,7 @@ grouped by source map, entity type and property rather than repeated for placeme
 
 ### Forced inclusion for opaque runtime names
 
-With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate its rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With default `False`, all current outputs ship and these catalogs are unnecessary.
+With filtering enabled, opaque JSON/INI, Spine and script-composed names need explicit roots. The registry has no wildcards, recursion, arbitrary-string scanning, constructor interception or silent full-export fallback. Declare an ordinary `FixedType`, such as `ResourceSet` with an `hstring[] Resource` `Files` property, and populate its rows: the same collector reads their typed resource properties. No type name has special parsing and no constructors execute. With the default `False`, these catalogs are unnecessary. Pack roles and target suffix filters still apply.
 
 Declare:
 
@@ -255,8 +267,8 @@ Current target responsibilities:
 - `BakeResources` is created through `AddBakingTarget(BakeResources)` and runs the project baker with `-Baking.ForceBaking False`.
 - `ForceBakeResources` is created through `AddBakingTarget(ForceBakeResources FORCE)` and runs it with `-Baking.ForceBaking True`.
 - Both standard targets apply the embedding project's main config through `-ApplyConfig <FO_MAIN_CONFIG>` and use the default subconfig `NONE`.
-- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `ForceCodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
-- `CompileAngelScript` and `CompileManagedScripts` depend on `ForceCodeGeneration`, so metadata and generated code cannot lag behind either script backend or a bake invocation.
+- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `CodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
+- `CompileAngelScript` and `CompileManagedScripts` depend on `CodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
 
 After `SetupScriptsAndBaking()` has run, an embedding project can add a target for a project-owned subconfig without copying the baker command:
 
@@ -351,9 +363,7 @@ An output whose baker reports `ALWAYS_STALE_INPUT_WRITE_TIME` instead of a sourc
 
 ## Master bake report
 
-Every `MasterBaker::BakeAll()` attempt with a non-empty `BakeOutput` regenerates
-`Baking.report.json` in the output directory. A successful complete rebuild also
-updates `Baking.full.report.json`:
+Once `MasterBaker::BakeAll()` holds the required locks, it starts a report for this pass. A lock refusal leaves earlier reports untouched. A successful full rebuild writes a second copy for analysis of the entire content set.
 
 ```text
 BakeOutput = Baking
@@ -370,9 +380,7 @@ entries that were registered but never reached remain `not_run`. Failure to
 write the report is itself a failed `BakeAll()` result, so every successful
 bake pass has its matching report.
 
-Incremental and failed passes never overwrite `Baking.full.report.json`. The
-full snapshot therefore remains available for corpus analysis after ordinary
-incremental development bakes.
+An incremental pass leaves `Baking.full.report.json` alone. A forced rebuild that clears the output directory removes the old snapshot even if baking subsequently fails. Archive it elsewhere before a comparison. If writing the full report fails, the ordinary report may already say `success` despite the failed command.
 
 Outdated runtime-resource cleanup skips any `*.report.json` file directly in
 the `BakeOutput` root (`REPORT_FILE_SUFFIX` in `Baker.h`). The suffix covers the
@@ -394,10 +402,11 @@ The top-level lifecycle fields are:
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, and
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
-  `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
-  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
-  as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
-  look current, and a text collection moved between sides would keep its output under the other extension.
+  `missing_build_hash`. A missing build hash forces all checks even if the remaining markers permit keeping the cache.
+
+`Resources.content-selection` is a private, versioned record. A missing record or a change to the pack definitions, sides, bakers, resolved inputs, filters or conversion settings triggers a full rebuild. These settings include the ordered language fallback declarations, prototype routing and parent policy, client text collections, audio quality, shader level and model bounds. A profile switch can change them even when the complete set of baked configuration files stays identical. Archive compression and scheduling alone do not invalidate conversions.
+
+For aggregate script, metadata, prototype, map and text inputs the record also tracks each pack's sorted source names and providers. A membership change rechecks that pack even when the newest timestamp has not advanced. Text filters also depend on excluded names across packs. A changed output or removal of the final metadata or prototype aggregate invalidates later orders. The output sweep distinguishes text collections and languages and removes obsolete files before scanning map and prototype references for export. Editing a file in place while preserving its timestamp may still require a forced bake.
 
 `measurementScope` prevents incremental samples from being mistaken for corpus
 statistics. Input counts always describe the complete configured input
@@ -574,6 +583,7 @@ For the exact project-configuration grammar and precedence rules, see [Configure
 | `Text` | `TextBaker` | 4 | always |
 | `ModelMesh` | `ModelMeshBaker` | 4 | `FO_ENABLE_3D` |
 | `Managed` | `ManagedScriptBaker` | 3 | `FO_MANAGED_SCRIPTING` |
+| `NativeScript` | `NativeScriptBaker` | 3 | `FO_NATIVE_SCRIPTING` |
 | `AngelScript` | `AngelScriptBaker` | 4 | `FO_ANGELSCRIPT_SCRIPTING` |
 | `Particle` | `ParticleBaker` | 5 | always; selected backend still depends on build options |
 | `ProtoText` | `ProtoTextBaker` | 6 | always |
@@ -863,7 +873,7 @@ Ogg/Theora decoder. Use [Video](../../how-to/content/video.md) and the generated
 fullscreen/embedded behavior, separate audio, diagnostics, and the mandatory
 visible-client gate.
 
-`EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` / `-hlsl`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
+`EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` and to intermediate HLSL that becomes `-dxbc`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
 
 Direct3D consumes baked `-dxbc`, produced from SPIRV-Cross HLSL by vendored
 vkd3d-shader, not runtime HLSL compilation. Optional
@@ -991,7 +1001,7 @@ optional Earcut Delaunay refinement pass is deliberately not used: it changes
 neither triangle count nor covered area and does not promise bit-identical
 output across compilers.
 
-Baked spritev3 records store each direction's count/total and each logical frame's
+Baked sprite records store each direction's count/total and each logical frame's
 duration, int32 placement and int16 movement. Shared records reference pixels and
 geometry only; concrete records carry RGBA and mesh kind. `SpriteResource` owns this contract, mesh data
 type, and strict whole-resource decoder used by the client, particle editor,
@@ -1029,9 +1039,9 @@ Both blobs start with `BAKED_MAP_FILE_MAGIC` and
 `BAKED_MAP_FILE_VERSION` from `Source/Common/MapLoader.h`.
 `MapLoader::ReadBakedFileHeader` validates this header before
 `MapManager::LoadStaticMaps` or `MapView::StartStaticDataLoading` reads the payload.
-The hash table uses the paired `DataWriter::WriteString` and
-`DataReader::ReadString` contract, and every remaining count or byte size is
-preflighted with `DataReader::VerifyPayloadCount` before it drives an
+The hash table uses the paired `data_writer::write_string` and
+`data_reader::read_string` contract, and every remaining count or byte size is
+preflighted with `data_reader::verify_payload_count` before it drives an
 allocation or loop. Missing, stale, truncated, or damaged data therefore raises
 `DataReadingException` instead of being interpreted as element counts. When
 the layout changes, bump `BAKED_MAP_FILE_VERSION` and run
@@ -1093,13 +1103,15 @@ project's ordinary resource-pack/raw-copy policy.
 Authored `.efk` files are hard errors rather than copy-through inputs. Project
 resource sources retain reproducible `.efkproj` XML, while runtime code accepts
 only the generated `.efk`. Baking proves the compiler/Core parser boundary
-only: it does not load FOnline atlas textures or enforce the client/Mapper CPU
-Sprite/Ring renderer capability policy. A compiler implementation change
+only: it does not load FOnline atlas textures or enforce the capability policy
+of the client/Mapper CPU renderers for Sprite, Ring, Ribbon, Track and Model nodes. A compiler implementation change
 requires a forced bake so all generated `.efk` files are refreshed.
 `ModelMeshBaker` builds the passive `ModelMeshData` tree and its common codec
 writes a versioned mesh-only payload. Every baked model mesh
-starts with `LFMODMSH`, schema `1`, and zero flags, followed by the recursive
-bone, bind, and drawable-mesh data. The writer does not serialize clips or a TRS
+starts with `LFMODMSH`, schema `1`, and flags `0` or `1`, followed by the recursive
+bone, bind, and drawable-mesh data. With flag `1`, two counted arrays of reduced
+indices per drawable follow the root bone in preorder, and an empty array falls
+back to the next finer level. The writer does not serialize clips or a TRS
 tail. `ModelInfoBaker` traverses the decoded DTO for metadata, while the client
 adapts it into hashed runtime hierarchy and render types; neither owns a second
 byte parser. Both require this header, consume the mesh payload exactly, and
@@ -1142,7 +1154,7 @@ a valid envelope beyond `Render.ModelSpriteMaxTextureWidth` / `Height`;
 `RefreshFrameLayout` clamps that scratch texture and draws cropped instead of
 terminating.
 
-Schema 1 keeps the existing `DataWriter` native-endian mesh payload; all current
+Schema 1 keeps the existing `data_writer` native-endian mesh payload; all current
 engine targets are little-endian. Unlike the explicitly little-endian Ozz
 envelopes below, a future big-endian mesh consumer requires a converted wire
 format and a new schema rather than interpreting schema 1 in place.
@@ -1171,10 +1183,17 @@ the buffers and narrows indices to `vindex_t`. The library's temporary allocator
 is installed once before parallel mesh jobs and uses `SafeAllocator`, preserving
 the engine rpmalloc, backup-pool retry, and fail-fast OOM policy.
 
-These passes are lossless reorderings, so `LFMODMSH` remains schema `1`; existing
-runtime readers need no meshoptimizer dependency. Overdraw reordering is not
+These two passes reorder the base stream without loss. For a drawable of at least
+64 triangles the baker then simplifies the same indices into two extra streams.
+They aim at 55% and 25% of the triangles with error limits of `0.015` and `0.035`,
+keep open borders locked and address the unchanged vertex buffer. A stream that
+does not get smaller than the previous one stays empty. The streams are stored in
+schema `1` under flag `1`, and [map character quality](../../how-to/content/model-format.md#map-character-quality)
+describes when the client draws them.
+
+Runtime readers need no meshoptimizer dependency. Overdraw reordering is not
 enabled because the same assets target desktop and tiled mobile GPUs, where its
-benefit is workload-dependent. Quantization, mesh codecs, LODs, meshlets, and a
+benefit is workload-dependent. Quantization, mesh codecs, meshlets, and a
 packed vertex layout remain a separate measured schema-2 design rather than an
 implicit extension of this wire format.
 
@@ -1252,8 +1271,10 @@ reusable engine documentation deliberately does not enumerate project assets.
 
 Incremental `.fo3d` invalidation includes the maximum write time of the resolved
 description/include graph and every replacement-expanded `Model`, external
-`Anim`, direct `Attach`, and `Cut` source dependency. A missing referenced source
-is a hard error. This is required because an animation-only FBX change does not
+`Anim`, `Attach`, and `CutVolume` source dependency. A missing `Model`, external
+`Anim`, or directly attached mesh source is a hard error at this stage; a child
+`.fo3d` and a cut-volume file are validated when the description is baked. The
+timestamps are required because an animation-only FBX change does not
 change the mesh-only `LFMODMSH` output by itself but must still rebuild the
 canonical Ozz rig and `ModelAnimationInfo` data.
 
@@ -1314,18 +1335,18 @@ Absent base tracks are explicitly filled from canonical rest; absent
 animation-only tracks are identity, while a separate presence byte remains
 zero.
 
-The baked `.fo3d` contract is now explicitly versioned. Every description starts
-with `LFMODINF`, schema `3`, and zero flags, followed by the existing positional
-description and one required length-prefixed `LFOZZRIG` schema-1 payload. Schema 2
-appended the union AABB to every geometry link and schema 3 appended the counted,
+The baked `.fo3d` contract is explicitly versioned. Every description starts
+with `LFMODINF`, schema `6`, and zero flags, followed by the positional
+description and one required length-prefixed `LFOZZRIG` schema-2 payload. Every
+geometry link carries the union AABB and the counted,
 `(StateAnim, ActionAnim)`-keyed per-animation boxes described above, so the client
-uses the active clip's envelope instead of the union for every pose. Each step is an
-incompatible binary layout: any further `LFMODINF` field bumps
-`MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and the schema-3 transition
-uses compatibility marker `0.0.46` so a new runtime and a full resource bake travel
-together. The rig
+uses the active clip's envelope instead of the union for every pose. The
+description also stores IK chains, seats and their IK targets, steer bones, cut
+primitives, and sever bones. Any change of the `LFMODINF` layout is incompatible: it
+bumps `MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and a new runtime and
+a full resource bake travel together. The rig
 payload stores the canonical rig/cache signatures, canonical skeleton, base
-remap, each unique resolved animation/remap pair, and a sorted
+remap, each unique resolved animation/remap pair with its authored clip events, and a sorted
 `(StateAnim, ActionAnim) -> (clip index, reversed)` table. Clip identities are
 the actual baker-resolved source/name, so `Base`, case-insensitive authored
 names, relative paths, and multiple animation pairs sharing one clip do not need
@@ -1339,8 +1360,7 @@ lengths, ordering, duplicates, binding references, remap semantics, exact
 consumption, type tags, skeleton topology/rest transforms, track counts, and
 durations are validated before the immutable rig is published to
 `ModelInformation`. Old unversioned descriptions are rejected; there is no
-runtime fallback. The final mesh-only wire transition uses compatibility marker
-`0.0.30` and requires a full resource rebake.
+runtime fallback.
 
 The generated Ozz rig is the only production clip/pose payload. The client does
 not load a parallel TRS representation, and `ModelAnimationController` stores
@@ -1356,11 +1376,20 @@ memory results.
 `ScriptsAndBaking.cmake` also creates script compilation commands:
 
 - `CompileAngelScript` runs the project AS compiler target when `FO_ANGELSCRIPT_SCRIPTING` is enabled.
-- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `ForceCodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
+- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `CodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
 
 Every packed managed assembly, including copied package/project-reference DLLs, is claimed as an output of the bake. An up-to-date target reclaims the assemblies it previously shipped from the pack output; the temporary MSBuild output directory inside that pack may be removed by the outdated sweep and is not a freshness source. Dependency closure reads assembly identity and references through `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 
 These are separate command targets from resource baking, but they share the same stage because generated/baked runtime inputs are part of the same build preparation workflow.
+
+Native C++ scripts have no such target. With `FO_NATIVE_SCRIPTING` enabled, `NativeScriptBaker` builds them inside the bake:
+
+1. It collects the `.cppm` and `.ixx` modules of its pack and sorts them by role. A pack without modules writes nothing.
+2. It generates the `NativeApi` module, an entry unit and the inputs key of every role, together with one CMake project, in `NativeScript.GeneratedDir`.
+3. It builds the libraries of the stale roles only. A role takes the library from `NativeScript.PrebuiltDir` instead when that library has the same inputs key.
+4. It writes each library under `NativeScripts/` in the bake output.
+
+The libraries are built only on Windows, Linux and macOS hosts. See [Native C++ Scripting](../../how-to/scripting/native-cpp.md) for modules, settings, toolchains and packaging.
 
 ## Tests to inspect
 
@@ -1387,6 +1416,7 @@ Baker behavior is covered by focused tests in `Source/Tests/`:
 - `Test_OzzAnimation.cpp`
 - `Test_AngelScriptBaker.cpp`
 - `Test_ManagedScriptBaker.cpp`
+- `Test_NativeScripting.cpp`
 
 Use the smallest test that matches the baker you changed. If CMake target names are generated by the embedding project, discover them from that project's presets/build files instead of hard-coding them here.
 
@@ -1405,6 +1435,7 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 - Effect parsing/baking/resources/runtime selection: update `BuildTools/EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), regenerate its model/reference, run `test_docs_effect_format.py`, include it in the aggregate contract diff, run focused effect-baker tests, and validate affected backends in a visible embedding-project scene.
 - AngelScript bake behavior: update `Source/Tools/AngelScriptBaker.*`, the AngelScript tests, and [Scripting](../scripting-runtime/).
 - Managed C# bake, generated-project, assembly, or runtime-payload behavior: update `Source/Tools/ManagedScriptBaker.*`, [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), the native/Python managed tests, and the affected package/platform route.
+- Native C++ module collection, generated API or project, library build, or library resources: update `Source/Tools/NativeScriptBaker.*`, [Native C++ Scripting](../../how-to/scripting/native-cpp.md), `Test_NativeScripting.cpp`, and the affected package/platform route.
 
 ## Validation checklist
 
@@ -1418,11 +1449,12 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 6. Inspect generated output only as output, not as hand-authored source.
 7. Update this document and [BuildTools Pipeline](../../reference/cmake-and-buildtools/pipeline.md) if stage responsibilities change.
 
+## Configuration profiles
 
 `Common.ResourcesPath` owns application placement (default `Resources`). A Server
 package separates its own packs at this root from client distribution in `Client`.
 The config bakers omit typed zeros after author completeness checks. Metadata
-Setting stores name/type only (file version 6). Compatibility `0.0.87` requires
-rebuilding native roles and one matching rebake before distributing these profiles.
+Setting stores name/type only. Rebuild the native roles and rebake once with the
+matching baker before distributing these profiles.
 
 The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.

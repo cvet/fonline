@@ -101,6 +101,7 @@ FO_BEGIN_NAMESPACE
     X(glGetShaderiv, PFNGLGETSHADERIVPROC); \
     X(glGetString, PFNGLGETSTRINGPROC); \
     X(glGetUniformBlockIndex, PFNGLGETUNIFORMBLOCKINDEXPROC); \
+    X(glGetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC); \
     X(glLinkProgram, PFNGLLINKPROGRAMPROC); \
     X(glPixelStorei, PFNGLPIXELSTOREIPROC); \
     X(glPolygonMode, PFNGLPOLYGONMODEPROC); \
@@ -112,6 +113,7 @@ FO_BEGIN_NAMESPACE
     X(glTexImage2D, PFNGLTEXIMAGE2DPROC); \
     X(glTexParameteri, PFNGLTEXPARAMETERIPROC); \
     X(glTexSubImage2D, PFNGLTEXSUBIMAGE2DPROC); \
+    X(glUniform1i, PFNGLUNIFORM1IPROC); \
     X(glUniformBlockBinding, PFNGLUNIFORMBLOCKBINDINGPROC); \
     X(glUseProgram, PFNGLUSEPROGRAMPROC); \
     X(glVertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC); \
@@ -223,11 +225,19 @@ struct OpenGL_Renderer::Context
     nptr<RenderTexture> CurrentRenderTarget {};
     bool CurrentRenderTargetValid {};
 
+#if FO_WEB
+    // A browser may copy a uniform buffer whole for each draw that follows its update, so every draw takes a small
+    // buffer of its own; Present() returns to the start of the pool
+    vector<GLuint> UniformDrawBufs {};
+    size_t UniformDrawBufIndex {};
+    int32_t PresentsToErrorCheck {};
+#else
     // Shared bump-allocated uniform buffer: blocks upload per draw with one glBufferSubData and
     // bind via glBindBufferRange; orphaned once per frame in Present()
     GLuint UniformBumpBuf {};
     size_t UniformBumpOffset {};
     size_t UniformBumpCapacity {};
+#endif
     GLint UniformOffsetAlignment {1};
     vector<uint8_t> UniformScratch {};
 
@@ -564,15 +574,17 @@ void OpenGL_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
     GL(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &_ctx->BaseFrameBufObj));
     _ctx->BaseFrameBufSize = screen->Size;
 
-    // Shared bump-allocated uniform buffer (see the Context field comment)
+    // Uniform storage (see the Context field comments)
     if (GL_HAS_CTX(uniform_buffer_object, _ctx.get())) {
         GL(glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &_ctx->UniformOffsetAlignment));
         _ctx->UniformOffsetAlignment = std::max(_ctx->UniformOffsetAlignment, 1);
+#if !FO_WEB
         _ctx->UniformBumpCapacity = numeric_cast<size_t>(4 * 1024 * 1024); // 4 MB
         GL(glGenBuffers(1, &_ctx->UniformBumpBuf));
         GL(glBindBuffer(GL_UNIFORM_BUFFER, _ctx->UniformBumpBuf));
         GL(glBufferData(GL_UNIFORM_BUFFER, numeric_cast<GLsizeiptr>(_ctx->UniformBumpCapacity), nullptr, GL_DYNAMIC_DRAW));
         GL(glBindBuffer(GL_UNIFORM_BUFFER, 0));
+#endif
     }
 
     // Calculate atlas size
@@ -621,10 +633,18 @@ OpenGL_Renderer::~OpenGL_Renderer()
     _ctx->DummyTexture.reset();
 
     // The GL context must still be current for this delete
+#if FO_WEB
+    for (GLuint buf : _ctx->UniformDrawBufs) {
+        glDeleteBuffers(1, &buf);
+    }
+
+    _ctx->UniformDrawBufs.clear();
+#else
     if (_ctx->UniformBumpBuf != 0) {
         glDeleteBuffers(1, &_ctx->UniformBumpBuf);
         _ctx->UniformBumpBuf = 0;
     }
+#endif
 
 #if !FO_WEB
     if (_ctx->GlContext) {
@@ -649,8 +669,13 @@ OpenGL_Renderer::~OpenGL_Renderer()
     _ctx->ViewPortRect = {};
     _ctx->CurrentRenderTarget = nullptr;
     _ctx->CurrentRenderTargetValid = false;
+#if FO_WEB
+    _ctx->UniformDrawBufIndex = 0;
+    _ctx->PresentsToErrorCheck = 0;
+#else
     _ctx->UniformBumpOffset = 0;
     _ctx->UniformBumpCapacity = 0;
+#endif
     _ctx->UniformScratch.clear();
     _ctx->OGL_version_2_0 = false;
     _ctx->OGL_vertex_buffer_object = false;
@@ -669,14 +694,25 @@ void OpenGL_Renderer::Present()
 
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
 
-#if !FO_WEB
+#if FO_WEB
+    // The query stalls the page until the browser has executed the frame, and GL keeps an error until it is read
+    constexpr int32_t presents_per_error_check {60};
+    bool check_errors {_ctx->RenderDebug || _ctx->PresentsToErrorCheck == 0};
+    _ctx->PresentsToErrorCheck = check_errors ? presents_per_error_check - 1 : _ctx->PresentsToErrorCheck - 1;
+#else
     SDL_GL_SwapWindow(_ctx->SdlWindow.get());
+    bool check_errors {true};
 #endif
 
-    if (auto err {glGetError()}; err != GL_NO_ERROR) {
-        throw RenderingException("OpenGL error", err);
+    if (check_errors) {
+        if (auto err {glGetError()}; err != GL_NO_ERROR) {
+            throw RenderingException("OpenGL error", err);
+        }
     }
 
+#if FO_WEB
+    _ctx->UniformDrawBufIndex = 0;
+#else
     // Rewind the bump buffer with fresh (orphaned) storage; the driver keeps the old one alive
     if (_ctx->UniformBumpBuf != 0) {
         GL(glBindBuffer(GL_UNIFORM_BUFFER, _ctx->UniformBumpBuf));
@@ -684,6 +720,7 @@ void OpenGL_Renderer::Present()
         GL(glBindBuffer(GL_UNIFORM_BUFFER, 0));
         _ctx->UniformBumpOffset = 0;
     }
+#endif
 }
 
 auto OpenGL_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool with_depth) -> unique_ptr<RenderTexture>
@@ -718,7 +755,7 @@ auto OpenGL_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
         GL(glBindRenderbuffer(GL_RENDERBUFFER, opengl_tex->DepthBuffer));
         GL(glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16, size.width, size.height));
         GL(glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, opengl_tex->DepthBuffer));
-        GL(glBindRenderbuffer(GL_RENDERBUFFER, cur_rb));
+        GL(glBindRenderbuffer(GL_RENDERBUFFER, numeric_cast<GLuint>(cur_rb)));
     }
 
     GLenum status {};
@@ -733,10 +770,10 @@ auto OpenGL_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
         GL(glBindFramebuffer(GL_FRAMEBUFFER, cur_target->FramebufObj));
     }
     else {
-        GL(glBindFramebuffer(GL_FRAMEBUFFER, _ctx->BaseFrameBufObj));
+        GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
     }
 
-    return std::move(opengl_tex);
+    return opengl_tex;
 }
 
 auto OpenGL_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawBuffer>
@@ -746,7 +783,7 @@ auto OpenGL_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawB
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto opengl_dbuf {safe_alloc::make_unique<OpenGL_DrawBuffer>(is_static, _ctx)};
 
-    return std::move(opengl_dbuf);
+    return opengl_dbuf;
 }
 
 auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const RenderEffectLoader& loader) -> unique_ptr<RenderEffect>
@@ -792,7 +829,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
             if (len > 0) {
                 vector<GLchar> buf {};
-                buf.resize(len);
+                buf.resize(numeric_cast<size_t>(len));
                 auto log_buf {make_nptr(buf.data())};
                 int32_t chars {0};
                 glGetShaderInfoLog(shader, len, &chars, log_buf.get());
@@ -809,7 +846,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
             if (len > 0) {
                 vector<GLchar> buf {};
-                buf.resize(len);
+                buf.resize(numeric_cast<size_t>(len));
                 auto log_buf {make_nptr(buf.data())};
                 int32_t chars {0};
                 glGetProgramInfoLog(program, len, &chars, log_buf.get());
@@ -866,11 +903,44 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
 
         opengl_effect->Program[pass] = program;
 
+        // GLSL 330 and ES 300 link every sampler to unit zero. Assign the other units once per program
+        auto bind_sampler {[&](const char* uniform_name, int32_t unit) {
+            if (unit <= 0) {
+                return;
+            }
+
+            GLint location {glGetUniformLocation(program, uniform_name)};
+
+            if (location == -1) {
+                return;
+            }
+
+            GLint previous_program {};
+            GL(glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program));
+            auto restore_program {scope_exit([previous = numeric_cast<GLuint>(previous_program)]() noexcept { glUseProgram(previous); })};
+
+            GL(glUseProgram(program));
+            GL(glUniform1i(location, unit));
+        }};
+
+        bind_sampler("MainTex", opengl_effect->_posMainTex[pass]);
+        bind_sampler("IndoorMaskTex", opengl_effect->_posIndoorMaskTex[pass]);
+        bind_sampler("BackgroundTex", opengl_effect->_posBackgroundTex[pass]);
+
+#if FO_ENABLE_3D
+        for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
+            if (opengl_effect->_posModelTex[pass][i] > 0) {
+                string uniform_name {static_cast<string&&>(strex("ModelTex{}", i))};
+                bind_sampler(uniform_name.c_str(), opengl_effect->_posModelTex[pass][i]);
+            }
+        }
+#endif
+
         if (GL_HAS(uniform_buffer_object)) {
             auto bind_ubo_block {[&](const char* block_name, int32_t block_pos) {
                 if (block_pos != -1) {
                     if (GLuint index {glGetUniformBlockIndex(program, block_name)}; index != GL_INVALID_INDEX) {
-                        GL(glUniformBlockBinding(program, index, block_pos));
+                        GL(glUniformBlockBinding(program, index, numeric_cast<GLuint>(block_pos)));
                     }
                 }
             }};
@@ -891,7 +961,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
         }
     }
 
-    return std::move(opengl_effect);
+    return opengl_effect;
 }
 
 auto OpenGL_Renderer::CreateOrthoMatrix(float32_t left, float32_t right, float32_t bottom, float32_t top, float32_t nearp, float32_t farp) const -> mat44
@@ -969,7 +1039,7 @@ void OpenGL_Renderer::SetRenderTarget(nptr<RenderTexture> tex)
         screen_height = vp_height;
     }
     else {
-        GL(glBindFramebuffer(GL_FRAMEBUFFER, _ctx->BaseFrameBufObj));
+        GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(_ctx->BaseFrameBufObj)));
         _ctx->BaseFrameBufObjBinded = true;
 
         float32_t back_buf_aspect {checked_div(numeric_cast<float32_t>(_ctx->BaseFrameBufSize.width), numeric_cast<float32_t>(_ctx->BaseFrameBufSize.height))};
@@ -1116,7 +1186,7 @@ auto OpenGL_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     FO_VERIFY_AND_THROW(pos.y + size.height <= Size.height, "Requested texture read rectangle bottom edge is outside texture bounds", pos.y, size.height, Size.height);
 
     vector<ucolor> result {};
-    result.resize(numeric_cast<size_t>(size.width) * size.height);
+    result.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height));
 
     GLint prev_fbo {};
     GL(glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo));
@@ -1124,7 +1194,7 @@ auto OpenGL_Texture::GetTextureRegion(ipos32 pos, isize32 size) const -> vector<
     GL(glBindFramebuffer(GL_FRAMEBUFFER, FramebufObj));
     GL(glReadPixels(pos.x, pos.y, size.width, size.height, GL_RGBA, GL_UNSIGNED_BYTE, result.data()));
 
-    GL(glBindFramebuffer(GL_FRAMEBUFFER, prev_fbo));
+    GL(glBindFramebuffer(GL_FRAMEBUFFER, numeric_cast<GLuint>(prev_fbo)));
 
     return result;
 }
@@ -1340,7 +1410,7 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
         return;
     }
 
-    int32_t buf_type {IsStatic ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW};
+    GLenum buf_type {numeric_cast<GLenum>(IsStatic ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW)};
 
     // Fill vertex buffer
     GL(glBindBuffer(GL_ARRAY_BUFFER, VertexBufObj));
@@ -1353,20 +1423,20 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
         upload_vertices = custom_vertices_size.value_or(VertCount);
         auto source_vertices {make_nptr(Vertices3D.data())};
         FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-        GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex3D), source_vertices.get(), buf_type));
+        GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex3D)), source_vertices.get(), buf_type));
     }
     else {
         FO_VERIFY_AND_THROW(Vertices3D.empty(), "Vertices3 d must be empty before this operation");
         upload_vertices = custom_vertices_size.value_or(VertCount);
         auto source_vertices {make_nptr(Vertices.data())};
         FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-        GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex2D), source_vertices.get(), buf_type));
+        GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex2D)), source_vertices.get(), buf_type));
     }
 #else
     upload_vertices = custom_vertices_size.value_or(VertCount);
     auto source_vertices {make_nptr(Vertices.data())};
     FO_VERIFY_AND_THROW(upload_vertices == 0 || source_vertices, "Vertex upload source pointer is null for a non-empty buffer");
-    GL(glBufferData(GL_ARRAY_BUFFER, upload_vertices * sizeof(Vertex2D), source_vertices.get(), buf_type));
+    GL(glBufferData(GL_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_vertices * sizeof(Vertex2D)), source_vertices.get(), buf_type));
 #endif
 
     GL(glBindBuffer(GL_ARRAY_BUFFER, 0));
@@ -1377,7 +1447,7 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
     GL(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, IndexBufObj));
     auto source_indices {make_nptr(Indices.data())};
     FO_VERIFY_AND_THROW(upload_indices == 0 || source_indices, "Index upload source pointer is null for a non-empty buffer");
-    GL(glBufferData(GL_ELEMENT_ARRAY_BUFFER, upload_indices * sizeof(vindex_t), source_indices.get(), buf_type));
+    GL(glBufferData(GL_ELEMENT_ARRAY_BUFFER, numeric_cast<GLsizeiptr>(upload_indices * sizeof(vindex_t)), source_indices.get(), buf_type));
     GL(glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0));
 
     // Vertex array
@@ -1393,6 +1463,53 @@ void OpenGL_DrawBuffer::Upload(EffectUsage usage, optional<size_t> custom_vertic
     }
 
     StaticDataChanged = false;
+}
+
+// Stores the uniform blocks of one draw and returns the buffer and the offset they start at
+static auto UploadUniforms(ptr<OpenGL_Renderer::Context> ctx, const_span<uint8_t> data) -> pair<GLuint, size_t>
+{
+    FO_TRACE_ZONE(Render);
+
+#if FO_WEB
+    // Past the limit the pool starts over: re-specified storage does not disturb the draws already issued
+    constexpr size_t max_draw_bufs {1024};
+
+    if (ctx->UniformDrawBufIndex == max_draw_bufs) {
+        ctx->UniformDrawBufIndex = 0;
+    }
+
+    if (ctx->UniformDrawBufIndex == ctx->UniformDrawBufs.size()) {
+        GLuint& new_buf {ctx->UniformDrawBufs.emplace_back()};
+        GL_CTX(glGenBuffers(1, &new_buf), ctx);
+    }
+
+    GLuint buf {ctx->UniformDrawBufs[ctx->UniformDrawBufIndex]};
+    ctx->UniformDrawBufIndex++;
+
+    GL_CTX(glBindBuffer(GL_UNIFORM_BUFFER, buf), ctx);
+    GL_CTX(glBufferData(GL_UNIFORM_BUFFER, numeric_cast<GLsizeiptr>(data.size()), data.data(), GL_DYNAMIC_DRAW), ctx);
+    GL_CTX(glBindBuffer(GL_UNIFORM_BUFFER, 0), ctx);
+
+    return {buf, 0};
+#else
+    // Rewind and re-specify (orphan) the bump storage when the draw does not fit — the
+    // driver keeps the old storage alive for the already-issued draws that reference it
+    size_t alignment {numeric_cast<size_t>(ctx->UniformOffsetAlignment)};
+    size_t offset {(ctx->UniformBumpOffset + alignment - 1) & ~(alignment - 1)};
+
+    GL_CTX(glBindBuffer(GL_UNIFORM_BUFFER, ctx->UniformBumpBuf), ctx);
+
+    if (offset + data.size() > ctx->UniformBumpCapacity) {
+        GL_CTX(glBufferData(GL_UNIFORM_BUFFER, numeric_cast<GLsizeiptr>(ctx->UniformBumpCapacity), nullptr, GL_DYNAMIC_DRAW), ctx);
+        offset = 0;
+    }
+
+    GL_CTX(glBufferSubData(GL_UNIFORM_BUFFER, numeric_cast<GLintptr>(offset), numeric_cast<GLsizeiptr>(data.size()), data.data()), ctx);
+    GL_CTX(glBindBuffer(GL_UNIFORM_BUFFER, 0), ctx);
+    ctx->UniformBumpOffset = offset + data.size();
+
+    return {ctx->UniformBumpBuf, offset};
+#endif
 }
 
 static auto ConvertBlendFunc(BlendFuncType name) -> GLenum
@@ -1568,8 +1685,8 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
         memory::copy(main_texture_size, main_texture_size_data, 4 * sizeof(float32_t));
     }
 
-    // Every shader-required block must be rewritten each draw: a stale binding points into the shared
-    // bump buffer, whose storage dies at the per-frame orphan
+    // Every shader-required block must be rewritten each draw: a stale binding points into uniform storage
+    // that later draws and frames replace
     if (_needEggBuf && !EggBuf.has_value()) {
         EggBuf = EggBuffer();
     }
@@ -1608,6 +1725,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
     constexpr size_t max_uniform_blocks {12};
     size_t block_offsets[max_uniform_blocks] {};
     size_t block_sizes[max_uniform_blocks] {};
+    GLuint uniform_buf {};
 
     if (GL_HAS(uniform_buffer_object)) {
         size_t alignment {numeric_cast<size_t>(_ctx->UniformOffsetAlignment)};
@@ -1652,22 +1770,9 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
 #endif
 
         if (!scratch.empty()) {
-            // Rewind and re-specify (orphan) the bump storage when the draw does not fit — the
-            // driver keeps the old storage alive for the already-issued draws that reference it
-            size_t base_offset {(_ctx->UniformBumpOffset + alignment - 1) & ~(alignment - 1)};
-
-            if (base_offset + scratch.size() > _ctx->UniformBumpCapacity) {
-                GL(glBindBuffer(GL_UNIFORM_BUFFER, _ctx->UniformBumpBuf));
-                GL(glBufferData(GL_UNIFORM_BUFFER, numeric_cast<GLsizeiptr>(_ctx->UniformBumpCapacity), nullptr, GL_DYNAMIC_DRAW));
-                base_offset = 0;
-            }
-            else {
-                GL(glBindBuffer(GL_UNIFORM_BUFFER, _ctx->UniformBumpBuf));
-            }
-
-            GL(glBufferSubData(GL_UNIFORM_BUFFER, numeric_cast<GLintptr>(base_offset), numeric_cast<GLsizeiptr>(scratch.size()), scratch.data()));
-            GL(glBindBuffer(GL_UNIFORM_BUFFER, 0));
-            _ctx->UniformBumpOffset = base_offset + scratch.size();
+            pair<GLuint, size_t> storage {UploadUniforms(_ctx, scratch)};
+            uniform_buf = storage.first;
+            size_t base_offset {storage.second};
 
             for (size_t i {0}; i < max_uniform_blocks; i++) {
                 if (block_sizes[i] != 0) {
@@ -1695,7 +1800,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
                 bind_block_index++;
 
                 if (block_sizes[block_index] != 0 && pos != -1) {
-                    GL(glBindBufferRange(GL_UNIFORM_BUFFER, pos, _ctx->UniformBumpBuf, numeric_cast<GLintptr>(block_offsets[block_index]), numeric_cast<GLsizeiptr>(block_sizes[block_index])));
+                    GL(glBindBufferRange(GL_UNIFORM_BUFFER, numeric_cast<GLuint>(pos), uniform_buf, numeric_cast<GLintptr>(block_offsets[block_index]), numeric_cast<GLsizeiptr>(block_sizes[block_index])));
                 }
             }};
 
@@ -1718,7 +1823,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
         GL(glUseProgram(Program[pass]));
 
         if (_posMainTex[pass] != -1) {
-            GL(glActiveTexture(GL_TEXTURE0 + _posMainTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posMainTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, main_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
@@ -1728,7 +1833,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
             FO_VERIFY_AND_THROW(indoor_tex_source, "OpenGL dummy texture is not created");
             auto indoor_tex {indoor_tex_source.dyn_cast<const OpenGL_Texture>()};
             FO_VERIFY_AND_THROW(indoor_tex, "OpenGL indoor mask texture is not of the expected backend type");
-            GL(glActiveTexture(GL_TEXTURE0 + _posIndoorMaskTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posIndoorMaskTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, indoor_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
@@ -1738,20 +1843,20 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
             FO_VERIFY_AND_THROW(background_tex_source, "OpenGL dummy texture is not created");
             auto background_tex {background_tex_source.dyn_cast<const OpenGL_Texture>()};
             FO_VERIFY_AND_THROW(background_tex, "OpenGL background texture is not of the expected backend type");
-            GL(glActiveTexture(GL_TEXTURE0 + _posBackgroundTex[pass]));
+            GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posBackgroundTex[pass])));
             GL(glBindTexture(GL_TEXTURE_2D, background_tex->TexId));
             GL(glActiveTexture(GL_TEXTURE0));
         }
 
 #if FO_ENABLE_3D
-        if (_needModelTex[pass]) {
+        if (_needAnyModelTex) {
             for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
                 if (_posModelTex[pass][i] != -1) {
                     nptr<RenderTexture> model_tex_source {ModelTex[i] ? ModelTex[i] : _ctx->DummyTexture};
                     FO_VERIFY_AND_THROW(model_tex_source, "OpenGL dummy texture is not created");
                     auto model_tex {model_tex_source.dyn_cast<OpenGL_Texture>()};
                     FO_VERIFY_AND_THROW(model_tex, "OpenGL model texture is not of the expected backend type");
-                    GL(glActiveTexture(GL_TEXTURE0 + _posModelTex[pass][i]));
+                    GL(glActiveTexture(GL_TEXTURE0 + numeric_cast<GLenum>(_posModelTex[pass][i])));
                     GL(glBindTexture(GL_TEXTURE_2D, model_tex->TexId));
                     GL(glActiveTexture(GL_TEXTURE0));
                 }
@@ -1804,7 +1909,7 @@ void OpenGL_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index, o
                 unbind_block_index++;
 
                 if (block_sizes[block_index] != 0 && pos != -1) {
-                    GL(glBindBufferBase(GL_UNIFORM_BUFFER, pos, 0));
+                    GL(glBindBufferBase(GL_UNIFORM_BUFFER, numeric_cast<GLuint>(pos), 0));
                 }
             }};
 

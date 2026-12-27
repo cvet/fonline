@@ -76,7 +76,7 @@ $Text engl = "Rifle"
 
 ## What it never changes
 
-- Meaning. After formatting a config or prototype file, the tool parses the original and the result with `BuildTools/foconfig.py`, which mirrors `Source/Common/ConfigFile.cpp`: LF line splitting, ASCII whitespace trimming, continuation after a space or tab, `#` comments outside quotes and escapes, `+=` appends and last-assignment-wins. If any section name, key or value would differ, the file is left unchanged and the command fails. The only accepted difference is an added `$Name` equal to the file name.
+- Meaning. When formatting changes the text of a config or prototype file, the tool parses the original and the result with `BuildTools/foconfig.py`, which mirrors `Source/Common/ConfigFile.cpp`: LF line splitting, ASCII whitespace trimming, continuation after a space or tab, `#` comments outside quotes and escapes, `+=` appends and last-assignment-wins. If any section name, key or value would differ, the file is left unchanged and the command fails. The only accepted difference is an added `$Name` equal to the file name.
 - Encoding details. A UTF-8 BOM stays, LF or CRLF stays, and the file ends with exactly one line ending.
 - Section order and the relative order of repeated keys, so `Key = a` followed by `Key += b` keeps its result.
 

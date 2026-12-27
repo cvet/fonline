@@ -7,7 +7,7 @@ permalink: /Docs/ru/troubleshooting/setup.html
 ---
 
 # Устранение неполадок настройки проекта
-<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"28fe00a972980af248cb4186ec1d5d9be819f872255e094454a2af61ab685507"} -->
+<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"ebc8a057c62a37ac36e2765145f7b2990debc9c384f5640b50831423f3c4e3e3"} -->
 Эта страница сопоставляет сбои, с которыми новый игровой проект сталкивается
 между чистой машиной и первой зелёной сборкой, с их причинами и способами
 исправления. Каждая запись приводит сообщение дословно в том виде, в каком его
@@ -77,10 +77,11 @@ python3 Engine/BuildTools/buildtools.py env --summary-only
 ### Python отсутствует или это Python 2
 
 ```text
-Python not found
+Python 3.12 or newer not found (tried py -3 and python)
+Python 3.12 or newer not found on PATH (tried python3, python3.N and python)
 ```
 
-Скрипты-обёртки Engine печатают это, если в `PATH` нет ни `py`, ни `python` (Windows) либо ни `python3`, ни `python` (POSIX). Установите Python 3.12 или новее. В Windows установите вместе с ним лаунчер `py` и откройте новую оболочку.
+Скрипты-обёртки Engine печатают первую строку в Windows, а вторую — в остальных системах. Они запускают каждого кандидата и пропускают версии ниже 3.12, поэтому сообщение появляется и тогда, когда установлен только старый Python. Установите Python 3.12 или новее. В Windows установите вместе с ним лаунчер `py` и откройте новую оболочку.
 
 ```text
   File "Engine/BuildTools/buildtools.py", line <n>
@@ -89,7 +90,13 @@ Python not found
 SyntaxError: invalid syntax
 ```
 
-`python` указывает на Python 2, который не может разобрать аннотации типов в `buildtools.py`. Выполните ту же команду через `py -3` (Windows) или `python3` (в остальных системах). Если `python3` тоже отсутствует или устарел, исправьте порядок в `PATH`, а не правьте скрипты. Более старый Python 3 падает уже внутри BuildTools: BuildTools импортирует `NotRequired` из `typing` (3.11 и новее) и передаёт `onexc=` в `shutil.rmtree` (3.12 и новее). Этот сбой выведен из исходного кода и не воспроизводился на старом интерпретаторе.
+`python` указывает на Python 2, который не может разобрать аннотации типов в `buildtools.py`. Выполните ту же команду через `py -3` (Windows) или `python3` (в остальных системах). Если `python3` тоже отсутствует или устарел, исправьте порядок в `PATH`, а не правьте скрипты.
+
+```text
+BuildTools requires Python 3.12 or newer, but <path> is Python <version>
+```
+
+`buildtools.py` запущен напрямую через более старый Python 3. Установите версию 3.12 или новее либо укажите в команде более новый интерпретатор.
 
 ```text
 Could NOT find Python3 (missing: Python3_EXECUTABLE Interpreter)
@@ -169,6 +176,12 @@ CMake Error: CMake was unable to find a build program corresponding to "<generat
 ```
 
 Пресет либо сборка Web или Android выбрали генератор Ninja или Makefile, программы которого нет в `PATH`. В Windows добавьте компонент Visual Studio «Инструменты CMake для Windows на C++» ("C++ CMake tools for Windows"), в котором BuildTools ищет `ninja.exe`, или установите Ninja. Пресет Linux в `Examples/MinimalProject` использует `Ninja Multi-Config`.
+
+```text
+Native script libraries need Ninja to build C++ modules, which the '<generator>' generator cannot build; install Ninja or configure with a Ninja or Visual Studio generator
+```
+
+`FO_NATIVE_SCRIPTING` включён, сборка содержит baker, а её генератор не умеет собирать модули C++. В этом случае baker собирает библиотеки [нативных скриптов](../how-to/scripting/native-cpp.md#toolchain) через Ninja, поэтому установите его или смените генератор.
 
 ```text
 Symbol reader for the Managed interop shim table not found. Install LLVM (llvm-nm) or the Visual Studio "C++ Clang tools for Windows" component, or set FO_MANAGED_NM
@@ -327,6 +340,20 @@ Build hash file <path> has wrong hash
 2. Разверните пакеты сервера в `Common.ResourcesPath` и клиентский дистрибутив в его дочернем каталоге `Client` вместе.
 3. После переключения коммитов повторите configure и пересоберите проект до нового запекания. `FO_BUILD_HASH` вкомпилирован в бинарные файлы и записывается в маркеры запекания, поэтому более старый бинарный файл не может завершить более новое запекание.
 4. Сохраняйте `Network.ForceMetadataVersion` для имитации устаревшего клиента в тестах; это не исправление.
+
+При локальном запуске перед пересборкой сверьте фактические каталоги.
+Путь к конфигурации и путь к результатам сборки ресурсов определяются
+независимо.
+
+| Признак | Что проверить сначала |
+|---|---|
+| Настройки при ручном запуске отличаются от настроек при запуске из среды разработки | Сравните явные параметры `-ApplyConfig` и `-ApplySubConfig`. При автоматическом поиске файла может применяться `Common.UnpackagedSubConfig`. Если указан только явный путь к конфигурации, эта подконфигурация пропускается |
+| В команде указан нужный файл, но клиент видит старые данные | Определите путь `Baking.BakeOutput` от рабочего каталога каждого процесса. Сравните полученный путь с каталогом `FO_OUTPUT_PATH` цели сборки, дополненным заданным относительным путём к результатам |
+| Каждый процесс заново собирает ресурсы | Остановите оба процесса, один раз соберите ресурсы и проверьте результат. Добавьте `-Baking.PrebakeOnStartup False` к обеим командам локального запуска с готовыми ресурсами. После изменения исходников повторите сборку |
+
+[Урок с двумя терминалами](../tutorials/first-client.md#запуск-видимого-клиента)
+показывает общий рабочий каталог двух процессов. Для профилей в пакетах
+см. [порядок применения настроек](../how-to/build/project-configuration.md).
 
 Формат метаданных и четыре слоя, которые его обеспечивают, описаны в разделе [Сгенерированный API и метаданные](../reference/metadata/index.md).
 

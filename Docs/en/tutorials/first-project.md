@@ -8,35 +8,43 @@ permalink: /Docs/en/tutorials/first-project.html
 
 # First FOnline Headless Project
 
-This tutorial runs the engine-owned minimal project without another game repository. At the end, FOnline has configured and built a baker and headless server, baked an AngelScript module, started the server with an in-memory database, executed the project start callback, and shut down cleanly.
-
-This is the first supported milestone, not a playable game. The starter deliberately has no client, map, critter, item, dialog, or GUI.
+Run an AngelScript callback that calls a C++ method, prints the result
+and shuts down a server with an in-memory database. This step needs no
+other game repository, network listener, client or map.
 
 ## Prerequisites
 
-Use a standalone FOnline checkout with submodules initialized. The validation wrapper requires:
+Use the [MinimalProject](../../../Examples/MinimalProject/README.md)
+directory in a FOnline checkout. You need Git, CMake 3.22 or newer and
+Python 3 (use 3.12 or newer for Engine BuildTools). The validator selects
+one of two host presets.
 
-- Git;
-- Python 3;
-- CMake 3.22 or newer;
-- a C++20 toolchain supported by the host platform;
-- the platform prerequisites described in [Build Workflow](../how-to/build/).
+| Host | Compiler and generator | Build preset |
+|---|---|---|
+| Windows x64 | Visual Studio with C++ tools, MSVC 14.44 or newer | `windows-smoke` |
+| Linux x64 | GCC 13 or newer, Ninja Multi-Config | `linux-smoke` |
 
-The canonical scaffold is [Examples/MinimalProject](../../../Examples/MinimalProject/README.md). Do not use an embedding game's files to complete this tutorial.
+Check [workstation setup](../how-to/project/workstation-setup.md)
+for host packages and version checks. The example uses AngelScript
+and a native extension. Neither requires a .NET SDK or the Native C++ scripting backend.
 
 ## Run the starter
 
-The example is written to live in a game repository that has Engine at `Engine/` beside its `CMakeLists.txt`. Run in place inside the Engine repository, it needs that path to point back at the repository root. Create the link once, then run the validator.
+Begin at the **Engine repository root**. The project includes
+`Engine/BuildTools/Init.cmake` relative to its own `CMakeLists.txt`.
+Create a link back to the checkout once. Skip the link command if it
+already resolves to the intended checkout. For a separate copy with an
+initialized `Engine/` submodule, run only the last command from the project root.
 
-Windows x64, from the engine repository root:
+**Windows x64** (PowerShell)
 
 ```powershell
-cd Examples\MinimalProject
+Set-Location Examples\MinimalProject
 New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
-python validate.py
+py -3 validate.py
 ```
 
-Linux x64, from the engine repository root:
+**Linux x64**
 
 ```bash
 cd Examples/MinimalProject
@@ -44,11 +52,15 @@ ln -s ../.. Engine
 python3 validate.py
 ```
 
-Without the link, configuration stops with `include could not find requested file: Engine/BuildTools/Init.cmake`, followed by `Unknown CMake command "SetOption"`. The validator selects the host preset, configures the project in `Build/<host>/`, and builds `RunStarterSmoke`. That target depends on the headless server and `BakeResources`, so it builds the server, bakes resources, and runs the `StarterSmoke` sub-config. The smoke runner has a 60-second timeout.
+If CMake reports `include could not find requested file: Engine/BuildTools/Init.cmake`
+then `Unknown CMake command "SetOption"`, check the link first.
+`validate.py` configures `Build/windows` or `Build/linux` and builds
+`RunStarterSmoke` in Release. The target depends on `BakeResources` and
+`FOSTART_ServerHeadless`. The 60-second timeout applies only to the server run.
 
 ## Confirm success
 
-Near the end of the output, the server must report:
+Look for the following output and exit code 0.
 
 ```text
 starter_project=FOnline Starter
@@ -56,37 +68,48 @@ starter_native_extension_value=42
 starter_server_started
 starter_smoke_passed
 [starter-smoke] required lifecycle markers found
+[starter-smoke] baked remote-call metadata verified
 ```
 
-The command must exit with code zero. The native value proves that the server-scoped C++ source entered `ServerLib`, codegen generated its script binding, and baked AngelScript called it. The lifecycle markers prove that the module subscribed to `Game.OnStart` and ran after server initialization; a native process that merely started and stopped is not sufficient.
-
-Generated files stay under the ignored `Build/` directory of the example:
-
-- `Examples/MinimalProject/Build/windows/` is the Windows build/output tree;
-- `Examples/MinimalProject/Build/linux/` is the Linux build/output tree.
+The server prints the first four lines. The runner requires the value
+42 and both lifecycle markers. It then reads the server and client metadata
+under `Build/<host>/Baking/Metadata` and matches the declarations of
+`StarterPing` and `StarterNotice`. This last check needs no client process
+and sends no network traffic.
 
 ## Read the complete project
 
-The starter is small enough to inspect in one pass:
+Follow the value 42 through the example.
 
-| File | Responsibility |
-|---|---|
-| `Examples/MinimalProject/CMakeLists.txt` | Composes the public FOnline CMake stages and defines `RunStarterSmoke` and `ProvisionStarterChannelKey`. |
-| `Examples/MinimalProject/FOnlineStarter.fomain` | Declares the minimum runtime settings, resource packs, and deterministic smoke sub-config. |
-| `Examples/MinimalProject/Scripts/Starter.fos` | Defines a project setting, subscribes to server start, logs lifecycle markers, and requests a successful smoke shutdown. |
-| `Examples/MinimalProject/StarterServerExtension.cpp` | Demonstrates one server-scoped native script export and one optional engine hook. |
-| `Examples/MinimalProject/run_starter_smoke.py` | Enforces timeout, process result, native/script lifecycle markers, and baked remote-call metadata. |
+1. [`CMakeLists.txt`](../../../Examples/MinimalProject/CMakeLists.txt)
+   registers `StarterServerExtension.cpp` for `SERVER`. The native source
+   also checks that the `StarterProjectDependency` compile definition reached it.
+2. [`StarterServerExtension.cpp`](../../../Examples/MinimalProject/StarterServerExtension.cpp)
+   marks `Server_Game_NativeStarterValue` with `ExportMethod`. Code generation
+   exposes it to the server script as `Game.NativeStarterValue()`. The same
+   file defines the separate `ServerInitHook` visibility rule.
+3. [`FOnlineStarter.fomain`](../../../Examples/MinimalProject/FOnlineStarter.fomain)
+   feeds `Scripts` to the metadata and AngelScript bakers. The `StarterSmoke`
+   sub-config disables networking and sets `Starter.ExitAfterStart = True`.
+   The local channel key pair is provisioned in the example's ignored `Workspace/`.
+4. [`Scripts/Starter.fos`](../../../Examples/MinimalProject/Scripts/Starter.fos)
+   subscribes to `Game.OnStart` during module initialization. The callback
+   logs the native result and calls `Game.RequestQuit(true)` in smoke mode.
+5. [`run_starter_smoke.py`](../../../Examples/MinimalProject/run_starter_smoke.py)
+   selects `StarterSmoke` and checks the process and both metadata files.
 
-Two constraints are intentional:
-
-1. The example does not enable the `Config` baker. That baker is for distributable runtime configuration and requires every engine setting to be initialized explicitly.
-2. The example does not import all engine `CoreScripts`. Several client-facing core modules require project enums, settings, and generated GUI symbols. Add them only with the matching project contracts.
+The starter omits the distribution `Config` baker, which requires an
+explicit server/client settings set. It also leaves out the full
+`CoreScripts` directory. Some client modules need project enums, settings
+and generated GUI symbols.
 
 ## Make and observe a script change
 
-In `Examples/MinimalProject/Scripts/Starter.fos`, change the string returned by `GetProjectName()` while leaving the required smoke markers intact. Run the same validation command again.
-
-The new value must appear in the `starter_project=...` line, followed by both required markers. This second run proves that the changed AngelScript source was copied and rebaked rather than served from stale workspace data.
+In `Scripts/Starter.fos`, change only the string returned by `GetProjectName()`.
+Run the last command again from the example root. Verify the new name
+in `starter_project=...` yourself. The runner does not check this line,
+so its success alone cannot tell you whether your edit reached the server.
+Restore the string when finished.
 
 ## Troubleshooting
 
@@ -94,7 +117,7 @@ The new value must appear in the `starter_project=...` line, followed by both re
 - `Nothing was built in the module`: one generated runtime side became empty after preprocessing. Keep at least one valid common declaration or split the project modules according to their supported sides.
 - Missing `WorldTime`, `GuiScreen`, or `GuiScreens` symbols: the full `CoreScripts` directory was imported without its project-owned metadata or generated GUI contracts.
 - `[starter-smoke] server timed out`: inspect the preceding startup output. The script callback probably did not request shutdown, or initialization blocked before `Game.OnStart`.
-- `[starter-smoke] missing Workspace/StarterChannel.key`: the server needs a secure-channel key even without networking. Run `python validate.py` or build `RunStarterSmoke` so the `ProvisionStarterChannelKey` target creates the throwaway pair.
+- `[starter-smoke] missing Workspace/StarterChannel.key`: the server needs a secure-channel key even without networking. Run `validate.py` as shown for your OS or build `RunStarterSmoke` so the `ProvisionStarterChannelKey` target creates the throwaway pair.
 - Missing lifecycle markers with exit code zero: treat the run as failed; `run_starter_smoke.py` rejects this case.
 
 ## Next steps

@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"033424f2318b0a62a52b79e31d3734226b333d1fdd4c9fbff5a58c0e0ee69ea9"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"ad81f82eb96e1fac544ea3bce9edaf1d9f47f975dc54b2318ce10167036f8352"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -21,8 +21,9 @@ permalink: /Docs/ru/explanation/runtime/client.html
 - [Форматы изображений и спрайтов](../../how-to/content/image-format.md) - импорт изображений, композиция FOFRM, загрузка запечённых sprites, atlases и cache behavior.
 - [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) - привязка TrueType-лиц, шрифт по умолчанию, цветные лица, конвертер bitmap-шрифтов, layout текста, rendering flags и inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) - 2D offsets отдельных кадров и согласование циклов ходьбы и бега с движением.
-- [Video.md](../../../Video.md) - экспериментальные ресурсы Ogg/Theora, fullscreen и embedded playback, память и визуальная проверка.
+- [Video.md](../../how-to/content/video.md) - экспериментальные ресурсы Ogg/Theora, fullscreen и embedded playback, память и визуальная проверка.
 - [Сеть и авторитетность](../authority-and-networking/) - command buffers, transports и синхронизация свойств.
+- [Встраивание agent host](../../how-to/project/agent-host.md) - необязательная точка доступа для разработки, которую может нести клиент (`ClientEngine::GetAgentHost()`).
 - [Frontend и рендеринг](../rendering/) - platform windows, input, audio и renderer backends.
 - [сборка, упаковка и отладка в браузере](../../how-to/platforms/web-debugging.md), [сборка, упаковка и отладка на Android](../../how-to/platforms/android-debugging.md) и [нативная отладка, AngelScript и Managed C#](../../troubleshooting/debugging.md) для platform-specific validation flows.
 
@@ -30,6 +31,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 - `Source/Client/Client.h`
 - `Source/Client/Client.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientConnection.h`
 - `Source/Client/ClientConnection.cpp`
 - `Source/Client/ResourceManager.h`
@@ -89,35 +91,42 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 ## Владелец runtime: `ClientEngine`
 
-`ClientEngine` из `Source/Client/Client.h` - центральный объект клиентской части движка. Он наследует `BaseEngine` и `AnimationResolver`, владеет высокоуровневым жизненным циклом клиента и предоставляет event hooks клиентским скриптам.
+`ClientEngine` из `Source/Client/Client.h` наследует `BaseEngine` и `AnimationResolver`.
+В нём объединяются данные общего слоя (сущности, свойства, прототипы, сетевые буферы),
+службы платформы и игровые скрипты. Он отвечает за следующие задачи.
 
-Основные обязанности:
-
-- инициализировать и завершать клиентский runtime;
-- выполнять покадровый `MainLoop()`;
-- обрабатывать события ввода приложения;
-- подключаться к серверу и отключаться через `ClientConnection`;
-- создавать, регистрировать, отменять регистрацию и находить клиентские сущности по id;
-- получать и применять сетевые сообщения персонажей, предметов, карт, custom entities, синхронизации времени, движения, действий и свойств;
-- владеть клиентскими managers sprites, effects, fonts, sounds, video playback, resources, cache storage и render targets;
-- поднимать события движка `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected`, стадии render-map, события ввода, входа и выхода сущностей и загрузки или выгрузки карты.
-
-`ClientEngine` намеренно широк: это composition root, где данные Common-слоя (`Entity`, свойства, прототипы, networking buffers) встречаются с сервисами Frontend-слоя (`Application`, render, input, audio) и игровыми скриптами. Контракты игровых media отдельно описаны в [Audio.md](../../../Audio.md) и [Video.md](../../../Video.md).
+- Инициализация клиента, покадровое выполнение `MainLoop()` и остановка.
+- Обработка ввода и подключение к серверу через `ClientConnection`.
+- Создание, регистрация, снятие с регистрации и поиск клиентских сущностей по ID.
+- Обработка сообщений о персонажах, предметах, картах, пользовательских сущностях, синхронизации времени, движении, действиях и свойствах.
+- Управление спрайтами, эффектами, шрифтами, [звуком](../../how-to/content/audio.md), [видео](../../how-to/content/video.md), ресурсами, кешем и поверхностями отрисовки.
+- Вызов `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected` и событий отрисовки карты, ввода, появления и исчезновения сущностей, загрузки и выгрузки карт.
 
 ## Жизненный цикл клиента
 
-Обычный жизненный цикл клиента состоит из следующих фаз:
+В `Source/Client/ClientMainLoop.cpp` находится общий цикл исполняемого файла
+и библиотеки клиента. Встроенный клиент, который тест создаёт напрямую,
+может обойтись без загрузчика и проверки обновлений.
 
-1. **Инициализация приложения** выполняется во frontend-слое. `Application` владеет главным окном, renderer, input и audio. См. [Frontend и рендеринг](../rendering/).
-2. **Выбор файловой системы ресурсов** начинается в `GetClientResources(const ClientSettings&)` из `Source/Client/Client.cpp`, который строит клиентское представление `FileSystem` для runtime managers и проверки локальной metadata version в updater. Установленные клиенты добавляют writable resource overlay с более высоким приоритетом над read-only base resources; см. [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md) и [Client Updater](client-updater.md).
-3. **Создание движка** связывает settings, resources, главное окно приложения, сгенерированные метаданные, script modules и client managers.
-4. **`OnStart` и инициализация скриптов** предоставляют скриптам первую клиентскую точку входа. `Source/Tests/Test_AngelScriptClientEngine.cpp` проверяет, что module init и loop calls доступны в самодостаточном client runtime.
-5. **Главный цикл** обрабатывает frontend input, network packets, scripted loop callbacks, visual effects, video playback, map processing и обновления, связанные с rendering.
-6. **Сетевое подключение** начинается с `Connect()`, передающего transport setup и handshake в `ClientConnection`.
-7. **Состояние карты и сущностей** приходит в сетевых сообщениях, представляется клиентскими view entities и обновляется через property sync и movement/action packets.
-8. **Завершение работы** отключает сеть, уничтожает inner entities, очищает caches и render targets и освобождает frontend resources.
+1. [Платформенный слой](../rendering/) инициализирует окно, отрисовку, ввод и звук. В режиме без графики у пользователя нет видимого окна.
+2. При `Common.Packaged` со значением false функция `SyncClientResources()` пропускает проверку обновлений. В упакованной игре `ResourcesReady` разрешает создать клиент **в одном из следующих кадров**. `SettingsRestartRequired` запрашивает выход. При `BinariesStaged` дополнительно сохраняется путь к подготовленной библиотеке для загрузчика. Если экран входа не появился, начните с [обновления клиента](client-updater.md).
+3. `GetClientResources` подключает [источники ресурсов](../../reference/settings/configuration-and-data-sources.md). В установленной игре доступный для записи слой имеет приоритет над базовыми файлами. Конструктор загружает метаданные и инициализирует выбранные скриптовые подсистемы. Сначала вызывается `ClientInitHook`, затем `InitModules()` и лишь потом `OnStart`.
+4. В режиме без графики цикл автоматически вызывает `Connect()` после создания клиента. В игре с интерфейсом подключение может начаться в ответ на действие пользователя. `MainLoop()` обрабатывает ввод, сеть, скрипты и отображение. Один экземпляр клиента может отключаться и подключаться повторно.
+5. При остановке `ClientEngine::Shutdown()` вызывает `Disconnect()`, затем `OnFinish`, завершает отложенное удаление и освобождает подписки и менеджеры. Исключение из-за устаревших ресурсов в главном цикле тоже может остановить экземпляр и вернуть приложение к синхронизации ресурсов. Храните состояние сессии вне глобальных переменных процесса.
 
-При изменении startup или shutdown согласованно обновляйте script events, lifetime managers, регистрацию сущностей и network callbacks: эти пути тесно связаны.
+На обычном пути игрока выберите самое раннее событие, к которому уже доступны нужные данные.
+
+| Событие | Что известно | Типичная ошибка |
+|---|---|---|
+| `OnConnected` | Рукопожатие завершилось, клиент создал `PlayerView` с пустым ID. | Открыть экран персонажа, считая вход успешным. |
+| `OnLoginSuccess` | Сервер подтвердил вход. | Считать, что карта и управляемый персонаж уже доступны. |
+| `OnMapLoad` | Подготовлен контекст локальной карты или группы вне карты. | Принять начальный список сущностей за полный. |
+| `OnMapLoaded` | `Net_OnPlaceToGameComplete` установил `_mapLoaded`. | Полагаться на наличие локальной карты. Перед обращением к карте и управляемому персонажу проверьте, что они есть. |
+
+В [примере первого клиента](../../tutorials/first-client.md) показан сигнал готовности,
+который определяет сама игра. При разборе ошибок сверяйте [журналы](../../reference/runtime/log-files.md)
+с текущим запуском. Строка об окончании загрузки предыдущей карты ничего не говорит
+о готовности после перехода.
 
 `ClientSessionMarker` — диагностический файл в writable root клиента, общий для host и runtime. Он хранит build/start time, идентификатор процесса (`Pid` и `ProcessStart`) и последнюю стадию shutdown: `MainLoopExited`, `ClientStopped`, `ApplicationReset`, `ShutdownHookDone`, `GlobalDataTeardown` (с именем текущего набора global data), `RuntimeReturned`, затем `ExitRequested`. Числовые значения стадий сохраняют исторический смысл, а не этот порядок. Host оставляет marker до завершения процесса: DLL detach и runtime callbacks ещё могут зависнуть. Следующий запуск молча удаляет marker на `ExitRequested` только если именно тот процесс уже завершился; иначе сообщает о всё ещё работающем предыдущем процессе либо некорректном завершении. Неизвестная/испорченная стадия и отсутствующий идентификатор процесса не доказывают чистый выход. Каждая запись проверяет identity, чтобы старый instance не завершил marker нового. Файл не является межпроцессным registry или lock. В Windows liveness определяется polling process handle, а не кодом выхода `259`.
 
@@ -143,7 +152,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 вызова `OnConnectingFailed`. Главный цикл не повторяет попытку каждый кадр:
 скрипт или действие пользователя должны снова явно вызвать `Game.Connect()`.
 
-Формат протокола описан в [сети и авторитетности](../authority-and-networking/). Проверка client/server handshake находится в `Source/Tests/Test_ClientServerIntegration.cpp`, прежде всего в `ClientAndServerHandshakeOverInterthreadTransport`.
+Формат протокола описан в [сети и авторитетности](../authority-and-networking/). Проверка client/server handshake находится в `Source/Tests/Test_AngelScriptClientServerIntegration.cpp`, прежде всего в `AngelScriptClientAndServerHandshakeOverInterthreadTransport`.
 
 Клиентские script continuations, запланированные через `ScheduleDelayedCallback()`, обрабатываются один раз за проход main loop из snapshot callback, уже готовых в начале этого прохода. Callback, который планирует другой callback с нулевой задержкой, включая `Yield(0)`, продолжится на следующем проходе, а не re-enter немедленно. Это не позволяет script wait loops вытеснить следующий network/input tick.
 
@@ -161,6 +170,8 @@ permalink: /Docs/ru/explanation/runtime/client.html
 - `ItemView` - сущность предмета в инвентаре или общем клиентском контексте.
 - `ItemHexView` - предмет на гексе карты с map flags, размещением sprite, blockers и влиянием на lighting.
 - custom client entities - создаются `CreateCustomEntityView()` при получении синхронизируемого custom entity entry.
+
+`ItemHexView::RefreshAnim()` подготавливает новый sprite до переключения владельца анимации и указателя отображения. При исключении настройки остаётся выбранной прежняя анимация; изменения, уже сделанные загрузчиком, общим sprite или property setter, не откатываются. `Test_ClientEntityLifetime.cpp` проверяет ошибки фазы, направления и запуска с последующим успешным обновлением.
 
 `ClientEngine::RegisterEntity()` и `ClientEngine::UnregisterEntity()` поддерживают lookup id-to-entity для network handlers и скриптов. `Source/Tests/Test_ClientEngine.cpp` проверяет регистрацию клиентских сущностей и их удаление из lookup.
 
@@ -181,15 +192,13 @@ identity на своей более узкой boundary.
 эхо предсказания и многопредметные слоты сохраняют прежнюю семантику
 (`Test_ClientEntityLifetime.cpp`).
 
-Script GUI widgets `ItemView` кешируют handles предметов, привязанные к cells. `Resort()` удаляет destroyed handles, возвращённые stale supplier, сохраняет cell только когда источник вернул тот же живой экземпляр handle, и перепривязывает replacement clone с тем же entity id, чтобы callback отрисовки предмета видел актуальное количество и остальные projected properties.
-
 `Net_OnCritterMoveItem()` читает прежний и текущий слоты и id перемещённого предмета. Если слоты различаются, он применяет перенос к актуальным слотам инвентаря выбранного существа до обновления его представления; при переносе в одиночный слот вытесненный предмет также перемещается в прежний слот, а остальные предметы множественного слота остаются на месте. Затем он вызывает `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` и снова обновляет представление, поэтому обработчик может запустить анимацию, которую учтёт это обновление. `item` — предмет инвентаря существа с полученным id или null, если сервер не передал id: получатель не владелец, а предмет скрыт или находится теперь в слоте без `Critter.CritterSlotSendData`. Совпадающие прежний и текущий слоты обозначают обновление публичного инвентаря: инвентарь и представление обновляются без вызова события. `Critter.MoveItemLocally()` вызывает то же событие с установленным `localCall` для предсказанного переноса и с `toSlot`, равным `Outside`, для предсказанного выбрасывания, пока выброшенный предмет ещё находится в инвентаре. Виджеты инвентаря, принадлежащие игровому проекту, могут перестраивать кеш ячеек по этому событию без локального предсказания переноса.
 
 Для невыбранного существа `Player::Send_MoveItem()` передаёт полный публичный снимок инвентаря. `Net_OnCritterMoveItem()` заменяет прежний инвентарь даже при нулевом количестве предметов в снимке, до обновления представления и `OnCritterItemMoved`; поэтому перенос или скрытие последнего публичного предмета очищает прежнее отображение экипировки. Сервер отправляет такой снимок как обновление без смены слота, когда предмет в слоте, отличном от `Inventory`, добавляется, удаляется или скрывается. Выбранное существо не получает полный снимок этим сообщением: его количество обязано быть нулевым, а отдельно синхронизируемый инвентарь сохраняется.
 
 ## Архитектура runtime 3D-моделей
 
-Прежние umbrella modules `3dAnimation` и `3dStuff` удалены. Клиентский 3D path теперь использует пары модулей `Model*.h` / `Model*.cpp` с одной границей владения на модуль. Отдельного клиентского utility module `ModelMesh` нет: типы представления mesh принадлежат `ModelHierarchy`. Отдельного `ModelPoseRuntime` также нет: renderer-independent операции pose и links входят в `ModelAnimation`.
+Клиентский 3D path использует пары модулей `Model*.h` / `Model*.cpp` с одной границей владения на модуль. Типы представления mesh принадлежат `ModelHierarchy`; renderer-independent операции pose и links входят в `ModelAnimation`.
 
 | Модуль | Ответственность |
 | --- | --- |
@@ -199,7 +208,9 @@ Script GUI widgets `ItemView` кешируют handles предметов, пр�
 | `ModelInstance` | Всё изменяемое per-instance состояние: controller timelines, runtime pose, snapshots world matrices, mesh state и batching, cuts, attachments, particles, procedural transforms, projection и draw submission. |
 | `ModelAnimation` | Timeline, transitions, callbacks, reverse/freeze/play-once и binding semantics animation controller движка вместе с engine-owned контрактом clip/rig/pose, sampling и blending на Ozz за PImpl, canonical-joint mapping, linked-pose resolution и проверенным построением rest-pose matrices для direct raw models. |
 | `ModelBakedData` | Небольшие defensive reader helpers, общие для client model loaders, прежде всего preflight count-versus-unread-data до allocation. |
-| `ModelSprites` | Адаптер `ModelManager` / `ModelInstance` к atlas-backed и direct-scene sprite rendering. |
+| `ModelCut` | Операции с геометрией разрезов: удаление содержимого объёма разреза и отделение части скина вместе с поддеревом костей. |
+| `ModelSpriteLayout` | Расчёты для model sprites: уровень качества, бюджет обновлений, размер и размещение кадра, поля размытия тени. |
+| `ModelSprites` | Адаптер `ModelManager` / `ModelInstance` к atlas-backed sprite rendering. |
 
 Направление владения выбрано намеренно:
 
@@ -208,7 +219,7 @@ Script GUI widgets `ItemView` кешируют handles предметов, пр�
 - общие nodes `ModelBone` хранят только topology, rest/bind и drawable data; результаты pose никогда не записываются обратно в общую hierarchy;
 - canonical animation joints могут существовать без физического `ModelBone`, поэтому canonical indexing и cross-model pose links принадлежат `ModelAnimation`, а не `ModelHierarchy`.
 
-Это разделение устраняет прежнюю зависимость include-everything. Вызывающий код подключает только manager, information, hierarchy, instance, animation или baked-data contract, который он использует. Небольшие пассивные типы остаются со своим owning module, а не образуют пустые translation units.
+Вызывающий код подключает только manager, information, hierarchy, instance, animation или baked-data contract, который он использует. Небольшие пассивные типы остаются со своим owning module, а не образуют пустые translation units.
 
 `ModelAnimationRuntimeClip`, `ModelAnimationRuntimeRig` и `ModelAnimationRuntimePose` скрывают backend state за PImpl. Public header предоставляет только engine-owned runtime values и spans; Ozz headers, archive objects, sampling contexts и matrix buffers остаются в `ModelAnimation.cpp`. `ModelAnimationData` задаёт native versioned wire contract, общий с baker, а `ModelAnimationConverter` владеет offline conversion. Engine API не называет и не моделирует взаимозаменяемые animation backends: Ozz является implementation detail native model-animation runtime и baked format движка.
 
@@ -218,9 +229,11 @@ Script GUI widgets `ItemView` кешируют handles предметов, пр�
 
 3D-модели персонажей используют отдельные controllers body/action и movement animations. `ModelInstance::PlayAnim()` применяет animation-specific speed (`AnimSpeed`) к controller тела и действия, а `RefreshMoveAnimation()` назначает gait и масштабирование movement speed track контроллера движения. Когда активны оба, movement controller продвигается только с base/link/global speed модели и не должен наследовать `AnimSpeed` текущего действия тела. Иначе быстрые действия вроде use/pick-up чрезмерно ускоряют цикл ног движущегося персонажа.
 
+Выбор анимации движения удерживает текущий callback инициализации до его возвращения. Если callback заменяет или очищает себя либо вложенный выбор запускает новый запрос, результат прежнего выбора отбрасывается до применения.
+
 Имя анимации с префиксом `~` проигрывает source clip в обратном направлении: playback time `t` выбирает clip в `duration - fmod(t, duration)`, поэтому точная граница loop начинает с конца clip. При отключённой интерполяции то же правило nearest key применяется к этому обратному source time.
 
-Каждый baked `.fo3d` имеет обязательный versioned header `LFMODINF` schema 1 и обязательный payload `LFOZZRIG`, созданный для pinned `ozz-animation` 0.16.0. `ModelInformation` строго загружает и хранит один immutable `ModelAnimationRuntimeRig`. Его PImpl содержит canonical Ozz skeleton, unique clips, base/clip remaps, presence masks, nearest timelines и разрешённую таблицу state/action bindings. Loader отклоняет старые unversioned files и любой partial или inconsistent rig; после ошибки Ozz он не переходит к другому payload. Финальный mesh-only wire transition использует compatibility marker `0.0.30` и требует полного rebake ресурсов.
+Каждый baked `.fo3d` имеет обязательный versioned header `LFMODINF` schema 6 и обязательный payload `LFOZZRIG` schema 2, созданный для pinned `ozz-animation` 0.16.0. `ModelInformation` строго загружает и хранит один immutable `ModelAnimationRuntimeRig`. Его PImpl содержит canonical Ozz skeleton, unique clips, base/clip remaps, presence masks, nearest timelines и разрешённую таблицу state/action bindings. Loader отклоняет unversioned files и любой partial или inconsistent rig; после ошибки Ozz он не переходит к другому payload.
 
 Ozz является production path animated pose. Controllers тела и движения продвигают только timeline/event state. Каждая зарегистрированная анимация хранит прямые Ozz clip index/duration/reverse metadata и immutable набор bound joints из presence mask clip. Joint привязывается только при совпадении canonical и точного runtime имени, поэтому resource-renamed root модели намеренно не попадает в source-root animation. Per-track masks allowed joints и transition suppression дополнительно фильтруют bindings до передачи track state в per-instance Ozz pose.
 
@@ -230,9 +243,18 @@ Canonical joint names, точные runtime lookup names и bindings name-to-ind
 
 Static `.fo3d` instances вычисляют пустой набор Ozz tracks, поэтому canonical rest и procedural transforms тела и головы используют тот же runtime, что и animated instances. За пределами Ozz остаются только direct raw-model instances, строящие parent-ordered world matrices через validation helpers из `ModelAnimation`.
 
+Для предпросмотра модели с седоком используйте `Game.DrawMountedCritter3d(...)`.
+После обычных аргументов `Game.DrawCritter3d(...)` укажите имя места из описания основной модели,
+модель седока, её состояние, действие и слои. Седок следует за костью места и его целями
+обратной кинематики. У обеих моделей общие поворот, время, область отсечения и габариты.
+В окне предпросмотра `viewRect` охватывает и ту часть фигуры седока, которая выступает
+над силуэтом основной модели в покое. Привязка имён на карте остаётся прежней.
+Повторные вызовы используют прежнего седока до смены модели или места. Обычная отрисовка
+того же экземпляра убирает седока. Пустое имя модели седока или отсутствие места вызывает ошибку.
+
 Клиентская script pair `Game.DrawCritter3d(...)` и `Game.GetDrawCritter3dBounds(...)` поддерживает переиспользуемый GUI layout вокруг model sprite. После отрисовки instance запрос bounds возвращает два rectangles относительно draw anchor либо `false`, если instance ещё не создал valid model sprite. `drawRect` охватывает полный цикл выбранной animation и непрерывный диапазон facing вместе с projected shadow. `viewRect` - стабильный логический rectangle модели и layers для names, coarse picking и подобного presentation. Код GUI preview вписывает и центрирует view rectangle; world-space overlays используют stable view rectangle как logical anchor, не дублируя 3D projection rules и не завися от текущего atlas crop.
 
-Прежние custom pose evaluator и общая изменяемая table matrix output удалены. Baked model meshes теперь начинаются обязательным header `LFMODMSH` schema 1 и содержат только recursive hierarchy/bind/drawable mesh payload. Клиент потребляет его целиком и отклоняет данные без header, с несовпадающей schema, truncated или trailing data; serialized TRS tail и legacy mesh fallback отсутствуют. Runtime identity clip, duration, joint presence и sampling поступают только из baked Ozz rig.
+Baked model meshes начинаются обязательным header `LFMODMSH` schema 1 и содержат только recursive hierarchy/bind/drawable mesh payload, за которым при флаге `1` следуют потоки упрощённых индексов. Клиент потребляет его целиком и отклоняет данные без header, с несовпадающей schema, truncated или trailing data. Runtime identity clip, duration, joint presence и sampling поступают только из baked Ozz rig.
 
 Вложенный hash LF archive обнаруживает случайное повреждение, но не обеспечивает authentication. Ozz deserialization считает baked resource pack доверенным; deployments, позволяющие атакующему изменять packs, должны аутентифицировать pack до запуска loader.
 
@@ -242,7 +264,7 @@ Static `.fo3d` instances вычисляют пустой набор Ozz tracks, 
 
 Полный контракт source format, FOFRM, baked record, default extension, atlas и cache описан в [форматах изображений и спрайтов](../../how-to/content/image-format.md). Код проекта должен пропускать поддерживаемые sources через pinned baker, а не разбирать private baked stream.
 
-Particle resources идут через отдельный backend-neutral factory path. `ParticleManager` выбирает включённый SPARK или Effekseer backend по baked extension `.spk` или `.efk`, кеширует immutable backend data и failed loads по точному path и создаёт независимое simulation state для каждого instance. `ParticleSpriteFactory` получает framing sprite из обязательных baked bounds и выбирает atlas-backed либо direct map-scene rendering; attachments к model bone используют 3D composition path. Полный контракт authoring, baking, renderer, cache, tooling, script и validation описан в [формате и исполнении частиц](../../how-to/content/particle-format.md).
+Particle resources идут через отдельный backend-neutral factory path. `ParticleManager` выбирает включённый SPARK или Effekseer backend по baked extension `.spk` или `.efk` и создаёт независимое simulation state для каждого instance. SPARK backend кеширует parsed graphs по точному path; failed loads не кешируются. `ParticleSpriteFactory` получает framing sprite из обязательных baked bounds и выбирает atlas-backed либо direct map-scene rendering; attachments к model bone используют 3D composition path. Полный контракт authoring, baking, renderer, cache, tooling, script и validation описан в [формате и исполнении частиц](../../how-to/content/particle-format.md).
 
 ## Root motion 2D-sprite
 
@@ -283,8 +305,8 @@ Particle resources идут через отдельный backend-neutral factor
 сохраняя alpha checks спрайта и обычный выбор сущностей по порядку отрисовки:
 инструмент может выбрать саму полупрозрачную конструкцию. Меняется picking policy,
 не render masks. Native `MapView::GetItemAtScreen` и `GetEntityAtScreen` имеют ту
-же опцию с default false. Скриптовый default одинаков для AngelScript и Managed
-C#; режимы ввода, включающие опцию, принадлежат встраивающему проекту.
+же опцию с default false. Скриптовый default одинаков для всех скриптовых
+бэкендов; режимы ввода, включающие опцию, принадлежат встраивающему проекту.
 
 `map.GetVisibleItemOnHex(itemId, hex)` возвращает предмет с точным ID, только
 если в запрошенной занятой клетке есть его действительный нескрытый sprite.
@@ -350,8 +372,7 @@ C#; режимы ввода, включающие опцию, принадлеж
 
 На создании, прокрутке и освещении не остаётся ни выделений размером с карту,
 ни проходов по всей карте. Группы крыш нумеруются по отслеживаемому множеству
-полей с крышами в прежнем порядке (сначала x, затем y), поэтому номера групп не
-меняются. Карта без осевой области прокрутки очищает только поля, которые
+полей с крышами по порядку: сначала x, затем y. Карта без осевой области прокрутки очищает только поля, которые
 блокировала раньше; карта с такой областью по-прежнему обходит все ячейки, чтобы
 отметить её линии. Resize Mapper удаляет представления за пределами нового
 размера по спискам представлений. Созданный блок занимает всю свою ёмкость,
@@ -371,6 +392,8 @@ C#; режимы ввода, включающие опцию, принадлеж
 ### Выгрузка карты и время жизни нативной памяти
 
 `ClientEngine::UnloadMap()` уничтожает предыдущий `MapView` до создания следующей карты, если смена карты не сохраняет его как покинутую карту (см. ниже). Скриптовый handle может удерживать оболочку уничтоженной сущности: Managed wrappers освобождают нативную ссылку при финализации, а явный handle может сохраняться в обоих backends. Поэтому cell grid, view/light buffers, коллекции сущностей, отложенные владельцы предметов, fog data и ёмкость scratch buffers освобождаются при выгрузке, а не при окончательном удалении объекта. `MapSpriteList::InvalidateAll()` сохраняет pool для перестройки камеры; окончательная очистка использует `Clear()`, отсоединяет sprite holders и освобождает pool.
+
+Поиск пути спрашивает gag callback о предметах из снимка клетки и пропускает предмет, который предыдущий callback уничтожил или переместил из неё. После последнего callback решает текущее состояние клетки: новое сплошное препятствие её блокирует, а gag-предмет, о котором callback не спрашивали, приводит к ошибке. Ошибкой завершается и поиск, во время которого callback выгрузил карту. Побочные эффекты callback не откатываются.
 
 При выгрузке удаляются все три принадлежащих manager render targets; ошибка конструктора также освобождает уже созданные targets. Очередь рисования сбрасывается до очистки, а совпадающие заимствования indoor mask в cached effects очищаются до удаления текстуры; см. [владение render targets](../rendering/#render-targets-и-клиентский-мост). После вытеснения sprite cache удаляются пустые atlas pages и их targets, но live allocations сохраняются. Model mesh/animation definitions остаются отдельным кэшем по resource identity, а не владельцами старых карт.
 
@@ -397,7 +420,7 @@ C#; режимы ввода, включающие опцию, принадлеж
 - `DefaultSpriteFactory` загружает atlas sprites и sprite sheets из стандартных image/animation resources, включая optional per-frame silhouette mesh от `ImageBaker`. Resource decoder также заполняет payload `Sprite` общей записи `AnimationInfo`: frame count, duration, directions и разрешённые per-frame bounds. Этот payload доступен и в сборках без 3D. При startup `EngineMetadata` читает соответствующие компактные indexes version 1 `SpriteInfo/<PackName>.foinfo`, поэтому общие queries sprite metadata не декодируют pixel payloads. Source-backed sprite использует свой mesh для обычной full-image draw; явный empty mesh пропускает draw, а missing/quad mesh сохраняет four-vertex path runtime-generated atlas sprites.
 - При `FO_ENABLE_3D` `ModelSpriteFactory` превращает model resources в atlas-backed sprites. Он получает из `EngineMetadata` уже разобранные aggregate version 2, project-selected preview view и per-animation bounds из `ModelAnimationInfo.foinfo`; client model layer не открывает и не разбирает companion повторно, authored `.fo3d` `DrawSize` и `ViewSize` отсутствуют. Envelopes включённых body/movement animations проецируются через активный model transform для каждого facing direction, чтобы получить grid-aligned logical scratch frame, достаточный для тела и projected shadow. Отдельный view envelope (пара `Animation.PreviewStateAnim` / `Animation.PreviewActionAnim`, затем deterministic fallback) задаёт начальный body `ViewRect`, а aggregate `ModelBounds` задаёт horizontal-lighting frame. Layout math без live GPU использует `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE` как portable logical limit (`MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION`), а не принимает atlas limit bake host за возможности игрового устройства. В runtime scratch texture ограничивается `Render.ModelSpriteMaxTextureWidth` / `Height` и atlas текущей машины; logical frame равен этому texture size, делённому на `FRAME_SCALE`. Pose или lighting envelope сверх limit рисуется с crop, в том числе когда authored scale и GUI preview `SetScale` вместе увеличивают допустимую модель. Invalid или non-finite bounds по-прежнему вызывают assert с шестью координатами и именем файла модели. Bounds runtime layers и child models расширяют и rectangle view/name, и aggregate horizontal-lighting frame; envelope сбрасывается при изменении mesh composition, а в остальных случаях только растёт. Names, coarse picking, transparent eggs, flying text и attachments остаются в автоматически выведенных bounds без authored sizes. Смена body/movement animation может обновить scratch frame, но обязана сохранить накопленный configuration view envelope, а не вернуться к idle-only view root model; иначе turn animation временно сдвинет name и anchor flying text у экипированного персонажа.
 
-  Модель рендерится в переиспользуемый scratch target 2x для automatic frame. Per-animation prediction объединяется с baked AABB выбранных geometry links; для sizing runtime проецирует corners envelopes вместо skinning combined-mesh vertices. Если live particle bounds требуют больший scratch frame, factory перед expansion/rerender объединяет current и required placements как знаковые root-relative intervals. Это поглощает чередование соседних округлённых pivots и допускает tight frame, целиком лежащий по одну сторону от model root; bounded retry loop всё равно завершается ошибкой, а не принимает действительно unbounded или clipped frame. Offset cropped sprite сохраняет фиксированный model root, hit-test coordinates и стабильный horizontal lighting gradient. Настройка scratch frame не резервирует atlas space: allocation выполняется только после определения final crop. Изменённое placement готовится локально, рендерится и публикуется только после успешного atlas copy; failure запрашивает немедленный redraw и сохраняет прежнюю allocation. Atlas slot только расширяется, пока identity active animation/mesh/shadow envelope неизменна, а затем может однократно уменьшиться после завершения transition или изменения mesh composition. Emitting particle на model attachment добавляет обязательные bake-time bounds, преобразованные через текущий attachment, без per-frame live-AABB walk. При изменении frame уже emitted atlas-space particles rebased, поэтому expansion их не сдвигает; particles принудительно включают full-frame crop. Full-frame cropping не замораживает pivot: expansion по-прежнему выводит позицию model origin из полного geometry/particle envelope, а изменение только pivot запускает ещё одну sizing pose, чтобы дополнительное пространство появилось со стороны эффекта, а не накапливалось справа и снизу. Non-default model effect также отключает tight crop; effects, смещающие vertices за обычную skinned geometry, требуют отдельного conservative rendering contract, потому что bounds schema version 2 не кодирует shader displacement.
+  Модель рендерится в переиспользуемый scratch target для automatic frame с масштабом 1x, 2x или 4x в зависимости от качества персонажа. Per-animation prediction объединяется с baked AABB выбранных geometry links; для sizing runtime проецирует corners envelopes вместо skinning combined-mesh vertices. Если live particle bounds требуют больший scratch frame, factory перед expansion/rerender объединяет current и required placements как знаковые root-relative intervals. Это поглощает чередование соседних округлённых pivots и допускает tight frame, целиком лежащий по одну сторону от model root; bounded retry loop всё равно завершается ошибкой, а не принимает действительно unbounded или clipped frame. Offset cropped sprite сохраняет фиксированный model root, hit-test coordinates и стабильный horizontal lighting gradient. Настройка scratch frame не резервирует atlas space: allocation выполняется только после определения final crop. Изменённое placement готовится локально, рендерится и публикуется только после успешного atlas copy; failure запрашивает немедленный redraw и сохраняет прежнюю allocation. Atlas slot только расширяется, пока identity active animation/mesh/shadow envelope неизменна, а затем может однократно уменьшиться после завершения transition или изменения mesh composition. Emitting particle на model attachment добавляет обязательные bake-time bounds, преобразованные через текущий attachment, без per-frame live-AABB walk. При изменении frame уже emitted atlas-space particles rebased, поэтому expansion их не сдвигает; particles принудительно включают full-frame crop. Full-frame cropping не замораживает pivot: expansion по-прежнему выводит позицию model origin из полного geometry/particle envelope, а изменение только pivot запускает ещё одну sizing pose, чтобы дополнительное пространство появилось со стороны эффекта, а не накапливалось справа и снизу. Non-default model effect также отключает tight crop; effects, смещающие vertices за обычную skinned geometry, требуют отдельного conservative rendering contract, потому что bounds schema version 2 не кодирует shader displacement.
 - `ParticleSpriteFactory` выполняет аналогичную работу для particle resources.
 - `EffectManager` загружает default/minimal effects, разрешает выбранные скриптом effects и обновляет per-frame effect buffers.
 - `FontManager` загружает fonts и форматирует или рисует текст, включая inline color tags.
@@ -405,7 +428,7 @@ C#; режимы ввода, включающие опцию, принадлеж
 
 Для 3D views персонажа idle refresh проигрывает идентификаторы, начальную позицию и флаги, выбранные `OnCritterAnimationPlaybackInit`. Выбор с `CritterAnimationFlags::Freeze` удерживает позу в точке `normalizedPosition` вместо проигрывания, поэтому встраиваемый проект выражает позы покоя собственных состояний существа, например последний кадр анимации смерти, через этот выбор.
 
-Эти managers работают с renderer, но не зависят от его реализации. Они обращаются через abstractions `IAppRender` / `Renderer`, поэтому одна клиентская логика работает с OpenGL, Direct3D или null renderer в зависимости от platform/build configuration.
+Эти managers работают с renderer, но не зависят от его реализации. Они обращаются через abstractions `IAppRender` / `Renderer`, поэтому одна клиентская логика работает с OpenGL, Direct3D, Vulkan, SDL GPU или null renderer в зависимости от platform/build configuration.
 
 `ParticleManager` и `ParticleSystem` - backend-neutral dispatch facades для sprites и model attachments. `ParticleRuntime.cpp` служит composition point: создаёт включённые реализации `ParticleRuntimeBackend`, а manager выбирает одну по extension ресурса. Каждая живая particle владеет ровно одним `ParticleRuntimeSystem`; общие timing, scale и render scheduling остаются в `ParticleSystem`, а simulation и backend-specific rendering являются virtual runtime operations.
 
@@ -485,6 +508,7 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 - `Source/Tests/Test_ClientEngine.cpp` - native-построение клиента, регистрация сущностей и ресурсы rendering с обоими скриптовыми бэкендами.
 - `Source/Tests/Test_AngelScriptClientEngine.cpp` - инициализация AngelScript, loop callbacks и клиентские привязки.
 - `Source/Tests/Test_ManagedScriptRuntime.cpp` - загрузка настоящей managed-сборки клиента и инициализация модуля.
+- `Source/Tests/Test_NativeScripting.cpp` - загрузка нативной скриптовой библиотеки и её вызовы в сборках с `FO_NATIVE_SCRIPTING`.
 - `Source/Tests/Test_ClientServerIntegration.cpp` - native-проверки транспорта, повреждённых пакетов и соединений.
 - `Source/Tests/Test_AngelScriptClientServerIntegration.cpp` - рукопожатие, вход, совместные карты и события соединения через AngelScript.
 - `Source/Tests/Test_ClientDataValidation.cpp` - проверка inbound remote-call payload для UTF-8, enums, floats, hashed strings, bools, truncation и ref-type payloads.

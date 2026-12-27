@@ -37,6 +37,22 @@ Native `TextPack::LoadFromBinaryData` takes `const_span<uint8_t>` by value. It r
 the buffer during the call and stores owned strings; it does not retain the view.
 Vectors, arrays and slices of larger buffers can supply the encoded bytes.
 
+### Decide how the client gets a line
+
+| First use | Delivery choice |
+| --- | --- |
+| The client constructs the key, displays it before connecting, or Mapper needs it | Put the collection in `Baking.ClientTextCollections`. Everyone with that package can read the entire collection. |
+| A server action reveals a line to one player | Keep the collection outside that list. Send a typed `TextPackKey` in a remote call or a synced property visible to the intended recipient. See [server text collections](#server-text-collections). |
+
+The Engine default is an empty list. A client lookup only reads texts already available to it. It sends no request for a missing key.
+
+Trace `TutorialSupply` through [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) to diagnose an empty label.
+
+1. In [StarterContent.fopro](../../../../Examples/MinimalMultiplayer/Content/StarterContent.fopro), `$Text engl` supplies the English name. The default `Item:Items` mapping gives the key collection `Items`, with `TutorialSupply` in `Key1` and two empty parts.
+2. In [generate_config.py](../../../../Examples/MinimalMultiplayer/generate_config.py), the `Texts` resource pack runs `ProtoText` over `Content` and `Maps`. `Baking.ClientTextCollections = Items` produces `Texts.Items.engl.fotxt-bin` for the English client. `Texts` is the resource pack name. Putting it in the collection list would leave `Items` on the server.
+3. In [Tutorial.fos](../../../../Examples/MinimalMultiplayer/Scripts/Tutorial.fos), `WorldReady` receives just an `hstring` and constructs the key locally. A server-only copy of `Items` would not accompany that argument.
+4. Check the [client marker](../../tutorials/first-content.md) against the selected language. A passed server content test proves the item exists. An empty `GetText` result can mean a missing key **or** an authored empty value. Use `IsTextPresent` on the same side and check `GetLanguage()` before changing the text.
+
 ## Raw `.fotxt` files
 
 Name every source:
@@ -185,9 +201,19 @@ bare later language falls back to the first language. For example,
 Engine default is `engl`; embedding projects normally override it in their
 `.fomain`.
 
-For a changed raw pack, `TextBaker` gathers all configured language files for
-that pack. The base-language source must be present. Unsupported filename
-suffixes are warned and skipped.
+Each raw collection handled by `TextBaker` needs its own base-language file.
+For example, with `russ engl ru18:russ en18:engl`, both `Game` and `Notes`
+need a `.russ.fotxt` source. The baker warns and skips files with unsupported
+language suffixes.
+
+On every run, `TextBaker` registers one output per configured language for
+each collection. Even without `Game.en18.fotxt`, the `en18` pack remains in
+the resource usage manifest. Its freshness check uses the latest write time
+of `Game.engl.fotxt` (if present), `Game.russ.fotxt` and excluded content.
+An authored `Game.en18.fotxt` also contributes its own write time. If any
+output is missing or stale, the baker reads all configured sources of that
+collection and rebuilds all its languages. Other collections stay current
+unless their own checks require a rebake.
 
 `TextPack::FixPacks` then normalizes every non-base language against its explicit
 parent, or against the first language when no parent is declared:
@@ -202,7 +228,7 @@ parent, or against the first language when no parent is declared:
 This fallback is completed during baking. Runtime lookup does not consult the
 base language after a binary pack is loaded.
 
-The binary name is:
+For collections listed in `Baking.ClientTextCollections` the binary has this name. Other collections use the [server suffix](#server-text-collections).
 
 ```text
 <ResourcePack>.<TextPack>.<Language>.fotxt-bin
@@ -243,7 +269,19 @@ newlines.
 
 Parent texts are collected recursively before child texts. A child inherits
 missing exact keys and replaces an inherited value when it defines the same
-`Language Key2 Key3` key.
+`Language Key2 Key3` key, whether a `$Text` field or a bound raw entry supplies
+either of them. A key the child defines in one language also hides the value of
+that `Key2 Key3` inherited in every language whose fallback chain passes through
+it, so normalization fills those languages from the child's own text. The
+nearest prototype that defines the key in a language or anywhere along its
+fallback chain therefore supplies the value; within one prototype the language
+itself wins over its fallbacks. With `russ engl ru18:russ en18:engl`, a child
+that overrides `russ Desc` and `engl Desc` but no adult key gets its own
+descriptions in `ru18` and `en18` instead of the parent's adult wording. A child
+without `Desc` keys still inherits all four parent values. Because a bare later
+language falls back to the first one, a child that defines only the base
+language also shows that text in every other language until it gains its own
+translation.
 
 ### Prototype text packs
 
@@ -265,7 +303,7 @@ Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
 
 A project adds its own prototype types, or routes several types to one pack, in its
 config: `Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations Gizmo:Protos`.
-There is no implicit fallback pack. Each entry is split at its first `=` and both
+There is no implicit fallback pack. Each entry is split at its first `:` and both
 sides are trimmed; an entry that is not `Type:Pack`, a type named twice, or a type
 that is not an entity type with prototypes fails the bake. An entity prototype
 whose type has no pack fails the bake once it has any own or inherited text
@@ -428,7 +466,7 @@ signatures. The important behavioral contract is:
 
 | API | Sides | Behavior |
 |---|---|---|
-| `Game.GetLanguage()` | server, client, mapper | Return the current `Language` setting as `LanguageName`. |
+| `Game.GetLanguage()` | server, client, mapper | Return the Engine instance’s live language as `LanguageName`. |
 | `Game.GetText(key)` | client, mapper | Return a uniformly random variant from the current language. A missing key returns an empty string. |
 | `Game.GetText(key, index)` | client, mapper | Return the zero-based indexed variant from the current language. Missing or out-of-range returns an empty string; negative index throws. |
 | `Game.GetText(langName, key)` | client, mapper | Use the current pack when `langName` is empty or current; otherwise load/cache that language and select uniformly among its variants. No runtime fallback is applied for an absent non-empty language. |
@@ -446,8 +484,7 @@ logs a warning and falls back to the first `Baking.BakeLanguages` language, so a
 saved code the build no longer carries cannot start the client without texts.
 The command line overrides the local config afterwards and is not checked.
 
-The server initializes the same language state from `Client.Language`; scripts
-expose presence/count only, with no server-side `Game.GetText` overload.
+The server initializes its default language from `Client.Language`. If there are server-only collections, that language must be in `Baking.BakeLanguages` or `ServerEngine::InitLanguageJob` fails. Server `Game.IsTextPresent` and `Game.GetTextCount` query the default pack even when a particular connection selects another language. There is no server-side `Game.GetText` overload.
 
 On the client, `Game.GetText(key)`, `GetText(key, index)`, `GetTextCount` and
 `IsTextPresent` read the baked packs of the current language first and the
@@ -479,7 +516,7 @@ the client packs, so the server knows every text and `Game.IsTextPresent` and
 `GetTextCount` on the server see every key.
 
 Delivery follows typed keys. `OutboundHashCollector` finds each `TextPackKey`
-value of a listed collection in remote-call arguments, synced entity properties
+value belonging to a server-only collection in remote-call arguments, synced entity properties
 and property updates, beside the hashes it already collects. The connection's
 `NetTextDelivery` puts a `NetMessage::TextList` with every variant of each entry
 the client has not received in front of the message, behind the `HashList` that

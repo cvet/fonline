@@ -7,34 +7,37 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 ---
 
 # Удалённые вызовы
-<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"750ba04ba0c3850249779f09f0e90955fcd4a69feaa5741b49fde21c9054bef1"} -->
+<!-- docs-translation: {"document_id":"remote-calls","locale":"ru","source_path":"Docs/en/reference/scripting/remote-calls.md","source_sha256":"b28f0f6beccc05f7d9a1573895380a20f23c5f3d0981907c4ba2667e98d69de8"} -->
 > Документация движка. Эта страница определяет переиспользуемый контракт удалённых вызовов FOnline. Каждый подключающий проект владеет конкретными вызовами, правилами авторизации, сгенерированным каталогом вызовов и политикой совместимости.
 
 ## Назначение
 
-Используйте удалённые вызовы для односторонних сообщений между аутентифицированным клиентским runtime и сервером либо от сервера клиенту подключённого игрока. Удалённый вызов состоит из четырёх частей:
+Удалённый вызов (RPC) передаёт одно сообщение в одном направлении. Так можно запросить действие («включить устройство») или сообщить о разовом результате («запрос отклонён»). Для ответа нужно отдельное объявление. Текущее состояние храните в [синхронизируемых свойствах](../../explanation/authority-and-networking/index.md#связь-с-состоянием-сущностей-и-свойств), чтобы новый наблюдатель сразу увидел его без повтора прошлых вызовов.
 
-1. одного общего объявления `///@ RemoteCall`;
-2. исходящего метода, сгенерированного на отправляющей стороне;
-3. обработчика принимающей стороны с AngelScript `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` либо Managed C# `[ServerRemoteCall]` / `[ClientRemoteCall]`, а с `FO_NATIVE_SCRIPTING` — обработчика `Bind_<Name>` нативной библиотеки;
-4. запечённых метаданных, которые задают обоим runtime одинаковые имя, порядок аргументов, типы, nullable-признаки и подсказку имени исходного файла.
+Для вызова нужны общее объявление `///@ RemoteCall`, согласованные метаданные одной сборки на обеих сторонах, сгенерированный метод отправки и обработчик на принимающей стороне. Все четыре части показаны в клиент-серверном тесте из [рецепта проверки запроса](../../how-to/mechanics/validated-action.md).
 
-Удалённые вызовы не являются событиями движка, обычными вызовами функций или функциями «запрос-ответ». Они возвращают `void`; ответ оформляется как другой явно объявленный удалённый вызов.
+### Когда клиент может отправить вызов
 
-Исходящий клиентский RPC требует завершённого handshake Engine, включая вход до аутентификации учётной записи. До handshake/после отключения `ClientEngine::HandleOutboundRemoteCall` выбрасывает `VerificationException` (`Remote call requires an established client connection`, имя вызова) до записи в буфер; вызов не ждёт и не повторяется в другой сессии. AngelScript получает исключение скрипта; Managed — `NativeCallException : InvalidOperationException`.
+1. Дождитесь `Game.OnConnected`. После успешного согласования соединения `ClientEngine::Net_OnConnect` создаёт клиентское представление игрока и вызывает это событие. До подключения и после разрыва связи `ClientEngine::HandleOutboundRemoteCall` выбрасывает `VerificationException` (`Remote call requires an established client connection` и имя вызова) до записи в буфер. AngelScript получает исключение скрипта, Managed — `NativeCallException : InvalidOperationException`. При следующем подключении вызов не повторяется.
+2. **Проверяйте вход в учётную запись отдельно.** После согласования соединения `RemoteCall` обрабатывают и `ServerEngine::ProcessNotLoggedInPlayer`, и `ProcessPlayer`. Переданный движком `Player` обозначает отправителя даже до входа. Прежде чем выполнять игровое действие, обработчик должен проверить подлинность и права игрока по правилам проекта.
+3. Дождитесь необходимого для запроса состояния. В `Examples/MinimalMultiplayer/Scripts/Tutorial.fos` обработчик `OnConnected` отправляет `EnterWorld`, чтобы открыть учебную сессию. Автоматический сбор припасов ждёт обоих событий — получения `WorldReady` и вызова `OnMapLoaded`. Пример создаёт новую запись игрока и не проверяет учётные данные.
+
+Перед началом кадра исходящий RPC проверяет размер данных. При ошибке записи отбрасывается только незавершённый кадр. Готовые сообщения остаются в очереди, а отказ начать второй кадр не затрагивает уже открытый.
 
 ## Проверенные пути исходного кода
 
 - `Source/Tools/MetadataBaker.cpp`
 - `Source/Common/EngineBase.cpp`
 - `Source/Common/MetadataRegistration.cpp`
-- `Source/Common/EngineBase.cpp`
 - `Source/Common/Common.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Common/NetBuffer.cpp`
 - `Source/Common/ClientDataValidation.h`
 - `Source/Common/ClientDataValidation.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Server/Server.cpp`
+- `Source/Server/Critter.cpp`
+- `Examples/MinimalMultiplayer/Scripts/Tutorial.fos`
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/AngelScript/AngelScriptAttributes.cpp`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
@@ -66,23 +69,23 @@ permalink: /Docs/ru/reference/scripting/remote-calls.html
 
 Для цели `Server` принимающий обработчик получает вызывающего `Player` первым аргументом. Этот аргумент предоставляет движок; в объявлении `///@ RemoteCall` его не пишут. Обработчик цели `Client` получает только объявленные аргументы.
 
-`Player.ClientCall` адресует вызов клиенту этого игрока. `Critter.PlayerClientCall` маршрутизирует его через игрока, связанного с существом. `Critter.ObserversClientCall` отправляет по одному вызову каждому наблюдателю существа: игрокам, чьи существа сейчас его видят, и зрителям его карты. Собственный игрок существа никогда не считается наблюдателем, участники группы вне карты, в которой находится существо, наблюдателями не являются, а существо без наблюдателей ничего не отправляет. Объект вызывающей стороны участвует в маршрутизации и не сериализуется как объявленный аргумент.
+`Player.ClientCall` адресует вызов клиенту этого игрока. `Critter.PlayerClientCall` маршрутизирует его через игрока, связанного с существом. `Critter.ObserversClientCall` отправляет по одному вызову каждому наблюдателю существа: игрокам, чьи существа сейчас его видят, и зрителям карты, которых `GetSpectatorPlayersForSend` отбирает по идентификатору и гексу существа. Собственный игрок существа никогда не считается наблюдателем, участники группы вне карты, в которой находится существо, наблюдателями не являются, а существо без наблюдателей ничего не отправляет. Объект вызывающей стороны участвует в маршрутизации и не сериализуется как объявленный аргумент.
 
 Сервер маршрутизирует `PlayerClientCall` и `ClientCall` с аудиторией владельца, а `ObserversClientCall` — с аудиторией наблюдателей; аудитория наблюдателей требует существа в роли вызывающей стороны и иначе выбрасывает `Observer remote call requires a critter caller`. Движок не фильтрует payload для наблюдателей: вызов, называющий предмет или другое состояние, должен передавать только то, что может узнать каждый наблюдатель, например предмет, для которого `Item.IsPublic()` истинно.
 
 Mapper не поддерживает удалённые вызовы. `[[AdminRemoteCall]]` относится к отдельному пути административных команд: его не объявляют как `///@ RemoteCall Admin` и не включают в проектные каталоги удалённых вызовов.
 
-Transport contract общий, а authoring syntax и текущее покрытие типов различаются:
+Сетевой контракт общий для всех языков. Синтаксис и поддержка типов отличаются. Для C++ см. [привязку нативных модулей](#контракт-binding-нативных-модулей).
 
 | Аспект | AngelScript | Managed C# |
 | --- | --- | --- |
-| Inbound marker | `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` | `[ServerRemoteCall]` / `[ClientRemoteCall]` |
-| Outbound call | generated `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)`, `cr.PlayerClientCall.Name(...)` или `cr.ObserversClientCall.Name(...)` | те же generated property и typed method names |
-| Поиск handler | stem файла объявления выбирает совпадающий namespace | assembly discovery выбирает attributed static method по имени call; file-stem namespace rule отсутствует |
-| Возврат handler | `void`; `[[Async]]` использует AngelScript suspension | `void`, `Task` или `Task<T>`; completion/fault наблюдается, значение `Task<T>` игнорируется, потому что wire result отсутствует |
-| Текущее покрытие collections | arrays, dictionaries и dictionaries of arrays поддерживаются AngelScript serializer | только scalars и arrays; dictionaries отклоняются до расширения Managed bridge |
+| Атрибут входящего вызова | `[[ServerRemoteCall]]` / `[[ClientRemoteCall]]` | `[ServerRemoteCall]` / `[ClientRemoteCall]` |
+| Отправка | Сгенерированные `player.ServerCall.Name(...)`, `player.ClientCall.Name(...)`, `cr.PlayerClientCall.Name(...)` или `cr.ObserversClientCall.Name(...)` | Те же имена свойств и типизированных методов |
+| Поиск обработчика | Пространство имён совпадает с именем файла объявления без расширения | По имени вызова ищется статический метод сборки с атрибутом. Привязки к имени файла нет |
+| Результат обработчика | `void`, приостановка возможна с `[[Async]]` | `void`, `Task` или `Task<T>`. Движок отслеживает завершение и ошибки задачи, значение `Task<T>` игнорирует |
+| Коллекции | Массивы, словари и словари массивов | Только скалярные значения и массивы. Словари отклоняются |
 
-Оба backend используют один baked `RemoteCallDesc`, native hostile-input validation, byte format, пределы аргументов, routing и authority boundary. Parity здесь означает единый network contract с явно описанными различиями возможностей, а не два несовместимых протокола.
+Все реализации используют общий `RemoteCallDesc` из собранных метаданных, один двоичный формат, нативную проверку входных данных, одинаковые ограничения аргументов, маршрутизацию и правила распределения полномочий.
 
 ## Грамматика объявления
 
@@ -112,7 +115,7 @@ Node     := Key | Value | Item | Value.Item
 | `K=>V` | `MaxCount`: словарь | `MaxBytes`: весь словарь; `Key.MaxBytes`: каждый ключ; `Value.MaxBytes`: каждое значение |
 | `K=>V[]` | `MaxCount`: словарь; `Value.MaxCount`: каждый вложенный массив | `MaxBytes`: весь словарь; `Key.MaxBytes`: каждый ключ; `Value.MaxBytes`: каждый вложенный массив; `Value.Item.MaxBytes`: каждый элемент вложенного массива |
 
-`MaxBytes` — сериализованный размер в байтах вместе с 4-байтовым префиксом длины или количества этого значения; для строки это длина в UTF-8 плюс 4. `MaxCount` — число элементов. Пределы `Key.`, `Value.` и `Item.` применяются только к строке или ref type: значение фиксированного размера уже ограничено своим типом.
+У строки `MaxBytes` включает 4 байта длины. В объявлении `RequestRename` выше на имя остаётся **252 байта в UTF-8**. В `MaxBytes` коллекции входят 4 байта числа элементов и все элементы в сериализованном виде. `MaxCount` ограничивает число элементов. В словаре массивов `Value.MaxCount` задаёт предел для каждого вложенного массива, а `Value.Item.MaxBytes` — для каждого его элемента переменного размера. Размер элемента фиксированного типа уже известен.
 
 ```angelscript
 ///@ RemoteCall Server SubmitLines([MaxCount 200, Item.MaxBytes 4096] string[] lines)
@@ -137,7 +140,7 @@ Node     := Key | Value | Item | Value.Item
 
 ## Контракт файла и пространства имён AngelScript
 
-Для объявления AngelScript baker сохраняет в качестве подсказки подсистемы только имя исходного файла, например `AccountUi.fos`. AngelScript binder удаляет расширение и ищет принимающую функцию в одноимённом пространстве имён. Объявление Managed C# связывается по имени, поэтому его подсказка — просто `cs`, и имя исходного файла не попадает в metadata ни одной стороны:
+Для объявления AngelScript сборщик ресурсов сохраняет в подсказке только имя исходного файла, например `AccountUi.fos`. При привязке AngelScript отбрасывает расширение и ищет обработчик в одноимённом пространстве имён. Обработчики Managed C# ищутся по имени метода. Для них сохраняется только метка `cs`, имя файла не попадает в метаданные ни одной стороны.
 
 ```angelscript
 // AccountUi.fos
@@ -145,7 +148,7 @@ namespace AccountUi
 {
 
 ///@ RemoteCall Server RequestRename([MaxBytes 256] string name)
-///@ RemoteCall Client RenameResult(bool accepted, string reason)
+///@ RemoteCall Client RenameResult(bool accepted, [MaxBytes 512] string reason)
 
 #if SERVER
 
@@ -184,12 +187,13 @@ player.ClientCall.RenameResult(true, "");
 
 ## Контракт binding Managed C#
 
-Разместите тот же declaration tag в `.cs` source, входящем в Managed resource pack. Managed baker создаёт typed method `RemoteCaller` для каждой outbound metadata record и добавляет соответствующее property `ServerCall`, `ClientCall`, `PlayerClientCall` или `ObserversClientCall` generated entity types. `ObserversClientCall` создаёт свой `RemoteCaller` с аудиторией наблюдателей, остальные properties используют аудиторию владельца. Inbound methods обнаруживаются по всей project assembly; они должны быть static, иметь attribute принимающей стороны, точное имя и arguments call, а на server первым принимать предоставленный движком `Player`:
+Поместите те же объявления в файл `.cs` из пакета ресурсов Managed. Сборщик ресурсов создаёт типизированные методы `RemoteCaller` и перечисленные выше свойства сущностей. Оставьте объявления видимыми с обеих сторон, а каждый обработчик компилируйте только на принимающей стороне. Пример показывает сигнатуры для привязки. Проверку прав и игровые правила реализуйте в серверном обработчике.
+
+`RemoteCallScriptFuncs` ищет по имени статические методы с атрибутами во всей сборке. Он видит и открытые, и закрытые методы. [Анализаторы движка](../../how-to/project/engine-contract-analyzers.md) требуют `internal` (`FOENTRY002`) и явного указания, что диспетчер уже обеспечивает синхронизированный доступ к серверному `Player` (`FOSYNC003`). Атрибут `[RequiresCover]` описывает это предусловие. Для захвата блокировок нужны вызовы синхронизации.
 
 ```csharp
 namespace Game.Scripts;
 
-using System.Threading.Tasks;
 using FOnline;
 
 ///@ RemoteCall Server RequestRename([MaxBytes 256] string name)
@@ -197,39 +201,47 @@ using FOnline;
 
 public static class AccountUi
 {
+#if SERVER
     [ServerRemoteCall]
-    public static async Task RequestRename(Player player, string name)
+    internal static void RequestRename([RequiresCover] Player player, string name)
     {
-        // Authorize, validate, and reacquire cover after every await.
-        await ScriptTask.Delay(1);
+        // Authorize and validate before changing server state
     }
+#endif
 
+#if CLIENT
     [ClientRemoteCall]
-    public static void RenameResult(bool accepted, string reason)
+    internal static void RenameResult(bool accepted, string reason)
     {
-        // Update client presentation only.
+        // Update client presentation only
     }
+#endif
 }
 ```
 
-Отправляйте через generated typed surface:
+Отправляйте запрос на клиенте и ответ на сервере через сгенерированные методы.
 
 ```csharp
+#if CLIENT
 player.ServerCall.RequestRename("Ranger");
+#endif
+
+#if SERVER
 player.ClientCall.RenameResult(true, "");
+#endif
 ```
 
-`FOnline.RemoteCall.Send(...)` остаётся низкоуровневым named entry point для generated surface и диагностики; gameplay code следует предпочитать generated method, чтобы C# compiler проверял список arguments. `RemoteCall.Loopback(...)` предназначен только для diagnostic/tests и не доказывает real peer, authentication или transport path.
+`FOnline.RemoteCall.Send(...)` — низкоуровневый метод для сгенерированного кода и диагностики. В игровых скриптах используйте сгенерированные методы, чтобы компилятор C# проверял аргументы. `RemoteCall.Loopback(...)` предназначен для диагностики и тестов. Он не проверяет реальное сетевое соединение и аутентификацию.
 
 ## Контракт binding нативных модулей
 
-С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Скриптовый runtime](../../explanation/scripting-runtime/index.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы. `Send_<Name>` отправляет с аудиторией владельца. Серверный модуль для каждого клиентского вызова также получает `SendToObservers_<Name>(critter, args...)` — аналог `ObserversClientCall` с тем же набором наблюдателей и тем же правилом для payload. Нативное объявление принимает те же пределы аргументов, что и другие бэкенды: сервер проверяет каждый входящий payload по ним до обработчика библиотеки, а клиент проверяет входящие вызовы, объявляющие пределы.
+С `FO_NATIVE_SCRIPTING` объявление может находиться в нативном модуле (`.cppm` или `.ixx`, см. [Нативные скрипты C++](../../how-to/scripting/native-cpp.md)). Сгенерированный `NativeApi::ModuleContext` каждой роли содержит `Send_<Name>(target, args...)` для исходящего вызова, где первый аргумент — игрок, через которого вызов маршрутизируется, а для входящего — `Bind_<Name>(fn)` и `Loopback_<Name>(caller, args...)`; `fn` получает nullable caller entity, затем объявленные аргументы. `Send_<Name>` отправляет с аудиторией владельца. Серверный модуль для каждого клиентского вызова также получает `SendToObservers_<Name>(critter, args...)` — аналог `ObserversClientCall` с тем же набором наблюдателей и тем же правилом для payload. Нативное объявление принимает те же пределы аргументов, что и другие бэкенды: сервер проверяет каждый входящий payload по ним до обработчика библиотеки, а клиент проверяет входящие вызовы, объявляющие пределы.
 
-Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба скриптовых backend регистрируют свои handlers как fallback.
+Вызов, объявленный в нативном модуле, получает handler из нативной библиотеки принимающей роли, которая привязывает его во время инициализации. Server- или Client-библиотека, оставившая такой входящий вызов без handler, не проходит `NativeScriptBackend::Start`, иначе первый вызов от peer завершился бы ошибкой при получении. Managed backend отклоняет метод `[ServerRemoteCall]` или `[ClientRemoteCall]` для такого вызова, потому что он никогда бы не выполнился. Handler вызова, объявленного в `.fos` или `.cs`, библиотека по-прежнему может занять через `Bind_<Name>`: оба языковых backend регистрируют свои handlers как fallback.
 
 ## Аргументы и сериализация
 
-Общий wire format поддерживает разрешённые metadata primitives, integer-backed enums, `string`, `hstring`, зарегистрированные reference types, fixed-layout structs, arrays, dictionaries и dictionaries of arrays. AngelScript bridge покрывает весь этот список. Текущий Managed bridge принимает scalar values и arrays, а из ref types — только dynamic managed ref types; dictionaries, dictionary-of-array shapes и native-only ref wrappers отклоняются. Поэтому известность типа metadata ещё не является полноценным backend/transport test: скомпилируйте и запеките обе стороны, затем выполните call через каждый поставляемый scripting backend и целевой network path.
+Общий сетевой формат поддерживает примитивные типы из метаданных, целочисленные перечисления, `string`, `hstring`, зарегистрированные ссылочные типы, структуры фиксированной раскладки, массивы, словари и словари массивов. В AngelScript доступен весь список. Managed принимает скалярные значения, массивы и только динамические управляемые ссылочные типы. Словари, словари массивов и обёртки нативных ссылочных типов отклоняются. Нативный интерфейс принимает скаляры, массивы и словари, а из ссылочных типов — только скриптовые типы с полями. Вызов со словарём массивов или ссылочным типом движка не попадает в сгенерированный `NativeApi`, поэтому модуль не может его отправить или привязать. Даже если тип распознан в метаданных, соберите скрипты и ресурсы обеих сторон и выполните вызов на каждом поставляемом языке и через каждый целевой транспорт.
 
 Правила `T?` описаны в [Nullability.md](../../../Nullability.md). Объявление является авторитетным: принимающий обработчик должен точно повторять тип и nullable-признак каждого аргумента. Не используйте nullable-синтаксис вместо необязательного поля с предметным смыслом; определите этот смысл в протоколе явно.
 
@@ -318,7 +330,7 @@ send/receive callbacks, которые сами могут ждать блоки
 
 ## Запечённые метаданные
 
-`MetadataBaker` создаёт по одному бинарному файлу метаданных для каждой цели. Запись remote call содержит:
+`MetadataBaker` создаёт по одному двоичному файлу метаданных для каждой цели. Запись удалённого вызова имеет следующий вид.
 
 ```text
 name, source-file hint, In|Out, type, nullable marker, argument name, limit count, selector, value, ..., ...
@@ -326,11 +338,11 @@ name, source-file hint, In|Out, type, nullable marker, argument name, limit coun
 
 Для цели `Server` серверные метаданные записывают `In`, а клиентские — `Out`. Для цели `Client` направления меняются местами. Каждый аргумент — его тип, nullable-признак и имя, затем число объявленных пределов и пара selector/value для каждого, например `Item.MaxBytes 4096`. Пары идут в порядке таблицы грамматики, пределы всего аргумента первыми. Значение — положительное десятичное число или настройка `Group.Name`, которую принимающая сторона разрешает при выполнении. Регистрация отклоняет selector, которого нет у типа аргумента. Эту раскладку обозначает версия файла метаданных, поэтому файлы, запечённые с прежним trailer `Limits` уровня вызова, отклоняются как устаревшие до регистрации. Допустимые записи превращаются в `RemoteCallDesc`. AngelScript регистрирует caller methods и связывает file/namespace handlers; Managed baker генерирует typed caller methods, а Managed runtime связывает attributed assembly methods по имени.
 
-Запечённый формат сохраняет имя исходного файла AngelScript или `cs` для объявления Managed, но не путь относительно репозитория и не строку объявления. Поэтому документация, созданная из `.fometa`, должна показывать это поле как подсказку исходного файла, а не выдумывать полное происхождение.
+Подсказка об источнике содержит имя файла объявления для AngelScript и нативных модулей (`.fos`, `.cppm`, `.ixx`) или метку `cs` для Managed C#. В метаданных нет пути относительно репозитория и номера строки. Для Managed ищите объявление в исходниках проекта по имени вызова.
 
 ## Создание проектного каталога
 
-Генератор движка читает файлы, которыми владеет parser. Он не разбирает `.fos` или `.cs` второй грамматикой:
+Выполняйте команды **из корня игрового проекта** после [совместной сборки ресурсов для обеих сторон](../../how-to/build/generated-content.md). В примере движок находится в `Engine/`, пакет метаданных — в `Baking/Metadata/`. Если пакеты попадают в каталог сборки, укажите в обеих командах фактические пути относительно `--root`. Генератор читает собранные файлы напрямую.
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \
@@ -347,13 +359,13 @@ python Engine/BuildTools/docs_metadata.py \
 
 Каждый вызов получает стабильный ID вида `script.remote-call.<target>.<name>` и статус `project-owned`. Этот статус определяет границу владения, а не обещает, что игра сохраняет обратную совместимость вызова.
 
-Генератор строго декодирует бинарный контейнер, проверяет UTF-8 и запись ограничений каждого аргумента, отклоняет повторные входные файлы и вызовы. Для каждого вызова должны совпадать сведения об источнике, сигнатуры и ограничения аргументов на сервере и клиенте. В JSON объект `limits` каждого аргумента сопоставляет каждому объявленному селектору, например `Item.MaxBytes`, целое число или имя настройки. Модель и таблица Markdown показывают ограничения в квадратных скобках.
+Проверьте три аспекта результата.
 
-Сведения об источнике указывают, на каком языке объявлен вызов. Для AngelScript сохраняется имя файла `.fos`, для Managed C# — маркер `cs`. Каталог показывает соответствующий атрибут обработчика. В сигнатуре поиска Managed не указаны содержащий тип C# и возвращаемый тип `void` или `Task`, поскольку запекание их не сохраняет.
+- Сверьте `summary.paired_remote_call_count` и `summary.remote_call_count`. Они должны совпадать, а ожидаемые вызовы должны присутствовать. Генератор проверяет двоичный формат, UTF-8 и ограничения аргументов. Он отклоняет повторные входные файлы или вызовы, отсутствие пары, несовпадение подсказки об источнике, имён и порядка аргументов, их типов, допустимости пустой ссылки и ограничений. Совпадение вызовов не гарантирует совпадения остальных метаданных.
+- Изучите `arguments[].limits`. Каждому селектору, например `Item.MaxBytes`, соответствует число или имя настройки. Объявления в JSON и Markdown содержат ограничения в квадратных скобках. Фактическое значение именованной настройки проверяйте отдельно.
+- Сверьте язык и синтаксис вызова или обработчика. В сигнатуре Managed отсутствуют тип C#, содержащий метод, и тип возвращаемого значения. Метаданные их не хранят. Пути и хеши SHA-256 указывают, по каким файлам построен каталог.
 
-Расширение `.cppm` или `.ixx` указывает на нативное объявление. Каталог записывает в `script_backend` значение `native` и оставляет строки `handler_attribute` и `handler_attribute_syntax` пустыми. Принимающая сторона регистрирует функцию `fn` через `ctx.Bind_<Name>(fn)`. Функция получает вызывающую сущность, которая может отсутствовать, а затем объявленные аргументы. Сигнатуры отправки показывают `ctx.Send_<Name>` и для вызовов клиента также `ctx.SendToObservers_<Name>` с типами из метаданных. Объявить вызов и зарегистрировать обработчик можно в разных модулях.
-
-Генератор сохраняет хеши SHA-256 входных файлов. После запекания используйте те же пути с параметром `--check` в CI проекта:
+В CI игрового проекта после сборки ресурсов запустите проверку ниже. Она сравнит оба сгенерированных файла с результатом новой генерации по тем же входным путям.
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \

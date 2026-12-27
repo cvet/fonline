@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Положить и взять между персонажем и контейнером
-<!-- docs-translation: {"document_id":"recipe-container-transfer","locale":"ru","source_path":"Docs/en/how-to/mechanics/container-transfer.md","source_sha256":"98b8d5c9a3c273cd85c7e823b1fb661a244f796f57e032a53aee7abe59ed7df4"} -->
+<!-- docs-translation: {"document_id":"recipe-container-transfer","locale":"ru","source_path":"Docs/en/how-to/mechanics/container-transfer.md","source_sha256":"7d044fbd2d46a714c52c8848a99d673d9073f8e4fa72e51d3fa5a305a9d136ae"} -->
 Игрок кладёт предмет в сундук на карте или в сумку, которую несёт, и снова берёт его. Этот рецепт перемещает предметы между двумя держателями под одним cover, проверяет досягаемость сундука и принадлежность предмета, группирует содержимое по ключу секции, отправляет клиенту снимок содержимого и доказывает перезапуском, что оба держателя и секции возвращаются. Вместимость, секции и то, что считается контейнером, — политика проекта; движок хранит вложенный предмет с ключом группировки и ничего больше.
 
 | Backend | Статус |
@@ -259,20 +259,12 @@ container_snapshot container=
 
 ## Managed C#
 
-Статус `shape`: тест движка разбирает `Managed/Recipes/ContainerTransfer.cs` и сравнивает его строки `///@` с модулем AngelScript, они совпадают; ни одна линия движка его не компилирует и не запускает. Обработчик — `async Task` и `internal`, а `Sync.Lock` заменяет `Game.Sync` ([анализаторы контрактов движка](../project/engine-contract-analyzers.md), [серверная синхронизация сущностей](../scripting/managed-csharp.md#серверная-синхронизация-сущностей)):
+Проверка `shape` сверяет объявления `///@` из [ContainerTransfer.cs](../../../../Examples/MechanicsSandbox/Managed/Recipes/ContainerTransfer.cs) с AngelScript. Сборку и запуск проверяет проект.
+
+В обработчике `internal static async Task TransferItem` сначала определите управляемого персонажа и его карту.
+`[RequiresCover]` описывает условия входа. Получение блокировки может приостановить выполнение, поэтому обработчик повторно запрашивает управляемого персонажа.
 
 ```csharp
-    [ServerRemoteCall]
-    internal static async Task TransferItem([RequiresCover] Player player, ident containerId, ident itemId, bool put)
-    {
-        // The engine supplies the player; the actor and its map are derived, and one cover holds both holders
-        Critter? actor = player.GetControlledCritter();
-        Map? map = actor?.GetMap();
-        if (actor == null || map == null) {
-            Refuse(player, containerId, "no_actor");
-            return;
-        }
-
         if (!await Sync.Lock(player, map)) {
             return;
         }
@@ -284,16 +276,9 @@ container_snapshot container=
         }
 
         string reason = TryTransfer(actor, map, containerId, itemId, put);
-        if (reason.Length != 0) {
-            Refuse(player, containerId, reason);
-            return;
-        }
-
-        player.ClientCall.ContainerResult(containerId, true);
-    }
 ```
 
-Проект на managed backend должен выполнить ту же серию запросов клиента и пару перезапуска, прежде чем полагаться на эту форму.
+См. [синхронизацию на сервере](../scripting/managed-csharp.md#серверная-синхронизация-сущностей) и [анализаторы](../project/engine-contract-analyzers.md). До выпуска повторите те же запросы клиента и обе проверки с перезапуском.
 
 ## Как это расширяет крупный проект
 

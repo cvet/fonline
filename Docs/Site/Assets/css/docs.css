@@ -557,6 +557,7 @@ html[data-theme="dark"] .theme-toggle::before {
 .docs-content th {
   background: var(--sidebar-bg);
   font-weight: 700;
+  overflow-wrap: normal;
 }
 
 .docs-content td > a {

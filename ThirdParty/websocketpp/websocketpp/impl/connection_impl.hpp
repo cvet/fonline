@@ -1924,6 +1924,9 @@ void connection<config>::handle_write_frame(lib::error_code const & ec)
             &type::write_frame,
             type::get_shared()
         ));
+    } else if (m_output_drained_handler) {
+        // (FOnline Patch) Lets the application keep one message in flight instead of an unbounded queue
+        m_output_drained_handler(m_connection_hdl);
     }
 }
 

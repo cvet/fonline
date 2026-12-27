@@ -10,11 +10,14 @@ permalink: /Docs/en/how-to/tools/mapper.html
 
 > Engine-owned documentation for reusable mapper lifecycle, authoring, particle-preview, and off-screen capture APIs. Game-specific maps, marker prototypes, preview generators, UI consumers, and launch profiles belong in the embedding project.
 
-The mapper is both an interactive editor and a scriptable map-processing host. Mapper-side AngelScript can create or load maps, author entities, control the editor view, capture a rendered frame, inspect atlas geometry, preview particles, and quit without connecting to a game server.
+The mapper is both an interactive editor and a scriptable map-processing host. Mapper-side scripts in any enabled backend can create or load maps, author entities, control the editor view, capture a rendered frame, inspect atlas geometry, preview particles, and quit without connecting to a game server.
 
 Use [Mapper Interactive Manual](mapper-interactive.md) for menus, windows, manual
 editing, history, save discipline, and visible UI evidence. This page
-owns the scriptable and native integration surface.
+owns the scriptable and native integration surface. An external tool can also
+drive a running Mapper through the [agent host](../project/agent-host.md):
+its `mapper.*` tools open maps, place, select and delete entities, save, and export
+the edited text.
 
 ## Automation decision
 
@@ -76,13 +79,13 @@ Mapper-only methods are exported by `Source/Scripting/MapperGlobalScriptMethods.
 | `Game.LoadMap(mapName)` | Load a declared map by name from the configured prototype data sources. |
 | `Game.ShowMap(map)` | Make a loaded map current and visible. |
 | `Game.UnloadMap(map)` | Remove a loaded map from the mapper. |
-| `Game.GetLoadedMaps(index)` | Enumerate loaded maps through the mapper's indexed API. |
+| `Game.GetLoadedMaps(index)` | Return all maps in load order. The output parameter `index` receives the current position (zero-based), or `-1` if none is current. |
 | `Game.GetMapFileNames(dir, recursive)` | Enumerate declared map names below a map-data directory. |
 | `Game.ResizeMap(width, height)` | Resize the current map. |
 | `Game.SaveMap(map, customName)` | Save through the normal mapper path resolution. |
 | `Game.SaveMapToPath(map, subDir, name)` | Save under `<MapsRoot>/<subDir>/<name>.<prototype-extension>`; rejects path separators in `name` and `..` traversal. |
 
-`NewMapFromText` requires a `[ProtoMap]` section. Use it when automation must control fields such as `Size`, `WorkHex`, `ScrollAxialArea`, `Outside`, or `FixedTime` before entities are placed.
+Both creation methods reject an empty name. `NewMap` clamps each dimension to `10..FO_MAP_MAX_SIZE` and centers the work hex using integer division. `NewMapFromText` requires the literal `[ProtoMap]` and lets you supply `Size`, `WorkHex`, `ScrollAxialArea` and project properties. Check for a null result after creation or loading. Call `ShowMap(map)` before using operations such as `ResizeMap` that act on the current map.
 
 Map containers have no engine-mandated extension. Mapper scans files whose extensions appear in `Baking.ProtoFileExtensions`, enumerates every `[ProtoMap]` anchor, and addresses maps by declared name. One container may hold several maps with `[$Name/Item]` and `[$Name/Critter]` sections. Saving a map from a multi-map container preserves sibling map blocks.
 
@@ -92,7 +95,10 @@ finds the requested declaration (or the path's stem), so a same-stem sibling
 such as `Area.foloc` cannot shadow `Area.fomap` merely because its extension
 appears earlier in `Baking.ProtoFileExtensions`.
 
-Prefer `SaveMapToPath` for generated or sandboxed authoring because its destination is explicit and constrained below the map data source. It inherits the extension of an existing map container. `SaveMap` is intended for normal mapper save behavior and can derive the directory from existing map state.
+**Choose the save operation before writing.** Both operations can normalize and merge items. Review the [serialized changes](../content/map-format.md#mapper-round-trip) and reopen the saved map.
+
+- To edit one map, call `SaveMap(map, "")`. An empty name keeps the map's prototype name. If the destination name is declared, Mapper rewrites the declaring file, preserving sibling maps in a multi-map container. A custom name can therefore overwrite another map. A new name follows the original file's directory and extension when available, otherwise the first map container. With no container, the fallback is a relative filename with the first configured prototype extension.
+- To generate a **standalone file** under a chosen subdirectory, use `SaveMapToPath` with a fresh name. It **replaces the whole destination file**, including any sibling maps. It requires an existing map container. The first one found supplies the extension and the directory up to the last `/Maps/` segment, or its own directory if that segment is absent. For example, given `Project/Maps/Town/Main.fomap`, passing `"Drafts"` and `"Outpost"` writes `Project/Maps/Drafts/Outpost.fomap`. Verify the reference container in projects with several roots.
 
 `MapperEngine::Shutdown()` unloads every map still present in `LoadedMaps` before chaining to `ClientEngine::Shutdown()`. This matters because `MapView` teardown requires the map's entities, items, and render targets to be released through `DestroySelf()`; closing the mapper with several tabs open must follow the same lifecycle as explicit `Game.UnloadMap` calls.
 
@@ -300,7 +306,7 @@ If a rendering backend does not expose a readable main render target, the method
 
 The same export file also exposes mapper tab management (`TabGet*Pids`, `TabSet*Pids`, `TabDelete`, `TabSelect`, `TabSetName`), editor messages, selection, and overlay inspection. These are useful for custom mapper UI scripts but are independent of headless capture.
 
-Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the current routing index for the complete mapper-side binding surface. Generated API reference will eventually replace manually maintained method inventories.
+Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the current routing index for the complete mapper-side binding surface. The generated [method catalog](../../../generated/api/methods.md) lists every signature.
 
 ## Source paths inspected
 

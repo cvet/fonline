@@ -52,7 +52,7 @@ The Engine offers several ways to give a game concept a shape: a startup setting
 
 - **Persistence:** none. The value is read from the authored config at startup, and `MetadataBaker` refuses a declaration whose value is missing from the config.
 - **Replication:** none at runtime. Each side reads the value in its own baked profile; the metadata record carries only the name and type, and the engine never applies values from metadata.
-- **Mutability:** built-in settings are read-only after the startup snapshot. Managed `Settings.Group.Name` properties are get-only; AngelScript custom settings keep their getters and setters, and `SetRuntimeSetting` still accepts project-declared settings. Treat every declared setting as configuration anyway; live state belongs on an entity, a property or the owning runtime service.
+- **Mutability:** built-in settings are read-only after the startup snapshot. Managed `Settings.Group.Name` properties are get-only; AngelScript custom settings keep their getters and setters, and `SetRuntimeSetting` accepts project-declared settings. The Native backend only reads settings, through `ctx.GetSettings()`. Treat every declared setting as configuration anyway; live state belongs on an entity, a property or the owning runtime service.
 - **Identity:** the dotted `Group.Name` key. The baker rejects a declaration without a group. The config parser treats an unknown dotted name as a project custom setting, so a mistyped built-in key can look valid; cover every setting that matters with a focused test, as the [project configuration guide](../../how-to/build/project-configuration.md) advises.
 - **Migration:** there is no migration rule kind for settings. A rename is a coordinated change of the declaration and every config that sets it.
 
@@ -63,13 +63,13 @@ The Engine offers several ways to give a game concept a shape: a startup setting
 - **Mutability:** authored constants. A mutable, non-persistent (temporary) property fails to load from prototype text, so rows carry only authored values.
 - **Identity:** `$Name` (or the file name), unique per type, hashed to an `hstring`, free of `/`, `$` and whitespace. References to a row from other properties must name an existing row, or be empty on a nullable property. `$Parent` inheritance works within the same type.
 - **Migration:** references resolve through `MigrationRule Proto ...` rules, so renaming or removing a row ID is a compatibility change, not a file move.
-- **Access:** both backends generate `Game.Get<Name>(id)` and `Game.Check<Name>(id)` for each FixedType; the getter throws on an unknown ID, so probe with the check only when absence is legitimate.
+- **Access:** every backend generates `Game.Get<Name>(id)` and `Game.Check<Name>(id)` (`ctx.GetGame()` in a [native module](../../how-to/scripting/native-cpp.md#use-the-generated-api)) for each FixedType; the getter throws on an unknown ID, so probe with the check only when absence is legitimate.
 - **Authoring file:** the container extension comes from `Baking.ProtoFileExtensions` (default `fopro`). The Engine's own resource-usage fixture sets `fopro foinfo` and authors rows in a `.foinfo` file. Engine bakers also write baked `.foinfo` outputs (sprite and model-animation indexes); those are not authored catalogs.
 
 ### Prototype property and property component
 
 - **Persistence:** an immutable property lives in the prototype and is not saved per entity. A property saved with the entity must be `Mutable` and `Persistent`; the baker rejects `Persistent` without `Mutable`, on a client-only property, or on a virtual property.
-- **Replication:** per property. A `Common` mutable property needs a sync type (`PublicSync` or `OwnerSync`, or `NoSync`); a client-modifiable property must be synced. Immutable `Common` values and `NoSync` values are not transferred in initial snapshots, so shared structure must come from the prototype.
+- **Replication.** A stored `Common` property with `Mutable` needs exactly one of `PublicSync`, `OwnerSync` or `NoSync`. A `Virtual` property takes none of them. A client-modifiable property needs synchronization. Shared constants and `NoSync` defaults must come from matching prototypes if both sides need them at startup. See [flag combinations](index.md#property-runtime) and [actual recipients](../authority-and-networking/index.md#relationship-to-entity-and-property-state).
 - **Mutability:** immutable (authored), mutable and persisted, or mutable and temporary (runtime-only).
 - **Identity:** the owning entity's. A component adds none: it groups qualified fields (`Bulletin.Region`) under a plain bool marker on the same owner, with no extra entity, holder or storage.
 - **Migration:** a persisted name change needs `MigrationRule Property <Owner> Rename`; a deleted name needs `Remove`; moving flat fields into a component is a rename to the qualified name plus a save-compatibility test. See [Prototype Format](../../how-to/content/prototype-format.md#property-components).
@@ -164,7 +164,7 @@ if (Settings.Starter.ExitAfterStart)
 }
 ```
 
-`Examples/MinimalProject/Scripts/Starter.fos` shows the same setting read from AngelScript. The Engine ships no managed starter example yet, so this C# fragment is a usage shape for the generated `Settings` class, not a project to build.
+`Examples/MinimalProject/Scripts/Starter.fos` shows the same setting read from AngelScript. The Engine ships no buildable managed game project (`Examples/MechanicsSandbox/Managed/Recipes` holds C# shapes of its recipes), so this C# fragment is a usage shape for the generated `Settings` class, not a project to build.
 
 ## Changing a representation later
 

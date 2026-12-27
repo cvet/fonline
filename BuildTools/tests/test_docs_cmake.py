@@ -58,10 +58,10 @@ class DocumentationCMakeTests(unittest.TestCase):
 
         self.assertEqual(model["schema_version"], 1)
         self.assertEqual(model["generated_by"], "BuildTools/docs_cmake.py")
-        self.assertEqual(model["summary"]["option_count"], 67)
+        self.assertEqual(model["summary"]["option_count"], 68)
         self.assertEqual(model["summary"]["required_option_count"], 8)
         self.assertEqual(model["summary"]["stage_count"], 10)
-        self.assertEqual(model["summary"]["helper_count"], 9)
+        self.assertEqual(model["summary"]["helper_count"], 10)
         self.assertEqual(model["stages"][0]["id"], "cmake.stage.Init")
         self.assertEqual(model["stages"][-1]["entrypoint"], "FinalizeProjectGeneration")
         self.assertEqual(model["options"][0]["id"], "cmake.option.FO_MAIN_CONFIG")
@@ -120,7 +120,7 @@ class DocumentationCMakeTests(unittest.TestCase):
             'set(BAKING_TARGET_SUB_CONFIG "NONE")',
             'set(BAKING_TARGET_COMMENT "Bake resources")',
             "COMMAND ${bakeResources} -Baking.ForceBaking ${forceBaking}",
-            "DEPENDS ForceCodeGeneration",
+            "DEPENDS CodeGeneration",
             "WORKING_DIRECTORY ${FO_OUTPUT_PATH}",
         ):
             with self.subTest(expected=expected):

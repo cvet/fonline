@@ -8,56 +8,90 @@ permalink: /Docs/en/tutorials/first-client.html
 
 # First Playable Client
 
-Build and run a desktop client connected to the engine-owned
-[Minimal Multiplayer](../../../Examples/MinimalMultiplayer/README.md) server.
+Connect a desktop client to a local server, enter a map and trace one key press
+through both processes. Switch from the [headless starter](first-project.md) to
+[Minimal Multiplayer](../../../Examples/MinimalMultiplayer/README.md).
+These are separate projects with independent builds and settings.
 
 ## Prerequisites
 
-Complete the headless tutorial first. A standalone checkout keeps FOnline as
-the `Engine/` submodule beside the example's `CMakeLists.txt`.
+Use the [same toolchain](first-project.md#prerequisites) and a graphical
+desktop for the visible step. Start in the **Engine repository root**.
+The example needs its own `Engine/` link next to `CMakeLists.txt`.
+Create the link only once. If you already have a separate copy of the
+example with `Engine/BuildTools/Init.cmake` in place, run only the last
+command from that example's root.
 
-From the standalone example root, run:
-
-```powershell
-python validate.py
-```
-
-On Linux, use `python3 validate.py`. The command configures and builds the
-desktop client, headless client, headless server, and baker, then runs the full
-automated lesson.
-
-Engine maintainers can exercise the checked-in source without materializing a
-separate repository:
+**Windows x64** (PowerShell)
 
 ```powershell
-cd Examples\MinimalMultiplayer
-python validate.py
+Set-Location Examples\MinimalMultiplayer
+New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
+py -3 validate.py
 ```
 
-Use the same `python3 validate.py` entry point from `Examples/MinimalMultiplayer` on Linux.
+**Linux x64**
+
+```bash
+cd Examples/MinimalMultiplayer
+ln -s ../.. Engine
+python3 validate.py
+```
+
+The wrapper configures the project and builds `RunTutorialChecks` in Release.
+It builds the desktop and headless clients, the headless server and the baker,
+forces a fresh bake, checks metadata and runs two scenarios. Expect exit code
+zero and `scenarios=2 passed=2 failed=0`. [First Automated Test](first-test.md)
+explains those checks. The desktop client is built but stays closed.
 
 ## Start the visible client
 
-After `validate.py` succeeds, open two terminals in the standalone example
-root. Start the server first:
+Open **two terminals**, each in the Minimal Multiplayer project root.
+Run the command pair for your host in each indicated terminal.
+Both processes need the same working directory because `Baking.BakeOutput = Baking`
+is relative. With the successful bake above, `-Baking.PrebakeOnStartup False`
+lets both use that output. Omit `-ApplySubConfig TutorialSmoke` to keep
+automation off and enable rendering and input.
+
+**Terminal 1 • Server** (Windows x64)
 
 ```powershell
-Build\windows\Binaries\Server-Windows-win64\FOMM_ServerHeadless.exe -ApplyConfig FOnlineMinimalMultiplayer.fomain
+Set-Location Build\windows
+.\Binaries\Server-Windows-win64\FOMM_ServerHeadless.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain -Baking.PrebakeOnStartup False
 ```
 
-Then start the desktop client:
+**Terminal 1 • Server** (Linux x64)
+
+```bash
+cd Build/linux
+./Binaries/Server-Linux-x64/FOMM_ServerHeadless -ApplyConfig ../../FOnlineMinimalMultiplayer.fomain -Baking.PrebakeOnStartup False
+```
+
+Wait for `tutorial_server_started` and then `Start server complete!`. The first
+line comes from the game’s `OnStart`, before the initial commit. Leave the
+server running. If a very early connection was refused, retry once startup finishes.
+
+**Terminal 2 • Client** (Windows x64)
 
 ```powershell
-Build\windows\Binaries\Client-Windows-win64\FOMM_Client.exe -ApplyConfig FOnlineMinimalMultiplayer.fomain
+Set-Location Build\windows
+.\Binaries\Client-Windows-win64\FOMM_Client.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain -Baking.PrebakeOnStartup False
 ```
 
-The generated platform directory may differ with the host and generator. The
-client connects to `127.0.0.1:4010`, logs in through
-`Tutorial::EnterWorld()`, and loads `TutorialMap`. Press Space after the map
-appears. The client calls `CollectSupply()`, the server increments
-`SuppliesCollected`, and the client displays the synchronized value.
+**Terminal 2 • Client** (Linux x64)
 
-Expected log milestones include:
+```bash
+cd Build/linux
+./Binaries/Client-Linux-x64/FOMM_Client -ApplyConfig ../../FOnlineMinimalMultiplayer.fomain -Baking.PrebakeOnStartup False
+```
+
+The client connects to `127.0.0.1:4010`. When `TutorialMap` loads, the
+top panel shows `Map loaded. Press Space to collect the signal cache.`
+There is no terrain art on this map. The area below the panel can be black.
+Wait for the localized item name (`Signal cache` in English,
+`Сигнальный контейнер` in Russian) and `Count: 0`.
+Press Space once. Expect `Count: 1`. Look for these messages across the two logs.
+Output from the processes can interleave.
 
 ```text
 tutorial_client_connected
@@ -67,64 +101,57 @@ tutorial_server_supply_collected=1
 tutorial_client_supply_collected=1
 ```
 
+Close the client and stop the server with Ctrl+C before changing inputs or
+rerunning `validate.py`. See [bake ownership](../explanation/content-pipeline/baking.md).
+
 ## Read the client/server boundary
 
-The complete behavior is in
-[`Scripts/Tutorial.fos`](../../../Examples/MinimalMultiplayer/Scripts/Tutorial.fos):
+Follow [`Scripts/Tutorial.fos`](../../../Examples/MinimalMultiplayer/Scripts/Tutorial.fos)
+from each event to its handler.
 
-1. Client `Game.OnStart` binds the Engine font and calls `Game.Connect()`.
-2. Client `Game.OnConnected` invokes the server remote call `EnterWorld()`.
-3. The server creates the location, map, critters, and item, logs in the player,
-   then calls `WorldReady()`.
-4. Client `Game.OnMapLoaded` enables input and renders the map plus a small
-   interface overlay.
-5. Space sends only an intent. The server owns item creation and the replicated
-   property mutation.
+| Trigger | What the example does |
+|---|---|
+| Client `Game.OnStart` and `Game.OnConnected` | `Game.Connect()` opens the connection. Once connected, the client requests `EnterWorld()`. |
+| Server `EnterWorld` | Creates the location and map, places the player critter, guide and supply, logs the player into a new record, switches control and sends `WorldReady(SupplyPid)`. |
+| Client `WorldReady` and `Game.OnMapLoaded` | The first resolves the item name locally. The second enables Space. Automation waits for both. `OnRenderIface` draws the map and panel. |
+| Server `CollectSupply` | With a controlled critter, `chosen.AddItem(SupplyPid)` grants a new item, increments `SuppliesCollected` and sends `SupplyCollected(count)`. Without one it replies with `-1`. |
+| Client `SupplyCollected` | Copies the reply into `CollectedCount` for the panel. The display alone gives no evidence that the client read a replicated property. |
 
-The client owns presentation and intent; the server owns authoritative world
-and persistent state.
+The item on the map remains in place. Each successful request can grant
+another item. For a finite pickup, the game must validate the target,
+distance and availability on the server and transfer the existing item.
+Continue with [validated actions](../how-to/mechanics/validated-action.md)
+and [container transfers](../how-to/mechanics/container-transfer.md).
 
 ## Configuration contract
 
-[`FOnlineMinimalMultiplayer.fomain`](../../../Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain)
-is generated from current Engine setting declarations because distribution
-config baking requires a complete server/client setting set. Project choices
-remain explicit in `generate_config.py`; edit its `OVERRIDES` or
-`PROJECT_SECTIONS`, regenerate the `.fomain`, and keep `--check` green.
-Ordinary runtime startup applies settings in this order:
+[`generate_config.py`](../../../Examples/MinimalMultiplayer/generate_config.py)
+combines Engine setting declarations with `OVERRIDES` and `PROJECT_SECTIONS`.
+Change those inputs, run `python3 generate_config.py` (Windows
+`py -3 generate_config.py`), then rerun the validator. `CheckTutorialConfig`
+runs the generator with `--check` before baking. Editing
+[the generated config](../../../Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain)
+alone fails that check.
 
-1. Engine defaults;
-2. project config or packaged internal config;
-3. selected sub-configs;
-4. the writable local-config cache;
-5. command-line overrides;
-6. derived auto settings.
+The example supplies a complete profile for the distribution `Config` baker.
+Ordinary startup starts with zero-valued settings. See
+[configuration precedence](../how-to/build/project-configuration.md)
+for sub-configs, local preferences, command-line overrides and packaged profiles.
 
-The desktop target stages `FOMM_BakerLib` beside the host so an unpackaged
-launch can prebake changed sources. The stricter distribution `Config` baker
-requires every saved project setting to be initialized; `CheckTutorialConfig`
-rejects drift before baking or packaging.
-
-Every server also needs a secure-channel key. The generated config reads a
-throwaway local pair from the example's ignored `Workspace/` directory: the
-server secret through `$TARGET_FILE{Workspace/TutorialChannel.key}` and the
-client pin through `$FILE{Workspace/TutorialChannel.pub}`. The
-`ProvisionTutorialChannelKey` target creates the pair before each bake and
-keeps an existing secret, so the manual launches above reuse the identity that
-`validate.py` created. It is a local test identity, never a production key.
+`ProvisionTutorialChannelKey` prepares a local test pair in the example's
+ignored `Workspace/` and keeps an existing secret. The server reads
+`$TARGET_FILE{Workspace/TutorialChannel.key}` at runtime. The client pin
+comes from `$FILE{Workspace/TutorialChannel.pub}`. Never ship this test identity.
 
 ## Recovery
 
-- `Connection refused`: start the server first and confirm port `4010` is free.
-- `Config file not found`: run from the example root or pass the full path to
-  `-ApplyConfig`.
-- Missing `FOMM_ClientLib.dll` or `FOMM_BakerLib.dll`: rebuild the
-  `windows-check` preset; do not copy a DLL from another project.
-- A map or script change is ignored: run `cmake --build --preset windows-check`
-  to bake and replay the complete route.
-- `Secure channel key must be 64 hexadecimal digits` after a warning that
-  `Workspace/TutorialChannel.key` is not found: the local channel key is
-  missing; build the `windows-check` preset again, which creates it before
-  baking.
+- **CMake cannot find `Engine/BuildTools/Init.cmake`** — check the link in
+  `MinimalMultiplayer` itself. The starter's link only serves the starter.
+- **`Config not found` or missing baked data** — start both commands from
+  `Build/windows` or `Build/linux` after changing directory as shown.
+- **`Connection refused`** — inspect the server log for startup and port
+  conflicts on `4010` before retrying.
+- **Missing library, key file or stale map** — stop both processes and rerun
+  the validator from the example root to rebuild and bake matching outputs.
 
 Continue with [First Content Change](first-content.md).

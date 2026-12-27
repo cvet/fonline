@@ -365,8 +365,8 @@ int32_t VideoClip::DecodePacket()
 
             auto dest_buf {make_ptr(ogg_sync_buffer(&_impl->SyncState.get(), read_bytes))};
             auto source {make_ptr(_impl->RawVideoData.data()).offset(_impl->ReadPos)};
-            memory::copy(dest_buf, source, read_bytes);
-            _impl->ReadPos += read_bytes;
+            memory::copy(dest_buf, source, numeric_cast<size_t>(read_bytes));
+            _impl->ReadPos += numeric_cast<size_t>(read_bytes);
             ogg_sync_wrote(&_impl->SyncState.get(), read_bytes);
         }
 

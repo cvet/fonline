@@ -102,6 +102,10 @@ internal static class EntityWrapperTracker
         const int waitBudgetMilliseconds = 5000;
         long deadline = Environment.TickCount64 + waitBudgetMilliseconds;
 
+#if !SERVER
+        WrapperCaches.Clear();
+#endif
+
         for (int pass = 0; pass < passLimit; pass++) {
             long liveBefore = Interlocked.Read(ref LiveWrappers);
 

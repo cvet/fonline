@@ -2285,15 +2285,10 @@ TEST_CASE("GeometryViewerSortsAnOffsetFigureByItsHex")
     viewer.SetFigureHex(behind);
 
     auto figure_key = [&]() {
-        for (const GeometryViewerDrawEntry& entry : viewer.GetDrawOrder()) {
-            if (entry.Kind == GeometryViewerDrawKind::Figure) {
-                return entry.Key;
-            }
-        }
+        auto figure {std::ranges::find_if(viewer.GetDrawOrder(), [](const GeometryViewerDrawEntry& entry) { return entry.Kind == GeometryViewerDrawKind::Figure; })};
+        REQUIRE(figure != viewer.GetDrawOrder().end());
 
-        FAIL("The draw order has no figure");
-
-        return uint64_t {};
+        return figure->Key;
     };
 
     REQUIRE(viewer.GetDrawOrder().front().Kind == GeometryViewerDrawKind::Figure);

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/engine-contract-analyzers.html
 ---
 
 # Анализаторы контрактов движка для проектов на Managed C#
-<!-- docs-translation: {"document_id":"project-engine-contract-analyzers","locale":"ru","source_path":"Docs/en/how-to/project/engine-contract-analyzers.md","source_sha256":"31e36f219d0737cc90b0ec06d66aad431d733d146ba4fd30e8ae4404d5db24b8"} -->
+<!-- docs-translation: {"document_id":"project-engine-contract-analyzers","locale":"ru","source_path":"Docs/en/how-to/project/engine-contract-analyzers.md","source_sha256":"5f207b7e0cc7b037efe81a31e142808ee4a2135b8179ec1fa1b013a222c3042f"} -->
 `FOnline.Analyzers` проверяет исходники скриптов Managed C# на соответствие контрактам, которыми владеет движок: как вызываются точки входа с атрибутами, как пишутся вызовы помощников `Invariant` и какие статические поля может очистить проход при остановке. На этой странице перечислены эти правила и показано, как встраивающий игровой проект включает и настраивает их и как держит собственные правила стиля и именования в отдельном анализаторе рядом с ними. Правила покрытия сущностей (`FOSYNC*`) находятся в той же сборке и описаны в [Managed C# Scripting](../scripting/managed-csharp.md#серверная-синхронизация-сущностей).
 
 ## Проверенные пути исходников
@@ -33,6 +33,8 @@ permalink: /Docs/ru/how-to/project/engine-contract-analyzers.html
 ## Правила
 
 Каждое правило включено по умолчанию с уровнем `Warning`. Сгенерированный проект скриптов задаёт `TreatWarningsAsErrors=true`, поэтому даже ненастроенное правило уже проваливает `CompileManagedScripts` и сборку ресурсов Managed.
+
+`ManagedScript.DisableAnalyzers = True` отключает все анализаторы при компиляции скриптов и при сборке ресурсов. Запуск с этой настройкой ничего не доказывает об этих правилах, поэтому проект, который ускоряет ею локальную сборку ресурсов, сохраняет одну проверку со значением по умолчанию `False`.
 
 | ID | Что проверяет | По умолчанию | Владелец контракта в движке |
 |---|---|---|---|

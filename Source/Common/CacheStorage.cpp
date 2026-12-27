@@ -164,10 +164,11 @@ auto FileCacheStorage::GetDataBounded(string_view entry_name, size_t max_size) c
     FO_TRACE_ZONE(FileSystem);
 
     string path {MakeCacheEntryPath(_workPath, entry_name)};
-    auto file_size {fs::file_size(path)};
+    std::error_code error {};
+    auto file_size {fs::file_size(path, error)};
 
     if (!file_size.has_value()) {
-        return {.Status = fs::exists(path) ? CacheStorageReadStatus::Failed : CacheStorageReadStatus::Missing};
+        return {.Status = error == std::errc::no_such_file_or_directory ? CacheStorageReadStatus::Missing : CacheStorageReadStatus::Failed};
     }
     if (file_size.value() > max_size) {
         return {.Status = CacheStorageReadStatus::TooLarge};

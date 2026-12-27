@@ -486,7 +486,7 @@ FO_SCRIPT_API bool Client_Critter_GetBoneMapAnchor(ptr<CritterView> self, hstrin
 }
 
 // Projects a bone-local point to holder XY and the displayed model's depth in logical pixels.
-// Uses the atlas bitmap plane or direct-scene point; hidden/unavailable anchors return false, off-map throws
+// Uses the atlas bitmap plane; hidden/unavailable anchors return false, off-map throws
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_GetBoneSpriteMapAnchor(ptr<CritterView> self, hstring boneName, float32_t moveX, float32_t moveY, float32_t moveZ, ipos32& boneOffset, float32_t& depthOffset)
 {
@@ -523,18 +523,16 @@ static auto ProjectCritterBoneMapAnchor(ptr<CritterHexView> hex_cr, hstring bone
             return false;
         }
 
-        if (!sprite->IsDirectDraw()) {
-            auto anchor {hex_cr->GetEngine()->SprMngr.GetMapSpritePointAnchor(carrier, *point)};
+        auto anchor {hex_cr->GetEngine()->SprMngr.GetMapSpritePointAnchor(carrier, *point)};
 
-            if (!anchor) {
-                return false;
-            }
-
-            bone_offset = anchor->first;
-            depth_offset = anchor->second;
-
-            return true;
+        if (!anchor) {
+            return false;
         }
+
+        bone_offset = anchor->first;
+        depth_offset = anchor->second;
+
+        return true;
     }
 
     float32_t elevation {numeric_cast<float32_t>(carrier->GetElevation())};

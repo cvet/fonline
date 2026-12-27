@@ -86,6 +86,7 @@ public:
     typedef typename response_type::ptr response_ptr;
 
     /// Type of a pointer to the Asio io_context being used
+    // (FOnline Patch) Asio has no io_service, strand.wrap() and io_service.post() anymore; every use below is ported
     typedef lib::asio::io_context * io_context_ptr;
     /// Type of a pointer to the Asio io_context::strand being used
     typedef lib::shared_ptr<lib::asio::io_context::strand> strand_ptr;
@@ -505,6 +506,7 @@ protected:
 
         timer_ptr post_timer;
         
+        // (FOnline Patch) Constant condition, which warning-free builds must not evaluate at run time
         if _WEBSOCKETPP_CONSTEXPR_TOKEN_ (config::timeout_socket_post_init > 0) {
             post_timer = set_timer(
                 config::timeout_socket_post_init,

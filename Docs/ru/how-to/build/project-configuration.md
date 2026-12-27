@@ -7,12 +7,12 @@ permalink: /Docs/ru/how-to/build/project-configuration.html
 ---
 
 # Конфигурация игрового проекта
-<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"41ef8bcec279c0bb8c6ded2e5d0d8f51ce9656989495b71713163fcbe22d96bd"} -->
+<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"52e906774f7f10f3bc9d75dc9b9278cdf7acbc8d776692ddee8fc8b6e264a2f3"} -->
 Руководство показывает, как embedding project должен создавать `.fomain`,
 resource packs и именованные sub-configs. Точная runtime model описана в
 [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md), а
 актуальные имена встроенных settings приведены в
-[generated settings reference](../../../generated/api/settings.md).
+[generated settings reference](../../reference/script-api/settings.md).
 
 ## Проверенные исходные пути
 
@@ -20,6 +20,8 @@ resource packs и именованные sub-configs. Точная runtime model
 - `Source/Common/Settings.cpp`
 - `Source/Common/Settings.inc`
 - `Source/Frontend/ApplicationInit.cpp`
+- `Source/Tools/ConfigBaker.cpp`
+- `Source/Client/Updater.cpp`
 - `Source/Tests/Test_Settings.cpp`
 - `BuildTools/cmake/stages/ScriptsAndBaking.cmake`
 - `Examples/MinimalProject/CMakeLists.txt`
@@ -47,41 +49,55 @@ SetOption(FO_NICE_NAME "My Game")
 задает runtime и baking settings. Не переносите product values в defaults
 движка только ради отказа от сопровождения project file.
 
-`Common.ResourcesPath` задаёт runtime-каталог ресурсов, default `Resources`.
-Серверная клиентская раздача находится в его дочернем `Client`. CMake-параметров
-каталога ресурсов нет. Packaged bootstrap читает только эту зашитую строку до
-выбора одного полного профиля; CLI overrides сохраняются.
+`Common.ResourcesPath` задаёт каталог ресурсов во время работы программы.
+В объявлении указано справочное значение `Resources`. Задайте его в проекте,
+поскольку обычные приложения начинают работу с нулевыми значениями настроек.
+Серверные пакеты раздают ресурсы клиентам из подкаталога `Client`.
+Параметра CMake для этого пути нет.
 
 ## Порядок приоритетов
 
-Для unpackaged application settings применяются в таком порядке:
+**Запуск без пакета.** Сначала читаются корневые настройки выбранного
+`.fomain`. Дальнейший порядок зависит от команды запуска.
 
-1. выбранный `.fomain`, найденный через `-ApplyConfig` или подъем по каталогам
-   до `FO_MAIN_CONFIG`;
-2. каждый явно выбранный `-ApplySubConfig` в порядке command line;
-3. local config установленного клиента в writable cache, если он существует;
-4. обычные command-line setting overrides;
-5. platform/build auto-settings.
+| Аргументы запуска | Выбор файла | Выбор подконфигурации |
+|---|---|---|
+| Оба параметра отсутствуют | Поиск `FO_MAIN_CONFIG` от рабочего каталога вверх | Применяется `Common.UnpackagedSubConfig`, если значение задано |
+| Только `-ApplyConfig MyGame.fomain` | Указанный файл | Только корневые настройки, даже если задано `Common.UnpackagedSubConfig` |
+| Один или несколько `-ApplySubConfig` | Явно заданный файл либо поиск вверх по каталогам | Подконфигурации применяются по порядку аргументов. Единственное значение `NONE` оставляет корневые настройки без изменений |
 
-Packaged-запуск выбирает ресурсный профиль либо бинарный при отсутствии optional
-ресурсов и применяет только его к нулевому объекту. Defaults перед ним не применяются.
-Фиксированная область binary patch равна 40000 байт и проверяется при упаковке.
-Профили содержат все ненулевые объявленные значения вместо metadata deltas;
-пропущенные типизированные значения остаются нулём после загрузки metadata.
-Затем следуют local config, CLI и auto settings. Packaged `-ApplySubConfig` сообщается через
-`FO_VERIFY_AND_CONTINUE`; профиль выбирается при упаковке.
+**Запуск из пакета.** Выберите профиль при упаковке.
+При передаче `-ApplySubConfig` срабатывает `FO_VERIFY_AND_CONTINUE`,
+профиль остаётся прежним. Приложение читает строку `Common.ResourcesPath`
+из встроенной конфигурации, учитывает переопределение из командной строки
+и ищет профиль в `Metadata`. Оно один раз инициализирует настройки из
+одного источника.
 
-В авторском конфиге задавайте все обязательные настройки, включая намеренные нули.
-Фильтрация принадлежит baker. `Baking.BootstrapGameSettings` сохраняет проверку имён;
-все ненулевые game settings уже доступны в `ApplicationInitHook`.
+| Источник | Когда используется | Настройки игры, доступные в `ApplicationInitHook` |
+|---|---|---|
+| Профиль из ресурсов | Доступен пригодный для запуска профиль | Объявленные значения для этой стороны |
+| Встроенный профиль | Необязательная конфигурация ресурсов отсутствует или отдельный клиент пропускает несовместимый профиль до обновления | Вместе с нативными настройками доступны только игровые настройки из `Baking.BootstrapGameSettings` |
 
-В authored files и operational commands используйте fully qualified names,
-например `Server.DbStorage`. Parser принимает короткие имена встроенных
-settings, но qualified names делают ownership и review однозначными.
+Если настройка игры нужна на раннем этапе без ресурсов, включите её в
+`Baking.BootstrapGameSettings`. Сборщик проверит, что имя объявлено.
+Ограничьте список необходимыми настройками. Во встроенной конфигурации
+доступно 40000 байт. Явно указывайте и обязательные нулевые значения.
+Сборщик проверяет полноту конфигурации до того, как исключает из профилей
+типизированные нулевые значения. Загрузка метаданных не заполняет пропуски
+значениями по умолчанию.
+
+**В обоих режимах** затем применяются локальные предпочтения из выбранного
+кэша, обычные параметры командной строки и вычисляемые автоматически
+настройки. Используйте полные имена, например `Server.DbStorage`.
+Если настройка меняется после обновления ресурсов, см. разделы
+[Обновление клиента](../../explanation/runtime/client-updater.md)
+и [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md).
 
 ## Корневые settings
 
-Записывайте по одному намеренному значению в строке:
+Здесь показан фрагмент проекта на Managed C#. Перенесите нужные ключи в
+рабочую конфигурацию, где уже заданы остальные настройки, ключи для сети
+и пакеты ресурсов. Записывайте по одному значению в строке.
 
 ```ini
 Common.GameName = My Game
@@ -161,7 +177,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки assemblies, analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md).
+Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки assemblies, analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md). Pack с baker `NativeScript` собирает модули `.cppm` и `.ixx` из своих входных каталогов в одну библиотеку на роль; ему нужен `FO_NATIVE_SCRIPTING`, а конфигурация показана в [руководстве по скриптам на Native C++](../scripting/native-cpp.md). В одной сборке можно включить несколько backends.
 
 Допустимые fields:
 
@@ -240,20 +256,22 @@ parents применяются слева направо: поздние parents
 7. Один раз выполните build/package, если изменилась internal config или
    composition runtime resource entries.
 
-Два примера движка служат исполняемыми configuration fixtures:
+Два примера показывают разные способы работы с настройками. Один раз
+выполните инструкции по созданию ссылки `Engine/` в каждом нужном примере.
+После правок запускайте проверку из корня соответствующего примера.
 
-```bash
-(cd Examples/MinimalProject && python3 validate.py)
-(cd Examples/MinimalMultiplayer && python3 validate.py)
-```
-
-В Windows используйте варианты с `win64-`.
+- [MinimalProject](../../tutorials/first-project.md) использует небольшой
+  написанный вручную файл для запуска сервера без пакета.
+- [MinimalMultiplayer](../../tutorials/first-client.md) создаёт полный профиль
+  из `generate_config.py` и объявлений движка. Перед проверкой упакованного
+  профиля проверьте результат запуска генератора с `--check`.
 
 ## Частые ошибки
 
 | Симптом | Причина | Восстановление |
 |---|---|---|
-| `Config file not found` | Неверный working directory, `FO_MAIN_CONFIG` или `-ApplyConfig` path | Передайте явный config path или запускайте ниже project root |
+| `Config file not found` | Поиск вверх по каталогам не нашёл `FO_MAIN_CONFIG` | Запустите процесс из дерева проекта или укажите `-ApplyConfig` |
+| `Config not found` | Ошибка в явном пути к файлу | Проверьте путь относительно рабочего каталога процесса |
 | `Sub config not found` | Опечатка в имени или section не загружена | Проверьте порядок/имя section и примененный master config |
 | `Parent sub config not found` | Parent расположен позже или отсутствует | Переместите parent перед child или исправьте имя |
 | `Resource pack name not specified` | Отсутствует `Name` | Добавьте уникальное pack name |
