@@ -12,7 +12,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-26
+## Current - 2026-12-27
+
+### Changed
+
+- The client checks the combined size of new downloads before starting them. On a full volume the updater can display the game's embedded translation and the additional space to free, rounded up after subtracting free bytes.
+
+### Migration
+
+- Rebuild the client runtime and host. Existing projects keep an English fallback. To localize the dialog, bake the optional `Updater` collection into `Embedded` as described in [Client updater](../explanation/runtime/client-updater.md) and repackage the client. The native `MakeDiskSpaceMessage` formatter accepts an optional second template argument. Recompile direct callers and update any tests comparing the old English wording. Save data, resource formats, settings and the network protocol are unchanged.
+
+## 2026.1.286-dev - 2026-12-26
 
 ### Changed
 

@@ -10,7 +10,7 @@ static constexpr uint64_t DISK_WRITE_OVERHEAD {1024 * 1024};
 static constexpr uint64_t BYTES_IN_MEGABYTE {1024 * 1024};
 
 static auto GetNearestAvailableSpace(string_view dir) -> optional<uint64_t>;
-static auto GetVolumeName(string_view path) -> string;
+static auto GetStorageLocation(string_view path) -> string;
 
 DiskSpaceException::DiskSpaceException(DiskSpaceShortage shortage) noexcept :
     BaseEngineException("DiskSpaceException", nullptr, "Not enough disk space", shortage.Path, shortage.RequiredBytes, shortage.AvailableBytes.value_or(0)),
@@ -59,17 +59,22 @@ void ThrowIfDiskWriteLackedSpace(string_view dir, uint64_t required_bytes, bool 
     }
 }
 
-auto MakeDiskSpaceMessage(const DiskSpaceShortage& shortage) -> string
+auto MakeDiskSpaceMessage(const DiskSpaceShortage& shortage, string_view message_template) -> string
 {
-    // Rounded apart, so the message never names equal amounts for a shortage of less than a megabyte
-    uint64_t required_mb {shortage.RequiredBytes / BYTES_IN_MEGABYTE + (shortage.RequiredBytes % BYTES_IN_MEGABYTE != 0 ? 1 : 0)};
-    string available_text {};
+    // Subtract before rounding. Even a single missing byte needs a nonzero instruction
+    uint64_t bytes {checked_sub(shortage.RequiredBytes, shortage.AvailableBytes.value_or(0))};
+    uint64_t megabytes {bytes / BYTES_IN_MEGABYTE + (bytes % BYTES_IN_MEGABYTE != 0 ? 1 : 0)};
+    string location {GetStorageLocation(shortage.Path)};
 
-    if (shortage.AvailableBytes.has_value()) {
-        available_text = strex(", but only {} MB is available", *shortage.AvailableBytes / BYTES_IN_MEGABYTE).str();
+    if (!message_template.empty()) {
+        return strex(message_template).replace("{mb}", strex("{}", megabytes)).replace("{volume}", location).str();
     }
 
-    return strex("Not enough disk space. The game needs up to {} MB free on {}{}. Free up some space and start the game again.", required_mb, GetVolumeName(shortage.Path), available_text).str();
+    if (shortage.AvailableBytes.has_value()) {
+        return strex("Not enough disk space ({}). Free up another {} MB and start the game again.", location, megabytes).str();
+    }
+
+    return strex("Not enough disk space ({}). The game needs {} MB of free space to start.", location, megabytes).str();
 }
 
 static auto GetNearestAvailableSpace(string_view dir) -> optional<uint64_t>
@@ -95,16 +100,16 @@ static auto GetNearestAvailableSpace(string_view dir) -> optional<uint64_t>
     }
 }
 
-static auto GetVolumeName(string_view path) -> string
+static auto GetStorageLocation(string_view path) -> string
 {
     string resolved {fs::resolve_path(path.empty() ? string_view {"."} : path)};
 
     // Players know a Windows volume by its letter; elsewhere the mount is not visible in the path
     if (resolved.size() >= 2 && resolved[1] == ':') {
-        return strex("drive {}", string_view {resolved}.substr(0, 2)).str();
+        return resolved.substr(0, 2);
     }
 
-    return strex("the disk that holds {}", resolved).str();
+    return resolved;
 }
 
 FO_END_NAMESPACE

@@ -75,7 +75,7 @@ void ClientFrame() noexcept
     catch (const DiskSpaceException& ex) {
         // Unpacking the script runtime or preparing the update met a full volume: the player can fix that and we can't
         logging::write(logging::type::warning, "Client runtime: can't start, {}", ex.what());
-        safe_call([&ex] { Application::ShowErrorMessage(MakeDiskSpaceMessage(ex.GetShortage()), "", true); });
+        safe_call([&ex] { Application::ShowErrorMessage(MakeClientDiskSpaceMessage(ex.GetShortage(), GetApp()->Settings), "", true); });
         GetApp()->RequestQuit(false);
     }
     catch (const std::exception& ex) {

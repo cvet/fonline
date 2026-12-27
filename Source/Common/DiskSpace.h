@@ -32,6 +32,6 @@ auto FindDiskSpaceShortage(string_view dir, uint64_t required_bytes) -> optional
 auto DiagnoseFailedDiskWrite(string_view dir, uint64_t required_bytes, bool out_of_space = false) -> optional<DiskSpaceShortage>;
 void VerifyDiskSpace(string_view dir, uint64_t required_bytes);
 void ThrowIfDiskWriteLackedSpace(string_view dir, uint64_t required_bytes, bool out_of_space = false);
-auto MakeDiskSpaceMessage(const DiskSpaceShortage& shortage) -> string;
+auto MakeDiskSpaceMessage(const DiskSpaceShortage& shortage, string_view message_template = {}) -> string;
 
 FO_END_NAMESPACE

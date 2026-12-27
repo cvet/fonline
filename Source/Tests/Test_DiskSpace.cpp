@@ -6,6 +6,7 @@
 #include "DiskSpace.h"
 #include "ResourcePack.h"
 #include "Test_ClientServerIntegrationHelpers.h"
+#include "TextPack.h"
 #include "Updater.h"
 
 #if FO_WINDOWS
@@ -167,21 +168,53 @@ TEST_CASE("DiskSpaceMessageAsksForSpaceInsteadOfAReinstall")
 
 #if FO_WINDOWS
     string path {"C:/Users/Player/AppData/Local/Game/Resources"};
-    string_view place {"drive C:"};
+    string_view place {"C:"};
 #else
     string path {"/home/player/game/Resources"};
-    string_view place {"the disk that holds /home/player/game/Resources"};
+    string_view place {"/home/player/game/Resources"};
 #endif
 
     string message {MakeDiskSpaceMessage({.Path = path, .RequiredBytes = 20137930, .AvailableBytes = 3 * MEGABYTE + 5})};
-    CHECK(message == strex("Not enough disk space. The game needs up to 20 MB free on {}, but only 3 MB is available. Free up some space and start the game again.", place).str());
+    CHECK(message == strex("Not enough disk space ({}). Free up another 17 MB and start the game again.", place).str());
 
     string close_message {MakeDiskSpaceMessage({.Path = path, .RequiredBytes = 3 * MEGABYTE + 10, .AvailableBytes = 3 * MEGABYTE + 5})};
-    CHECK(close_message.find("up to 4 MB") != string::npos);
-    CHECK(close_message.find("only 3 MB") != string::npos);
+    CHECK(close_message.find("another 1 MB") != string::npos);
+
+    string runtime_message {MakeDiskSpaceMessage({.Path = path, .RequiredBytes = 18760192, .AvailableBytes = 0})};
+    CHECK(runtime_message.find("another 18 MB") != string::npos);
 
     string unknown_message {MakeDiskSpaceMessage({.Path = path, .RequiredBytes = MEGABYTE})};
-    CHECK(unknown_message == strex("Not enough disk space. The game needs up to 1 MB free on {}. Free up some space and start the game again.", place).str());
+    CHECK(unknown_message == strex("Not enough disk space ({}). The game needs 1 MB of free space to start.", place).str());
+}
+
+TEST_CASE("ClientDiskSpaceMessageUsesEmbeddedLanguageBeforeResourcesAreReady")
+{
+    using namespace TestClientServerIntegration;
+    using namespace TestDiskSpace;
+
+    string dir {MakeTempClientUpdaterBakeDir("space-text")};
+    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(dir); })};
+    string embedded {strex(dir).combine_path("Embedded").str()};
+    REQUIRE(fs::create_directories(embedded));
+
+    GlobalSettings settings {MakeClientTestSettings(IntegrationTestPort.fetch_add(1))};
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, dir);
+    BakerTests::OverrideSetting(settings.Client.Language, string {"test"});
+    DiskSpaceShortage shortage {.Path = dir, .RequiredBytes = 5 * MEGABYTE + 1, .AvailableBytes = 4 * MEGABYTE + 1};
+    CHECK(MakeClientDiskSpaceMessage(shortage, settings) == MakeDiskSpaceMessage(shortage));
+
+    hash_storage hashes {};
+    TextPack texts {&hashes};
+    texts.LoadFromFotxt("FreeDiskSpace = \"missing {mb} on {volume}\"\nRequiredDiskSpace = \"need {mb} on {volume}\"\n", "Updater", "Updater.test.fotxt");
+    auto data {texts.GetBinaryData()};
+    REQUIRE(fs::write_file(strex(embedded).combine_path("Embedded.Updater.test.fotxt-bin").str(), data));
+
+    CHECK(MakeClientDiskSpaceMessage(shortage, settings).starts_with("missing 1 on "));
+    shortage.AvailableBytes.reset();
+    CHECK(MakeClientDiskSpaceMessage(shortage, settings).starts_with("need 6 on "));
+    BakerTests::OverrideSetting(settings.Client.Language, string {"other"});
+    CHECK(MakeClientDiskSpaceMessage(shortage, settings) == MakeDiskSpaceMessage(shortage));
 }
 
 TEST_CASE("DiskWriteFileReportsAFullVolume")
@@ -264,6 +297,13 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
     string published_pack {strex(published).combine_path("Art.fores").str()};
     string resources_dir {strex(writable).combine_path("Resources").str()};
 
+    // A small download fits on either side of the oversized one
+    for (string_view name : {"Add.fores", "Tail.fores"}) {
+        ResourcePackWriter writer {strex(published).combine_path(name).str(), {0, 100}};
+        writer.AddFile("More.bin", shared);
+        writer.Finish();
+    }
+
     if (pack_installed) {
         ResourcePackWriter writer {installed_pack, {0, 100}};
         writer.AddFile("Keep.bin", shared);
@@ -284,7 +324,7 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
         GlobalSettings server_settings {MakeServerTestSettings(port)};
         BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
         BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
-        auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+        auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Add\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n[ResourcePack]\nName = Tail\nClientOnly = True\n")};
         server_settings.ApplyConfigFile(server_pack_config, "");
         BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
         BakerTests::OverrideSetting(server_settings.ServerNetwork.UpdateFilesInMemory, false);
@@ -297,7 +337,7 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
         GlobalSettings client_settings {MakeClientTestSettings(port)};
         BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
         BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
-        auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
+        auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Add\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n[ResourcePack]\nName = Tail\nClientOnly = True\n")};
         client_settings.ApplyConfigFile(client_pack_config, "");
         client_settings.ApplyWritableRoot(writable);
         Updater updater {&client_settings, &GetApp()->MainWindow};
@@ -312,16 +352,20 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
 
         const auto& shortage {updater.GetDiskShortage()};
         REQUIRE(shortage.has_value());
-        CHECK(shortage->RequiredBytes >= hole_size);
+        CHECK(shortage->RequiredBytes >= hole_size + shared.size());
         REQUIRE(shortage->AvailableBytes.has_value());
         CHECK(*shortage->AvailableBytes < shortage->RequiredBytes);
-        CHECK(MakeDiskSpaceMessage(*shortage).starts_with("Not enough disk space."));
+        CHECK(MakeDiskSpaceMessage(*shortage).starts_with("Not enough disk space ("));
     });
 
     // The refused update leaves the installed client as it was
     CHECK(fs::read_file(installed_pack) == installed_bytes);
     CHECK_FALSE(fs::exists(strex(resources_dir).combine_path("Art.patch.fores").str()));
     CHECK_FALSE(fs::exists(strex(resources_dir).combine_path("~Art.fores").str()));
+
+    if (!pack_installed) {
+        CHECK_FALSE(fs::exists(strex(resources_dir).combine_path("Add.fores").str()));
+    }
 
     // The same update at a size that fits stands in for the space the player has freed
     {
