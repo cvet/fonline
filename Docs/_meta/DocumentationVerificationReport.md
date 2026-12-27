@@ -1,5 +1,20 @@
 # Documentation Verification Report
 
+## 2026-12-27 - Server item tests after the text format update
+
+Reviewed `2a3c8a8cee556974d7878c2003deb128bed961d9..44d9990456359ea7e7c68f7b43b4f7520be0dec0`.
+The incoming revisions corrected the translated description count and moved
+text collection and language selection into the `.fotxt` source. The text
+and localization guide and the helper CLI reference cover the migration.
+The generated contract comparison found 18 text format changes and six
+helper CLI changes. All 17 required dispositions were present. The public
+API model had no semantic changes.
+
+Checked the public API, text format and helper CLI generators and the
+English and Russian testing guides. The server tests now check the clone's
+independence, ownership after a rejected move and exact section membership
+after reload. These assertions require no change to the item API.
+
 ## 2026-12-26 - Following a game change through the Engine
 
 Reviewed the English and Russian entry points and task guides against

@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"609567c853cc13645085221f8ba423cc2c6c28b25e7cea1611bf124bb25f54f7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"7b158e3ff395152fd5874072cbff7cc7dccec57454840d4467977fbbd5eb9c7f"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-27
+
+### Изменено
+
+- Серверные тесты предметов проверяют, что копия сохраняет текущие свойства оригинала и не наследует его владельца, при отказе вложенные предметы остаются на месте, а после переноса между секциями одного контейнера предмет загружается в новой секции.
+
+### Миграция
+
+- Изменения в проектах не требуются. Обновлены только тесты и их документация. Работа движка, сохранённые данные и сетевой протокол остались прежними.
+
+## 2026.1.290-dev - 2026-12-27
 
 ### Изменено
 

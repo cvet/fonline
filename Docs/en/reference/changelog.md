@@ -16,6 +16,16 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- Server item tests check that clones retain live properties without inheriting their holder, rejected operations preserve nested contents, and an item moved between sections of the same container returns in its new section after reload.
+
+### Migration
+
+- No project changes are required. Only tests and their documentation changed. The runtime, stored data and network protocol are unchanged.
+
+## 2026.1.290-dev - 2026-12-27
+
+### Changed
+
 - Raw `.fotxt` text entries name their collection and language in their key instead of the file name: the complete key of an entry is `Collection Language Key1 [Key2 [Key3]]`, and a section header `[Part1 Part2 ...]` prefixes its space-separated parts to the key of every entry after it up to the next header, so `[Items engl]` followed by `Knife Desc = "A plain knife."` is the entry `Items engl Knife Desc`. A file may hold any collections and languages, headers may repeat, and several files may contribute to one collection and language. The Engine no longer reads the file name, so a raw file may be named freely; `<TextPack>.<Language>.fotxt` is now only a project convention. `ParseFotxt` reads the sections and returns `FotxtEntry` records with the new fields `Collection` and `Language`; `Key1` to `Key4` are the parts after the language. An entry whose complete key lacks a collection, a language and `Key1` fails with `Text entry key must name a collection, a language and a key`, and more than four parts after the language fail with `Text entry key has more than four parts after its collection and language` (it was `Text entry key has more than four parts`). The diagnostic `Text file declares a section, text files have no sections` is removed.
 - `TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)` is removed. `TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view source_name)` loses its `collection` parameter: it keys each entry by its own `Collection` and throws `Text pack entries belong to several languages` when the entries are not of one language. Parse with `ParseFotxt` and group the entries by language before loading them.
 - `TextBaker` reads every raw `.fotxt` file of its resource pack, groups the entries by collection and language and merges the files of one collection and language in file order. A complete key that another file already declares for the same collection and language fails with `Text key is declared by several text files` (a key repeated within one file stays a variant), and a collection without entries in the first `Baking.BakeLanguages` language fails with `Text collection has no entries in the default language` (the old check, `Default language not found`, required a base-language file named for each collection). Entries of a language outside `Baking.BakeLanguages` are skipped with the warning `Unsupported language <language> in text file <file>`. The freshness check of each language output uses the files that add entries to that language or its fallback chain. The file name check `Text filename must contain pack name and language suffix` is removed.
