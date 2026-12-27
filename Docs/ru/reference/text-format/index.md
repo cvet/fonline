@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-text-format-index","locale":"ru","source_path":"Docs/en/reference/text-format/index.md","source_sha256":"53600db26c1262208515c3595236b42e1ed71d8f40f2912a1c12aeaee55e470a"} -->
+<!-- docs-translation: {"document_id":"generated-text-format-index","locale":"ru","source_path":"Docs/en/reference/text-format/index.md","source_sha256":"49c4ac6248c7695bf1b76063597a4f98dabf45f06eab631f52317f9fc5d24065"} -->
 
 # Справочник текста и локализации
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Контракт генерируется для закреплённой ревизии движка. Проекты владеют языковой политикой, каталогами пакетов, процессом перевода, семантическими соглашениями о ключах и любым игровым formatter-ом lexem или аргументов. |
 | Исходный manifest | [BuildTools/TextFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/TextFormatInterface.json) |
-| Дайджест контракта | <code>2d449fce93fd41ddc3e1c424016ee39014ed629bd2fd61f953226d5f37464d9a</code> |
+| Дайджест контракта | <code>5d80517d1f112a60802b88c2cb7ab354f1b391b993ecac3d4d88b5e1c718415f</code> |
 | Имя исходного файла | <code>&lt;TextPack&gt;.&lt;Language&gt;.fotxt</code> |
 | Имя запечённого файла | <code>&lt;ResourcePack&gt;.&lt;TextPack&gt;.&lt;Language&gt;.fotxt-bin</code> |
 | Исходная запись | <code>Key1 [Key2 [Key3]] = "Text"</code> |
@@ -40,7 +40,7 @@ generated: true
 
 Включено:
 
-- имена файлов .fotxt, грамматика ConfigFile без секций для записей Key1 [Key2 [Key3]] = "Text", продолжение строки через ' \', переносы строк в виде \n, комментарии, структурированные ключи и повторяющиеся варианты
+- грамматика ConfigFile для записей .fotxt вида Collection Language Key1 [Key2 [Key3]] = "Text", ключи которых дополняют заголовки секций, продолжение строки через ' \', переносы строк в виде \n, комментарии, структурированные ключи и повторяющиеся варианты
 - порядок BakeLanguages, инкрементальное повторное запекание, нормализация языков при запекании и имена бинарных выходов
 - поля $Text прототипов, исходные записи, которые проектный привязчик текстов привязывает к прототипам, маршрутизация пакетов через Baking.ProtoTextPacks, наследование, декодирование escape-последовательностей и валидация
 - правила запекания текстов, которые регистрирует проект: привязчик исходных текстов и фильтры текстов, через которые проходит каждый записываемый текстовый пакет вместе с исключённым из сборки содержимым

@@ -5,7 +5,7 @@ locale: ru
 document_id: documentation-maintenance
 permalink: /Docs/ru/contributing/documentation/
 ---
-<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"cc75a3776ec6505a601e8e3eaa1459426dbae1b794c422c7870d3a7d15ca1a71"} -->
+<!-- docs-translation: {"document_id":"documentation-maintenance","locale":"ru","source_path":"Docs/en/contributing/documentation/index.md","source_sha256":"683399f2a0d595e3514b7656a32d7659985d2d8e8fadfce601a72b1503cb4a3d"} -->
 # Сопровождение документации
 
 > Документация движка. Эта страница объясняет, как сохранять документацию FOnline привязанной к исходному коду, удобной для навигации и отделённой от содержимого проектов, использующих движок.
@@ -284,8 +284,8 @@ Markdown-ссылки документации движка должны раз�
 2. Сохраните dirty worktree в именованном stash или отдельном worktree, включая untracked generated documentation, и не удаляйте safety copy до успешной проверки.
 3. Сохраните текущую generated JSON model в ignored `Workspace/`, если её нет в committed baseline.
 
-В каждой ветке с удалённым tip сохраняйте всю историю, включая неопубликованные коммиты. Присоединяйте входящие изменения обычным merge; никогда не применяйте к этой ветке rebase, reset или amend. Force-push и удаление удалённых веток запрещены.
-Сохраняйте последний опубликованный tip в цепочке first-parent публикации. При расхождении историй создайте integration branch от опубликованного tip и объедините с ней сохранённую локальную ветку. Перед публикацией проверьте, что опубликованный tip назначения является предком итогового локального tip.
+Обновляйте `master` только через rebase, без merge-коммитов: получите `origin/master` и перенесите на него неопубликованные локальные коммиты. Опубликованные коммиты неизменны: не применяйте к ним rebase, reset или amend. Уже запушенный merge-коммит остаётся в истории; не удаляйте его через force-push. В другую, уже опубликованную ветку входящие изменения присоединяйте обычным merge. Force-push и удаление удалённых веток запрещены.
+Сохраняйте последний опубликованный tip в цепочке first-parent публикации. Перед публикацией проверьте, что опубликованный tip назначения является предком итогового локального tip.
 Правило отдельно действует для Engine и embedding project.
 
 После интеграции:

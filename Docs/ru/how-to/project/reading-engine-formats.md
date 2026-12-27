@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 ---
 
 # Чтение форматов контента движка из инструментов проекта
-<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"88ff81f0abf3e408290e16d32113a954fa9b1656019b25bd31946fab92e450a3"} -->
+<!-- docs-translation: {"document_id":"project-reading-engine-formats","locale":"ru","source_path":"Docs/en/how-to/project/reading-engine-formats.md","source_sha256":"fc08b01b97a8a83616612c5397bed535bb9b7d4c730104673a3d5372c055720b"} -->
 Аудиты, линтеры и генераторы игрового проекта читают те же файлы, что и сборщики
 ресурсов: главную конфигурацию, пакеты ресурсов, прототипы и текстовые пакеты.
 `BuildTools/fo_formats.py` читает их так же, как парсеры движка, поэтому
@@ -55,7 +55,7 @@ permalink: /Docs/ru/how-to/project/reading-engine-formats.html
 | Входные файлы пакетов ресурсов | `DataSource-Directory.cpp`, `DiskFileSystem.cpp`, `FileSystem::FilterFiles` | `pack_files`, `project_files`, `match_resource_glob` |
 | Секции прототипов, `$Name`, `$Parent` | `ProtoBaker.cpp` | `collect_prototypes`, `resolve_prototypes`, `load_project_prototypes`, `load_project_migrations` |
 | Тексты прототипов: `$Text`, объединённые с исходными записями, которые правила текстов проекта привязывают к прототипам, с маршрутизацией через `Baking.ProtoTextPacks` | `ProtoTextBaker.cpp`, `TextBakingRules.cpp` | `TextBakingRules`, `load_text_rules`, `parse_proto_text_packs`, `project_proto_text_packs`, `collect_prototype_texts`, `prototype_text_entries`, `bake_prototype_text_packs`, `load_project_prototype_texts`, `project_prototype_text_packs`, `decode_string` |
-| Текстовые пакеты `.fotxt` и языковой fallback | `TextPack.cpp`, `TextBaker.cpp` | `parse_text_pack`, `read_text_pack`, `project_text_packs`, `parse_bake_languages`, `normalize_language_packs` |
+| Текстовые файлы `.fotxt`, их сборка в пакеты и языковой fallback | `TextPack.cpp`, `TextBaker.cpp` | `parse_fotxt`, `read_fotxt`, `TextFile`, `project_text_packs`, `project_text_baker_packs`, `text_baker_entries`, `bake_text_packs`, `parse_bake_languages`, `normalize_language_packs` |
 | Теги `///@` и `MigrationRule` | `MetadataBaker.cpp`, `EngineBase.cpp` | `iter_metadata_tags`, `parse_migration_rule`, `MigrationRules` |
 
 Модуль написан на Python 3.12+ и использует только стандартную библиотеку. Он
@@ -101,8 +101,9 @@ python3 Engine/BuildTools/fo_formats.py text Texts/Dialogs.engl.fotxt
   функция модуля `register_text_rules(rules)` регистрирует на `TextBakingRules` то же,
   что нативный `SetupBakersHook` проекта регистрирует для запекания. Без него ни одна
   исходная запись не привязывается к прототипу.
-- `text` печатает записи (`key1`, `key2`, `key3`, декодированный `text`, `line`)
-  и замечания одного файла `<TextPack>.<Language>.fotxt`.
+- `text` печатает записи (`collection`, `language`, `key1`, `key2`, `key3`, `key4`,
+  декодированный `text`, `line`) и замечания одного файла `.fotxt`; его имя для
+  Engine ничего не значит.
 
 | Код выхода | Значение |
 | --- | --- |
@@ -210,13 +211,13 @@ sys.exit(1 if issues or missing else 0)
 - `Baking.ProtoTextPacks` направляет каждый тип прототипов в его текстовый пакет
   (`parse_proto_text_packs`, `project_proto_text_packs`; значение движка по умолчанию
   хранит `ENGINE_SETTING_DEFAULTS`). Тексты прототипа берутся из полей
-  `$Text [Language] [Key2] [Key3] = Value` и из записей
-  любого исходного файла `<Pack>.<Language>.fotxt` пакетов ProtoText, которые
-  привязчик `TextBakingRules` проекта привязывает к прототипу
-  (`collect_prototype_texts`, `rules=`; своего соглашения у Engine нет, поэтому без
-  правил ни одна запись не привязывается). Записи пакета в файле, чей пакет
-  сопоставлен типу, попадают в `PrototypeTexts.unbound`, записи остальных файлов
-  пропускаются, а отброшенные записи не берутся. Они наследуются по
+  `$Text [Language] [Key2] [Key3] = Value` и из исходных записей `.fotxt` пакетов
+  ProtoText, которые привязчик `TextBakingRules` проекта привязывает к прототипу
+  (`collect_prototype_texts` над значениями `TextFile`, `rules=`; своего соглашения
+  у Engine нет, поэтому без правил ни одна запись не привязывается). Записи пакета,
+  чья коллекция сопоставлена типу, попадают в `PrototypeTexts.unbound`, записи
+  остальных коллекций пропускаются, отброшенные записи не берутся, а записи языка
+  вне `Baking.BakeLanguages` дают предупреждения `UNSUPPORTED_LANGUAGE`. Они наследуются по
   `ancestors` как свойства, причём ключ заменяет все унаследованные варианты
   (`prototype_text_entries`), за исключением того, что ключ, объявленный
   прототипом на одном языке, также отбрасывает тот же `Key2 Key3`, унаследованный
@@ -235,29 +236,35 @@ sys.exit(1 if issues or missing else 0)
 
 Текстовые пакеты:
 
-- Текстовый файл — config-файл без секций, читаемый тем же портом
-  `iter_config_lines` и `parse_config_key_value`, что и `parse_config_text`.
-  Каждая логическая строка — запись `Key1 [Key2 [Key3]] = Value` (`parse_text_pack`;
-  `parse_fotxt` также сохраняет четвёртую часть, которая допустима только у записи,
-  привязанной к прототипу, в
-  `TextEntry.key4`) по
+- Текстовый файл — config-файл, читаемый тем же портом `iter_config_lines` и
+  `parse_config_key_value`, что и `parse_config_text`. Заголовок секции
+  `[Part ...]` становится началом ключа каждой следующей записи, а каждая логическая
+  строка — запись с полным ключом `Collection Language Key1 [Key2 [Key3]]`
+  (`parse_fotxt`, `read_fotxt`; `TextEntry` хранит `collection`, `language` и части
+  ключа, а четвёртую часть после языка, которая допустима только у записи,
+  привязанной к прототипу, — в `key4`) по
   [исходному синтаксису](../content/text-and-localization.md#raw-fotxt-syntax):
   комментарии `#`, конечный ` \`, соединяющий следующую строку одним пробелом,
   значения в кавычках, закрытые на своей логической строке, значения без кавычек,
   обрезаемые на `#`, экранирования `$Text`, например `\n` для перевода строки,
-  пропуск BOM и отбрасывание возврата каретки в конце строки. Заголовок
-  `[Section]` и `+=` являются замечаниями.
+  пропуск BOM и отбрасывание возврата каретки в конце строки. Ключ без коллекции,
+  языка и `Key1`, некорректный заголовок и `+=` являются замечаниями. Имя файла не
+  читается; `TextFile.packs()` группирует записи по коллекции и языку.
 - Engine отвергает файл на первой некорректной записи. Библиотека перечисляет
   каждую некорректную запись как `MALFORMED_ENTRY` с диагностикой движка и
   строкой и всё равно возвращает корректные записи; незакрытое значение в
   кавычках даёт замечание только для своей строки.
-- `project_text_packs` перечисляет исходные файлы, которые запекает `TextBaker`.
-  В ресурсном пакете, который также запрашивает `ProtoText`, файлы пакетов
-  `Baking.ProtoTextPacks` вместо этого достаются `project_prototype_text_packs`.
-  `project_text_baker_packs` (`text_baker_entries`, `rules=`) возвращает записи,
-  которые загружает `TextBaker`: привязанные записи не берутся там, где их запекает
-  ProtoText, и дают `PROTO_TEXT_WITHOUT_BAKER` в остальных случаях, а отброшенные
-  записи не берутся.
+- `project_text_packs` перечисляет исходные файлы, которые читает `TextBaker`, а
+  `project_prototype_text_packs` — файлы, которые читает `ProtoTextBaker`.
+  `project_text_baker_packs` (`text_baker_entries`, `rules=`) возвращает по каждому
+  файлу записи, которые загружает `TextBaker`: в ресурсном пакете, который также
+  запрашивает `ProtoText`, записи коллекций `Baking.ProtoTextPacks` не берутся,
+  привязанные записи не берутся там, где их запекает ProtoText, и дают
+  `PROTO_TEXT_WITHOUT_BAKER` в остальных случаях, отброшенные записи не берутся, а
+  записи языка вне `Baking.BakeLanguages` дают предупреждения `UNSUPPORTED_LANGUAGE`.
+  `bake_text_packs` сливает эти файлы в пакеты по коллекции и языку: ключ, который
+  уже объявил другой файл, даёт `TEXT_KEY_REPEATED`, коллекция без записей на языке
+  по умолчанию — `MISSING_DEFAULT_LANGUAGE`, а результат нормализуется.
 - Повторные ключи являются упорядоченными вариантами. `normalize_language_packs`
   даёт языку без ключа первый вариант его fallback-языка и удаляет ключи,
   которых нет в fallback-языке.

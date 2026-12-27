@@ -1,7 +1,13 @@
-"""Convert raw ``.fotxt`` text packs from the removed brace syntax to the config-file syntax.
+"""Convert raw ``.fotxt`` text packs from the removed brace syntax and file-named packs to the current syntax.
 
 The whole converter, its tests and its CLI manifest entry are temporary compatibility
 ``FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31")``: delete them together with the native marker.
+
+Section step: the Engine no longer reads the collection and language from ``<Pack>.<Language>.fotxt``;
+an entry's complete key starts with them, and a ``[Pack Language]`` section prefixes the keys of its
+entries. A file without any section header gets ``[Pack Language]`` from its name as its first line;
+a file with a section is left as it is, and one whose name is not ``<Pack>.<Language>.fotxt`` cannot be
+converted. The brace step runs first.
 
 Old entry: ``{Key1}{Key2}{Text}``, the value running to the first ``}``, possibly across lines.
 New entry: ``Key1 Key2 = "Text"`` on one line, with ``\\`` and ``"`` escaped and every line break
@@ -12,7 +18,8 @@ because the new parser rejects them. The conversion is deterministic and idempot
 converted file (no brace entry) is left untouched.
 
 Usage: ``python BuildTools/convert_fotxt_syntax.py [--check] <file-or-dir>...``. The exit status is 1
-when ``--check`` finds a brace-syntax file or a file cannot be read or converted, otherwise 0.
+when ``--check`` finds a brace-syntax file or a file without a section, or a file cannot be read or
+converted, otherwise 0.
 """
 
 from __future__ import annotations
@@ -143,6 +150,31 @@ def is_converted(text: str) -> bool:
     return True
 
 
+def has_section(text: str) -> bool:
+    """True when a logical line starts with ``[``; a line continued by a trailing `` \\`` joins the next one."""
+    continued = False
+
+    for line in text.removeprefix(BOM).split("\n"):
+        if not continued and line.strip().startswith("["):
+            return True
+        continued = _is_continued(line)
+
+    return False
+
+
+def section_from_name(path: Path) -> str | None:
+    """``Pack Language`` of a file named ``<Pack>.<Language>.fotxt``, None for any other name."""
+    segments = path.name[:-len(".fotxt")].split(".") if path.name.endswith(".fotxt") else []
+    return " ".join(segments) if len(segments) == 2 and all(segments) and not any(ch in INVALID_KEY_CHARS for ch in "".join(segments)) else None
+
+
+def add_section(text: str, section: str) -> str:
+    """The body with ``[section]`` as its first line, after a kept BOM and in the body's line endings."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    bom = BOM if text.startswith(BOM) else ""
+    return f"{bom}[{section}]{newline}{text[len(bom):]}"
+
+
 def iter_files(paths: list[Path]) -> list[Path]:
     files: list[Path] = []
     for path in paths:
@@ -154,8 +186,9 @@ def iter_files(paths: list[Path]) -> list[Path]:
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="convert_fotxt_syntax.py", description="Convert brace-syntax .fotxt files to the config-file syntax.")
-    parser.add_argument("--check", action="store_true", help="Only report files that still use the brace syntax.")
+    parser = argparse.ArgumentParser(prog="convert_fotxt_syntax.py",
+                                     description="Convert brace-syntax .fotxt files to the config-file syntax and give a file without sections its [Pack Language] section.")
+    parser.add_argument("--check", action="store_true", help="Only report files that still use the brace syntax or have no section.")
     parser.add_argument("paths", nargs="+", type=Path, help="Files or directories with .fotxt files.")
     return parser
 
@@ -176,20 +209,33 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path}: {error}", file=sys.stderr)
             failed = True
             continue
-        if is_converted(text):
+        braces = not is_converted(text)
+        section = None if has_section(text) else section_from_name(path)
+        if not braces and has_section(text):
             continue
         if args.check:
-            print(f"{path}: uses the removed brace syntax")
+            if braces:
+                print(f"{path}: uses the removed brace syntax")
+            if not has_section(text):
+                print(f"{path}: has no section")
+            failed = True
+            continue
+        if section is None and not has_section(text):
+            print(f"{path}: has no section and its name is not <Pack>.<Language>.fotxt", file=sys.stderr)
             failed = True
             continue
         try:
-            conversion = convert_text(text)
+            conversion = convert_text(text) if braces else Conversion(text, 0, [])
         except ConversionError as error:
             print(f"{path}: {error}", file=sys.stderr)
             failed = True
             continue
-        path.write_bytes(conversion.text.encode("utf-8"))
-        print(f"{path}: converted {conversion.entries} entries")
+        converted = add_section(conversion.text, section) if section is not None else conversion.text
+        path.write_bytes(converted.encode("utf-8"))
+        if braces:
+            print(f"{path}: converted {conversion.entries} entries")
+        if section is not None:
+            print(f"{path}: added section [{section}]")
         for note in conversion.notes:
             print(f"  {note}")
 

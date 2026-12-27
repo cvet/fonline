@@ -80,7 +80,7 @@ Examples/ContentShowcase/ShowcaseAssets/Showcase/Sprites/Beacon.fofrm text eol=l
 *.eps      binary
 *.bmp      binary
 *.frm      binary
-*.fr*      binary
+*.fr[0-5]  binary
 *.rix      binary
 *.fbx      binary
 *.fbx      binary

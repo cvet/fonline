@@ -67,8 +67,13 @@ class TextFormatDocumentationTests(unittest.TestCase):
         )
         self.assertNotIn("text-format.syntax.multiline-text", rules)
         self.assertIn(
-            "ordinary ConfigFile without sections",
+            "the complete key is Collection Language Key1 [Key2 [Key3]]",
             rules["text-format.syntax.entry"]["requirement"],
+        )
+        self.assertIn("the file name is not read", rules["text-format.syntax.entry"]["requirement"])
+        self.assertIn(
+            "a collection, a language, and Key1",
+            rules["text-format.syntax.key-parts"]["requirement"],
         )
         self.assertIn(
             "first unescaped double quote",
@@ -131,7 +136,8 @@ class TextFormatDocumentationTests(unittest.TestCase):
             self.assertIn("fails the bake", rules[rule_id]["requirement"])
         self.assertIn("fails the bake", rules["text-format.validation.raw-proto-collision"]["requirement"])
         self.assertIn("convert_fotxt_syntax.py", rules["text-format.validation.removed-brace-syntax"]["requirement"])
-        self.assertIn("has no sections", rules["text-format.validation.section"]["requirement"])
+        self.assertIn("prefix the entries after it", rules["text-format.validation.section"]["requirement"])
+        self.assertIn("another raw file", rules["text-format.validation.key-of-several-files"]["requirement"])
         self.assertIn("+=", rules["text-format.validation.append"]["requirement"])
         self.assertIn("TextBakingRulesException", rules["text-format.validation.text-rules-registration"]["requirement"])
         language_rules = {entry["id"]: entry for entry in self.model["language_rules"]}

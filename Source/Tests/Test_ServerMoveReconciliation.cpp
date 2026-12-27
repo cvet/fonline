@@ -1144,6 +1144,80 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         }
     }
 
+    // A plan that starts where the player already stands is walked from there at once, so the way the server missed does
+    // not delay the rest of the run; a way longer than the allowance is walked as part of the plan
+    SECTION("PlanStartsWhereThePlayerAlreadyStands")
+    {
+        for (uint16_t speed : {uint16_t {300}, uint16_t {20}}) {
+            bool affordable {speed == 300};
+            auto test_connection {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
+            auto player {CreateLoggedPlayer(server, test_connection, affordable ? "PlanStartCaughtUp" : "PlanStartBridged")};
+
+            auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+            auto map {loc->GetMapByIndex(0)};
+            REQUIRE(static_cast<bool>(map));
+
+            auto cr {server->CreateCritter(fn("TestCritter"), true)};
+            mpos server_hex {20, 20};
+            mpos client_hex {server_hex};
+
+            for (int32_t i {0}; i < 3; i++) {
+                REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::East}, map->GetSize()));
+            }
+
+            server->MapMngr.TransferToMap(cr, map, server_hex, mdir {}, std::nullopt);
+            server->SwitchPlayerCritter(player, cr);
+            REQUIRE(player->GetControlledCritter() == cr.get());
+
+            vector<mdir> move_steps {vector<mdir>(12, mdir {hdir::SouthEast})};
+            SendPing(test_connection, server, nanotime::now().milliseconds());
+            SendCritterMove(test_connection, server, map->GetId(), cr->GetId(), speed, client_hex, move_steps, nanotime::now().milliseconds());
+
+            REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&server, &cr] {
+                auto ctx {server->RequireCurrentSyncContext()};
+                ctx->SyncEntity(cr);
+                return cr->IsMoving();
+            }));
+
+            auto ctx {server->RequireCurrentSyncContext()};
+            small_vector<ptr<ServerEntity>, 4> sync_entities {player, cr, map, loc};
+            ctx->SyncEntities(sync_entities);
+
+            auto moving {cr->GetMoving()};
+            REQUIRE(static_cast<bool>(moving));
+
+            if (affordable) {
+                CHECK(moving->GetStartHex() == client_hex);
+                CHECK(moving->GetSteps().size() == move_steps.size());
+            }
+            else {
+                CHECK(moving->GetStartHex() == server_hex);
+                CHECK(moving->GetSteps().size() == move_steps.size() + 3);
+            }
+
+            server->StopCritterMoving(cr.get());
+            server->SwitchPlayerCritter(player, nullptr);
+            cr->UnmarkIsForPlayer();
+            server->CrMngr.DestroyCritter(cr);
+            server->MapMngr.DestroyLocation(loc);
+        }
+    }
+
+    // The allowance for being brought ahead comes back slower than time passes
+    SECTION("MoveCatchUpAllowanceComesBackSlowerThanTimePasses")
+    {
+        auto cr {server->CreateCritter(fn("TestCritter"), false)};
+        nanotime start_time {server->GameTime.GetFrameTime()};
+        timespan max_time {std::chrono::milliseconds {2000}};
+
+        CHECK(cr->TakeMoveCatchUp(std::chrono::milliseconds {1500}, max_time, start_time));
+        CHECK_FALSE(cr->TakeMoveCatchUp(std::chrono::milliseconds {1000}, max_time, start_time));
+        CHECK_FALSE(cr->TakeMoveCatchUp(std::chrono::milliseconds {1000}, max_time, start_time + timespan {std::chrono::milliseconds {1900}}));
+        CHECK(cr->TakeMoveCatchUp(std::chrono::milliseconds {1000}, max_time, start_time + timespan {std::chrono::milliseconds {2100}}));
+
+        server->CrMngr.DestroyCritter(cr);
+    }
+
     // A held direction is traced far ahead but the server walks it only as far as the player has confirmed holding it:
     // it waits at the lease and walks on once the player renews it
     SECTION("LeasedMoveWaitsAtTheLeaseUntilRenewed")

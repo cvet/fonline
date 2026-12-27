@@ -89,6 +89,7 @@ public:
     void UnmarkIsForPlayer();
     void SetMoving(refcount_ptr<MovingContext> moving);
     void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
+    auto TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool;
     void StopMoving(MovingState reason = MovingState::Stopped);
     void SetReservedMoveDestination(optional<mpos> hex);
     void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
@@ -177,6 +178,8 @@ private:
     // The player's plan number and the distance added by bridging its start or removed by joining its prefix
     uint32_t _playerPlanSeq {};
     float32_t _playerPlanDistanceShift {};
+    timespan _moveCatchUpDebt {};
+    nanotime _moveCatchUpTime {};
     refcount_nptr<MovingContext> _moving {};
     refcount_nptr<MovingContext> _lastMoving {};
     // A script-owned move destination that the map index reports beside the end hex of the active movement
