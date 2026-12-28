@@ -16,6 +16,17 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- After a native or engine configuration update the client starts itself again instead of waiting for the player. The runtime publishes the update, starts the same executable with the same command line and exits; the new process waits for it to finish. Three restarts in a row at most, then the update screen asks the player to restart. Headless clients still only exit.
+- `platform::start_another_instance` starts the current executable once more on Windows, Linux and macOS.
+- Every updater message can be translated. The update screen and the final message boxes read the `Updater` collection of the `Embedded` pack in `Client.Language`, as the disk space messages already did. A line that the embedded font cannot draw stays in English on the update screen; the restart request then uses a system message box.
+
+### Migration
+
+- No project, save, wire or ABI migration is required, and installed hosts need no replacement. The restart lives in the runtime library, so the update that delivers it still asks the player to restart, and later ones apply by themselves. A launcher or test that watches the client process must expect it to exit with success and leave a new process behind; the `FO_CLIENT_RELAUNCH` environment variable is reserved for this handover.
+- Without the new `Updater` keys the client shows the built-in English messages. To translate them, add the keys listed in the client updater guide to the project's `Updater` texts, put the address of the full client package there, and repackage the client. Rebuild the client host and runtime together.
+
+## 2026.1.299-dev - 2026-12-28
+
 - An item that has left the client map no longer takes clicks while it fades out. `MapView::GetItemAtScreen` and the picks built on it skip a finishing item, so the item under it is selected at once.
 - Client `map.GetItemsOnHex(hex)` no longer returns finishing items: the server has already removed them from the hex. Critter lookups are unchanged.
 

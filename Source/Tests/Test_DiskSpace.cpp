@@ -210,6 +210,8 @@ TEST_CASE("ClientDiskSpaceMessageUsesEmbeddedLanguageBeforeResourcesAreReady")
     auto data {texts.GetBinaryData()};
     REQUIRE(fs::write_file(strex(embedded).combine_path("Embedded.Updater.test.fotxt-bin").str(), data));
 
+    CHECK(GetUpdaterText("FreeDiskSpace", "default", settings) == "missing {mb} on {volume}");
+    CHECK(GetUpdaterText("RestartRequired", "default", settings) == "default");
     CHECK(MakeClientDiskSpaceMessage(shortage, settings).starts_with("missing 1 on "));
     shortage.AvailableBytes.reset();
     CHECK(MakeClientDiskSpaceMessage(shortage, settings).starts_with("need 6 on "));

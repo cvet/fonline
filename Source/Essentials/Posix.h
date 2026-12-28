@@ -33,6 +33,8 @@ namespace posix
     // Detaches into a background process: the parent exits, the child drops the standard streams and leads a
     // new session. Returns false only when the fork itself failed, and never returns in the parent
     [[nodiscard]] auto fork_into_background() noexcept -> bool;
+    // This executable with these arguments, plus one environment variable the new process gets
+    [[nodiscard]] auto start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>;
 
     [[nodiscard]] auto get_process_resident_size() noexcept -> size_t;
     [[nodiscard]] auto get_process_private_size() noexcept -> size_t;
