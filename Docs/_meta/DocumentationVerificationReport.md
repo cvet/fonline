@@ -1,5 +1,15 @@
 # Documentation Verification Report
 
+## 2026-12-28 - Equipment slots on top of 2026.1.301-dev
+
+Merged `c45891019694a28b2e00367d8e03fc56ca589a61` and moved the release notes,
+dispositions and version of the equipment slot change to `2026.1.302-dev`. The
+incoming commit repairs the Linux build and three documentation and audit
+checks. It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 69 changes across
+17 domains and all 62 required dispositions.
+
 ## 2026-12-28 - Equipment slots on top of 2026.1.300-dev
 
 Merged the incoming range from `f3b42dc1bf77ab1bce202f1312dde71d6110a874` to

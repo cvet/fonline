@@ -2443,9 +2443,8 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared)
 
     cr->StopMoving();
 
-    // A plan the server sent already under way - it caught up with a player whose move arrived late, or its clock
-    // ticked before the sending - begins where the copy is drawn and runs faster to where the server has it. Only a
-    // critter that has just come into sight is placed at the progress itself, unless it stands at the start
+    // A copy in sight starts a plan that is already under way where it is drawn and runs faster to the server place.
+    // Only a critter that has just come into sight is placed at the progress itself, unless it stands at the start
     timespan server_ahead_time {};
 
     if (!cr->GetIsChosen() && offset_time != 0 && (!appeared || prev_hex == start_hex)) {

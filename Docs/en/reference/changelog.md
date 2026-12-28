@@ -32,7 +32,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.300-dev` to `2026.1.301-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+For `2026.1.301-dev` to `2026.1.302-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
 
 1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
 
@@ -57,6 +57,22 @@ For `2026.1.300-dev` to `2026.1.301-dev` on all platforms, search native extensi
 5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
 
 6. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.301-dev - 2026-12-28
+
+### Fixed
+
+- Linux builds compile again: `posix::start_another_instance` reads its command line with the Engine `getline`, which accepts the Engine string type.
+- The legacy `Docs/FrontendAndRendering.md` route links to the "Light of wide scenery" section, and a client comment fits the two-line limit. The documentation regressions and the native comment check pass again.
+- The two-client test pump waits at least 20 seconds. It used to stop after 2000 passes, about four seconds on a fast machine, before the walk of `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` could end.
+- The exception-safety baseline classifies the six client relaunch and updater text functions added in `2026.1.300-dev`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.300-dev`. It affects the Linux platform layer, documentation, one source comment, a unit-test helper and an audit baseline.
+- **Steps.** Rebuild the client and the server on Linux.
+- **Data, network and rollback.** Behavior, persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `test_canonical_russian_and_legacy_routes_are_owned` and `check_native_source_layout.py --comments` pass. The Linux targets build, and the integration unit tests that use `PumpClientsUntil` pass.
 
 ## 2026.1.300-dev - 2026-12-28
 
