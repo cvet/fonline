@@ -863,19 +863,19 @@ namespace NativeDataCaller
         }
     }
 
-    template<bool AllowDestroyedEntityArgs, typename R, typename... Args, size_t... I>
-    auto NativeCallImpl(R (&fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
+    template<auto Fn, bool AllowDestroyedEntityArgs, typename R, typename... Args, size_t... I>
+    auto NativeCallImpl(NativeCallTraits<R (*)(Args...)> /**/, FuncCallData& call, std::index_sequence<I...> /**/)
     {
         tuple<optional<std::remove_cvref_t<Args>>...> temp_data {};
         ptr<const DataAccessor> accessor {call.Accessor};
 
         if constexpr (!std::is_void_v<R>) {
-            R&& r {fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...)};
+            R&& r {Fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...)};
             optional<std::remove_cvref_t<R>> temp_r {std::move(r)};
             ReturnArg<std::add_lvalue_reference_t<R>>(call.RetData, *accessor, temp_r);
         }
         else {
-            fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...);
+            Fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...);
         }
 
         (void)std::initializer_list<int> {(ReturnArg<Args>(call.ArgsData[I], *accessor, std::get<I>(temp_data)), 0)...};
@@ -891,7 +891,7 @@ namespace NativeDataCaller
         FO_VERIFY_AND_THROW(call.ArgsData.size() == Traits::arity, "Native script call argument storage does not match native function arity", call.ArgsData.size(), Traits::arity);
         FO_VERIFY_AND_THROW(!!call.RetData == !std::is_void_v<typename Traits::return_type>, "Native script call return storage does not match native function return type", !!call.RetData, !std::is_void_v<typename Traits::return_type>);
 
-        NativeCallImpl<AllowDestroyedEntityArgs>(*Fn, call, std::make_index_sequence<Traits::arity> {});
+        NativeCallImpl<Fn, AllowDestroyedEntityArgs>(Traits {}, call, std::make_index_sequence<Traits::arity> {});
     }
 }
 
