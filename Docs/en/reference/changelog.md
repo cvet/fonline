@@ -14,6 +14,22 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-28
 
+### Fixed
+
+- Linux builds compile again: `posix::start_another_instance` reads its command line with the Engine `getline`, which accepts the Engine string type.
+- The legacy `Docs/FrontendAndRendering.md` route links to the "Light of wide scenery" section, and a client comment fits the two-line limit. The documentation regressions and the native comment check pass again.
+- The two-client test pump waits at least 20 seconds. It used to stop after 2000 passes, about four seconds on a fast machine, before the walk of `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` could end.
+- The exception-safety baseline classifies the six client relaunch and updater text functions added in `2026.1.300-dev`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.300-dev`. It affects the Linux platform layer, documentation, one source comment, a unit-test helper and an audit baseline.
+- **Steps.** Rebuild the client and the server on Linux.
+- **Data, network and rollback.** Behavior, persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `test_canonical_russian_and_legacy_routes_are_owned` and `check_native_source_layout.py --comments` pass. The Linux targets build, and the integration unit tests that use `PumpClientsUntil` pass.
+
+## 2026.1.300-dev - 2026-12-28
+
 ### Changed
 
 - After a native or engine configuration update the client starts itself again instead of waiting for the player. The runtime publishes the update, starts the same executable with the same command line and exits; the new process waits for it to finish. Three restarts in a row at most, then the update screen asks the player to restart. Headless clients still only exit.

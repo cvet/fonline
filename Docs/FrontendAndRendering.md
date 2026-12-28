@@ -186,6 +186,10 @@ Continue with the [canonical English explanation](en/explanation/rendering/#sing
 
 Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-items-with-sprite-geometry).
 
+### Light of wide scenery
+
+Continue with the [canonical English explanation](en/explanation/rendering/#light-of-wide-scenery).
+
 ### Strips of multihex critters
 
 Continue with the [canonical English explanation](en/explanation/rendering/#strips-of-multihex-critters).

@@ -245,7 +245,7 @@ auto posix::start_another_instance(const string& env_name, const string& env_val
     std::ifstream command_line {"/proc/self/cmdline", std::ios::binary};
     string arg {};
 
-    while (std::getline(command_line, arg, '\0')) {
+    while (getline(command_line, arg, '\0')) {
         args.emplace_back(arg);
     }
 
