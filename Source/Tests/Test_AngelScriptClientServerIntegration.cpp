@@ -269,11 +269,11 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     // The login handler pushes the controlled critter's inventory down as a separate item payload, and
     // those views must not present themselves as items lying on a map hex
     int32_t received_items {0};
-    int32_t invalid_detached_items {-1};
+    int32_t received_map_owned_items {-1};
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetReceivedItemCount"), received_items));
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetInvalidDetachedItemCount"), invalid_detached_items));
+    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetReceivedMapOwnedItemCount"), received_map_owned_items));
     CHECK(received_items > 0);
-    CHECK(invalid_detached_items == 0);
+    CHECK(received_map_owned_items == 0);
 
     // Movement and property writes from the client side enter the server through their own message
     // handlers, which nothing else in the suite reaches
@@ -335,7 +335,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
 
     CHECK(inspect_result == 0);
 
-    // Both changed records come from the server. An already matching local state must survive the same update
+    // Both changed values come from the server. An already matching local state must survive the same update
     auto chosen {client->GetChosen()};
     REQUIRE(chosen);
     auto item_mark {client->GetPropertyRegistrar("Item")->FindProperty("UnitTestItemMark")};
@@ -804,7 +804,7 @@ TEST_CASE("AngelScriptObserversClientCallReachesObserversInsteadOfTheOwnPlayer")
     CHECK(read_pings(observer) == 100);
 }
 
-TEST_CASE("AngelScriptInventoryRefreshSeparatesOwnerChangesFromPublicSnapshots")
+TEST_CASE("AngelScriptInventoryVisibilityRefreshReachesObserversAndKeepsTheOwnersItems")
 {
     using namespace TestClientServerIntegration;
 

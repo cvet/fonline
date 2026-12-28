@@ -86,7 +86,7 @@ public:
     void Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version);
     void Send_InitData(const_span<uint8_t> update_desc);
     auto Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
-    void Send_Inventory(ptr<const Critter> from_cr, bool owned, const_span<ptr<const Item>> items);
+    void Send_Inventory(ptr<const Critter> from_cr, const_span<ptr<const Item>> items);
     void Send_ViewMap();
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
@@ -104,7 +104,7 @@ public:
 private:
     auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
-    void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool in_inventory, bool with_inner_entities);
+    void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
     void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
     void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;

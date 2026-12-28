@@ -1223,13 +1223,12 @@ void ClientEngine::Net_OnAddCritter()
     for (uint32_t i {0}; i < items_count; i++) {
         auto item_id {_conn.InBuf->Read<ident_t>()};
         hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
-        auto inventory_data {ReadInventoryData()};
         _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
         auto proto {GetProtoItem(item_pid)};
         FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-        auto item {cr->AddReceivedInvItem(item_id, proto, inventory_data, _tempPropertiesData)};
+        auto item {cr->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
 
         ReceiveCustomEntities(item);
     }
@@ -1515,8 +1514,8 @@ void ClientEngine::Net_OnCritterInventory()
     FO_TRACE_ZONE(Entity);
 
     auto cr_id {_conn.InBuf->Read<ident_t>()};
-    bool owned {_conn.InBuf->Read<bool>()};
-    uint32_t count {_conn.InBuf->Read<uint32_t>()};
+    auto items_count {_conn.InBuf->Read<uint32_t>()};
+
     nptr<CritterView> cr {};
 
     if (_curMap) {
@@ -1527,39 +1526,28 @@ void ClientEngine::Net_OnCritterInventory()
     }
 
     if (cr) {
-        FO_VERIFY_AND_THROW(cr->GetIsChosen() == owned, "Inventory update has incorrect ownership", cr_id);
-
-        if (!owned) {
-            cr->DeleteAllInvItems();
-        }
+        FO_VERIFY_AND_THROW(!cr->GetIsChosen(), "Chosen critter received an inventory snapshot", cr_id);
+        cr->DeleteAllInvItems();
+    }
+    else {
+        break_into_debugger();
     }
 
-    for (uint32_t i {0}; i < count; i++) {
+    for (uint32_t i {0}; i < items_count; i++) {
         auto item_id {_conn.InBuf->Read<ident_t>()};
+        hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
+        _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
-        if (owned) {
-            auto data {ReadInventoryData()};
+        if (cr) {
+            auto proto {GetProtoItem(item_pid)};
+            FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-            if (cr) {
-                if (auto item {cr->GetInvItem(item_id)}) {
-                    item->GetPropertiesForEdit()->RestoreInventoryData(data);
-                }
-            }
+            auto item {cr->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
+
+            ReceiveCustomEntities(item);
         }
         else {
-            hstring pid {_conn.InBuf->Read<hstring>(Hashes)};
-            auto data {ReadInventoryData()};
-            _conn.InBuf->ReadPropsData(_tempPropertiesData);
-
-            if (cr) {
-                auto proto {GetProtoItem(pid)};
-                FO_VERIFY_AND_THROW(proto, "Missing inventory item prototype", pid);
-                auto item {cr->AddReceivedInvItem(item_id, proto, data, _tempPropertiesData)};
-                ReceiveCustomEntities(item);
-            }
-            else {
-                ReceiveCustomEntities(nullptr);
-            }
+            ReceiveCustomEntities(nullptr);
         }
     }
 
@@ -1570,20 +1558,6 @@ void ClientEngine::Net_OnCritterInventory()
             _curMap->UpdateCritterLightSource(hex_cr);
         }
     }
-}
-
-auto ClientEngine::ReadInventoryData() -> vector<uint8_t>
-{
-    auto registrar {GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)};
-    FO_VERIFY_AND_THROW(registrar, "Missing item property registrar");
-    vector<uint8_t> data {};
-    data.resize(registrar->GetInventoryDataSize());
-
-    if (!data.empty()) {
-        _conn.InBuf->Pop(data.data(), data.size());
-    }
-
-    return data;
 }
 
 void ClientEngine::Net_OnCritterTeleport()
@@ -1808,7 +1782,6 @@ void ClientEngine::Net_OnChosenAddItem()
 
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
-    auto inventory_data {ReadInventoryData()};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
     auto chosen {GetChosen()};
@@ -1830,7 +1803,7 @@ void ClientEngine::Net_OnChosenAddItem()
     auto proto {GetProtoItem(item_pid)};
     FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-    auto item {chosen->AddReceivedInvItem(item_id, proto, inventory_data, _tempPropertiesData)};
+    auto item {chosen->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
 
     ReceiveCustomEntities(item);
 
@@ -2076,7 +2049,11 @@ void ClientEngine::Net_OnProperty()
     }
 
     if (!entity) {
-        break_into_debugger();
+        // A write can make an item visible, and the item itself comes with the next inventory of its critter
+        if (type != NetProperty::CritterItem) {
+            break_into_debugger();
+        }
+
         return;
     }
 

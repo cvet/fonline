@@ -226,7 +226,7 @@
       "name": "InitScript callback signatures",
       "requirement": "A non-empty built-in Item, Critter, Map, or Location InitScript property must resolve to a global void callback receiving that entity type and bool firstTime.",
       "stability": "experimental",
-      "description": "Server baking validates ScriptFuncType metadata for every authored callback property and rejects missing functions or mismatched signatures before runtime. Before initializing a new item, the server resets InventoryData fields to zero even if a prototype supplies other values.",
+      "description": "Server baking validates ScriptFuncType metadata for every authored callback property and rejects missing functions or mismatched signatures before runtime.",
       "source": {
         "path": "Source/Tools/Baker.cpp",
         "anchors": ["\"ItemInit\"", "\"CritterInit\"", "\"MapInit\"", "\"LocationInit\"", "Verification failed for func"]

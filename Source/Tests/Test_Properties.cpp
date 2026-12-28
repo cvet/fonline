@@ -97,17 +97,6 @@ namespace
                 return type;
             }};
 
-            auto make_uint64 {[]() {
-                BaseTypeDesc type {};
-                type.Name = "uint64";
-                type.IsPrimitive = true;
-                type.IsInt = true;
-                type.IsSignedInt = false;
-                type.IsUInt64 = true;
-                type.Size = sizeof(uint64_t);
-                return type;
-            }};
-
             auto make_bool {[]() {
                 BaseTypeDesc type {};
                 type.Name = "bool";
@@ -293,7 +282,6 @@ namespace
             _types.emplace("uint8", make_uint8());
             _types.emplace("uint16", make_uint16());
             _types.emplace("uint32", make_uint32());
-            _types.emplace("uint64", make_uint64());
             _types.emplace("bool", make_bool());
             _types.emplace("float32", make_float32());
             _types.emplace("float64", make_float64());
@@ -2928,108 +2916,6 @@ TEST_CASE("NoDataBasePropertyStaysInTextAndLeavesDataBaseDocuments")
     CHECK(loaded.GetValue<int32_t>(health) == 5);
 
     CHECK_THROWS_AS(registrar.RegisterProperty({"Common", "int32", "Orphan", "Mutable", "NoSync", "NoDataBase"}), VerificationException);
-}
-
-TEST_CASE("InventoryDataIsPersistentButAbsentFromOrdinaryItemSnapshots")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"Item", EngineSideKind::ServerSide, &hashes, &resolver};
-    auto mark {registrar.RegisterProperty({"Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"})};
-    auto flag {registrar.RegisterProperty({"Common", "bool", "InventoryFlag", "Mutable", "Persistent", "InventoryData"})};
-    auto counter {registrar.RegisterProperty({"Common", "int32", "Counter", "Mutable", "Persistent", "PublicSync"})};
-    Properties source {&registrar};
-    source.SetValue<int32_t>(mark, 513);
-    source.SetValue<bool>(flag, true);
-    source.SetValue<int32_t>(counter, 9);
-
-    auto doc {PropertiesSerializer::SaveToDocument(&source, nullptr, hashes, resolver)};
-    Properties restored {&registrar};
-    REQUIRE(PropertiesSerializer::LoadFromDocument(&restored, doc, hashes, resolver));
-    CHECK(restored.GetValue<int32_t>(mark) == 513);
-    CHECK(restored.GetValue<bool>(flag));
-
-    for (bool owned : {false, true}) {
-        auto chunks {MakeOwnedStoreData(source.StoreData(owned))};
-        Properties view {&registrar};
-        view.RestoreData(chunks);
-        CHECK(view.GetValue<int32_t>(counter) == 9);
-        CHECK(view.GetValue<int32_t>(mark) == 0);
-        CHECK_FALSE(view.GetValue<bool>(flag));
-
-        view.RestoreInventoryData(source.StoreInventoryData());
-        CHECK(view.GetValue<int32_t>(mark) == 513);
-        CHECK(view.GetValue<bool>(flag));
-        view.ResetInventoryData();
-        CHECK(view.GetValue<int32_t>(mark) == 0);
-        CHECK_FALSE(view.GetValue<bool>(flag));
-        CHECK(view.GetValue<int32_t>(counter) == 9);
-    }
-
-    // The flag is the last field, so its byte closes the data
-    auto broken {source.StoreInventoryData()};
-    broken.back() = 2;
-    CHECK_THROWS_WITH(restored.RestoreInventoryData(broken), Catch::Matchers::ContainsSubstring("Invalid boolean inventory value"));
-}
-
-TEST_CASE("InventoryDataResetClearsEveryIntegerWidth")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar registrar {"Item", EngineSideKind::ServerSide, &hashes, &resolver};
-
-    for (string_view type : {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"}) {
-        string name {strex("Mark_{}", type)};
-        (void)registrar.RegisterProperty({"Common", type, name, "Mutable", "InventoryData"});
-    }
-
-    Properties props {&registrar};
-    vector<uint8_t> filled {};
-    filled.resize(registrar.GetInventoryDataSize(), uint8_t {1});
-    REQUIRE(filled.size() == 30);
-    props.RestoreInventoryData(filled);
-    REQUIRE(props.StoreInventoryData() == filled);
-
-    props.ResetInventoryData();
-    CHECK(std::ranges::all_of(props.StoreInventoryData(), [](uint8_t value) { return value == 0; }));
-}
-
-TEST_CASE("InventoryDataRejectsNonItemAndUnsupportedPropertyDeclarations")
-{
-    hash_storage hashes {};
-    TestNameResolver resolver {};
-    PropertyRegistrar critter {"Critter", EngineSideKind::ServerSide, &hashes, &resolver};
-    PropertyRegistrar item {"Item", EngineSideKind::ServerSide, &hashes, &resolver};
-
-    CHECK_THROWS_WITH(critter.RegisterProperty({"Common", "uint8", "Mark", "Mutable", "InventoryData"}), Catch::Matchers::ContainsSubstring("requires a stored Common Mutable Item property"));
-    CHECK(critter.GetInventoryDataSize() == 0);
-
-    vector<pair<vector<string_view>, string_view>> cases {
-        {{"Server", "uint8", "Private", "Mutable", "InventoryData"}, "requires a stored Common Mutable Item property"},
-        {{"Common", "uint8", "Constant", "InventoryData"}, "requires a stored Common Mutable Item property"},
-        {{"Common", "uint8", "Computed", "Mutable", "Virtual", "InventoryData"}, "requires a stored Common Mutable Item property"},
-        {{"Common", "uint8", "Unsent", "Mutable", "NoSync", "InventoryData"}, "conflicting sync flags"},
-        {{"Common", "uint8", "Public", "Mutable", "PublicSync", "InventoryData"}, "conflicting sync flags"},
-        {{"Common", "uint8", "Owner", "Mutable", "OwnerSync", "InventoryData"}, "conflicting sync flags"},
-        {{"Common", "uint8", "Repeated", "Mutable", "InventoryData", "InventoryData"}, "duplicate InventoryData"},
-        {{"Common", "string", "Name", "Mutable", "InventoryData"}, "scalar integer, boolean or enum"},
-        {{"Common", "int32[]", "List", "Mutable", "InventoryData"}, "scalar integer, boolean or enum"},
-        {{"Common", "float32", "Weight", "Mutable", "InventoryData"}, "scalar integer, boolean or enum"},
-        {{"Common", "int32", "Above", "Mutable", "InventoryData", "Min", "=", "1"}, "range must include zero"},
-        {{"Common", "int32", "Below", "Mutable", "InventoryData", "Max", "=", "-", "1"}, "range must include zero"},
-        {{"Common", "Mode", "Kind", "Mutable", "InventoryData"}, "enum has no zero value"},
-    };
-
-    for (const auto& [tokens, message] : cases) {
-        CAPTURE(tokens[2]);
-        CHECK_THROWS_WITH(item.RegisterProperty(tokens), Catch::Matchers::ContainsSubstring(std::string(message)));
-    }
-
-    CHECK(item.GetInventoryProperties().empty());
-    CHECK(item.GetInventoryDataSize() == 0);
-
-    CHECK_NOTHROW(item.RegisterProperty({"Common", "int32", "Bounded", "Mutable", "InventoryData", "Min", "=", "-", "2", "Max", "=", "0"}));
-    CHECK(item.GetInventoryDataSize() == sizeof(int32_t));
 }
 
 TEST_CASE("PropertiesSnapshotNeverTransmitsUnsyncedProperties")

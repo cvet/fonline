@@ -8,8 +8,8 @@ recipe_kind: pattern
 ---
 
 # Экипировка в слот по одному общему правилу
-<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"c562b643c4f844ed7918a2654fbc33696d26e1709f191fbae330ec79b20a7dc2"} -->
-Игрок перетаскивает новый доспех на занятый слот. Проект проверяет запрос, возвращает прежний доспех в инвентарь и передаёт обе изменённые вещи вместе. То же правило позволяет клиенту сразу отклонить неподходящую вещь.
+<!-- docs-translation: {"document_id":"recipe-equip-slot","locale":"ru","source_path":"Docs/en/how-to/mechanics/equip-slot.md","source_sha256":"35cb138421c1f9d1d58928d0ff926cbaa8e245196d6ec9066294785171a9cb6c"} -->
+Игрок перетаскивает новый доспех на занятый слот. Проект проверяет запрос, возвращает прежний доспех в инвентарь и сообщает об одном изменении с обеими вещами. То же правило позволяет клиенту сразу отклонить неподходящую вещь.
 
 | Backend | Статус |
 | --- | --- |
@@ -30,7 +30,7 @@ recipe_kind: pattern
 - `Source/Scripting/ServerCritterScriptMethods.cpp`
 - `Source/Server/CritterManager.cpp`
 - `Source/Server/Item.cpp`
-- `Source/Common/Properties.cpp`
+- `Source/Server/Server.cpp`
 - `Source/Server/ServerHooks.h`
 - `Docs/generated/api.json`
 
@@ -47,8 +47,7 @@ recipe_kind: pattern
 | `script.method.server.Critter.GetItem#3e4a8f273e418d3b` | сервер | Разрешает заявленный идентификатор только в инвентаре действующего персонажа |
 | `script.method.client.Game.Chosen` | клиент | Собственный персонаж клиента для общего правила |
 | `script.method.server.Critter.GetItem#20907df3571a66a9` | сервер | Ищет предмет по целочисленному свойству |
-| `script.method.server.Critter.RefreshInventory` | сервер | Передаёт итоговые данные всех изменённых вещей |
-| `script.event.server.Game.OnItemInvOut` | сервер | Сообщает о снятой экипировке, когда вещь покидает инвентарь |
+| `script.event.server.Game.OnItemInvOut` | сервер | Очищает положение экипировки, когда вещь покидает инвентарь |
 
 Скрипт объявляет `Game.OnEquipmentChanged`. Оба бэкенда предоставляют атрибуты событий и удалённых вызовов, `Player.ServerCall` и `Player.ClientCall`. См. [удалённые вызовы](../../reference/scripting/remote-calls.md#грамматика-объявления).
 
@@ -60,7 +59,7 @@ recipe_kind: pattern
 
 ### 1. Объявите слот, данные предмета и вызовы
 
-`EquipSlot` задаёт прототип. `EquippedAt` хранит текущее положение. Ноль означает обычный инвентарь. `InventoryData` передаёт значение вместе с вещью и при явном обновлении. `Persistent` записывает его при сохранении вещи.
+`EquipSlot` задаёт прототип. `EquippedAt` хранит текущее положение. Ноль означает обычный инвентарь. `OwnerSync` передаёт каждую запись владельцу и никому больше. `Persistent` записывает значение при сохранении вещи.
 
 ```angelscript
 ///@ Enum EquipmentSlot Inventory = 0
@@ -68,7 +67,7 @@ recipe_kind: pattern
 ///@ Enum EquipmentSlot Armor = 2
 
 ///@ Property Item Common EquipmentSlot EquipSlot
-///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData
+///@ Property Item Common EquipmentSlot EquippedAt Mutable OwnerSync Persistent
 
 ///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 
@@ -142,9 +141,9 @@ void EquipItem(Player player, ident itemId, EquipmentSlot slot)
 }
 ```
 
-### 5. Передайте результат обмена целиком
+### 5. Измените обе вещи и сообщите об этом один раз
 
-Операция отклоняет неверный запрос до первой записи. Повторный запрос текущего положения успешен и не вызывает обновления. Клиент применяет вещи в порядке списка, поэтому первой идёт прежняя вещь. Когда оба значения записаны, проект вызывает одно событие. В нём указаны вещь, которая освободила слот, и вещь, которая его заняла.
+Операция отклоняет неверный запрос до первой записи. Повторный запрос текущего положения успешен и не вызывает обновления. Владелец получает записи в том порядке, в каком их делает сервер, поэтому первой идёт прежняя вещь. Когда оба значения записаны, проект вызывает одно событие. В нём указаны вещь, которая освободила слот, и вещь, которая его заняла.
 
 ```angelscript
 bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
@@ -160,30 +159,25 @@ bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
 
     if (slot == EquipmentSlot::Inventory) {
         item.EquippedAt = slot;
-        cr.RefreshInventory({item});
         Game.OnEquipmentChanged.Fire(cr, previous, item, null);
         return true;
     }
 
     // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
     Item? occupant = cr.GetItem(ItemProperty::EquippedAt, int(slot));
-    Item[] changed = {};
     if (occupant != null) {
         occupant.EquippedAt = EquipmentSlot::Inventory;
-        changed.insertLast(occupant);
     }
 
-    // The client applies the list in order, so the slot is empty before the new item takes it
+    // The owner receives the writes in this order, so the slot is empty before the new item takes it
     item.EquippedAt = slot;
-    changed.insertLast(item);
-    cr.RefreshInventory(changed);
 
     Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
     return true;
 }
 ```
 
-Надетая вещь освобождает слот и тогда, когда покидает инвентарь. Обработчик `OnItemInvOut` ещё читает её последнее положение и вызывает то же событие.
+Надетая вещь освобождает слот и тогда, когда покидает инвентарь. Обработчик `OnItemInvOut` читает её последнее положение, очищает его и вызывает то же событие.
 
 ```angelscript
 [[ModuleInit]]
@@ -192,7 +186,8 @@ void InitEquipSlot()
     Game.OnItemInvOut.Subscribe(OnItemInvOut);
 }
 
-// Worn equipment can also leave with its item, for example in a transfer
+// Worn equipment can also leave with its item, for example in a transfer. The value stays on the item until
+// the project clears it, and the next owner would receive the item as equipped
 [[Event]]
 void OnItemInvOut(Critter cr, Item item)
 {
@@ -204,7 +199,7 @@ void OnItemInvOut(Critter cr, Item item)
 }
 ```
 
-После этого обработчика движок обнуляет `EquippedAt`. Ноль соответствует `Inventory`, поэтому другой персонаж всегда получает вещь снятой. Пока прежний владелец уничтожается, движок пропускает `OnItemInvOut`, и событие проекта не срабатывает.
+Движок не знает, что `EquippedAt` относится к инвентарю, и никогда его не меняет. Пока прежний владелец уничтожается, движок к тому же пропускает `OnItemInvOut`: если обработчик `OnCritterFinish` передаёт надетые вещи другому персонажу, очищайте положение в нём.
 
 ### 6. Предскажите на клиенте
 
@@ -233,7 +228,7 @@ void EquipResult(ident itemId, bool accepted)
 
 Сервер получает персонажа через `Player.GetControlledCritter()` и ищет предмет по `Critter.GetItem(itemId)`. На входе в обработчик есть покрытие игрока, управляемого персонажа и его инвентаря. Для обращения к другой сущности может понадобиться [расширить покрытие](cover-transactions.md).
 
-`RefreshInventory` передаёт владельцу итоговые данные каждого изменённого предмета по его идентификатору. В песочнице у [правила видимости инвентаря](../../explanation/runtime/server.md#ограниченный-обзор-карты) нет владельца, поэтому наблюдатели получают пустой снимок инвентаря. `OnEquipmentChanged` — локальное серверное событие. Клиент получает актуальные значения при передаче инвентаря.
+Обычное обновление свойства передаёт владельцу каждое новое значение `EquippedAt`. Песочница не показывает экипировку другим игрокам. Чтобы показать её, объявите свойство `PublicSync`, допустите надетые вещи в [правиле видимости инвентаря](../../explanation/runtime/server.md#ограниченный-обзор-карты) и один раз вызовите `item.RefreshVisibility()` после обеих записей, потому что они изменили ответ правила. `OnEquipmentChanged` — локальное серверное событие.
 
 ## Сохранение и миграция
 
@@ -241,9 +236,10 @@ void EquipResult(ident itemId, bool accepted)
 
 ## Ловушки и антипаттерны
 
-- Проводите все изменения через `TryEquip`. Прямая запись пропускает правило, обновление инвентаря и `OnEquipmentChanged`.
+- Проводите все изменения через `TryEquip`. Прямая запись пропускает правило и `OnEquipmentChanged`.
 - Повторите проверку на сервере. Для камня и брони в неподходящем слоте сервер возвращает `slot_rule`, для чужой вещи — `not_owned`.
-- Поставьте вытесненную вещь в `changed` перед новой. Если передать только новый доспех, прежний на клиенте останется надетым.
+- Записывайте вытесненную вещь раньше новой. При обратном порядке клиент на мгновение увидит в одном слоте два доспеха.
+- `Game.CloneItem` копирует `EquippedAt` вместе с остальными свойствами. Если проект клонирует надетые вещи, очищайте значение в `OnItemInit`, когда `firstTime` равен true.
 - Для эффектов, которым нужна итоговая пара, используйте событие проекта. Обработчики свойств срабатывают на отдельные записи.
 
 ## Маршрут проверки
@@ -262,21 +258,17 @@ equip_slot_accepted item=
 
 ## Managed C#
 
-Проверка `shape` сравнивает объявления метаданных с AngelScript. Компиляция и запуск C# в неё не входят. Управляемый файл содержит те же функции. При обмене обе вещи попадают в список `List<Item>` под покрытием вызывающего кода.
+Проверка `shape` сравнивает объявления метаданных с AngelScript. Компиляция и запуск C# в неё не входят. Управляемый файл содержит те же функции и работает под покрытием вызывающего кода.
 
 ```csharp
         // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
         Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
-        List<Item> changed = [];
         if (occupant != null) {
             occupant.EquippedAt = EquipmentSlot.Inventory;
-            changed.Add(occupant);
         }
 
-        // The client applies the list in order, so the slot is empty before the new item takes it
+        // The owner receives the writes in this order, so the slot is empty before the new item takes it
         item.EquippedAt = slot;
-        changed.Add(item);
-        cr.RefreshInventory(changed);
 
         Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
         return true;

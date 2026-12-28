@@ -456,7 +456,6 @@ protected:
     void Net_OnCritterMove();
     void Net_OnCritterMoveSpeed();
     void Net_OnCritterInventory();
-    auto ReadInventoryData() -> vector<uint8_t>;
     void Net_OnCritterTeleport();
     void Net_OnCritterPos();
     void Net_OnCritterMoveLease();

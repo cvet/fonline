@@ -5,13 +5,13 @@
 
 FO_BEGIN_NAMESPACE
 
-auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item, bool on_failure) const noexcept -> bool
+auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item) const noexcept -> bool
 {
     if (!_inventoryItemVisibility) {
         return false;
     }
 
-    bool visible {on_failure};
+    bool visible {};
 
     // Removal and destruction ask as well, and a project error must not stop them
     safe_call([&] { visible = _inventoryItemVisibility(item); });

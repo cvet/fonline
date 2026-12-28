@@ -526,31 +526,6 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Critter_GetItems(ptr<Cr
     return result;
 }
 
-// Publish inventory data for distinct owned items in list order and replace the inventory visible to observers
-///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_RefreshInventory(ptr<Critter> self, readonly_vector<ptr<Item>> changedItems)
-{
-    vector<ptr<const Item>> items {};
-    items.reserve(changedItems.size());
-    unordered_set<ident_t> seen {};
-
-    for (auto item : changedItems) {
-        ValidateEntityAccess(item);
-
-        if (self->GetInvItem(item->GetId()) != item) {
-            throw ScriptException("Inventory item does not belong to this critter", self->GetId(), item->GetId());
-        }
-        if (!seen.emplace(item->GetId()).second) {
-            throw ScriptException("Inventory item is listed more than once", item->GetId());
-        }
-        if (item->CanSendItem(false)) {
-            items.emplace_back(item);
-        }
-    }
-
-    self->SendAndBroadcast_Inventory(items);
-}
-
 // Send the listed non-null items to this critter's player with ownership and inner-entity flags
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_SendItems(ptr<Critter> self, readonly_vector<nptr<Item>> items, bool owned = false, bool withInnerEntities = false, any_t contextParam = any_t {})

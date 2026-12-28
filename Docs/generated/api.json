@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2656,
-      "inventory_sha256": "51d7f5b0d5ed22ac60c88f9a6af031ecda20abe27c3879f2a7d297b6b8a2bf8c",
+      "symbol_count": 2655,
+      "inventory_sha256": "76fc8891388d08d88ffa6fc1d8952fd4f9a6d590392748eb2141a7b71cf4dfd9",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,13 +68,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2656,
+    "symbol_count": 2655,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 59,
       "enum-value": 710,
       "event": 113,
-      "method": 1107,
+      "method": 1106,
       "migration-rule": 24,
       "property": 126,
       "ref-field": 44,
@@ -85,17 +85,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2655,
+      "experimental": 2654,
       "internal": 1
     },
     "explicit_contract_declaration_count": 21,
-    "explicit_contract_symbol_count": 2656,
+    "explicit_contract_symbol_count": 2655,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2655,
+      "experimental": 2654,
       "internal": 1
     },
-    "described_symbol_count": 2656,
+    "described_symbol_count": 2655,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -32043,7 +32043,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 303
+        "line": 304
       },
       "contract": {
         "explicit": true,
@@ -32083,7 +32083,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 300
+        "line": 301
       },
       "contract": {
         "explicit": true,
@@ -32130,7 +32130,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 306
+        "line": 307
       },
       "contract": {
         "explicit": true,
@@ -32170,7 +32170,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 261
+        "line": 262
       },
       "contract": {
         "explicit": true,
@@ -32217,7 +32217,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 297
+        "line": 298
       },
       "contract": {
         "explicit": true,
@@ -32257,7 +32257,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 312
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -32297,7 +32297,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 264
+        "line": 265
       },
       "contract": {
         "explicit": true,
@@ -32344,7 +32344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 267
+        "line": 268
       },
       "contract": {
         "explicit": true,
@@ -32384,7 +32384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 270
+        "line": 271
       },
       "contract": {
         "explicit": true,
@@ -32431,7 +32431,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 309
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -32471,7 +32471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 236
+        "line": 237
       },
       "contract": {
         "explicit": true,
@@ -32503,7 +32503,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 230
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -32535,7 +32535,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 227
+        "line": 228
       },
       "contract": {
         "explicit": true,
@@ -32567,7 +32567,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 324
+        "line": 325
       },
       "contract": {
         "explicit": true,
@@ -32607,7 +32607,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 321
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -32654,7 +32654,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 315
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -32693,7 +32693,7 @@
       ],
       "receiver": "Game",
       "signature": "event Game.OnItemInvOut(Critter cr, Item item)",
-      "description": "Runs after detach from a live critter, with previous project inventory data still available",
+      "description": "Runs after the item is detached from the inventory of a critter that is not being destroyed",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -32701,7 +32701,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 318
+        "line": 319
       },
       "contract": {
         "explicit": true,
@@ -32748,7 +32748,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 282
+        "line": 283
       },
       "contract": {
         "explicit": true,
@@ -32788,7 +32788,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 279
+        "line": 280
       },
       "contract": {
         "explicit": true,
@@ -32835,7 +32835,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 291
+        "line": 292
       },
       "contract": {
         "explicit": true,
@@ -32882,7 +32882,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 294
+        "line": 295
       },
       "contract": {
         "explicit": true,
@@ -32929,7 +32929,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 288
+        "line": 289
       },
       "contract": {
         "explicit": true,
@@ -32969,7 +32969,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 285
+        "line": 286
       },
       "contract": {
         "explicit": true,
@@ -33016,7 +33016,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 273
+        "line": 274
       },
       "contract": {
         "explicit": true,
@@ -33056,7 +33056,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 276
+        "line": 277
       },
       "contract": {
         "explicit": true,
@@ -33096,7 +33096,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 249
+        "line": 250
       },
       "contract": {
         "explicit": true,
@@ -33150,7 +33150,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 258
+        "line": 259
       },
       "contract": {
         "explicit": true,
@@ -33204,7 +33204,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 243
+        "line": 244
       },
       "contract": {
         "explicit": true,
@@ -33251,7 +33251,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 246
+        "line": 247
       },
       "contract": {
         "explicit": true,
@@ -33291,7 +33291,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 255
+        "line": 256
       },
       "contract": {
         "explicit": true,
@@ -33345,7 +33345,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 252
+        "line": 253
       },
       "contract": {
         "explicit": true,
@@ -33399,7 +33399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 233
+        "line": 234
       },
       "contract": {
         "explicit": true,
@@ -33431,7 +33431,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 327
+        "line": 328
       },
       "contract": {
         "explicit": true,
@@ -73380,7 +73380,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 779
+        "line": 754
       },
       "contract": {
         "explicit": true,
@@ -73427,7 +73427,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 768
+        "line": 743
       },
       "contract": {
         "explicit": true,
@@ -73474,14 +73474,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 761
+        "line": 736
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.server.Critter.ClearMoveDestinationReservation",
         "source": {
           "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-          "line": 759
+          "line": 734
         },
         "notes": ""
       },
@@ -73513,7 +73513,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 831
+        "line": 806
       },
       "contract": {
         "explicit": true,
@@ -73552,7 +73552,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 819
+        "line": 794
       },
       "contract": {
         "explicit": true,
@@ -73591,7 +73591,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 573
+        "line": 548
       },
       "contract": {
         "explicit": true,
@@ -73630,7 +73630,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 842
+        "line": 817
       },
       "contract": {
         "explicit": true,
@@ -74223,7 +74223,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 738
+        "line": 713
       },
       "contract": {
         "explicit": true,
@@ -74348,7 +74348,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 850
+        "line": 825
       },
       "contract": {
         "explicit": true,
@@ -74475,7 +74475,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 619
+        "line": 594
       },
       "contract": {
         "explicit": true,
@@ -74655,7 +74655,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 866
+        "line": 841
       },
       "contract": {
         "explicit": true,
@@ -74694,7 +74694,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 586
+        "line": 561
       },
       "contract": {
         "explicit": true,
@@ -74784,7 +74784,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 710
+        "line": 685
       },
       "contract": {
         "explicit": true,
@@ -74854,7 +74854,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 719
+        "line": 694
       },
       "contract": {
         "explicit": true,
@@ -74931,7 +74931,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 729
+        "line": 704
       },
       "contract": {
         "explicit": true,
@@ -74996,53 +74996,6 @@
       ]
     },
     {
-      "id": "script.method.server.Critter.RefreshInventory",
-      "family_id": "script.method.server.Critter.RefreshInventory",
-      "kind": "method",
-      "name": "RefreshInventory",
-      "runtime_sides": [
-        "server"
-      ],
-      "receiver": "Critter",
-      "signature": "void Critter.RefreshInventory(Item[] changedItems)",
-      "description": "Publish inventory data for distinct owned items in list order and replace the inventory visible to observers",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 530
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "declared_target": "server",
-      "receivers": [
-        "Critter"
-      ],
-      "return": {
-        "type": "void",
-        "nullable": false
-      },
-      "arguments": [
-        {
-          "name": "changedItems",
-          "type": "Item[]",
-          "nullable": false,
-          "by_reference": false,
-          "default": null
-        }
-      ]
-    },
-    {
       "id": "script.method.server.Critter.RefreshView",
       "family_id": "script.method.server.Critter.RefreshView",
       "kind": "method",
@@ -75099,7 +75052,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 857
+        "line": 832
       },
       "contract": {
         "explicit": true,
@@ -75185,14 +75138,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 753
+        "line": 728
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.server.Critter.ReserveMoveDestination",
         "source": {
           "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-          "line": 751
+          "line": 726
         },
         "notes": ""
       },
@@ -75232,7 +75185,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 555
+        "line": 530
       },
       "contract": {
         "explicit": true,
@@ -75480,7 +75433,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 745
+        "line": 720
       },
       "contract": {
         "explicit": true,
@@ -86583,7 +86536,7 @@
       ],
       "receiver": "Item",
       "signature": "void Item.RefreshVisibility()",
-      "description": "Refresh map visibility and blocking caches for an item owned by a map hex",
+      "description": "Ask the visibility rules about the item again: on a map hex refresh its observers and the blocking caches, in a critter inventory send every visible item to the observers of the critter, so one call covers several changed items",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",

@@ -108,10 +108,10 @@ public:
     void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
+    void Broadcast_Inventory();
 
     void SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
-    void SendAndBroadcast_Inventory(const_span<ptr<const Item>> changed_items);
     void SendAndBroadcast_Attachments();
 
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);

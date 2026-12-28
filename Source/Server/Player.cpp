@@ -352,7 +352,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     out_buf->Write(numeric_cast<uint32_t>(send_items.size()));
 
     for (ptr<const Item> item : send_items) {
-        SendItem(*out_buf, item, is_chosen, true, true);
+        SendItem(*out_buf, item, is_chosen, true);
     }
 
     out_buf->Write(vis_mode);
@@ -616,34 +616,22 @@ void Player::Send_Dir(ptr<const Critter> from_cr)
     out_buf->Write(from_cr->GetDir());
 }
 
-void Player::Send_Inventory(ptr<const Critter> from_cr, bool owned, const_span<ptr<const Item>> items)
+void Player::Send_Inventory(ptr<const Critter> from_cr, const_span<ptr<const Item>> items)
 {
     FO_TRACE_ZONE(Entity);
+
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
-    // A delta for the previous owner must never turn into an observer's inventory snapshot
-    if (owned != (GetControlledCritter() == nptr<const Critter> {from_cr})) {
-        return;
-    }
 
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterInventory};
 
     out_buf->Write(from_cr->GetId());
-    out_buf->Write(owned);
     out_buf->Write(numeric_cast<uint32_t>(items.size()));
 
-    for (auto item : items) {
-        if (owned) {
-            auto data {item->GetProperties()->StoreInventoryData()};
-            out_buf->Write(item->GetId());
-            out_buf->Push(data);
-        }
-        else {
-            SendItem(*out_buf, item, false, true, true);
-        }
+    for (ptr<const Item> item : items) {
+        SendItem(*out_buf, item, false, true);
     }
 }
 
@@ -658,7 +646,7 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
 
     out_buf->Write(item->GetHex());
     out_buf->Write(item->GetDir());
-    SendItem(*out_buf, item, false, false, true);
+    SendItem(*out_buf, item, false, true);
 }
 
 void Player::Send_RemoveItemFromMap(ptr<const Item> item)
@@ -682,7 +670,7 @@ void Player::Send_ChosenAddItem(ptr<const Item> item)
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::ChosenAddItem};
 
-    SendItem(*out_buf, item, true, true, true);
+    SendItem(*out_buf, item, true, true);
 }
 
 void Player::Send_ChosenRemoveItem(ptr<const Item> item)
@@ -852,7 +840,7 @@ void Player::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool 
     out_buf->Write(numeric_cast<uint32_t>(items.size()));
 
     for (ptr<const Item> item : items) {
-        SendItem(*out_buf, item, owned, false, with_inner_entities);
+        SendItem(*out_buf, item, owned, with_inner_entities);
     }
 }
 
@@ -932,18 +920,13 @@ void Player::NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, boo
     NoteOutboundRefs(out_buf, refs);
 }
 
-void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool in_inventory, bool with_inner_entities)
+void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_inner_entities)
 {
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
 
     out_buf.Write(item->GetId());
     out_buf.Write(item->GetProtoId());
-
-    if (in_inventory) {
-        auto data {item->GetProperties()->StoreInventoryData()};
-        out_buf.Push(data);
-    }
 
     auto item_data {item->StoreData(owned)};
     NoteEntityRefs(out_buf, item, owned);

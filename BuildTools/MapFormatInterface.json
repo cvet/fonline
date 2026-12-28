@@ -219,9 +219,9 @@
     {
       "id": "map-format.rule.dynamic-property-overrides",
       "name": "Dynamic item property delivery",
-      "requirement": "Saved unsynchronized Common or Client values on a dynamic item must equal its prototype, except native placement properties and project properties marked InventoryData.",
+      "requirement": "Saved unsynchronized Common or Client values on a dynamic item must equal its prototype, except the native placement-context properties.",
       "stability": "experimental",
-      "description": "Mapper and MapBaker check both server and client properties and reject differing Common/Client constants and ordinary NoSync persistent values, including zero, false and empty overrides. Server-only, PublicSync, OwnerSync and InventoryData authoring remain valid. Fresh server items start with zeroed InventoryData.",
+      "description": "Mapper and MapBaker check both server and client properties and reject differing Common/Client constants and NoSync persistent values, including zero, false and empty overrides. Server-only and existing PublicSync/OwnerSync authoring remain valid; checking only Persistent is insufficient.",
       "source": {"path": "Source/Common/MapLoader.cpp", "anchors": ["CanOverrideItemProperty", "ValidateItemProperties", "Dynamic map item overrides an unsynchronized client-visible property"]}
     },
     {

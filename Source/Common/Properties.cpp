@@ -1077,54 +1077,6 @@ void Properties::RestoreAllData(const vector<uint8_t>& all_data)
     _storeDataRevision++;
 }
 
-auto Properties::StoreInventoryData() const -> vector<uint8_t>
-{
-    vector<uint8_t> data {};
-    data.reserve(_registrar->GetInventoryDataSize());
-
-    for (auto prop : _registrar->GetInventoryProperties()) {
-        auto bytes {GetRawData(prop)};
-        data.insert(data.end(), bytes.begin(), bytes.end());
-    }
-
-    return data;
-}
-
-void Properties::RestoreInventoryData(const vector<uint8_t>& data)
-{
-    FO_VERIFY_AND_THROW(data.size() == _registrar->GetInventoryDataSize(), "Inventory data size mismatch", data.size(), _registrar->GetInventoryDataSize());
-
-    size_t offset {};
-
-    for (auto prop : _registrar->GetInventoryProperties()) {
-        auto bytes {const_span<uint8_t> {data}.subspan(offset, prop->GetBaseSize())};
-        offset += bytes.size();
-
-        if (prop->IsBaseTypeBool()) {
-            FO_VERIFY_AND_THROW(bytes.front() <= 1, "Invalid boolean inventory value", prop->GetName());
-        }
-
-        if (IsRawDataEqual(prop, bytes)) {
-            continue;
-        }
-
-        PropertyRawData value {};
-        value.Set(bytes.data(), bytes.size());
-
-        // The server owns the values, so a failed callback is not a fault of the message
-        SetValueFromData(prop, value, true);
-    }
-}
-
-void Properties::ResetInventoryData()
-{
-    for (auto prop : _registrar->GetInventoryProperties()) {
-        PropertyRawData zero {};
-        memory::fill(zero.Alloc(prop->GetBaseSize()), 0, prop->GetBaseSize());
-        SetValue(prop, zero);
-    }
-}
-
 auto Properties::StoreData(bool with_protected) const -> StoredData
 {
     FO_TRACE_ZONE(Entity);
@@ -2753,10 +2705,6 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             FO_VERIFY_AND_THROW(!prop->_isPublicSync, "Property declaration contains duplicate PublicSync tag", _typeName, prop->GetName(), i);
             prop->_isPublicSync = true;
         }
-        else if (tokens[i] == "InventoryData") {
-            FO_VERIFY_AND_THROW(!prop->_isInventoryData, "Property declaration contains duplicate InventoryData tag", _typeName, prop->GetName(), i);
-            prop->_isInventoryData = true;
-        }
         else if (tokens[i] == "NoSync") {
             FO_VERIFY_AND_THROW(!prop->_isNoSync, "Property declaration contains duplicate NoSync tag", _typeName, prop->GetName(), i);
             prop->_isNoSync = true;
@@ -2832,8 +2780,7 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isNoSync || !(prop->_isOwnerSync || prop->_isPublicSync), "NoSync property also has network sync flags");
     FO_VERIFY_AND_THROW(!prop->_isOwnerSync || !(prop->_isNoSync || prop->_isPublicSync), "OwnerSync property has conflicting sync flags");
     FO_VERIFY_AND_THROW(!prop->_isPublicSync || !(prop->_isNoSync || prop->_isOwnerSync), "PublicSync property has conflicting sync flags");
-    FO_VERIFY_AND_THROW(!prop->_isInventoryData || !(prop->_isNoSync || prop->_isOwnerSync || prop->_isPublicSync), "InventoryData property has conflicting sync flags", _typeName, prop->GetName());
-    FO_VERIFY_AND_THROW(!(prop->_isMutable && prop->_isCommon && !prop->_isVirtual) || (prop->_isOwnerSync || prop->_isPublicSync || prop->_isNoSync || prop->_isInventoryData), "Mutable common property has no explicit sync mode");
+    FO_VERIFY_AND_THROW(!(prop->_isMutable && prop->_isCommon && !prop->_isVirtual) || (prop->_isOwnerSync || prop->_isPublicSync || prop->_isNoSync), "Mutable common property has no explicit sync mode");
     FO_VERIFY_AND_THROW(!prop->_isModifiableByClient || prop->_isSynced, "Client-modifiable property is not synchronized");
     FO_VERIFY_AND_THROW(!prop->_isModifiableByAnyClient || prop->_isPublicSync, "Any-client-modifiable property is not public synchronized");
     FO_VERIFY_AND_THROW(!(prop->_isModifiableByClient || prop->_isModifiableByAnyClient) || prop->_isMutable, "Client-modifiable property is not mutable");
@@ -2846,18 +2793,6 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isNullable || prop->IsBaseTypeProtoReference(), "Nullable property must reference a proto type");
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeInt() || prop->_minValueInt <= prop->_maxValueInt, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueInt, prop->_maxValueInt);
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeFloat() || prop->_minValueFloat <= prop->_maxValueFloat, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueFloat, prop->_maxValueFloat);
-
-    if (prop->_isInventoryData) {
-        FO_VERIFY_AND_THROW(_typeName.as_str() == "Item" && prop->_isCommon && prop->_isMutable && !prop->_isVirtual, "InventoryData requires a stored Common Mutable Item property", _typeName, prop->GetName());
-        FO_VERIFY_AND_THROW(prop->IsPlainData() && (prop->IsBaseTypeInt() || prop->IsBaseTypeEnum() || prop->IsBaseTypeBool()), "InventoryData requires a scalar integer, boolean or enum", prop->GetName());
-        FO_VERIFY_AND_THROW((!prop->_checkMinValue || prop->_minValueInt <= 0) && (!prop->_checkMaxValue || prop->_maxValueInt >= 0), "InventoryData value range must include zero", prop->GetName(), prop->_minValueInt, prop->_maxValueInt);
-
-        if (prop->IsBaseTypeEnum()) {
-            bool zero_missing {};
-            (void)_nameResolver->ResolveEnumValueName(prop->GetBaseType().Name, 0, &zero_missing);
-            FO_VERIFY_AND_THROW(!zero_missing, "InventoryData enum has no zero value", prop->GetName(), prop->GetBaseType().Name);
-        }
-    }
 
     auto reg_index {numeric_cast<uint16_t>(_registeredProperties.size())};
 
@@ -3041,11 +2976,6 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         else {
             _propertyGroups.emplace(group, vector<pair<ptr<const Property>, int32_t>> {pair {ptr<const Property> {prop}, priority}});
         }
-    }
-
-    if (prop->_isInventoryData) {
-        _inventoryDataSize += prop->GetBaseSize();
-        _inventoryProperties.emplace_back(ptr<const Property> {prop});
     }
 
     _registeredProperties.emplace_back(std::move(prop));

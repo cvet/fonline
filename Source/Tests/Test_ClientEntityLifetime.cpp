@@ -69,8 +69,9 @@ static auto MakeClientLifetimeSettings() -> GlobalSettings
     return settings;
 }
 
-static auto MakeClientLifetimeEngine(GlobalSettings& settings, vector<pair<string, vector<uint8_t>>> extra_resources = {}, vector<uint8_t> metadata = BakerTests::MakeEmptyMetadataBlob()) -> refcount_ptr<ClientEngine>
+static auto MakeClientLifetimeEngine(GlobalSettings& settings, vector<pair<string, vector<uint8_t>>> extra_resources = {}) -> refcount_ptr<ClientEngine>
 {
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ClientEntityLifetime")};
     source->AddFile("Metadata.fometa-client", metadata);
     source->AddFile("LifetimeSprite.png", BakerTests::MakeMinimalBakedSprite(2, 2));
@@ -610,128 +611,6 @@ TEST_CASE("ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease")
     passenger->DestroySelf();
 }
 
-static auto MakeInventoryLifetimeMetadata() -> vector<uint8_t>
-{
-    return BakerTests::MakeMetadataBlob({{"Property",
-        {
-            {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
-            {"Item", "Common", "uint8", "InventoryGroup", "Mutable", "Persistent", "InventoryData"},
-        }}});
-}
-
-TEST_CASE("ClientReceivesInventoryDataAlongsidePublicAndOwnerProperties")
-{
-    bool with_inventory_data {GENERATE(false, true)};
-    CAPTURE(with_inventory_data);
-    auto metadata {with_inventory_data ? MakeInventoryLifetimeMetadata() : BakerTests::MakeEmptyMetadataBlob()};
-    BakerTests::TestRig rig {};
-    rig.AddBakedFile("Metadata.fometa-server", metadata);
-    BakerServerEngine server {rig.BakedFiles};
-    auto server_registrar {server.GetPropertyRegistrar("Item")};
-    REQUIRE(server_registrar);
-    Properties source {server_registrar};
-    source.SetValue<int16_t>(server_registrar->FindProperty("LightDistance"), 14);
-
-    if (with_inventory_data) {
-        source.SetValue<int32_t>(server_registrar->FindProperty("InventoryMark"), -70001);
-        source.SetValue<uint8_t>(server_registrar->FindProperty("InventoryGroup"), 251);
-    }
-
-    auto settings {MakeClientLifetimeSettings()};
-    auto client {MakeClientLifetimeEngine(settings, {}, std::move(metadata))};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto client_registrar {client->GetPropertyRegistrar("Item")};
-    REQUIRE(client_registrar);
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("InventoryCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("InventoryItem"), client_registrar)};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, critter_proto)};
-    auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
-
-    for (bool owned : {false, true}) {
-        CAPTURE(owned);
-        auto data {source.StoreInventoryData()};
-        auto props {source.StoreData(owned)};
-        NetOutBuffer out {8};
-        out.Push(data);
-        out.WritePropsData(*props.Data, *props.Sizes);
-        out.Write(int32_t {993});
-
-        NetInBuffer in {8};
-        in.AddData(out.GetData());
-        vector<uint8_t> received {};
-        received.resize(client_registrar->GetInventoryDataSize());
-
-        if (!received.empty()) {
-            in.Pop(received.data(), received.size());
-        }
-
-        vector<vector<uint8_t>> chunks {};
-        in.ReadPropsData(chunks);
-        CHECK(in.Read<int32_t>() == 993);
-
-        auto item {critter->AddReceivedInvItem(ident_t {1003}, item_proto, received, chunks)};
-        CHECK(item->GetOwnership() == ItemOwnership::CritterInventory);
-        CHECK(item->GetCritterId() == critter->GetId());
-        CHECK(item->GetLightDistance() == 14);
-        CHECK(item->GetProperties()->StoreInventoryData() == data);
-
-        if (with_inventory_data) {
-            CHECK(item->GetProperties()->GetValue<int32_t>(client_registrar->FindProperty("InventoryMark")) == -70001);
-            CHECK(item->GetProperties()->GetValue<uint8_t>(client_registrar->FindProperty("InventoryGroup")) == 251);
-        }
-
-        critter->DeleteInvItem(item);
-    }
-}
-
-TEST_CASE("ClientInventoryDataRestoresOnlyDeclaredFieldsAndLeavesPeersIntact")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    auto client {MakeClientLifetimeEngine(settings, {}, MakeInventoryLifetimeMetadata())};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("InventoryCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("InventoryItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, critter_proto)};
-    auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
-    auto first {critter->AddMapperInvItem(ident_t {1003}, item_proto, nullptr)};
-    auto second {critter->AddMapperInvItem(ident_t {1004}, item_proto, nullptr)};
-    auto third {critter->AddMapperInvItem(ident_t {1005}, item_proto, nullptr)};
-    auto mark {client->GetPropertyRegistrar("Item")->FindProperty("InventoryMark")};
-    auto group {client->GetPropertyRegistrar("Item")->FindProperty("InventoryGroup")};
-    REQUIRE(mark);
-    REQUIRE(group);
-
-    first->GetPropertiesForEdit()->SetValue<int32_t>(mark, -123456);
-    first->GetPropertiesForEdit()->SetValue<uint8_t>(group, 255);
-    second->SetLightDistance(11);
-    auto data {first->GetProperties()->StoreInventoryData()};
-    REQUIRE(data.size() == 5);
-
-    for (int32_t pass {0}; pass < 2; pass++) {
-        second->GetPropertiesForEdit()->RestoreInventoryData(data);
-        CHECK(second->GetProperties()->GetValue<int32_t>(mark) == -123456);
-        CHECK(second->GetProperties()->GetValue<uint8_t>(group) == 255);
-        CHECK(second->GetLightDistance() == 11);
-        CHECK(second->GetCritterId() == critter->GetId());
-        CHECK(first->GetProperties()->StoreInventoryData() == data);
-        CHECK(third->GetProperties()->GetValue<int32_t>(mark) == 0);
-        CHECK(third->GetProperties()->GetValue<uint8_t>(group) == 0);
-    }
-
-    auto truncated {data};
-    truncated.pop_back();
-    CHECK_THROWS(second->GetPropertiesForEdit()->RestoreInventoryData(truncated));
-    CHECK(second->GetProperties()->StoreInventoryData() == data);
-    auto oversized {data};
-    oversized.push_back(1);
-    CHECK_THROWS(second->GetPropertiesForEdit()->RestoreInventoryData(oversized));
-    CHECK(second->GetProperties()->StoreInventoryData() == data);
-
-    second->GetPropertiesForEdit()->ResetInventoryData();
-    CHECK(second->GetProperties()->StoreInventoryData() == third->GetProperties()->StoreInventoryData());
-    CHECK(second->GetLightDistance() == 11);
-}
-
 TEST_CASE("ClientDeferredTeardownWaitsForItsOwnPass")
 {
     auto settings {MakeClientLifetimeSettings()};
@@ -780,66 +659,6 @@ TEST_CASE("ClientShutdownCompletesDeferredTeardown")
 
     CHECK(critter->IsDestroyed());
     CHECK(item->IsDestroyed());
-}
-
-TEST_CASE("ClientInventoryDataSurvivesCallbackFailure")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    auto client {MakeClientLifetimeEngine(settings, {}, MakeInventoryLifetimeMetadata())};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("FailingCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("FailingItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1201}, critter_proto)};
-    auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, nullptr)};
-    auto peer {critter->AddMapperInvItem(ident_t {1203}, item_proto, nullptr)};
-    auto callback_active {safe_alloc::make_shared<bool>(true)};
-    auto cleanup {scope_exit([&critter, callback_active]() mutable noexcept {
-        *callback_active = false;
-        safe_call([&critter] { critter->DestroySelf(); });
-    })};
-
-    auto mark {client->GetPropertyRegistrar("Item")->FindProperty("InventoryMark")};
-    auto group {client->GetPropertyRegistrar("Item")->FindProperty("InventoryGroup")};
-    REQUIRE(mark);
-    REQUIRE(group);
-    auto values {item->GetProperties()->Copy()};
-    values.SetValue<int32_t>(mark, 117);
-    values.SetValue<uint8_t>(group, 4);
-    auto data {values.StoreInventoryData()};
-    int32_t callback_count {0};
-    mark->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
-        if (*callback_active && entity == item) {
-            callback_count++;
-            throw ScriptException("Simulated inventory callback failure");
-        }
-    });
-
-    auto previous_exception_callback {exceptions::get_callback()};
-    int32_t exception_reports {};
-    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
-    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
-
-    CHECK_NOTHROW(item->GetPropertiesForEdit()->RestoreInventoryData(data));
-    CHECK(callback_count == 1);
-    CHECK(exception_reports == 1);
-    CHECK_FALSE(critter->IsDestroyed());
-    CHECK(critter->GetInvItem(item->GetId()) == item);
-    CHECK(critter->GetInvItem(peer->GetId()) == peer);
-    CHECK(item->GetProperties()->GetValue<int32_t>(mark) == 117);
-    CHECK(item->GetProperties()->GetValue<uint8_t>(group) == 4);
-    CHECK(peer->GetProperties()->GetValue<int32_t>(mark) == 0);
-
-    // Unchanged values run no callbacks
-    CHECK_NOTHROW(item->GetPropertiesForEdit()->RestoreInventoryData(data));
-    CHECK(callback_count == 1);
-
-    // An observer update replaces the items, so a failing callback must not stop their removal either
-    auto removed {item.hold_ref()};
-    CHECK_NOTHROW(critter->DeleteAllInvItems());
-    CHECK(callback_count == 2);
-    CHECK(exception_reports == 2);
-    CHECK(removed->IsDestroyed());
-    CHECK(critter->GetInvItems().empty());
 }
 
 TEST_CASE("ClientEntityFinalReleasePreservesSuccessorRegistration")

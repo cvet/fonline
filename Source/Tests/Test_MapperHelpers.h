@@ -957,7 +957,7 @@ namespace MapperMergeTest
                 {"Item", "Common", "int32", "AuthoringOwner", "Mutable", "OwnerSync", "Persistent"},
                 {"Item", "Server", "int32", "AuthoringServer", "Mutable", "Persistent"},
                 {"Item", "Common", "int32", "AuthoringPrivate", "Mutable", "NoSync", "Persistent"},
-                {"Item", "Common", "int32", "AuthoringInventory", "Mutable", "Persistent", "InventoryData"},
+                {"Item", "Common", "int32", "AuthoringPublic", "Mutable", "PublicSync", "Persistent"},
             }}})};
 
         auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("MapperMergeCompilerResources")};
@@ -1134,7 +1134,7 @@ namespace MapperMergeTest
         return resources;
     }
 
-    // Keeps the sum of the inventory marks each critter carried when its pose was last chosen
+    // Keeps the sum of the marks on the items each critter carried when its pose was last chosen
     inline auto TrackDrawnInventory(ptr<MapperEngine> mapper) -> shared_ptr<unordered_map<ident_t, int32_t>>
     {
         auto drawn {safe_alloc::make_shared<unordered_map<ident_t, int32_t>>()};
@@ -1147,8 +1147,8 @@ namespace MapperMergeTest
             int32_t marks {};
 
             for (const auto& item : cr->GetInvItems()) {
-                auto mark {item->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
-                FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
+                auto mark {item->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
+                FO_VERIFY_AND_THROW(mark, "Item mark is missing");
                 marks += item->GetProperties()->GetValueFast<int32_t>(mark);
             }
 

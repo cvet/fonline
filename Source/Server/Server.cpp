@@ -5465,7 +5465,7 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
             cr->Send_ChosenAddItem(item);
         }
 
-        cr->SendAndBroadcast_Inventory({});
+        cr->Broadcast_Inventory();
     }
 }
 

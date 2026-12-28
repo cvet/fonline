@@ -224,40 +224,10 @@ namespace ScriptMethodsTest
         Item peer = cr.AddItem("TestItem".hstr());
         if (peer is null) return -29;
 
-        try {
-            cr.RefreshInventory({item2, item2});
-            return -26;
-        }
-        catch {
-        }
-
-        Critter other = Game.CreateCritter("TestCritter".hstr(), false);
-        Item foreign = other.AddItem("TestItem".hstr());
-
-        try {
-            cr.RefreshInventory({item2, foreign});
-            return -27;
-        }
-        catch {
-        }
-
-        Game.DestroyCritter(other);
-
-        // A resized array holds null cells, and one of them must not bring the server down
-        array<Item> sparse = {};
-        sparse.resize(1);
-
-        try {
-            cr.RefreshInventory(sparse);
-            return -32;
-        }
-        catch {
-        }
-
+        // Nobody watches this critter, so the refresh has nobody to send the inventory to
         item2.InventoryMark = 987;
         peer.InventoryMark = 123;
-        cr.RefreshInventory({item2, peer});
-        cr.RefreshInventory({item2});
+        item2.RefreshVisibility();
         if (cr.GetItem(ItemProperty::InventoryMark, 987) !is item2) return -28;
         if (cr.GetItem(ItemProperty::InventoryMark, 123) !is peer) return -30;
         if (cr.GetItems().length() != 2) return -31;
@@ -1006,7 +976,7 @@ namespace ScriptMethodsTest
         ReentryMoveItemId = ident();
 
         if (ReentryMoveCalls != 1) return -3;
-        if (item.InventoryMark != 0) return -7;
+        if (item.InventoryMark != 513) return -7;
         if (moved !is null) return -4;
         if (item.Ownership != ItemOwnership::CritterInventory || item.CritterId != interceptor.Id) return -5;
         if (receiver.GetItems("TestItem".hstr()).length() != 0 || interceptor.GetItems("TestItem".hstr()).length() != 1 || owner.GetItems("TestItem".hstr()).length() != 0) return -6;
@@ -2957,7 +2927,7 @@ namespace ScriptMethodsTest
 
     static auto AngelScriptServerScriptMethodsMakeResources() -> FileSystem
     {
-        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"}}}})};
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "PublicSync", "Persistent"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ScriptMethodsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);

@@ -186,9 +186,9 @@ arrive this way. A detached snapshot must never retain the enum's zero default
 inventory's item as an object lying on the current map. The list handler also
 requires a nonzero entity id because callers retain and address those items.
 
-`ClientEngine::Net_OnCritterInventory()` applies the server's inventory update on the current map or off it. The owner flag must agree with the critter's chosen state. For the chosen critter each id selects an existing item. An id absent from that inventory is consumed and skipped. The remaining items keep their state. The client takes the items in message order and restores the marked `InventoryData` fields of each one in registration order. A property callback can therefore run before other items have their new values. The client reports an exception from such a callback, applies the rest of the message and keeps the connection.
+`ClientEngine::Net_OnCritterInventory()` replaces the whole visible inventory of another critter on the current map or off it, even when the new set is empty. New item views receive their prototype, public properties and visible inner entities. Then the client refreshes a hex critter's view and light source. The handler refuses a replacement for the chosen critter, whose items arrive through `Net_OnChosenAddItem()`, `Net_OnChosenRemoveItem()` and property updates. It reads the items of an unknown critter and drops them.
 
-For another critter the same message replaces the entire visible inventory, including an empty result. New item views receive their prototype, inventory data, public properties and visible inner entities. After processing the message the client refreshes a hex critter's view and light source. Projects define any higher-level action, prediction and notification. See [inventory delivery](../authority-and-networking/#change-routing).
+`Net_OnProperty()` skips an update of an item that the client does not have. The server sends such an update when a write makes an item visible, and the item itself comes with the next replacement. Projects define any higher-level action, prediction and notification. See [inventory delivery](../authority-and-networking/#change-routing).
 
 ## 3D model runtime architecture
 

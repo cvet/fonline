@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generated_by": "BuildTools/docs_external_evidence.py",
   "source_manifest": "BuildTools/ExternalProjectEvidence.json",
-  "source_sha256": "adf86aab29a98e4b8d8c5cda383dc598eab3db39023ea5124272bfc2b7947ef1",
+  "source_sha256": "b742f48f90de94c06941f65334ba4f99a73835150c0f11af79ce1c81ae906d1b",
   "title": "External Project Evidence And Promotion Inventory",
   "policy": {
     "normative_boundary": "External project usage is discovery and compatibility evidence only. Engine source, tests, manifests, generated contracts, and Engine-owned examples remain normative.",
@@ -2379,7 +2379,7 @@
           "path": "Scripts/CritterActions.fos"
         }
       ],
-      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and publishes the accepted change.",
+      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and writes the accepted change itself.",
       "disposition": "promoted",
       "owner": "scripting",
       "priority": "P2",
@@ -2396,7 +2396,7 @@
         "runtime"
       ],
       "promotion_gate": "A real headless client sends forged equip requests, the server refuses them and the client receives the final values of the valid ones; server tests check one event for an exchange and an empty place after a transfer to another critter.",
-      "decision": "The Engine owns the shared-rule pattern, the InventoryData delivery through RefreshInventory and the OnItemInvIn and OnItemInvOut events; slots, their rule and the exchange stay project policy."
+      "decision": "The Engine owns the shared-rule pattern and the OnItemInvIn and OnItemInvOut events; slots, their rule, their storage and the exchange stay project policy."
     },
     {
       "id": "mechanics-derived-stats",

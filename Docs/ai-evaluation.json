@@ -1848,7 +1848,7 @@
           "max_rank": 3
         },
         {
-          "query": "equipment exchange InventoryData TryEquip RefreshInventory project event OnEquipmentChanged",
+          "query": "equipment exchange EquippedAt OwnerSync TryEquip project event OnEquipmentChanged",
           "expected_document_ids": [
             "recipe-equip-slot"
           ],
@@ -1863,7 +1863,7 @@
           "anchor": "authority-and-sync",
           "required_terms": [
             "Player.GetControlledCritter()",
-            "RefreshInventory"
+            "item.RefreshVisibility()"
           ]
         },
         {

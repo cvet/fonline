@@ -8,7 +8,7 @@ namespace EquipSlot
 ///@ Enum EquipmentSlot Armor = 2
 
 ///@ Property Item Common EquipmentSlot EquipSlot
-///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData
+///@ Property Item Common EquipmentSlot EquippedAt Mutable OwnerSync Persistent
 
 ///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 
@@ -38,7 +38,8 @@ void InitEquipSlot()
     Game.OnItemInvOut.Subscribe(OnItemInvOut);
 }
 
-// Worn equipment can also leave with its item, for example in a transfer
+// Worn equipment can also leave with its item, for example in a transfer. The value stays on the item until
+// the project clears it, and the next owner would receive the item as equipped
 [[Event]]
 void OnItemInvOut(Critter cr, Item item)
 {
@@ -94,23 +95,18 @@ bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
 
     if (slot == EquipmentSlot::Inventory) {
         item.EquippedAt = slot;
-        cr.RefreshInventory({item});
         Game.OnEquipmentChanged.Fire(cr, previous, item, null);
         return true;
     }
 
     // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
     Item? occupant = cr.GetItem(ItemProperty::EquippedAt, int(slot));
-    Item[] changed = {};
     if (occupant != null) {
         occupant.EquippedAt = EquipmentSlot::Inventory;
-        changed.insertLast(occupant);
     }
 
-    // The client applies the list in order, so the slot is empty before the new item takes it
+    // The owner receives the writes in this order, so the slot is empty before the new item takes it
     item.EquippedAt = slot;
-    changed.insertLast(item);
-    cr.RefreshInventory(changed);
 
     Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
     return true;

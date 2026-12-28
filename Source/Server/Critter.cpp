@@ -1073,6 +1073,32 @@ void Critter::Broadcast_Teleport(mpos to_hex)
     }
 }
 
+void Critter::Broadcast_Inventory()
+{
+    FO_TRACE_ZONE(Entity);
+
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    // The owner knows every item and hears about each change separately
+    auto observers {GetBroadcastRecipients(GetPlayerForSend())};
+
+    if (observers.empty()) {
+        return;
+    }
+
+    vector<ptr<const Item>> visible_items {};
+
+    for (const auto& item : _invItems) {
+        if (item->CanSendItem(true)) {
+            visible_items.emplace_back(item);
+        }
+    }
+
+    for (refcount_ptr<Player> player : observers) {
+        player->Send_Inventory(this, visible_items);
+    }
+}
+
 void Critter::SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback)
 {
     FO_TRACE_ZONE(Entity);
@@ -1098,37 +1124,6 @@ void Critter::SendAndBroadcast_Moving()
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Moving(this);
-    }
-}
-
-void Critter::SendAndBroadcast_Inventory(const_span<ptr<const Item>> changed_items)
-{
-    FO_TRACE_ZONE(Entity);
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
-    auto owner {GetPlayerForSend()};
-
-    if (owner && !changed_items.empty()) {
-        owner->Send_Inventory(this, true, changed_items);
-    }
-
-    auto observers {GetBroadcastRecipients(owner)};
-
-    if (observers.empty()) {
-        return;
-    }
-
-    // Visibility is the same for every observer. An empty replacement clears the last public item
-    vector<ptr<const Item>> visible_items {};
-
-    for (const auto& item : _invItems) {
-        if (item->CanSendItem(true)) {
-            visible_items.emplace_back(item);
-        }
-    }
-
-    for (auto& observer : observers) {
-        observer->Send_Inventory(this, false, visible_items);
     }
 }
 

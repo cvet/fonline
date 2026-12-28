@@ -120,7 +120,7 @@ FO_SCRIPT_API bool Server_Item_IsPublic(ptr<Item> self)
     return self->CanSendItem(true);
 }
 
-// Refresh map visibility and blocking caches for an item owned by a map hex
+// Ask the visibility rules about the item again: on a map hex refresh its observers and the blocking caches, in a critter inventory send every visible item to the observers of the critter, so one call covers several changed items
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
 {
@@ -130,6 +130,12 @@ FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
         ValidateEntityAccess(map);
         map->ChangeViewItem(self);
         map->RecacheHexFlags(self->GetHex());
+    }
+    else if (self->GetOwnership() == ItemOwnership::CritterInventory) {
+        auto cr {self->GetParent<Critter>()};
+        FO_VERIFY_AND_THROW(cr, "Critter ownership without a critter instance");
+        ValidateEntityAccess(cr);
+        cr->Broadcast_Inventory();
     }
 }
 

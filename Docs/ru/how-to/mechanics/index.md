@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/mechanics/
 ---
 
 # Создание игровых механик
-<!-- docs-translation: {"document_id":"mechanics-recipes","locale":"ru","source_path":"Docs/en/how-to/mechanics/index.md","source_sha256":"0befaa0170295ade4abe3735cf121ce36c8c39d29011d1d191af9e51ab42b149"} -->
+<!-- docs-translation: {"document_id":"mechanics-recipes","locale":"ru","source_path":"Docs/en/how-to/mechanics/index.md","source_sha256":"440c0943e4666cf9a158aba02778a2a5f787fda4729cf8942094962fb37ada23"} -->
 Выберите [рецепт](#рецепты), посмотрите [статус проверки](#статусы) для нужного языка и [запустите песочницу](#запуск-песочницы). Для каждого примера есть модуль AngelScript в `Examples/MechanicsSandbox`. Версии на Managed C# показывают работу с API. Для них проверяется только совпадение объявлений.
 
 **От учебного примера к механике.** В [первом клиенте](../../tutorials/first-client.md) сервер выдаёт предмет по запросу на сбор припасов. Чтобы реализовать устройство, на активацию которого тратится энергия, пройдите следующие шаги.
@@ -39,7 +39,7 @@ permalink: /Docs/ru/how-to/mechanics/
 | [Проверяемый запрос действия](validated-action.md) | `primitive` | `runtime-verified` | `shape` | Намерение клиента, которое сервер заново выводит и проверяет перед действием |
 | [Временный эффект, переживающий перезапуск](timed-effect.md) | `primitive` | `runtime-verified` | `shape` | Сохранённый срок окончания, повторный запуск при загрузке и проверка `CountTimeEvent` |
 | [Поведение предмета, выбираемое данными](data-driven-item.md) | `primitive` | `runtime-verified` | `shape` | Компонент свойств как вид предмета, `InitScript` и настройка уровня прототипа |
-| [Экипировка в слот по одному общему правилу](equip-slot.md) | `pattern` | `runtime-verified` | `shape` | Сервер проверяет смену экипировки, передаёт обе затронутые вещи и вызывает одно событие проекта |
+| [Экипировка в слот по одному общему правилу](equip-slot.md) | `pattern` | `runtime-verified` | `shape` | Сервер проверяет смену экипировки, меняет обе затронутые вещи и вызывает одно событие проекта |
 | [Производные характеристики с геттерами и сеттерами](derived-stats.md) | `primitive` | `runtime-verified` | `shape` | Виртуальные геттеры, преобразующие и последующие сеттеры и то, что видит клиент |
 | [Положить и взять между персонажем и контейнером](container-transfer.md) | `primitive` | `runtime-verified` | `shape` | Cover над обоими держателями, проверки досягаемости и проверка перезапуском обоих держателей |
 | [Триггер, отправляющий персонажа на другую карту](map-transition.md) | `primitive` | `runtime-verified` | `shape` | Предмет-триггер, отложенный `TransferToMap`, блокировки и сохраняемость при смене карт |

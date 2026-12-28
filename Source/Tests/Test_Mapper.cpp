@@ -1138,7 +1138,7 @@ TEST_CASE("MapperPanelControlsRunTheirActions")
         auto proto {mapper->GetProtoItem(mapper->Hashes.to_hashed_string(SCENERY_A))};
         REQUIRE(proto);
         auto worn {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
-        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(mark);
         auto drawn {TrackDrawnInventory(mapper)};
         REQUIRE(mapper->ApplyEntityPropertyText(worn, mark, "257"));
@@ -2843,7 +2843,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         CHECK_FALSE(mapper->LoadMapFromText("InvalidDynamic", "InvalidDynamic.fomap", MakeMapText(MakeItemBlock(30, SCENERY_A, 10, 10, "AuthoringNumber = 0"))));
     }
 
-    SECTION("Inventory data follows the item through copies and history")
+    SECTION("A worn item keeps its properties through copies and history")
     {
         bool paste {GENERATE(false, true)};
         auto cr {map->AddMapperCritter(mapper->Hashes.to_hashed_string(CRITTER_A), mpos {12, 12}, mdir {}, nullptr)};
@@ -2851,7 +2851,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         REQUIRE(proto);
         auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
         auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
-        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(prop);
         REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
         REQUIRE(mapper->ApplyEntityPropertyText(carried, carried->GetPropertyLightDistance(), "7"));
@@ -2895,14 +2895,14 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         verify_copy();
     }
 
-    SECTION("An edited inventory place redraws the critter that wears the item")
+    SECTION("An edit of a worn item redraws the critter")
     {
         auto cr {map->AddMapperCritter(mapper->Hashes.to_hashed_string(CRITTER_A), mpos {12, 12}, mdir {}, nullptr)};
         auto proto {mapper->GetProtoItem(item->GetProtoId())};
         REQUIRE(proto);
         auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
         auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
-        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(prop);
 
         int32_t redraws {};
@@ -2917,10 +2917,11 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
 
         REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
         CHECK(redraws == 1);
-        REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
         REQUIRE(mapper->ApplyEntityPropertyText(carried, carried->GetPropertyLightDistance(), "7"));
+        CHECK(redraws == 2);
+        REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
         REQUIRE(mapper->ApplyEntityPropertyText(child, prop, "257"));
-        CHECK(redraws == 1);
+        CHECK(redraws == 2);
     }
 
     SECTION("A critter is drawn with the items it wears after every inventory change")
@@ -2930,7 +2931,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         ident_t worn_id {21};
         auto drawn {TrackDrawnInventory(mapper)};
 
-        string body {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20\nAuthoringInventory = 257")};
+        string body {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20\nAuthoringPublic = 257")};
         auto worn_map {mapper->LoadMapFromText("WornItems", "WornItems.fomap", MakeMapText(body))};
         REQUIRE(worn_map);
         mapper->ShowMap(worn_map);
@@ -2940,7 +2941,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         REQUIRE(worn);
         CHECK(drawn->at(cr_id) == 257);
 
-        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+        auto mark {worn->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(mark);
         REQUIRE(mapper->ApplyEntityPropertyText(worn, mark, "513"));
         CHECK(drawn->at(cr_id) == 513);
@@ -3090,7 +3091,7 @@ TEST_CASE("MapperKeepsEditsWhoseDrawingFails")
 
     auto edited {cr->GetInvItem(worn_id)};
     REQUIRE(edited);
-    auto mark {edited->GetProperties()->GetRegistrar()->FindProperty("AuthoringInventory")};
+    auto mark {edited->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
     REQUIRE(mark);
     mapper->ShowProps = {mark};
     mapper->InspectorSelectedLine = 3;

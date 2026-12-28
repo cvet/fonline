@@ -79,7 +79,7 @@ auto CritterView::AddMapperInvItem(ident_t id, ptr<const ProtoItem> proto, nptr<
     return AddRawInvItem(item);
 }
 
-auto CritterView::AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, const vector<uint8_t>& inventory_data, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>
+auto CritterView::AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -90,7 +90,6 @@ auto CritterView::AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, con
     item->SetStatic(false);
     item->SetOwnership(ItemOwnership::CritterInventory);
     item->SetCritterId(GetId());
-    item->GetPropertiesForEdit()->RestoreInventoryData(inventory_data);
 
     return AddRawInvItem(item);
 }

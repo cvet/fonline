@@ -4315,8 +4315,8 @@
           "translation": "Вызывается после добавления предмета в инвентарь"
         },
         "/symbols/@id=script.event.server.Game.OnItemInvOut/description": {
-          "source_sha256": "999ace7ddf68572f1386080576600c3433b338df7753a7f825c32a6fd76b3475",
-          "translation": "Вызывается после удаления вещи из инвентаря персонажа вне процедуры его уничтожения. Прежние проектные данные инвентаря ещё доступны"
+          "source_sha256": "ca011e092feacd0c31e73cf2aefe5a3708102abc63c1aa3c9ac60e4e246d6d84",
+          "translation": "Вызывается после удаления вещи из инвентаря персонажа вне процедуры его уничтожения"
         },
         "/symbols/@id=script.event.server.Game.OnLocationFinish/description": {
           "source_sha256": "298351757eabe89a9d28fb659d9be544de83727fc0dc492205da14e2c22d0113",
@@ -7510,10 +7510,6 @@
           "source_sha256": "f2761726fa24a92e8ada74ad7963685ea02696358832120e00525a40f9ad2268",
           "translation": "Если маршрут длиннее maxPathLength, запрос отклоняется с HexTooFar без поиска за пределами этой глубины; 0 использует Geometry.MaxPathFindLength."
         },
-        "/symbols/@id=script.method.server.Critter.RefreshInventory/description": {
-          "source_sha256": "f66e598d07802b60e3d15fb22f9dde951d4f323c130c8b2881115bbfba0b9d9d",
-          "translation": "Передаёт данные инвентаря для различных вещей владельца в порядке списка и заменяет видимый наблюдателям набор вещей"
-        },
         "/symbols/@id=script.method.server.Critter.RefreshView/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
@@ -8383,8 +8379,8 @@
           "translation": "Показывает, получат ли вещь игроки, которые видят владельца или гекс. Вещь должна быть нескрытой и лежать на гексе карты или в инвентаре, допускающем её показ наблюдателям"
         },
         "/symbols/@id=script.method.server.Item.RefreshVisibility/description": {
-          "source_sha256": "31928ee11627a43d43b59f6506d7c4909829ceee71de9cac1f6e371aa5220f01",
-          "translation": "Обновляет кэши видимости и блокировки карты для предмета, принадлежащего гексу карты"
+          "source_sha256": "b45df4197b21c5df794299689e55e428f3ff97d599f831ca6237330d9bcaf8cd",
+          "translation": "Заново применяет к вещи правила видимости. На гексе карты обновляет её наблюдателей и кеши блокировки, в инвентаре отправляет наблюдателям персонажа все видимые вещи, поэтому одного вызова хватает на несколько изменённых вещей"
         },
         "/symbols/@id=script.method.server.Item.SetupScript/description": {
           "source_sha256": "f84a78208fbd4cd1b256300b880cc74ef85553684eb20c9ec4de57c824d1c435",
@@ -17521,16 +17517,16 @@
           "translation": "Используйте повторяющиеся INI-подобные секции, присваивания key = value, комментарии #, продолжение обратной косой чертой и добавление key += value там, где его поддерживает парсер свойства."
         },
         "/rules/@id=map-format.rule.dynamic-property-overrides/description": {
-          "source_sha256": "a847e30492d016a3dbadb241be049313d4f62cbfa9b0639c31319702f3ce9af2",
-          "translation": "Mapper и MapBaker проверяют серверные и клиентские свойства и отклоняют отличающиеся константы Common/Client и обычные постоянные значения NoSync, в том числе нулевые, ложные и пустые. Допустимы серверные свойства, PublicSync, OwnerSync и InventoryData. При создании вещи на сервере поля InventoryData обнуляются."
+          "source_sha256": "2c7b7414dcaebab2916a4ee77f68241b6723070618811e54f7dcacd1857d613c",
+          "translation": "Mapper и MapBaker проверяют серверные и клиентские свойства и отклоняют отличающиеся константы Common/Client и Persistent-значения NoSync, включая переопределения нулём, false и пустым значением. Серверные свойства и существующие PublicSync/OwnerSync остаются допустимыми; проверки только Persistent недостаточно."
         },
         "/rules/@id=map-format.rule.dynamic-property-overrides/name": {
           "source_sha256": "84676fb86c2285638145eff6f830aea62ccb96c787b3505549c34669574cba7f",
           "translation": "Доставка свойств динамического предмета"
         },
         "/rules/@id=map-format.rule.dynamic-property-overrides/requirement": {
-          "source_sha256": "6e1b0df67e1e4335e366aa71fa695576283c177a09aeb4465c07bf1f15e7b0f1",
-          "translation": "Сохранённые несинхронизируемые значения Common и Client динамического предмета должны совпадать с прототипом. Исключения составляют нативные свойства размещения и проектные свойства с признаком InventoryData."
+          "source_sha256": "52d5ce3cfd76a1119a6ebb7dc5cbb600b1d42b9fc898e1483840d0c8d7db6ab5",
+          "translation": "Сохраняемые несинхронизируемые значения Common или Client динамического предмета должны совпадать с прототипом, кроме нативных свойств контекста размещения."
         },
         "/rules/@id=map-format.rule.error-aggregation/description": {
           "source_sha256": "6764d3a0724bdfeac1eae9e41ade4f043490a52e793abb917cfdb054ea09c4e9",
@@ -21060,8 +21056,8 @@
           "translation": "Каждый родитель должен разрешаться внутри того же типа прототипа и текущего входа pack."
         },
         "/rules/@id=prototype-format.rule.init-script-signature/description": {
-          "source_sha256": "07006a39570b9f84cbd34e55f0f132a8c850378535df3bd249de3cf47298364a",
-          "translation": "При сборке серверных данных проверяется ScriptFuncType каждого указанного обработчика. Отсутствие функции и несовпадение сигнатуры приводят к ошибке сборки. Перед инициализацией новой вещи сервер обнуляет поля InventoryData, даже если в прототипе заданы другие значения."
+          "source_sha256": "2cbf2bc3a70ba1e10c1e9dda50879a68641172d16cc98fdee0242dc32a46e362",
+          "translation": "Server baking проверяет метаданные ScriptFuncType каждого заданного callback и до runtime отклоняет отсутствующие функции или несовпадающие сигнатуры."
         },
         "/rules/@id=prototype-format.rule.init-script-signature/name": {
           "source_sha256": "a635c88472791c5ab0301e5cfe379e7ce0aa7c0d2afaecb9c6e38d1034911441",

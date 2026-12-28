@@ -1250,16 +1250,15 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         bool is_modifiable_by_any_client {std::ranges::any_of(flags, [](auto&& f) { return f == "ModifiableByAnyClient"; })};
         bool is_null_getter_for_proto {std::ranges::any_of(flags, [](auto&& f) { return f == "NullGetterForProto"; })};
         bool is_nullable {std::ranges::any_of(flags, [](auto&& f) { return f == "Nullable"; })};
-        bool is_inventory_data {std::ranges::any_of(flags, [](auto&& f) { return f == "InventoryData"; })};
         bool is_synced {is_common && is_mutable && (is_owner_sync || is_public_sync)};
 
-        if (is_mutable && is_common && !is_virtual && !is_owner_sync && !is_public_sync && !is_no_sync && !is_inventory_data) {
+        if (is_mutable && is_common && !is_virtual && !is_owner_sync && !is_public_sync && !is_no_sync) {
             throw MetadataBakerException("Invalid Property codegen tag: common mutable property must have sync type", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
-        if (is_virtual && (is_owner_sync || is_public_sync || is_no_sync || is_inventory_data)) {
+        if (is_virtual && (is_owner_sync || is_public_sync || is_no_sync)) {
             throw MetadataBakerException("Invalid Property codegen tag: synced property can't be virtual", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
-        if (static_cast<int32_t>(is_owner_sync) + static_cast<int32_t>(is_public_sync) + static_cast<int32_t>(is_no_sync) + static_cast<int32_t>(is_inventory_data) > 1) {
+        if (static_cast<int32_t>(is_owner_sync) + static_cast<int32_t>(is_public_sync) + static_cast<int32_t>(is_no_sync) > 1) {
             throw MetadataBakerException("Invalid Property codegen tag: sync flags invalid mixture", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
         if (is_modifiable_by_client && !is_synced) {
@@ -1285,20 +1284,6 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         }
         if (is_persistent && is_client_only) {
             throw MetadataBakerException("Invalid Property codegen tag: persistent property can't be client only", tag_desc.SourceFile, tag_desc.LineNumber, name);
-        }
-        if (is_inventory_data && (entity_name != "Item" || !is_common || !is_mutable)) {
-            throw MetadataBakerException("Invalid Property codegen tag: InventoryData requires a Common Mutable Item property", tag_desc.SourceFile, tag_desc.LineNumber, name);
-        }
-        if (is_inventory_data && (type.Kind != ComplexTypeKind::Simple || (!type.BaseType.IsInt && !type.BaseType.IsBool && !type.BaseType.IsEnum))) {
-            throw MetadataBakerException("Invalid Property codegen tag: InventoryData requires a scalar integer, boolean or enum", tag_desc.SourceFile, tag_desc.LineNumber, name);
-        }
-        if (is_inventory_data && type.BaseType.IsEnum) {
-            bool zero_missing {};
-            (void)ctx.Meta.ResolveEnumValueName(type.BaseType.Name, 0, &zero_missing);
-
-            if (zero_missing) {
-                throw MetadataBakerException("Invalid Property codegen tag: InventoryData enum has no zero value", tag_desc.SourceFile, tag_desc.LineNumber, name, type.BaseType.Name);
-            }
         }
 
         vector<string_view> tokens {};

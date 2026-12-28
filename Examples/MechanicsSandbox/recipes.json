@@ -295,7 +295,6 @@
       },
       "symbols": [
         "script.property.Item.CritterId",
-        "script.method.server.Critter.RefreshInventory",
         "script.event.server.Game.OnItemInvOut",
         "script.method.server.Player.GetControlledCritter",
         "script.method.server.Critter.GetItem#3e4a8f273e418d3b",
@@ -307,7 +306,7 @@
         "///@ Enum EquipmentSlot Main = 1",
         "///@ Enum EquipmentSlot Armor = 2",
         "///@ Property Item Common EquipmentSlot EquipSlot",
-        "///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData",
+        "///@ Property Item Common EquipmentSlot EquippedAt Mutable OwnerSync Persistent",
         "///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)",
         "///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)",
         "///@ RemoteCall Client EquipResult(ident itemId, bool accepted)"

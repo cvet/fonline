@@ -35,7 +35,7 @@ public:
     [[nodiscard]] auto IsAttachedCritter(ident_t cr_id) const noexcept -> bool;
 
     auto AddMapperInvItem(ident_t id, ptr<const ProtoItem> proto, nptr<const Properties> props) -> ptr<ItemView>;
-    auto AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, const vector<uint8_t>& inventory_data, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>;
+    auto AddReceivedInvItem(ident_t id, ptr<const ProtoItem> proto, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>;
     auto AddRawInvItem(ptr<ItemView> item) -> ptr<ItemView>;
     void DeleteInvItem(ptr<ItemView> item);
     void DeleteAllInvItems();

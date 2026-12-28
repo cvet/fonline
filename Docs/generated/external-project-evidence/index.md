@@ -398,8 +398,8 @@ This internal audit records discovery material, ownership decisions, and promoti
 ### Equip into a slot with one shared rule
 
 - Sources: `last-frontier:Scripts/Items.cs`, `fonline-tla:Scripts/CritterActions.fos`
-- Reusable claim: Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and publishes the accepted change.
-- Decision: The Engine owns the shared-rule pattern, the InventoryData delivery through RefreshInventory and the OnItemInvIn and OnItemInvOut events; slots, their rule and the exchange stay project policy.
+- Reusable claim: Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and writes the accepted change itself.
+- Decision: The Engine owns the shared-rule pattern and the OnItemInvIn and OnItemInvOut events; slots, their rule, their storage and the exchange stay project policy.
 - Promotion gate: A real headless client sends forged equip requests, the server refuses them and the client receives the final values of the valid ones; server tests check one event for an exchange and an empty place after a transfer to another critter.
 
 ### Derived stats with getters and setters

@@ -1150,44 +1150,6 @@ namespace TestEntityComponentProps
         CHECK(std::ranges::count(property_it->second, vector<string> {"Critter", "Server", "int32", "Marker.Step"}) == 1);
     }
 
-    SECTION("registers inventory data as its own delivery mode")
-    {
-        rig.AddSourceFile("Scripts/TestInventoryData.fos", R"(
-namespace TestInventoryData
-{
-///@ Enum PlacementKind Inside = 0
-///@ Enum PlacementKind Worn = 1
-///@ Property Item Common PlacementKind Placement Mutable Persistent InventoryData
-}
-)");
-
-        MetadataBaker baker {rig.MakeContext()};
-        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
-        REQUIRE(rig.Outputs.contains("TestPack.fometa-server"));
-
-        const auto& output {rig.Outputs.at("TestPack.fometa-server")};
-        auto tags {read_baked_tags(output)};
-        auto property_it {tags.find("Property")};
-
-        REQUIRE(property_it != tags.end());
-        CHECK(std::ranges::count(property_it->second, vector<string> {"Item", "Common", "PlacementKind", "Placement", "Mutable", "Persistent", "InventoryData"}) == 1);
-
-        EngineMetadata meta {[] { }};
-        meta.RegisterSide(EngineSideKind::ServerSide);
-        meta.RegisterEntityType("Item", true, false, true, true, true);
-        meta.RegisterEnumGroup("ItemProperty", "uint16", {{"None", 0}});
-        REQUIRE_NOTHROW(RegisterDynamicMetadata(&meta, output));
-
-        auto item_registrar {meta.GetPropertyRegistrar("Item")};
-        REQUIRE(static_cast<bool>(item_registrar));
-
-        auto placement {item_registrar->FindProperty("Placement")};
-        REQUIRE(static_cast<bool>(placement));
-        CHECK(placement->IsInventoryData());
-        CHECK_FALSE(placement->IsSynced());
-        CHECK(item_registrar->GetInventoryDataSize() == placement->GetBaseSize());
-    }
-
     SECTION("rejects invalid entity properties")
     {
         vector<pair<string_view, string_view>> cases {
@@ -1214,15 +1176,6 @@ namespace TestInventoryData
             {"///@ Property Critter Server int32 Value NullGetterForProto", "null getter can only be on virtual property"},
             {"///@ Property Critter Server int32 Value Nullable", "Nullable can only be used on FixedType or Proto entity properties"},
             {"///@ Property Critter Client int32 Value Mutable Persistent", "persistent property can't be client only"},
-            {"///@ Property Critter Common int32 Value Mutable InventoryData", "InventoryData requires a Common Mutable Item property"},
-            {"///@ Property Item Server int32 Value Mutable InventoryData", "InventoryData requires a Common Mutable Item property"},
-            {"///@ Property Item Common int32 Value InventoryData", "InventoryData requires a Common Mutable Item property"},
-            {"///@ Property Item Common int32 Value Mutable NoSync InventoryData", "sync flags invalid mixture"},
-            {"///@ Property Item Common int32 Value Mutable PublicSync InventoryData", "sync flags invalid mixture"},
-            {"///@ Property Item Common int32 Value Mutable Virtual InventoryData", "synced property can't be virtual"},
-            {"///@ Property Item Common float32 Value Mutable InventoryData", "InventoryData requires a scalar integer, boolean or enum"},
-            {"///@ Property Item Common int32[] Value Mutable InventoryData", "InventoryData requires a scalar integer, boolean or enum"},
-            {"///@ Enum PlacementKind Worn = 1\n///@ Property Item Common PlacementKind Value Mutable InventoryData", "InventoryData enum has no zero value"},
         };
 
         for (const auto& [script, message] : cases) {

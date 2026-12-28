@@ -13,7 +13,7 @@ static constexpr string_view CONTEXT_PREFIX {"$Name"};
 
 auto MapLoader::CanOverrideItemProperty(bool is_static, ptr<const Property> prop) -> bool
 {
-    if (is_static || prop->IsServerOnly() || prop->IsSynced() || prop->IsInventoryData() || prop->IsTemporary()) {
+    if (is_static || prop->IsServerOnly() || prop->IsSynced() || prop->IsTemporary()) {
         return true;
     }
     if (!prop->IsCoreProperty()) {

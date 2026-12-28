@@ -55,7 +55,6 @@ The generated property catalog says whether the engine parser can load a key. It
 - `Source/Tools/ProtoTextBaker.cpp`
 - `Source/Scripting/ServerCritterScriptMethods.cpp`
 - `Source/Scripting/ServerItemScriptMethods.cpp`
-- `Source/Server/ItemManager.cpp`
 - `Source/Scripting/ServerLocationScriptMethods.cpp`
 - `Source/Scripting/ServerMapScriptMethods.cpp`
 - `Source/Tests/Test_ConfigFile.cpp`
@@ -309,8 +308,6 @@ The property's `ScriptFuncType` metadata selects the exact signature. During ser
 - A static map fixture has a separate path. `MapManager::ReadStaticMap` binds `StaticScript` and `TriggerScript` for static items. Their checks require `ItemStatic` and `ItemTrigger` respectively. Use a dynamic placement for an ordinary item's initialization and lifetime.
 
 `CallInit` marks the entity initialized and fires the corresponding `Game.On*Init` event before invoking `InitScript`. A callback that destroys the entity prevents the later steps. A function name that cannot be resolved at runtime is a hard `ScriptException`; the engine does not silently skip it. The initialized flag is already set, so this remains the documented entity-lifecycle `Basic` guarantee rather than a rollback. An exception thrown by the script body itself is reported by `ScriptFunc::Call` and converted to a `false` result instead of propagating from the script body.
-
-`ItemManager::CreateItem` resets all [`InventoryData` fields](../../explanation/entity-and-property-model/index.md) to zero before `CallInit`. A value from a prototype or map cannot set the initial inventory state. Use a separate server property to supply a starting value, apply it in `Game.OnItemInvIn` and call `cr.RefreshInventory` with the item. Restoring a saved item preserves its persistent fields.
 
 `firstTime` is `true` for newly created entities and for the immediate call made by `SetupScript` / `SetupScriptEx`; restored world entities receive `false`. Those runtime methods invoke the callback first and persist its name only after a successful call. The typed overload rejects delegates, and both overloads throw when the function cannot be resolved or the call reports failure.
 

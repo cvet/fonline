@@ -2,7 +2,6 @@
 // Parsed by Engine tests for declaration parity; not compiled by Engine CI
 namespace MechanicsSandbox;
 
-using System.Collections.Generic;
 using FOnline;
 
 ///@ Enum EquipmentSlot Inventory = 0
@@ -10,7 +9,7 @@ using FOnline;
 ///@ Enum EquipmentSlot Armor = 2
 
 ///@ Property Item Common EquipmentSlot EquipSlot
-///@ Property Item Common EquipmentSlot EquippedAt Mutable Persistent InventoryData
+///@ Property Item Common EquipmentSlot EquippedAt Mutable OwnerSync Persistent
 
 ///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 
@@ -41,7 +40,8 @@ public static class EquipSlot
         Game.OnItemInvOut.Subscribe(OnItemInvOut);
     }
 
-    // Worn equipment can also leave with its item, for example in a transfer
+    // Worn equipment can also leave with its item, for example in a transfer. The value stays on the item until
+    // the project clears it, and the next owner would receive the item as equipped
     [Event]
     internal static void OnItemInvOut([RequiresCover] Critter cr, [RequiresCover] Item item)
     {
@@ -97,23 +97,18 @@ public static class EquipSlot
 
         if (slot == EquipmentSlot.Inventory) {
             item.EquippedAt = slot;
-            cr.RefreshInventory([item]);
             Game.OnEquipmentChanged.Fire(cr, previous, item, null);
             return true;
         }
 
         // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
         Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
-        List<Item> changed = [];
         if (occupant != null) {
             occupant.EquippedAt = EquipmentSlot.Inventory;
-            changed.Add(occupant);
         }
 
-        // The client applies the list in order, so the slot is empty before the new item takes it
+        // The owner receives the writes in this order, so the slot is empty before the new item takes it
         item.EquippedAt = slot;
-        changed.Add(item);
-        cr.RefreshInventory(changed);
 
         Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
         return true;

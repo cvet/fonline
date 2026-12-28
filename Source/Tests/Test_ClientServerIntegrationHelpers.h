@@ -80,7 +80,6 @@ namespace ClientServerIntegrationServer
         // Inventory and map items each take their own send path to the owning client
         Item carried = cr.AddItem("UnitTestSharedItem".hstr());
         carried.InventoryMark = -17;
-        cr.RefreshInventory({carried});
         Item groundItem = map.AddItem(mpos(10, 10), "UnitTestSharedItem".hstr());
         // A draw sub-layer of the item's own, which only its synced data can carry to the client
         groundItem.DrawOrderSubLayer = 3;
@@ -204,11 +203,7 @@ namespace ClientServerIntegrationServer
             second.UnitTestItemMark = 72;
             FirstInventoryId = first.Id;
             SecondInventoryId = second.Id;
-            first.InventoryMark = 65539;
-            cr.RefreshInventory({first});
-            first.InventoryMark = 0;
             second.InventoryMark = 65539;
-            cr.RefreshInventory({first, second});
             player.ClientCall.UnitTestClientPing(1);
         }
         else if (step == 8 || step == 9) {
@@ -218,7 +213,6 @@ namespace ClientServerIntegrationServer
 
             first.InventoryMark = step == 8 ? 65539 : 0;
             second.InventoryMark = step == 9 ? 65539 : 0;
-            cr.RefreshInventory({first, second});
             player.ClientCall.UnitTestClientPing(1);
         }
         else if (step == 6) {
@@ -260,7 +254,7 @@ namespace ClientServerIntegrationServer
             Item changed = cr.AddItem("UnitTestSharedItem".hstr());
             changed.UnitTestItemMark = 111;
             changed.InventoryMark = 513;
-            cr.RefreshInventory({changed});
+            changed.RefreshVisibility();
             changed.Hidden = true;
             changed.Hidden = false;
             player.ClientCall.UnitTestClientPing(1);
@@ -279,13 +273,14 @@ namespace ClientServerIntegrationServer
             else if (step == 17) {
                 Game.DestroyItem(watched);
             }
+            else if (step == 12) {
+                // The item stays visible, so both values reach the observer without a refresh
+                watched.UnitTestItemMark = 27;
+                watched.InventoryMark = 513;
+            }
             else {
                 watched.InventoryMark = step == 15 ? -1 : 513;
-                npc.RefreshInventory({watched});
-
-                if (step == 12) {
-                    watched.UnitTestItemMark = 27;
-                }
+                watched.RefreshVisibility();
             }
 
             player.ClientCall.UnitTestClientPing(1);
@@ -445,7 +440,7 @@ namespace ClientServerIntegrationClient
     int LoginSuccessCalls = 0;
     int DisconnectedCalls = 0;
     int ReceivedItemCount = 0;
-    int InvalidDetachedItemCount = 0;
+    int ReceivedMapOwnedItemCount = 0;
 
     [[ModuleInit]]
     void InitClientServerIntegrationClient()
@@ -465,8 +460,8 @@ namespace ClientServerIntegrationClient
         ReceivedItemCount += items.length();
 
         for (int i = 0; i < int(items.length()); i++) {
-            if (items[i].Ownership != ItemOwnership::Nowhere || items[i].InventoryMark != 0) {
-                InvalidDetachedItemCount++;
+            if (items[i].Ownership == ItemOwnership::MapHex) {
+                ReceivedMapOwnedItemCount++;
             }
         }
     }
@@ -525,9 +520,9 @@ namespace ClientServerIntegrationClient
         return ReceivedItemCount;
     }
 
-    int UnitTestGetInvalidDetachedItemCount()
+    int UnitTestGetReceivedMapOwnedItemCount()
     {
-        return InvalidDetachedItemCount;
+        return ReceivedMapOwnedItemCount;
     }
 
     int UnitTestReadObservedInventory()
@@ -1228,7 +1223,7 @@ namespace ClientServerIntegrationClient
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
-                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "PublicSync", "Persistent"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
@@ -1295,7 +1290,7 @@ namespace ClientServerIntegrationClient
                     {"Critter", "Common", "int32", "UnitTestClientMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     // One client-writable property per entity kind, so each send-value handler has a path
                     {"Item", "Common", "int32", "UnitTestItemMark", "Mutable", "PublicSync", "ModifiableByClient"},
-                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "Persistent", "InventoryData"},
+                    {"Item", "Common", "int32", "InventoryMark", "Mutable", "PublicSync", "Persistent"},
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},

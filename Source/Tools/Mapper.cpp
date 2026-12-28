@@ -1679,7 +1679,7 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
                 hex_item->GetMap()->RefreshItem(hex_item);
             }
         }
-        else if (auto inv_item {target.dyn_cast<ItemView>()}; inv_item && prop->IsInventoryData() && map) {
+        else if (auto inv_item {target.dyn_cast<ItemView>()}; inv_item && map) {
             // The project draws a critter with the items it wears
             if (auto cr {map->GetCritter(inv_item->GetCritterId())}) {
                 RefreshCritterView(cr);

@@ -1,42 +1,35 @@
 # Documentation Verification Report
 
-## 2026-12-27 - Review of inventory data and equipment ownership
+## 2026-12-28 - Equipment slots as ordinary project properties
 
-Reviewed the `2026.1.285-dev` change at
-`7212d6af6e541861f07968522df990cacb17900a` and corrected its code and guides
-together. The Engine now zeroes `InventoryData` whenever an item enters or
-leaves an inventory, so the guides no longer ask a project to clear it. The flag
-is a delivery mode of its own and does not combine with `NoSync`, `OwnerSync` or
-`PublicSync`. A native script library can own the inventory visibility rule.
-The server, native scripting and native extension guides describe it, and the
-native script ABI advances to version 13.
+Reviewed the whole `2026.1.285-dev` change against
+`7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` and corrected its code and guides
+together. The first revision, `7212d6af6e541861f07968522df990cacb17900a`, added an
+`InventoryData` property flag and a `Critter` method that sent such values. Both are
+gone. An equipment slot is an ordinary synchronized project property, and
+`Item.RefreshVisibility()` works for an inventory item as well. The pages about
+properties, exceptions, nullability, smart pointers, prototypes and Managed C#
+returned to their previous text. The networking, runtime, map format, native
+extension and Mapper pages describe the ordinary route.
 
-The runtime guides now state what happens when a project callback fails. The
-client reports the exception and keeps the connection. The server hides the
-item and still finishes a removal. The nullability page left an empty element of
-a script collection to the called method, although a `ptr<T>` element stopped
-the server before the method could check it. That page and the smart pointer
-page now say that the declared element type decides. A native test covers arrays
-and dictionaries.
-The changelog repeats the new flag form in its migration steps and lists the
-order of items in an exchange, the exact error texts and the search terms.
+A native script library can own the inventory visibility rule, and the native
+script ABI advances to version 13. The guides state that the Engine never resets
+a project value. The changelog lists both places where a project clears a slot,
+the order of the two writes in an exchange, the exact error texts and the search
+terms.
 
 The Equip Slot recipe was rewritten in both languages. One event reports the
 displaced and the equipped item, and it is also raised when an equipped item
 leaves the inventory. Its code blocks are contiguous parts of the checked
 Mechanics Sandbox sources.
 
-The comparison with `7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` still finds
-71 changes across 17 domains and all 63 required dispositions. Preparation
-checked 657 normative snippets and 5,599 translations. The version check and the
-recipe check passed.
+The aggregate comparison found 69 changes across 17 domains and all 62 required
+dispositions. Preparation checked 657 normative snippets and 5,598 translations.
+The version check and the recipe check passed.
 
 On Windows the native suites passed in an embedding project with Managed C# and
-in the validation project with AngelScript. The first MechanicsSandbox run failed
-in both equipment scenarios. The rewritten recipe called a method of an array
-declared without an initializer, which is a null handle in this dialect. The
-recipe and both pages now create the list explicitly, and all 32 scenarios
-pass. The C# form of the recipe is compared with the AngelScript declarations
+in the validation project with AngelScript. All 32 MechanicsSandbox scenarios
+passed. The C# form of the recipe is compared with the AngelScript declarations
 and was not compiled. The rendered site was not built.
 
 ## 2026-12-26 - Inventory and project equipment
@@ -44,10 +37,10 @@ and was not compiled. The rendered site was not built.
 Compared the working changes for `2026.1.285-dev` with
 `7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8`. Reviewed `Properties`,
 `ItemManager`, the server and client inventory paths, `ServerHooks`,
-the script bindings and the map override check. The English and Russian
-guides now explain when inventory data is reset, who receives it and how
-the owner update differs from an observer snapshot. The Mechanics Sandbox
-defines its own equipment state and event in both scripting examples.
+the script bindings and the map override check. The Mechanics Sandbox
+defines its own equipment state and event in both scripting examples. The
+review of 2026-12-28 replaced the inventory delivery that the guides of this
+revision described.
 
 Reconciled the three incoming changes from `f984e379af` through `7eeea2c7f5`.
 Kept the event lifetime and collection writeback rules, test corrections,
