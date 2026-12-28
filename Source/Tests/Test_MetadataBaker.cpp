@@ -9,8 +9,10 @@
 
 #include "DataSerialization.h"
 
+#include "ManagedInteropAbi.h"
 #include "MetadataBaker.h"
 #include "MetadataRegistration.h"
+#include "NativeScriptManifest.h"
 #include "PropertiesSerializer.h"
 
 FO_BEGIN_NAMESPACE
@@ -63,6 +65,53 @@ static void ExpectMetadataBakerError(string_view script, string_view message)
 
     MetadataBaker baker {local_rig.MakeContext()};
     REQUIRE_THROWS_WITH(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring(std::string(message)));
+}
+#endif
+
+#if FO_MANAGED_SCRIPTING || FO_NATIVE_SCRIPTING
+TEST_CASE("ScriptManifestsDistinguishEventProducersAndMutableArguments", "[scripting]")
+{
+    auto verify {[](const auto& build_hash) {
+        auto signature {[&](string_view arg_type, bool exported, string_view return_type = "int32[]", string_view callback_type = "callback(void, int32)") {
+            EngineMetadata meta {[] { }};
+            meta.RegisterSide(EngineSideKind::ServerSide);
+            meta.RegisterEntityType("Game", true, true, false, false, false);
+
+            meta.RegisterEntityEvent("Game", EntityEventDesc {.Name = "OnProbe", .Args = {{.Name = "data", .Type = meta.ResolveComplexType(arg_type)}}, .Exported = exported});
+
+            // A boxed first argument must not hide a change to the following callback
+            MethodDesc method {.Name = "ReadProbe"};
+            method.Args.emplace_back(ArgDesc {.Name = "values", .Type = meta.ResolveComplexType("int32[]")});
+            method.Args.emplace_back(ArgDesc {.Name = "visit", .Type = meta.ResolveComplexType(callback_type)});
+            method.Ret = meta.ResolveComplexType(return_type);
+            meta.RegisterEntityMethod("Game", std::move(method));
+
+            return build_hash(meta);
+        }};
+
+        uint64_t scalar {signature("int32", false)};
+        CHECK(scalar == signature("int32", false));
+        CHECK(scalar != signature("int32", true));
+        CHECK(scalar != signature("int32 &", false));
+        CHECK(scalar != signature("int32", false, "int32=>int32"));
+        CHECK(scalar != signature("int32", false, "int32[]", "callback(bool, int32)"));
+        CHECK(scalar != signature("int32", false, "int32[]", "callback(void, uint32)"));
+        CHECK(signature("int32[]", false) != signature("int32[] &", false));
+        CHECK(signature("int32=>int32", false) != signature("int32=>int32 &", false));
+    }};
+
+#if FO_MANAGED_SCRIPTING
+    SECTION("Managed")
+    {
+        verify([](const EngineMetadata& meta) { return BuildManagedAbiManifest(meta, "Server").Hash; });
+    }
+#endif
+#if FO_NATIVE_SCRIPTING
+    SECTION("Native")
+    {
+        verify([](const EngineMetadata& meta) { return BuildNativeScriptManifest(meta, "Server").Hash; });
+    }
+#endif
 }
 #endif
 

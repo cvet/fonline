@@ -117,6 +117,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/Engine/BuildTools/cmake/stages/Codegen.cmak
 target_include_directories(Probe_Baker PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource")
 add_dependencies(Probe_Baker ${FO_GEN_DEPENDENCIES})
 WriteBuildHash(Probe_Baker)
+set(FO_ANGELSCRIPT_SCRIPTING ON)
+set(FO_MANAGED_SCRIPTING ON)
+add_executable(Probe_ASCompiler ALIAS Probe_Baker)
+add_executable(Probe_ManagedScriptBaker ALIAS Probe_Baker)
 include("${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/cmake/stages/ScriptsAndBaking.cmake")
 '''
 pytestmark = pytest.mark.skipif(
@@ -348,6 +352,45 @@ def test_markers_track_head_in_source_with_spaces(tmp_path: Path) -> None:
     assert compiled == advanced_hash
     assert configure_hashes(build) == [configured_hash, advanced_hash]
     assert_markers(source, 'BakeResources', compiled)
+
+
+@pytest.mark.parametrize("generator", ("Ninja", "Unix Makefiles"))
+def test_incremental_bake_tracks_branch_and_engine_worktree(tmp_path: Path, generator: str) -> None:
+    if not shutil.which("ninja" if generator == "Ninja" else "make"):
+        pytest.skip(f"{generator} is required")
+    source = tmp_path / "source with spaces"
+    source.mkdir()
+    environment = git_environment(source)
+    run("git", "init", cwd=source, env=environment)
+    run(*GIT_COMMIT, "shared revision", cwd=source, env=environment)
+    write_fixture(source)
+    engine = source / "Engine"
+    tracked = engine / "unrelated.txt"
+    tracked.write_text("clean")
+    run("git", "init", cwd=engine, env=environment)
+    run("git", "add", tracked.name, cwd=engine, env=environment)
+    run(*GIT_COMMIT, "engine", cwd=engine, env=environment)
+    revision = run("git", "rev-parse", "HEAD", cwd=engine, env=environment)
+    build = configure(source, environment, generator=generator)
+
+    def bake(expected_runs: int, target: str = "BakeResources") -> str:
+        log = build_target(source, build, target, environment)
+        assert log.count("[CodeGen] Start code generation") == expected_runs, log
+        return (build / "GeneratedSource/EngineConfig.gen.h").read_text(encoding="utf-8")
+
+    assert f'#define FO_ENGINE_REVISION "{revision}"' in bake(1)
+    bake(0, "ForceBakeResources")
+    bake(0, "CompileAngelScript")
+    bake(0, "CompileManagedScripts")
+    run("git", "checkout", "-b", "same-revision", cwd=source, env=environment)
+    assert '#define FO_GIT_BRANCH "same-revision"' in bake(1)
+    tracked.write_text("modified")
+    assert f'#define FO_ENGINE_REVISION "{revision}-dirty"' in bake(1)
+    bake(0)
+    tracked.write_text("clean")
+    assert f'#define FO_ENGINE_REVISION "{revision}"' in bake(1)
+    bake(1, "ForceCodeGeneration")
+    bake(0)
 
 
 def test_head_switch_without_branch_advance_reconfigures(tmp_path: Path) -> None:

@@ -29,6 +29,7 @@
 #include "ProtoManager.h"
 #include "ProtoTextBaker.h"
 #include "RawCopyBaker.h"
+#include "ResourceDefaults.h"
 #include "ScriptSystem.h"
 #include "Settings.h"
 #include "SpriteGeometryBaker.h"
@@ -249,6 +250,29 @@ void MasterBaker::VerifyNotCancelled() const
     }
 }
 
+auto MasterBaker::LockOutput(string_view bake_output) -> fs::exclusive_file_lock
+{
+    FO_VERIFY_AND_THROW(!bake_output.empty(), "Resource baker cannot lock an empty output path");
+    std::error_code path_error {};
+    auto output_path {std::filesystem::weakly_canonical(std::filesystem::path {fs::make_path(fs::resolve_path(bake_output))}, path_error)};
+    FO_VERIFY_AND_THROW(!path_error, "Unable to resolve resource baking output", bake_output, path_error.message());
+
+    if (output_path.filename().empty()) {
+        output_path = output_path.parent_path();
+    }
+
+    FO_VERIFY_AND_THROW(!output_path.filename().empty(), "Resource baking output must be below a filesystem root");
+    string parent_path {fs::path_to_string(output_path.parent_path())};
+    bool parent_created {fs::create_directories(parent_path)};
+    FO_VERIFY_AND_THROW(parent_created, "Unable to create resource baking output parent", parent_path);
+    auto lock_path {output_path};
+    lock_path += ".lock";
+    string lock_name {fs::path_to_string(lock_path)};
+    auto output_lock {fs::try_lock_file(lock_name)};
+    FO_VERIFY_AND_THROW(output_lock.owns_lock(), "Resource baking output lock is unavailable", lock_name);
+    return output_lock;
+}
+
 auto MasterBaker::BakeAll() noexcept -> bool
 {
     FO_TRACE_ZONE(Baking);
@@ -264,24 +288,7 @@ auto MasterBaker::BakeAll() noexcept -> bool
     _failureMessage.clear();
 
     try {
-        FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot lock an empty output path");
-        std::error_code path_error {};
-        auto output_path {std::filesystem::weakly_canonical(std::filesystem::path {fs::make_path(fs::resolve_path(_settings->Baking.BakeOutput))}, path_error)};
-        FO_VERIFY_AND_THROW(!path_error, "Unable to resolve resource baking output", _settings->Baking.BakeOutput, path_error.message());
-
-        if (output_path.filename().empty()) {
-            output_path = output_path.parent_path();
-        }
-
-        FO_VERIFY_AND_THROW(!output_path.filename().empty(), "Resource baking output must be below a filesystem root");
-        string parent_path {fs::path_to_string(output_path.parent_path())};
-        bool parent_created {fs::create_directories(parent_path)};
-        FO_VERIFY_AND_THROW(parent_created, "Unable to create resource baking output parent", parent_path);
-        auto lock_path {output_path};
-        lock_path += ".lock";
-        string lock_name {fs::path_to_string(lock_path)};
-        output_lock = fs::try_lock_file(lock_name);
-        FO_VERIFY_AND_THROW(output_lock.owns_lock(), "Resource baking output lock is unavailable", lock_name);
+        output_lock = LockOutput(_settings->Baking.BakeOutput);
 
 #if FO_ANGELSCRIPT_SCRIPTING && defined(AS_DEBUG)
         if (std::ranges::any_of(_settings->GetResourcePacks(), [](const auto& pack) { return vec_exists(pack.Bakers, AngelScriptBaker::NAME); })) {
@@ -362,6 +369,8 @@ struct MasterBaker::PackBakeContext
     mutex BakedFilePathsLocker {};
     unordered_set<string> BakedFilePaths FO_TSA_GUARDED_BY(BakedFilePathsLocker) {};
     unordered_set<string> BakedOutputPaths FO_TSA_GUARDED_BY(BakedFilePathsLocker) {};
+    bool InputsChanged {};
+    bool RemovedOutputs {};
     bool FirstBake {};
     bool OutputAdded {};
     time_meter BakingTime {};
@@ -471,13 +480,20 @@ static auto PrepareImageDependencies(span<ImageBakingInputs> inputs, const Bakin
     return graph;
 }
 
-// Resource identity ignores the extension chain (one input can produce several differently suffixed outputs) and
-// letter case, so a name folded this way answers "is this output still wanted", never "is it spelled right"
-static auto ExcludeAllExt(string_view path) -> string
+// Compound asset suffixes can name several outputs of one input. Each text language and map instead
+// registers its exact role-specific path, including any dots within the name
+static auto OutputResourceIdentity(string_view folded_path) -> string
 {
-    size_t pos {path.rfind('/')};
-    pos = path.find('.', pos != string::npos ? pos : 0);
-    return strex(pos != string::npos ? path.substr(0, pos) : path).lower();
+    size_t extension {folded_path.rfind('.')};
+    string_view ext {extension == string_view::npos ? string_view {} : folded_path.substr(extension + 1)};
+
+    if (ext == ResourceExtensions::FotxtBin || ext == ResourceExtensions::FotxtBinServer || ext == ResourceExtensions::FomapBinServer || ext == ResourceExtensions::FomapBinClient) {
+        return string {folded_path};
+    }
+
+    size_t dir {folded_path.rfind('/')};
+    size_t pos {folded_path.find('.', dir != string_view::npos ? dir : 0)};
+    return string {folded_path.substr(0, pos)};
 }
 
 void MasterBaker::BakeAllInternal()
@@ -504,7 +520,9 @@ void MasterBaker::BakeAllInternal()
     bool usage_removed {fs::remove_file(usage_path)};
     FO_VERIFY_AND_THROW(usage_removed, "Unable to invalidate the resource usage manifest", usage_path);
     string build_hash_path {MakeOutputPath("Resources.build-hash")};
-    std::atomic_bool force_baking {ResolveRebuildMode(build_hash_path)};
+    string content_selection {MakeContentSelection()};
+    string previous_inputs {};
+    std::atomic_bool force_baking {ResolveRebuildMode(build_hash_path, content_selection, previous_inputs)};
 
     // Outputs of already baked packs are mounted here as they complete, so a later pack can read what an earlier
     // one produced
@@ -514,6 +532,7 @@ void MasterBaker::BakeAllInternal()
     auto input_dirs {MountSharedInputDirs()};
     auto pack_bake_contexts {PreparePackContexts(input_dirs, baking_output, force_baking)};
     VerifyExcludedContentPatterns(pack_bake_contexts);
+    AppendInputSelection(content_selection, previous_inputs, pack_bake_contexts);
     RunPackBakers(pack_bake_contexts, baking_output, force_baking);
 
     ReportProgress("validate", 0, packs_total, packs_total);
@@ -521,11 +540,13 @@ void MasterBaker::BakeAllInternal()
     ValidateImageEffects(pack_bake_contexts, baking_output);
 
     ReportProgress("finalize", 0, packs_total, packs_total);
-    string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
     ExpectedOutputs expected {CollectExpectedOutputs(pack_bake_contexts)};
     ReconcileStaleCasedOutputDirs(expected);
     SweepOutdatedOutputs(expected);
     SweepOutdatedBakerCache(expected);
+
+    // Root discovery reads the mounted map and prototype files, including any obsolete ones left on disk
+    string usage_manifest {CreateResourceUsageManifest(pack_bake_contexts, baking_output)};
 
     logging::write("Time {}", backing_time.get_duration());
     logging::write("Baking complete!");
@@ -541,26 +562,110 @@ void MasterBaker::BakeAllInternal()
     FO_VERIFY_AND_THROW(baking_config_hash_write_ok, "Unable to write the baking configuration hash file", baking_config_hash_path);
 
     string content_selection_path {MakeOutputPath("Resources.content-selection")};
-    bool content_selection_write_ok {fs::write_file(content_selection_path, MakeContentSelection())};
+    bool content_selection_write_ok {fs::write_file(content_selection_path, content_selection)};
     FO_VERIFY_AND_THROW(content_selection_write_ok, "Unable to write the content selection file", content_selection_path);
 
     bool build_hash_write_ok {fs::write_file(build_hash_path, FO_BUILD_HASH)};
     FO_VERIFY_AND_THROW(build_hash_write_ok, "Unable to write the build hash file", build_hash_path);
 }
 
-// The effective inputs of every pack, the profile's excluded content and its server-only text collections: a collection
-// moved between sides leaves an output under the other extension that the outdated-output sweep cannot attribute
+// ConfigBaker writes every profile. Selecting another profile can change a conversion without changing any config file
 auto MasterBaker::MakeContentSelection() const -> string
 {
-    string selection {};
+    string selection {"ContentSelectionV2\n"};
+    auto append_list {[&](string_view key, const vector<string>& values) {
+        std::format_to(std::back_inserter(selection), "{}={}", key, values.size());
+
+        for (const string& value : values) {
+            std::format_to(std::back_inserter(selection), " {}:{}", value.size(), value);
+        }
+
+        selection += '\n';
+    }};
 
     for (const auto& res_pack : _settings->GetResourcePacks()) {
-        selection += strex("[{}]\nInputDirs={}\nInputFiles={}\nInclude={}\nExclude={}\n", res_pack.Name, strex(" ").join(res_pack.InputDirs), strex(" ").join(res_pack.InputFiles), strex(" ").join(res_pack.IncludePatterns), strex(" ").join(res_pack.ExcludePatterns)).str();
+        std::format_to(std::back_inserter(selection), "Pack={}:{} {} {} {}\n", res_pack.Name.size(), res_pack.Name, res_pack.ServerOnly, res_pack.ClientOnly, res_pack.MapperOnly);
+        append_list("Bakers", res_pack.Bakers);
+        append_list("InputDirs", res_pack.InputDirs);
+        append_list("InputFiles", res_pack.InputFiles);
+        append_list("Include", res_pack.IncludePatterns);
+        append_list("Exclude", res_pack.ExcludePatterns);
     }
 
-    selection += strex("ExcludeContent={}\n", strex(" ").join(_settings->Baking.ExcludeContent)).str();
-    selection += strex("ClientTextCollections={}\n", strex(" ").join(_settings->Baking.ClientTextCollections)).str();
+    const auto& baking {_settings->Baking};
+    append_list("ExcludeContent", baking.ExcludeContent);
+    append_list("RawCopyFileExtensions", baking.RawCopyFileExtensions);
+    append_list("ProtoFileExtensions", baking.ProtoFileExtensions);
+    append_list("BakeLanguages", baking.BakeLanguages);
+    append_list("ProtoTextPacks", baking.ProtoTextPacks);
+    append_list("ClientTextCollections", baking.ClientTextCollections);
+    std::format_to(std::back_inserter(selection), "AllowRepeatedProtoParents={}\nAudioVorbisQuality={}\nDirect3DLevel9Shaders={}\n", baking.AllowRepeatedProtoParents, baking.AudioVorbisQuality, baking.Direct3DLevel9Shaders);
+#if FO_ENABLE_3D
+    std::format_to(std::back_inserter(selection), "ModelBounds={} {} {}\n", baking.PreciseModelBounds, baking.ModelAttachmentMinExtent, baking.ModelAttachmentMaxExtent);
+    std::format_to(std::back_inserter(selection), "PreviewAnimation={} {}\n", static_cast<int32_t>(_settings->Animation.PreviewStateAnim), static_cast<int32_t>(_settings->Animation.PreviewActionAnim));
+#endif
+
     return selection;
+}
+
+// Maximum write times cannot see a deletion, an older file added to an aggregate, or a switch to another provider
+void MasterBaker::AppendInputSelection(string& selection, string_view previous_inputs, vector<unique_ptr<PackBakeContext>>& contexts) const
+{
+    FO_TRACE_ZONE(Baking);
+
+    string excluded {};
+
+    for (const auto& [name, path] : _excludedContent->Files) {
+        std::format_to(std::back_inserter(excluded), "F{}:{}{}:{}", name.size(), name, path.size(), path);
+    }
+    for (const auto& [key, path] : _excludedContent->Protos) {
+        std::format_to(std::back_inserter(excluded), "P{}:{}{}:{}{}:{}", key.first.size(), key.first, key.second.size(), key.second, path.size(), path);
+    }
+
+    for (auto& context : contexts) {
+        auto has_baker {[&](string_view name) { return std::ranges::any_of(context->Bakers, [name](const auto& baker) { return baker->GetName() == name; }); }};
+        bool text {has_baker(TextBaker::NAME) || has_baker(ProtoTextBaker::NAME)};
+        bool scripts {has_baker(MetadataBaker::NAME)};
+#if FO_MANAGED_SCRIPTING
+        scripts = scripts || has_baker(ManagedScriptBaker::NAME);
+#endif
+#if FO_ANGELSCRIPT_SCRIPTING
+        scripts = scripts || has_baker(AngelScriptBaker::NAME);
+#endif
+
+        if (!text && !scripts && !has_baker(ProtoBaker::NAME) && !has_baker(MapBaker::NAME)) {
+            continue;
+        }
+
+        vector<pair<string_view, string_view>> names {};
+        names.reserve(context->FilteredFiles.GetFilesCount());
+
+        for (const FileHeader& file : context->FilteredFiles) {
+            names.emplace_back(file.GetDataSource()->GetPackName(), file.GetPath());
+        }
+
+        std::ranges::sort(names);
+        string inputs {};
+
+        for (const auto& [source, path] : names) {
+            std::format_to(std::back_inserter(inputs), "{}:{}{}:{}", source.size(), source, path.size(), path);
+        }
+
+        // Text filters see excluded names from every pack, not only the pack supplying the text
+        if (text) {
+            inputs += excluded;
+        }
+
+        string record {strex("Inputs={}:{} {:016x}\n", context->PackName.size(), context->PackName, fs::hash_data(make_const_span(inputs))).str()};
+        selection += record;
+
+        if (!_report->IsFullRebuild() && !previous_inputs.starts_with(record)) {
+            logging::write("Recheck {} because its input set changed", context->PackName);
+            context->InputsChanged = true;
+        }
+
+        previous_inputs.remove_prefix(std::min(previous_inputs.size(), record.size()));
+    }
 }
 
 auto MasterBaker::MakeOutputPath(string_view path) const -> string
@@ -570,7 +675,7 @@ auto MasterBaker::MakeOutputPath(string_view path) const -> string
 
 // Decides whether this run reuses the existing output or starts from scratch. The build hash is deleted up front
 // and rewritten only on success, so an aborted run cannot leave a half-written tree looking like a complete base
-auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
+auto MasterBaker::ResolveRebuildMode(string_view build_hash_path, string_view selection, string& previous_inputs) -> bool
 {
     FO_TRACE_ZONE(Baking);
 
@@ -607,10 +712,13 @@ auto MasterBaker::ResolveRebuildMode(string_view build_hash_path) -> bool
         rebuild_reason = "baking_config_changed";
     }
     // Another profile feeds the packs another input set, which output timestamps alone cannot detect
-    else if (prev_content_selection.has_value() && prev_content_selection.value() != MakeContentSelection()) {
+    else if (!prev_content_selection.has_value() || !prev_content_selection->starts_with(selection)) {
         logging::write("Force rebuild all resources due to content selection changed");
         force_baking = true;
         rebuild_reason = "content_selection_changed";
+    }
+    else {
+        previous_inputs = prev_content_selection->substr(selection.size());
     }
 
     if (force_baking) {
@@ -773,7 +881,7 @@ auto MasterBaker::PreparePackContext(const ResourcePackInfo& res_pack, unordered
             context->BakedFilePaths.emplace(path);
         }
 
-        if (!force_baking) {
+        if (!force_baking && !context->InputsChanged) {
             uint64_t file_write_time {fs::last_write_time(strex(context->OutputDir).combine_path(path))};
             return write_time > file_write_time;
         }
@@ -994,7 +1102,7 @@ void MasterBaker::RunPackBakers(vector<unique_ptr<PackBakeContext>>& pack_bake_c
 
             // Any produced file invalidates the incremental assumption for the orders still to come, because a
             // later baker may read what was just rewritten
-            if (bake_context->BakedFiles != 0) {
+            if (bake_context->BakedFiles != 0 || bake_context->RemovedOutputs) {
                 force_baking = true;
             }
         }
@@ -1024,6 +1132,28 @@ void MasterBaker::BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_
 {
     FO_TRACE_ZONE(Baking);
 
+    // Removing the final source leaves no aggregate for the next order to consume. A sweep after
+    // all orders would let scripts or maps read the old metadata or prototypes from the mounted pack
+    auto drop_unclaimed {[&](string_view extension) {
+        string name {ResourceExtensions::MakePackOutputName(bake_context->PackName, extension)};
+        {
+            scoped_lock lock {bake_context->BakedFilePathsLocker};
+
+            if (bake_context->BakedFilePaths.contains(name) || bake_context->BakedOutputPaths.contains(name)) {
+                return;
+            }
+        }
+
+        string path {strex(bake_context->OutputDir).combine_path(name).str()};
+
+        if (fs::exists(path)) {
+            bool removed {fs::remove_file(path)};
+            FO_VERIFY_AND_THROW(removed, "Unable to remove outdated baked aggregate", path);
+            bake_context->RemovedOutputs = true;
+            bake_context->Report->RecordOutdatedFile(strex(bake_context->PackName).combine_path(name));
+        }
+    }};
+
     for (size_t i {0}; i != bake_context->Bakers.size(); ++i) {
         auto baker {bake_context->Bakers[i].as_ptr()};
 
@@ -1043,6 +1173,18 @@ void MasterBaker::BakePackOrder(ptr<PackBakeContext> bake_context, int32_t bake_
 
             try {
                 baker->BakeFiles(bake_context->FilteredFiles);
+
+                if (baker->GetName() == MetadataBaker::NAME) {
+                    drop_unclaimed(ResourceExtensions::FometaServer);
+                    drop_unclaimed(ResourceExtensions::FometaClient);
+                    drop_unclaimed(ResourceExtensions::FometaMapper);
+                }
+                if (baker->GetName() == ProtoBaker::NAME) {
+                    drop_unclaimed(ResourceExtensions::FoproBinServer);
+                    drop_unclaimed(ResourceExtensions::FoproBinClient);
+                    drop_unclaimed(ResourceExtensions::FoproBinMapper);
+                }
+
                 bake_context->BakingTime.pause();
                 bake_context->Report->RecordBakerInvocation(bake_context->PackName, baker->GetName(), baker->GetOrder(), bake_context->FilteredFiles.GetFilesCount(), bake_context->InputBytes, baker_time.get_duration(), true, {});
             }
@@ -1149,8 +1291,9 @@ auto MasterBaker::CollectExpectedOutputs(vector<unique_ptr<PackBakeContext>>& pa
 
         auto add_expected_output {[&](const string& res_name) {
             string expected_path {static_cast<string&&>(strex(bake_context->PackName).combine_path(res_name))};
-            expected.ResourceNames.emplace(ExcludeAllExt(expected_path));
-            expected.Paths.insert_or_assign(strex(expected_path).lower().str(), expected_path);
+            string folded_path {strex(expected_path).lower().str()};
+            expected.ResourceNames.emplace(OutputResourceIdentity(folded_path));
+            expected.Paths.insert_or_assign(std::move(folded_path), expected_path);
         }};
 
         for (const auto& res_name : bake_context->BakedFilePaths) {
@@ -1283,7 +1426,7 @@ void MasterBaker::SweepOutdatedOutputs(const ExpectedOutputs& expected)
         string folded_path {strex(path).lower().str()};
         bool suppressed_image {expected.SuppressedImagePaths.contains(folded_path) && !expected.Paths.contains(folded_path)};
 
-        if (suppressed_image || expected.ResourceNames.count(ExcludeAllExt(path)) == 0) {
+        if (suppressed_image || expected.ResourceNames.count(OutputResourceIdentity(folded_path)) == 0) {
             bool remove_outdated_ok {fs::remove_file(MakeOutputPath(path))};
             FO_VERIFY_AND_THROW(remove_outdated_ok, "Unable to delete outdated baked resource", path);
             _report->RecordOutdatedFile(path);
@@ -1293,7 +1436,7 @@ void MasterBaker::SweepOutdatedOutputs(const ExpectedOutputs& expected)
 
         // Collected rather than renamed in place: renaming an entry while its directory is being iterated is
         // not defined, and the iterator could hand the same file back under its new name
-        auto it {expected.Paths.find(strex(path).lower().str())};
+        auto it {expected.Paths.find(folded_path)};
 
         if (it != expected.Paths.end() && it->second != path) {
             stale_cased_paths.emplace_back(string(path), it->second);
@@ -1355,7 +1498,7 @@ void MasterBaker::SweepOutdatedBakerCache(const ExpectedOutputs& expected)
         if (path.ends_with(dependency_cache_suffix)) {
             string_view cached_output_path {path.substr(0, path.size() - dependency_cache_suffix.size())};
 
-            if (expected.ResourceNames.count(ExcludeAllExt(cached_output_path)) == 0) {
+            if (expected.ResourceNames.count(OutputResourceIdentity(strex(cached_output_path).lower())) == 0) {
                 (void)fs::remove_file(strex(effekseer_cache_dir).combine_path(path));
                 logging::write("Delete outdated baker cache {}", path);
             }

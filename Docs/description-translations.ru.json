@@ -760,7 +760,7 @@
       "entries": {
         "/scope/contract/notes": {
           "source_sha256": "0a5837615db1ac52964f25bff754d87473c2533c0ae678b8914e21b1f7c5e5b3",
-          "translation": "Поверхность native-codegen предлагается только для оценки и остаётся привязанной к ревизии до появления поддерживаемых веток выпусков.\nSymbolCount и InventorySha256 требуют проверки владельцем каждого добавления, удаления или изменения стабильного ID."
+          "translation": "API из области native-codegen доступен только для оценки. До появления поддерживаемых веток выпусков он привязан к конкретной ревизии.\nБлагодаря проверкам SymbolCount и InventorySha256 владелец должен рассмотреть каждое добавление или удаление символа и каждое изменение стабильного идентификатора."
         },
         "/symbols/@id=migration.Property.Critter.IsControlledByPlayer/description": {
           "source_sha256": "9d90725abb538f2b9625a7d62ad75882261ebb986df8fafb5cca7a8ef823ad7b",
@@ -4522,6 +4522,10 @@
           "source_sha256": "748a568786ea2931caf8cca21c4a6387d309ee96456df44cdcf0e514b627cda5",
           "translation": "Записывает экранную позицию текста имени над корректным спрайтом карты и возвращает true либо false при отсутствии корректного спрайта; выбрасывает исключение для существа вне карты."
         },
+        "/symbols/@id=script.method.client.Critter.HoldDirectMove/description": {
+          "source_sha256": "10007aa57ed24059ba4cb9114331a66ce1db21231bef8a1af8fa05ba0366cce7",
+          "translation": "На один кадр придерживает локальное движение по MoveToDir без отправки команды остановки. Если план сохраняется, после паузы клиент наверстывает пропущенное время.\nНе влияет на другие планы. Выбрасывает исключение, если существо вне карты"
+        },
         "/symbols/@id=script.method.client.Critter.IsAnimAvailable/description": {
           "source_sha256": "ba539768a4463f5a6e4529d0f5f53a57c80b176589b416dfc57c6031e5694503",
           "translation": "Сообщает, может ли текущее представление на карте разрешить заданную пару анимаций состояния и действия; выбрасывает исключение, если существо не находится на загруженной карте."
@@ -5663,8 +5667,8 @@
           "translation": "Возвращает все клиентские представления предметов, прикрепленные к этой карте."
         },
         "/symbols/@id=script.method.client.Map.GetItemsOnHex/description": {
-          "source_sha256": "3ad1ff1a7c6de66dbfd43953a9cc8d206682d62059a980195e2aa2c8c0092062",
-          "translation": "Возвращает все клиентские представления предметов на допустимом гексе; недопустимый гекс приводит к исключению."
+          "source_sha256": "3a32b6825356088bcd6db0ef25f5093ee0beca0f19636267a183652ce18e70d4",
+          "translation": "Возвращает клиентские представления предметов на допустимом гексе, кроме тех, что уже ушли с него и лишь растворяются; недопустимый гекс приводит к исключению."
         },
         "/symbols/@id=script.method.client.Map.GetPath%2311a78e57794a1f73/description": {
           "source_sha256": "73877b069154140458df6ed8654fba7fa8fade40cd03e12d21350ee3f0f05da3",
@@ -10915,8 +10919,8 @@
           "translation": "Смещение порта UDP относительно ServerPort"
         },
         "/symbols/@id=setting.common.Network.UdpRedundancy/description": {
-          "source_sha256": "8e1be36b0f6cfcb75a6f0f98b00960013126edffd98d2c9c2cb917510ea15e03",
-          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными"
+          "source_sha256": "e75c0755c57af132470f16e393f134cb3d123ecf8b755fe6351ed00df58f35b9",
+          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными, которые помещаются в окно отправки"
         },
         "/symbols/@id=setting.common.Network.UdpResendMargin/description": {
           "source_sha256": "87a1858974211f596308e98088bffe363c31cbbdc6fba5d11f181af3312c86c4",
@@ -10927,8 +10931,8 @@
           "translation": "Интервал тика отправки UDP в миллисекундах"
         },
         "/symbols/@id=setting.common.Network.UdpWindowSize/description": {
-          "source_sha256": "0ae2e418c3f666f699d3787c86e569d03975d2aaae56ae1a570f5f2c3d773682",
-          "translation": "Размер окна надежной отправки UDP в байтах"
+          "source_sha256": "5ebfdce9b0962ce254f7e0dbf28bbe666e92921edc0ae2a50b3284aefc200162",
+          "translation": "Наибольшее число неподтверждённых байтов, которые надёжный отправитель UDP держит в пути; окно отправки подстраивается под канал ниже этого предела"
         },
         "/symbols/@id=setting.common.Network.UpdateFileMaxPortionSize/description": {
           "source_sha256": "88ad8ef808fcc52705d472d32805b8fbe76b2120bd6ff302ad5f35b873cd5d66",
@@ -11289,6 +11293,10 @@
         "/symbols/@id=setting.server.Server.MaxServerLogLines/description": {
           "source_sha256": "a389080c1c45f52a0298f241fb477dcaf08fa152398d39bdfd3753a40e52be8d",
           "translation": "Максимальное число строк серверного лога в UI"
+        },
+        "/symbols/@id=setting.server.Server.MoveBridgeCatchUpMaxMs/description": {
+          "source_sha256": "f356e84be3026336bc50b3451d36ff13a66699860c35d0e3b12cbddc04c46e2b",
+          "translation": "Сколько времени ходьбы в миллисекундах существо может выиграть сразу, когда его переносят к началу нового плана игрока; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит этот путь в составе плана"
         },
         "/symbols/@id=setting.server.Server.MoveBridgeReportHexes/description": {
           "source_sha256": "739cabff521eafd8c2911bb72cb1602a2ecd294e3efecabf96de3fd345dd5171",
@@ -14587,8 +14595,8 @@
           "translation": "Контрольные суммы артефактов"
         },
         "/helpers/@id=helper-cli.check-text-packs/description": {
-          "source_sha256": "2e65a461ce0c242524a5b9ffe15f84efe34c621bd6196d90303a555489409476",
-          "translation": "Проверить исходные пакеты .fotxt на ошибки разбора, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга."
+          "source_sha256": "5be4e62b0a1ed6e8eeaf24eb1833cccd3030ea59b4f5abe7e7ea216f08683a5a",
+          "translation": "Проверить исходные файлы .fotxt на ошибки разбора, ключи, повторённые в нескольких файлах, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга."
         },
         "/helpers/@id=helper-cli.check-text-packs/global_arguments/@id=helper-cli.check-text-packs.argument.base_dir/description": {
           "source_sha256": "27975fd4f4b222bb54996c0a6f193b11632c210676998347f44e439e85ddbbe0",
@@ -14853,20 +14861,20 @@
           "translation": "Генерация кода"
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/description": {
-          "source_sha256": "10ccc225913d13866e9c590dcaa0eec594a1d73b520e1f015c2bf0123b1b8d9e",
-          "translation": "Переводит исходные пакеты .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = \"Text\" с переносами строк в виде \\n или с --check сообщает о неконвертированных файлах."
+          "source_sha256": "dfc7694e3984fa8c59e7c1587f73d13c9f9a19b332900da3e368aa1059b9ed84",
+          "translation": "Переводит исходные файлы .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = \"Text\" с переносами строк в виде \\n, даёт файлу без секции секцию [<TextPack> <Language>] из его имени или с --check сообщает о неконвертированных файлах."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/global_arguments/@id=helper-cli.convert-fotxt-syntax.argument.check/description": {
-          "source_sha256": "67a21a637bfdc730484fa6e3607dae287bb7ededa97cba1173703f6ef17bd651",
-          "translation": "Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок."
+          "source_sha256": "7686ad5736750846c2f588fc1400797372ac7bb6dbf897f7d81011b646bdd3c8",
+          "translation": "Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок или не имеют секции."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/global_arguments/@id=helper-cli.convert-fotxt-syntax.argument.paths/description": {
           "source_sha256": "071f2c2492818fda12a6e3bf311089119a3a57450ad6bf34d338ebccdf25d939",
           "translation": "Файлы или каталоги с файлами .fotxt."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/invocation_owner": {
-          "source_sha256": "d538505d41559f6c334162b91c606abf0bac003b9783ee3b0325469bc532c671",
-          "translation": "миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок"
+          "source_sha256": "26e0b3a8588ec0b184992e2e7830a178efe7439e6b531ad30fcc962584e61bf8",
+          "translation": "миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок и пакеты по именам файлов"
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/name": {
           "source_sha256": "4c6e0df6000a27f2351e025f13f7885e080b5975e77dcfbffd6a7b7ebfbf9d28",
@@ -14985,12 +14993,12 @@
           "translation": "Действующие значения и тексты прототипов из каждого пакета сборщиков ресурсов Proto и ProtoText."
         },
         "/helpers/@id=helper-cli.fo-formats/commands/@id=helper-cli.fo-formats.command.text/arguments/@id=helper-cli.fo-formats.command.text.argument.path/description": {
-          "source_sha256": "c5fbc781c8888b1f3437bc61db87b33e7fafe2af7d5419c0fd35f15578e39700",
-          "translation": "Файл текстового пакета с именем <TextPack>.<Language>.fotxt."
+          "source_sha256": "625b9a2be0bea4351304d071ebe0ac2cd69e434a4b3e7eb264d5263ffd6c3f18",
+          "translation": "Текстовый файл; его имя для движка ничего не значит."
         },
         "/helpers/@id=helper-cli.fo-formats/commands/@id=helper-cli.fo-formats.command.text/summary": {
-          "source_sha256": "2775b989ea59cd5f4491f4c74c1ae73ae4475eac5efb1fe9179add8269be771f",
-          "translation": "Записи одного файла текстового пакета .fotxt так, как их читает ParseFotxt, до четырёх частей ключа."
+          "source_sha256": "9396cb104c31d404deb1c925db376e4b0cc3273d244cf62da01ecf1dbdac7f5f",
+          "translation": "Записи одного текстового файла .fotxt так, как их читает ParseFotxt, с полными ключами."
         },
         "/helpers/@id=helper-cli.fo-formats/description": {
           "source_sha256": "976a9ec3a12c08928dccc2fadb319152019d36fa065997fe502450d34731aca9",
@@ -21951,12 +21959,12 @@
           "translation": "Обязательный базовый исходник"
         },
         "/language_rules/@id=text-format.language.default-source-required/rationale": {
-          "source_sha256": "1a2ee76206662dac1351769cf18acc9bbcda2b384e99c263ffb644a0cba94c21",
-          "translation": "TextBaker не может нормализовать изменённый пакет без базового языка и вызывает исключение до разбора выхода."
+          "source_sha256": "0cdebe4128c32b4df46cbf587a66bc2e388e53a834157589ac69e2e04691baaf",
+          "translation": "TextBaker не может нормализовать коллекцию без базового языка и вызывает исключение до записи выхода."
         },
         "/language_rules/@id=text-format.language.default-source-required/requirement": {
-          "source_sha256": "604c7f0da81bf0561e906f03dfc6c90050f2ad5bae8443563b35855995223eda",
-          "translation": "Для каждого изменённого исходного текстового пакета выбранный набор файлов должен содержать исходник базового языка."
+          "source_sha256": "51fa831a72813a54fe7c2087fefc9049fbe90ab203bd66bdd62a69ae2f527d4e",
+          "translation": "У каждой коллекции, которую запекает TextBaker, должны быть записи на базовом языке, в каких бы файлах они ни лежали."
         },
         "/language_rules/@id=text-format.language.fallback-declaration/name": {
           "source_sha256": "f6efe1b291c9204040dd870ce92a59c971c363a3a8d0c6897b4e551a3802c2c2",
@@ -21971,16 +21979,16 @@
           "translation": "Каждая запись BakeLanguages имеет форму language или child:parent; имена уникальны, а parent обязан находиться раньше child."
         },
         "/language_rules/@id=text-format.language.filename/name": {
-          "source_sha256": "3fc6620c9672ff2eb08b49fac810300f7bf7ae5fa1cf7d1c7e707ca486f40ce2",
+          "source_sha256": "0700ba18acf23126107e97f15b7a3a84ab753db23ea7eda5d0430ef7962de680",
           "translation": "Имя исходного файла"
         },
         "/language_rules/@id=text-format.language.filename/rationale": {
-          "source_sha256": "b65777c5339248f2b50e50e8d557715d6550900f24e0f035cd1f1e2ade0b3fe1",
-          "translation": "TextBaker отклоняет любую другую форму базового имени."
+          "source_sha256": "f93fd79f5942983382c67ab4618f6fb7fbfe35db3cadff57d8029e4aa42cf1dd",
+          "translation": "Текст называют секция и ключ, поэтому бейкерам не нужно правило имён файлов, и проект раскладывает файлы как ему удобно."
         },
         "/language_rules/@id=text-format.language.filename/requirement": {
-          "source_sha256": "f2e91425a34bb14ed06a734d01f745d7f133774eb5326f7d0b8bfe4a0ba387dc",
-          "translation": "Базовое имя .fotxt содержит ровно два сегмента, разделённых точкой: имя текстового пакета и идентификатор языка."
+          "source_sha256": "95b1fdc8385edae92a8102ab6e5fe84e63a2875765b33554601caa5325e24968",
+          "translation": "TextBaker и ProtoTextBaker читают каждый файл .fotxt своего ресурсного пакета, каким бы ни было его имя: коллекция и язык записи — первые две части её полного ключа, несколько файлов могут дополнять одну коллекцию и один язык, а один файл может содержать несколько. Раскладка вроде <TextPack>.<Language>.fotxt — соглашение проекта."
         },
         "/language_rules/@id=text-format.language.identifier/name": {
           "source_sha256": "e5cecf3df64084422e5de32d5e65d0c94a202dafb4c931dfa8a9e749384fc730",
@@ -21991,20 +21999,20 @@
           "translation": "Допустимость определяется равенством имени языка, разобранному из Baking.BakeLanguages; валидатора длины или формы локали нет."
         },
         "/language_rules/@id=text-format.language.identifier/requirement": {
-          "source_sha256": "a8077b544a1c9c9e0f56fc8c579cc62ee5cac444ab97d5319d71a3a99f64f03b",
-          "translation": "Engine рассматривает суффикс имени файла как непрозрачную настроенную строку и не накладывает фиксированного ограничения на число символов."
+          "source_sha256": "6e7302213a65d26da78060340238e3ff49557a933485f4f263ffba6fcbca242b",
+          "translation": "Engine рассматривает языковую часть полного ключа как непрозрачную настроенную строку и не накладывает фиксированного ограничения на число символов."
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/name": {
-          "source_sha256": "4b33f0ea5bac55fe5e06506c54fdf02177966b221895a1bc4899465dbe4dd18a",
-          "translation": "Дополнение инкрементального набора"
+          "source_sha256": "779a1904b0f806f043c8ccedb036d63e00388ead01e3f69fdc3f7a62da71b83d",
+          "translation": "Инкрементальное перезапекание коллекции"
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/rationale": {
-          "source_sha256": "624ab53e6316e3de97f9daa1309ad89ae4e534b02e1a9e155fb4e64159e99d8f",
-          "translation": "Частичное обновление языка всё равно должно пройти нормализацию полного пакета."
+          "source_sha256": "99f60a10bb621326af710cb21fc526e2491208a96463d14c8d06ca7276fac73d",
+          "translation": "Даже когда сборщик ничего не записывает, для обнаружения выходных файлов и формирования манифеста использования ресурсов нужен полный набор языковых пакетов."
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/requirement": {
-          "source_sha256": "a24927f55c259d47f0759ed13556ecd3f2ffee9b7987c0ae58a88693b2aea277",
-          "translation": "При изменении одного языкового файла текстового пакета TextBaker включает в повторное запекание все настроенные языковые файлы того же пакета."
+          "source_sha256": "9ec5ac56b3ac894b2e1467f43fdd4e7c91ce5b684a909f613567117e87275cc8",
+          "translation": "TextBaker читает все исходные файлы и для каждой коллекции проверяет выходные файлы всех настроенных языков, включая языки, которые целиком наследуют тексты. Проверка учитывает самое позднее время изменения среди файлов, дающих записи этому языку или его родительским языкам, и исключённого содержимого. Если файл отсутствует или устарел, TextBaker пересобирает все языки этой коллекции."
         },
         "/language_rules/@id=text-format.language.text-filters/name": {
           "source_sha256": "95654d531b0e025cfabcaa9245d9dcbe3a5b8c7952683c5b17947851164de65c",
@@ -22027,8 +22035,8 @@
           "translation": "Неподдерживаемые исходные языки не создают бинарных пакетов."
         },
         "/language_rules/@id=text-format.language.unsupported/requirement": {
-          "source_sha256": "d296dadc732433dcfa0fb2ee9e396cca0b539942f999f03eb2683326eca5680c",
-          "translation": "Для исходного текстового файла с суффиксом, отсутствующим в Baking.BakeLanguages, выводится предупреждение, а файл пропускается."
+          "source_sha256": "2d8107450c51019e99fd091b031df817e97228c1ebb977c685665b06a9fe3104",
+          "translation": "Исходная запись, язык которой отсутствует в Baking.BakeLanguages, пропускается с одним предупреждением на файл и язык."
         },
         "/language_rules/@id=text-format.language.variant-cardinality/name": {
           "source_sha256": "5ff6ab275384d5ff54b401fb06e764f280bd65ec00b380c55788534da178904a",
@@ -22051,8 +22059,8 @@
           "translation": "Текст прототипов может лежать в удобных для переводчиков текстовых файлах, а не в секциях прототипов, сохраняя runtime-ключ, наследование и выход $Text."
         },
         "/proto_text_rules/@id=text-format.proto.bound-entry/requirement": {
-          "source_sha256": "bd9f8f2d92e97a35fc0cff8c7a557bedb2f6a751f01a5cfdc2615db5b46403b3",
-          "translation": "ProtoTextBaker читает каждый <Pack>.<Language>.fotxt своего ресурсного пакета. Запись, которую привязчик привязывает к типу, имени, Key2 и Key3 прототипа, является собственным текстом прототипа этого типа с учётом миграций на языке файла, где бы ни лежал файл: Key2 и Key3 становятся подключами $Text, повторный ключ добавляет вариант, а запечённый ключ остаётся {Pack}{Proto}{Key2}{Key3}."
+          "source_sha256": "b7ab04f23b1b3f8ed33daaa0e50d4b8cd4ac259f3ac61a1f6dda5d658f0ceccd",
+          "translation": "ProtoTextBaker читает каждый файл .fotxt своего ресурсного пакета. Запись, которую привязчик привязывает к типу, имени, Key2 и Key3 прототипа, является собственным текстом прототипа этого типа с учётом миграций на языке записи, каковы бы ни были её файл и коллекция: Key2 и Key3 становятся подключами $Text, повторный ключ добавляет вариант, а запечённый ключ остаётся {Pack}{Proto}{Key2}{Key3}."
         },
         "/proto_text_rules/@id=text-format.proto.complete-output-set/name": {
           "source_sha256": "a37de73ffbd9eba838bb883a4a71731eb8f17e3418dd1f574083f849adcf0c63",
@@ -22147,8 +22155,8 @@
           "translation": "Изменение одного лишь исходного текстового файла должно перезапекать текстовые пакеты прототипов, как и изменение прототипа."
         },
         "/proto_text_rules/@id=text-format.proto.raw-incremental/requirement": {
-          "source_sha256": "9315e69142d6bc436e0e3a5a4e0ec7f226871779bfe4c24469e8e9163252165d",
-          "translation": "Время изменения каждого исходного файла <Pack>.<Language>.fotxt ресурсного пакета участвует в проверке выходов ProtoText вместе со временем изменения исключённого содержимого, а для неподдерживаемого языка исходного файла выводится предупреждение, и файл пропускается."
+          "source_sha256": "4d502d559aa820621af493cbfaa2ae7a4331d4b04ae4d1e75e22b40e2d5d003d",
+          "translation": "Время изменения каждого исходного файла .fotxt ресурсного пакета участвует в проверке выходов ProtoText вместе со временем изменения исключённого содержимого, а исходная запись неподдерживаемого языка пропускается с одним предупреждением на файл и язык."
         },
         "/proto_text_rules/@id=text-format.proto.raw-text-binder/name": {
           "source_sha256": "2fe971aad7d0ecb6067df5c149ce5568b13d272a1145475ba87d8da5ad13291a",
@@ -22159,8 +22167,8 @@
           "translation": "Какие исходные записи являются текстами прототипов — проектное соглашение; спрашивая один привязчик, baker-ы получают для каждой записи один ответ."
         },
         "/proto_text_rules/@id=text-format.proto.raw-text-binder/requirement": {
-          "source_sha256": "c37e8c36117d1f9c28a03d202fa3d1011196228eb12b796a2b0bb64c35e8f50e",
-          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её файл, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, её пакет, язык и файл, а также контекст запекателя, который читает файл: через него привязчик сообщает о находке в содержимом у самой записи вызовом BakingContext::ReportDiagnostic. Отброшенная запись не попадает ни в один пакет."
+          "source_sha256": "21137fb1ba21b78cbc03890a43bef4285115ce0300e817dc12abb12034786556",
+          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её полный ключ, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, которая несёт свои коллекцию и язык, и RawTextSource с путём её файла и контекстом запекателя, который читает файл: через него привязчик сообщает о находке в содержимом у самой записи вызовом BakingContext::ReportDiagnostic. Отброшенная запись не попадает ни в один пакет."
         },
         "/proto_text_rules/@id=text-format.proto.raw-unbound/name": {
           "source_sha256": "fc54597c5332fcfa9ee306b63c66bca29c7654b47873843af4e1430336a38891",
@@ -22171,8 +22179,8 @@
           "translation": "Текстовые пакеты прототипов могут нести и вспомогательные ключи, а все остальные пакеты остаются за TextBaker."
         },
         "/proto_text_rules/@id=text-format.proto.raw-unbound/requirement": {
-          "source_sha256": "eab3cbdfd5256518e50071c70e3cab4996c0b343b97c042f2195e77097754268",
-          "translation": "Запись, которую привязчик оставляет в её пакете, из исходного файла, чей пакет входит в пакеты Baking.ProtoTextPacks, попадает в этот пакет без изменений на языке файла; такие записи остальных файлов ProtoTextBaker пропускает."
+          "source_sha256": "7222d61eaec0e7c890eb58fb59f8f68ca322ed1996d303fb2758da28aac567a4",
+          "translation": "Запись, которую привязчик оставляет в её пакете и чья коллекция входит в пакеты Baking.ProtoTextPacks, попадает в этот пакет без изменений на своём языке; такие записи остальных коллекций ProtoTextBaker пропускает."
         },
         "/proto_text_rules/@id=text-format.proto.syntax/name": {
           "source_sha256": "8f62d1bb1b504dc86a56e5104e145a94ce711c32f23dc3898053b926e10e5093",
@@ -22195,8 +22203,8 @@
           "translation": "У каждого бинарного пакета ровно один писатель, а слияние с текстами прототипов происходит только там, где запекаются прототипы."
         },
         "/proto_text_rules/@id=text-format.proto.text-baker-delegation/requirement": {
-          "source_sha256": "cb98e10229eda65bda67e3640baa7ae7c94477da2664aca21533bddd475ef18e",
-          "translation": "Когда один ресурсный пакет запрашивает и Text, и ProtoText, TextBaker пропускает исходные файлы пакетов Baking.ProtoTextPacks, которыми владеет ProtoTextBaker, и не берёт из всех остальных файлов записи, которые привязчик привязывает к прототипам; без ProtoText TextBaker запекает эти пакеты как обычные исходные пакеты, а запись, привязанная к прототипу, который сборка не исключает, приводит к ошибке запекания."
+          "source_sha256": "44f5ca722c47876eda16761aaaa9bafad48070d94a77f9f374fdefdf48f4a087",
+          "translation": "Когда один ресурсный пакет запрашивает и Text, и ProtoText, TextBaker пропускает записи коллекций Baking.ProtoTextPacks, которыми владеет ProtoTextBaker, и не берёт из всех остальных коллекций записи, которые привязчик привязывает к прототипам; без ProtoText TextBaker запекает эти коллекции как обычные исходные пакеты, а запись, привязанная к прототипу, который сборка не исключает, приводит к ошибке запекания."
         },
         "/proto_text_rules/@id=text-format.proto.unsupported-language/name": {
           "source_sha256": "6603ec3bf248c1762d57155affd9013bb4fd80f7d2d8ece55ef90d16d9e46f9a",
@@ -22318,9 +22326,9 @@
           ]
         },
         "/scope/included": {
-          "source_sha256": "737df1f561c6f22c57a4e42a8956f538a5b9f58929265b22164e22635df083e3",
+          "source_sha256": "77c45cf49586f8dc51d8f54565fc96d01b566589bb57ef985db5e558491ae7f8",
           "translation": [
-            "имена файлов .fotxt, грамматика ConfigFile без секций для записей Key1 [Key2 [Key3]] = \"Text\", продолжение строки через ' \\', переносы строк в виде \\n, комментарии, структурированные ключи и повторяющиеся варианты",
+            "грамматика ConfigFile для записей .fotxt вида Collection Language Key1 [Key2 [Key3]] = \"Text\", ключи которых дополняют заголовки секций, продолжение строки через ' \\', переносы строк в виде \\n, комментарии, структурированные ключи и повторяющиеся варианты",
             "порядок BakeLanguages, инкрементальное повторное запекание, нормализация языков при запекании и имена бинарных выходов",
             "поля $Text прототипов, исходные записи, которые проектный привязчик текстов привязывает к прототипам, маршрутизация пакетов через Baking.ProtoTextPacks, наследование, декодирование escape-последовательностей и валидация",
             "правила запекания текстов, которые регистрирует проект: привязчик исходных текстов и фильтры текстов, через которые проходит каждый записываемый текстовый пакет вместе с исключённым из сборки содержимым",
@@ -22361,12 +22369,12 @@
           "translation": "Форма исходной записи"
         },
         "/syntax_rules/@id=text-format.syntax.entry/rationale": {
-          "source_sha256": "1691dc9ccfb69c65d7ae595aec7dd3c0ec10d43546744b41148389c257dd4a59",
-          "translation": "Текстовые пакеты используют общий формат данных в стиле config, поэтому ParseFotxt читает записи, которые ConfigFile собирает в порядке файла, а LoadFromFotxt передаёт коллекцию при создании каждого TextPackKey."
+          "source_sha256": "fe06073cce0a67b8e20a5f0866eddd65bb834f5ea780f11c78d753698d7a77f2",
+          "translation": "Текстовые пакеты используют общий формат данных в стиле config, поэтому ParseFotxt читает записи, которые ConfigFile собирает в порядке файла вместе с секцией каждой, а полный ключ несёт коллекцию TextPackKey и язык пакета."
         },
         "/syntax_rules/@id=text-format.syntax.entry/requirement": {
-          "source_sha256": "5f4299bc0d20c4a3e9c657ac1420f9fce8795fae56b41c27c4c08e75a9e9e9d5",
-          "translation": "Исходный файл .fotxt — обычный ConfigFile без секций. Каждая логическая строка — запись Key1 [Key2 [Key3]] = Value: части ключа стоят до первого '=', значение — после него; коллекцию задаёт сегмент имени файла текстового пакета."
+          "source_sha256": "4b9afffa001ed75c15beab46e42521d03ef5c0fd0104fa67160b17690489de7f",
+          "translation": "Исходный файл .fotxt — обычный ConfigFile. Каждая логическая строка — запись, части ключа которой стоят до первого '=', а значение — после него. Заголовок секции [Part1 Part2 ...] приписывает свои части, разделённые пробелами, к началу ключа каждой записи после него до следующего заголовка, поэтому полный ключ — Collection Language Key1 [Key2 [Key3]]; запись до первого заголовка сама пишет свой полный ключ. Заголовки могут повторяться, файл может содержать любые коллекции и языки, а имя файла не читается."
         },
         "/syntax_rules/@id=text-format.syntax.escapes/name": {
           "source_sha256": "e56061b0649fd46c0fe23bdb66d6b345d03ca4d374002fffb62ce8dd192428fe",
@@ -22385,12 +22393,12 @@
           "translation": "Части ключа"
         },
         "/syntax_rules/@id=text-format.syntax.key-parts/rationale": {
-          "source_sha256": "bde1d7033c0a0e00cbb735b3e2e478194399af919b21319e8baaa9864ff64f74",
-          "translation": "У TextPackKey три задаваемых поля ключа, проектное соглашение может называть прототип перед ними, а исключённые символы были бы неоднозначны со значениями и разделителями."
+          "source_sha256": "052181120f2941506d34cb41abe3cc414ae18b4b6c609c01b960cecca5b6cd44",
+          "translation": "У TextPackKey три задаваемых поля ключа после коллекции, пакет содержит один язык, проектное соглашение может называть прототип перед полями ключа, а исключённые символы были бы неоднозначны со значениями и разделителями."
         },
         "/syntax_rules/@id=text-format.syntax.key-parts/requirement": {
-          "source_sha256": "2003371c7f08fb39480aa15f62b626e502393f894266695bc3a6d8c3e1eded54",
-          "translation": "От одной до трёх частей ключа разделяются пробелами; Key1 обязателен, неиспользуемые части пусты, и часть не может содержать двойную кавычку или табуляцию. Символ '#' не может попасть в ключ, потому что начинает комментарий. ParseFotxt читает и четвёртую часть, оставленную для проектного привязчика текстов, который читает запись как текст прототипа; загрузка в текстовый пакет записи, оставшейся в своём пакете, её отклоняет."
+          "source_sha256": "fcf7f4c7ff6cd1daa43ab8af4279f3acf9ef64fe6158a86c53639ab293d51dd0",
+          "translation": "Полный ключ называет коллекцию, язык и Key1; после языка допускается не больше трёх частей ключа, неиспользуемые части пусты, и часть не может содержать двойную кавычку или табуляцию. Символ '#' не может попасть в ключ, потому что начинает комментарий. ParseFotxt читает и четвёртую часть после языка, оставленную для проектного привязчика текстов, который читает запись как текст прототипа; загрузка в текстовый пакет записи, оставшейся в своём пакете, её отклоняет."
         },
         "/syntax_rules/@id=text-format.syntax.key-tuple/name": {
           "source_sha256": "679658140c90f45ceffad33b4ddc5323254c1c25fbcd8962bb769edd6b4b7ad8",
@@ -22524,6 +22532,18 @@
           "source_sha256": "aea2a3f93d77af6cbf78046840b864cf14b2115679972fa3d830ebb0a8751b43",
           "translation": "TextBaker, ProtoTextBaker и нормализация TextPack отклоняют пустой список Baking.BakeLanguages."
         },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/name": {
+          "source_sha256": "8add1517101b1971e8a6b6f4794ed4ad53e5e15d42c8535036be825978b56acc",
+          "translation": "Ключ, объявленный несколькими файлами"
+        },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/rationale": {
+          "source_sha256": "eb74b14a497245d0036d67e0a4b6643b387f0324d02b122f1af8b0b0c8eda041",
+          "translation": "Порядок вариантов из разных файлов зависел бы от порядка файлов, а у одного запечённого ключа остаётся один авторский источник."
+        },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/requirement": {
+          "source_sha256": "328dbb9004743047287f1508a8534a458bfa3818c4661434de487eebb44aeca7",
+          "translation": "Полный ключ, который один исходный файл даёт коллекции и языку, не должен давать той же коллекции и тому же языку другой исходный файл, который читает TextBaker; ключ, повторённый внутри одного файла, остаётся вариантом."
+        },
         "/validation_rules/@id=text-format.validation.malformed-raw/name": {
           "source_sha256": "7b88d3c46416774e6af7d2050120eea9afc0386c1b2d7f9ec4d2f78d093184f3",
           "translation": "Некорректный исходный текст"
@@ -22533,8 +22553,8 @@
           "translation": "ParseFotxt выбрасывает TextPackException на первой некорректной записи, а LoadFromFotxtEntries отклоняет четвёртую часть ключа, прежде чем что-либо будет добавлено."
         },
         "/validation_rules/@id=text-format.validation.malformed-raw/requirement": {
-          "source_sha256": "cbb0b18f94d216390497d2d299adf3eb40f71b5eea3e16663ea48b3171b5f7fa",
-          "translation": "Логическая строка, не имеющая вида Key1 [Key2 [Key3]] = Value (без ключа или '=', либо заголовок с '[' без ']' или без имени), больше четырёх частей ключа, четвёртая часть ключа в записи, остающейся в своём пакете, кавычка или табуляция в части ключа, незакрытое значение в кавычках (включая буквальный перевод строки внутри кавычек), текст после закрывающей кавычки или незавершённая escape-последовательность без кавычек приводит к ошибке запекания с указанием файла и строки; файл не добавляет ни одной записи."
+          "source_sha256": "eeeb88391bcba3bd84ae966f2a5a504b0c350a32b599caa6886c4a149b96311b",
+          "translation": "Логическая строка, не являющаяся записью (без ключа или '=', либо заголовок с '[' без ']' или без имени), полный ключ без коллекции, языка и Key1, больше четырёх частей ключа после языка, четвёртая часть ключа в записи, остающейся в своём пакете, кавычка или табуляция в части ключа, незакрытое значение в кавычках (включая буквальный перевод строки внутри кавычек), текст после закрывающей кавычки или незавершённая escape-последовательность без кавычек приводит к ошибке запекания с указанием файла и строки; файл не добавляет ни одной записи."
         },
         "/validation_rules/@id=text-format.validation.missing-text-pack/name": {
           "source_sha256": "775eb3308d0cbe6b33ad2227300d02b9db350384dc683d24325e09da05ebdd0c",
@@ -22585,16 +22605,16 @@
           "translation": "Ключ $Text прототипа, содержащий после $Text больше Language, Key2 и Key3, приводит к ошибке запекания."
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/name": {
-          "source_sha256": "efd86418da2bd9d2cf77e8edeac9f3fbd77bf3ae5c8043387a9b3e023df9d028",
-          "translation": "Запись пакета, повторяющая ключ прототипа"
+          "source_sha256": "69cf3ed2475c1f01e302afee10da6a4657ef485035ca0b7484e9c6bcb5a29363",
+          "translation": "Запись пакета, повторяющая другой источник"
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/rationale": {
           "source_sha256": "aff863537460ffcccef5fc3433eda98915bda48247e5dfdcbac3cc1ac1a5443b",
           "translation": "У одного запечённого ключа должен быть один источник; текст прототипа записывается привязанной записью."
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/requirement": {
-          "source_sha256": "47c80a35340d22a37ff95b04c53370ba42c488cb56f3575f926620c119420189",
-          "translation": "Запись, оставшаяся в текстовом пакете прототипов, полный ключ которой уже есть у текста прототипа этого пакета и языка, приводит к ошибке запекания."
+          "source_sha256": "6660af27736fa53b7f198b443c2adb871880de3ec10d7576c09abcccec377247",
+          "translation": "Запись, оставшаяся в текстовом пакете прототипов, полный ключ которой текст прототипа или другой исходный файл уже поместил в этот пакет и язык, приводит к ошибке запекания."
         },
         "/validation_rules/@id=text-format.validation.raw-proto-collision/name": {
           "source_sha256": "69639cbdf60cf3639f7a364b4125fb3e6ce89d5cc5329c4ebcf01ffb5a745a20",
@@ -22617,8 +22637,8 @@
           "translation": "Проекты могут хранить несвязанные исходники в более широком дереве входов, не публикуя их молча."
         },
         "/validation_rules/@id=text-format.validation.raw-unsupported-warning/requirement": {
-          "source_sha256": "d76964659bc744dd6a42358fa1c868afd175b8866f8be399e54092f11f8889ff",
-          "translation": "Файлы неподдерживаемого исходного языка создают предупреждение и не создают выход для этого языка."
+          "source_sha256": "7ed9f6559b6aed9517f83e90dc256dc639b91b1070abf615867b0beb553b049a",
+          "translation": "Исходные записи неподдерживаемого языка создают предупреждение и не создают выход для этого языка."
         },
         "/validation_rules/@id=text-format.validation.removed-brace-syntax/name": {
           "source_sha256": "a002643551a4e66f787c3c3d00221d233675e807e056dcfbb5725ed4495223da",
@@ -22637,12 +22657,12 @@
           "translation": "Заголовок секции"
         },
         "/validation_rules/@id=text-format.validation.section/rationale": {
-          "source_sha256": "a0bfc2d9e524bfd761bf804966c632f65c4f977524f57bacf983772884f46816",
-          "translation": "У текстовых ключей нет части секции, поэтому заголовок изображал бы группировку, которой запечённые ключи не несут."
+          "source_sha256": "0649618837771997d49e104e1d92c049e57de0f9145e237fb1267a50149572c3",
+          "translation": "Секция избавляет от записи коллекции и языка в каждой записи, поэтому это допустимый синтаксис; ошибка — только заголовок, который ничего не называет."
         },
         "/validation_rules/@id=text-format.validation.section/requirement": {
-          "source_sha256": "71fb508361ad0e82403af4f5aebf97641efb73738abf50ac64c3f42d4d971688",
-          "translation": "Заголовок [Section] приводит к ошибке запекания: у текстового файла нет секций, и всё его содержимое — один плоский список записей."
+          "source_sha256": "3d37035ced3a9aa6ec1ca75aeec70cd35fb72a9eaab4baec499bf9ce46138893",
+          "translation": "Заголовок секции называет части ключа, которые становятся началом записей после него; заголовок без ']' или с пустым именем приводит к ошибке запекания как некорректная строка, а запись под заголовком, который не дополняет её ключ коллекцией и языком, — как таковая."
         },
         "/validation_rules/@id=text-format.validation.text-rules-registration/name": {
           "source_sha256": "98f63a1d93c9092714d64fba1de0d8aac55f03f8cf50289d1fb30a840e8d70f7",

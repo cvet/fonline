@@ -778,40 +778,27 @@ internal static partial class Native
         return ((IList)value)[index];
     }
 
+    // Keep each key beside its value in iteration order. Native code roots the array for the whole traversal
     [CallableByEngine]
-    internal static int GetDictionaryCount(object value)
+    internal static object?[] GetDictionaryEntries(object value)
     {
-        return ((IDictionary)value).Count;
-    }
+        IDictionary dictionary = (IDictionary)value;
+        int size = checked(dictionary.Count * 2);
 
-    [CallableByEngine]
-    internal static object GetDictionaryKey(object value, int index)
-    {
-        int i = 0;
-        foreach (DictionaryEntry entry in (IDictionary)value) {
-            if (i == index) {
-                return entry.Key;
-            }
-
-            i++;
+        if (size == 0) {
+            return Array.Empty<object?>();
         }
 
-        throw new ArgumentOutOfRangeException(nameof(index));
-    }
+        object?[] entries = new object?[size];
+        int index = 0;
 
-    [CallableByEngine]
-    internal static object? GetDictionaryValue(object value, int index)
-    {
-        int i = 0;
-        foreach (DictionaryEntry entry in (IDictionary)value) {
-            if (i == index) {
-                return entry.Value;
-            }
-
-            i++;
+        foreach (DictionaryEntry entry in dictionary) {
+            entries[index++] = entry.Key;
+            entries[index++] = entry.Value;
         }
 
-        throw new ArgumentOutOfRangeException(nameof(index));
+        Invariant.Verify(index == entries.Length, "Dictionary size changed while reading entries");
+        return entries;
     }
 
     // A list per element type is built through a delegate made once per type: the engine creates one for nearly every

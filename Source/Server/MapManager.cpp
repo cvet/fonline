@@ -1201,12 +1201,20 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
         return;
     }
 
-    // No map reload clears the departing client's view when it starts a group of its own
-    if (!group_cr_id) {
-        for (ptr<Critter> member : cr->GetOffMapGroup()) {
-            if (member != cr) {
-                cr->Send_RemoveCritter(member);
-            }
+    // Exit callbacks may have changed either group. Check all recipients before sending the first removal
+    auto former_members {cr->GetOffMapGroup()};
+
+    for (ptr<Critter> member : former_members) {
+        ValidateEntityAccess(member);
+    }
+    for (ptr<Critter> member : target_group->GetMembers()) {
+        ValidateEntityAccess(member);
+    }
+
+    // Neither joining another group nor starting a new one reloads the departing client's view
+    for (ptr<Critter> member : former_members) {
+        if (member != cr) {
+            cr->Send_RemoveCritter(member);
         }
     }
 

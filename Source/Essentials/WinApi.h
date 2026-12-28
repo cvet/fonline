@@ -88,6 +88,9 @@ namespace winapi
     // Claims the space up front so a long write fails early instead of part way through
     [[nodiscard]] auto preallocate_file(int32_t fd, uint64_t size) noexcept -> bool;
 
+    // This executable with this command line, plus one environment variable the new process inherits
+    [[nodiscard]] auto start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>;
+
     // Runs a command with its output captured, chunk by chunk through the callback, returning its exit code or
     // -1. Not noexcept: the callback is caller code, and a throw from it must reach the caller, not end here
     [[nodiscard]] auto run_process_capturing_output(const string& command, const function<void(string_view)>& on_output) -> int32_t;

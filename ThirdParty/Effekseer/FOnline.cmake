@@ -2,6 +2,7 @@
 # sync with Dev/Cpp/Effekseer/CMakeLists.txt from the pinned upstream release.
 SetValue(FO_EFFEKSEER_SOURCE
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.Color.cpp"
+    "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.CoordinateSystem.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.CurveLoader.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.DefaultEffectLoader.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.DefaultFile.cpp"
@@ -25,6 +26,7 @@ SetValue(FO_EFFEKSEER_SOURCE
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.Matrix44.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.Random.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.RectF.cpp"
+    "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.RenderingTransform.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.Resource.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.ResourceManager.cpp"
     "${FO_EFFEKSEER_DIR}/Dev/Cpp/Effekseer/Effekseer/Effekseer.Setting.cpp"

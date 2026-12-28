@@ -1466,6 +1466,24 @@ namespace EntityOps
     int CoverageTargetEventTrace = 0;
 
     [[Event]]
+    void ClearStartSubscriptions()
+    {
+        Game.OnStart.UnsubscribeAll();
+    }
+
+    [[Event]]
+    EventResult StopStartChain()
+    {
+        return EventResult::StopChain;
+    }
+
+    void SubscribeStartHandlers()
+    {
+        Game.OnStart.Subscribe(ClearStartSubscriptions, EventPriority::High);
+        Game.OnStart.Subscribe(StopStartChain);
+    }
+
+    [[Event]]
     void OnCoveragePulseVoid(CoverageTarget target, int value)
     {
         CoverageTargetEventTrace = CoverageTargetEventTrace * 10 + 1;
@@ -2562,6 +2580,30 @@ TEST_CASE("AdvancedServerOperations")
     SECTION("CustomEntityEventCallbacks")
     {
         RUN_SCRIPT_FUNC("TestCustomEntityEventCallbacks");
+    }
+
+    SECTION("UnsubscribeAllKeepsTheCurrentSnapshotAndOtherBackends")
+    {
+        int32_t calls {};
+        Entity::EventCallbackData observer {};
+        observer.Priority = Entity::EventPriority::Low;
+        observer.SubscriptionPtr = make_ptr(&calls).as_uintptr();
+        observer.Callback = [&calls](FuncCallData&) {
+            calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnStart.Subscribe(std::move(observer));
+        auto unsubscribe {scope_exit([&]() noexcept { server->OnStart.Unsubscribe(make_ptr(&calls).as_uintptr()); })};
+
+        auto subscribe {server->FindFunc<void>(get_func("EntityOps::SubscribeStartHandlers"))};
+        REQUIRE(subscribe);
+        REQUIRE(subscribe.Call());
+
+        // The script removes both handlers in the first dispatch, but its second handler still stops that snapshot
+        CHECK(server->OnStart.Fire() == Entity::EventResult::StopChain);
+        CHECK(calls == 0);
+        CHECK(server->OnStart.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
     }
 
     SECTION("CustomEntityEventRefArgs")

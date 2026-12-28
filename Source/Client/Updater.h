@@ -65,11 +65,25 @@ auto WriteClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_v
 auto MakeClientRuntimeAuthorizationPath(string_view runtime_live_path) -> string;
 auto GetCurrentClientRuntimeLibraryName() -> string;
 void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept;
+// Moves a staged runtime over the live one, which may be the library this process runs from. True without a staged one
+auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool;
+// Promotes the runtime and makes the next launch choose it
+auto PublishStagedClientRuntime(string_view user_writable_path, string_view runtime_live_path) -> bool;
 // Whether a terminal result says this client is broken. An unreachable server or a full disk is not,
 // so both are deliberately kept out of the crash reporter
 auto IsUpdaterFailureReportable(UpdaterResult result) noexcept -> bool;
+// The text of the Updater collection in the client language, read from the embedded pack because nothing else is known to
+// be intact while an update runs. Falls back to the given English one
+auto GetUpdaterText(string_view key, string_view default_text, const GlobalSettings& settings) -> string;
+auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalSettings& settings) -> string;
 void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage);
 auto GetClientRuntimeLibraryExtension() noexcept -> string_view;
+
+struct UpdaterMessage
+{
+    string_view Key {};
+    string_view DefaultText {};
+};
 
 class Updater final
 {
@@ -92,6 +106,11 @@ public:
     // One iteration of network processing + UI rendering. Returns true once the updater
     // reached a terminal state and the caller should inspect GetResult()
     auto Process() -> bool;
+
+    // Keeps the finished updater on the screen with a request to restart until the player closes the client. For a client
+    // that could not restart itself
+    void ShowRestartPrompt();
+    [[nodiscard]] auto IsRestartPromptShown() const noexcept -> bool { return _restartPrompt; }
 
 private:
     enum class FinalizeResult : uint8_t
@@ -162,10 +181,14 @@ private:
 
     void DrawSplash();
     void AddText(string_view text);
-    void Abort(UpdaterResult result, string_view text);
+    void AddMessage(const UpdaterMessage& message);
+    auto GetScreenText(const UpdaterMessage& message) const -> string;
+    auto CanDrawText(string_view text) const -> bool;
+    void Abort(UpdaterResult result, const UpdaterMessage& message);
     void AbortDiskShortage(DiskSpaceShortage shortage);
     void AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space = false);
     auto GetRemainingUpdateSize() const -> uint64_t;
+    auto GetInitialDownloadSize(string_view directory) const -> uint64_t;
     void TryStart();
     void StartSynchronization();
     void HandleConnectionLoss();
@@ -260,6 +283,7 @@ private:
     fs::disk_write_file _tempFile {};
     vector<uint8_t> _updateFileBuf {};
     vector<string> _messages {};
+    string _megabytesUnit {};
     FileSystem _resources {};
     GameTimer _gameTime;
     EffectManager _effectMngr;

@@ -443,6 +443,26 @@ void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_
     _playerPlanDistanceShift = plan_distance_shift;
 }
 
+// Time the critter was brought ahead by was never seen walked. It is given back slower than it passes, so a client that
+// keeps claiming to stand further on cannot outrun its speed for long
+auto Critter::TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    constexpr int32_t drain_divider {4};
+
+    timespan drained {(current_time - _moveCatchUpTime).value() / drain_divider};
+    timespan debt {_moveCatchUpDebt > drained ? _moveCatchUpDebt - drained : timespan::zero};
+
+    if (debt + time > max_time) {
+        return false;
+    }
+
+    _moveCatchUpDebt = debt + time;
+    _moveCatchUpTime = current_time;
+    return true;
+}
+
 void Critter::StopMoving(MovingState reason)
 {
     // NOT NOT_DESTROYING: transfer teardown stops movement after IsDestroying begins

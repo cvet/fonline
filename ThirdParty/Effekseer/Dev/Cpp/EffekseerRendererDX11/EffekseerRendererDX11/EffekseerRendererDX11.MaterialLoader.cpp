@@ -36,9 +36,12 @@ MaterialLoader ::~MaterialLoader()
 		if (reader != nullptr)
 		{
 			size_t size = reader->GetLength();
+			if (size > static_cast<size_t>(INT32_MAX))
+				return nullptr;
 			std::vector<char> data;
 			data.resize(size);
-			reader->Read(data.data(), size);
+			if (reader->Read(data.data(), size) != size)
+				return nullptr;
 
 			return Load(data.data(), (int32_t)size, ::Effekseer::MaterialFileType::Compiled);
 		}
@@ -51,9 +54,12 @@ MaterialLoader ::~MaterialLoader()
 		if (reader != nullptr)
 		{
 			size_t size = reader->GetLength();
+			if (size > static_cast<size_t>(INT32_MAX))
+				return nullptr;
 			std::vector<char> data;
 			data.resize(size);
-			reader->Read(data.data(), size);
+			if (reader->Read(data.data(), size) != size)
+				return nullptr;
 
 			return Load(data.data(), (int32_t)size, ::Effekseer::MaterialFileType::Code);
 		}
@@ -117,10 +123,10 @@ MaterialLoader ::~MaterialLoader()
 										binary->GetPixelShaderSize(shaderTypes[st])),
 									vl,
 									"MaterialStandardRenderer");
-
-			if (shader == nullptr)
-				return false;
 		}
+
+		if (shader == nullptr)
+			return nullptr;
 
 		auto vertexUniformSize = parameterGenerator.VertexShaderUniformBufferSize;
 		auto pixelUniformSize = parameterGenerator.PixelShaderUniformBufferSize;
@@ -160,7 +166,7 @@ MaterialLoader ::~MaterialLoader()
 									 "MaterialStandardModelRenderer");
 
 		if (shader == nullptr)
-			return false;
+			return nullptr;
 
 		auto vertexUniformSize = parameterGenerator.VertexShaderUniformBufferSize;
 		auto pixelUniformSize = parameterGenerator.PixelShaderUniformBufferSize;

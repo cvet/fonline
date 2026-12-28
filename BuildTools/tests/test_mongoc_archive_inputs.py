@@ -32,7 +32,7 @@ def test_mongoc_archive_preserves_protocol_checks_and_client_operations(tmp_path
     (tmp_path / "CMakeLists.txt").write_text(
         'cmake_minimum_required(VERSION 3.22)\nproject(MongocArchiveInputs C)\n'
         'set(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n'
-        'foreach(option ENABLE_SHARED ENABLE_TESTS ENABLE_EXAMPLES ENABLE_UNINSTALL ENABLE_SSL ENABLE_SASL ENABLE_SRV ENABLE_MONGODB_AWS_AUTH ENABLE_CLIENT_SIDE_ENCRYPTION ENABLE_SNAPPY ENABLE_ZSTD ENABLE_ZLIB)\n'
+        'foreach(option BUILD_TESTING ENABLE_SHARED ENABLE_TESTS ENABLE_EXAMPLES ENABLE_UNINSTALL ENABLE_SSL ENABLE_SASL ENABLE_SRV ENABLE_MONGODB_AWS_AUTH ENABLE_CLIENT_SIDE_ENCRYPTION ENABLE_SNAPPY ENABLE_ZSTD ENABLE_ZLIB)\n'
         '    set(${option} OFF CACHE STRING "" FORCE)\nendforeach()\n'
         'set(ENABLE_STATIC BUILD_ONLY CACHE STRING "" FORCE)\n'
         f'add_subdirectory("{(ENGINE_ROOT / "ThirdParty/mongo-c-driver").as_posix()}" mongo)\n'

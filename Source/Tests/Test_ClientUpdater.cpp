@@ -10,6 +10,7 @@
 #include "ResourcePack.h"
 #include "Settings.h"
 #include "Test_BakerHelpers.h"
+#include "TextPack.h"
 #include "Updater.h"
 
 FO_BEGIN_NAMESPACE
@@ -148,6 +149,32 @@ TEST_CASE("ClientUpdaterMeetsAnOfflineServerAsAConnectionFailure")
     // The generic Failed result would tell the player to reinstall a client that is not at fault, and
     // would file one crash report for every server restart
     CHECK_FALSE(IsUpdaterFailureReportable(updater.GetResult()));
+}
+
+TEST_CASE("ClientUpdaterHoldsTheScreenOnceAskedToPromptForARestart")
+{
+    using namespace TestClientUpdater;
+
+    GlobalSettings client_settings {MakeUpdaterClientSettings(FindUnusedServerPort())};
+    string bake_output {PrepareUpdaterBakeOutput()};
+    auto cleanup_bake_output {scope_exit([&bake_output]() noexcept { (void)fs::remove_dir_tree(bake_output); })};
+    BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, bake_output);
+    BakerTests::OverrideSetting(client_settings.Client.Language, string {"test"});
+
+    // The fixture font draws few letters, and a request it could not draw would go to a system message box
+    hash_storage hashes {};
+    TextPack texts {&hashes};
+    texts.LoadFromFotxtEntries(ParseFotxt("[Updater test]\nRestartRequired = \"AAA\"\n", "Updater.test.fotxt"), "Updater.test.fotxt");
+    REQUIRE(fs::write_file(strex(bake_output).combine_path("Embedded/Embedded.Updater.test.fotxt-bin").str(), texts.GetBinaryData()));
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    REQUIRE(WaitForUpdaterResult(updater));
+    CHECK_FALSE(updater.IsRestartPromptShown());
+    CHECK(updater.Process());
+
+    updater.ShowRestartPrompt();
+    CHECK(updater.IsRestartPromptShown());
+    CHECK_FALSE(updater.Process());
 }
 
 TEST_CASE("ClientUpdaterGivesUpOnAServerThatStopsAnswering")

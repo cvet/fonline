@@ -164,8 +164,6 @@ auto IsNativeScriptAbiValueRefType(const BaseTypeDesc& type) noexcept -> bool;
 auto IsNativeScriptFieldRefType(const BaseTypeDesc& type) noexcept -> bool;
 auto FindNativeScriptRefTypeMethod(const RefTypeDesc& ref_type, string_view name) noexcept -> nptr<const MethodDesc>;
 
-// Metadata spelling of a type: `int32`, `string[]`, `hstring=>int32[]`, `callback(void,int32)`
-auto MakeNativeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
 auto MakeNativeScriptPropertyType(ptr<const Property> prop) -> ComplexTypeDesc;
 
 FO_END_NAMESPACE

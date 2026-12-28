@@ -358,6 +358,25 @@ void ScriptGenericCall(ptr<AngelScript::asIScriptGeneric> gen, bool add_obj, con
     }
 }
 
+static void CopyScriptArray(ptr<const ScriptArray> array, ptr<const DataAccessor> accessor, ptr<void> destination)
+{
+    int32_t count {array->GetSize()};
+    accessor->ClearArray(destination);
+
+    for (int32_t i {0}; i < count; i++) {
+        accessor->AddArrayElement(destination, array->At(i));
+    }
+}
+
+static void CopyScriptDict(ptr<const ScriptDict> dict, ptr<const DataAccessor> accessor, ptr<void> destination)
+{
+    accessor->ClearDict(destination);
+
+    for (const auto& [key, value] : *dict->GetMap()) {
+        accessor->AddDictElement(destination, key, value);
+    }
+}
+
 void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call)
 {
     FO_TRACE_ZONE(Script);
@@ -442,13 +461,12 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
             auto base_type {make_ptr(&arg_type->BaseType)};
             auto arg_data {call.ArgsData[i]};
 
-            if (arg_type->Kind == ComplexTypeKind::Simple) {
-                if (arg_type->IsMutable) {
-                    // Unified mutable slot: the slot already is the address of the caller's variable
-                    // (the value itself or the handle cell), so it is the reference address as-is
-                    FO_AS_VERIFY(ctx->SetArgAddress(i, arg_data.get()));
-                }
-                else if (base_type->IsEntity || base_type->IsRefType) {
+            // A mutable handle, including an array or dictionary, names the caller's cell even after rebinding
+            if (arg_type->IsMutable) {
+                FO_AS_VERIFY(ctx->SetArgAddress(i, arg_data.get()));
+            }
+            else if (arg_type->Kind == ComplexTypeKind::Simple) {
+                if (base_type->IsEntity || base_type->IsRefType) {
                     SetScriptArgObjectFromHandleSlot(ctx, i, arg_data);
                 }
                 else if (base_type->IsObject) {
@@ -509,8 +527,10 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
         }
     }
     else {
-        array<nptr<void>, MAX_CALL_ARGS> mutable_data {};
-        array<int32_t, MAX_CALL_ARGS> enum_mutable_data {};
+        // The script may replace a handle before returning or throwing. The slot owns whichever object it leaves
+        using MutableSlot = variant<std::monostate, int32_t, refcount_nptr<ScriptArray>, refcount_nptr<ScriptDict>>;
+        small_vector<MutableSlot, 8> mutable_data {};
+        mutable_data.resize(call.ArgsData.size());
 
         for (AngelScript::asUINT i {0}; i < call.ArgsData.size(); i++) {
             auto arg_type {make_ptr(&func_desc->Args[i].Type)};
@@ -520,9 +540,9 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
             if (arg_type->Kind == ComplexTypeKind::Simple) {
                 if (arg_type->IsMutable) {
                     if (base_type->IsEnum && base_type->EnumUnderlyingType->Size != sizeof(int32_t)) {
-                        mutable_data[i] = make_nptr(&enum_mutable_data[i]).void_cast();
-                        memory::copy(mutable_data[i], arg_data, base_type->Size);
-                        FO_AS_VERIFY(ctx->SetArgAddress(i, mutable_data[i].get()));
+                        int32_t& slot {mutable_data[i].emplace<int32_t>()};
+                        memory::copy(&slot, arg_data, base_type->Size);
+                        FO_AS_VERIFY(ctx->SetArgAddress(i, &slot));
                     }
                     else {
                         FO_AS_VERIFY(ctx->SetArgAddress(i, arg_data.get()));
@@ -557,9 +577,8 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 }
 
                 if (arg_type->IsMutable) {
-                    mutable_data[i] = arr;
-                    FO_AS_VERIFY(ctx->SetArgAddress(i, GetNullableHandleSlotAddress(&mutable_data[i]).get()));
-                    (void)arr.release_ownership();
+                    auto& slot {mutable_data[i].emplace<refcount_nptr<ScriptArray>>(std::move(arr))};
+                    FO_AS_VERIFY(ctx->SetArgAddress(i, slot.get_pp()));
                 }
                 else {
                     FO_AS_VERIFY(ctx->SetArgObject(i, arr.get()));
@@ -575,9 +594,8 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 }
 
                 if (arg_type->IsMutable) {
-                    mutable_data[i] = dict;
-                    FO_AS_VERIFY(ctx->SetArgAddress(i, GetNullableHandleSlotAddress(&mutable_data[i]).get()));
-                    (void)dict.release_ownership();
+                    auto& slot {mutable_data[i].emplace<refcount_nptr<ScriptDict>>(std::move(dict))};
+                    FO_AS_VERIFY(ctx->SetArgAddress(i, slot.get_pp()));
                 }
                 else {
                     FO_AS_VERIFY(ctx->SetArgObject(i, dict.get()));
@@ -610,22 +628,12 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                     if (is_ref_type && func_desc->Ret.Kind == ComplexTypeKind::Array) {
                         auto arr {cast_from_void<ScriptArray*>(ret_obj.get())};
                         FO_VERIFY_AND_THROW(arr, "Returned AngelScript array handle is null");
-                        int32_t arr_size {arr->GetSize()};
-                        call.Accessor->ClearArray(call.RetData);
-
-                        for (int32_t j {0}; j < arr_size; j++) {
-                            call.Accessor->AddArrayElement(call.RetData, arr->At(j));
-                        }
+                        CopyScriptArray(arr, call.Accessor, call.RetData);
                     }
                     else if (is_ref_type && (func_desc->Ret.Kind == ComplexTypeKind::Dict || func_desc->Ret.Kind == ComplexTypeKind::DictOfArray)) {
                         auto dict {cast_from_void<ScriptDict*>(ret_obj.get())};
                         FO_VERIFY_AND_THROW(dict, "Returned AngelScript dictionary handle is null");
-                        ptr<const map<void*, void*, ScriptDict::ScriptDictComparator>> dict_map {dict->GetMap()};
-                        call.Accessor->ClearDict(call.RetData);
-
-                        for (const auto& kv : *dict_map) {
-                            call.Accessor->AddDictElement(call.RetData, kv.first, kv.second);
-                        }
+                        CopyScriptDict(dict, call.Accessor, call.RetData);
                     }
                     else if (is_ref_type) {
                         auto cur_obj {NativeDataProvider::ReadHandleSlot(call.RetData)};
@@ -656,46 +664,19 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 }
             }
 
-            for (AngelScript::asUINT i {0}; i < call.ArgsData.size(); i++) {
-                nptr<void> mutable_entry {mutable_data[i]};
+            for (size_t i {0}; i < mutable_data.size(); i++) {
+                const MutableSlot& slot {mutable_data[i]};
 
-                if (mutable_entry) {
-                    auto arg_type {make_ptr(&func_desc->Args[i].Type)};
-                    auto arg_data {call.ArgsData[i]};
-                    FO_VERIFY_AND_THROW(arg_type->IsMutable, "Argument type is not mutable");
-
-                    if (arg_type->Kind == ComplexTypeKind::Simple) {
-                        auto base_type {make_ptr(&arg_type->BaseType)};
-                        FO_VERIFY_AND_THROW(base_type->IsEnum, "Mutable AngelScript argument base type is not enum");
-                        memory::copy(arg_data, mutable_entry, base_type->Size);
-                    }
-                    else if (arg_type->Kind == ComplexTypeKind::Array) {
-                        auto arr {cast_from_void<ScriptArray*>(mutable_entry)};
-                        FO_VERIFY_AND_THROW(arr, "Mutable argument array handle is null");
-                        int32_t arr_size {arr->GetSize()};
-                        call.Accessor->ClearArray(arg_data);
-
-                        for (int32_t j {0}; j < arr_size; j++) {
-                            call.Accessor->AddArrayElement(arg_data, arr->At(j));
-                        }
-
-                        arr->Release();
-                    }
-                    else if (arg_type->Kind == ComplexTypeKind::Dict) {
-                        auto dict {cast_from_void<ScriptDict*>(mutable_entry)};
-                        FO_VERIFY_AND_THROW(dict, "Mutable argument dictionary handle is null");
-                        auto dict_map {dict->GetMap()};
-                        call.Accessor->ClearDict(arg_data);
-
-                        for (const auto& kv : *dict_map) {
-                            call.Accessor->AddDictElement(arg_data, kv.first, kv.second);
-                        }
-
-                        dict->Release();
-                    }
-                    else {
-                        throw NotSupportedException(FO_LINE_STR);
-                    }
+                if (auto number {std::get_if<int32_t>(&slot)}) {
+                    memory::copy(call.ArgsData[i], number, func_desc->Args[i].Type.BaseType.Size);
+                }
+                else if (auto array {std::get_if<refcount_nptr<ScriptArray>>(&slot)}) {
+                    FO_VERIFY_AND_THROW(*array, "Mutable argument array handle is null");
+                    CopyScriptArray(*array, call.Accessor, call.ArgsData[i]);
+                }
+                else if (auto dict {std::get_if<refcount_nptr<ScriptDict>>(&slot)}) {
+                    FO_VERIFY_AND_THROW(*dict, "Mutable argument dictionary handle is null");
+                    CopyScriptDict(*dict, call.Accessor, call.ArgsData[i]);
                 }
             }
         }

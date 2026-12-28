@@ -1,5 +1,17 @@
 include_guard()
 
+if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -c
+            "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from engine_version import read_engine_revision; print(read_engine_revision(Path(sys.argv[2])))"
+            "${engineRoot}/BuildTools" "${engineRoot}"
+        OUTPUT_VARIABLE revision
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY)
+    file(CONFIGURE OUTPUT "${revisionPath}" CONTENT "${revision}\n" @ONLY)
+    return()
+endif()
+
 function(CollectGitHeadDependencies gitRoot outputVariable)
     set(gitDependencies "")
     if(EXISTS "${gitRoot}/.git")

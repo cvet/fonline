@@ -242,8 +242,8 @@ $Text ru18 Desc = Overlay parent desc ru18
 $Name = FallbackOverlayChild
 $Parent = FallbackOverlayParent
 )");
-        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "Item FallbackBase Desc = \"Base desc ru\"\nItem FallbackRawChild Desc = \"Raw child desc ru\"\nItem FallbackOverlayChild Desc = \"Overlay child desc ru\"\n");
-        local_rig.AddSourceFile("Texts/Items.ru18.fotxt", "Item FallbackBase Desc = \"Base desc ru18\"\n");
+        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "[Items russ]\nItem FallbackBase Desc = \"Base desc ru\"\nItem FallbackRawChild Desc = \"Raw child desc ru\"\nItem FallbackOverlayChild Desc = \"Overlay child desc ru\"\n");
+        local_rig.AddSourceFile("Texts/Items.ru18.fotxt", "[Items ru18]\nItem FallbackBase Desc = \"Base desc ru18\"\n");
 
         auto ctx {local_rig.MakeContext("ProtoTextRawFallbackChain")};
         SetTypedProtoTextBinder(*ctx);
@@ -403,10 +403,12 @@ $Text engl Name = Checked
 $Name = MergedItem
 $Text engl Name = Proto name
 )");
-        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "Item MergedItem Desc = \"Raw description\"\nRawOnly = \"First\"\nRawOnly = \"Second\"\nRawOnly Desc Short = \"Short\"\n");
-        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "Item MergedItem Desc = \"Raw ru\"\n");
-        local_rig.AddSourceFile("Texts/Critters.engl.fotxt", "RawCritter = \"Raw critter\"\n");
-        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Ignored = \"Not a prototype pack\"\nItem MergedItem Short = \"From another file\"\n");
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\nItem MergedItem Desc = \"Raw description\"\nRawOnly = \"First\"\nRawOnly = \"Second\"\nRawOnly Desc Short = \"Short\"\n");
+        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "[Items russ]\nItem MergedItem Desc = \"Raw ru\"\n");
+        local_rig.AddSourceFile("Texts/Critters.engl.fotxt", "[Critters engl]\nRawCritter = \"Raw critter\"\n");
+        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "[Game engl]\nIgnored = \"Not a prototype pack\"\nItem MergedItem Short = \"From another file\"\n");
+        // The sections name the packs and languages of a file whatever its name; an unsupported language is skipped
+        local_rig.AddSourceFile("Texts/Shared.fotxt", "[Items engl]\nShared = \"Shared\"\n[Items russ]\nShared = \"Shared ru\"\n[Items span]\nShared = \"Skipped\"\n");
 
         auto ctx {local_rig.MakeContext("ProtoTextMerge")};
         SetTypedProtoTextBinder(*ctx);
@@ -430,6 +432,8 @@ $Text engl Name = Proto name
         CHECK(items_russ.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Desc"), 0) == "Raw ru");
         CHECK(items_russ.GetStr(MakeTextKey(hashes, "Items", "MergedItem", "Name"), 0) == "Proto name");
         CHECK(items_russ.GetStrCount(MakeTextKey(hashes, "Items", "RawOnly")) == 1);
+        CHECK(items_engl.GetStr(MakeTextKey(hashes, "Items", "Shared"), 0) == "Shared");
+        CHECK(items_russ.GetStr(MakeTextKey(hashes, "Items", "Shared"), 0) == "Shared ru");
         CHECK(critters_russ.GetStr(MakeTextKey(hashes, "Critters", "RawCritter"), 0) == "Raw critter");
     }
 
@@ -438,7 +442,7 @@ $Text engl Name = Proto name
         TestRig local_rig {};
         OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
-        local_rig.AddSourceFile("Texts/Locations.engl.fotxt", "Outpost = \"Outpost\"\n");
+        local_rig.AddSourceFile("Texts/Locations.engl.fotxt", "[Locations engl]\nOutpost = \"Outpost\"\n");
 
         ProtoTextBaker baker {local_rig.MakeContext("ProtoTextRawOnly")};
         REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
@@ -460,7 +464,7 @@ $Text engl Name = Proto name
 $Name = CollisionBase
 $Text engl Name = Base
 )");
-            local_rig.AddSourceFile("Texts/Items.engl.fotxt", string(raw_text));
+            local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\n" + string(raw_text));
 
             auto ctx {local_rig.MakeContext("ProtoTextCollision")};
             SetTypedProtoTextBinder(*ctx);
@@ -480,6 +484,23 @@ $Text engl Name = Base
         CHECK_THROWS_AS(bake_collision("Critter CollisionBase = \"Wrong type\"\n"), ProtoTextBakerException);
     }
 
+    SECTION("RejectsPackKeyOfTwoRawFiles")
+    {
+        auto bake_two_files {[](string_view other_text) {
+            TestRig local_rig {};
+            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+            local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\nLoose = \"First file\"\n");
+            local_rig.AddSourceFile("Texts/Other.fotxt", string(other_text));
+
+            ProtoTextBaker baker {local_rig.MakeContext("ProtoTextTwoFiles")};
+            baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
+        }};
+
+        CHECK_THROWS_AS(bake_two_files("[Items engl]\nLoose = \"Second file\"\n"), ProtoTextBakerException);
+        CHECK_NOTHROW(bake_two_files("[Items engl]\nOther = \"Second file\"\n"));
+    }
+
     SECTION("DropsTextsOfExcludedPrototypesAndRejectsUnknownOnes")
     {
         auto bake_raw {[](string_view raw_text) {
@@ -489,7 +510,7 @@ $Text engl Name = Base
             local_rig.AddSourceFile("Items/Kept.fopro", R"([ProtoItem]
 $Name = KeptItem
 )");
-            local_rig.AddSourceFile("Texts/Items.engl.fotxt", string(raw_text));
+            local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\n" + string(raw_text));
 
             auto excluded {safe_alloc::make_shared<ExcludedContent>()};
             excluded->Protos.emplace(pair {string("Item"), string("ExcludedItem")}, "ProtoTextExcluded/Items/Excluded.fopro");
@@ -525,7 +546,8 @@ $Name = InheritOverride
 $Parent = InheritBase
 $Text engl = Proto override
 )");
-        local_rig.AddSourceFile("Texts/Items.engl.fotxt", R"(Item InheritBase = "Base name"
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", R"([Items engl]
+Item InheritBase = "Base name"
 Item InheritBase Desc = "First"
 Item InheritBase Desc = "Second"
 Item InheritChild Desc = "Child description"
@@ -558,7 +580,7 @@ $Name = TimedItem
 $Text engl Name = Timed
 )",
             77);
-        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "Item TimedItem Desc = \"Newer\"\n", 99);
+        local_rig.AddSourceFile("Texts/Game.engl.fotxt", "[Game engl]\nItem TimedItem Desc = \"Newer\"\n", 99);
 
         vector<pair<string, uint64_t>> checks {};
         ProtoTextBaker baker {local_rig.MakeContext("ProtoTextTimed", [&checks](string_view path, uint64_t write_time) {
@@ -585,7 +607,7 @@ $Text engl Name = Routed item
 [ProtoLocation]
 $Name = RoutedLocation
 )");
-        local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "Location RoutedLocation RoutedMap Name = \"Map in location\"\nNote = \"Stays in its own pack\"\n");
+        local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "[Notes engl]\nLocation RoutedLocation RoutedMap Name = \"Map in location\"\nNote = \"Stays in its own pack\"\n");
 
         auto ctx {local_rig.MakeContext("ProtoTextRouted")};
         SetTypedProtoTextBinder(*ctx);
@@ -613,7 +635,7 @@ $Name = RoutedLocation
             local_rig.AddSourceFile("Content/Packs.fopro", string(proto_source));
 
             if (!raw_text.empty()) {
-                local_rig.AddSourceFile("Texts/Notes.engl.fotxt", string(raw_text));
+                local_rig.AddSourceFile("Texts/Notes.engl.fotxt", "[Notes engl]\n" + string(raw_text));
             }
 
             auto ctx {local_rig.MakeContext("ProtoTextPacksConfig")};
@@ -658,12 +680,13 @@ $Name = RoutedLocation
         local_rig.AddSourceFile("Items/Bound.fopro", R"([ProtoItem]
 $Name = BoundItem
 )");
-        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "Own BoundItem Desc = \"Bound\"\nDrop BoundItem = \"Dropped\"\nLoose = \"Pack entry\"\n");
+        local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\nOwn BoundItem Desc = \"Bound\"\nDrop BoundItem = \"Dropped\"\nLoose = \"Pack entry\"\n");
 
         auto ctx {local_rig.MakeContext("ProtoTextBinder")};
         ctx->GetTextRules().SetRawTextBinder([](const FotxtEntry& entry, const RawTextSource& source) {
-            CHECK(source.Pack == "Items");
-            CHECK(source.Language == "engl");
+            CHECK(entry.Collection == "Items");
+            CHECK(entry.Language == "engl");
+            CHECK(source.Path.ends_with("Texts/Items.engl.fotxt"));
             CHECK(source.Context);
 
             if (entry.Key1 == "Own") {

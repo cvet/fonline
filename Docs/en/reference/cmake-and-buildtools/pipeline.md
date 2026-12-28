@@ -160,10 +160,14 @@ Start here when a new hand-authored source file must become part of a core engin
 
 Constructs the code-generation command and output set. It passes project and engine metadata to `BuildTools/codegen.py`, including main config, build hash, generated output path, project names, embedded data capacity, metadata source files, and added common headers.
 
-`CodeGeneration` tracks arguments, metadata and the generator script through
-the `CodeGenTouch` stamp. Generated headers, includes and C++ files are
-byproducts: unchanged content keeps its timestamp, even after
-`ForceCodeGeneration`, so a refreshed stamp alone does not recompile consumers.
+`CodeGeneration` tracks the argument file, metadata, templates, generator,
+Engine version and Git inputs through the `CodeGenTouch` stamp. Switching
+project branches at the same commit updates `FO_GIT_BRANCH`. In an Engine
+checkout, `CodeGenerationRevision` checks the tracked worktree on each build
+and updates its input file when the revision or its `-dirty` suffix changes.
+The generator replaces each changed file atomically. The comparison preserves
+line boundaries and treats LF and CRLF as equivalent. Unchanged headers,
+includes and C++ files keep their timestamps even after `ForceCodeGeneration`.
 Before consumers run, `EnsureCodegenOutputs.cmake` restores missing outputs
 using the same generator command, including on Makefiles where byproduct
 dependencies alone cannot repair them. Generator failures remain build failures.
@@ -172,6 +176,13 @@ when their content changes. `test_codegen_cmake_dependencies.py` exercises
 normal/forced generation, invalidation, missing header/source repair and repair
 failure with Makefiles and Ninja. These generator-specific checks do not prove
 that Visual Studio avoids repeated generation after a no-change reconfigure.
+
+For Managed builds, `ManagedPInvokeTable` waits for `SetupManagedRuntime`.
+The generated lookup table depends on the symbol reader, the generator and
+the shim archives themselves. Replacing an archive refreshes its table even
+when the runtime setup marker is unchanged. The fixed source path
+`ManagedPInvokeTable.gen.cpp` includes the Debug or Release table selected
+by the same configuration as Mono.
 
 Related doc: [GeneratedApiAndMetadata.md](../metadata/index.md).
 
@@ -220,7 +231,7 @@ See [Applications](../applications.md).
 Creates custom targets for script compilation and resource baking. Current responsibilities include:
 
 - AngelScript compilation through the project AS compiler target when AngelScript scripting is enabled.
-- Managed C# compilation through the standalone project `ManagedScriptBaker` when `FO_MANAGED_SCRIPTING` is enabled. `CompileManagedScripts` follows `ForceCodeGeneration`, uses the configured managed source directories/references/analyzers, and emits per-pack target assemblies plus API/ABI `.gen.cs`, `.gen.csproj`, and `.gen.sln` files. Runtime setup and payload preparation are separate targets.
+- Managed C# compilation through the standalone project `ManagedScriptBaker` when `FO_MANAGED_SCRIPTING` is enabled. `CompileManagedScripts` follows `CodeGeneration`, uses the configured managed source directories/references/analyzers, and emits per-pack target assemblies plus API/ABI `.gen.cs`, `.gen.csproj`, and `.gen.sln` files. Runtime setup and payload preparation are separate targets.
 - Resource baking through the project baker target. This also builds the Native C++ script libraries: the `NativeScript` baker configures and compiles its generated CMake project during the bake, so this stage has no separate native script target.
 - Build-hash/write-hash support for baked resources.
 - Normal and forced bake targets.

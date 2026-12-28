@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, NamedTuple
 
 USAGE_MANIFEST_NAME = 'Resources.usage.json'
 BUILD_HASH_MARKER_NAME = 'Resources.build-hash'
@@ -13,8 +13,18 @@ MANIFEST_VERSION = 1
 MANIFEST_KEYS = frozenset({'Version', 'BuildHash', 'BakingConfigHash', 'Packs', 'Reasons'})
 
 
+class UsageManifest(NamedTuple):
+    packs: dict[str, frozenset[str]]
+    reasons: object
+
+
 def load_usage_allowlists(baking_path: str, expected_build_hash: str) -> dict[str, frozenset[str]]:
     """Load and validate the usage manifest; returns pack name -> used pack-relative paths."""
+    return load_usage_manifest(baking_path, expected_build_hash).packs
+
+
+def load_usage_manifest(baking_path: str, expected_build_hash: str) -> UsageManifest:
+    """Return one validated selection and its diagnostic payload. Packaging ignores Reasons."""
     manifest_path = os.path.join(baking_path, USAGE_MANIFEST_NAME)
     assert os.path.isfile(manifest_path), 'Resource usage manifest not found: ' + manifest_path
     try:
@@ -68,7 +78,7 @@ def load_usage_allowlists(baking_path: str, expected_build_hash: str) -> dict[st
         validate_pack_files_exist(baking_path, pack_name, used_paths, directory_names)
         allowlists[pack_name] = frozenset(used_paths)
 
-    return allowlists
+    return UsageManifest(allowlists, manifest.get('Reasons'))
 
 
 def reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

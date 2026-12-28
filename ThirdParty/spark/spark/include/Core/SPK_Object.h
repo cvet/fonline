@@ -255,7 +255,7 @@ namespace SPK
 
 	inline bool SPKObject::isShared() const
 	{
-		//return shared;
+		// (FOnline Patch) Copies belong to different contexts, and an object can be bound to only one of them
 		return false;
 	}
 
@@ -310,7 +310,7 @@ namespace SPK
 
 		std::map<SPKObject*,SPKObject*>::const_iterator it = copyBuffer->find(ref.get());
 		if (it != copyBuffer->end())
-			return (T*) it->second; //! FOnline dynamic_cast<T*>(it->second);
+			return static_cast<T*>(it->second); // (FOnline Patch) a clone has the type of its source, so no RTTI is needed
 
 		ref->copyBuffer = copyBuffer; // Sets the copyBuffer of the child to the copyBuffer of the parent
         Ref<SPKObject> clone = staticCast<SPKObject>(ref)->clone();

@@ -27,41 +27,40 @@ The final state demonstrates:
 
 ## Prerequisites
 
-- CMake 3.22 or newer;
-- Python 3;
-- Visual Studio with C++ support on Windows, or GCC plus Ninja Multi-Config on
-  Linux;
-- the Engine checkout at `Engine/`:
+Use the example in `Examples/MinimalMultiplayer` in the Engine checkout.
+The [host setup and first launch](../../Docs/en/tutorials/first-client.md#prerequisites)
+show how to link this project to that checkout on Windows and Linux.
+For a separate copy, initialize its `Engine/` submodule.
+In either case, check for `Engine/BuildTools/Init.cmake` from the example root.
 
-```bash
-git clone --recursive https://github.com/cvet/fonline-minimal-multiplayer.git
-```
-
-When running from the Engine repository rather than the standalone example,
-make `Engine` point back to that checkout before configuring:
-
-```powershell
-New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)
-```
+Use CMake 3.22 or newer and Python 3 (3.12 or newer for BuildTools).
+The Windows x64 preset needs Visual Studio C++ tools with MSVC 14.44
+or newer. Linux x64 uses GCC 13 or newer and Ninja Multi-Config.
 
 ## Validate everything
 
-Windows:
+From the example root, run the command for your host.
+
+**Windows**
 
 ```powershell
-python validate.py
+py -3 validate.py
 ```
 
-Linux:
+**Linux**
 
 ```bash
 python3 validate.py
 ```
 
-The command configures the project, bakes resources, builds the desktop client,
-headless client, and headless server, runs the isolated content test, launches
-both applications with the headless client, logs in, loads the map, collects
-the item, and verifies baked metadata.
+The validator configures and builds the baker, desktop and headless clients
+and headless server. It forces a bake, checks paired remote calls and the
+presence of `SuppliesCollected` in both metadata files, then runs the server
+content test and the headless interaction. The client enters the map,
+resolves an item name and receives a count via `SupplyCollected`. See
+[First Automated Test](../../Docs/en/tutorials/first-test.md) for what
+this proves and how to inspect `Workspace/tutorial-smoke-report.json`.
+Package checks and a visible run are separate steps.
 
 ## Local channel key
 
@@ -91,11 +90,14 @@ cmake --build --preset windows-package
 cmake --build --preset linux-package
 ```
 
-The target force-bakes the `TutorialSmoke` configuration, emits raw client and
-server payloads plus ZIP or tar.gz archives, compares archive/payload
-inventories, hashes every published archive and payload file, and runs the
-packaged headless server/client interaction. Evidence is written under
-`Build/<host>/FOMM-Tutorial/` as `tutorial-packaging-manifest.json` and
+The target runs `ForceBakeResources` on the main configuration. The config
+bakers produce the sub-config variants. Packaging selects `TutorialSmoke`
+for both roles and creates client and server directories plus ZIP or tar.gz
+archives. `verify_tutorial_package.py` compares the file names in each archive
+with those in its directory, then runs the headless server and client directly
+from the package directories. It hashes the archives and individual files
+separately. This check does not exercise extraction. Look under
+`Build/<host>/FOMM-Tutorial/` for `tutorial-packaging-manifest.json` and
 `tutorial-package-runtime-report.json`.
 
 The packages never contain the channel secret. The packaged server keeps the
@@ -118,28 +120,12 @@ commit-addressed archives and manifests.
 
 ## Run it visibly
 
-Configure and build once:
-
-```powershell
-cmake --preset windows
-cmake --build --preset windows-check
-```
-
-Then launch the server and client from two terminals without
-`TutorialSmoke`:
-
-```powershell
-Set-Location Build\windows
-.\Binaries\Server-Windows-win64\FOMM_ServerHeadless.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
-.\Binaries\Client-Windows-win64\FOMM_Client.exe -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain
-```
-
-Both processes read the local channel key pair that the build created in
-`Workspace/`. The exact platform directory can differ with the selected
-generator. The desktop client target carries `FOMM_BakerLib` beside the executable, so source
-changes are rebaked before a manual launch. The client enters the tutorial map
-automatically. Press Space to collect the localized `TutorialSupply` item; the
-synchronized counter in the top panel increments.
+After validation follow the [two-terminal instructions for Windows or Linux](../../Docs/en/tutorials/first-client.md#start-the-visible-client).
+Start both processes in `Build/windows` or `Build/linux` with
+`-Baking.PrebakeOnStartup False` to reuse that bake. Leave `TutorialSmoke`
+off. Wait for `Map loaded` and the item name, then press Space. The server grants
+a new inventory item and replies with the new count. The original supply
+on the map stays in place. Stop both programs before rebaking.
 
 ## Source map
 
@@ -180,32 +166,36 @@ parity. Package grammar and the release evidence boundary are documented in
 
 ## Capture the Mapper particle workflow
 
-Build the source fixture, baked resources, Mapper, and the focused viewer:
+From the example root on Windows, build the resources and tools.
 
 ```powershell
 cmake --build Build\windows --config Release --target ForceBakeResources FOMM_Mapper FOMM_ParticleViewer
 ```
 
-Launch either deterministic documentation profile:
+From the example root, switch to the build directory once. Run one of
+the following two Mapper commands at a time.
 
 ```powershell
-Build\windows\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
-  -ApplyConfig FOnlineMinimalMultiplayer.fomain `
+Set-Location Build\windows
+
+.\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
+  -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain `
   -ApplySubConfig MapperDocumentationCapture
 
-Build\windows\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
-  -ApplyConfig FOnlineMinimalMultiplayer.fomain `
+.\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
+  -ApplyConfig ..\..\FOnlineMinimalMultiplayer.fomain `
   -ApplySubConfig MapperDocumentationSparkEditorCapture
 ```
 
-Both profiles open `TutorialMap`, fix a `1280x800` viewport, wait for the UI to
-settle, request the full Mapper frame, and exit after the deferred capture.
-The first selects `Documentation.spk` with fixed seed, scale, and prewarm; the
-second opens the authored `Documentation.spark` source directly through
-`Mapper.SparkEditorSource` without covering it with Particle Preview.
-The TGA output is `MapperDocumentationCapture.tga` beside the launched
-process. The checked-in documentation PNGs, exact interaction steps, source
-hashes, and recapture triggers live in
+Both profiles open `TutorialMap` at `1280x800`. The first selects
+`Documentation.spk` with fixed seed, scale and prewarm. The second opens
+`Documentation.spark` directly through `Mapper.SparkEditorSource`.
+
+Let the preview settle without changing the layout. Use a platform screenshot
+tool to capture the visible application window and save a PNG without cropping,
+resizing or color adjustments. Close Mapper after capture. These profiles
+do not write a screenshot or quit automatically. The [Mapper screenshot API](../../Docs/en/how-to/tools/mapper-interactive.md#screenshot-and-automation-contract)
+omits the editor windows. For the reference images, steps and hashes see
 [`BuildTools/DocumentationScreenshots.json`](../../BuildTools/DocumentationScreenshots.json).
 
 This profile is evidence for reusable tool documentation. It is not part of

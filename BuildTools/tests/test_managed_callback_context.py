@@ -30,9 +30,17 @@ class EngineMetadata
 public:
     virtual ~EngineMetadata() = default;
 };
+struct ProbeSettings
+{
+    struct
+    {
+        int32_t OverrunReportTime {};
+    } ManagedScript {};
+};
 class BaseEngine : public EngineMetadata
 {
 public:
+    nptr<ProbeSettings> Settings {};
     virtual auto RunScriptContext(const function<void()>& callback) -> timespan = 0;
 };
 class ServerEngine : public BaseEngine
@@ -73,23 +81,30 @@ SUFFIX = r'''
 TEST_CASE("ManagedCallbackPreservesCallerSyncContext")
 {
     using namespace ManagedCallbackContextProbe;
-    ManagedCallbackContextProbe::ServerEngine server;
-    ManagedScriptBackend backend;
+    ProbeSettings settings {};
+    settings.ManagedScript.OverrunReportTime = GENERATE(0, 1);
+    CAPTURE(settings.ManagedScript.OverrunReportTime);
+
+    ManagedCallbackContextProbe::ServerEngine server {};
+    server.Settings = &settings;
+    ManagedScriptBackend backend {};
     ManagedCallbackPlan plan {&server};
-    EntityLock caller_lock;
-    EntityLock callback_lock;
-    ScopedSyncContext caller;
+
+    EntityLock caller_lock {};
+    EntityLock callback_lock {};
+    ScopedSyncContext caller {};
     caller.GetContext().LockSingleton(&caller_lock);
-    auto caller_context = SyncContext::GetCurrentOnThisThread();
-    bool should_throw = false;
-    bool replace_cover = false;
+    auto caller_context {SyncContext::GetCurrentOnThisThread()};
+
+    bool should_throw {false};
+    bool replace_cover {false};
 
     SECTION("ReturnAfterRelease") { }
     SECTION("ReturnAfterReplacingCover") { replace_cover = true; }
     SECTION("ThrowAfterReplacingCover") { replace_cover = true; should_throw = true; }
 
     ManagedCallbackContextProbe::FuncCallData call {[&] {
-        auto inner = SyncContext::GetCurrentOnThisThread();
+        auto inner {SyncContext::GetCurrentOnThisThread()};
         REQUIRE(inner);
         CHECK(inner != caller_context);
         inner->Release();
@@ -135,10 +150,12 @@ def render_probe(backend_source: str, server_source: str, *, without_callback_sc
     wrapper = function_source(backend_source, declaration)
     entry = function_source(backend_source, entry_declaration)
     if without_callback_scope:
-        # The falsification build: the callback runs in the caller's script context instead of one of its own
-        boundary = "timespan lock_wait_duration = engine->RunScriptContext(callback);"
-        assert entry.count(boundary) == 1
-        entry = entry.replace(boundary, "callback();\n    timespan lock_wait_duration {};")
+        # Bypass the callback scope in both the timed and untimed paths
+        untimed = "(void)engine->RunScriptContext(callback);"
+        timed = "timespan lock_wait_duration {engine->RunScriptContext(callback)};"
+        assert entry.count(untimed) == entry.count(timed) == 1
+        entry = entry.replace(untimed, "callback();")
+        entry = entry.replace(timed, "callback();\n    timespan lock_wait_duration {};")
     run_context = function_source(server_source, "auto ServerEngine::RunScriptContext(const function<void()>& callback) -> timespan")
     return PREFIX + run_context + entry + wrapper + SUFFIX
 
@@ -224,3 +241,5 @@ def test_callback_scope_is_what_preserves_caller_cover(callback_context_probe_wi
                             cwd=callback_context_probe_without_scope.parent, capture_output=True, text=True, timeout=30)
     (callback_context_probe_without_scope.parent / "test.log").write_text(result.stdout + result.stderr, encoding="utf-8")
     assert result.returncode != 0, result.stdout + result.stderr
+    assert "inner != caller_context" in result.stdout, result.stdout + result.stderr
+    assert "caller_lock.IsLockedByCurrentThread()" in result.stdout, result.stdout + result.stderr

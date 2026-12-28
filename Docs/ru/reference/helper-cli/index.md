@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"f0502511061a8ab90cee45200d19bfeaeadf9aeff55dc0f9d0ec259cf091672e"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-index","locale":"ru","source_path":"Docs/en/reference/helper-cli/index.md","source_sha256":"e290b05af4a186f0d9d5209cf71d9a458a76aaa79475fdae16ad425bc546f045"} -->
 
 # Сгенерированный справочник вспомогательных CLI
 
@@ -23,7 +23,7 @@ generated: true
 | Начиная с версии | Не объявлено |
 | Политика поддержки | Командные строки helpers являются привязанными к ревизии интерфейсами реализации; автоматизация должна закреплять ревизию движка. |
 | Исходный манифест | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Digest контракта | <code>08272da4e60e817354629af904f23ac42787642c837288f8a1f083985e141e6b</code> |
+| Digest контракта | <code>dda2d1156cd21ea9688cb35850fdac7efee6cdae1737b4e2dede41d4f3ed3528</code> |
 
 ## Инвентарь
 
@@ -55,7 +55,7 @@ generated: true
 | <a id="entry-helper-cli-createmsi-18899fd2a5"></a><code>helper-cli.createmsi</code> | [Создание MSI](commands.md#entry-helper-cli-createmsi-18899fd2a5) | <code>build-release</code> | пакет Wix в BuildTools/package.py | [BuildTools/msicreator/createmsi.py](https://github.com/cvet/fonline/blob/master/BuildTools/msicreator/createmsi.py) | 0 / 2 |
 | <a id="entry-helper-cli-move-sync-analysis-d49c9c73db"></a><code>helper-cli.move-sync-analysis</code> | [Анализ трейса синхронизации движения](commands.md#entry-helper-cli-move-sync-analysis-d49c9c73db) | <code>networking</code> | плейтесты движения встраивающего игрового проекта и прямая диагностика разработчиком | [BuildTools/move_sync_analysis.py](https://github.com/cvet/fonline/blob/master/BuildTools/move_sync_analysis.py) | 0 / 10 |
 | <a id="entry-helper-cli-check-text-packs-fedc98c863"></a><code>helper-cli.check-text-packs</code> | [Проверка текстовых пакетов](commands.md#entry-helper-cli-check-text-packs-fedc98c863) | <code>localization</code> | задачи локализации встраивающего игрового проекта и контентные гейты CI | [BuildTools/check_text_packs.py](https://github.com/cvet/fonline/blob/master/BuildTools/check_text_packs.py) | 0 / 11 |
-| <a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a><code>helper-cli.convert-fotxt-syntax</code> | [Конвертер синтаксиса текстовых пакетов](commands.md#entry-helper-cli-convert-fotxt-syntax-f8bfff479c) | <code>localization</code> | миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок | [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py) | 0 / 2 |
+| <a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a><code>helper-cli.convert-fotxt-syntax</code> | [Конвертер синтаксиса текстовых пакетов](commands.md#entry-helper-cli-convert-fotxt-syntax-f8bfff479c) | <code>localization</code> | миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок и пакеты по именам файлов | [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py) | 0 / 2 |
 | <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a><code>helper-cli.mechanics-recipes</code> | [Проверка рецептов механик](commands.md#entry-helper-cli-mechanics-recipes-82e7696870) | <code>documentation</code> | тесты документации движка, авторы рецептов и проверки документации в CI | [BuildTools/mechanics_recipes.py](https://github.com/cvet/fonline/blob/master/BuildTools/mechanics_recipes.py) | 0 / 5 |
 
 ## Покрытие

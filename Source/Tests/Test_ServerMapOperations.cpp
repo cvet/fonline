@@ -1348,6 +1348,77 @@ TEST_CASE("ServerMapGeometryMoves")
         CHECK(cr->GetHex() == (last_free ? last : origin));
     }
 
+    SECTION("NestedVisibilityRefreshPublishesOneAppearancePerObserver")
+    {
+        auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
+        other->SetLookDistance(10);
+
+        int32_t refreshes {};
+        int32_t other_appearances {};
+        uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&refreshes)};
+        Entity::EventCallbackData refresh {};
+        refresh.SubscriptionPtr = subscription_id;
+        refresh.Callback = [&](FuncCallData&) {
+            refreshes++;
+            server->MapMngr.ProcessVisibleItems(other);
+            return Entity::EventResult::ContinueChain;
+        };
+        observer->OnItemOnMapAppeared.Subscribe(std::move(refresh));
+
+        Entity::EventCallbackData count {};
+        count.SubscriptionPtr = subscription_id;
+        count.Callback = [&](FuncCallData&) {
+            other_appearances++;
+            return Entity::EventResult::ContinueChain;
+        };
+        other->OnItemOnMapAppeared.Subscribe(std::move(count));
+        auto unsubscribe_appearances {scope_exit([&]() noexcept {
+            safe_call([&] {
+                observer->OnItemOnMapAppeared.Unsubscribe(subscription_id);
+                other->OnItemOnMapAppeared.Unsubscribe(subscription_id);
+            });
+        })};
+
+        auto item {add_item(geometry_pid, mdir {0})};
+        CHECK(refreshes == 1);
+        CHECK(other_appearances == 1);
+        REQUIRE(other->CheckVisibleItem(item->GetId()));
+
+        // A genuine removal followed by a new placement must still publish the new appearance
+        auto rotated {server->ItemMngr.MoveItem(item, map, origin, mdir {60})};
+        REQUIRE(rotated == item);
+        CHECK(refreshes == 2);
+        CHECK(other_appearances == 2);
+        CHECK(other->CheckVisibleItem(item->GetId()));
+    }
+
+    SECTION("PropertyCallbackCanRetireTheNextObserver")
+    {
+        auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
+        auto held_other {other.hold_ref()};
+        other->SetLookDistance(10);
+        auto item {add_item(geometry_pid, mdir {0})};
+        REQUIRE(other->CheckVisibleItem(item->GetId()));
+
+        int32_t changes {};
+        uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&changes)};
+        Entity::EventCallbackData changed {};
+        changed.SubscriptionPtr = subscription_id;
+        changed.Callback = [&](FuncCallData&) {
+            changes++;
+            server->CrMngr.DestroyCritter(other);
+            return Entity::EventResult::ContinueChain;
+        };
+        observer->OnItemOnMapChanged.Subscribe(std::move(changed));
+        auto unsubscribe_changed {scope_exit([&]() noexcept { safe_call([&] { observer->OnItemOnMapChanged.Unsubscribe(subscription_id); }); })};
+
+        item->SetLightDistance(3);
+        CHECK(changes == 1);
+        CHECK(held_other->IsDestroyed());
+        CHECK(observer->CheckVisibleItem(item->GetId()));
+        CHECK(item->GetLightDistance() == 3);
+    }
+
     SECTION("EveryObserverLosesVisibilityBeforeRemovalCallbacks")
     {
         string action {GENERATE(as<string> {}, "keep", "destroy item", "place item", "destroy observer", "move observer")};

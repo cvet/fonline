@@ -75,6 +75,12 @@ namespace EntityLifecycleTests
             return index == 0 ? _firstSentTrackedMessage.load(std::memory_order_relaxed) : _secondSentTrackedMessage.load(std::memory_order_relaxed);
         }
 
+        [[nodiscard]] auto GetSentTrackedCritterId(size_t index) const -> ident_t
+        {
+            FO_VERIFY_AND_THROW(index < 2, "Invalid tracked outgoing message index", index);
+            return index == 0 ? _firstSentTrackedCritterId.load(std::memory_order_relaxed) : _secondSentTrackedCritterId.load(std::memory_order_relaxed);
+        }
+
         void Receive(const_span<uint8_t> buf)
         {
             vector<uint8_t> sealed {};
@@ -175,12 +181,19 @@ namespace EntityLifecycleTests
                     }
 
                     if (message == NetMessage::AddCritter || message == NetMessage::RemoveCritter) {
+                        FO_VERIFY_AND_THROW(message_size >= header_size + sizeof(ident_t), "Truncated outgoing critter message", message_size);
+
+                        ident_t critter_id {};
+                        memory::copy(&critter_id, data.data() + offset + header_size, sizeof(critter_id));
+
                         size_t tracked_index {_sentTrackedMessageCount.fetch_add(1, std::memory_order_relaxed)};
                         if (tracked_index == 0) {
                             _firstSentTrackedMessage.store(message, std::memory_order_relaxed);
+                            _firstSentTrackedCritterId.store(critter_id, std::memory_order_relaxed);
                         }
                         else if (tracked_index == 1) {
                             _secondSentTrackedMessage.store(message, std::memory_order_relaxed);
+                            _secondSentTrackedCritterId.store(critter_id, std::memory_order_relaxed);
                         }
                     }
 
@@ -210,6 +223,8 @@ namespace EntityLifecycleTests
         std::atomic<size_t> _sentTrackedMessageCount {};
         std::atomic<NetMessage> _firstSentTrackedMessage {};
         std::atomic<NetMessage> _secondSentTrackedMessage {};
+        std::atomic<ident_t> _firstSentTrackedCritterId {};
+        std::atomic<ident_t> _secondSentTrackedCritterId {};
     };
 
     inline auto MakeSettings() -> GlobalSettings

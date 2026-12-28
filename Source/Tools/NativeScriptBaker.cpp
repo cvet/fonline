@@ -1875,7 +1875,14 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
         AddMember(cls, event_name, "");
 
         string arg_types {JoinCppParamTypes(event.Args)};
-        string event_type {entry.IsGlobal ? strex("GlobalEvent<{}>", arg_types).str() : strex("EntityEvent<{}{}{}>", cpp_name, arg_types.empty() ? "" : ", ", arg_types).str()};
+        string event_type {};
+
+        if (event.Exported) {
+            event_type = strex("Detail::EventView<{}{}{}>", entry.IsGlobal ? "void" : cpp_name, arg_types.empty() ? "" : ", ", arg_types).str();
+        }
+        else {
+            event_type = entry.IsGlobal ? strex("GlobalEvent<{}>", arg_types).str() : strex("EntityEvent<{}{}{}>", cpp_name, arg_types.empty() ? "" : ", ", arg_types).str();
+        }
 
         cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> {};\n", event_name, event_type).str());
         cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return {} {{*this, {}}};\n    }}\n\n", cpp_name, event_name, event_type, event_type, entry.Id).str());

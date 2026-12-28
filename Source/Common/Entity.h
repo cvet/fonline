@@ -137,7 +137,7 @@ public:
     {
         EventCallback Callback {};
         uintptr_t SubscriptionPtr {};
-        // Who issued SubscriptionPtr: a script backend finds its own subscriptions by it among foreign ones
+        // Tokens are local to the issuing backend instance. Zero identifies engine observers
         uintptr_t SubscriptionOwner {};
         EventPriority Priority {EventPriority::Normal};
         bool HasExplicitResult {};
@@ -203,8 +203,8 @@ public:
     void SetValueAsAny(int32_t prop_index, const any_t& value);
     auto EnsureTimeEvents() -> ptr<TimeEventList>;
     void SubscribeEvent(string_view event_name, EventCallbackData&& callback);
-    void UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr) noexcept;
-    void UnsubscribeAllEvent(string_view event_name) noexcept;
+    void UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner = 0) noexcept;
+    void UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> subscription_owner = std::nullopt) noexcept;
     void UnsubscribeAllEvents() noexcept;
     void ClearAllTimeEvents() noexcept;
     auto FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult;
@@ -258,7 +258,6 @@ private:
     auto FindEventCallbacks(string_view event_name) noexcept -> nptr<vector<EventCallbackData>>;
     auto EnsureEventCallbacks(string_view event_name) -> ptr<vector<EventCallbackData>>;
     void SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallbackData&& callback, string_view event_name);
-    void UnsubscribeEvent(ptr<vector<EventCallbackData>> callbacks, uintptr_t subscription_ptr) noexcept;
 
     Properties _props;
     optional<map<string, vector<EventCallbackData>>> _events {};

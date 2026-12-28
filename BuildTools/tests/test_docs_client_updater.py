@@ -51,10 +51,24 @@ class ClientUpdaterDocumentationTests(unittest.TestCase):
             "PromoteStagedReloadForRestart",
             "ApplyStagedBinaryUpdate",
             "MakeClientRuntimeBootstrapPath",
-            "WriteClientRuntimeBootstrapTarget",
+            "PublishStagedClientRuntime",
         ):
             self.assertIn(marker, host)
             self.assertIn(marker, guide)
+
+        main_loop = self._read("Source/Client/ClientMainLoop.cpp")
+        relaunch = self._read("Source/Client/ClientRelaunch.cpp")
+        for marker, source in (
+            ("PublishStagedClientRuntime", main_loop),
+            ("RelaunchClient", main_loop),
+            ("ShowRestartPrompt", main_loop),
+            ("WaitForRelaunchingClient", relaunch),
+            ("FO_CLIENT_RELAUNCH", relaunch),
+        ):
+            self.assertIn(marker, source)
+            self.assertIn(marker, guide)
+        self.assertIn("MaxRelaunchesInRow {3}", relaunch)
+        self.assertIn("RelaunchWaitMs {15000}", relaunch)
 
         self.assertIn("promotes the staged file, exits", guide)
         self.assertIn("Missing, oversized, relative, newline-containing", guide)

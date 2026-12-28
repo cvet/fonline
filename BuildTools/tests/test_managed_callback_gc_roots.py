@@ -57,6 +57,8 @@ NATIVE_PREFIX = r'''
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <exception>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -86,6 +88,11 @@ extern "C" void mono_threads_assert_gc_unsafe_region();
 #define FO_STRONG_ASSERT(condition, ...) do { if (!(condition)) std::abort(); } while (false)
 using ScriptSystemException = std::runtime_error;
 template<class F> void safe_call(F&& action) noexcept { try { action(); } catch (...) { } }
+template<class T, class U> T numeric_cast(U value)
+{
+    if (!std::in_range<T>(value)) throw ScriptSystemException("Managed array element size out of range");
+    return static_cast<T>(value);
+}
 template<class T> using vector = std::vector<T>;
 template<class T> class ptr;
 template<class T> class nptr
@@ -121,18 +128,29 @@ public:
 private:
     F action_;
 };
+template<class F> class scope_fail
+{
+public:
+    explicit scope_fail(F action) : action_(std::move(action)) { }
+    ~scope_fail() { if (std::uncaught_exceptions() > exceptions_) action_(); }
+private:
+    F action_;
+    int exceptions_ {std::uncaught_exceptions()};
+};
 struct ComplexTypeDesc
 {
     MonoClass* Class {};
     bool IsMutable {};
     bool IsString {};
-    explicit operator bool() const { return Class != nullptr; }
 };
+static bool IsTypeDefined(const ComplexTypeDesc& type) { return type.Class != nullptr; }
 struct FuncCallData
 {
     vector<void*> ArgsData;
     ptr<void> Accessor {nullptr};
     int32_t Result {};
+    std::function<void(bool)> Completion {};
+    bool CompletionOnAnyThread {};
 };
 // No generated adapter: the probe covers the boxed path, which every signature can fall back to
 struct ManagedCallbackPlan
@@ -140,6 +158,8 @@ struct ManagedCallbackPlan
     ComplexTypeDesc Ret;
     vector<ComplexTypeDesc> Args;
     nptr<MonoMethod> Adapter;
+    bool IsAsync {};
+    bool IsRemoteCall {};
 };
 struct ManagedBackendCaches
 {
@@ -173,6 +193,9 @@ struct ManagedScriptBackend
     ManagedBackendCaches Caches {};
     MonoDomain* GetDomain() { return Domain; }
     nptr<ManagedBackendCaches> GetCaches() { return &Caches; }
+    // Both handlers are synchronous. Any tracked completion indicates an unexpected dispatch path
+    uint64_t RegisterCallCompletion(std::function<void(bool)>&) { std::abort(); }
+    void CompleteCall(uint64_t, bool) { std::abort(); }
     auto SnapshotHandles()
     {
         std::lock_guard guard(Profiler->Lock);
@@ -501,10 +524,12 @@ def build_native_probe(output: Path, runtime: Path, compiler: str, backend_sourc
     attachment_class = backend_source.index("class ManagedThreadAttachment final\n{", attachment_start)
     attachment_end = backend_source.index("\n};", attachment_class) + len("\n};")
     release_handle = extract_function(backend_source, "static void ReleaseManagedGcHandle(nptr<MonoDomain> domain, uint32_t& handle) noexcept")
-    root_start = backend_source.index("struct ManagedObjectRoot\n{")
+    get_element = extract_function(backend_source, "template<typename T>\nstatic auto GetManagedArrayElement(MonoArray* array, size_t index) -> T")
+    set_reference = extract_function(backend_source, "static void SetManagedArrayReference(MonoArray* array, size_t index, MonoObject* value)")
+    root_start = backend_source.index("class ManagedObjectRoot\n{")
     root_end = backend_source.index("\n};", root_start) + len("\n};")
     source = (NATIVE_PREFIX + backend_source[attachment_start:attachment_end] + "\n" + release_handle +
-              backend_source[root_start:root_end] + "\n" + extract_function(backend_source, declaration) +
+              backend_source[root_start:root_end] + "\n" + get_element + set_reference + extract_function(backend_source, declaration) +
               extract_function(backend_source, boxed_declaration) + NATIVE_MAIN)
     path = output / "callback.cpp"
     path.write_text(source, encoding="utf-8")

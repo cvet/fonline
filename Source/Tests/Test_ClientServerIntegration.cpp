@@ -2923,6 +2923,115 @@ TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives", "[network][movement]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    constexpr uint16_t move_speed {60};
+    constexpr size_t steps_count {8};
+    // A frame tick between the start and the sending is enough to put the plan a millisecond ahead
+    int32_t ahead_ms {GENERATE(1, 300)};
+    // Where the observer's copy stands when the plan arrives: behind its start, on its way, or aside
+    hdir copy_dir {GENERATE(hdir::West, hdir::East, hdir::SouthEast)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { observed->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, ahead_ms](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Movement requires a controlled critter");
+                vector<mdir> steps(steps_count, mdir {hdir::East});
+                server->StartCritterMoving(cr, move_speed, steps, vector<uint16_t> {numeric_cast<uint16_t>(steps_count)}, ipos16 {}, nullptr, std::chrono::milliseconds {ahead_ms});
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+    ident_t mover_id {observed->GetChosen()->GetId()};
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return static_cast<bool>(FindMapCritter(observer, mover_id)); }));
+
+    auto copy {FindMapCritter(observer, mover_id)};
+    auto map {observer->GetCurMap()};
+    REQUIRE(map);
+    mpos end_hex {copy->GetHex()};
+    mpos copy_hex {copy->GetHex()};
+
+    for (size_t i {0}; i < steps_count; i++) {
+        REQUIRE(GeometryHelper::MoveHexByDir(end_hex, mdir {hdir::East}, map->GetSize()));
+    }
+    for (size_t i {0}; i < 2; i++) {
+        REQUIRE(GeometryHelper::MoveHexByDir(copy_hex, mdir {copy_dir}, map->GetSize()));
+    }
+
+    map->MoveCritter(copy, copy_hex, false);
+
+    auto drawn_pos {[&]() {
+        auto view {FindMapCritter(observer, mover_id)};
+        FO_VERIFY_AND_THROW(view, "The observed critter left sight");
+        ipos32 pos {GeometryHelper::GetHexPos(view->GetHex())};
+        return ipos32 {pos.x + view->GetHexOffset().x, pos.y + view->GetHexOffset().y};
+    }};
+
+    vector<uint8_t> payload {};
+    data_writer writer {payload};
+    writer.write<int32_t>(0);
+    observed->SendRemoteCall(observed->Hashes.to_hashed_string("UnitTestWorldStep"), observed->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+
+    ipos32 last_pos {drawn_pos()};
+    float64_t largest_excess {0.0};
+    bool started {false};
+
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() {
+        ipos32 pos {drawn_pos()};
+        float64_t way {std::hypot(numeric_cast<float64_t>(pos.x - last_pos.x), numeric_cast<float64_t>(pos.y - last_pos.y))};
+        // The copy may run at the catch-up rate, and a longer way round is walked in the time the server gave the plan
+        float64_t reach {observer->GameTime.GetFrameDeltaTime().to_sec<float64_t>() * move_speed * observer->Settings->Client.MoveCatchUpRate * 1.5};
+        largest_excess = std::max(largest_excess, way - reach);
+        last_pos = pos;
+
+        auto view {FindMapCritter(observer, mover_id)};
+        started = started || view->IsMoving();
+        return started && !view->IsMoving();
+    }));
+
+    INFO("ahead_ms " << ahead_ms << ", copy direction " << mdir {copy_dir}.angle());
+    CHECK(largest_excess < 8.0);
+    CHECK(FindMapCritter(observer, mover_id)->GetHex() == end_hex);
+
+    observed->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached", "[network][map]")
 {
     uint16_t port {IntegrationTestPort.fetch_add(1)};

@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -456,9 +457,27 @@ def show_error(*messages: object) -> None:
         log('-', str(message_part))
 
 
-def write_error_stub(output_dir: str, error_lines: list[str], file_name: str) -> None:
-    with open(output_dir.rstrip('/') + '/' + file_name, 'w', encoding='utf-8') as file:
-        file.write('\n'.join(error_lines))
+def write_generated_file(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = None
+    if path.is_file():
+        if path.read_text(encoding='utf-8-sig') == content:
+            verbose_print('flushFiles', 'skip', path)
+            return
+        mode = stat.S_IMODE(path.stat().st_mode)
+
+    # Create beside the destination with the normal umask. Consumers must see a complete old or new file
+    temporary = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
+    stream = temporary.open('x', encoding='utf-8')
+    try:
+        with stream:
+            stream.write(content)
+        if mode is not None:
+            temporary.chmod(mode)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    verbose_print('flushFiles', 'write', path)
 
 
 def check_errors() -> None:
@@ -477,7 +496,7 @@ def check_errors() -> None:
             error_lines.append('//')
 
             for file_name in generated_file_list:
-                write_error_stub(args.genoutput, error_lines, file_name)
+                write_generated_file(Path(args.genoutput) / file_name, '\n'.join(error_lines) + '\n')
             
         except Exception as ex:
             show_error('Can\'t write stubs', ex)
@@ -2093,25 +2112,7 @@ class GeneratedOutput:
                 verbose_print('flushFiles', 'empty', file_name)
 
         for path, lines in self.files.items():
-            path_dir = os.path.dirname(path)
-            if not os.path.isdir(path_dir):
-                os.makedirs(path_dir)
-
-            if os.path.isfile(path):
-                with open(path, 'r', encoding='utf-8-sig') as f:
-                    current_lines = f.readlines()
-                new_lines_str = ''.join([line.rstrip('\r\n') for line in current_lines]).rstrip()
-                current_lines_str = ''.join(lines).rstrip()
-                if new_lines_str == current_lines_str:
-                    verbose_print('flushFiles', 'skip', path)
-                    continue
-                verbose_print('flushFiles', 'diff found', path, len(new_lines_str), len(current_lines_str))
-            else:
-                verbose_print('flushFiles', 'no file', path)
-
-            with open(path, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(lines).rstrip('\n') + '\n')
-            verbose_print('flushFiles', 'write', path)
+            write_generated_file(Path(path), '\n'.join(lines).rstrip('\n') + '\n')
 
     def write_codegen_template(self, template_type: str) -> None:
         self.current_template_type = template_type

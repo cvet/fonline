@@ -8,11 +8,38 @@ permalink: /Docs/en/reference/metadata/
 
 # Generated API and Metadata
 
-This document explains the engine code-generation and metadata-registration flow. Use it when changing generated source, metadata annotations, property definitions, or script-visible API contracts.
+## Which API are you changing?
 
-For the task-oriented regeneration order across configure-time codegen, scripts, baked resources, metadata, documentation, site, and AI artifacts, use [Generated Content Workflow](../../how-to/build/generated-content.md).
+| Intended change | Edit here | Verify here |
+|---|---|---|
+| A game-only native method | [Register a project extension](../../how-to/native-extensions.md) and declare the export in a scanned file. | Build the application and inspect the generated binding for the calling role. Run a script that consumes it. |
+| A game property or remote call | Edit the project's declarations in the inputs of the Metadata baker. | Check client and server data from one bake. For [remote calls](../scripting/remote-calls.md), compare direction, argument layout and actual dispatch. |
+| A reusable Engine method | Follow the [method ownership map](../script-api/method-ownership.md) to the native implementation and its `///@ ExportMethod`. | Inspect the [generated API](../script-api/index.md), build the affected backends and roles, then exercise the call and its failure cases. |
 
-`docs-manifest.json` is the shared generated metadata index. `docs_localization.py` owns `#/translation_status`; `docs_site.py` owns `#/routing`. Each writer preserves other sections and each check compares its own section. Run localization, site/search/routes, AI evaluation when affected, then AI delivery; the last step refreshes public document and artifact hashes. Hashes that attest reviewed Russian translations remain in their source comments. Do not edit generated sections by hand. The index and navigation declare `VERSION` as their version source, without storing a copy of its value.
+For a concrete example, trace `Game.GetCritter` through [both lookups](../../explanation/scripting-runtime/).
+Changing a role or an overload can affect which generated callers compile.
+Changing what counts as a live critter can affect every caller while leaving
+the signature and the model diff unchanged.
+
+### From an Engine declaration to published reference pages
+
+1. Edit the declaration and its source description. Compare the affected symbol
+   IDs with the previous model. `BuildTools/docs_api.py` checks the count and
+   digest of sorted IDs against `ApiContract scope:native-codegen` in
+   `Source/Common/Common.h`. Review a changed set before updating either pin.
+   These pins do not cover the behavior of an unchanged ID.
+2. Regenerate `Docs/generated/api.json` with `python3 BuildTools/docs_api.py --write`
+   from the Engine root. Update [Russian description records](../../contributing/documentation/translation.md)
+   for changed prose, then run `python3 BuildTools/docs_reference.py --write`.
+   For an index layout change, the renderer itself is the source. It builds
+   the receiver links from the same groups as the detail pages.
+3. Follow the [contract comparison](../../contributing/contract-change-management.md)
+   for all affected models. Fields shared with prototypes and maps also feed
+   their references. Record migration requirements and verify project consumers
+   in [generation order](../../how-to/build/generated-content.md).
+4. Run [documentation preparation and checks](../../contributing/documentation/).
+   Preparation assembles delivery files from the current pages. It cannot
+   repair a stale API model, binding or translated description.
 
 ## Ownership model
 
@@ -283,14 +310,22 @@ Field-comment labels reject unknown layout fields, duplicates, and empty descrip
 
 ### API contract annotations
 
-`///@ ApiContract` is a documentation-only tag parsed by the same `BuildTools/codegen.py` metadata session as runtime exports. It is deliberately excluded from the client/server compatibility hash. A tag selects one exact symbol `id`, every current overload sharing a `family_id`, or the complete inventory-pinned native-codegen scope:
+`///@ ApiContract` records a documentation classification. `BuildTools/codegen.py`
+parses it alongside runtime exports but excludes the annotation from the
+compatibility hash. A selector names one symbol ID, all overloads with a shared
+`family_id` or the native-codegen scope. These declarations are from
+`Source/Scripting/CommonGlobalScriptMethods.cpp` and `Source/Scripting/ServerMapScriptMethods.cpp`.
 
 ```cpp
 ///@ ApiContract script.method.common.Game.BreakIntoDebugger internal
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2553 InventorySha256=265eb2dfe10277fc3af401f37ede15db41b99f254375059e22838a78f33edcd8
-///@ ApiContract script.method.common.Game.LoadData experimental Since=0.4.0 Example=Docs/Examples/LoadData.md
-///@ ApiContract script.method.common.Game.OldCall deprecated DeprecatedSince=0.5.0 Replacement=script.method.common.Game.NewCall Removal=1.0.0
+///@ ApiContract script.method.server.Map.IsMoveDestination experimental Since=2026.1.215-dev
 ```
+
+For the current scope declaration see `Source/Common/Common.h`. Run
+`python3 BuildTools/docs_api.py --check` before writing. An inventory change
+can stop generation at `SymbolCount`, then at `InventorySha256`. Each diagnostic
+reports the declared and computed values. Reconcile the intended exports and
+their IDs before accepting a new value. The generator validates both even in write mode.
 
 Supported labels and fields follow ADR 0002:
 
@@ -303,11 +338,15 @@ Supported labels and fields follow ADR 0002:
 
 Generation rejects unknown selectors, stale scope pins, multiple scope declarations, overlapping exact/family declarations, missing replacements, self-replacements, invalid examples, duplicate fields, and incomplete lifecycle metadata. An exact declaration may deliberately override the one scope declaration. Contract provenance is stored separately from declaration provenance, so readers can distinguish `experimental (scope)`, exact classifications, and an unclassified default.
 
-The current checked classification applies revision-pinned `experimental` status to every native-codegen symbol since `2022.1.0.wip`, with the development-only `Game.BreakIntoDebugger` exact override remaining `internal`. The scope's count and inventory digest force owner review for every future symbol-set change. Broad `stable` and lifecycle-specific `deprecated` promises remain release-policy and owner review work.
+The scope supplies `experimental` by default. Exact declarations can change
+the label or give a later introduction date. Read the contract cell and its
+source for the individual symbol. API tests compare runtime hashes with and
+without valid contract metadata.
 
-Adding or editing `ApiContract` tags must not change the runtime compatibility hash. The focused API tests compare hashes with and without valid contract metadata.
-
-The model is intentionally scoped as `engine-native-codegen`. Project-authored remote calls are covered by the separate baked-metadata supplement below because they belong to an embedding project, not the engine snapshot. CMake options/stages/helpers, the main BuildTools CLI, package declarations/payloads, and helper-script CLIs have separate source-backed models described below. Native-extension ABI details still require their owning structured source before the full public-reference exit gate can close.
+The `engine-native-codegen` model covers native Engine declarations. The
+project's remote calls use a separate baked-metadata supplement. CMake,
+the main CLI, packages, helper CLIs and native extensions each have their
+own [contract model](../public-contract/index.md).
 
 Regenerate and verify from the engine root:
 

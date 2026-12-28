@@ -29,6 +29,28 @@ Read this page together with:
 - [Script Methods Map](../../reference/script-api/method-ownership.md) for the native script method file map.
 - [Text and Localization](../../how-to/content/text-and-localization.md) for `TextPackKey`, `LanguageName`, `Game.GetText`, language switching, and the boundary from project-owned lexem formatting.
 
+## Why a lookup can succeed on just one side
+
+Open the [API index](../../reference/script-api/index.md) and follow the `Game`
+method groups for `client` and `server`. Both declare `Critter? Game.GetCritter(ident crId)`.
+The signature describes a nullable result. The receiver's world determines which IDs can resolve.
+
+| Where the call runs | What the lookup examines | How to use the result |
+|---|---|---|
+| Server | `Server_Game_GetCritter` queries the entity manager. A zero ID, a missing critter or one being destroyed gives null. | Check the caller's authority separately. Obtain the [required cover](../../how-to/scripting/lifecycle-and-concurrency.md) and recheck the conditions of the action. |
+| Client or Mapper | `Client_Game_GetCritter` searches the current local map. Only when there is no local map does it search the off-map group. | A missing view can mean the critter left this client's field of view. Leave the marker hidden until the view exists again. |
+
+For a targeted action, send the ID as part of the [request](../../reference/scripting/remote-calls.md).
+A client view is local to that engine instance. Even a server lookup that succeeds
+does not establish visibility, range or permission. The [validated action](../../how-to/mechanics/validated-action.md)
+shows where to enforce game rules.
+
+Use **Runtime** to check the available roles and **Source** to find the native implementation.
+For this example compare `Source/Scripting/ClientGlobalScriptMethods.cpp` with
+`Source/Scripting/ServerGlobalScriptMethods.cpp`. For the exact spelling in a language,
+inspect that role's generated API in the game build. The Engine inventory excludes
+your own metadata and extensions.
+
 ## Source paths inspected
 
 - `Source/Common/ScriptSystem.h`
@@ -137,19 +159,9 @@ Profiling builds also expose Managed C# method and JIT zones through Mono. See [
 
 AngelScript assigns registered object type IDs lazily. Separate script contexts may request the same fresh type concurrently, so the vendored runtime reads and initializes `asCTypeInfo::typeId` under the engine reader/writer lock and refreshes the value after acquiring exclusive access. `AngelScriptTypeIdsAreLazilyAssignedAcrossThreads` drives 16 native workers over 128 new types through public `asITypeInfo::GetTypeId()` and requires one identical valid ID per type.
 
-Native methods registered through generated `MethodDesc` descriptors are invoked through `ScriptGenericCall()`.
-The unified `FuncCallData` slot for a mutable simple argument is the **address of the caller's variable** — the
-value itself for primitives/enums/value types (`int32&`, `mpos&`, `string&`), the handle cell for object handles
-(`Critter@&`). Every AngelScript-side producer follows this contract: `ScriptGenericCall()` (classifying by the
-registration-time `MethodDesc`/`EntityEventDesc` argument descriptors — the same data that emitted the `&`/`@&`
-declaration) and the `Invoke` family resolve mutable arguments through `asIScriptGeneric::GetArgAddress()` (the
-pointer held on the stack), while ordinary input arguments use `GetAddressOfArg()`. Consumers rely on it
-symmetrically:
-`NativeDataCaller::ConvertArg`/`ReturnArg` read and write back through the slot, and the AngelScript-to-
-AngelScript branch of `ScriptFuncCall()` (script-fired events with by-ref args, `Invoke` targeting a script
-function) passes the slot straight to `asIScriptContext::SetArgAddress()`. Regression coverage:
-`Test_AngelScriptCommonScriptMethods.cpp` (`TimePackingOperations`, `GameInvokeOperations/ByNameWithRefArgs`) and
-`Test_AngelScriptEntityOps.cpp` (`AdvancedServerOperations/CustomEntityEventRefArgs`).
+Methods registered through `MethodDesc` run through `ScriptGenericCall()`. For a mutable argument AngelScript supplies the address of the caller's variable in `FuncCallData`. For `int32&` this points to the number. For `Critter@&`, `int[]&` and `dict<int, int>&` it points to the cell holding the object handle. `ScriptGenericCall()` and the `Invoke` family use `GetArgAddress()` for mutable arguments and `GetAddressOfArg()` for inputs. On an AngelScript-to-AngelScript call, `ScriptFuncCall()` passes the cell address directly to `SetArgAddress()`. The next handler can therefore see a replacement collection.
+
+For a call from another runtime, `ScriptFuncCall()` owns a temporary collection slot for the duration of the call. After successful execution it copies the final contents through `DataAccessor` just as it copies a function result. If the script replaces a collection and throws, the slot releases the final handle without copying it back. This rule applies to converted collections. Direct references and other handler side effects retain their changes. See `AngelScriptCallShapes`, `GameInvokeOperations/ByNameWithRefArgs` and `AdvancedServerOperations/CustomEntityEventRefArgs`.
 
 When `asEP_ALLOW_UNSAFE_REFERENCES` is enabled, AngelScript may defer releasing method receivers and
 arguments until an expression reaches a safe point. Short-circuit boolean compilation processes the
@@ -271,10 +283,18 @@ The backend-neutral metadata and native export surface is shared, but language s
 | Project source | project-owned `.fos` modules | project-owned `.cs` modules | project-owned `.cppm` and `.ixx` modules |
 | Compile artifact | baked AngelScript bytecode | target assemblies plus generated `.gen.cs`, `.gen.csproj`, and `.gen.sln` | one shared library per role and target, or a library linked into the executable |
 | Initialization | `[[ModuleInit]] void` | `[ModuleInit]` static `void` or `Task` | exported `<Stem>Init(ModuleContext&)` and `ModuleContext::AddInitFunc` |
+| Property of type `int32[]` | `int[]` | `List<int>` | `std::vector<int32_t>` |
+| Mutable `int32=>int32&` argument | `dict<int, int>&` | `ref Dictionary<int, int>` | `std::map<int32_t, int32_t>&` |
+| Script event `Fire` result | `EventResult` | `EventResult` | `bool` where `true` means `StopChain` |
+| Unsubscription | Function in the AngelScript instance | Equal delegate in the same backend | Token issued by the host at subscription |
 | Suspension | transitive `[[Async]]` and `Game.Yield` | `Task`, `await`, and `ScriptTask.Delay` on the backend synchronization context | none; a callback runs to its end |
 | Synchronization proof | runtime cover operations and AngelScript attribute validation | `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]`, `CoverReach`, runtime checks, and Roslyn `FOSYNC` diagnostics | runtime cover checks |
 | Runtime ownership | AngelScript engine, modules, contexts, and GC | one process-wide Mono runtime plus backend-scoped load contexts, scheduler queues, handles, and managed GC roots | a library loaded once per process, with module state per engine |
 | Native interop | registered AngelScript calls and VM contexts | one generated indexed ABI for scalar/value hot paths plus boxed fallback for complex values | a C function table indexed by the role manifest, encoded values, and direct plain-property reads |
+
+For a `///@ Event` declaration the owner, arguments and mutability reach `EntityEventDesc`. AngelScript registers declarations when it binds metadata. `ManagedScriptBaker` and `NativeScriptBaker` emit wrappers from their respective role manifests. Both manifests hash method and event signatures using `MakeScriptTypeSignature` and `MakeScriptArgsSignature`, including nested callback signatures. They also account for result nullability, ownership transfer and the `Exported` flag. Only the engine produces an event marked `Exported`.
+
+A stored collection property reads as a detached value. To persist edits, assign the value back to the mutable property. For a mutable event argument, each handler receives the preceding handler's output and the caller receives the final value even on `StopChain`. Updating the property from which the collection originally came remains a separate operation.
 
 Managed C# is not a renamed version of the removed experimental `Source/Scripting/Mono/` path. It is a complete backend with its own baker, generated bindings, load-context host, analyzers, runtime payload, and platform wiring. See [Managed C# Scripting](../../how-to/scripting/managed-csharp.md) for its full contract. Native scripting is an optional compile-in C++20-module backend.
 
@@ -301,8 +321,8 @@ The former Engine-owned AngelScript high-level library was removed. An embedding
 
 - `FO_ANGELSCRIPT_SCRIPTING` enables the `CompileAngelScript` command target.
 - The target runs the project AS compiler app (`${FO_DEV_NAME}_ASCompiler`) with the main config arguments.
-- `CompileAngelScript` depends on `ForceCodeGeneration`, so script-visible generated metadata is current before compilation.
-- `FO_MANAGED_SCRIPTING` creates the standalone `${FO_DEV_NAME}_ManagedScriptBaker`, `CompileManagedScripts`, `SetupManagedRuntime`, and `PrepareManagedRuntimePayload` integration. `CompileManagedScripts` depends on `ForceCodeGeneration` and compiles every configured resource-pack/target assembly from `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references, and analyzers.
+- `CompileAngelScript` depends on `CodeGeneration`, so script-visible generated metadata is current before compilation.
+- `FO_MANAGED_SCRIPTING` creates the standalone `${FO_DEV_NAME}_ManagedScriptBaker`, `CompileManagedScripts`, `SetupManagedRuntime`, and `PrepareManagedRuntimePayload` integration. `CompileManagedScripts` depends on `CodeGeneration` and compiles every configured resource-pack/target assembly from `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references, and analyzers.
 - `FO_NATIVE_SCRIPTING` adds no compile target: the `NativeScript` baker builds the role libraries inside `BakeResources`. A statically linked role also builds its library with the executables.
 - `BakeResources` and `ForceBakeResources` also depend on code generation and run the project baker app.
 

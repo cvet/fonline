@@ -959,8 +959,8 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
             continue;
         }
 
-        if (cr->CanSeeItemOnMap(item)) {
-            cr->AddVisibleItem(item->GetId());
+        // An earlier observer's callback may already have refreshed this observer's view
+        if (cr->CanSeeItemOnMap(item) && cr->AddVisibleItem(item->GetId())) {
             cr->Send_AddItemOnMap(item);
             ValidateEntityAccess(cr);
             ValidateEntityAccess(item);
@@ -1166,6 +1166,10 @@ void Map::SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEnt
         mpos initial_item_hex {item->GetHex()};
 
         for (auto cr : copy_hold_ref(_critters)) {
+            if (cr->IsDestroyed() || cr->GetMapId() != initial_item_map_id) {
+                continue;
+            }
+
             if (cr->CheckVisibleItem(item->GetId())) {
                 cr->Send_Property(type, prop, entity);
                 ValidateEntityAccess(cr);

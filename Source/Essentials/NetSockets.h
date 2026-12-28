@@ -96,6 +96,7 @@ public:
     [[nodiscard]] auto can_read(timespan timeout = {}) const noexcept -> bool;
     [[nodiscard]] auto can_write(timespan timeout = {}) const noexcept -> bool;
     [[nodiscard]] auto set_broadcast(bool enabled) noexcept -> bool;
+    [[nodiscard]] auto set_buffer_size(size_t size) noexcept -> bool; // The system may silently grant less than asked
     [[nodiscard]] auto send_to(string_view host, uint16_t port, const_span<uint8_t> data) noexcept -> int32_t;
     [[nodiscard]] auto receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) noexcept -> int32_t;
     void close() noexcept;

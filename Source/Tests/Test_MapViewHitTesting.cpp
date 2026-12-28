@@ -78,6 +78,15 @@ namespace
             proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png"));
         });
         items.emplace_back("HitTestStanding", [&proto_engine](ProtoItem& proto) { proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTest.png")); });
+        items.emplace_back("HitTestTallLoot", [&proto_engine](ProtoItem& proto) {
+            proto.SetDrawFlatten(true);
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTestTall.png"));
+        });
+        // The foot of the rock goes five rows below the center of its hex
+        items.emplace_back("HitTestRock", [&proto_engine](ProtoItem& proto) {
+            proto.SetPicMap(proto_engine.Hashes.to_hashed_string("HitTestRock.png"));
+            proto.SetOffset(ipos16 {0, numeric_cast<int16_t>(GameSettings::MAP_HEX_LINE_HEIGHT * 5)});
+        });
         items.emplace_back("HitTestAngleItem", [&proto_engine](ProtoItem& proto) {
             proto.SetPicMap(proto_engine.Hashes.to_hashed_string(BakerTests::ANGLE_SPRITE_PATH));
             proto.SetDir(mdir {150});
@@ -96,6 +105,8 @@ namespace
         source->AddFile("HitTestItems.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, proto_engine.Hashes.to_hashed_string("Item"), items));
         source->AddFile("HitTest.png", BakerTests::MakeMinimalBakedSprite(32, 16));
         source->AddFile("HitTestWide.png", BakerTests::MakeMinimalBakedSprite(96, 16));
+        source->AddFile("HitTestTall.png", BakerTests::MakeMinimalBakedSprite(32, GameSettings::MAP_HEX_LINE_HEIGHT * 7));
+        source->AddFile("HitTestRock.png", BakerTests::MakeMinimalBakedSprite(112, GameSettings::MAP_HEX_LINE_HEIGHT * 9));
         source->AddDefaultFont();
 
         for (auto& [path, data] : BakerTests::MakeAngleSpriteResources()) {
@@ -247,6 +258,23 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         CHECK(wall->IsFinishing());
         CHECK(wall->IsFading());
         CHECK(wall->GetCurAlpha() == 255);
+    }
+
+    SECTION("FinishingItemLetsTheClickThrough")
+    {
+        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).size() == 2);
+
+        wall->Finish();
+        CHECK(wall->IsMapSpriteVisible());
+        CHECK(map->GetItemAtScreen(pixel, item_egg, 0, true).first == floor);
+        CHECK(map->GetEntityAtScreen(pixel, 0, true).first == floor);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}) == vector<ptr<ItemView>> {floor});
+
+        floor->Finish();
+        CHECK_FALSE(map->GetItemAtScreen(pixel, item_egg, 0, true).first);
+        CHECK_FALSE(map->GetEntityAtScreen(pixel, 0, true).first);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).empty());
     }
 
     SECTION("BoundedViewFiltersStaticItemsAndScreenQueries")
@@ -1195,6 +1223,109 @@ TEST_CASE("MapViewFlatDynamicItemIsDrawnAsGroundBands")
     REQUIRE(loot->GetExtraMapSprites());
     CHECK(loot->GetExtraMapSprites()->size() == 1);
     CHECK(loot->GetMapSprite()->GetClipY().has_value());
+}
+
+TEST_CASE("MapViewGroundBandsLieOnTheFootOfAStandingPicture")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    mpos rock_hex {10, 6};
+    auto hex_below {[&](int32_t rows) {
+        mpos hex {rock_hex};
+
+        for (int32_t i {0}; i < rows; i++) {
+            REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir((i & 1) != 0 ? hdir::SouthWest : hdir::SouthEast), map->GetSize()));
+        }
+
+        REQUIRE(GeometryHelper::GetHexScreenRow(hex) == GeometryHelper::GetHexScreenRow(rock_hex) + rows);
+        return hex;
+    }};
+
+    // The number of loot bands hidden under the rock
+    auto count_hidden_bands {[&](string_view standing_pid, int32_t rows, bool standing_static) {
+        ptr<ItemHexView> standing {map->AddMapperItem(client->Hashes.to_hashed_string(standing_pid), rock_hex, nullptr)};
+        ptr<ItemHexView> loot {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestTallLoot"), hex_below(rows), nullptr)};
+        standing->SetStatic(standing_static);
+        loot->SetStatic(false);
+        map->InstantScrollTo(rock_hex);
+        map->RebuildMap();
+        REQUIRE_NOTHROW(map->DrawMap());
+        REQUIRE(standing->IsMapSpriteVisible());
+        REQUIRE(loot->IsMapSpriteVisible());
+        REQUIRE(loot->GetExtraMapSprites());
+
+        uint32_t standing_sort {standing->GetMapSprite()->GetSortValue()};
+        int32_t hidden {loot->GetMapSprite()->GetSortValue() < standing_sort ? 1 : 0};
+
+        for (auto&& [band, valid] : *loot->GetExtraMapSprites()) {
+            hidden += valid && band->GetSortValue() < standing_sort ? 1 : 0;
+        }
+
+        array<ptr<ItemHexView>, 2> items {standing, loot};
+        map->DestroyItems(items);
+        return hidden;
+    }};
+
+    // The loot lies on the foot of the rock, so no part of it goes under the rock
+    CHECK(count_hidden_bands("HitTestRock", 2, true) == 0);
+    CHECK(count_hidden_bands("HitTestRock", 4, true) == 0);
+
+    // One row in front the picture has no foot yet, and a picture without a foot still hides what lies behind it
+    CHECK(count_hidden_bands("HitTestRock", 1, true) > 0);
+    CHECK(count_hidden_bands("HitTestStanding", 2, true) > 0);
+
+    // Only fixed scenery is a surface: a movable item would leave the bands raised
+    CHECK(count_hidden_bands("HitTestRock", 2, false) > 0);
+}
+
+TEST_CASE("MapViewWideSceneryIsLitAlongItsRow")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    mpos hex {9, 8};
+    ptr<ItemHexView> rock {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestRock"), hex, nullptr)};
+    ptr<ItemHexView> small {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), hex, nullptr)};
+    rock->SetStatic(true);
+    small->SetStatic(true);
+    map->InstantScrollTo(hex);
+    map->RebuildMap();
+    REQUIRE(rock->IsMapSpriteVisible());
+
+    ptr<const MapSprite> mspr {rock->GetMapSprite()};
+    auto row {mspr->GetLightRow()};
+    REQUIRE(row.size() == 5);
+    REQUIRE(mspr->GetLightRowFirst() == -2);
+    CHECK(row[2] == &map->GetField(hex).Light);
+
+    mpos left {hex};
+    mpos right {hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(left, mdir(hdir::West), map->GetSize()));
+    REQUIRE(GeometryHelper::MoveHexByDir(right, mdir(hdir::East), map->GetSize()));
+    CHECK(row[1] == &map->GetField(left).Light);
+    CHECK(row[3] == &map->GetField(right).Light);
+
+    // A picture two hexes wide or narrower keeps the light of its hex
+    CHECK(small->GetMapSprite()->GetLightRow().empty());
 }
 
 TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")

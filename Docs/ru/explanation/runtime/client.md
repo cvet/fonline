@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"6dc02ad5448a6025ba07f8a0da43d484469429e0583dd2aede48f4a4d31f3a4a"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"0284b8a23344cb9510776e16d757889687485837b60ee3d742a8488c4c04ed47"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -21,7 +21,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 - [Форматы изображений и спрайтов](../../how-to/content/image-format.md) - импорт изображений, композиция FOFRM, загрузка запечённых sprites, atlases и cache behavior.
 - [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) - привязка TrueType-лиц, шрифт по умолчанию, цветные лица, конвертер bitmap-шрифтов, layout текста, rendering flags и inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) - 2D offsets отдельных кадров и согласование циклов ходьбы и бега с движением.
-- [Video.md](../../../Video.md) - экспериментальные ресурсы Ogg/Theora, fullscreen и embedded playback, память и визуальная проверка.
+- [Video.md](../../how-to/content/video.md) - экспериментальные ресурсы Ogg/Theora, fullscreen и embedded playback, память и визуальная проверка.
 - [Сеть и авторитетность](../authority-and-networking/) - command buffers, transports и синхронизация свойств.
 - [Встраивание agent host](../../how-to/project/agent-host.md) - необязательная точка доступа для разработки, которую может нести клиент (`ClientEngine::GetAgentHost()`).
 - [Frontend и рендеринг](../rendering/) - platform windows, input, audio и renderer backends.
@@ -31,6 +31,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 - `Source/Client/Client.h`
 - `Source/Client/Client.cpp`
+- `Source/Client/ClientMainLoop.cpp`
 - `Source/Client/ClientConnection.h`
 - `Source/Client/ClientConnection.cpp`
 - `Source/Client/ResourceManager.h`
@@ -90,35 +91,42 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 ## Владелец runtime: `ClientEngine`
 
-`ClientEngine` из `Source/Client/Client.h` - центральный объект клиентской части движка. Он наследует `BaseEngine` и `AnimationResolver`, владеет высокоуровневым жизненным циклом клиента и предоставляет event hooks клиентским скриптам.
+`ClientEngine` из `Source/Client/Client.h` наследует `BaseEngine` и `AnimationResolver`.
+В нём объединяются данные общего слоя (сущности, свойства, прототипы, сетевые буферы),
+службы платформы и игровые скрипты. Он отвечает за следующие задачи.
 
-Основные обязанности:
-
-- инициализировать и завершать клиентский runtime;
-- выполнять покадровый `MainLoop()`;
-- обрабатывать события ввода приложения;
-- подключаться к серверу и отключаться через `ClientConnection`;
-- создавать, регистрировать, отменять регистрацию и находить клиентские сущности по id;
-- получать и применять сетевые сообщения персонажей, предметов, карт, custom entities, синхронизации времени, движения, действий и свойств;
-- владеть клиентскими managers sprites, effects, fonts, sounds, video playback, resources, cache storage и render targets;
-- поднимать события движка `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected`, стадии render-map, события ввода, входа и выхода сущностей и загрузки или выгрузки карты.
-
-`ClientEngine` намеренно широк: это composition root, где данные Common-слоя (`Entity`, свойства, прототипы, networking buffers) встречаются с сервисами Frontend-слоя (`Application`, render, input, audio) и игровыми скриптами. Контракты игровых media отдельно описаны в [Audio.md](../../../Audio.md) и [Video.md](../../../Video.md).
+- Инициализация клиента, покадровое выполнение `MainLoop()` и остановка.
+- Обработка ввода и подключение к серверу через `ClientConnection`.
+- Создание, регистрация, снятие с регистрации и поиск клиентских сущностей по ID.
+- Обработка сообщений о персонажах, предметах, картах, пользовательских сущностях, синхронизации времени, движении, действиях и свойствах.
+- Управление спрайтами, эффектами, шрифтами, [звуком](../../how-to/content/audio.md), [видео](../../how-to/content/video.md), ресурсами, кешем и поверхностями отрисовки.
+- Вызов `OnStart`, `OnLoop`, `OnConnected`, `OnDisconnected` и событий отрисовки карты, ввода, появления и исчезновения сущностей, загрузки и выгрузки карт.
 
 ## Жизненный цикл клиента
 
-Обычный жизненный цикл клиента состоит из следующих фаз:
+В `Source/Client/ClientMainLoop.cpp` находится общий цикл исполняемого файла
+и библиотеки клиента. Встроенный клиент, который тест создаёт напрямую,
+может обойтись без загрузчика и проверки обновлений.
 
-1. **Инициализация приложения** выполняется во frontend-слое. `Application` владеет главным окном, renderer, input и audio. См. [Frontend и рендеринг](../rendering/).
-2. **Выбор файловой системы ресурсов** начинается в `GetClientResources(const ClientSettings&)` из `Source/Client/Client.cpp`, который строит клиентское представление `FileSystem` для runtime managers и проверки локальной metadata version в updater. Установленные клиенты добавляют writable resource overlay с более высоким приоритетом над read-only base resources; см. [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md) и [Client Updater](client-updater.md).
-3. **Создание движка** связывает settings, resources, главное окно приложения, сгенерированные метаданные, script modules и client managers.
-4. **`OnStart` и инициализация скриптов** предоставляют скриптам первую клиентскую точку входа. `Source/Tests/Test_AngelScriptClientEngine.cpp` проверяет, что module init и loop calls доступны в самодостаточном client runtime.
-5. **Главный цикл** обрабатывает frontend input, network packets, scripted loop callbacks, visual effects, video playback, map processing и обновления, связанные с rendering.
-6. **Сетевое подключение** начинается с `Connect()`, передающего transport setup и handshake в `ClientConnection`.
-7. **Состояние карты и сущностей** приходит в сетевых сообщениях, представляется клиентскими view entities и обновляется через property sync и movement/action packets.
-8. **Завершение работы** отключает сеть, уничтожает inner entities, очищает caches и render targets и освобождает frontend resources.
+1. [Платформенный слой](../rendering/) инициализирует окно, отрисовку, ввод и звук. В режиме без графики у пользователя нет видимого окна.
+2. При `Common.Packaged` со значением false функция `SyncClientResources()` пропускает проверку обновлений. В упакованной игре `ResourcesReady` разрешает создать клиент **в одном из следующих кадров**. `SettingsRestartRequired` запрашивает выход. При `BinariesStaged` дополнительно сохраняется путь к подготовленной библиотеке для загрузчика. Если экран входа не появился, начните с [обновления клиента](client-updater.md).
+3. `GetClientResources` подключает [источники ресурсов](../../reference/settings/configuration-and-data-sources.md). В установленной игре доступный для записи слой имеет приоритет над базовыми файлами. Конструктор загружает метаданные и инициализирует выбранные скриптовые подсистемы. Сначала вызывается `ClientInitHook`, затем `InitModules()` и лишь потом `OnStart`.
+4. В режиме без графики цикл автоматически вызывает `Connect()` после создания клиента. В игре с интерфейсом подключение может начаться в ответ на действие пользователя. `MainLoop()` обрабатывает ввод, сеть, скрипты и отображение. Один экземпляр клиента может отключаться и подключаться повторно.
+5. При остановке `ClientEngine::Shutdown()` вызывает `Disconnect()`, затем `OnFinish`, завершает отложенное удаление и освобождает подписки и менеджеры. Исключение из-за устаревших ресурсов в главном цикле тоже может остановить экземпляр и вернуть приложение к синхронизации ресурсов. Храните состояние сессии вне глобальных переменных процесса.
 
-При изменении startup или shutdown согласованно обновляйте script events, lifetime managers, регистрацию сущностей и network callbacks: эти пути тесно связаны.
+На обычном пути игрока выберите самое раннее событие, к которому уже доступны нужные данные.
+
+| Событие | Что известно | Типичная ошибка |
+|---|---|---|
+| `OnConnected` | Рукопожатие завершилось, клиент создал `PlayerView` с пустым ID. | Открыть экран персонажа, считая вход успешным. |
+| `OnLoginSuccess` | Сервер подтвердил вход. | Считать, что карта и управляемый персонаж уже доступны. |
+| `OnMapLoad` | Подготовлен контекст локальной карты или группы вне карты. | Принять начальный список сущностей за полный. |
+| `OnMapLoaded` | `Net_OnPlaceToGameComplete` установил `_mapLoaded`. | Полагаться на наличие локальной карты. Перед обращением к карте и управляемому персонажу проверьте, что они есть. |
+
+В [примере первого клиента](../../tutorials/first-client.md) показан сигнал готовности,
+который определяет сама игра. При разборе ошибок сверяйте [журналы](../../reference/runtime/log-files.md)
+с текущим запуском. Строка об окончании загрузки предыдущей карты ничего не говорит
+о готовности после перехода.
 
 `ClientSessionMarker` — диагностический файл в writable root клиента, общий для host и runtime. Он хранит build/start time, идентификатор процесса (`Pid` и `ProcessStart`) и последнюю стадию shutdown: `MainLoopExited`, `ClientStopped`, `ApplicationReset`, `ShutdownHookDone`, `GlobalDataTeardown` (с именем текущего набора global data), `RuntimeReturned`, затем `ExitRequested`. Числовые значения стадий сохраняют исторический смысл, а не этот порядок. Host оставляет marker до завершения процесса: DLL detach и runtime callbacks ещё могут зависнуть. Следующий запуск молча удаляет marker на `ExitRequested` только если именно тот процесс уже завершился; иначе сообщает о всё ещё работающем предыдущем процессе либо некорректном завершении. Неизвестная/испорченная стадия и отсутствующий идентификатор процесса не доказывают чистый выход. Каждая запись проверяет identity, чтобы старый instance не завершил marker нового. Файл не является межпроцессным registry или lock. В Windows liveness определяется polling process handle, а не кодом выхода `259`.
 
@@ -275,7 +283,8 @@ Particle resources идут через отдельный backend-neutral factor
   `ItemHexView`, hidden primary sprite пропускается, а разрешённый
   extra/multihex sprite остаётся selectable. Перемещение или уничтожение item
   сразу меняет active-sprite set, поэтому stale padded viewport cell не может
-  победить;
+  победить. Предмет, который уже ушёл с карты, рисуется до конца затухания, но
+  hit test его пропускает, и `map.GetItemsOnHex(hex)` его больше не возвращает;
 - преобразование координат, zoom, scrolling, screen-to-map и map-to-screen;
 - helpers поиска и обрезки пути поверх `PathFinding::FindPath()`;
 - line tracing для bullets и light fans. `MapView::ApplyLightFan` трассирует каждый light source на полный `Distance` в гексах, не менее 1, и передаёт per-light falloff metadata primitive shaders через `PrimitivePoint::EggData` в vertex attribute slot 3 (`InTexEggCoord`). `LightFanToPrimitves` записывает traced radius в гексах и normalized center alpha, чтобы shader мог восстановить hex-distance-from-edge fragment и затухание на фиксированной полосе гексов независимо от общей длины света. Light fan персонажа следует sprite offset персонажа (`HexView::GetSpriteOffsetPtr()`), поэтому свет всегда остаётся под sprite и эти значения не должны расходиться. Offset ограничен в источнике: `current_hex` из `MovingContext::EvaluateRawProgress` может отставать от smooth lerp, а client prediction reconciliation в `ReceiveCritterMoving` может включить inter-hex delta в offset при быстрых нажатиях шага, но `CritterHexView::StopMoving` переносит накопленный offset обратно в hex, привязываясь к фактически достигнутому sprite гексу и сохраняя только sub-hex remainder с инвариантом `hex + offset`, чтобы sprite не прыгал. Нормализация отказывается выбирать другой target hex, если это поле movement-blocked, и сохраняет исходный offset, не позволяя client reconciliation сообщить hex, к которому сервер не может найти путь. Offset не может неограниченно расти и утащить fan от персонажа. Items используют тот же `GetSpriteOffsetPtr()`;
@@ -474,6 +483,8 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 
 `Critter.MoveToDir(dir, speed)` удерживает направление до `StopMove()`, `MoveToHex()` или выгрузки карты. Намерением владеет клиент; `PathFinding::TraceDirection()` строит планы с блокировкой карты и размером тела существа.
 
+Пока клиент ждёт решения сервера, вызывайте `Critter.HoldDirectMove()` до обработки карты в каждом кадре, в котором нужно придержать локальное движение по направлению. План сохраняется, команда остановки не отправляется. Повторный вызов в том же кадре ничего не меняет. Когда вызовы прекращаются, тот же план наверстывает пропущенное время с коэффициентом `Client.MoveCatchUpRate`. Остановка или замена плана сбрасывает накопленное время. Метод не влияет на движение к указанной точке и на планы, полученные от сервера.
+
 Остановка отправляет `SendStopCritterMove` и после завершения локального проигрывания, если намерение прямого управления ещё активно: сервер всё ещё может удерживать lease.
 
 - **Длинный план с lease.** `PathFinding::TraceDirection()` строит `Client.DirectMoveTraceSteps` шагов вдоль луча ввода; `Client.DirectMoveSlide` разрешает скольжение вдоль препятствий, см. [трассировку направления](../maps-and-movement.md#трассировка-направления). Собственное существо проходит весь план. Сервер и наблюдатели получают номер плана и подтверждённую границу в проецируемом расстоянии пути: `Client.DirectMoveLeaseSteps` шагов впереди подтверждённого удержания. Когда впереди остаётся не больше `Client.DirectMoveLeaseRenewSteps`, `ProcessDirectMove()` продлевает lease через `SendCritterMoveLease`. При остановке входящего потока сервер и наблюдатели останавливаются на этой границе. Расстояние границы не меняется при коррекции скорости; обычная задержка линии оставляет сервер позади игрока на время одного прохода uplink.
@@ -487,7 +498,7 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 
 `SendCritterMove`, `SendStopCritterMove`, `SendCritterMoveLease`, `CritterMove`, `CritterMoveLease` и `Ping` несут метку часов отправителя. `LinkDelayEstimator` каждого соединения измеряет превышение медианного смещения «получено минус отправлено» за `Network.LinkDelayWindowMs`; общие часы не нужны. Несколько обычных выборок переживают паузу. Выборки с опозданием от `Network.MoveLateCatchUpMinMs` исключаются из обычных, поэтому пачка задержанных сообщений не скрывает себя. Непрерывное опоздание в течение `Network.LinkDelayRebaseMs` меняет обычное время доставки независимо от ограниченной очереди выборок. Медиана вместо минимального времени не позволяет обычному jitter увести сервер вперёд и за запоздавшую остановку.
 
-Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение проигрывается от начала плана, если наблюдатель стоит там; вновь видимые копии ставятся на текущий прогресс. Собственный ввод выбранного существа не догоняется.
+Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение наблюдатель проигрывает оттуда, где копия нарисована, за вычетом шагов, которые присоединённая копия уже прошла; вновь видимая копия ставится на текущий прогресс, если не стоит в начале плана. Собственный ввод выбранного существа не догоняется.
 
 ### Присоединение к уже начатому плану
 

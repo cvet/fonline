@@ -955,11 +955,39 @@ auto IsCutByTransparentEgg(TransparentEggTarget target, mpos egg_hex, EggAppeare
     return false;
 }
 
+static auto GetUnlitSpriteColor(ptr<const MapSprite> mspr, ucolor pass_color) -> ucolor
+{
+    ucolor spr_color {mspr->GetColor()};
+    return spr_color != ucolor::clear ? ucolor(spr_color, 255) : pass_color;
+}
+
+// Color of a wide picture at a map column: the light changes evenly between the centers of the hexes of its row
+static auto GetLightRowColor(ptr<const MapSprite> mspr, ucolor unlit_color, int32_t map_x) -> ucolor
+{
+    constexpr int32_t column {GameSettings::MAP_HEX_WIDTH};
+    const_span<ptr<const ucolor>> light_row {mspr->GetLightRow()};
+    int32_t last {numeric_cast<int32_t>(light_row.size()) - 1};
+    int32_t x {std::clamp(map_x - mspr->GetGroundCenterX() - mspr->GetLightRowFirst() * column, 0, last * column)};
+    int32_t index {std::min(x / column, std::max(last - 1, 0))};
+    int32_t part {x - index * column};
+    ucolor from {*light_row[numeric_cast<size_t>(index)]};
+    ucolor to {*light_row[numeric_cast<size_t>(std::min(index + 1, last))]};
+
+    auto add_light {[part](uint8_t base, uint8_t light_from, uint8_t light_to) -> uint8_t { //
+        return numeric_cast<uint8_t>(std::min(base + (light_from * (column - part) + light_to * part) / column, 255));
+    }};
+
+    unlit_color.comp.r = add_light(unlit_color.comp.r, from.comp.r, to.comp.r);
+    unlit_color.comp.g = add_light(unlit_color.comp.g, from.comp.g, to.comp.g);
+    unlit_color.comp.b = add_light(unlit_color.comp.b, from.comp.b, to.comp.b);
+
+    return unlit_color;
+}
+
 // Vertex colors of the right and left halves of a map sprite: its own or the pass color plus the light of its hex
 static auto GetLitSpriteColors(ptr<const MapSprite> mspr, ucolor pass_color) -> pair<ucolor, ucolor>
 {
-    ucolor spr_color {mspr->GetColor()};
-    ucolor color_r {spr_color != ucolor::clear ? ucolor(spr_color, 255) : pass_color};
+    ucolor color_r {GetUnlitSpriteColor(mspr, pass_color)};
     ucolor color_l {color_r};
     auto light {mspr->GetLight()};
 
@@ -1066,17 +1094,17 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         // Base color and light
         auto [color_r, color_l] {GetLitSpriteColors(mspr, color)};
 
-        // Alpha
-        if (alpha) {
-            color_r.comp.a = *alpha;
-            color_l.comp.a = *alpha;
-        }
+        // Alpha and brightness
+        auto finish_color {[&](ucolor value) -> ucolor {
+            if (alpha) {
+                value.comp.a = *alpha;
+            }
 
-        // Fix color
-        if (apply_brightness) {
-            color_r = ApplyColorBrightness(color_r);
-            color_l = ApplyColorBrightness(color_l);
-        }
+            return apply_brightness ? ApplyColorBrightness(value) : value;
+        }};
+
+        color_r = finish_color(color_r);
+        color_l = finish_color(color_l);
 
         DrawOrderType draw_order {mspr->GetDrawOrder()};
 
@@ -1097,6 +1125,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         size_t start_ipos {_spritesDrawBuf->IndCount};
         size_t ind_count {0};
         nptr<const RenderTexture> batch_texture {spr->GetBatchTexture()};
+        nptr<const AtlasSprite> light_row_atlas {!clip_x && !clip_y && !mspr->GetLightRow().empty() ? AtlasSprite::FindRegionDrawable(spr) : nullptr};
 
         if (clip_atlas) {
             int64_t rect_left {numeric_cast<int64_t>(mspr_rect.x)};
@@ -1137,6 +1166,30 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
             }
 
             batch_texture = clip_atlas->GetBatchTexture();
+        }
+        else if (light_row_atlas) {
+            // The picture is cut at the hex centers of its row, where the light samples stand
+            constexpr int32_t column {GameSettings::MAP_HEX_WIDTH};
+            ucolor unlit_color {GetUnlitSpriteColor(mspr, color)};
+            int32_t rect_right {mspr_rect.x + mspr_rect.width};
+            int32_t left {mspr_rect.x};
+            int32_t right {mspr->GetGroundCenterX() - draw_area.x + (mspr->GetLightRowFirst() + 1) * column};
+
+            for (; left < rect_right; right += column) {
+                // A later frame of another size may start outside the sampled columns
+                if (right <= left) {
+                    continue;
+                }
+
+                int32_t edge {std::min(right, rect_right)};
+                fpos32 uv0 {(numeric_cast<float32_t>(left) - xf) / wf, 0.0f};
+                fpos32 uv1 {(numeric_cast<float32_t>(edge) - xf) / wf, 1.0f};
+                tuple<ucolor, ucolor> region_colors {finish_color(GetLightRowColor(mspr, unlit_color, left + draw_area.x)), finish_color(GetLightRowColor(mspr, unlit_color, edge + draw_area.x))};
+                ind_count += light_row_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {numeric_cast<float32_t>(left), yf, numeric_cast<float32_t>(edge - left), hf}, region_colors);
+                left = edge;
+            }
+
+            batch_texture = light_row_atlas->GetBatchTexture();
         }
         else {
             ind_count = spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color_l, color_r});

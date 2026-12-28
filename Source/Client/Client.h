@@ -144,6 +144,7 @@ public:
     // A direction is held until a stop or another order and is walked as short plans extended on the fly, not as a
     // path to a point far ahead; see ProcessDirectMove
     void CritterMoveTo(ptr<CritterHexView> cr, variant<tuple<mpos, ipos16, int32_t>, mdir> pos_or_dir, int32_t speed);
+    void HoldDirectMove(ptr<CritterHexView> cr);
     void CritterLookTo(ptr<CritterHexView> cr, mdir dir);
     void CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex);
     // Writes one client-side MOVESYNC line tagged with this client's chosen critter as the viewer, so several
@@ -476,7 +477,7 @@ protected:
     auto ReceiveDetachedItem() -> refcount_ptr<ItemView>;
     void ReceiveCustomEntities(nptr<Entity> holder);
     auto CreateCustomEntityView(ptr<Entity> holder, hstring entry, ident_t id, hstring pid, const vector<vector<uint8_t>>& data) -> ptr<CustomEntityView>;
-    void ReceiveCritterMoving(nptr<CritterHexView> cr);
+    void ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared);
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);

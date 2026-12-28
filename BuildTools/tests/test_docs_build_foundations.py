@@ -64,10 +64,10 @@ class BuildFoundationsDocumentationTests(unittest.TestCase):
             re.DOTALL,
         )
         self.assertIsNotNone(compile_block)
-        self.assertIn("DEPENDS ForceCodeGeneration", compile_block.group("body"))
+        self.assertIn("DEPENDS CodeGeneration", compile_block.group("body"))
         self.assertIn("AddBakingTarget(BakeResources)", cmake)
         self.assertIn("AddBakingTarget(ForceBakeResources FORCE)", cmake)
-        self.assertIn("DEPENDS ForceCodeGeneration", cmake)
+        self.assertIn("DEPENDS CodeGeneration", cmake)
         self.assertIn('-ApplySubConfig "${BAKING_TARGET_SUB_CONFIG}"', cmake)
 
         guide = self._read(GENERATED_GUIDE)

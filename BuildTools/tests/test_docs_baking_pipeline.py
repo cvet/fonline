@@ -71,21 +71,21 @@ class BakingPipelineDocumentationTests(unittest.TestCase):
             re.DOTALL,
         )
         self.assertIsNotNone(compile_block)
-        self.assertIn("DEPENDS ForceCodeGeneration", compile_block.group("body"))
+        self.assertIn("DEPENDS CodeGeneration", compile_block.group("body"))
         self.assertIn("AddBakingTarget(BakeResources)", cmake)
         self.assertIn("AddBakingTarget(ForceBakeResources FORCE)", cmake)
         for marker in (
             '-ApplyConfig "${CMAKE_CURRENT_SOURCE_DIR}/${FO_MAIN_CONFIG}"',
             '-ApplySubConfig "${BAKING_TARGET_SUB_CONFIG}"',
             'set(BAKING_TARGET_SUB_CONFIG "NONE")',
-            "DEPENDS ForceCodeGeneration",
+            "DEPENDS CodeGeneration",
         ):
             self.assertIn(marker, cmake)
 
         guide = self._read(GUIDE_PATH)
         self.assertIn("`-ApplyConfig <FO_MAIN_CONFIG>`", guide)
         self.assertIn("default subconfig `NONE`", guide)
-        self.assertIn("`ForceCodeGeneration`", guide)
+        self.assertIn("`CodeGeneration`", guide)
 
     def test_resource_pack_contract_and_practices_are_source_backed(self) -> None:
         settings_header = self._read("Source/Common/Settings.h")

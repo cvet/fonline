@@ -398,6 +398,52 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
         CHECK(quad[3].Color == ucolor {60, 60, 60});
     }
 
+    SECTION("WidePicturesOfOneRowShareTheLightOfTheirCommonEdge")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        constexpr int32_t column {GameSettings::MAP_HEX_WIDTH};
+        array<ucolor, 6> lights {ucolor {}, ucolor {}, ucolor {}, ucolor {64, 32, 0}, ucolor {128, 64, 0}, ucolor {}};
+        auto row_from {[&lights](size_t first) {
+            vector<ptr<const ucolor>> row {};
+
+            for (size_t i {first}; i < first + 4; i++) {
+                row.emplace_back(&lights[i]);
+            }
+
+            return row;
+        }};
+
+        // The pictures are two columns wide and shifted by half a column from the hex centers
+        ipos32 left_field {100 + column / 2, 100};
+        ipos32 right_field {left_field.x + column * 2, 100};
+        ipos32 shift {column / 2, 0};
+        MapSpriteList list {};
+        auto left {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &left_field, sprite.get(), nullptr, &shift, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto right {list.AddSprite(DrawOrderType::Item, mpos {3, 3}, hex_offset, &right_field, sprite.get(), nullptr, &shift, nullptr, nullptr, nullptr, nullptr, 0)};
+        left->SetLight(&lights[0], nullptr, nullptr);
+        right->SetLight(&lights[0], nullptr, nullptr);
+        left->SetLightRow(row_from(0), -1);
+        right->SetLightRow(row_from(2), -1);
+        draw(list);
+        REQUIRE(effect.Draws.size() == 1);
+
+        // Three regions each: half a column, a column, half a column
+        const auto& vertices {effect.Draws.front().Vertices};
+        REQUIRE(vertices.size() == 24);
+        CHECK(vertices[10].PosX == vertices[13].PosX);
+        CHECK(vertices[10].Color == vertices[13].Color);
+        CHECK(vertices[10].Color == ucolor {42, 26, 10});
+        CHECK(vertices[1].Color == ucolor {10, 10, 10});
+        CHECK(vertices[14].Color == ucolor {74, 42, 10});
+        CHECK(vertices[18].Color == ucolor {138, 74, 10});
+        CHECK(vertices[1].TexU == Catch::Approx(sprite->GetAtlasRect().x).margin(margin));
+        CHECK(vertices[10].TexU == Catch::Approx(sprite->GetAtlasRect().x + sprite->GetAtlasRect().width).margin(margin));
+
+        // A new light of one hex drops the row until it is set again
+        left->SetLight(&lights[0], nullptr, nullptr);
+        CHECK(left->GetLightRow().empty());
+    }
+
     SECTION("NeighbouringRangesShareTheirEdgeExactly")
     {
         for (string_view name : {"ClipWide.png", "ClipOdd.png"}) {
@@ -596,12 +642,12 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
     auto add_bands {[&](MapSpriteList& list, nptr<const Sprite> sprite) {
         auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto [first_shift, last_shift] {origin->GetGroundBandShifts(map_size)};
-        origin->SetGroundBand(0, first_shift, last_shift);
+        origin->SetGroundBand(0, first_shift, last_shift, 0);
 
         for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
             if (row_shift != 0) {
                 auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, sprite, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-                band->SetGroundBand(row_shift, first_shift, last_shift);
+                band->SetGroundBand(row_shift, first_shift, last_shift, row_shift);
             }
         }
 
@@ -651,11 +697,11 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
         RecordingSceneSprite visual {&client->SprMngr};
         MapSpriteList list {};
         auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        origin->SetGroundBand(0, -1, 1);
+        origin->SetGroundBand(0, -1, 1, 0);
 
         for (int32_t row_shift : {-1, 1}) {
             auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-            band->SetGroundBand(row_shift, -1, 1);
+            band->SetGroundBand(row_shift, -1, 1, row_shift);
         }
 
         draw(list);
@@ -667,11 +713,11 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
         RecordingSceneAtlasSprite visual {&client->SprMngr};
         MapSpriteList list {};
         auto origin {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        origin->SetGroundBand(0, -1, 1);
+        origin->SetGroundBand(0, -1, 1, 0);
 
         for (int32_t row_shift : {-1, 1}) {
             auto band {list.AddSprite(DrawOrderType::GroundCritter, hex, hex_offset, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-            band->SetGroundBand(row_shift, -1, 1);
+            band->SetGroundBand(row_shift, -1, 1, row_shift);
         }
 
         draw(list);
@@ -3408,7 +3454,7 @@ TEST_CASE("MapSpriteClipCutsAnAtlasModelSprite")
                 band->SetLight(&light, &light_right, &light);
 
                 if (first_shift < 0) {
-                    band->SetGroundBand(shift, first_shift, 0);
+                    band->SetGroundBand(shift, first_shift, 0, shift);
                 }
             }
 
@@ -4178,6 +4224,87 @@ TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListCha
 
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1002})));
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {11})));
+}
+
+TEST_CASE("ClientDirectMoveHoldPreservesPlaybackUntilTheNextFrame", "[client][movement]")
+{
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 5);
+    BakerTests::OverrideSetting(settings.Client.MoveCatchUpRate, 2.0f);
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    ProtoMap proto {client->Hashes.to_hashed_string("PlaybackMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {40, 40});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, make_ptr(&proto), isize32 {320, 200}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    auto cr {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestClientCritter"), mpos {20, 20}, mdir {0}, nullptr)};
+
+    auto make_plan {[&] { return safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {120}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {}); }};
+    auto advance_frame {[&] {
+        coarse_sleep(std::chrono::milliseconds {7});
+        client->GameTime.FrameAdvance(true);
+    }};
+
+    // A path without a held direction keeps playing even if the script asks to hold it
+    nanotime start {client->GameTime.GetFrameTime()};
+    auto plan {make_plan()};
+    cr->SetMoving(plan);
+    advance_frame();
+    client->HoldDirectMove(cr);
+    cr->SynchronizeMoving();
+    timespan played {client->GameTime.GetFrameTime() - start};
+    REQUIRE(played > timespan::zero);
+    REQUIRE(plan->GetElapsedTime() == played);
+    mpos hex {cr->GetHex()};
+    ipos16 offset {cr->GetHexOffset()};
+
+    // Exercise the playback side of a direct hold without sending a plan on a disconnected client
+    for (int32_t frame {0}; frame < 2; frame++) {
+        advance_frame();
+        cr->HoldMovingForFrame();
+        cr->HoldMovingForFrame();
+        cr->SynchronizeMoving();
+
+        REQUIRE(cr->GetMoving() == plan.as_nptr());
+        CHECK_FALSE(plan->IsCompleted());
+        CHECK(plan->GetElapsedTime() == played);
+        CHECK(cr->GetHex() == hex);
+        CHECK(cr->GetHexOffset() == offset);
+    }
+
+    SECTION("PlaybackMakesUpEachHeldFrameExactlyOnce")
+    {
+        advance_frame();
+        cr->SynchronizeMoving();
+        timespan delta {client->GameTime.GetFrameDeltaTime()};
+        CHECK(plan->GetElapsedTime() == played + delta + delta);
+        CHECK(plan->GetElapsedTime() < client->GameTime.GetFrameTime() - start);
+
+        // Three capped frames cover the two deferred frames including any fractional milliseconds
+        for (int32_t frame {0}; frame < 2; frame++) {
+            advance_frame();
+            cr->SynchronizeMoving();
+        }
+
+        CHECK(plan->GetElapsedTime() == client->GameTime.GetFrameTime() - start);
+    }
+
+    SECTION("AReplacementServerPlanInheritsNeitherTheHoldNorTheCatchUp")
+    {
+        auto replacement {make_plan()};
+        cr->SetMoving(replacement);
+        cr->SetMovingServerPlan(42, 0.0f);
+        CHECK(plan->GetCompleteReason() == MovingState::Stopped);
+
+        advance_frame();
+        client->HoldDirectMove(cr);
+        cr->SynchronizeMoving();
+        CHECK(cr->GetMoving() == replacement.as_nptr());
+        CHECK(cr->GetMovingServerRevision() == 42);
+        CHECK(replacement->GetElapsedTime() == client->GameTime.GetFrameDeltaTime());
+    }
 }
 
 TEST_CASE("ClientEngineScheduledCallbacksDoNotRunNestedZeroDelayInSamePass")

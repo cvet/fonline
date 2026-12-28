@@ -1,5 +1,96 @@
 # Documentation Verification Report
 
+## 2026-12-27 - Direct movement after the dependency update
+
+Reviewed the incoming range from `44d9990456359ea7e7c68f7b43b4f7520be0dec0`
+to `c7f7a2dd43ed0483323f359dcc5304f3868d1bb7` for the movement change from
+`9e6d9a0b5bed18bd74c829a0d50448cd2e2e4b1a`. The item tests and the updates
+to AngelScript, SPARK, WebSocket++ and Effekseer leave the generated API
+inventory unchanged. The migration notes for 2026.1.292-dev cover the native
+rebuild and dependency checks. The new client method and its corresponding
+inventory change now belong to 2026.1.293-dev. The earlier runtime guides
+and movement tests still describe the same behavior.
+
+## 2026-12-27 - Direct movement and text collection keys
+
+Reviewed the incoming range from `2a3c8a8cee556974d7878c2003deb128bed961d9`
+to `44d9990456359ea7e7c68f7b43b4f7520be0dec0` while moving the client and
+server changes from `9cb380ed39784af9bcd1160fa6f9c332aae04252` onto that base.
+The text loader and Baker now use collection and language prefixes inside
+raw text files. The text format and helper CLI models keep the conversion
+instructions and validation rules of 2026.1.290-dev. Its 17 dispositions
+now point to that release in both changelogs.
+
+The client method `Critter.HoldDirectMove` is the only method added on top
+of that API. The client and server runtime guides describe prediction and
+the handling of a matching stop. Checked the API model, generated references,
+text format, helper CLI, contract diff and bilingual migration notes against
+the new base. The inventory includes 5,620 translated descriptions, with
+2,676 in the API and 187 in the text format. Preparation, localization and
+documentation validation passed. These checks cover source and documentation.
+
+## 2026-12-27 - Server item tests after the text format update
+
+Reviewed `2a3c8a8cee556974d7878c2003deb128bed961d9..44d9990456359ea7e7c68f7b43b4f7520be0dec0`.
+The incoming revisions corrected the translated description count and moved
+text collection and language selection into the `.fotxt` source. The text
+and localization guide and the helper CLI reference cover the migration.
+The generated contract comparison found 18 text format changes and six
+helper CLI changes. All 17 required dispositions were present. The public
+API model had no semantic changes.
+
+Checked the public API, text format and helper CLI generators and the
+English and Russian testing guides. The server tests now check the clone's
+independence, ownership after a rejected move and exact section membership
+after reload. These assertions require no change to the item API.
+
+## 2026-12-26 - Following a game change through the Engine
+
+Reviewed the English and Russian entry points and task guides against
+`c75acc8d6abdf60b3b186ba0233d46d6928a782c`. The first server and client lessons use
+separate projects. A server log, a received remote call and a synchronized property
+are different observations. The guides now show where authority, visibility
+and persistence affect what a client can see after joining or reconnecting.
+
+Checked the rendered routes from both home pages through the tutorials,
+a validated action, a prototype and map edit, an Engine upgrade and an API
+change. The receiver index derives its links from the same model as the
+reference tables. All 31 group links resolved once per language, including
+the two method groups for `Game.GetCritter`. Compared the previous headings
+and explicit IDs with the rendered pages and checked incoming links with
+fragments. The reference model and the other 16 contract domains had no
+semantic changes.
+
+On Linux, both MinimalMultiplayer scenarios passed with the original content,
+the renamed item and the map placement exercise. A misspelled prototype ID
+failed the content scenario while the connection scenario still completed.
+After restoring the ID both passed again. Pressing Space in the graphical
+client under Xvfb changed the displayed count from zero to one. The English
+and Russian checks used the original and edited names respectively.
+
+The update report was exercised on the transition from 2026.1.281-dev to
+2026.1.282-dev and on a failed ancestry check. Bash and PowerShell stopped at
+the failed step in each negative example. The report read real revisions.
+The checkout and staging commands used test doubles.
+
+In MinimalProject, changing only the native return value from 42 to 43
+still produced the script's success message. The runner correctly failed
+on the missing value marker. Restoring it, changing the project name in
+AngelScript and then restoring that change all passed.
+
+The Linux PackagingMatrix check ran the packaged server and client. Only the
+full profiles contained `PackageSmoke.Automation`. A separate comparison found
+matching names, sizes and SHA-256 digests for every file in both archives.
+The post-run directory inventory additionally included client verification
+records, the resource index, local session state, logs and server database
+journals. The packaging guide distinguishes these two measurements.
+
+All 32 MechanicsSandbox scenarios passed on Linux, including the connected
+client's accepted and refused device requests and the write and read phases
+of the restart tests. These runs exercise AngelScript. They do not establish
+runtime equivalence for Managed C# examples marked as `shape`. No Windows,
+mobile, Apple or Web packages were built in this review.
+
 ## 2026-12-26 - Map, rendering and timer corrections
 
 Reviewed `9f307d025f40d069057fd6911b5996eae843201b` through

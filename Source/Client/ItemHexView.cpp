@@ -65,6 +65,11 @@ void ItemHexView::SetupSprite(ptr<MapSprite> mspr)
     // Sprites below the light pass are lit by the light render target, so vertex light would count twice
     if (!GetNoLightInfluence() && mspr->GetDrawOrder() >= DrawOrderType::PreLight) {
         _map->SetupSpriteLight(mspr, GetCorner());
+
+        // A wall is made of hex-wide pieces and a picture with sprite geometry is lit strip by strip
+        if (GetStatic() && !GetIsWall() && mspr->GetDrawOrder() == DrawOrderType::Item && !_engine->GetSpriteGeometry(GetPicMap())) {
+            _map->SetupSpriteLightRow(mspr);
+        }
     }
 
     if (!mspr->IsHidden() && GetHideSprite()) {

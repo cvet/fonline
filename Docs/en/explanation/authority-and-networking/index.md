@@ -8,17 +8,15 @@ permalink: /Docs/en/explanation/authority-and-networking/
 
 # Networking
 
-This document explains the reusable engine networking layers: the secure channel, message buffers, hash handling, client/server connection abstractions, and the ordered UDP transport.
+For gameplay, follow a [validated action](../../how-to/mechanics/validated-action.md) from client intent to server decision. Use [remote calls](../../reference/scripting/remote-calls.md) for individual messages, [property replication](#relationship-to-entity-and-property-state) for state a viewer needs on arrival and [movement authority](#player-movement-authority) for predicted motion.
 
-Use it when changing `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, client/server connections, or network tests.
+For connection failures, start with the [disconnect reason](#disconnect-reasons), then check [transport selection](#transport-selection) and the [secure channel](#secure-channel). The sections below trace the message buffers, hash delivery and connection lifetimes on each side.
 
 ## Ownership model
 
 The engine owns the secure channel, transport abstractions, message framing, ordered UDP behavior, and client/server connection interfaces. An embedding project owns deployment topology, pinned production keys, rotation and operational policy, and game-specific command usage.
 
 Do not document project-specific hosts, ports, or release infrastructure here.
-
-[Client RPC readiness/errors](../../reference/scripting/remote-calls.md): complete handshake; refuse offline calls before buffering.
 
 ## Source paths inspected
 
@@ -44,6 +42,11 @@ Do not document project-specific hosts, ports, or release infrastructure here.
 - `Source/Server/NetworkServer-Asio.cpp`
 - `Source/Server/NetworkServer-WebSockets.cpp`
 - `Source/Server/Server.cpp`
+- `Source/Server/Player.cpp`
+- `Source/Server/Critter.cpp`
+- `Source/Server/Map.cpp`
+- `Source/Server/Item.cpp`
+- `Source/Client/Client.cpp`
 - `Source/Server/ServerConnection.h`
 - `Source/Server/ServerConnection.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
@@ -128,7 +131,9 @@ The server treats all inbound bytes as hostile. Several complementary layers gua
 - **Per-pass message budget.** The server drains at most `ServerNetwork.MaxMessagesPerProcessPass` messages per connection per worker-job pass, then yields; the periodic player job reschedules, so leftover buffered messages drain on the next pass and one flooding connection cannot monopolize a worker thread shared with world jobs.
 - **UDP reorder window.** `UdpTransportOptions.MaxReorderAhead` (server: `ServerNetwork.MaxUdpReorderAhead`) bounds how far ahead of the next expected sequence the out-of-order reassembly map (`_receivedPackets`) buffers; payloads beyond the window are dropped (the sender retransmits), so a peer that never sends the in-order packet cannot grow the map without limit.
 - **Malformed peer frames stay operational noise at every stage of a session.** A `NetBufferException` (including `UnknownMessageException` and `ClientDataValidationException`) raised while `NotLoggedInPlayerJob()` or `PlayerJob()` reads its connection's input means the peer broke the framing, whether that happens before the handshake, after it, or after login. The job logs one warning with the remote host/port plus the exception's message and context values, hard-disconnects that connection with `ProtocolError`, and does not invoke the global exception reporter. Before login, an `UnknownMessageException` logs only the host and port. In non-interactive mode the reporter ends the application on any report, and the public handshake is enough to reach these jobs, so a reported frame fault would let one peer end a headless server for every other connection. `ClientDataValidationException` derives from `NetBufferException`: a remote call naming a call the server does not declare, carrying a negative or oversized length or failing `ValidateInboundRemoteCallData()`, and a property write failing `ValidateInboundPropertyData()`, end that connection the same way. A first application message other than `Handshake` is also rejected as a protocol error: the incomplete input is discarded before the peer is disconnected. Other exception types, including internal verification failures, still reach the reporter. A `Ping` is exactly the answer flag and the sender clock; a shorter or longer frame is rejected this way, so the same-length rule for every fixed-layout message is enforced by `NetInBuffer` and not by the handler. The `NetBufferException` context values are captured before the buffer is reset, so the warning shows the real read position, frame end and buffered end. `ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport`, `ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport` and `ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` and `PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport` in `Source/Tests/Test_EntityLifecycle.cpp` pin the rule, and `ServerRejectsForgedRemoteCallWithoutExceptionReport` pins it for forged remote calls.
-- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data larger than `ServerNetwork.MaxPropertyDataSize`; a write naming an entity that no longer exists stays a logged, ignored stale update. Before it writes, `Process_Property()` syncs the player with the target and the map and location the target belongs to, then rechecks the relationship the message claims: a `MapItem` must be a visible item on a map hex, a `CritterItem` or `ChosenItem` a visible item in that critter's inventory, and `Chosen`, `ChosenItem`, `Map` and `Location` follow the critter the player controls. A target that fails these checks after the sync is also a logged, ignored stale update, so a write never reaches an entity the worker does not cover. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
+- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or a property or movement message before login. A [remote call](../../reference/scripting/remote-calls.md#when-a-client-can-send) is allowed after the handshake even before login.
+- **Property writes.** `Process_Property()` rejects an unknown property index or entity kind, a disabled or virtual property, an unauthorized write or data larger than the configured nonzero `ServerNetwork.MaxPropertyDataSize`. See [write permissions](#relationship-to-entity-and-property-state). The server synchronizes the relevant entities and rechecks the target relationship. A `MapItem` must be a non-hidden item on a map hex. A `CritterItem` or `ChosenItem` must be a non-hidden inventory item of that critter. `Chosen`, `ChosenItem`, `Map` and `Location` follow the controlled critter. A vanished target or a relationship that went stale during synchronization results in a logged, ignored update.
+- **Movement.** The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
 
 The per-type *content* validator (`ClientDataValidation.*`, invoked for client property writes and inbound remote-call payloads) is the complementary layer: it enforces finite floats, valid UTF-8, rejection of embedded NUL bytes in strings (a NUL is valid UTF-8 but never legitimate client text and is dangerous for C-string/log/DB consumers), non-negative sizes, count-to-payload consistency, enum/hash/proto resolution, and the declared remote-call collection ceiling. Absolute input and flood ceilings still live in the buffer/transport layer above.
 
@@ -340,7 +345,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 
 | Side | Event | Fields |
 | --- | --- | --- |
-| srv | `move_req` | `cr player client_start server_hex steps bridge joined truncated speed late_ms rtt_ms` |
+| srv | `move_req` | `cr player client_start server_hex steps bridge caught_up joined truncated speed late_ms rtt_ms` |
 | srv | `move_start` | `cr revision start end start_off end_off whole_ms offset_ms lease_ms speed was_moving initiator` |
 | srv | `lease_req` | `cr revision seq lease_ms late_ms catchup_ms elapsed_ms` |
 | srv | `step` | `cr revision hex elapsed_ms runtime_ms` |
@@ -360,7 +365,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 | cl | `in`, `out` | `cr own hex`, plus `moving` on `in` |
 | cl | project `mark`, `input` | `label=begin:<name>` / `end:<name>`; `state=<keys or stick> pattern_ms` |
 
-`joined` counts traversed prefix steps; `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
+`joined` counts traversed prefix steps; `caught_up` counts the missing steps the server walked at once before the plan, and `bridge` those it put in front of the plan; `server_hex` is the position before either. `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
 
 `finish_req` outcomes are `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` and `reconcile_failed`. `BuildTools/move_sync_analysis.py` merges server and client logs, cuts them into scenarios and reports convergence, lag and corrections; see [Analyse movement synchronization traces](../../how-to/project/content-and-diagnostics-tools.md#analyse-movement-synchronization-traces). Scenario marks, harnesses and acceptance thresholds belong to embedding tools. Keep this verbose trace disabled in production.
 
@@ -528,7 +533,20 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - `ConnectRetry` (`timespan`)
 - `Redundancy`
 
-The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further resend of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
+The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further timeout of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
+
+The timeout is only the fallback for the end of a stream and for a dead link. A packet is resent at once when at least three packets sent after it have arrived, so one loss costs a round trip and does not stop the stream. The count follows the order of sends, not sequence numbers, so a lost resend is found in the same way.
+
+`UdpSendWindow` bounds the bytes in flight. It starts at 64 KiB, never exceeds `MaxPendingBytes` (`Network.UdpWindowSize`) and changes at most once per round trip:
+
+- it doubles while it holds the stream back and grows by a quarter after the first sign of congestion;
+- it stops growing when the round trip exceeds the shortest one of the last 10-20 seconds by 40 ms, and shrinks at 80 ms;
+- it shrinks when more than 10% of the round's bytes and at least three packets were lost. Rarer loss is taken for noise of a radio link;
+- it halves when at least three packets time out with no delivery after them. The floor is 16 KiB.
+
+Sends are spread over the round trip instead of leaving as one burst, because the receiving client reads its socket once per frame. `CanAcceptPayload()` and `NeedSend()` therefore depend on the time. The UDP client and server ask the system for socket buffers of twice `Network.UdpWindowSize`; the system may grant less. `Redundancy` copies accompany only new data that left completely, because a stream held by the window reveals its losses through later packets.
+
+The packet header acknowledges 32 packets past the cumulative sequence. A `KeepAlive` continues these bits in its payload for up to 2,048 more packets, least significant bit first, and always carries at least one byte. A peer built before this extension ignores a `KeepAlive` payload, so the packet version stays 2. Until a peer sends such a payload, the sender assumes that it reports only the header bits: it doesn't resend packets past them until they are reported, and it limits the rate to 2.5 MiB/s with bursts of 32 KiB, which fit a default socket buffer.
 
 `UdpPacketInfo` carries parsed packet data:
 
@@ -538,7 +556,7 @@ The resend timeout adapts to the measured link. An acknowledgement that retires 
 - acknowledgement sequence;
 - acknowledgement bitmask;
 - extra value;
-- payload bytes.
+- payload bytes: stream data, or further acknowledgement bits in a `KeepAlive`.
 
 `UdpOrderedChannel` owns session state and reliable ordering:
 
@@ -556,24 +574,26 @@ Standalone helpers:
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, the send window and pacing on lossy and slow links (`NetworkUdp::BulkThroughput`), a peer that reports only the header bits, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 
-Entity/property synchronization uses property metadata to decide what can be sent and network buffers to serialize the data.
+First check the [property declaration](../entity-and-property-model/index.md#property-runtime), then the recipient. `Player` builds an initial snapshot with `StoreData(owned)`. Later, the server's `OnSend*Value` post-setters route individual changes. A client entering view later receives the current snapshot. It needs no replay of prior changes.
 
-Relevant property flags from [Entity Model](../entity-and-property-model/):
+| Subject | Recipient of `OwnerSync` | Recipient of `PublicSync` |
+| --- | --- | --- |
+| `Player` | That player's client | Same client |
+| `Critter` | Its controlling player, if any | Controller and current observers |
+| Direct inventory item | Controller if the item can be sent | Controller and eligible observers, subject to slot rules |
+| Dynamic item on a map hex | None | Players who see the item and eligible map spectators |
+| `Map` or `Location` | None | Players and spectators on the corresponding map or maps |
+| `Game` | None | Connected players receiving global state |
 
-- `Synced`
-- `OwnerSync`
-- `PublicSync`
-- `NoSync`
-- `ModifiableByClient`
-- `ModifiableByAnyClient`
+`Item::CanSendItem` excludes hidden items. Inventory delivery also requires an enabled slot (`Critter.CritterSlotEnabled`). Sending to observers additionally requires `Critter.CritterSlotSendData` for that slot. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
 
-Initial dynamic-item snapshots transfer only declared synchronized properties. Common availability alone never enables network transfer; values without a declared sync mode and NoSync values remain local or come from the shared prototype. The [Entity Model](../entity-and-property-model/) owns the synchronization and owner/private filtering rules.
+**Writes from clients** have a separate permission check. `Player`, `Chosen` and `ChosenItem` accept a synchronized property with `ModifiableByClient` or `ModifiableByAnyClient`. Public targets require both `PublicSync` and `ModifiableByAnyClient`. The usual client property path has no custom-entity write route. During a client write, the server suppresses an immediate echo of that entity and property to the sender. If the game needs an explicit acceptance or refusal, send a request and a separate reply.
 
-A network change that affects property replication should be reviewed together with entity/property docs and tests.
+**Check both deliveries.** In the [device example](../../how-to/mechanics/validated-action.md), let another player observe an activation and a third enter afterwards. Both should see the updated `DeviceActivations`. Only the controller should receive the actor's `ActionEnergy`. Neither observer should receive the server's `DeviceOwnerId` or the caller's reply. This extends the sandbox test, which uses one client.
 
 ## Transport selection
 

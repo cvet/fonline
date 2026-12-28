@@ -544,16 +544,17 @@ void AngelScriptContextManager::SuspendScriptContext(ptr<AngelScript::asIScriptC
     }
 
     FO_VERIFY_AND_THROW(_delayedScheduler, "Missing required delayed scheduler");
+
     nanotime now {GetGameEngine(_asEngine)->GameTime.GetFrameTime()};
     timespan delay {time > now ? time - now : timespan::zero};
-    _delayedScheduler(delay, [this, ctx]() { ResumeSpecificContext(ctx); });
+    uint64_t generation {GetContextGeneration(ctx)};
+
+    _delayedScheduler(delay, [this, ctx, generation]() { ResumeSpecificContext(ctx, generation); });
 }
 
-void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx)
+void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation)
 {
     FO_TRACE_ZONE(Script);
-
-    uint64_t ctx_generation {0};
 
     {
         scoped_lock lock {_poolLocker};
@@ -567,9 +568,15 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
         auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
         FO_STRONG_ASSERT(ctx_ext, "Missing extended script execution context");
 
+        // A rejected Yield can leave a scheduled resume after the pool has lent this context to another call
+        if (ctx_ext->Generation.load() != expected_generation) {
+            return;
+        }
+
         if (ctx_ext->ExecutionActive.exchange(true)) {
             FO_STRONG_ASSERT(_delayedScheduler, "Missing required delayed scheduler");
-            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx]() { ResumeSpecificContext(ctx); });
+
+            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx, expected_generation]() { ResumeSpecificContext(ctx, expected_generation); });
             return;
         }
 
@@ -577,12 +584,10 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
             ctx_ext->ExecutionActive.store(false);
             return;
         }
-
-        ctx_generation = ctx_ext->Generation.load();
     }
 
     try {
-        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, ctx_generation); })};
+        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, expected_generation); })};
         RunContext(ctx, true, true);
     }
     catch (const std::exception& ex) {

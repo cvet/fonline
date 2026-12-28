@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "ClientMainLoop.h"
+#include "ClientRelaunch.h"
 #include "ClientRuntimeApi.h"
 #include "ClientSessionMarker.h"
 #include "Settings.h"
@@ -115,6 +116,8 @@ static void RunClientRuntime(CommandLineArgs args, nptr<ClientRuntimeResult> run
     }
 
     try {
+        // An installed host is never updated and may not wait itself. The files and the session marker below are shared
+        WaitForRelaunchingClient();
         logging::write("Client runtime DLL: starting, build {}, compatibility {}", FO_BUILD_HASH, FO_COMPATIBILITY_VERSION);
 
         InitApp(args, combine_enum(AppInitFlags::StandaloneClient, AppInitFlags::ShowMessageOnException, AppInitFlags::PrebakeResources, AppInitFlags::AppendLogFile));

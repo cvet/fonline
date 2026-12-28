@@ -8,28 +8,33 @@ permalink: /Docs/en/
 
 # FOnline Engine Documentation
 
-The Engine [versioning policy](how-to/release/versioning.md) and [changelog](reference/changelog.md) identify releases and required migration work.
-
-This is the human documentation entry point for the reusable FOnline engine.
-It is written for game developers, tool authors, release operators, and engine
-contributors working from an Engine checkout without another game's
-documentation.
-
 ## Start here
 
-- [Getting Started](tutorials/getting-started.md) routes a new developer through
-  the repository, supported workflows, and the engine/project ownership split.
-- [First FOnline Headless Project](tutorials/first-project.md) configures, builds,
-  and runs the smallest tested server milestone.
-- [First Playable Client](tutorials/first-client.md) adds a connected desktop
-  client, map loading, and a server-authoritative interaction.
-- [First Content Change](tutorials/first-content.md) follows localized prototype
-  data through baking and runtime lookup.
-- [First Automated Test](tutorials/first-test.md) adds metadata, server-content,
-  and client-visible checks.
-- [Minimal Project](../../Examples/MinimalProject/README.md) and
-  [Minimal Multiplayer](../../Examples/MinimalMultiplayer/README.md) are the
-  engine-owned runnable sources behind the tutorials.
+The tutorials use two independent games inside the Engine checkout.
+**Start in the directory named by each lesson.** Each game has its own
+`CMakeLists.txt`, `.fomain` and build directory.
+
+1. [Prepare your tools](how-to/project/workstation-setup.md), then
+   [run the headless server](tutorials/first-project.md). [MinimalProject](../../Examples/MinimalProject/README.md)
+   calls a native extension from AngelScript and shuts down. The smoke target launches only the server.
+2. Switch to [MinimalMultiplayer](../../Examples/MinimalMultiplayer/README.md).
+   [Connect a client](tutorials/first-client.md), [rename the supply item](tutorials/first-content.md)
+   and [make a test fail and pass](tutorials/first-test.md) in this same project.
+3. [Create a game repository](how-to/project/create-repository.md) when you are ready
+   to own the configuration and content. [Getting Started](tutorials/getting-started.md)
+   explains what to keep on each side of the game and Engine boundary.
+
+Already working in a project? Follow a row from left to right.
+
+| Task | Understand the mechanism | Make the change | Check the result |
+|---|---|---|---|
+| Implement a player action | [Authority](explanation/authority-and-networking/) | [Validate the action](how-to/mechanics/validated-action.md) | [Test both roles](how-to/testing/gameplay-and-integration.md) |
+| Add a map item | [Choose a presentation](explanation/content-pipeline/choosing-item-presentation.md) | [Define the prototype](how-to/content/prototype-format.md) and [edit the map](how-to/tools/mapper-interactive.md) | [Check the bake](explanation/content-pipeline/baking.md) and [package](how-to/release/packaging.md) |
+| Upgrade an existing game | [Review migrations](reference/changelog.md) | [Update the pin](how-to/migration/engine-upgrade.md) | [Check old saves](how-to/project/data-migrations.md) and [client updates](explanation/runtime/client-updater.md) |
+| Expose a script method | [Choose an owner](explanation/architecture/) | [Extend the game](how-to/native-extensions.md) or [change Engine metadata](reference/metadata/index.md) | Run the [starter](tutorials/first-project.md) for a game export. For Engine, [check the API](reference/script-api/index.md) and [compare contracts](contributing/contract-change-management.md) |
+
+If a command fails, start with [setup problems](troubleshooting/setup.md),
+[log locations](reference/runtime/log-files.md) or [debugging](troubleshooting/debugging.md).
 
 ## Build and ship a game
 
@@ -42,8 +47,8 @@ documentation.
 - [Generated Content Workflow](how-to/build/generated-content.md) gives the
   dependency order for codegen, scripts, resources, metadata, docs, and site
   artifacts.
-- [Support Matrix](reference/platforms/support-matrix.md) distinguishes verified,
-  smoke-gated, source-capable, experimental, and unsupported combinations.
+- [Support Matrix](reference/platforms/support-matrix.md) separates build checks,
+  process tests, source capabilities and project qualification.
 - [Packaging and Release](how-to/release/packaging.md) owns package declarations,
   payloads, provenance, signing boundaries, acceptance, publication, and
   rollback.
@@ -80,10 +85,10 @@ documentation.
 
 ## Build game mechanics
 
-- [Build Game Mechanics](how-to/mechanics/index.md) is a set of task-shaped recipes
-  (persistent character state, validated actions, timed effects that survive a
-  restart, cover transactions), each backed by a tested module in
-  `Examples/MechanicsSandbox`.
+[Build Game Mechanics](how-to/mechanics/index.md) covers persistent character
+state, validated actions, timers that survive a restart and moving an item
+between two locked holders. `Examples/MechanicsSandbox` runs the AngelScript
+scenarios. The Managed C# examples are checked for declaration parity separately.
 
 ## Author content
 
@@ -191,7 +196,7 @@ corpus is appropriate.
 - [Documentation Snippet Validation](contributing/documentation/snippets.md) and
   [AI Documentation Evaluation](contributing/documentation/ai-evaluation.md)
   define executable examples and retrieval/evidence quality gates.
-- [Native Coding Contracts](contributing/coding-contracts/) and
+- [Native class layout](contributing/coding-contracts/class-layout.md) and
   [Third-Party Maintenance](contributing/third-party/) own low-level contributor
   conventions.
 
