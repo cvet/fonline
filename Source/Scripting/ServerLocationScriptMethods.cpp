@@ -124,10 +124,13 @@ FO_SCRIPT_API void Server_Location_Regenerate(ptr<Location> self)
         throw ScriptException("Cannot regenerate a location that is being destroyed", self->GetId());
     }
 
-    vector<ptr<Map>> maps {self->GetMaps()};
+    auto engine {self->GetEngine()};
 
-    for (ptr<Map> map : maps) {
-        self->GetEngine()->MapMngr.RegenerateMap(map);
+    // Handlers can destroy the other maps, or the location with all of them
+    for (ptr<Map> map : copy_hold_ref(self->GetMaps())) {
+        if (!map->IsDestroyed()) {
+            engine->MapMngr.RegenerateMap(map);
+        }
     }
 }
 

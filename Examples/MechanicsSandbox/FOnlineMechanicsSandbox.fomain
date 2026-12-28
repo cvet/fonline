@@ -390,6 +390,8 @@ Server.MoveBridgeReportHexes = 2
 Server.MoveFinishCatchUpMaxMs = 300
 Server.HealthFilePeriodMs = 300
 Server.ShutdownGraceMs = 5000
+Server.NodeName =
+Server.BuildNumber = 0
 
 # Script test harness, merged from Examples/GameplayTestHarness/ScriptTests/script-tests.fomain
 Testing.Enabled = False

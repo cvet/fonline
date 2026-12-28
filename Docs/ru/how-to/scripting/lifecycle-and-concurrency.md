@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"9f77a26d1f920703dea7dc2c7f9de548764afe8e391d1a7a010548b02865cbe7"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"3b4934a113394a4ef58f480efe59919a9239b13b4b55ef59834a9c1e70110385"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для всех скриптовых backend, а затем явно называет правила каждого: AngelScript — в основном тексте, Managed C# и Native C++ — в отдельных разделах. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -100,6 +100,7 @@ dispatchers в другой форме. Указывайте только док
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Scripting/Managed/CoreScripts/ScriptSynchronizationContext.cs`
+- `Source/Scripting/Managed/CoreScripts/ScriptTask.cs`
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
 - `Source/Scripting/Managed/ManagedRuntime.cpp`
@@ -116,6 +117,7 @@ dispatchers в другой форме. Указывайте только док
 - `Source/Tests/Test_AngelScriptEntityLifecycle.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerLocationLoading.cpp`
 - `Source/Tests/Test_AngelScriptServerMapOperations.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
 - `Source/Tests/Test_AngelScriptBuiltins.cpp`
@@ -166,6 +168,8 @@ Runtime индексирует валидные init functions, сохраняе
 Следовательно, `Game.SetConstGlobalVar(...)` допустим только при инициализации. После границы freeze он выбрасывает исключение. Baker также отклоняет изменяемые globals уровня модуля, если их namespace явно не разрешён в `AngelScript.MutableGlobalsAllowedNamespaces`.
 
 Используйте module init для регистрации и построения неизменяемых lookup. Не запускайте gameplay work, предполагающий, что world, current player, map или network session уже существуют. Клиент вызывает `Game.OnStart` после инициализации модулей; сервер запускает свои initialization lifecycle events после `InitModules()` в последовательности старта сервера.
+
+Свои [роли](../../explanation/runtime/server-network.md#roles) сервер захватывает в обработчике `Game.OnInit` синхронным `Game.ClaimRole`. Роль, которая даёт имя значениям `Game`, можно захватить только до конца этого события, на одиночном сервере тоже. `Game.ClaimRoleAsync` для такой роли опаздывает: его запрос выполняется после старта. О ролях, захваченных на старте, `Game.OnRoleClaim` сообщает после `Game.OnStart`.
 
 ## События и владение callback
 
@@ -240,28 +244,44 @@ parent links и необходимый cover; удерживаемый handle н
 
 `Game.OnCritterPreLoad` является серверным migration hook для существующего сохранённого существа. Он срабатывает один раз после восстановления свойств существа, инвентаря и вложенных сущностей и после регистрации существа, но до входа на карту или в группу вне карты, обработки видимости, `OnCritterInit(critter, false)` и `OnCritterLoad`. Новые существа это событие не получают.
 
-Callback выполняется при заблокированных map transfers. Ограничьте его нормализацией собственных сохранённых свойств и инвентаря существа: остальной мир может быть восстановлен лишь частично, а разрешение, загрузка или перемещение других сохранённых сущностей на этой фазе не поддерживаются. Handler может явно уничтожить существо, чтобы отбросить устаревший сохранённый граф. Исключение или остановка цепочки событий вместо этого помечает загрузку неуспешной и оставляет сохранённую запись для диагностики. Полный порядок загрузки и поведение player-bound описаны в [серверном runtime](../../explanation/runtime/server.md).
+Callback выполняется при заблокированных map transfers. Ограничьте его нормализацией собственных сохранённых свойств и инвентаря существа: остальной мир может быть восстановлен лишь частично, а разрешение, загрузка или перемещение других сохранённых сущностей на этой фазе не поддерживаются. Пока локация загружается, перенос в неё или из неё бросает исключение. То же даёт попытка уничтожить локацию или её карту, а также сделать временными её саму, её карту или существо. Делайте это в `Game.OnLocationInit`. Существо, которое ещё загружается, также нельзя прикрепить к другому или передать под управление игрока. Handler может явно уничтожить существо, чтобы отбросить устаревший сохранённый граф. Исключение или остановка цепочки событий вместо этого отклоняет существо и оставляет сохранённую запись для диагностики. Если существо загружается вместе со своей локацией, отклоняется вся локация. Полный порядок загрузки и поведение player-bound описаны в [серверном runtime](../../explanation/runtime/server.md).
 
 ### Персистентность при выгрузке криттера
 
-`ServerEngine::UnloadCritter` требует отсоединить криттера от его игрока
-и вызывает `ServerEntity::MarkAsUnloading()` перед `Game.OnCritterUnload`.
+`ServerEngine::UnloadCritter` требует отсоединить криттера от его игрока.
+Вызывающий синхронизирует криттера, его карту и прикреплённых к нему
+криттеров; если чего-то не хватает, вызов бросает исключение и ничего не
+меняет. Затем перед `Game.OnCritterUnload` вызывается
+`ServerEntity::MarkAsUnloading()`.
 Выгрузка — это состояние жизненного цикла любой серверной сущности, которая
 покидает память и сохраняет свою запись: `IsDestroying` уже равен `true`,
 поэтому действуют все проверки, запрещающие начинать с ней новую работу, но
 изменения её собственных persistent properties по-прежнему записываются в БД
 и переживают последующую загрузку. `MarkAsDestroying()` завершает это
 состояние сразу после возврата из события, поэтому продолжение после
-приостановки ничего не сохраняет.
+приостановки ничего не сохраняет. Обработчик может увести криттера с его карты
+или уничтожить карту. Перенос криттера на другую карту бросает исключение,
+а тот, кто его несёт, уходит без него. То же относится к NPC, который
+уничтожается.
 
 Нативное удаление с карты и остальные этапы выгрузки не сохраняют свои
 временные изменения свойств: поля карты и гекса в БД остаются такими,
 какими были до разборки тела. Обычная загрузка по-прежнему очищает `MapId`
 перед preload и начинает через вход на глобальную карту; сохранение полей
-в БД не меняет эту политику. Обычное уничтожение и запись после
+в БД не меняет эту политику. Исключение — списки того, что криттер держит:
+если обработчик события этой разборки, например `Game.OnMapCritterOut`,
+переместил или уничтожил предмет или вложенную сущность криттера, его
+сохранённый список их больше не называет. Обычное уничтожение и запись после
 `IsDestroyed` не обновляют и не создают запись заново. Выход из учётной
 записи и фактическая выгрузка криттера остаются разными событиями;
 момент выгрузки оставшегося в мире тела определяет игра.
+
+Для выгружаемой локации действуют те же правила. `Game.OnLocationUnload` и
+события `Game.OnCritterUnload` её существ выполняются в состоянии выгрузки,
+поэтому изменения постоянных свойств локации, её карт и существ сохраняются.
+Войти в локацию уже ничто не может. Обработчик `Game.OnLocationUnload` ещё может
+вынести из неё предмет или существо. В `Game.OnCritterUnload` для существа уже
+поздно: его перенос бросает исключение.
 
 Engine-owned проверки `ServerCritterUnloadPersistsCallbackChanges` и
 `ServerCritterFinishDoesNotPersistChangesOrRecreateRecords` в
@@ -273,8 +293,8 @@ Engine-owned проверки `ServerCritterUnloadPersistsCallbackChanges` и
 
 Time events являются состоянием среды выполнения. Сохраняемые свойства записываются в базу данных, time events нет, и обычная перезагрузка их не восстанавливает:
 
-- восстановление мира при запуске (`EntityManager::LoadEntities()`, затем `EntityManager::InitLoadedEntities()`) и `Game.LoadCritter` пересоздают сущности из сохранённых записей и вызывают `OnCritterInit(critter, false)` и соответствующие события инициализации предметов, карт и локаций, но ни один из этих путей не запускает time event;
-- `Game.UnloadCritter` заканчивается вызовом `MarkAsDestroyed()`, который очищает time events существа, а уничтожение сущности отменяет её запланированные jobs time event;
+- восстановление мира при запуске (`EntityManager::LoadEntities()`, затем `EntityManager::InitLoadedEntities()`), `Game.LoadLocation` и `Game.LoadCritter` пересоздают сущности из сохранённых записей и вызывают `OnCritterInit(critter, false)` и соответствующие события инициализации предметов, карт и локаций, но ни один из этих путей не запускает time event;
+- выгрузка существа или локации отменяет time events всего, что покидает память вместе с ними, а уничтожение сущности отменяет её запланированные jobs time event;
 - остановка сервера очищает все time events до освобождения сущностей.
 
 Именованные time events возвращает только восстановление серверного snapshot, функция нативного встраивающего кода, описанная в [серверном runtime](../../explanation/runtime/server.md#инициализация-и-серверные-задания).
@@ -284,10 +304,10 @@ Engine намеренно не сохраняет time events в базе дан
 Поэтому игровой таймер, который должен пережить перезапуск или выгрузку, состоит из трёх частей:
 
 1. Сохраняемое свойство с абсолютным сроком окончания, например `synctime`, сравниваемое с `Game.SynchronizedTime`. Сервер сохраняет синхронизированное время и продолжает его при запуске, поэтому время простоя не расходует срок.
-2. Повторный запуск на пути восстановления. `Game.OnCritterInit` (или `InitScript` сущности) с `firstTime == false` выполняется и при восстановлении на запуске, и после `Game.LoadCritter`; он запускает time event с оставшейся задержкой или сразу применяет окончание эффекта, если срок уже прошёл.
+2. Повторный запуск на пути восстановления. `Game.OnCritterInit` (или `InitScript` сущности) с `firstTime == false` выполняется при восстановлении на запуске, после `Game.LoadLocation` и после `Game.LoadCritter`; он запускает time event с оставшейся задержкой или сразу применяет окончание эффекта, если срок уже прошёл.
 3. Проверка `CountTimeEvent(callback) == 0` перед каждым `StartTimeEvent`, чтобы второй путь запуска, например обновление эффекта или повторная инициализация, не запланировал дубликат.
 
-`Game.OnCritterLoad` выполняется только после `Game.LoadCritter`, а не для существ, восстановленных вместе с картами при запуске, поэтому он не может быть единственной точкой повторного запуска. Восстановление snapshot перезапускает сохранённые в нём time events раньше событий инициализации, которые могли бы их перезапустить (глобальный таймер до `Game.OnInit`, таймер сущности до её собственного события инициализации), поэтому проверка из шага 3 видит сохранённый таймер и повторный запуск его не дублирует.
+`Game.OnCritterLoad` выполняется только после `Game.LoadCritter`, а не для существ, восстановленных вместе с картами, поэтому он не может быть единственной точкой повторного запуска. Восстановление snapshot перезапускает сохранённые в нём time events раньше событий инициализации, которые могли бы их перезапустить (глобальный таймер до `Game.OnInit`, таймер сущности до её собственного события инициализации), поэтому проверка из шага 3 видит сохранённый таймер и повторный запуск его не дублирует.
 
 ## Callbacks `InitScript` сущности
 
@@ -419,6 +439,23 @@ Auto-widen пары Player/Critter не покрывает parent map сущес
 
 Callback триггера статического предмета выполняется синхронно внутри шага ходьбы существа, где покрыты существо и карта, по которой оно идёт, но не location назначения. Не вызывайте `TransferToMap` из самого триггера: запустите из него `[[Async]]` time event существа и выполните перемещение в нём под cover, собранным как описано выше.
 
+### Загрузка и выгрузка локации
+
+Загрузить сохранённое существо или локацию можно в одной из четырёх форм:
+
+| Форма | Кто ждёт базу данных | Что получает скрипт |
+| --- | --- | --- |
+| `Game.LoadCritter(crId, forPlayer)`, в том числе сразу на карту | Вызывающее задание | Существо вместе с его cover; любой отказ — исключение |
+| `Game.LoadCritter(crId, forPlayer, result)`, `Game.LoadLocation(locId, result)` | Вызывающее задание | Сущность вместе с её cover или null и [ответ](../../explanation/runtime/server-network.md#answers) |
+| `Game.LoadCritterAsync`, `Game.LoadLocationAsync` | Отдельное задание сервера | Ответ в callback, без entity cover |
+| `ScriptTask.LoadCritter`, `ScriptTask.LoadLocation` в C# | Отдельное задание сервера | Ответ после `await`; рассчитывать на entity cover нельзя |
+
+Берите асинхронную форму там, где сущностей под cover вызывающего задания могут ждать многие игроки, а в C# — во всём коде после `await`. Роль захватывают в тех же формах: `Game.ClaimRole` возвращает ответ сразу, а `Game.ClaimRoleAsync` и `ScriptTask.ClaimRole` сообщают его позже.
+
+Callback выполняется один раз, в собственном задании, которое начинается после окончания задания запроса, и получает id или имя роли и ответ. После `Granted` и `AlreadyLoaded` сущность есть в памяти, но к этому моменту могла её снова покинуть: синхронизируйте её через `Game.TrySyncEntity(id)`, который возвращает false, если такой сущности нет, и после этого возьмите её по id. Пока сервер останавливается, новый запрос бросает исключение, а callback, который ещё не начался, уже не выполнится.
+
+`Game.UnloadLocation(loc)` требует cover локации, в который входит всё её содержимое, и cover каждого игрока, который наблюдает за одной из её карт. `Game.GetLocation(id)` возвращает локацию без cover. Синхронизируйте локацию, прочитайте `Map.GetSpectatorPlayers()` её карт, синхронизируйте локацию вместе с этими игроками и перед вызовом прочитайте списки ещё раз. Случаи, в которых выгрузка отклоняется, перечислены в [серверном runtime](../../explanation/runtime/server.md#загрузка-и-выгрузка-локации).
+
 ### `Game.Lock` является отдельным механизмом
 
 `Game.Lock()` получает глобальный singleton lock `Game` в отдельном recursive bucket. Сопоставляйте его с `Game.Unlock()` и держите critical section короткой. `Game.Unlock()` не меняет entity cover.
@@ -496,7 +533,7 @@ Managed C# входит в те же независимые от backend кон�
 - `[ModuleInit(priority)]` отмечает static parameterless method с возвратом `void` или `Task`. `ScriptSystem::InitModules()` по-прежнему упорядочивает инициализаторы по возрастанию priority; возвращённый task ожидается внутри synchronization context backend до перехода к следующей инициализации.
 - Event-, timer-, remote-call-, property- и другие dispatch handlers используют managed attributes из `CoreScripts/Attributes.cs`. Метод с dispatcher-owned attribute входит через свой dispatcher, а не вызывается напрямую только потому, что C# позволяет назвать его.
 - `async void` запрещён. Awaitable handlers и named calls возвращают `Task`; используйте `Task<T>` только когда caller contract потребляет результат. Возвращаемое значение inbound remote call игнорируется wire даже для awaitable managed handler.
-- `ScriptTask.Delay(milliseconds)` (или `Delay(timespan)`) планирует continuation в `ScriptSynchronizationContext` backend. У каждого backend своя очередь, которую прокачивают кадры движка. Работа, перенесённая в `ThreadPool` или продолженная через `ConfigureAwait(false)`, находится вне этого context и не должна вызывать Engine API.
+- `ScriptTask.Delay(milliseconds)` (или `Delay(timespan)`) планирует continuation в `ScriptSynchronizationContext` backend. У каждого backend своя очередь, которую прокачивают кадры движка. На сервере так же ожидают запросы владения `ScriptTask.LoadLocation`, `ScriptTask.LoadCritter` и `ScriptTask.ClaimRole`. Работа, перенесённая в `ThreadPool` или продолженная через `ConfigureAwait(false)`, находится вне этого context и не должна вызывать Engine API.
 - Server cover объявляется и проверяется через `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]` и `CoverReach`. Roslyn-диагностики `FOSYNC001`–`FOSYNC005` и `FOSYNC009`–`FOSYNC011` находят неверные targets, пропущенное распространение, entry declarations, probe вместо захвата cover, покрытые collections и cover, не подтверждённый заново после `await`; `FOSYNC006` и `FOSYNC007` выведены из употребления, потому что область lock — ref struct, и компилятор запрещает удерживать её через `await`.
 - Cover обычно не переживает `await`. Сохраняйте его только через явный `[PreservesCover]` contract поддерживаемой операции; иначе после resumption заново разрешите mutable state и получите полный cover.
 - Named invocation требует `[CallableByName]`. Allowlist административных и внутренних named calls — разные границы; не расширяйте одну ради другой.
@@ -584,6 +621,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 | Server cover, singleton lock или access validation | `Test_EntitySync`, затронутые script-method/entity tests и runtime-путь проекта. |
 | Cover входящего server remote call | Server runtime/remote-call tests и handler, читающий controlled critter вызывающего. |
 | Миграция persisted critter preload | `Test_EntityLifecycle`, migration и bake tests подключающего проекта. |
+| Загрузка и выгрузка локации, роли и запросы владения | `Test_ServerLocationLoading`, `Test_ServerNetwork` и runtime-путь проекта на одиночном сервере и на узле. |
 | Authoring или runtime resolution `InitScript` | `Test_AngelScriptServerMapOperations`, специализированные baker tests и bake подключающего проекта. |
 | Lifetime callback/time event сущности | Entity/time-event tests и smoke path destruction либо shutdown. |
 | Отложенный клиентский teardown или клиентский script API, удаляющий сущности | Случаи deferred teardown, slot move, runtime static unload и requested disconnect в `Test_ClientEntityLifetime` и embedded-client путь проекта. |
@@ -601,6 +639,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 - `Game.Lock` сбалансирован и освобождён до `Game.Sync`.
 - Один вызов `Game.Sync` называет полный набор сущностей следующей операции.
 - Preload migration изменяет только поддерживаемое на этой фазе состояние восстановленного существа.
+- Callback запроса владения разрешает свою сущность по id и синхронизирует её.
 - Mutable state находится на явном владельце lifecycle.
 - Destruction cleanup не дублируется в project-global registry без функциональной причины.
 - Таймер, который должен пережить перезагрузку, хранит срок окончания в сохраняемом свойстве и перезапускается на пути восстановления.

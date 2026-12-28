@@ -2468,6 +2468,7 @@ static auto NativeGetPropertyValue(void* backend_ptr, void* entity_ptr, int32_t 
         }
         else {
             auto props {entity->GetProperties()};
+            prop->ValidateAvailable();
             props->ValidateForRawData(prop);
             auto raw_data {props->GetRawData(prop)};
             FO_VERIFY_AND_THROW(raw_data.size() == prop->GetBaseSize(), "Managed scalar property data size mismatch", prop->GetName());
@@ -2762,6 +2763,7 @@ static auto NativeHasInnerEntities(void* backend_ptr, void* holder_ptr, int32_t 
         ValidateEntityAccess(holder);
 
         hstring entry {ResolveAbiInner(backend, entry_id).Entry};
+        backend->GetMetadata()->ValidateHolderEntryAvailable(holder, entry);
         auto entities {holder->GetInnerEntities(entry)};
         return static_cast<mono_bool>(entities ? 1 : 0);
     });
@@ -2775,6 +2777,7 @@ static auto NativeGetInnerEntity(void* backend_ptr, void* holder_ptr, int32_t en
         ValidateEntityAccess(holder);
 
         hstring entry {ResolveAbiInner(backend, entry_id).Entry};
+        backend->GetMetadata()->ValidateHolderEntryAvailable(holder, entry);
         ident_t entity_id {id};
         auto entities {holder->GetInnerEntities(entry)};
 
@@ -2805,6 +2808,7 @@ static auto NativeFillInnerEntities(void* backend_ptr, void* holder_ptr, int32_t
         ValidateEntityAccess(holder);
 
         hstring entry {ResolveAbiInner(backend, entry_id).Entry};
+        backend->GetMetadata()->ValidateHolderEntryAvailable(holder, entry);
         auto entities {CollectManagedInnerEntities(backend, holder, entry)};
         int32_t required {numeric_cast<int32_t>(entities.size())};
 
@@ -7691,6 +7695,7 @@ static auto GetPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> 
     }
     else {
         auto props {entity->GetProperties()};
+        prop->ValidateAvailable();
         props->ValidateForRawData(prop);
         prop_data.Pass(props->GetRawData(prop));
     }

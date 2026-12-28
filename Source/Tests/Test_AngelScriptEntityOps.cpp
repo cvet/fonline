@@ -39,6 +39,7 @@ namespace
                     {"Server", "Critter", "CoverageTarget", "CoverageItem", "Persistent"},
                     {"Server", "Critter", "CoverageProtoTarget", "CoverageProto", "Persistent"},
                     {"Server", "CoverageTarget", "CoverageLeaf", "CoverageLeaf", "Persistent"},
+                    {"Server", "Game", "CoverageTarget", "SharedTarget", "Scope", "=", "CoverageKeeper"},
                 }},
             {"FixedType", {{"CoverageFixed"}}},
             {"Property",
@@ -56,6 +57,10 @@ namespace
                     {"CoverageFixed", "Common", "int32[]", "History", "Mutable", "Persistent", "NoSync"},
                     {"CoverageFixed", "Common", "bool", "FixedMarker", "Mutable", "Persistent", "PublicSync", "Component"},
                     {"CoverageFixed", "Common", "int32", "FixedMarker.Step", "Mutable", "Persistent", "PublicSync"},
+                    {"Game", "Server", "int32", "SharedScore", "Mutable", "Scope", "=", "CoverageKeeper"},
+                    {"Game", "Server", "string", "SharedTitle", "Mutable", "Scope", "=", "CoverageKeeper"},
+                    {"Game", "Server", "bool", "SharedTrade", "Mutable", "Component", "Scope", "=", "CoverageKeeper"},
+                    {"Game", "Server", "int32", "SharedTrade.Rate", "Mutable", "Scope", "=", "CoverageKeeper"},
                 }},
             {"Event", {{"CoverageTarget", "OnCoveragePulse", "int32", "0", "value"}, {"CoverageTarget", "OnCoverageRefPulse", "int32&", "0", "value", "string&", "0", "text"}}},
         });
@@ -1715,6 +1720,49 @@ namespace EntityOps
         return 0;
     }
 
+    int TestOpenSharedValues()
+    {
+        Game.Lock();
+        Game.SharedScore = 5;
+        Game.SharedTitle = "open";
+        Game.SharedTrade.Rate = 7;
+        if (Game.SharedScore != 5 || Game.SharedTitle != "open") return -1;
+        if (!Game.HasSharedTrade || Game.SharedTrade.Rate != 7) return -7;
+        if (Game.GetAsInt(GameProperty::SharedScore) != 5) return -2;
+
+        CoverageTarget target = Game.AddSharedTarget();
+        if (target is null) return -3;
+        if (!Game.HasSharedTargets() || Game.GetSharedTargets().length() != 1) return -4;
+        if (Game.SharedTargetIds.length() != 1 || Game.SharedTargetIds[0] != target.Id) return -5;
+
+        Game.Destroy(target);
+        if (Game.HasSharedTargets() || !Game.GetSharedTargets().isEmpty()) return -6;
+
+        Game.Unlock();
+        return 0;
+    }
+
+    void ReadSharedScore() { int score = Game.SharedScore; }
+    void ReadSharedTitle() { string title = Game.SharedTitle; }
+    void ReadSharedTrade() { bool trade = Game.HasSharedTrade; }
+    void ReadSharedRate() { int rate = Game.SharedTrade.Rate; }
+    void ReadSharedTargetIds() { ident[] ids = Game.SharedTargetIds; }
+    void ReadSharedScoreAsInt() { Game.GetAsInt(GameProperty::SharedScore); }
+    void ReadSharedScoreAsAny() { Game.GetAsAny(GameProperty::SharedScore); }
+    void WriteSharedScore() { Game.SharedScore = 5; }
+    void WriteSharedTitle() { Game.SharedTitle = "closed"; }
+    void WriteSharedRate() { Game.SharedTrade.Rate = 8; }
+    void WriteSharedScoreAsInt() { Game.SetAsInt(GameProperty::SharedScore, 6); }
+    void WriteSharedScoreAsAny() { Game.SetAsAny(GameProperty::SharedScore, any("6")); }
+    void HasSharedTargets() { Game.HasSharedTargets(); }
+    void GetSharedTargets() { Game.GetSharedTargets(); }
+
+    void AddSharedTarget()
+    {
+        Game.Lock();
+        Game.AddSharedTarget();
+    }
+
     int TestCustomEntityNestedHolderAccessors()
     {
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
@@ -2252,6 +2300,84 @@ TEST_CASE("ScriptEntityArgumentPromotion")
 
         REQUIRE(narrowed.size() == 1);
         CHECK(narrowed.begin()->second == proto_entity);
+    }
+}
+
+TEST_CASE("AngelScriptRefusesClosedSharedValues")
+{
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
+    auto registrar {server->GetPropertyRegistrar("Game")};
+    REQUIRE(registrar);
+
+    auto set_available {[&](bool available) {
+        for (string_view name : {"SharedScore", "SharedTitle", "SharedTrade", "SharedTrade.Rate", "SharedTargetIds"}) {
+            REQUIRE(registrar->FindProperty(name));
+            registrar->FindProperty(name)->SetAvailable(available);
+        }
+    }};
+    auto check_open {[&]() {
+        auto func {server->FindFunc<int32_t>(get_func("EntityOps::TestOpenSharedValues"))};
+        REQUIRE(func);
+        REQUIRE(func.Call());
+        CHECK(func.GetResult() == 0);
+    }};
+
+    server->GetPropertiesForEdit()->SetValue<bool>(registrar->FindProperty("SharedTrade"), true);
+    check_open();
+    set_available(false);
+    size_t entities_count {server->EntityMngr.GetEntitiesCount()};
+
+    {
+        auto prev_callback {exceptions::get_callback()};
+        string message {};
+        exceptions::set_callback([&](string_view msg, const stack_trace::catched_data&, bool) { message = string(msg); });
+        auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+        for (const auto& [func_name, value_name] : {pair<string_view, string_view> {"ReadSharedScore", "SharedScore"}, {"ReadSharedTitle", "SharedTitle"}, {"ReadSharedTrade", "SharedTrade"}, {"ReadSharedRate", "SharedTrade"}, {"ReadSharedTargetIds", "SharedTargetIds"}, {"ReadSharedScoreAsInt", "SharedScore"}, {"ReadSharedScoreAsAny", "SharedScore"}, {"WriteSharedScore", "SharedScore"}, {"WriteSharedTitle", "SharedTitle"}, {"WriteSharedRate", "SharedTrade"}, {"WriteSharedScoreAsInt", "SharedScore"}, {"WriteSharedScoreAsAny", "SharedScore"}, {"HasSharedTargets", "SharedTargetIds"}, {"GetSharedTargets", "SharedTargetIds"}, {"AddSharedTarget", "SharedTargetIds"}}) {
+            CAPTURE(func_name);
+            auto func {server->FindFunc<void>(get_func(strex("EntityOps::{}", func_name)))};
+            REQUIRE(func);
+            message.clear();
+            CHECK_FALSE(func.Call());
+            CAPTURE(message);
+            CHECK(message.find(strex("Shared value is available only on the node that holds its role\n- {}\n- CoverageKeeper", value_name).str()) != string::npos);
+        }
+    }
+
+    // A refused script has changed nothing, and the values are back together with the role
+    CHECK(server->EntityMngr.GetEntitiesCount() == entities_count);
+    set_available(true);
+    CHECK(server->GetProperties()->GetValue<int32_t>(registrar->FindProperty("SharedScore")) == 5);
+    CHECK(server->GetProperties()->GetValue<string>(registrar->FindProperty("SharedTitle")) == "open");
+    CHECK(server->GetProperties()->GetValue<int32_t>(registrar->FindProperty("SharedTrade.Rate")) == 7);
+    check_open();
+}
+
+TEST_CASE("AngelScriptAccessByNameWaitsForTheLockOfTheGame")
+{
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
+
+    for (string_view func_name : {"ReadSharedScoreAsInt", "ReadSharedScoreAsAny", "WriteSharedScoreAsInt", "WriteSharedScoreAsAny"}) {
+        CAPTURE(func_name);
+        auto func {server->FindFunc<void>(get_func(strex("EntityOps::{}", func_name)))};
+        REQUIRE(func);
+
+        std::atomic_bool has_ended {false};
+        bool is_done {false};
+        server->LockForPropertyAccess();
+
+        thread caller {run_thread("AccessByName", [&]() {
+            ScopedSyncContext sync_ctx {};
+            is_done = func.Call();
+            has_ended = true;
+        })};
+
+        coarse_sleep(std::chrono::milliseconds {50});
+        bool has_waited {!has_ended};
+        server->UnlockForPropertyAccess();
+        caller.join();
+        CHECK(has_waited);
+        CHECK(is_done);
     }
 }
 

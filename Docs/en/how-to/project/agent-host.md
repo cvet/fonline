@@ -177,7 +177,10 @@ server takes the script overruns its backends recorded and, with a host, publish
 `server.script_overrun` event with `entry`, `count`, `maxExecutionMs`, `maxLockWaitMs` and
 `uptimeMs`. The log reports the same overruns independently, with repeats summarized per window
 (see [Managed C#](../scripting/managed-csharp.md)). `recentScriptOverruns` keeps the latest
-16 of these objects, oldest first.
+16 of these objects, oldest first. On a node of a
+[server network](../../explanation/runtime/server-network.md#what-an-operator-sees) `stats`
+has the object `node` with `name`, `network`, `run`, `build`, `fingerprint`, `parts`,
+`roles` and `waitingReleases`.
 
 When `Agent.Enabled` is set but the build lacks the role, the client and the mapper
 throw `AgentInterfaceException` at startup

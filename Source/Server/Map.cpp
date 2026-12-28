@@ -244,7 +244,11 @@ void Map::RemoveSpectatorPlayer(ptr<Player> player)
     scoped_lock lock {_spectatorLock};
 
     vec_remove_unique_value(_spectatorPlayers, player);
-    _spectatorAreas.erase(player->GetId());
+
+    // Sessions that are not logged in have no id of their own, so they share one area
+    if (std::ranges::none_of(_spectatorPlayers, [player](ptr<const Player> other_player) { return other_player->GetId() == player->GetId(); })) {
+        _spectatorAreas.erase(player->GetId());
+    }
 }
 
 void Map::SetSpectatorArea(ptr<Player> player, mpos hex, int32_t radius, nptr<Entity> context)
@@ -729,6 +733,9 @@ void Map::RefreshCritterPlayerState(ptr<Critter> cr)
     if (cr->IsPersistent()) {
         auto cr_ids {GetCritterIds()};
 
+        if (cr->GetControlledByPlayer()) {
+            _engine->EntityMngr.SaveCritterPlacement(cr, nullptr);
+        }
         if (removed_from_non_players) {
             vec_remove_unique_value(cr_ids, cr->GetId());
         }
@@ -737,6 +744,10 @@ void Map::RefreshCritterPlayerState(ptr<Critter> cr)
         }
 
         SetCritterIds(cr_ids);
+
+        if (!cr->GetControlledByPlayer()) {
+            _engine->EntityMngr.SaveCritterPlacement(cr, this);
+        }
     }
 
     if (cr->GetControlledByPlayer()) {
@@ -1021,16 +1032,17 @@ void Map::RemoveItem(ident_t item_id)
 
     vec_remove_unique_value(field->Items, item);
 
-    item->SetParent(nullptr);
-    item->SetOwnership(ItemOwnership::Nowhere);
-    item->SetMapId(ident_t {});
-    item->SetHex({});
-
+    // The record of the item says where it lies as long as the map lists it
     if (item->IsPersistent()) {
         auto item_ids {GetItemIds()};
         vec_remove_unique_value(item_ids, item->GetId());
         SetItemIds(item_ids);
     }
+
+    item->SetParent(nullptr);
+    item->SetOwnership(ItemOwnership::Nowhere);
+    item->SetMapId(ident_t {});
+    item->SetHex({});
 
     RefreshAreaSpectators(item, true);
 

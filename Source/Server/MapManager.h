@@ -60,6 +60,8 @@ public:
     void DestroyLocation(ptr<Location> loc);
     auto CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>;
     void DestroyMap(ptr<Map> map);
+    void ValidateSpectatorsAccess(ptr<Map> map);
+    void EjectSpectators(ptr<Map> map);
     void RegenerateMap(ptr<Map> map);
     void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, ident_t group_cr_id);
     void AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, hdir dir, ident_t group_cr_id) { AddCritterToMap(cr, map, hex, mdir(dir), group_cr_id); }
@@ -107,6 +109,7 @@ private:
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
     auto AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>;
+    void ValidatePlayersCanLeave(ptr<Map> map);
     void DestroyMapContent(ptr<Map> map);
     void DestroyMapInternal(ptr<Map> map);
 

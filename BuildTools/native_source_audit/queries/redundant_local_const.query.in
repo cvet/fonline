@@ -4,8 +4,18 @@ set traversal IgnoreUnlessSpelledInSource
 
 # Top-level const on an automatic local is normally redundant. constexpr
 # locals and arrays retain const because it is part of their semantics.
-# Locals initialized from a lambda literal are out of scope: clang-query 20 segfaults in its AST
-# dumper on some closure bodies under IgnoreUnlessSpelledInSource (reproduces on
-# Source/Tests/Test_ParticleBaker.cpp, and only under that traversal), which would take
-# the whole gate down instead of reporting one finding.
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), hasAutomaticStorageDuration(), hasType(isConstQualified()), unless(hasType(arrayType())), unless(isConstexpr()), unless(hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr())))))).bind("top_level_const_local")
+# Locals of a closure type are out of scope.
+let closureLocal varDecl(anyOf(hasType(cxxRecordDecl(isLambda())), hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr()))))))
+
+let constLocal varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), hasAutomaticStorageDuration(), hasType(isConstQualified()), unless(hasType(arrayType())), unless(isConstexpr()), unless(closureLocal))
+
+# A handler catch (...) has no declaration, and under IgnoreUnlessSpelledInSource the AST dumper of
+# clang-query 20 reads it and crashes. A local with such a handler inside its initializer, as an assertion
+# in a closure argument has it, is matched again below with the traversal AsIs, which also sees instantiations
+let holdsCatchAll hasDescendant(cxxCatchStmt(isCatchAll()))
+
+match varDecl(constLocal, unless(holdsCatchAll)).bind("top_level_const_local")
+
+set traversal AsIs
+
+match varDecl(constLocal, holdsCatchAll, unless(isImplicit()), unless(isInstantiated())).bind("top_level_const_local")

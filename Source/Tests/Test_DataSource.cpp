@@ -1138,6 +1138,30 @@ TEST_CASE("DataSource")
         CHECK(embedded->GetFileNames("", true, "txt").empty());
     }
 
+#if FO_DATA_SOURCE_DAT && FO_DATA_SOURCE_ZIP
+    SECTION("ContentHashIsOneForEveryFormatOfEqualFiles")
+    {
+        string temp_dir {MakeTempDataSourceDir("data_source_content_hash")};
+        auto cleanup {scope_exit([&temp_dir]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+        string dir {strex(temp_dir).combine_path("Files").str()};
+        string empty_dir {strex(temp_dir).combine_path("Empty").str()};
+
+        REQUIRE(fs::write_file(strex(dir).combine_path("nested/entry.txt").str(), string_view {"same-data"}));
+        REQUIRE(fs::create_directories(empty_dir));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("Archive.zip").str(), MakeStoredZip("nested\\entry.txt", "same-data")));
+        REQUIRE(fs::write_file(strex(temp_dir).combine_path("FalloutPack.dat").str(), MakeFallout2Dat("nested\\entry.txt", "same-data")));
+
+        uint64_t hash {DataSource::MountDir(dir, true, false, false)->GetContentHash()};
+        CHECK(DataSource::MountPack(temp_dir, "Archive", false)->GetContentHash() == hash);
+        CHECK(DataSource::MountPack(temp_dir, "FalloutPack", false)->GetContentHash() == hash);
+
+        uint64_t empty_hash {DataSource::MountDir(empty_dir, true, false, false)->GetContentHash()};
+        CHECK(empty_hash != hash);
+        CHECK(DataSource::MountPack("", EMBEDDED_PACK_NAME, false)->GetContentHash() == empty_hash);
+        CHECK(DataSource::MountPack(temp_dir, "NotThere", true)->GetContentHash() == empty_hash);
+    }
+#endif
+
     // The snapshot is what a file system indexes instead of probing, so it must agree with the metadata the
     // same source answers with, and a source whose content can move under it must offer none
 #if FO_DATA_SOURCE_DAT && FO_DATA_SOURCE_ZIP

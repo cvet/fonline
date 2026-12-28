@@ -521,6 +521,65 @@ def test_a_lambda_with_a_catch_all_handler_is_skipped_but_its_body_is_audited(tm
     assert 'ExplicitSimpleLocalType: auto -> int32_t' in output
 
 
+def test_a_local_with_a_catch_all_handler_inside_its_initializer_is_audited(tmp_path: Path, clang_query: Path, compiler: Path,
+                                                                            capsys: pytest.CaptureFixture[str]) -> None:
+    # clang-query 20 crashes when it dumps such a handler in the way it dumps every other local
+    closure = '[&]() { try { throw 1; } catch (...) { return 2; } return 0; }'
+    source = f'''namespace fo
+{{
+    struct holder
+    {{
+        enum class kind
+        {{
+            First
+        }};
+    }};
+    template<typename F>
+    int Run(F action)
+    {{
+        return action();
+    }}
+    template<typename F>
+    holder::kind Choose(F action)
+    {{
+        return static_cast<holder::kind>(action());
+    }}
+}}
+
+int F()
+{{
+    auto value {{fo::Run({closure})}};
+    const int fixed {{fo::Run({closure})}};
+    auto nested {{fo::Choose({closure})}};
+    return value + fixed + static_cast<int>(nested);
+}}
+
+template<typename T>
+int G(T value)
+{{
+    auto dependent {{fo::Run([&]() {{ try {{ throw value; }} catch (...) {{ return 2; }} return 0; }})}};
+    return dependent;
+}}
+
+int H()
+{{
+    return G(1) + G(2.0);
+}}
+'''
+    context = make_project(tmp_path, compiler, {'Native/closure.cpp': source}, ['Native'])
+    line_of = {name: next(number for number, line in enumerate(source.splitlines(), 1) if f' {name} {{' in line)
+               for name in ('value', 'fixed', 'nested', 'dependent')}
+
+    assert cli.run(['explicit-local-types', '--root', str(context.root), '--scope', 'Native', '--compilation-database', '.', '--jobs', '1', '--batch-size', '1',
+                    '--also-redundant-local-const']) == 1
+    output = capsys.readouterr().out
+    assert output.count('ExplicitSimpleLocalType: auto -> int32_t') == 1
+    assert f'Native/closure.cpp:{line_of["value"]}: error: ExplicitSimpleLocalType: auto -> int32_t' in output
+    assert f'Native/closure.cpp:{line_of["fixed"]}: warning: fo-redundant-local-const' in output
+    for clean in ('nested', 'dependent'):
+        assert f'Native/closure.cpp:{line_of[clean]}:' not in output
+
+
 def test_smart_pointer_ast_reports_raw_declarations_and_honours_markers(tmp_path: Path, clang_query: Path, compiler: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = 'int* Raw(int* input);\n// FO_RAW_POINTER_ALLOWLIST: C callback signature\nvoid Callback(void* user_data);\nint Clean(int value);\n'
     context = make_project(tmp_path, compiler, {'Native/raw.cpp': source}, ['Native'])

@@ -2,11 +2,13 @@ set output dump
 set bind-root false
 set traversal IgnoreUnlessSpelledInSource
 
-# A local initialized from a lambda literal deduces to a closure type, which has no spellable name and
-# can never become an explicit type, so skipping it costs no coverage. It also avoids dumping the closure
-# body: clang-query 20 segfaults in the AST dumper on some lambdas under IgnoreUnlessSpelledInSource
-# (observed on Source/Applications/ServerApp.cpp, and only under that traversal).
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), hasAutomaticStorageDuration(), unless(hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr()))))), anyOf(hasType(autoType()), hasType(qualType(hasDescendant(qualType(autoType())))))).bind("auto_local")
+# A local of a closure type has no spellable type name and can never become an explicit type, so skipping
+# it costs no coverage. A template keeps its placeholder, so there the initializer tells it
+let closureLocal varDecl(anyOf(hasType(cxxRecordDecl(isLambda())), hasInitializer(anyOf(lambdaExpr(), initListExpr(has(lambdaExpr()))))))
+
+let ownLocal varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), hasAutomaticStorageDuration())
+
+let autoLocal varDecl(ownLocal, unless(closureLocal), anyOf(hasType(autoType()), hasType(qualType(hasDescendant(qualType(autoType()))))))
 
 let qualifiedRecordAuto autoType(hasDeducedType(hasDeclaration(cxxRecordDecl(hasAncestor(anyOf(recordDecl(), namespaceDecl(unless(hasName("fo")))))))), unless(hasDeducedType(hasDeclaration(typedefNameDecl()))))
 
@@ -14,7 +16,7 @@ let qualifiedEnumAuto autoType(hasDeducedType(hasDeclaration(enumDecl(hasAncesto
 
 let qualifiedTypedefAuto autoType(hasDeducedType(hasDeclaration(typedefNameDecl(hasAncestor(anyOf(recordDecl(), namespaceDecl(unless(hasName("fo")))))))))
 
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), hasAutomaticStorageDuration(), anyOf(hasType(qualifiedRecordAuto), hasType(qualType(hasDescendant(qualType(qualifiedRecordAuto)))), hasType(qualifiedEnumAuto), hasType(qualType(hasDescendant(qualType(qualifiedEnumAuto)))), hasType(qualifiedTypedefAuto), hasType(qualType(hasDescendant(qualType(qualifiedTypedefAuto)))))).bind("nested_type_local")
+let qualifiedTypeLocal varDecl(ownLocal, anyOf(hasType(qualifiedRecordAuto), hasType(qualType(hasDescendant(qualType(qualifiedRecordAuto)))), hasType(qualifiedEnumAuto), hasType(qualType(hasDescendant(qualType(qualifiedEnumAuto)))), hasType(qualifiedTypedefAuto), hasType(qualType(hasDescendant(qualType(qualifiedTypedefAuto))))))
 
 let foRecordAuto autoType(hasDeducedType(hasDeclaration(cxxRecordDecl(hasAncestor(namespaceDecl(hasName("fo")))))), unless(hasDeducedType(hasDeclaration(typedefNameDecl()))))
 
@@ -22,4 +24,19 @@ let foEnumAuto autoType(hasDeducedType(hasDeclaration(enumDecl(hasAncestor(names
 
 let foTypedefAuto autoType(hasDeducedType(hasDeclaration(typedefNameDecl(hasAncestor(namespaceDecl(hasName("fo")))))))
 
-match varDecl(@SOURCE_FILTER@, unless(parmVarDecl()), unless(isImplicit()), unless(hasAncestor(namespaceDecl(hasName("fo")))), hasAutomaticStorageDuration(), anyOf(hasType(foRecordAuto), hasType(qualType(hasDescendant(qualType(foRecordAuto)))), hasType(foEnumAuto), hasType(qualType(hasDescendant(qualType(foEnumAuto)))), hasType(foTypedefAuto), hasType(qualType(hasDescendant(qualType(foTypedefAuto)))))).bind("nested_type_local")
+let outerTypeLocal varDecl(ownLocal, unless(hasAncestor(namespaceDecl(hasName("fo")))), anyOf(hasType(foRecordAuto), hasType(qualType(hasDescendant(qualType(foRecordAuto)))), hasType(foEnumAuto), hasType(qualType(hasDescendant(qualType(foEnumAuto)))), hasType(foTypedefAuto), hasType(qualType(hasDescendant(qualType(foTypedefAuto))))))
+
+# A handler catch (...) has no declaration, and under IgnoreUnlessSpelledInSource the AST dumper of
+# clang-query 20 reads it and crashes. A local with such a handler inside its initializer, as an assertion
+# in a closure argument has it, is matched again below with the traversal AsIs, which also sees instantiations
+let holdsCatchAll hasDescendant(cxxCatchStmt(isCatchAll()))
+
+match varDecl(autoLocal, unless(holdsCatchAll)).bind("auto_local")
+match varDecl(qualifiedTypeLocal, unless(holdsCatchAll)).bind("nested_type_local")
+match varDecl(outerTypeLocal, unless(holdsCatchAll)).bind("nested_type_local")
+
+set traversal AsIs
+
+match varDecl(autoLocal, holdsCatchAll, unless(isInstantiated())).bind("auto_local")
+match varDecl(qualifiedTypeLocal, holdsCatchAll, unless(isInstantiated())).bind("nested_type_local")
+match varDecl(outerTypeLocal, holdsCatchAll, unless(isInstantiated())).bind("nested_type_local")

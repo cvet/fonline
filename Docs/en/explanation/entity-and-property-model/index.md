@@ -164,6 +164,7 @@ Property flags are load-bearing:
 - `NoDataBase` keeps a `Persistent` property out of the server database while text and map files still carry it; the tag flag `CritterPosition` on critter `Hex`, `HexOffset`, `Elevation` and `Dir` selects it by the `FO_PERSISTENT_CRITTER_POSITION` build option.
 - `NoPostSetter` refuses post-set callbacks: `Property::AddPostSetter` throws `Property does not accept post-setters`, so scripts of every backend cannot subscribe to such a property. The engine adds its own callbacks, such as saving and synchronization, by passing `ignore_restriction`. The flag marks the ID lists that the engine writes in the middle of its own changes: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry.
 - `Min` and `Max` declare the inclusive clamp range for a numeric scalar or plain numeric array.
+- `Scope = Node` and `Scope = <Role>` name the responsible server for a property of `Game` in a [server network](../runtime/server-network.md#values-of-game): every node has a value of its own, or only the node that holds the role has the value. `Property::HasScope()` and `GetScopeRole()` return the declaration, the role is empty for `Node`. A node does not start while a `Server` or `Common` property of `Game` has no scope; a single server needs none. Reading or writing a value whose role the node does not hold throws `Shared value is available only on the node that holds its role` with the names of the property and the role. `Client` and `Virtual` properties and properties of other entities refuse the flag.
 
 When changing property metadata, update runtime docs and script/nullability docs together if the change affects script-visible signatures. See [Nullability.md](../../../Nullability.md).
 
@@ -215,7 +216,8 @@ Entities can hold other entities under named entries. Holder metadata lives in `
 
 - `TargetType` — what entity type the entry can hold;
 - `Sync` — `NoSync`, `OwnerSync`, or `PublicSync`;
-- `Persistent` — whether holder membership participates in persistence.
+- `Persistent` — whether holder membership participates in persistence;
+- `IdsProperty` — the `<Entry>Ids` list that the engine adds to the properties of the holder for this entry.
 
 `Persistent` entries store children of persistent holders or Game; other entries stay temporary. Validate children and membership through unload/load. Critter children restore before `OnCritterPreLoad`; game callbacks restore or finish state.
 
@@ -226,9 +228,11 @@ The common persistent fields `CustomHolderId` and `CustomHolderEntry` let custom
 - `GetCustomEntity()`
 - `DestroyEntity()`
 
+An entry of `Game` has a `Scope` like a property of `Game`, and its `<Entry>Ids` list takes it over. A node that does not hold the role does not load the stored entities of the entry, and access of scripts to the entry throws the same exception as access to the value (`EngineMetadata::ValidateHolderEntryAvailable()`). Entries of all other holders have no scope: their entities belong to the part of the world that holds them.
+
 A custom entity is published into the global registry only after its holder linkage is complete. Both publication paths — `EntityManager::CreateCustomInnerEntity()` and the inner-entity load path — bind the parent link, the nearest holder's `EntityLock` (or the engine's lock for engine-held entries), and `CustomHolderEntry` / `CustomHolderId` **before** calling `RegisterCustomEntity()`, which validates exactly that linkage and requires the holder lock to be held by the current thread. Registering first and linking afterwards would make the entity globally reachable while it still carries no lock.
 
-That holder lock comes from whoever drives the publication. A runtime `CreateCustomInnerEntity()` runs under the caller's prepared cover (for an engine-held entry, the script's `Game.Lock()`), and the world loader captures each fresh location/map/critter/item before descending into its inner entities. The engine singleton is the one holder that pre-exists the load, so `EntityManager::LoadEntities()` takes the engine's singleton lock itself around the engine-held inner-entity pass and releases it before restoring locations.
+That holder lock comes from whoever drives the publication. A runtime `CreateCustomInnerEntity()` runs under the caller's prepared cover (for an engine-held entry, the script's `Game.Lock()`), and the loader registers a stored part holders first, so the lock of every fresh location, map, critter or item is held when its inner entities follow. The engine singleton is the one holder that pre-exists the load, so `EntityManager::LoadEntities()` takes the engine's singleton lock itself for the entities that the engine holds and releases it before restoring locations.
 
 When changing holder behavior, inspect server/client entity managers and persistence paths in addition to `Entity.*`.
 
@@ -312,6 +316,7 @@ Relevant tests include:
 - `Source/Tests/Test_EntityProtos.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
+- `Source/Tests/Test_ServerNetworkScopes.cpp` (scopes of `Game` properties and holder entries)
 - property/metadata tests such as `Test_Properties.cpp` and `Test_EngineMetadata.cpp` when available in the checkout.
 
 ## Change routing

@@ -1067,6 +1067,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-server-autostartclientonserver-54c358ab55"></a>
 - [`symbol-setting-server-server-autostartclientonserver-54c358ab55`](../../en/reference/script-api/settings.md#symbol-setting-server-server-autostartclientonserver-54c358ab55)
 
+<a id="symbol-setting-server-server-buildnumber-58b06d4e27"></a>
+- [`symbol-setting-server-server-buildnumber-58b06d4e27`](../../en/reference/script-api/settings.md#symbol-setting-server-server-buildnumber-58b06d4e27)
+
 <a id="symbol-setting-server-server-collapselogonstart-d1b76e35ff"></a>
 - [`symbol-setting-server-server-collapselogonstart-d1b76e35ff`](../../en/reference/script-api/settings.md#symbol-setting-server-server-collapselogonstart-d1b76e35ff)
 
@@ -1108,6 +1111,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-server-nostart-44b1aac416"></a>
 - [`symbol-setting-server-server-nostart-44b1aac416`](../../en/reference/script-api/settings.md#symbol-setting-server-server-nostart-44b1aac416)
+
+<a id="symbol-setting-server-server-nodename-115c5b53d9"></a>
+- [`symbol-setting-server-server-nodename-115c5b53d9`](../../en/reference/script-api/settings.md#symbol-setting-server-server-nodename-115c5b53d9)
 
 <a id="symbol-setting-server-server-protomapgridtype-1b734335f6"></a>
 - [`symbol-setting-server-server-protomapgridtype-1b734335f6`](../../en/reference/script-api/settings.md#symbol-setting-server-server-protomapgridtype-1b734335f6)

@@ -92,6 +92,8 @@ struct EntityTypeDesc
         hstring TargetType {};
         EntityHolderEntrySync Sync {};
         bool Persistent {};
+        // List of the held entities, `<Entry>Ids`; it carries the scope of the entry
+        nptr<const Property> IdsProperty {};
     };
 
     bool Exported {};

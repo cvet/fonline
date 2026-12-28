@@ -140,7 +140,7 @@ A player record needs no recipe-specific preparation. `Game.LoginPlayerToNewReco
 
 ## Persistence and migration
 
-What comes back after a restart: the persistent properties of entities that had a record, and `Game.SynchronizedTime`, which the server persists and resumes. What does not: temporary entities, temporary properties and time events; a deadline needs the [timed effect recipe](timed-effect.md).
+What comes back after a restart: the persistent properties of entities that had a record, and `Game.SynchronizedTime`, which the server persists and resumes. What does not: temporary entities, temporary properties and time events; a deadline needs the [timed effect recipe](timed-effect.md). A stored location can also stay in the database: a handler of `Game.OnLocationStartupLoad` leaves it there, or another node of a [server network](../../explanation/runtime/server-network.md#choosing-what-a-node-loads) owns it. `Game.LoadLocation` loads a location that was left.
 
 Which hook runs on which path:
 
@@ -148,9 +148,10 @@ Which hook runs on which path:
 | --- | --- | --- | --- |
 | New critter (`Map.AddCritter`, `Game.CreateCritter`) | no | once, `firstTime == true` | no |
 | Map critter restored at server start | once (source) | once, `firstTime == false` (verified) | never (verified) |
+| Map critter of a location loaded at run time with `Game.LoadLocation` | once (source) | once, `firstTime == false` (source) | never (source) |
 | `Game.LoadCritter` | once (source) | once, `firstTime == false` (verified) | once (verified) |
 
-"Verified" rows are counted by the sandbox tests; "source" means `EntityManager::LoadCritter` in `Source/Server/EntityManager.cpp`, which both restore paths call. The only fire site of `OnCritterLoad` is `ServerEngine::LoadCritter` in `Source/Server/Server.cpp`. Restore code therefore belongs in `OnCritterInit` with `firstTime == false`, or in the entity's `InitScript`.
+"Verified" rows are counted by the sandbox tests; "source" means `EntityManager::PreLoadCritter` and `EntityManager::CallInit` in `Source/Server/EntityManager.cpp`, which every restore path calls. The only fire site of `OnCritterLoad` is `ServerEngine::EnterLoadedCritter` in `Source/Server/Server.cpp`, which only `Game.LoadCritter` and `Game.LoadCritterAsync` reach. Restore code therefore belongs in `OnCritterInit` with `firstTime == false`, or in the entity's `InitScript`.
 
 A rename of a persisted property is a compatibility change. Declare the rule in the same change and keep gameplay code on the new name only ([Declare a rule for every rename, removal and move](../project/data-migrations.md#declare-a-rule-for-every-rename-removal-and-move)):
 
@@ -167,6 +168,8 @@ A removed property keeps a permanent `Remove` tombstone, and a type change is a 
 - Persistence inherited from a map ends when the critter leaves it. `Map::AddCritter` promotes a critter on a persistent map, and `Map::RemoveCritter` demotes one that is not explicitly persistent, which deletes its record (`Source/Server/Map.cpp`, `EntityManager::MakeNonPersistentRecursive` in `Source/Server/EntityManager.cpp`). A move to a temporary map therefore deletes the record, and a move to another persistent map deletes it and writes it again. `Game.UnloadCritter` is the exception: it makes such persistence explicit before it removes the critter from its map (`ServerEngine::UnloadCritter` in `Source/Server/Server.cpp`), so the record survives and the loaded critter keeps it on its own. Call `MakePersistent(true)` on a critter that must keep its record across moves.
 - With `FO_PERSISTENT_CRITTER_POSITION=OFF` the server never stores critter `Hex`, `HexOffset`, `Elevation` and `Dir` and ignores such stored keys on load: their `CritterPosition` tag in `Source/Common/EntityProperties.h` becomes the `NoDataBase` property flag, which only the database documents honour. Movement then writes nothing to the database, but a critter restored with a persistent map loads at the default position. Choose this only when maps are recreated rather than restored, and place a loaded critter explicitly.
 - `Game.OnCritterLoad` is not a restore hook. It never runs for critters restored with their maps at startup ([time events after a database reload](../scripting/lifecycle-and-concurrency.md#time-events-after-a-database-reload) states the same rule), so state rebuilt only there is missing after every restart.
+- A lookup that finds nothing does not prove that the record is gone. `Game.GetLocation`, `Game.GetLocations` and `Game.GetCritter` see only what this server has in memory; the entity may be stored but not loaded, or belong to another node. Code that creates the entity anew in that case makes a second one. Keep the id and ask `Game.LoadLocation(locId, result)` or `Game.LoadCritter(crId, forPlayer, result)`: of all [answers](../../explanation/runtime/server-network.md#answers) only `NotFound` means that the entity does not exist.
+- A critter that comes back with its location is not loaded by its id. `Game.LoadCritter` with the id of an NPC on a map of a stored location throws `Critter belongs to a location and is loaded with it`, and its form with a result answers `Rejected`. Load the location instead; [where a critter comes back](../../explanation/persistence/index.md#where-a-critter-comes-back) describes the mark in its record.
 - `Baking.PrebakeOnStartup` defaults to `true` (`Source/Common/Settings.inc`), so every process of a multi-process test runs the baker before it starts. The sandbox bakes once and sets `Baking.PrebakeOnStartup = False`, so every phase starts on that one bake.
 - A script-global dictionary keyed by entity id instead of a property separates the data from the entity's lifetime and persistence ([anti-patterns](../../explanation/entity-and-property-model/choosing-a-representation.md#anti-patterns)).
 
@@ -278,6 +281,7 @@ The persistence rules, hooks and pitfalls above are backend-neutral. A project o
 - [Choose How to Represent Game Data](../../explanation/entity-and-property-model/choosing-a-representation.md)
 - [Entity Model](../../explanation/entity-and-property-model/index.md)
 - [Persistence](../../explanation/persistence/index.md#relationship-to-entity-state)
+- [Server Network](../../explanation/runtime/server-network.md)
 - [Migrate Saved Data and Content in a Game Project](../project/data-migrations.md)
 - [Remote Calls](../../reference/scripting/remote-calls.md)
 - [Script Test Harness Pattern](../project/script-test-harness.md)

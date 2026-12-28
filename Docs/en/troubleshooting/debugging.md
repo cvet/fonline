@@ -319,6 +319,7 @@ A native frame names its module and offset. A managed frame of an assembly witho
 | `stack_trace::clear_resolved_cache()` | Clear process-wide resolved native entries. |
 | `stack_trace::get_resolved_cache_size()` | Inspect the current cache size for tests/diagnostics. |
 | `stack_trace::has_own_symbols()` | Report whether the running binary resolves its own code; without symbols the error message box omits the trace. |
+| `stack_trace::get_own_module_id()` | Return the build identity of the calling module as the `Modules:` table names it; empty outside Linux and Windows, in a Windows build without debug information, and under the memory and thread sanitizers. |
 | `stack_trace::set_script_provider(name, provider)` | Install, replace, or, with an empty provider, remove the script provider of that name. |
 | `stack_trace::has_script_provider(name)` | Observe provider registration in tests. |
 

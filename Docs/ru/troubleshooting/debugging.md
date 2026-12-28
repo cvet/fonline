@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"1b5c548ba40df947e0e169822b3edf842cec917fa6f6313a76bd84ea39f38945"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"23f906d080fe5b8a1193eb36b8236628e620cd4ff1c7aa1a41dd2c1d30f4db65"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript, ошибок compile/load/callback Managed C# и нативных C++ библиотек скриптов. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -319,6 +319,7 @@ Modules:
 | `stack_trace::clear_resolved_cache()` | Очистить process-wide разрешённые нативные entries. |
 | `stack_trace::get_resolved_cache_size()` | Получить текущий размер cache для тестов и диагностики. |
 | `stack_trace::has_own_symbols()` | Сообщить, разрешает ли запущенный binary собственный код; без символов message box ошибки не показывает trace. |
+| `stack_trace::get_own_module_id()` | Вернуть идентичность сборки вызывающего module в том виде, в каком её называет таблица `Modules:`; пусто вне Linux и Windows, в сборке Windows без debug information, а также под memory и thread sanitizer. |
 | `stack_trace::set_script_provider(name, provider)` | Установить, заменить или, при пустом provider, удалить provider скриптового слоя с этим именем. |
 | `stack_trace::has_script_provider(name)` | Проверить регистрацию provider в тестах. |
 

@@ -101,8 +101,14 @@ static auto Entity_GetSelfForEvent(Entity* entity) -> Entity*
     return entity;
 }
 
-static auto Entity_GetValueAsInt(const Entity* entity, int32_t prop_index) -> int32_t
+// FO_RAW_POINTER_ALLOWLIST: object of a script method
+static auto Entity_GetValueAsInt(Entity* entity, int32_t prop_index) -> int32_t
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccessShared(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -123,6 +129,11 @@ static auto Entity_GetValueAsInt(const Entity* entity, int32_t prop_index) -> in
 
 static void Entity_SetValueAsInt(Entity* entity, int32_t prop_index, int32_t value)
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -144,8 +155,14 @@ static void Entity_SetValueAsInt(Entity* entity, int32_t prop_index, int32_t val
     entity->SetValueAsInt(prop, value);
 }
 
-static auto Entity_GetValueAsAny(const Entity* entity, int32_t prop_index) -> any_t
+// FO_RAW_POINTER_ALLOWLIST: object of a script method
+static auto Entity_GetValueAsAny(Entity* entity, int32_t prop_index) -> any_t
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccessShared(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -166,6 +183,11 @@ static auto Entity_GetValueAsAny(const Entity* entity, int32_t prop_index) -> an
 
 static void Entity_SetValueAsAny(Entity* entity, int32_t prop_index, any_t value)
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -236,6 +258,7 @@ static void Entity_GetPropertyValue(AngelScript::asIScriptGeneric* gen)
     }
     else {
         auto props {entity->GetProperties()};
+        prop->ValidateAvailable();
         props->ValidateForRawData(prop);
         props->CopyRawData(prop, prop_data);
     }
@@ -461,11 +484,20 @@ static void CustomEntity_Add(AngelScript::asIScriptGeneric* gen)
     ReturnGenericEntity(gen, entity);
 }
 
+// Entities of Game may belong to a role of another server, every other holder costs one test here
+static void CheckScriptHolderEntryAvailable(ptr<AngelScript::asIScriptEngine> as_engine, ptr<const Entity> holder, hstring entry)
+{
+    if (holder->IsGlobal()) {
+        GetEngineMetadata(as_engine)->ValidateHolderEntryAvailable(holder, entry);
+    }
+}
+
 static void CustomEntity_HasAny(AngelScript::asIScriptGeneric* gen)
 {
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
     auto holder {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
+    CheckScriptHolderEntryAvailable(gen->GetEngine(), holder, *entry);
     nptr<const vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
 
     new (gen->GetAddressOfReturnLocation()) bool(!!entities);
@@ -476,6 +508,7 @@ static void CustomEntity_GetOne(AngelScript::asIScriptGeneric* gen)
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
     auto holder {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
+    CheckScriptHolderEntryAvailable(gen->GetEngine(), holder, *entry);
     ident_t id {*GetGenericAddressArgAs<const ident_t>(gen, 0)};
     nptr<vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
 
@@ -509,8 +542,9 @@ static void CustomEntity_GetAll(AngelScript::asIScriptGeneric* gen)
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
     auto holder {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
-    nptr<vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
     ptr<AngelScript::asIScriptEngine> as_engine {gen->GetEngine()};
+    CheckScriptHolderEntryAvailable(as_engine, holder, *entry);
+    nptr<vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
     auto meta {GetEngineMetadata(as_engine)};
     const auto& holder_type {meta->GetEntityType(holder->GetTypeName())};
     auto holder_entry {make_ptr(&holder_type.HolderEntries.at(*entry))};

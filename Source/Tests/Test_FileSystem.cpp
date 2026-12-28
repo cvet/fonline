@@ -80,6 +80,8 @@ public:
             names.emplace_back(path);
         }
 
+        // No source promises an order, so this one lists against the order of a pack catalog
+        std::ranges::reverse(names);
         return names;
     }
 
@@ -98,6 +100,53 @@ private:
     string _name;
     map<string, string> _files;
 };
+
+// Lists a file that it can't open
+class UnopenableTestSource final : public DataSource
+{
+public:
+    UnopenableTestSource() = default;
+    UnopenableTestSource(const UnopenableTestSource&) = delete;
+    UnopenableTestSource(UnopenableTestSource&&) noexcept = delete;
+    auto operator=(const UnopenableTestSource&) = delete;
+    auto operator=(UnopenableTestSource&&) noexcept = delete;
+    ~UnopenableTestSource() override = default;
+
+    [[nodiscard]] auto IsDiskDir() const -> bool override { return false; }
+    [[nodiscard]] auto GetPackName() const -> string_view override { return "Unopenable"; }
+    [[nodiscard]] auto IsFileExists(string_view /*path*/) const -> bool override { return true; }
+    [[nodiscard]] auto GetFileInfo(string_view /*path*/, size_t& /*size*/, uint64_t& /*write_time*/) const -> bool override { return true; }
+    [[nodiscard]] auto OpenFile(string_view /*path*/, size_t& /*size*/, uint64_t& /*write_time*/) const -> unique_del_nptr<const uint8_t> override { return nullptr; }
+    [[nodiscard]] auto GetFileNames(string_view /*dir*/, bool /*recursive*/, string_view /*ext*/) const -> vector<string> override { return {"listed.txt"}; }
+};
+
+static void WriteTestFiles(string_view dir, const vector<pair<string, string>>& files)
+{
+    for (const auto& [path, content] : files) {
+        REQUIRE(fs::write_file(strex(dir).combine_path(path).str(), content));
+    }
+}
+
+static void WriteTestPack(string_view pack_path, const vector<pair<string, string>>& files)
+{
+    ResourcePackWriter writer {pack_path};
+
+    for (const auto& [path, content] : files) {
+        writer.AddFile(path, make_const_span(content));
+    }
+
+    writer.Finish();
+}
+
+static auto GetDirContentHash(string_view dir, bool non_cached = false) -> uint64_t
+{
+    return DataSource::MountDir(dir, true, non_cached, false)->GetContentHash();
+}
+
+static auto GetFilesContentHash(map<string, string> files) -> uint64_t
+{
+    return SnapshotTestSource {"Pack", std::move(files)}.GetContentHash();
+}
 
 TEST_CASE("FileSystem")
 {
@@ -523,6 +572,133 @@ TEST_CASE("FileSystem")
         CHECK_NOTHROW(archive_optional.AddPackSource(true, temp_dir, "DirectoryOnly", true));
         CHECK_FALSE(archive_optional.IsFileExists("payload.txt"));
         CHECK(archive_optional.GetAllFiles().GetFilesCount() == 0);
+    }
+}
+
+TEST_CASE("FileSystemContentHash")
+{
+    string temp_dir {MakeTempMountedDir("file_system_content_hash")};
+    auto cleanup {scope_exit([&temp_dir]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+
+    // The numbers come from a separate implementation of the format, so they hold on every platform
+    SECTION("EqualFilesGiveOneNumberInEverySource")
+    {
+        constexpr uint64_t EXPECTED_HASH {0xB8B8ECD954E4CA2D};
+        vector<pair<string, string>> files {{"a.txt", "alpha"}, {"Dir/b.bin", string {"\x00\xFF\x80", 3}}, {"empty.txt", ""}, {"Каталог/ё.txt", "text"}};
+        string dir {strex(temp_dir).combine_path("First").str()};
+        WriteTestFiles(dir, files);
+
+        CHECK(GetDirContentHash(dir) == EXPECTED_HASH);
+        CHECK(GetDirContentHash(dir, true) == EXPECTED_HASH);
+        CHECK(GetFilesContentHash({files.begin(), files.end()}) == EXPECTED_HASH);
+
+        // Another place, another order of creation and other times
+        std::ranges::reverse(files);
+        string other_dir {strex(temp_dir).combine_path("Другое место/Second").str()};
+        WriteTestFiles(other_dir, files);
+
+        for (const auto& [path, content] : files) {
+            std::filesystem::path disk_path {fs::make_path(strex(other_dir).combine_path(path).str())};
+            std::filesystem::last_write_time(disk_path, std::filesystem::last_write_time(disk_path) - std::chrono::hours {24});
+        }
+
+        CHECK(GetDirContentHash(other_dir) == EXPECTED_HASH);
+        CHECK(GetDirContentHash(other_dir, true) == EXPECTED_HASH);
+
+        string pack_path {strex(temp_dir).combine_path("Pack.fores").str()};
+        WriteTestPack(pack_path, files);
+        CHECK(ResourcePackSource {pack_path}.GetContentHash() == EXPECTED_HASH);
+    }
+
+    SECTION("AnyOtherFilesGiveAnotherNumber")
+    {
+        uint64_t hash {GetFilesContentHash({{"a.txt", "alpha"}, {"b.txt", "beta"}})};
+
+        CHECK(GetFilesContentHash({{"a.txt", "alphA"}, {"b.txt", "beta"}}) != hash);
+        CHECK(GetFilesContentHash({{"a.txt", "beta"}, {"b.txt", "alpha"}}) != hash);
+        CHECK(GetFilesContentHash({{"a.txt", "alphab"}, {"b.txt", "eta"}}) != hash);
+        CHECK(GetFilesContentHash({{"A.txt", "alpha"}, {"b.txt", "beta"}}) != hash);
+        CHECK(GetFilesContentHash({{"Dir/a.txt", "alpha"}, {"b.txt", "beta"}}) != hash);
+        CHECK(GetFilesContentHash({{"a.txt", "alpha"}}) != hash);
+        CHECK(GetFilesContentHash({{"a.txt", "alpha"}, {"b.txt", "beta"}, {"c.txt", ""}}) != hash);
+
+        // The same on the disk, where a mounted directory keeps the list and the times of its files
+        WriteTestFiles(temp_dir, {{"a.txt", "alpha"}, {"b.txt", "beta"}});
+        auto mounted_dir {DataSource::MountDir(temp_dir, true, false, false)};
+        CHECK(mounted_dir->GetContentHash() == hash);
+
+        string changed_path {strex(temp_dir).combine_path("a.txt").str()};
+        std::filesystem::file_time_type write_time {std::filesystem::last_write_time(std::filesystem::path {fs::make_path(changed_path)})};
+        REQUIRE(fs::write_file(changed_path, "alphA"));
+        std::filesystem::last_write_time(std::filesystem::path {fs::make_path(changed_path)}, write_time);
+        CHECK(mounted_dir->GetContentHash() == GetFilesContentHash({{"a.txt", "alphA"}, {"b.txt", "beta"}}));
+
+        REQUIRE(fs::write_file(changed_path, "alpha"));
+        REQUIRE(fs::rename(changed_path, strex(temp_dir).combine_path("c.txt").str()));
+        CHECK(GetDirContentHash(temp_dir) == GetFilesContentHash({{"c.txt", "alpha"}, {"b.txt", "beta"}}));
+    }
+
+    // The payload is damaged, so only the header can still give the number
+    SECTION("PackAnswersTheHashOfItsHeader")
+    {
+        string pack_path {strex(temp_dir).combine_path("Pack.fores").str()};
+        REQUIRE(fs::create_directories(temp_dir));
+        WriteTestPack(pack_path, {{"a.txt", "alpha"}});
+
+        ResourcePackHeader header {};
+        REQUIRE(ReadResourcePackHeader(pack_path, header));
+        CHECK(header.ContentHash == GetFilesContentHash({{"a.txt", "alpha"}}));
+
+        auto pack_bytes {fs::read_file(pack_path)};
+        REQUIRE(pack_bytes.has_value());
+        (*pack_bytes)[numeric_cast<size_t>(header.DataOffset)] = '?';
+        REQUIRE(fs::write_file(pack_path, *pack_bytes));
+
+        ResourcePackSource pack {pack_path};
+        size_t size {};
+        uint64_t write_time {};
+        CHECK_THROWS(pack.OpenFile("a.txt", size, write_time));
+        CHECK(pack.GetContentHash() == header.ContentHash);
+        CHECK(DataSourceRef {&pack}.GetContentHash() == header.ContentHash);
+    }
+
+    SECTION("FileSystemJoinsItsSourcesInTheirOrderWithoutTheirNames")
+    {
+        constexpr uint64_t UPPER_WINS_HASH {0xCDD9E34B9DD112D1};
+        constexpr uint64_t LOWER_WINS_HASH {0x3ABFFD46B3738D6D};
+        vector<pair<string, string>> lower_files {{"shared.txt", "lower"}, {"only-lower.txt", "kept"}};
+        vector<pair<string, string>> upper_files {{"shared.txt", "upper-wins"}};
+
+        // An unpackaged server mounts directories, a packaged one the packs that were made from them
+        WriteTestFiles(strex(temp_dir).combine_path("Lower").str(), lower_files);
+        WriteTestFiles(strex(temp_dir).combine_path("Upper").str(), upper_files);
+        WriteTestPack(strex(temp_dir).combine_path("Lower.fores").str(), lower_files);
+        WriteTestPack(strex(temp_dir).combine_path("Upper.fores").str(), upper_files);
+
+        for (bool packaged : {false, true}) {
+            FileSystem upper_wins {};
+            upper_wins.AddPacksSource(packaged, temp_dir, {"Lower", "Upper"});
+            CHECK(upper_wins.GetContentHash() == UPPER_WINS_HASH);
+
+            FileSystem lower_wins {};
+            lower_wins.AddPacksSource(packaged, temp_dir, {"Upper", "Lower"});
+            CHECK(lower_wins.GetContentHash() == LOWER_WINS_HASH);
+        }
+
+        FileSystem renamed {};
+        renamed.AddCustomSource(safe_alloc::make_unique<SnapshotTestSource>("Other", map<string, string> {lower_files.begin(), lower_files.end()}));
+        renamed.AddCustomSource(safe_alloc::make_unique<SnapshotTestSource>("Name", map<string, string> {upper_files.begin(), upper_files.end()}));
+        CHECK(renamed.GetContentHash() == UPPER_WINS_HASH);
+    }
+
+    SECTION("FileThatCanNotBeReadIsAnError")
+    {
+        WriteTestFiles(temp_dir, {{"a.txt", "alpha"}, {"b.txt", "beta"}});
+        auto mounted_dir {DataSource::MountDir(temp_dir, true, false, false)};
+        REQUIRE(fs::remove_file(strex(temp_dir).combine_path("b.txt").str()));
+
+        CHECK_THROWS_AS(mounted_dir->GetContentHash(), DataSourceException);
+        CHECK_THROWS_AS(UnopenableTestSource {}.GetContentHash(), VerificationException);
     }
 }
 

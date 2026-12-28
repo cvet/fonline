@@ -4160,6 +4160,228 @@ TEST_CASE("PropertyRegistrarMetadataBranches")
     CHECK(virtual_proto_prop->IsNullable());
 }
 
+TEST_CASE("PropertyRegistrarScopeOfGameValues")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"Game", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto unscoped_prop {registrar.RegisterProperty({"Server", "int32", "Unscoped", "Mutable", "Group", "=", "Scope"})};
+    auto node_prop {registrar.RegisterProperty({"Common", "int32", "NodeValue", "Mutable", "PublicSync", "Scope", "=", "Node"})};
+    auto role_prop {registrar.RegisterProperty({"Server", "int32", "RoleValue", "Scope", "=", "Persistent", "Mutable"})};
+    auto entity_prop {registrar.RegisterProperty({"Server", "int32", "EntityValue", "SharedProperty"})};
+
+    CHECK_FALSE(unscoped_prop->HasScope());
+    CHECK(unscoped_prop->GetScopeRole().empty());
+    CHECK(node_prop->HasScope());
+    CHECK(node_prop->GetScopeRole().empty());
+    CHECK(entity_prop->IsEntityProperty());
+    CHECK_FALSE(entity_prop->HasScope());
+
+    // A role may be named like a flag, the flags after it still count
+    CHECK(role_prop->HasScope());
+    CHECK(role_prop->GetScopeRole() == "Persistent");
+    CHECK_FALSE(role_prop->IsPersistent());
+    CHECK(role_prop->IsMutable());
+    CHECK_FALSE(role_prop->IsEntityProperty());
+
+    // Nothing is closed until the server closes it, and a second node in the process has its own properties
+    PropertyRegistrar other_node {"Game", EngineSideKind::ServerSide, &hashes, &resolver};
+    auto other_prop {other_node.RegisterProperty({"Server", "int32", "RoleValue", "Mutable", "Scope", "=", "Persistent"})};
+    CHECK_FALSE(role_prop->IsUnavailable());
+    CHECK_NOTHROW(role_prop->ValidateAvailable());
+
+    role_prop->SetAvailable(false);
+    CHECK(role_prop->IsUnavailable());
+    CHECK_THROWS_AS(role_prop->ValidateAvailable(), PropertiesException);
+    CHECK_FALSE(node_prop->IsUnavailable());
+    CHECK_FALSE(other_prop->IsUnavailable());
+
+    role_prop->SetAvailable(true);
+    CHECK_FALSE(role_prop->IsUnavailable());
+    CHECK_NOTHROW(role_prop->ValidateAvailable());
+
+    PropertyRegistrar critter_registrar {"Critter", EngineSideKind::ServerSide, &hashes, &resolver};
+    size_t properties_count {registrar.GetPropertiesCount()};
+    auto check_refused {[](PropertyRegistrar& target, const vector<string_view>& tokens, string_view message) {
+        CAPTURE(message);
+        CHECK_THROWS_WITH(target.RegisterProperty(tokens), Catch::Matchers::ContainsSubstring(std::string(message)));
+    }};
+
+    check_refused(registrar, {"Server", "int32", "Broken", "Scope"}, "Property Scope tag must be followed by '='");
+    check_refused(registrar, {"Server", "int32", "Broken", "Scope", "="}, "Property Scope tag must be followed by '='");
+    check_refused(registrar, {"Server", "int32", "Broken", "Scope", "Node", "Mutable"}, "Property Scope tag must be followed by '='");
+    check_refused(registrar, {"Server", "int32", "Broken", "Scope", "=", "Node", "Scope", "=", "Keeper"}, "duplicate Scope tag");
+    check_refused(registrar, {"Client", "int32", "Broken", "Mutable", "Scope", "=", "Node"}, "Client-only property cannot have a scope");
+    check_refused(registrar, {"Server", "int32", "Broken", "Virtual", "Scope", "=", "Node"}, "Virtual property cannot have a scope");
+    check_refused(critter_registrar, {"Server", "int32", "Broken", "Mutable", "Scope", "=", "Node"}, "Only a property of Game has a scope");
+    check_refused(registrar, {"Node", "int32", "Broken"}, "invalid side token");
+    check_refused(registrar, {"Server", "int32"}, "missing side, type or name tokens");
+    CHECK(registrar.GetPropertiesCount() == properties_count);
+}
+
+TEST_CASE("PropertiesRefuseClosedSharedValue")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"Game", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto counter_prop {registrar.RegisterProperty({"Server", "int32", "Counter", "Mutable", "Persistent", "Scope", "=", "Keeper"})};
+    auto kind_prop {registrar.RegisterProperty({"Server", "hstring", "Kind", "Mutable", "Persistent", "Scope", "=", "Keeper"})};
+    auto title_prop {registrar.RegisterProperty({"Server", "string", "Title", "Mutable", "Persistent", "Scope", "=", "Keeper"})};
+    auto numbers_prop {registrar.RegisterProperty({"Server", "int32[]", "Numbers", "Mutable", "Persistent", "Scope", "=", "Keeper"})};
+    auto trade_prop {registrar.RegisterProperty({"Server", "bool", "Trade", "Component", "Scope", "=", "Keeper"})};
+    auto rate_prop {registrar.RegisterProperty({"Server", "int32", "Trade.Rate", "Mutable", "Persistent", "Scope", "=", "Keeper"})};
+    auto stage_prop {registrar.RegisterProperty({"Common", "int32", "Stage", "Mutable", "Persistent", "PublicSync", "Scope", "=", "Keeper"})};
+    auto open_prop {registrar.RegisterProperty({"Server", "int32", "OwnCounter", "Mutable", "Persistent", "Scope", "=", "Node"})};
+    vector<ptr<const Property>> shared_props {counter_prop, kind_prop, title_prop, numbers_prop, trade_prop, rate_prop, stage_prop};
+    vector<ptr<const Property>> value_props {counter_prop, kind_prop, title_prop, numbers_prop, rate_prop, stage_prop, open_prop};
+    hstring kind {hashes.to_hashed_string("OldKind")};
+    int32_t setter_calls {};
+    int32_t post_setter_calls {};
+
+    Properties props {&registrar};
+    props.SetValue<int32_t>(counter_prop, 7);
+    props.SetValue<hstring>(kind_prop, kind);
+    props.SetValue<string>(title_prop, "old title");
+    props.SetValue(numbers_prop, vector<int32_t> {1, 2});
+    props.SetValue<int32_t>(rate_prop, 3);
+    props.SetValue<int32_t>(stage_prop, 4);
+    props.SetValue<int32_t>(open_prop, 5);
+    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+
+    for (ptr<const Property> prop : value_props) {
+        prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { setter_calls++; });
+        prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { post_setter_calls++; });
+    }
+
+    for (ptr<const Property> prop : shared_props) {
+        prop->SetAvailable(false);
+    }
+
+    auto make_int_data {[](int32_t value) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(value);
+        return prop_data;
+    }};
+
+    auto check_values {[&](const Properties& checked) {
+        CHECK(checked.GetValue<int32_t>(counter_prop) == 7);
+        CHECK(checked.GetValue<hstring>(kind_prop) == kind);
+        CHECK(checked.GetValue<string>(title_prop) == "old title");
+        CHECK(checked.GetValue<vector<int32_t>>(numbers_prop) == vector<int32_t> {1, 2});
+        CHECK(checked.GetValue<int32_t>(rate_prop) == 3);
+        CHECK(checked.GetValue<int32_t>(stage_prop) == 4);
+        CHECK(checked.GetValue<int32_t>(open_prop) == 5);
+    }};
+
+    auto open_all {[&]() {
+        for (ptr<const Property> prop : shared_props) {
+            prop->SetAvailable(true);
+        }
+    }};
+
+    SECTION("every read and write names the value and its role")
+    {
+        auto check_refused {[](ptr<const Property> prop, function<void()> access) {
+            CAPTURE(prop->GetName());
+            string expected {strex("Shared value is available only on the node that holds its role\n- {}\n- Keeper", prop->GetName())};
+            CHECK_THROWS_MATCHES(access(), PropertiesException, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(std::string(expected))));
+        }};
+
+        // One typed read and one typed write for each kind of storage
+        check_refused(counter_prop, [&] { ignore_unused(props.GetValue<int32_t>(counter_prop)); });
+        check_refused(kind_prop, [&] { ignore_unused(props.GetValue<hstring>(kind_prop)); });
+        check_refused(title_prop, [&] { ignore_unused(props.GetValue<string>(title_prop)); });
+        check_refused(numbers_prop, [&] { ignore_unused(props.GetValue<vector<int32_t>>(numbers_prop)); });
+        check_refused(counter_prop, [&] { props.SetValue<int32_t>(counter_prop, 8); });
+        check_refused(kind_prop, [&] { props.SetValue<hstring>(kind_prop, hashes.to_hashed_string("NewKind")); });
+        check_refused(title_prop, [&] { props.SetValue<string>(title_prop, "new title"); });
+        check_refused(numbers_prop, [&] { props.SetValue(numbers_prop, vector<int32_t> {3}); });
+
+        // A write that changes nothing is refused as well, otherwise it would work on some days and fail on others
+        check_refused(counter_prop, [&] { props.SetValue<int32_t>(counter_prop, 7); });
+
+        int32_t counter_index {counter_prop->GetRegIndex()};
+        check_refused(counter_prop, [&] { ignore_unused(props.GetValueAsInt(counter_index)); });
+        check_refused(counter_prop, [&] { ignore_unused(props.GetValueAsAny(counter_index)); });
+        check_refused(counter_prop, [&] { props.SetValueAsInt(counter_index, 8); });
+        check_refused(counter_prop, [&] { props.SetValueAsAny(counter_index, any_t {string {"8"}}); });
+        check_refused(counter_prop, [&] { props.SetValueAsIntProps(counter_index, 8); });
+        check_refused(counter_prop, [&] { props.SetValueAsAnyProps(counter_index, any_t {string {"8"}}); });
+
+        // Scripts and clients write through these two
+        check_refused(counter_prop, [&] {
+            PropertyRawData prop_data {make_int_data(8)};
+            props.SetValue(counter_prop, prop_data);
+        });
+        check_refused(counter_prop, [&] {
+            PropertyRawData prop_data {make_int_data(8)};
+            props.SetValueFromData(counter_prop, prop_data);
+        });
+
+        check_refused(trade_prop, [&] { ignore_unused(props.GetValue<bool>(trade_prop)); });
+        check_refused(rate_prop, [&] { ignore_unused(props.GetValue<int32_t>(rate_prop)); });
+        check_refused(rate_prop, [&] { props.SetValue<int32_t>(rate_prop, 4); });
+
+        CHECK(setter_calls == 0);
+        CHECK(post_setter_calls == 0);
+        CHECK(props.GetValue<int32_t>(open_prop) == 5);
+        props.SetValue<int32_t>(open_prop, 6);
+        CHECK(setter_calls == 1);
+        CHECK(post_setter_calls == 1);
+        props.SetValue<int32_t>(open_prop, 5);
+
+        open_all();
+        check_values(props);
+    }
+
+    SECTION("loading, saving and the getters of the engine go on")
+    {
+        vector<uint8_t> all_data {};
+        set<hstring> str_hashes {};
+        CHECK_NOTHROW(props.StoreAllData(all_data, str_hashes));
+        Properties restored {&registrar};
+        CHECK_NOTHROW(restored.RestoreAllData(all_data));
+
+        // Clients of this node get the default or the last value of a public shared one
+        auto stored_data {props.StoreData(false)};
+        Properties received {&registrar};
+        CHECK_NOTHROW(received.RestoreData(*stored_data.Data, *stored_data.Sizes));
+
+        auto doc {PropertiesSerializer::SaveToDocument(ptr<const Properties>(&props), nullptr, hashes, resolver)};
+        CHECK(doc.Size() == value_props.size());
+        Properties loaded {&registrar};
+        CHECK(PropertiesSerializer::LoadFromDocument(ptr<Properties>(&loaded), doc, hashes, resolver));
+
+        auto text_data {props.SaveToText(nullptr)};
+        CHECK(text_data.at("Counter") == "7");
+        CHECK(props.SavePropertyToText(counter_prop) == "7");
+        Properties parsed {&registrar};
+        CHECK_NOTHROW(parsed.ApplyFromText(text_data));
+
+        Properties copied {&registrar};
+        CHECK_NOTHROW(props.ValidateForRawData(counter_prop));
+
+        for (ptr<const Property> prop : value_props) {
+            copied.SetRawData(prop, props.GetRawData(prop));
+        }
+
+        CHECK(props.CompareData(copied, {}, false));
+        CHECK(props.GetValueFast<int32_t>(counter_prop) == 7);
+        CHECK(props.GetValueFast<hstring>(kind_prop) == kind);
+        CHECK(props.GetValueFast<string>(title_prop) == "old title");
+        CHECK(props.GetValueFast<vector<int32_t>>(numbers_prop) == vector<int32_t> {1, 2});
+
+        open_all();
+        CHECK(received.GetValue<int32_t>(stage_prop) == 4);
+
+        for (ptr<const Properties> result : {ptr<const Properties> {&restored}, ptr<const Properties> {&loaded}, ptr<const Properties> {&parsed}, ptr<const Properties> {&copied}}) {
+            check_values(*result);
+        }
+    }
+}
+
 TEST_CASE("PropertiesDictConversions")
 {
     hash_storage hashes {};

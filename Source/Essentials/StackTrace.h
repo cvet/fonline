@@ -114,6 +114,9 @@ namespace stack_trace
     [[nodiscard]] auto get_entry(uint32_t deep) noexcept -> std::optional<frame>;
     // Whether the calling module resolves its own code to functions; a stripped build reports module offsets instead
     [[nodiscard]] auto has_own_symbols() noexcept -> bool;
+    // The build identity of the calling module, as the "Modules:" table names it. Empty outside Linux and Windows, in a
+    // Windows build without debug information, and under the memory and thread sanitizers
+    [[nodiscard]] auto get_own_module_id() noexcept -> std::string;
     // The "Modules:" table that follows a trace: each module a frame without symbols points into, once, with its build identity
     [[nodiscard]] auto format_modules(const std::vector<frame>& frames) -> std::string;
     auto format(const data& st) -> std::string;

@@ -98,6 +98,7 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Scripting/AngelScript/AngelScriptRemoteCalls.cpp`
 - `Source/Scripting/Managed/CoreScripts/Initializator.cs`
 - `Source/Scripting/Managed/CoreScripts/ScriptSynchronizationContext.cs`
+- `Source/Scripting/Managed/CoreScripts/ScriptTask.cs`
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
 - `Source/Scripting/Managed/ManagedRuntime.cpp`
@@ -114,6 +115,7 @@ Document migrations are synchronous dispatcher-owned callbacks, executed before 
 - `Source/Tests/Test_AngelScriptEntityLifecycle.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerLocationLoading.cpp`
 - `Source/Tests/Test_AngelScriptServerMapOperations.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
 - `Source/Tests/Test_AngelScriptBuiltins.cpp`
@@ -164,6 +166,8 @@ The runtime indexes valid init functions, stores their priorities, and uses a st
 `Game.SetConstGlobalVar(...)` is therefore an initialization-only operation. It throws after the freeze boundary. The baker also rejects mutable module-level globals unless their namespace is explicitly allowed by `AngelScript.MutableGlobalsAllowedNamespaces`.
 
 Prefer module init for registration and immutable lookup construction. Do not start gameplay work that assumes the world, current player, map, or network session already exists. The client fires `Game.OnStart` after module initialization; the server fires its initialization lifecycle events after `InitModules()` in the server startup sequence.
+
+A server claims its [roles](../../explanation/runtime/server-network.md#roles) in a handler of `Game.OnInit`, with the synchronous `Game.ClaimRole`. A role that gives its name to values of `Game` can be claimed only until this event ends, on a single server too. `Game.ClaimRoleAsync` comes too late for such a role, because its request runs after the start. `Game.OnRoleClaim` reports the roles of the start after `Game.OnStart`.
 
 ## Events and callback ownership
 
@@ -238,26 +242,41 @@ retrying; a retained handle is not proof that the original entity graph survived
 
 `Game.OnCritterPreLoad` is the server-side migration hook for an existing persisted critter. It fires once after the critter properties, inventory, and inner entities have been restored and the critter has been registered, but before map or off-map group entry, visibility processing, `OnCritterInit(critter, false)`, and `OnCritterLoad`. Newly created critters do not receive this event.
 
-The callback runs with map transfers locked. Limit it to normalizing the critter's own persisted properties and inventory: the rest of the world may still be only partially restored, and resolving, loading, or relocating other persisted entities is not supported at this phase. A handler may explicitly destroy the critter to drop a stale persisted graph. Throwing or stopping the event chain instead marks the load as failed and leaves the persisted record available for diagnosis. See [Server Runtime](../../explanation/runtime/server.md) for the full load order and player-bound behavior.
+The callback runs with map transfers locked. Limit it to normalizing the critter's own persisted properties and inventory: the rest of the world may still be only partially restored, and resolving, loading, or relocating other persisted entities is not supported at this phase. While a location is being loaded, a transfer into or out of it throws, and so does an attempt to destroy the location or one of its maps, or to make it, a map or a critter of it temporary. Do that in `Game.OnLocationInit`. A critter that is still being loaded can't be attached to another one or taken over by a player either. A handler may explicitly destroy the critter to drop a stale persisted graph. Throwing or stopping the event chain instead refuses the critter and leaves the persisted record available for diagnosis. When the critter comes with its location, the whole location is refused. See [Server Runtime](../../explanation/runtime/server.md) for the full load order and player-bound behavior.
 
 ### Persistence during critter unload
 
 `ServerEngine::UnloadCritter` requires the critter to be detached from its
-player and calls `ServerEntity::MarkAsUnloading()` before
+player. The caller covers the critter, its map and the critters attached to it;
+when one of them is missing, the call throws and nothing changes. Then
+`ServerEntity::MarkAsUnloading()` runs before
 `Game.OnCritterUnload`. Unloading is a lifecycle state of any server entity
 that leaves memory and keeps its record: `IsDestroying` is already true, so
 every guard against new work on the entity applies, but changes to its own
 persistent properties are still written to the database and survive a later
 load. `MarkAsDestroying()` ends this state as soon as the event returns, so a
-continuation after suspension saves nothing.
+continuation after suspension saves nothing. A handler may send the critter off
+its map or destroy the map. A transfer of the critter to another map throws,
+and the one that carries it goes on without it. The same is true for an NPC
+that is being destroyed.
 
 Native map removal and the rest of unload teardown do not save their temporary
 property changes: the stored map/hex fields remain those from before teardown.
 The ordinary load path still clears `MapId` before preload and starts through
 global-map entry; preserving the stored fields does not change that policy.
+The lists of what the critter holds are the exception: when a handler of an
+event of this teardown, such as `Game.OnMapCritterOut`, moves or destroys an
+item or an inner entity of the critter, its stored list no longer names it.
 Ordinary destruction and writes after `IsDestroyed` never update or recreate
 the record. Actual logout and actual critter unload remain separate events;
 the embedding game owns when an offline body is unloaded.
+
+A location that is unloaded follows the same rules. `Game.OnLocationUnload` and
+the `Game.OnCritterUnload` events of its critters run in the unloading state, so
+changes to persistent properties of the location, its maps and critters are
+saved. Nothing can enter the location any more. A handler of
+`Game.OnLocationUnload` may still move an item or a critter out of it. In
+`Game.OnCritterUnload` it is too late for the critter: its transfer throws.
 
 Engine-owned `ServerCritterUnloadPersistsCallbackChanges` and
 `ServerCritterFinishDoesNotPersistChangesOrRecreateRecords` in
@@ -268,8 +287,8 @@ boundary, a write back to a default value, real reload and ordinary finish.
 
 Time events are runtime state. Persistent properties are written to the database; time events are not, and an ordinary reload does not restore them:
 
-- the world restore at startup (`EntityManager::LoadEntities()` followed by `EntityManager::InitLoadedEntities()`) and `Game.LoadCritter` rebuild entities from their stored records and run `OnCritterInit(critter, false)` and the matching item, map and location init events, but neither path starts a time event;
-- `Game.UnloadCritter` ends with `MarkAsDestroyed()`, which clears the critter's time events, and destroying an entity cancels its scheduled time-event jobs;
+- the world restore at startup (`EntityManager::LoadEntities()` followed by `EntityManager::InitLoadedEntities()`), `Game.LoadLocation` and `Game.LoadCritter` rebuild entities from their stored records and run `OnCritterInit(critter, false)` and the matching item, map and location init events, but none of these paths starts a time event;
+- an unloaded critter or location cancels the time events of everything that leaves memory with it, and destroying an entity cancels its scheduled time-event jobs;
 - server shutdown clears every time event before it releases the entities.
 
 Only a server snapshot restore, a native embedder feature described in [Server Runtime](../../explanation/runtime/server.md#initialization-and-server-jobs), brings named time events back.
@@ -279,10 +298,10 @@ The Engine does not save time events to the database, on purpose: the saved call
 A gameplay timer that must outlive a restart or an unload therefore needs three parts:
 
 1. A persistent property that stores the absolute deadline, for example a `synctime` compared with `Game.SynchronizedTime`. The server persists synchronized time and resumes it at startup, so downtime does not count against the deadline.
-2. A re-arm on the restore path. `Game.OnCritterInit` (or the entity's `InitScript`) with `firstTime == false` runs for both the startup restore and `Game.LoadCritter`; it starts the time event with the remaining delay, or applies the expiry at once when the deadline has already passed.
+2. A re-arm on the restore path. `Game.OnCritterInit` (or the entity's `InitScript`) with `firstTime == false` runs for the startup restore, `Game.LoadLocation` and `Game.LoadCritter`; it starts the time event with the remaining delay, or applies the expiry at once when the deadline has already passed.
 3. A `CountTimeEvent(callback) == 0` check before every `StartTimeEvent`, so a second start path, such as refreshing the effect or a repeated init, does not schedule a duplicate.
 
-`Game.OnCritterLoad` runs only after `Game.LoadCritter`, not for critters restored with their maps at startup, so it cannot be the only re-arm hook. A snapshot restore restarts its captured time events before the init events that could re-arm them (a global timer before `Game.OnInit`, an entity's timer before its own init event), so the check in step 3 sees the captured timer and the re-arm does not duplicate it.
+`Game.OnCritterLoad` runs only after `Game.LoadCritter`, not for critters restored with their maps, so it cannot be the only re-arm hook. A snapshot restore restarts its captured time events before the init events that could re-arm them (a global timer before `Game.OnInit`, an entity's timer before its own init event), so the check in step 3 sees the captured timer and the re-arm does not duplicate it.
 
 ## Entity `InitScript` callbacks
 
@@ -414,6 +433,23 @@ Offline stored-record login has no existing runtime player to add. It enters wit
 
 A static-item trigger callback runs synchronously inside the critter's walking step, where the critter and the walking map are covered but the destination's location is not. Do not call `TransferToMap` from the trigger itself: start an `[[Async]]` critter time event from it and transfer there, under a cover built as above.
 
+### Loading and unloading a location
+
+There are four forms to load a stored critter or location:
+
+| Form | Who waits for the database | What the script gets |
+| --- | --- | --- |
+| `Game.LoadCritter(crId, forPlayer)`, also with a map to load onto | The calling job | The critter with its cover; every refusal is an exception |
+| `Game.LoadCritter(crId, forPlayer, result)`, `Game.LoadLocation(locId, result)` | The calling job | The entity with its cover, or null and the [answer](../../explanation/runtime/server-network.md#answers) |
+| `Game.LoadCritterAsync`, `Game.LoadLocationAsync` | A server worker job | The answer in a callback, without entity cover |
+| `ScriptTask.LoadCritter`, `ScriptTask.LoadLocation` in C# | A server worker job | The answer after an `await`, without entity cover to rely on |
+
+Use an asynchronous form where many players may wait for the entities that the calling job covers, and in all C# code after an `await`. A role is claimed in the same forms: `Game.ClaimRole` returns the answer, `Game.ClaimRoleAsync` and `ScriptTask.ClaimRole` report it later.
+
+A callback runs once, in a job of its own that begins after the job of the request has ended, and gets the id, or the name of the role, and the answer. After `Granted` and `AlreadyLoaded` the entity is in memory, but it may have left it again by then: lock it with `Game.TrySyncEntity(id)`, which returns false when there is no such entity, and read it by its id after that. While the server is stopping, a new request throws, and a callback that has not begun yet does not run any more.
+
+`Game.UnloadLocation(loc)` needs the cover of the location, which includes everything inside it, and of every player who watches one of its maps. `Game.GetLocation(id)` returns the location without cover. Synchronize the location, read `Map.GetSpectatorPlayers()` of its maps, synchronize the location together with these players, and read the lists again before the call. [Server Runtime](../../explanation/runtime/server.md#loading-and-unloading-a-location) lists the cases in which an unload is refused.
+
 ### `Game.Lock` is separate
 
 `Game.Lock()` acquires the global `Game` singleton lock in a separate, recursive bucket. Pair it with `Game.Unlock()` and keep the critical section small. The entity cover is unchanged by `Game.Unlock()`.
@@ -489,7 +525,7 @@ Managed C# enters the same backend-neutral `ScriptSystem`, entity, property, eve
 - `[ModuleInit(priority)]` marks a static parameterless `void` or `Task` method. `ScriptSystem::InitModules()` still orders initializers by ascending priority; a returned task is awaited inside the backend-owned synchronization context before initialization advances.
 - Event, timer, remote-call, property, and other engine-dispatched handlers use their managed attributes from `CoreScripts/Attributes.cs`. A dispatcher-owned attributed method is entered through its dispatcher, not invoked directly merely because C# can name it.
 - `async void` is rejected. Awaitable handlers and named calls return `Task`; use `Task<T>` only where the caller contract consumes a result. Inbound remote-call return values are ignored by the wire even when the managed handler is awaitable.
-- `ScriptTask.Delay(milliseconds)` (or `Delay(timespan)`) schedules the continuation on the backend's `ScriptSynchronizationContext`. Each backend has its own queue, pumped by engine frames. Work moved to `ThreadPool` or continued through `ConfigureAwait(false)` is outside that context and must not call Engine APIs.
+- `ScriptTask.Delay(milliseconds)` (or `Delay(timespan)`) schedules the continuation on the backend's `ScriptSynchronizationContext`. Each backend has its own queue, pumped by engine frames. On the server `ScriptTask.LoadLocation`, `ScriptTask.LoadCritter` and `ScriptTask.ClaimRole` await an ownership request in the same way. Work moved to `ThreadPool` or continued through `ConfigureAwait(false)` is outside that context and must not call Engine APIs.
 - Server cover is declared and checked with `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]`, and `CoverReach`. Roslyn diagnostics `FOSYNC001` through `FOSYNC005` and `FOSYNC009` through `FOSYNC011` catch invalid targets, missing propagation, entry declarations, probed cover, covered collections, and cover that is not re-proved after `await`; `FOSYNC006` and `FOSYNC007` are retired because a lock scope is a ref struct and the compiler rejects holding it across `await`.
 - Cover normally does not survive `await`. Preserve it only through the explicit `[PreservesCover]` contract supported by the called operation; otherwise re-resolve mutable state and reacquire the complete cover after resumption.
 - Named invocation requires `[CallableByName]`. Administrative and internal named-call allowlists are separate boundaries; do not widen one to satisfy the other.
@@ -577,6 +613,7 @@ Choose the narrowest gate that proves the changed contract:
 | Server cover, singleton lock, or access validation | `Test_EntitySync`, affected script-method/entity tests, and a project runtime path. |
 | Inbound server remote-call cover | Server runtime/remote-call tests plus a handler that reads the caller's controlled critter. |
 | Persisted critter preload migration | `Test_EntityLifecycle` plus the embedding project's migration and bake tests. |
+| Loading or unloading a location, roles and ownership requests | `Test_ServerLocationLoading`, `Test_ServerNetwork`, and a project runtime path on a single server and on a node. |
 | `InitScript` authoring or runtime resolution | `Test_AngelScriptServerMapOperations`, focused baker tests, and an embedding-project bake. |
 | Entity callback/time-event lifetime | Entity/time-event tests and a destruction or shutdown smoke path. |
 | Client deferred teardown or a client script API that removes entities | `Test_ClientEntityLifetime` deferred-teardown, slot-move, runtime-static-unload and requested-disconnect cases plus an embedded-client project path. |
@@ -594,6 +631,7 @@ For all engine documentation changes, also run the standalone documentation gate
 - `Game.Lock` is balanced and released before `Game.Sync`.
 - One `Game.Sync` call names the complete entity set for the next operation.
 - A preload migration touches only the restored critter state supported at that phase.
+- The callback of an ownership request resolves its entity by id and synchronizes it.
 - Mutable state lives on an explicit lifecycle owner.
 - Destruction cleanup is not duplicated in a project-global registry without functional need.
 - A timer that must survive a reload keeps its deadline in a persistent property and is re-armed on the restore path.

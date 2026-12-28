@@ -108,6 +108,7 @@ static auto JoinCppParamTypes(const vector<ArgDesc>& args) -> string;
 static auto IsEntityMemberName(const NativeScriptClassText& cls, string_view name) -> bool;
 static void AddMember(NativeScriptClassText& cls, string_view name, string_view param_types);
 static auto MakeAccessorName(const NativeScriptClassText& cls, string_view prefix, string_view prop_name) -> string;
+static auto MakeScopeComment(string_view scope_role) -> string;
 static void CheckGeneratedTypeName(string_view name, unordered_set<string>& type_names);
 static auto FindSdkEnumEntries(string_view enum_name) -> optional<vector<pair<int32_t, string>>>;
 static void AppendEnums(string& out, const EngineMetadata& meta, const NativeScriptManifest& manifest, unordered_set<string>& type_names);
@@ -1422,6 +1423,16 @@ static auto MakeAccessorName(const NativeScriptClassText& cls, string_view prefi
     return name;
 }
 
+// Only the metadata of the server carries roles, so the client and mapper API never names one
+static auto MakeScopeComment(string_view scope_role) -> string
+{
+    if (scope_role.empty()) {
+        return {};
+    }
+
+    return strex("        // Shared value of the role {}, available only on the node that holds it\n", scope_role).str();
+}
+
 static void CheckGeneratedTypeName(string_view name, unordered_set<string>& type_names)
 {
     if (std::ranges::find(NATIVE_SCRIPT_RESERVED_TYPE_NAMES, name) != NATIVE_SCRIPT_RESERVED_TYPE_NAMES.end()) {
@@ -1807,6 +1818,7 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
     for (const NativeScriptManifestProperty& prop : manifest.Properties) {
         string type {MakeCppType(prop.Type, true)};
         string prop_name {MakeCppIdentifier(prop.Name)};
+        string scope_comment {MakeScopeComment(prop.Prop->GetScopeRole())};
         // A plain scalar crosses as its raw bytes, the rest as an encoded value
         string_view accessor_kind {prop.PlainSize != 0 ? "PlainProperty" : "Property"};
 
@@ -1817,14 +1829,14 @@ static auto MakeEntityClasses(const EngineMetadata& meta, const NativeScriptMani
             string getter {MakeAccessorName(cls, prop.IsComponent ? "Has" : "Get", prop_name)};
 
             AddMember(cls, getter, "");
-            cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> {};\n", getter, type).str());
+            cls.Queries.emplace_back(strex("{}        [[nodiscard]] auto {}() const -> {};\n", scope_comment, getter, type).str());
             cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> {}\n    {{\n        return Detail::Get{}<{}>(*this, {});\n    }}\n\n", cpp_name, getter, type, accessor_kind, type, prop.Id).str());
 
             if (writable) {
                 string setter {MakeAccessorName(cls, "Set", prop_name)};
 
                 AddMember(cls, setter, type);
-                cls.Operations.emplace_back(strex("        void {}(const {}& value) const;\n", setter, type).str());
+                cls.Operations.emplace_back(strex("{}        void {}(const {}& value) const;\n", scope_comment, setter, type).str());
                 cls.Definitions.emplace_back(strex("    inline void {}::{}(const {}& value) const\n    {{\n        Detail::Set{}(*this, {}, value);\n    }}\n\n", cpp_name, setter, type, accessor_kind, prop.Id).str());
             }
         }};
@@ -1938,6 +1950,10 @@ static void AppendHolderAccessors(map<string, NativeScriptClassText>& classes, c
         FO_VERIFY_AND_THROW(target_it != manifest.Entities.end(), "Holder entry targets an entity type outside the manifest", entry.Owner, entry.Name, entry.Target);
         bool target_has_protos {target_it->HasProtos};
 
+        auto owner_it {std::ranges::find(manifest.Entities, entry.Owner, &NativeScriptManifestEntity::Name)};
+        FO_VERIFY_AND_THROW(owner_it != manifest.Entities.end(), "Holder entry belongs to an entity type outside the manifest", entry.Owner, entry.Name);
+        string scope_comment {MakeScopeComment(owner_it->Desc->HolderEntries.at(entry.Entry).IdsProperty->GetScopeRole())};
+
         string has_name {strex("Has{}s", name).str()};
         string list_name {strex("Get{}s", name).str()};
         string get_name {strex("Get{}", name).str()};
@@ -1946,9 +1962,9 @@ static void AppendHolderAccessors(map<string, NativeScriptClassText>& classes, c
         AddMember(cls, list_name, "");
         AddMember(cls, get_name, "const NativeApi::ident&");
 
-        cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> bool;\n", has_name).str());
-        cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}() const -> std::vector<{}>;\n", list_name, target).str());
-        cls.Queries.emplace_back(strex("        [[nodiscard]] auto {}(const NativeApi::ident& id) const -> {};\n", get_name, target).str());
+        cls.Queries.emplace_back(strex("{}        [[nodiscard]] auto {}() const -> bool;\n", scope_comment, has_name).str());
+        cls.Queries.emplace_back(strex("{}        [[nodiscard]] auto {}() const -> std::vector<{}>;\n", scope_comment, list_name, target).str());
+        cls.Queries.emplace_back(strex("{}        [[nodiscard]] auto {}(const NativeApi::ident& id) const -> {};\n", scope_comment, get_name, target).str());
         cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> bool\n    {{\n        return !Detail::GetInnerEntities<{}>(*this, {}).empty();\n    }}\n\n", cpp_name, has_name, target, entry.Id).str());
         cls.Definitions.emplace_back(strex("    inline auto {}::{}() const -> std::vector<{}>\n    {{\n        return Detail::GetInnerEntities<{}>(*this, {});\n    }}\n\n", cpp_name, list_name, target, target, entry.Id).str());
         cls.Definitions.emplace_back(strex("    inline auto {}::{}(const NativeApi::ident& id) const -> {}\n    {{\n        return Detail::GetInnerEntity<{}>(*this, {}, id.value);\n    }}\n\n", cpp_name, get_name, target, target, entry.Id).str());
@@ -1959,7 +1975,7 @@ static void AppendHolderAccessors(map<string, NativeScriptClassText>& classes, c
             string pid {target_has_protos ? "pid" : "NativeApi::HString {}"};
 
             AddMember(cls, add_name, target_has_protos ? "const NativeApi::HString&" : "");
-            cls.Operations.emplace_back(strex("        auto {}({}) const -> {};\n", add_name, params, target).str());
+            cls.Operations.emplace_back(strex("{}        auto {}({}) const -> {};\n", scope_comment, add_name, params, target).str());
             cls.Definitions.emplace_back(strex("    inline auto {}::{}({}) const -> {}\n    {{\n        return Detail::CreateInnerEntity<{}>(*this, {}, {});\n    }}\n\n", cpp_name, add_name, params, target, target, entry.Id, pid).str());
         }
     }

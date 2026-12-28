@@ -92,6 +92,8 @@ FRESH_ENSURE_TERMINAL_IDENTITY = _engine("Source/Server/EntitySync.cpp", "SyncCo
 
 TRUSTED_FRESH_CAPTURE_CALLER_IDENTITIES = {
     _engine("Source/Server/EntityManager.cpp", "EntityManager::CaptureFreshEntity"),
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::LoadCritter"),
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::RestoreLocation"),
     _engine("Source/Server/Server.cpp", "ServerEngine::CreateNotLoggedInPlayer"),
     _engine("Source/Server/Server.cpp", "ServerEngine::OnPlayerConnected"),
 }
@@ -117,6 +119,18 @@ SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES = {
     # than replacing a script caller's prepared entity cover
     _engine("Source/Server/MapManager.cpp", "MapManager::CreateLocation"),
     _engine("Source/Server/Server.cpp", "ServerEngine::OnPlayerConnected"),
+    # The content of a loaded entity has locks of its own only until it gets
+    # its holder.  The caller's context keeps its cover and receives the root
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::LoadCritter"),
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::RestoreLocation"),
+    # A handler of an init event can send any of the loaded entities elsewhere,
+    # so each one has a lock of its own until its turn.  The caller keeps its cover
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::InitLoadedEntities"),
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::InitLoadedPart"),
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::ProcessLoadedLocationView"),
+    # Taking entities out of memory cuts them from the holders whose locks
+    # cover them, so each one needs its own lock for the rest of the way
+    _engine("Source/Server/EntityManager.cpp", "EntityManager::ForgetEntities"),
     # Script execution needs an empty nested context so explicit Game.Sync /
     # Game.Lock calls have a context to mutate.  Construction alone takes no
     # entity lock; any Sync/SyncEntity/SyncEntities call remains a sink

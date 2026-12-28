@@ -2173,7 +2173,6 @@ def test_real_custom_entity_binds_final_lock_before_publication() -> None:
     functions = {function.name: function for function in collected}
     fresh = functions["SyncContext::EnsureFreshEntitySynced"]
     create_inner = functions["EntityManager::CreateCustomInnerEntity"]
-    load_inner = functions["EntityManager::LoadInnerEntitiesEntry"]
     register = functions["EntityManager::RegisterCustomEntity"]
 
     fresh_impl = fresh.body.find("EnsureEntitySyncedImpl")
@@ -2199,19 +2198,14 @@ def test_real_custom_entity_binds_final_lock_before_publication() -> None:
     assert 0 <= create_allocate < create_attach < create_publish
     assert "CaptureFreshEntity" not in create_inner.body
 
-    # Восстановление из документа одно на пакетное чтение записи держателя и на загрузку по одному id;
-    # порядок «родитель и замок до публикации» живёт в нём, а не в загрузчиках
-    restore = functions["EntityManager::RestoreCustomEntity"]
-    load_attach = restore.body.find("AttachCustomEntityToHolder")
-    load_publish = restore.body.find("RegisterCustomEntity")
-    assert 0 <= load_attach < load_publish
-    load_batch = functions["EntityManager::LoadCustomEntities"]
-    load_custom = functions["EntityManager::LoadCustomEntity"]
-    assert "RestoreCustomEntity" in load_batch.body
-    assert "RegisterCustomEntity" not in load_batch.body
-    assert "LoadCustomEntities" in load_inner.body
-    assert "LoadCustomEntities" in load_custom.body
-    assert "RegisterCustomEntity" not in load_custom.body
+    # A stored entity goes the same way when its part is put together
+    restore = functions["EntityManager::RegisterStoredEntity"]
+    restore_attach = restore.body.rfind("AttachCustomEntityToHolder")
+    restore_publish = restore.body.find("RegisterCustomEntity")
+    assert 0 <= restore_attach < restore_publish
+    restore_part = functions["EntityManager::RestoreStoredPart"]
+    assert "RegisterStoredEntity" in restore_part.body
+    assert "RegisterCustomEntity" not in restore_part.body
     assert "SetEntityLock" not in register.body
     assert "EnsureFreshEntitySynced" not in register.body
     assert "GetParentRaw" in register.body

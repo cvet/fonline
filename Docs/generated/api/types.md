@@ -2480,6 +2480,37 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-multihexgenerationtype-samesibling-9bf9686f19"></a>
 - [`symbol-script-enum-value-multihexgenerationtype-samesibling-9bf9686f19`](../../en/reference/script-api/types.md#symbol-script-enum-value-multihexgenerationtype-samesibling-9bf9686f19)
 
+<a id="symbol-script-enum-ownershipresult-e89a253db7"></a>
+- [`symbol-script-enum-ownershipresult-e89a253db7`](../../en/reference/script-api/types.md#symbol-script-enum-ownershipresult-e89a253db7)
+
+### <code>OwnershipResult</code>
+
+Continue with the [canonical reference](../../en/reference/script-api/types.md).
+
+<a id="symbol-script-enum-value-ownershipresult-alreadyloaded-4237380a83"></a>
+- [`symbol-script-enum-value-ownershipresult-alreadyloaded-4237380a83`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-alreadyloaded-4237380a83)
+
+<a id="symbol-script-enum-value-ownershipresult-busy-56221d9752"></a>
+- [`symbol-script-enum-value-ownershipresult-busy-56221d9752`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-busy-56221d9752)
+
+<a id="symbol-script-enum-value-ownershipresult-granted-5af4b4f6c8"></a>
+- [`symbol-script-enum-value-ownershipresult-granted-5af4b4f6c8`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-granted-5af4b4f6c8)
+
+<a id="symbol-script-enum-value-ownershipresult-none-c2775bef07"></a>
+- [`symbol-script-enum-value-ownershipresult-none-c2775bef07`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-none-c2775bef07)
+
+<a id="symbol-script-enum-value-ownershipresult-notfound-598e0af597"></a>
+- [`symbol-script-enum-value-ownershipresult-notfound-598e0af597`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-notfound-598e0af597)
+
+<a id="symbol-script-enum-value-ownershipresult-othernode-50209a52d5"></a>
+- [`symbol-script-enum-value-ownershipresult-othernode-50209a52d5`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-othernode-50209a52d5)
+
+<a id="symbol-script-enum-value-ownershipresult-rejected-65714ac712"></a>
+- [`symbol-script-enum-value-ownershipresult-rejected-65714ac712`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-rejected-65714ac712)
+
+<a id="symbol-script-enum-value-ownershipresult-unavailable-ba01db09a2"></a>
+- [`symbol-script-enum-value-ownershipresult-unavailable-ba01db09a2`](../../en/reference/script-api/types.md#symbol-script-enum-value-ownershipresult-unavailable-ba01db09a2)
+
 <a id="symbol-script-enum-playerproperty-96d5a536b2"></a>
 - [`symbol-script-enum-playerproperty-96d5a536b2`](../../en/reference/script-api/types.md#symbol-script-enum-playerproperty-96d5a536b2)
 

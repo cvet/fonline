@@ -5,7 +5,7 @@ locale: ru
 document_id: source-tree
 permalink: /Docs/ru/contributing/source-tree/
 ---
-<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"217dbcb83247d5a30d899b49e7f5781bde20d7764d952caa8d14853d0168393b"} -->
+<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"498b91d9561438c07dd8139962747169c46cff9ccb57d7aa70078645ed522e42"} -->
 # Руководство по дереву исходного кода
 
 Это руководство объясняет, откуда начинать навигацию по `Source/`. Оно дополняет краткий [Source README](../../../../Source/README.ru.md).
@@ -175,6 +175,8 @@ Client-side runtime и presentation-facing state. Он включает client s
 Authoritative runtime. Он включает server startup/composition, players, critters, items, maps, locations, entity managers, data validation, database backends, варианты network-server transport, server connections, пул рабочих потоков (`WorkerPool.*`), блокировки сущностей (`EntitySync.*`), хуки видимости (`ServerHooks.*`) и поддержку updater backend.
 
 Вопросы persistence, validation и authoritative entity lifecycle обычно начинаются с server behavior.
+
+Тем, что держит узел [сети серверов](../../explanation/runtime/server-network.md), владеют три модуля. `NodeProtocol.*` решает, какой запрос к базе будет следующим и что значит ответ; ни база, ни потоки ему не нужны. `ServerNode.*` выполняет эти запросы, отвечает движку и отдаёт части мира и роли в фоне; на одиночном сервере запросов он не делает. `NodeDirectory.*` владеет файлом блокировки и файлом токенов в каталоге узла.
 
 ## `Source/Scripting/`
 

@@ -414,6 +414,9 @@ TEST_CASE("ResourceIndex")
             CHECK(snapshot->size() == 3);
             CHECK(index.GetFileNames("", true, "txt").size() == 3);
             CHECK_FALSE(index.IsFileExists("Missing.txt"));
+
+            WritePack(dir, "Merged", {{"Shared.txt", "from over"}, {"OnlyBase.txt", "base only"}, {"OnlyOver.txt", "over only"}});
+            CHECK(index.GetContentHash() == ResourcePackSource {strex(dir).combine_path("Merged.fores").str()}.GetContentHash());
         }
 
         CHECK(fs::remove_dir_tree(dir));

@@ -21,22 +21,22 @@ public:
     }
 
     // Current synchronized game time shared by the server and clients and persisted by the server
-    ///@ ExportProperty Common Persistent
+    ///@ ExportProperty Common Persistent Scope = Node
     FO_ENTITY_PROPERTY(synctime, SynchronizedTime);
     // Persistent high-water mark used to allocate durable entity identifiers
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent Scope = Node
     FO_ENTITY_PROPERTY(ident_t, LastEntityId);
     // Persistent high-water mark used to allocate server history-record identifiers
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent Scope = Node
     FO_ENTITY_PROPERTY(ident_t, HistoryRecordsId);
     // Monotonic engine time captured for the current frame
-    ///@ ExportProperty Common
+    ///@ ExportProperty Common Scope = Node
     FO_ENTITY_PROPERTY(nanotime, FrameTime);
     // Elapsed monotonic time between the current and previous frame advances
-    ///@ ExportProperty Common
+    ///@ ExportProperty Common Scope = Node
     FO_ENTITY_PROPERTY(timespan, FrameDeltaTime);
     // Frame count measured during the most recently completed one-second sampling interval
-    ///@ ExportProperty Common
+    ///@ ExportProperty Common Scope = Node
     FO_ENTITY_PROPERTY(int32_t, FramesPerSecond);
 };
 

@@ -949,6 +949,8 @@ AngelScript binds the same rules with `T&inout` and `const DatabaseDocument&inou
 
 EntityHolder side filtering precedes type lookup; shared off-target holders keep `Stub` properties. Unknown active-side types fail baking.
 
+`Scope = Node` or `Scope = <Role>` among the flags of a `Game` property or of an `EntityHolder` entry of `Game` names the server that is responsible for the value in a [server network](../../explanation/runtime/server-network.md#values-of-game), for example `///@ Property Game Server int32 DayNumber Mutable Persistent Scope = World`. A role is one word of letters, digits, and underscores; a component and each of its members have a scope of their own. The bake stops with `Invalid Scope flag:` and the source line when the word is missing, begins with `_` (such names belong to the engine), or is given twice, and when the flag stands in a `Client`, `Mapper`, or `Virtual` declaration or outside `Game`. Only the server metadata keeps the flag, so the names of roles do not reach the client and mapper packs. It is a part of the codegen tag, therefore changing it changes the metadata version of the whole bake.
+
 ### Metadata version
 
 **A server and every connected client must run metadata produced by one bake.** Entity payloads address properties by the registration order in that metadata, so different bakes can make the same index refer to different properties. Such divergence is rejected as a build or deployment defect, never treated as a supported compatibility mode.

@@ -2978,6 +2978,38 @@
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
         },
+        "/symbols/@id=script.enum-value.OwnershipResult.AlreadyLoaded/description": {
+          "source_sha256": "ddad7237cb90ee7d7d73829c64ef3a2bfa4e9e204130c60b90ecc84f0bfd2766",
+          "translation": "Сущность уже в памяти этого узла."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.Busy/description": {
+          "source_sha256": "89db66725f109580af2227e72f726a415cd2f42b9934aff3038ddc02a6f9382a",
+          "translation": "Другое задание этого узла прямо сейчас загружает, выгружает или захватывает её."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.Granted/description": {
+          "source_sha256": "601a1c1dae8477b71b9aaf4099379f62e2404330332f70e4efc12285c74c29a3",
+          "translation": "Часть мира загружена этим вызовом или роль принадлежит этому узлу."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.None/description": {
+          "source_sha256": "405cf39b29672d37d6f2b43fc5fb00e0ab03addbf0fe722692719d0f7a7e649b",
+          "translation": "Ответа ещё нет."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.NotFound/description": {
+          "source_sha256": "9afad3f44f380e04488011cbba3e6a073f605592ca7c06ce2134457b4c278665",
+          "translation": "Такой сущности в базе нет, идентификатор принадлежит чему-то другого вида или скрипты уничтожили сущность во время загрузки."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.OtherNode/description": {
+          "source_sha256": "3c8baa7530b5265a89b6cb3750a6020682c32649e67b65d9c2e12526179ad159",
+          "translation": "Частью мира или ролью владеет другой узел сети."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.Rejected/description": {
+          "source_sha256": "401e772da37c3821923b50c5938104d7510f2846df0493f2847631852eaef37a",
+          "translation": "Сохранённую сущность нельзя восстановить, её отклонил скрипт, или она принадлежит локации."
+        },
+        "/symbols/@id=script.enum-value.OwnershipResult.Unavailable/description": {
+          "source_sha256": "51ae38e9565898da570c9aa81af7d8e489363291f5cbc0df37c160e10d7cca2a",
+          "translation": "База не дала пригодного ответа, причина в журнале; в памяти ничего не изменилось, и позже попытка может удаться."
+        },
         "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
           "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
           "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
@@ -3934,6 +3966,10 @@
           "source_sha256": "0b4a489e7239e3413061363346e02e3afa159f363c04be301942e2eaa4596314",
           "translation": "Сгенерированные идентификаторы свойств, экспортированных скриптовой сущностью Item. Значения назначаются в порядке экспорта и предназначены для метаданных свойств и уведомлений об изменениях."
         },
+        "/symbols/@id=script.enum.OwnershipResult/description": {
+          "source_sha256": "b6481f105b71237765791fa027e8542f770f8c7b322ffdf58e4b563c4daa5a10",
+          "translation": "Ответ на запрос загрузить часть мира или захватить роль."
+        },
         "/symbols/@id=script.enum.TriggerPolicyType/description": {
           "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
           "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
@@ -4327,8 +4363,8 @@
           "translation": "Выполняется при завершении работы сервера до финализации модулей скриптов."
         },
         "/symbols/@id=script.event.server.Game.OnGenerateWorld/description": {
-          "source_sha256": "f10732d1d29ffe37ec6312db11a66417ce54faa025692d23b357d12b447a3336",
-          "translation": "Выполняется только для пустой базы данных при создании исходного мира; `StopChain` прерывает инициализацию сервера."
+          "source_sha256": "214bd16c33f1073f530cc4a2185f7eb982f8d6d7351d39cf08d190a0100304fa",
+          "translation": "Выполняется один раз для базы данных и создаёт исходный мир, в сети — только на одном узле; `StopChain` прерывает инициализацию сервера."
         },
         "/symbols/@id=script.event.server.Game.OnInit/description": {
           "source_sha256": "a9acd9fe67981bb699edad3a75f6cfb463351f14a59d02bca282e95e4edcf779",
@@ -4349,6 +4385,18 @@
         "/symbols/@id=script.event.server.Game.OnLocationInit/description": {
           "source_sha256": "78a056fd8c0a9f580cd3dc5dbcf1b6e90c1030433d931777f34bea65665a9b51",
           "translation": "Однократно выполняется перед собственным скриптом инициализации локации; `firstTime` отличает создание от восстановления."
+        },
+        "/symbols/@id=script.event.server.Game.OnLocationLoad/description": {
+          "source_sha256": "1b8089e6a0de333ea691281c0f081cec3e832bf66c24f57c1cefe21866a892d5",
+          "translation": "Выполняется после загрузки и инициализации локации во время работы; о локации, восстановленной при старте сервера, сообщает только `OnLocationInit`."
+        },
+        "/symbols/@id=script.event.server.Game.OnLocationStartupLoad/description": {
+          "source_sha256": "32a4400f1b16c3f2948aaff9303650efc39142d11fe2322a357ca7ba1d8be301",
+          "translation": "При старте сервера спрашивает о каждой сохранённой локации до её загрузки; обработчик сбрасывает `load`, чтобы оставить её в базе данных, а `StopChain` прерывает инициализацию сервера."
+        },
+        "/symbols/@id=script.event.server.Game.OnLocationUnload/description": {
+          "source_sha256": "dc7eaed5d1eccb6e5a9e0b3bca8ceb59f47f23d14341a3b1400c49d36eebf1b4",
+          "translation": "Выполняется перед тем, как сохраняемая локация покинет память сервера без уничтожения; войти в неё уже никто не может, а сделанные здесь изменения ещё сохраняются."
         },
         "/symbols/@id=script.event.server.Game.OnMapCritterIn/description": {
           "source_sha256": "6d6ad7335cf6075ad30bbeb8438102aa2af8d6a3b98ff0a12da4f6be4c8127ef",
@@ -4397,6 +4445,14 @@
         "/symbols/@id=script.event.server.Game.OnPlayerMovementAuthority/description": {
           "source_sha256": "f78d9c7662aaff2db76c088597e10e1d7d09883d1321adbf470e1296225a496b",
           "translation": "Проверяет право игрока на движение; начальное `allowed` истинно только для выбранного актора, а `StopChain` запрещает запрос."
+        },
+        "/symbols/@id=script.event.server.Game.OnRoleClaim/description": {
+          "source_sha256": "df888355b75c5d7c24abfcb04cbf60d04b587db144c35e431b1e926832bb92b2",
+          "translation": "Выполняется, когда этот узел получает роль, то есть и при каждом его старте; для роли, захваченной во время старта, — после `OnStart`."
+        },
+        "/symbols/@id=script.event.server.Game.OnRoleRelease/description": {
+          "source_sha256": "d2668625b33755fea9e80b2a2f6bb7255c389182a440a270a92f1176240bd893",
+          "translation": "Выполняется перед тем, как этот узел отдаст роль; сделанные здесь изменения ещё сохраняются."
         },
         "/symbols/@id=script.event.server.Game.OnStart/description": {
           "source_sha256": "6aa15f6900756b0166069c613265e5686816c86a43467f82bb6230febd2bc86a",
@@ -7818,6 +7874,14 @@
           "source_sha256": "4214d3211e81ff311a0c85d33d01dac8856e2b69e8cc12bf3db9162b21665263",
           "translation": "Вызывает функцию скрипта статического предмета для существа и необязательного использованного предмета"
         },
+        "/symbols/@id=script.method.server.Game.ClaimRole/description": {
+          "source_sha256": "3f98fd8e7cd4149342ee0a610567540de06b070eeaad102cf964d0ea39135a89",
+          "translation": "Захватывает роль для этого узла, вызывающий код при этом ждёт базу данных; роль, именем которой названа область значений `Game`, захватывают до конца `OnInit`"
+        },
+        "/symbols/@id=script.method.server.Game.ClaimRoleAsync/description": {
+          "source_sha256": "271f0ba3ea6e941dd4d5bfacdcf90cd0b1f1c530c3ccd8b713e9bde6ba68e715",
+          "translation": "Захватывает роль в задании сервера, как только с ней не работает другое задание; callback выполняется один раз, без покрытия сущностей, а после остановки сервера не приходит; роль, именем которой названа область значений `Game`, получает отказ"
+        },
         "/symbols/@id=script.method.server.Game.CloneItem/description": {
           "source_sha256": "af7252b1266b83c22c2dc49d5358c94ac2d007180f35220204c0bfcf95a3467d",
           "translation": "Клонирует весь текущий предмет и возвращает новый предмет с покрытием синхронизации."
@@ -8222,6 +8286,10 @@
           "source_sha256": "a4dd807a9f7ba4ae92d1c3cf0e0bf60f7c363697d0b23c19d447b7995706e0e2",
           "translation": "Возвращает всех онлайн-игроков"
         },
+        "/symbols/@id=script.method.server.Game.GetPartOwner/description": {
+          "source_sha256": "c340913e040bcb720684cea16d5aadb4499f4baec6712ef41c7b9e8a1b7055a0",
+          "translation": "Возвращает имя узла, который владеет существом, игроком или локацией, и пустую строку, если не владеет никто или сервер одиночный; запрашивает базу данных, если владелец не этот узел"
+        },
         "/symbols/@id=script.method.server.Game.GetPlayer/description": {
           "source_sha256": "bf3cce50eb32d3f17d62da135db8bb46d3f19c0cf4944bd14a174ce19ac56be1",
           "translation": "Возвращает игрока по идентификатору или null при нулевом идентификаторе, отсутствии сущности или её уничтожении"
@@ -8242,6 +8310,10 @@
           "source_sha256": "785ee2f058056adb17c105c1d3330f4eff4db019a404d35765cbb768d494ca46",
           "translation": "Возвращает все идентификаторы записей игроков из базы данных"
         },
+        "/symbols/@id=script.method.server.Game.GetRoleOwner/description": {
+          "source_sha256": "7b165dfc3f1f01ff1f6def890d8fe26c967aee6942d2056b813b5f19830b81ba",
+          "translation": "Возвращает имя узла, который держит роль, и пустую строку, если её не держит никто или сервер одиночный; запрашивает базу данных, если роль держит не этот узел"
+        },
         "/symbols/@id=script.method.server.Game.GetStaticItemsForProtoMap/description": {
           "source_sha256": "18ef14037d97e3033d1791a5d78ad3a2b96a0f0e18d451c11cae8b11f87c3c02",
           "translation": "Возвращает статические предметы карты-прототипа"
@@ -8249,6 +8321,10 @@
         "/symbols/@id=script.method.server.Game.GetTextCount/description": {
           "source_sha256": "53d713803b5ec6e7199705fe02dc54aefe2f52c0d68d60e5bd4ab890b3476c71",
           "translation": "Возвращает число текстов языкового пакета для ключа"
+        },
+        "/symbols/@id=script.method.server.Game.HasRole/description": {
+          "source_sha256": "9386bcb8cbf1c204ab05e9ff0ba0d346888e8b342fdd8ba7036012fbb66e07c4",
+          "translation": "Возвращает, держит ли роль этот узел, без запроса к базе данных"
         },
         "/symbols/@id=script.method.server.Game.IsEntityLocked/description": {
           "source_sha256": "e5076c27b251772e0615f185bcbcae09812d64810bf477fd9f7ad7f8ca34500e",
@@ -8263,16 +8339,32 @@
           "translation": "Возвращает, содержит ли языковой пакет указанный текстовый ключ"
         },
         "/symbols/@id=script.method.server.Game.LoadCritter%23e4b9bdc5bdeb7919/description": {
-          "source_sha256": "0bc385c76f225569a7a2f45201a35984057586decb65400fc063defb44925a4a",
-          "translation": "Загружает сохранённого существа"
+          "source_sha256": "a6d435f5599cd3471d0d30ff5fb229854d4f36838c525c8179e9a49787eb4479",
+          "translation": "Загружает сохранённое существо; бросает исключение, если загрузить его нельзя, а форма с `result` сообщает причину"
         },
         "/symbols/@id=script.method.server.Game.LoadCritter%23f50433829d33781c/description": {
-          "source_sha256": "786aa674b51cbd23d87c43167327ff22b414f42741794f1956c09a9a0b228949",
-          "translation": "Загружает сохранённого существа на карту"
+          "source_sha256": "d5c74d29b40605b3b4729625f74e926244e8b143e63720c761cf1ca4e801887d",
+          "translation": "Загружает сохранённое существо на карту; бросает исключение, если загрузить его нельзя"
+        },
+        "/symbols/@id=script.method.server.Game.LoadCritter%23f50638a95f79566e/description": {
+          "source_sha256": "7b5b0dd52990942a2f640c41c8d3a607684d17a6434b220139192807975ac7dd",
+          "translation": "Загружает сохранённое существо, вызывающий код при этом ждёт базу данных; `result` сообщает, почему ничего не возвращено, и только с `Granted` приходят существо и его покрытие"
+        },
+        "/symbols/@id=script.method.server.Game.LoadCritterAsync/description": {
+          "source_sha256": "0754b393bf6240d8505787e5057b6a1c210c35103f370e77a58f3354588e25b8",
+          "translation": "Загружает сохранённое существо в задании сервера, как только с ним не работает другое задание; callback выполняется один раз, без покрытия сущностей, находит существо по идентификатору, а после остановки сервера не приходит"
         },
         "/symbols/@id=script.method.server.Game.LoadImage/description": {
           "source_sha256": "ec71554bd08f304e2515f33645011b7783de2a5c79141f25bde25c95b620f99f",
           "translation": "Загружает собранный однокадровый ресурс изображения в принадлежащее скрипту изображение из пикселей; выбрасывает исключение, если ресурс отсутствует, анимирован или пуст"
+        },
+        "/symbols/@id=script.method.server.Game.LoadLocation/description": {
+          "source_sha256": "45e369f11d637a61480ea8c5210c5d06efd86f60fdf1de5705862ba43965cf1e",
+          "translation": "Загружает сохранённую локацию с её содержимым, вызывающий код при этом ждёт базу данных; `result` сообщает, почему ничего не возвращено, и только с `Granted` приходят локация и её покрытие"
+        },
+        "/symbols/@id=script.method.server.Game.LoadLocationAsync/description": {
+          "source_sha256": "dfcd939c60258bfb58f996646cd5fa43fa73ebba563ccf1425ecf16cdfa14b80",
+          "translation": "Загружает сохранённую локацию в задании сервера, как только с ней не работает другое задание; callback выполняется один раз, без покрытия сущностей, находит локацию по идентификатору, а после остановки сервера не приходит"
         },
         "/symbols/@id=script.method.server.Game.LoadStaticMap/description": {
           "source_sha256": "3a361908396a2839a54c8d58bbd24f94f499d09c9a5ebe35e9168f3e5804bfb5",
@@ -8326,6 +8418,10 @@
           "source_sha256": "469862cd87372a26b9958c5d41fd8b12fb45b55f4a84dde13e1c8e003a09008c",
           "translation": "Перемещает каждый ненулевой живой предмет на допустимый гекс карты"
         },
+        "/symbols/@id=script.method.server.Game.ReleaseRole/description": {
+          "source_sha256": "45c4eb2fbf08cee4f056af232f605cd1cd80895b3d0f7b10ea26696113fb2ee3",
+          "translation": "Отдаёт роль, когда сделанные до этого изменения сохранены; бросает исключение, если узел её не держит, внутри её собственных событий и для роли, именем которой названа область значений `Game`: она остаётся до остановки сервера"
+        },
         "/symbols/@id=script.method.server.Game.SetSynchronizedTime/description": {
           "source_sha256": "e95b194ba32c8b70ab2b11a437b9ce208bc70b12e5cc7cb518d68216aff14cb4",
           "translation": "Устанавливает глобальное синхронизированное игровое время"
@@ -8373,6 +8469,10 @@
         "/symbols/@id=script.method.server.Game.UnloadCritter/description": {
           "source_sha256": "53787ac96144222c11507313f85a26f3f4217c318d496983fe1723a0bcff7c5c",
           "translation": "Выгружает существо из симуляции"
+        },
+        "/symbols/@id=script.method.server.Game.UnloadLocation/description": {
+          "source_sha256": "6a23706269f210432592d74a7c57521756c9f0c735e7d25b27821cd062846180",
+          "translation": "Сохраняет локацию с её содержимым, убирает её из памяти сервера и отдаёт сети; бросает исключение, если локация не сохраняется, ещё не инициализирована или на ней стоит персонаж игрока"
         },
         "/symbols/@id=script.method.server.Game.UnloadStaticMap/description": {
           "source_sha256": "356c0f0b3fc7a0650e10952431c82171d9a0ab9d01f53ec530418ed118fbe052",
@@ -11258,6 +11358,10 @@
           "source_sha256": "6f1927be64d2b34067a550d4486b3f3391b8e1b8e12626319c484d6140ff1820",
           "translation": "Число встроенных клиентов, автоматически запускаемых при старте сервера; 0 отключает функцию"
         },
+        "/symbols/@id=setting.server.Server.BuildNumber/description": {
+          "source_sha256": "6689bfc2ef71736cf43a21adc88ca19a74911f16d066a60630c87eeebb17ae8d",
+          "translation": "Номер сборки проекта, он только растёт. Серверы разных сборок никогда не работают в одной сети одновременно, а сервер с меньшим номером не запускается. Используется только вместе с NodeName"
+        },
         "/symbols/@id=setting.server.Server.CollapseLogOnStart/description": {
           "source_sha256": "40c53a8102a49f49c6123be8a7754d0d7e341beffdd940245702ad84a61b611a",
           "translation": "Если true, лог сворачивается при запуске"
@@ -11313,6 +11417,10 @@
         "/symbols/@id=setting.server.Server.NoStart/description": {
           "source_sha256": "0ae880c046794a245346333643eab0a60197b97a6ec8f2427dc1338049c47f8c",
           "translation": "Если true, запуск сервера отключен"
+        },
+        "/symbols/@id=setting.server.Server.NodeName/description": {
+          "source_sha256": "ffcdd1a80cf4bf7fc387c60fab3ce440808f32990c29f605bf1eb96fec5a0221",
+          "translation": "Имя этого сервера в сети серверов с одной базой данных: буквы, цифры, '-' и '_', не больше 64 знаков. Пусто для одиночного сервера. Каждому узлу нужен свой каталог для записи"
         },
         "/symbols/@id=setting.server.Server.ProtoMapGridType/description": {
           "source_sha256": "abf24322229d810c62715f66df0f5ee830d1c71a5b92937bb3997fd742988346",

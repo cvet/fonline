@@ -374,10 +374,10 @@ TEST_CASE("AngelScriptEntityInitEvents")
         REQUIRE(set_mode_func);
         REQUIRE(set_mode_func.Call(4));
 
-        bool is_error {false};
-        auto dropped_cr {server->EntityMngr.LoadCritter(cr_id, true, nullptr, is_error)};
+        auto result {EntityLoadResult::Loaded};
+        auto dropped_cr {server->EntityMngr.LoadCritter(cr_id, true, nullptr, result)};
 
-        CHECK_FALSE(is_error);
+        CHECK(result == EntityLoadResult::Dropped);
         CHECK_FALSE(static_cast<bool>(dropped_cr));
         CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetCritter(cr_id)));
 

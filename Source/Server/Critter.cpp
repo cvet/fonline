@@ -30,6 +30,7 @@ Critter::~Critter()
     FO_VERIFY_AND_CONTINUE(_invItems.empty(), "Server critter has inventory items during destruction", GetId(), _invItems.size());
     FO_VERIFY_AND_CONTINUE(_attachedCritters.empty(), "Server critter has attached critters during destruction", GetId(), _attachedCritters.size());
     FO_VERIFY_AND_CONTINUE(!_offMapGroup, "Server critter still has an off-map group during destruction", GetId());
+    FO_VERIFY_AND_CONTINUE(!_pendingMap, "Server critter still waits for a map during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_visibleCrWhoSeeMe.empty(), "Server critter has reverse visible critters during destruction", GetId(), _visibleCrWhoSeeMe.size());
     FO_VERIFY_AND_CONTINUE(_visibleCr.empty(), "Server critter has visible critters during destruction", GetId(), _visibleCr.size());
     FO_VERIFY_AND_CONTINUE(_visibleCrWhoSeeMeMap.empty(), "Server critter has reverse visible critter map entries during destruction", GetId(), _visibleCrWhoSeeMeMap.size());
@@ -59,6 +60,7 @@ void Critter::ClearAllAssociations() noexcept
     _invItems.clear();
     _attachedCritters.clear();
     _offMapGroup.reset();
+    _pendingMap = nullptr;
     _visibleCrWhoSeeMe.clear();
     _visibleCr.clear();
     _visibleCrWhoSeeMeMap.clear();
@@ -85,6 +87,24 @@ void Critter::UnlockMapTransfers() noexcept
     // The destructor requires _lockMapTransfers == 0
     FO_VALIDATE_ENTITY(LOCKED);
     _lockMapTransfers--;
+}
+
+void Critter::SetPendingMap(nptr<Map> map) noexcept
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    _pendingMap = map;
+}
+
+void Critter::SetStoredInLocation(bool in_location) noexcept
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    _storedInLocation = in_location;
+}
+
+void Critter::SetOwnClaim() noexcept
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    _ownClaim = true;
 }
 
 auto Critter::HasPlayer() const noexcept -> bool
@@ -236,7 +256,32 @@ auto Critter::IsPlayerMovementOwner(ptr<const Player> player) const -> bool
 auto Critter::IsMapTransfersLocked() const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _lockMapTransfers != 0;
+    return _lockMapTransfers != 0 || _pendingMap;
+}
+
+auto Critter::GetPendingMap() noexcept -> nptr<Map>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return _pendingMap;
+}
+
+// A critter that is still being loaded is neither on a map nor in a group off the maps
+auto Critter::HasPlace() const noexcept -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return !_pendingMap && (GetMapId() || _offMapGroup);
+}
+
+auto Critter::IsStoredInLocation() const noexcept -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return _storedInLocation;
+}
+
+auto Critter::HasOwnClaim() const noexcept -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED);
+    return _ownClaim;
 }
 
 auto Critter::HasAttachedCritters() const noexcept -> bool
@@ -318,6 +363,7 @@ void Critter::MarkIsForPlayer()
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!GetControlledByPlayer(), "Controlled by player is already set");
+    FO_VERIFY_AND_THROW(!_pendingMap, "Critter that is being loaded with its map cannot be given to a player", GetId());
 
     refcount_nptr<Map> map {};
 
@@ -325,6 +371,15 @@ void Critter::MarkIsForPlayer()
         map = GetParent<Map>();
         FO_VERIFY_AND_THROW(map, "Missing map instance");
         ValidateEntityAccess(map);
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot change the player control of a critter on a map that is being destroyed", GetId(), map->GetId());
+
+        auto loc {map->GetLocation()};
+        FO_VERIFY_AND_THROW(!loc || !loc->IsBeingLoaded(), "Critter of a location that is still being loaded cannot be given to a player", GetId(), map->GetId());
+    }
+
+    // The stored map lists it no more, and from then on it is a part of the world of its own
+    if (IsPersistent()) {
+        _engine->EntityMngr.ClaimSeparateCritter(this);
     }
 
     SetControlledByPlayer(true);
@@ -348,6 +403,7 @@ void Critter::UnmarkIsForPlayer()
         map = GetParent<Map>();
         FO_VERIFY_AND_THROW(map, "Missing map instance");
         ValidateEntityAccess(map);
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot change the player control of a critter on a map that is being destroyed", GetId(), map->GetId());
     }
 
     SetControlledByPlayer(false);
@@ -514,6 +570,7 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!IsDestroying(), "Cannot attach a critter that is being destroyed", GetId());
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Cannot attach to an already destroyed critter", cr->GetId());
     FO_VERIFY_AND_THROW(!cr->IsDestroying(), "Cannot attach to a critter that is being destroyed", cr->GetId());
+    FO_VERIFY_AND_THROW(HasPlace() && cr->HasPlace(), "Critter that is still being loaded cannot be attached", GetId(), cr->GetId());
     FO_VERIFY_AND_THROW(cr != this, "Critter visibility cannot target itself");
     FO_VERIFY_AND_THROW(cr->GetMapId() == GetMapId(), "Critter belongs to a different map");
     FO_VERIFY_AND_THROW(!cr->GetIsAttached(), "Critter is already attached");
@@ -557,6 +614,22 @@ void Critter::DetachFromCritter(bool publish)
         if (!cr->IsDestroying()) {
             cr->SendAndBroadcast_Attachments();
         }
+    }
+}
+
+// From its master and from its riders
+void Critter::DetachCompanions()
+{
+    FO_TRACE_ZONE(Entity);
+
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (GetIsAttached()) {
+        DetachFromCritter();
+    }
+
+    for (ptr<Critter> rider : copy_hold_ref(GetAttachedCritters())) {
+        rider->DetachFromCritter();
     }
 }
 

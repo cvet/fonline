@@ -360,6 +360,23 @@ FO_NO_INLINE auto stack_trace::has_own_symbols() noexcept -> bool
     }
 }
 
+auto stack_trace::get_own_module_id() noexcept -> std::string
+{
+    try {
+        // Any function of this file marks the module, so the identity does not depend on an unwinder
+        stack_trace::frame own_frame {};
+
+        if (describe_native_module(std::bit_cast<stack_trace::native_frame_address>(&describe_native_module), own_frame)) {
+            return std::move(own_frame.module_id);
+        }
+    }
+    catch (...) {
+        break_into_debugger();
+    }
+
+    return {};
+}
+
 // Kept out of line: the walk starts in this frame, and the frames skipped are counted from its caller
 FO_NO_INLINE void stack_trace::capture_native_frames(std::array<stack_trace::native_frame_address, stack_trace::MAX_NATIVE_FRAMES>& out_frames, uint32_t& out_count, bool& out_truncated, uint32_t skip) noexcept
 {

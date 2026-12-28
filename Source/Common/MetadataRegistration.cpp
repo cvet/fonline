@@ -162,21 +162,38 @@ static void RegisterDynamicMetadataEntityHolders(ptr<EngineMetadata> meta, const
         auto holder_entity {tokens[1]};
         auto target_entity {tokens[2]};
         auto entry {tokens[3]};
-        auto flags {span(tokens).subspan(4)};
-        bool has_owner_sync {std::ranges::any_of(flags, [](auto&& f) { return f == "OwnerSync"; })};
-        bool has_public_sync {std::ranges::any_of(flags, [](auto&& f) { return f == "PublicSync"; })};
-        bool has_persistent {std::ranges::any_of(flags, [](auto&& f) { return f == "Persistent"; })};
+        bool has_owner_sync {};
+        bool has_public_sync {};
+        bool has_persistent {};
+        string_view scope {};
+
+        // The scope goes with its value, because a role may be named like a flag
+        for (size_t i {4}; i < tokens.size(); i++) {
+            if (tokens[i] == "Scope") {
+                FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "EntityHolder metadata record has a scope without a value", holder_entity, entry, i, tokens.size());
+                scope = tokens[i + 2];
+                i += 2;
+            }
+            else if (tokens[i] == "OwnerSync") {
+                has_owner_sync = true;
+            }
+            else if (tokens[i] == "PublicSync") {
+                has_public_sync = true;
+            }
+            else if (tokens[i] == "Persistent") {
+                has_persistent = true;
+            }
+        }
+
         auto sync {has_public_sync ? EntityHolderEntrySync::PublicSync : (has_owner_sync ? EntityHolderEntrySync::OwnerSync : EntityHolderEntrySync::NoSync)};
 
         if (target != "Stub") {
-            meta->RegsiterEntityHolderEntry(holder_entity, target_entity, entry, sync, has_persistent);
+            meta->RegsiterEntityHolderEntry(holder_entity, target_entity, entry, sync, has_persistent, scope);
         }
         else {
-            auto prop_registrar {meta->GetPropertyRegistrarForEdit(holder_entity)};
-            ptr<const Property> prop {has_persistent ? //
-                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "NoPostSetter", "CoreProperty"}) : //
-                    prop_registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "NoPostSetter", "CoreProperty"})};
-            meta->RegisterEnumEntry(strex("{}Property", holder_entity), strex("{}Ids", entry), numeric_cast<int32_t>(prop->GetRegIndex()));
+            // The list of an entry of another side only keeps its place here, so every server has its own empty one
+            string_view stub_scope {meta->GetSide() == EngineSideKind::ServerSide && holder_entity == "Game" ? "Node" : ""};
+            meta->RegisterEntityHolderIdsProperty(holder_entity, entry, has_persistent, stub_scope);
         }
     }
 }

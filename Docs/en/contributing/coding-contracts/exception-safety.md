@@ -78,6 +78,8 @@ Entity lifecycle is deliberately **not** "transactional rollback". The contract,
 
   Because "relocated and surviving" is indistinguishable from "leaked" at the throw site, **a blanket create-time rollback is incorrect** — it would destroy entities the design intends to keep. Do not add one.
 
+  `ServerEngine::TryLoadLocation` is different, because the records bring the location back at any time: a location that cannot be loaded or initialized completely is taken out of memory again, and the caller gets an `OwnershipResult` instead of an exception. `ServerEngine::TryLoadCritter` treats a critter in the same way.
+
 **Destroy (`DestroyCritter`/`DestroyItem`/`DestroyLocation`/`DestroyMap`/`DestroyCustomEntity`):**
 - `MarkAsDestroying()` latches first; a redundant call early-returns.
 - `IsDestroying()` / `IsDestroyed()` are cross-worker lifecycle latches backed by acquire/release atomics. This lets a deferred script context observe teardown without racing the player/entity job that publishes it; the entity lock still protects the mutable entity contents.

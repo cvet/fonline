@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"4745fd17c2ad8803445ed359872835b01c3868983e1853c6053a75678a5aa58c"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"e24377c0097503bdd431d3d7e65b1e1698797e112e702a4e758f01e95d8ef69b"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -233,6 +233,10 @@ CMake использует `TemporaryCompat(Id "YYYY-MM-DD")` из `BuildTools/c
 
 `FatalError.*` является ранним native-only fatal layer. Он следует за `StackTrace` и `BaseLogging`, приостанавливает asynchronous writes, пишет одно синхронное сообщение с native trace и передаёт `exit_app(false)` только механическое завершение. Ему принадлежат `fatal::report_and_exit`, `fatal::report_strong_assert_and_exit` и `FO_BASIC_STRONG_ASSERT`; слой не создаёт exception objects и не зависит от более позднего `ExceptionHandling`. Сам `exit_app(false)` остаётся status-only, поскольку его используют и контролируемые command failures, и fatal invariant failures.
 
+`exit_app_with_code(int32_t code)` завершает процесс так же, как `exit_app`, который
+её вызывает, но с кодом выхода для родительского процесса. POSIX передаёт только
+младшие восемь бит, поэтому одно и то же на всех платформах значит код от 0 до 255.
+
 `exit_app_immediately(bool success)` — отдельная native-only граница завершения
 для отказов, при которых очистка процесса сама была бы небезопасной. Она вызывает
 `std::_Exit` с запрошенным успешным/ошибочным статусом: без раскрутки стека,
@@ -241,10 +245,10 @@ CMake использует `TemporaryCompat(Id "YYYY-MM-DD")` из `BuildTools/c
 и остановка приложения не подразумеваются. В Web функция отсутствует,
 существующая платформенная очистка `exit_app` не меняется.
 `BuildTools/tests/test_process_termination.py` компилирует канонические тела
-в дочерних процессах и проверяет оба статуса, маркеры очистки и обычный возврат,
+в дочерних процессах и проверяет статусы и коды, маркеры очистки и обычный возврат,
 который подтверждает работоспособность этих маркеров.
 
-`StackTrace.*` собирает и форматирует native/script stacks, а `ExceptionHandling.*` владеет более поздними helpers отчётов об exception objects. Debugger-сценарии описаны в разделе [Native-, AngelScript- и Managed-отладка](../../troubleshooting/debugging.md).
+`StackTrace.*` собирает и форматирует native/script stacks, а `ExceptionHandling.*` владеет более поздними helpers отчётов об exception objects. `stack_trace::get_own_module_id()` возвращает идентичность сборки вызывающего module, по которой различаются две сборки одного executable. Debugger-сценарии описаны в разделе [Native-, AngelScript- и Managed-отладка](../../troubleshooting/debugging.md).
 
 <a id="memory-pointers-and-lifetime-utilities"></a>
 ### Память, указатели и время жизни

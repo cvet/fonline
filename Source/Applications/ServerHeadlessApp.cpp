@@ -67,7 +67,12 @@ int main(int argc, char** argv)
 
         Data->ClientSettings.clear();
         server->Shutdown();
+        bool is_build_outdated {server->IsBuildOutdated()};
         Data->Server.reset();
+
+        if (is_build_outdated) {
+            exit_app_with_code(SERVER_BUILD_OUTDATED_EXIT_CODE);
+        }
 
         exit_app(GetApp()->GetRequestedQuitSuccess());
     }

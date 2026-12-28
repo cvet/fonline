@@ -289,6 +289,20 @@ TEST_CASE("AnyData")
         CHECK(normalized_dict == AnyData::ParseValue(encoded_dict, true, false, AnyData::ValueType::String).AsDict());
     }
 
+    SECTION("DictFindChecksTheType")
+    {
+        AnyData::Dict dict {};
+        dict.Emplace("number", numeric_cast<int64_t>(5));
+        dict.Emplace("text", string("5"));
+
+        auto number {dict.Find("number", AnyData::ValueType::Int64)};
+        REQUIRE(number);
+        CHECK(number->AsInt64() == 5);
+
+        CHECK_FALSE(dict.Find("text", AnyData::ValueType::Int64));
+        CHECK_FALSE(dict.Find("missing", AnyData::ValueType::Int64));
+    }
+
     SECTION("DictKeysAreDecodedAndDuplicateKeysRejected")
     {
         AnyData::Dict dict {};

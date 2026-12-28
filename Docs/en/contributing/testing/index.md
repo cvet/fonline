@@ -414,6 +414,7 @@ Coverage is platform- and environment-specific. Sources not compiled in the curr
 - **Fonts without assets:** provide a TrueType fixture in memory (`BakerTests::MakeDefaultTestFont`, rectangles drawn by `BuildTools/generate_test_fonts.py`), add it as `FontDefaults::Default` with `AddDefaultFont()` so client, Mapper, and updater rigs can bind the default font, and bind other faces through the face-list `Game.BindFont`. `SplitLines` emits rect-sized pages, so use a short rectangle when a test needs multiple outputs.
 - **Logged-in client/server:** declare login remote calls in both metadata blobs with opposite directions and the correct subsystem/namespace, add at least one project-owned persistent `Player` property before login insertion, then create/switch a critter and transfer it into a location/map to reach world-entry replication. Both `.fomap-bin-*` blobs start with `BAKED_MAP_FILE_MAGIC` and `BAKED_MAP_FILE_VERSION`; after the header, the client layout ends after the hash-table and static-item counts.
 - **World reload:** use file-backed JSON, mark expected entities persistent, shut down one server, and start another on the same directory. Reload reaches critters through their owning map or off-map group membership; a runtime critter outside both is not restored.
+- **Several servers on one database:** `TestNetwork` in `Test_ServerNetworkHelpers.h` starts complete servers of one process over one database in memory. Every node has settings and a directory of its own, which outlive its engine; the node without a name is a single server. `Kill()` leaves what a process leaves that ends without a word. The hook of `SetWriteHook()` decides about every write of one node: the database takes it, refuses it, takes it and loses the answer, or drops it while the node believes that it is stored.
 - **Headless 3D:** bake a non-degenerate triangle, build the description with `ModelInfoBaker`, provide both source and baked mesh entries plus `Metadata.fometa-client` and `ModelAnimationInfo.foinfo`, then instantiate through the null renderer. Build fixture metadata with `BakerTests::MakeMetadataBlob` or `MakeEmptyMetadataBlob`; registration rejects a blob without the required metadata version.
 - **Static maps and mapper disk writes:** write the baked-map format header first, then serialize real `Properties::StoreAllData()` payloads for server map records; zero length is invalid. The server payload continues with hashes, critters, and items, while the shorter client payload contains hashes and static items. Mapper save tests need an actual `InputDirs` Maps root containing a reference `.fomap`; prefer `SaveMapToDir`, because plain `SaveMap` may otherwise write into the process working directory. A per-map static item removal is only observable end to end when the *same* static item id appears in both payloads — the server needs it in its `StaticMap` to remove and the client needs a view built from it to drop — so `Test_ClientServerIntegration` carries one such item in both map blobs.
 
@@ -493,10 +494,14 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_NetworkClient.cpp`
 - `Source/Tests/Test_NetworkServer.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
+- `Source/Tests/Test_NodeDirectory.cpp`
+- `Source/Tests/Test_NodeProtocol.cpp`
 - `Source/Tests/Test_ServerEngine.cpp`
 - `Source/Tests/Test_ServerEventContracts.cpp`
 - `Source/Tests/Test_ServerItems.cpp`
+- `Source/Tests/Test_ServerLocationLoading.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerNetwork*.cpp`
 - `Source/Tests/Test_SecureChannel.cpp`
 
 `Test_DataBaseContract.cpp` runs one suite against every database backend of the build. Mongo joins when
@@ -509,6 +514,21 @@ at random moments. Every restart checks that the stored records are a beginning 
 everything that was acknowledged. The `unit-tests` job of `validate.yml` runs this driver for JSON and SQLite. CI has no
 Mongo server, so run the driver and the contract suite with `FO_TEST_MONGOD_BINARY` and `FO_TEST_MONGO_URI` yourself when
 you change the Mongo backend or the shared database logic.
+
+The [server network](../../explanation/runtime/server-network.md) has tests on several levels. `Test_NodeProtocol.cpp`
+searches all orders of the requests of several nodes, with crashes and lost answers, for a part with two owners. It needs
+no database, so a changed step is checked there first, also with the hidden `NodeProtocolOrdersOfEventsWide`.
+`Test_ServerNode.cpp` runs the ownership of one process against a database that fails at chosen moments, and
+`Test_ServerNetwork*.cpp` start complete servers. In `Test_ServerPartOwnership.cpp` three nodes load, move and unload
+parts in a random order and are killed at random changes, in the hidden `PartsHaveOneOwnerInALongRandomLife` for minutes.
+The other hidden cases of these files go through more seeds or through every single change, for example
+`RandomNodesKeepOneWorldForLong` and `ServerNetworkNodeEndsAtEveryChangeOfItsStart`. The default set leaves them out, so run
+them by name after a change of the ownership.
+`Test_ServerLocationLoading.cpp` covers the loading of locations. The script methods are tested in AngelScript by
+`Test_ServerOwnershipScripts.cpp` and in C# by `Test_ManagedScriptOwnership.cpp`. Both also run the example of the network
+page, the C# one from `Source/Tests/Fixtures/NetworkExample`, so change the page and these scripts together.
+`BuildTools/tests/test_server_node_crash.py` drives the hidden `ServerNodeCrashProcessProbe`: it kills the processes of a
+network, and with `FO_TEST_MONGOD_BINARY` also the database, and takes the same variables as the driver above.
 
 ### Scripting and script-visible APIs
 

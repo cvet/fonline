@@ -910,6 +910,43 @@ TEST_CASE("WorkerPoolClearAndParallelism")
         CHECK(counter.load() == total);
         CHECK(pool.GetThreadCount() == 4);
     }
+
+    SECTION("ClearDestroysJobsOutsideItsLock")
+    {
+        // Asks the pool for something when the job that owns it dies
+        class PoolReader final
+        {
+        public:
+            explicit PoolReader(ptr<const WorkerPool> pool, ptr<optional<size_t>> pending_jobs) noexcept :
+                _pool {pool},
+                _pendingJobs {pending_jobs}
+            {
+            }
+
+            PoolReader(const PoolReader&) = delete;
+            PoolReader(PoolReader&&) noexcept = delete;
+            auto operator=(const PoolReader&) = delete;
+            auto operator=(PoolReader&&) noexcept = delete;
+            ~PoolReader() { *_pendingJobs = _pool->GetPendingJobCount(); }
+
+        private:
+            ptr<const WorkerPool> _pool;
+            ptr<optional<size_t>> _pendingJobs;
+        };
+
+        std::atomic<bool> shutdown_flag {false};
+        optional<size_t> pending_jobs {};
+        WorkerPool pool {"test", 1, &shutdown_flag};
+        pool.Submit(std::chrono::hours {1}, [reader = safe_alloc::make_shared<PoolReader>(&pool, &pending_jobs)]() -> optional<timespan> {
+            ignore_unused(reader);
+            return std::nullopt;
+        });
+        REQUIRE(pool.GetPendingJobCount() == 1);
+        REQUIRE_FALSE(pending_jobs.has_value());
+
+        pool.Clear();
+        CHECK(pending_jobs == size_t {0});
+    }
 }
 
 // ============================================================================

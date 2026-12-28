@@ -226,6 +226,9 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
             ValidateEntityAccess(map);
         }
 
+        _engine->EntityMngr.DeleteEntityRecord(cr);
+        cr->SetPendingMap(nullptr);
+
         for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->GetMapId() || cr->GetRawOffMapGroup() || cr->HasItems() || cr->HasInnerEntities() || cr->GetIsAttached() || cr->HasAttachedCritters();) {
             try {
                 DestroyInventory(cr);
@@ -234,15 +237,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
                     _engine->EntityMngr.DestroyInnerEntities(cr);
                 }
 
-                if (cr->GetIsAttached()) {
-                    cr->DetachFromCritter();
-                }
-
-                if (cr->HasAttachedCritters()) {
-                    for (ptr<Critter> attached_cr : copy_hold_ref(cr->GetAttachedCritters())) {
-                        attached_cr->DetachFromCritter();
-                    }
-                }
+                cr->DetachCompanions();
 
                 if (cr->GetMapId()) {
                     auto map {cr->GetParent<Map>()};
@@ -269,7 +264,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
     _engine->TimeEventMngr.CancelAllForEntity(cr);
     cr->SetParent(nullptr);
     cr->MarkAsDestroyed();
-    _engine->EntityMngr.UnregisterCritter(cr, true);
+    _engine->EntityMngr.UnregisterCritter(cr);
 }
 
 void CritterManager::DestroyInventory(ptr<Critter> cr)

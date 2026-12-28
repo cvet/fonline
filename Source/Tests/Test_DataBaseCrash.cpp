@@ -89,6 +89,8 @@ namespace
             *OverrideCrashSetting(_settings.DataBase.OpLogPath) = GetCrashParameter("FO_DB_PROBE_OPLOG");
             *OverrideCrashSetting(_settings.DataBase.ReconnectRetryPeriod) = 250;
             _db = ConnectToDataBase(&_settings, GetCrashParameter("FO_DB_PROBE_CONNECTION"), {{_numbers, DataBaseKeyType::IntId}, {_names, DataBaseKeyType::String}, {_direct, DataBaseKeyType::String}}, {});
+            (void)_db.InitializeOpLogs();
+            _db.RestorePendingChanges();
         }
 
         [[nodiscard]] auto Db() noexcept -> ptr<DataBase> { return &_db; }

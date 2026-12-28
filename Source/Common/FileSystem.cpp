@@ -868,4 +868,19 @@ auto FileSystem::ReadFileHeader(string_view path) const -> FileHeader
     return {};
 }
 
+auto FileSystem::GetContentHash() const -> uint64_t
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    uint64_t hash {RESOURCE_PACK_HASH_SEED};
+
+    for (const auto& data_source : _dataSources) {
+        array<uint8_t, sizeof(uint64_t)> source_hash {};
+        span_write_uint64(source_hash, 0, data_source->GetContentHash());
+        hash = HashResourceBytes(hash, source_hash);
+    }
+
+    return hash;
+}
+
 FO_END_NAMESPACE

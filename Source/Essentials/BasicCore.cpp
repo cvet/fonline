@@ -42,8 +42,11 @@ static std::once_flag run_in_debugger_once {};
 
 void exit_app(bool success) noexcept
 {
-    int32_t code {success ? EXIT_SUCCESS : EXIT_FAILURE};
+    exit_app_with_code(success ? EXIT_SUCCESS : EXIT_FAILURE);
+}
 
+void exit_app_with_code(int32_t code) noexcept
+{
 #if FO_WEB
     // The library exit leaves through a JavaScript exception, which native Wasm exceptions treat like any other: a
     // noexcept frame on its way ends in terminate. A trap crosses every frame untouched

@@ -232,7 +232,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            if (ex.ToString().Contains("A synchronous script callback cannot yield an engine timer")) return 42;
+            if (ex.ToString().Contains("A synchronous script callback cannot wait for the engine")) return 42;
             throw;
         }
         return -1;
@@ -522,7 +522,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            rejected = ex.ToString().Contains("A synchronous script callback cannot yield an engine timer");
+            rejected = ex.ToString().Contains("A synchronous script callback cannot wait for the engine");
         }
         Console.WriteLine("YIELD_REJECTED " + rejected + " timers=" + Game.TimerCount);
         return rejected && Game.TimerCount == 0 ? 0 : 37;

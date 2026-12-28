@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"8870a15b54554e0ecdcb274c5dd7df8ca8681203940ab0c3d40ac93070037bf0"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"3c96f623d656bc9693dd09b4ba05c191263802e86e6fae07965e4569702be0ac"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -64,6 +64,8 @@ Engine также открывает `DataBase.OpLogPath` и получает п
 
 Оба oplog входят в backup и evidence инцидента. Сохраняйте их вместе со snapshot backend, даже если они пусты. Никогда не редактируйте, не объединяйте, не меняйте порядок, не копируйте частично и не обрезайте их вручную.
 
+В [сети серверов](../../explanation/runtime/server-network.md) долговечный набор — это общая база данных и каталог каждого узла. В каталоге лежат два oplog-файла этого узла и файл токенов `Node-<name>.tokens`. Игровых данных в файле токенов нет, но без него узел, который не был остановлен корректно, не может доказать, что его запуск закончился, и его старт отклоняется.
+
 ## Поймите recovery oplog
 
 Recovery oplog не является резервной копией, replication stream, audit history или point-in-time log.
@@ -89,7 +91,7 @@ Oplog не может восстановить успешные изменени
 
 | Обязательное поле | Что записать |
 |---|---|
-| Scope | Identity backend, полный набор хранилища, оба пути oplog, внешние файлы принадлежащей игре persistence и явные исключения |
+| Scope | Identity backend, полный набор хранилища, оба пути oplog, каталог каждого узла сети серверов, внешние файлы принадлежащей игре persistence и явные исключения |
 | Consistency method | Копия после корректной остановки, filesystem snapshot, согласованный SQLite backup или нативный snapshot/dump Mongo/provider; укажите доказанную границу атомарности |
 | Recovery objectives | RPO, RTO, частота backup, допустимый replication lag и максимальный возраст restore |
 | Retention | Классы ротации, off-site copies, legal/privacy expiry, полномочия удаления и policy неизменяемых копий |
@@ -106,7 +108,7 @@ Oplog не может восстановить успешные изменени
 1. Подтвердите целевую среду, backup ID, restore destination, свободное место, retention class и полномочия оператора. Отклоните неоднозначный путь хранилища или имя базы данных.
 2. Остановите новые сессии и принадлежащие игре mutating jobs средствами инфраструктуры проекта. Engine не предоставляет traffic-drain protocol.
 3. Запросите корректную остановку через процедуру [Release Operations](operations.md). Не копируйте данные только потому, что процесс исчез.
-4. Потребуйте `Server stopped!`, успешный exit процесса, отсутствие критической ошибки базы данных и предупреждения о негарантированных pending commits. Если чего-то нет, перейдите к capture инцидента ниже.
+4. Потребуйте `Server stopped!`, успешный exit процесса, отсутствие критической ошибки базы данных и предупреждения о негарантированных pending commits. В сети серверов потребуйте этого от каждого узла, вместе со строкой `Node <name> closed run <number>`. Если чего-то нет, перейдите к capture инцидента ниже.
 5. Захватите backend полным способом, соответствующим backend. Захватите оба oplog без изменения.
 6. Создайте sidecar manifest, hashes/inventory и provider completion evidence. Сделайте backup неизменяемым по policy проекта до повторного открытия трафика.
 7. Восстановите новый backup в изолированной среде и выполните acceptance checks. Успешная копия без проверенного restore остаётся только кандидатом в backup.
@@ -119,8 +121,8 @@ Online backup допустим только тогда, когда метод ba
 После `Critical database failure`, принудительного exit, повреждённого хранилища или ошибки replay oplog:
 
 1. Уберите трафик и не позволяйте автоматическим restart loops изменять evidence.
-2. Сохраните server logs, crash reports, health evidence, identity эффективной несекретной конфигурации, состояние backend и оба oplog как один timestamped incident set.
-3. Не запускайте второй сервер с теми же файлами или namespace базы данных. Oplog handles используют exclusive file locking, но это не защищает backend от всех внешних writers.
+2. Сохраните server logs, crash reports, health evidence, identity эффективной несекретной конфигурации, состояние backend и оба oplog как один timestamped incident set. Для узла сети добавьте его файл токенов.
+3. Не запускайте второй сервер с теми же файлами или namespace базы данных. Oplog handles используют exclusive file locking, но это не защищает backend от всех внешних writers. Остальные узлы сети серверов могут продолжать работу: то, чем владел отказавший узел, остаётся за ним.
 4. Не обрезайте и не исправляйте production data на месте. Клонируйте evidence и исследуйте клон.
 5. Выберите известный рабочий backup с доказанной совместимостью code/data и целостностью. Считайте incident oplog только evidence для replay; не предполагайте, что он заполняет интервал после backup.
 6. Перед production write передайте malformed или mismatched oplog, insert conflicts, integrity failures backend и неизвестное состояние миграции владельцу данных проекта.
@@ -140,6 +142,16 @@ Online backup допустим только тогда, когда метод ba
 9. Запишите фактическую длительность restore, получившуюся recovery point, потерю данных относительно RPO, все применённые commands/tools, результаты проверок и approver. Продвигайте восстановленную среду только через staged rollout/readiness procedure.
 
 Не позволяйте автоматической startup migration изменять первую восстановленную копию до сохранения неизменённой baseline. Проверяйте forward migration, restart и любой обещанный rollback на клонах.
+
+### Восстановите сеть серверов
+
+В базе [сети серверов](../../explanation/runtime/server-network.md) записано и то, какие узлы работают и чем они владеют. Восстанавливайте все её коллекции вместе и запускайте с ней только узлы: сервер без `Server.NodeName` получит отказ.
+
+- Резервной копии, снятой после корректной остановки всех узлов, больше ничего не нужно. В ней нет открытых запусков, а все части мира и роли свободны.
+- В копии, снятой во время работы узлов, записаны их открытые запуски. Узел продолжает такой запуск только с файлом токенов того же времени. Без этих файлов узлы отказываются стартовать. Тогда до первого старта удалите в восстановленной базе запись `Network` коллекции `NetworkState` и ничего больше. Это освобождает и всё, чем владели узлы.
+- Журнал восстановления относится к одному состоянию базы. Если узлы возвращаются к резервной копии в своих прежних каталогах, сначала уберите их журналы восстановления в сторону. Узел отклоняет журнал не из своего открытого запуска.
+
+Никогда не удаляйте эту запись, пока с базой работает хотя бы один узел, и никогда не удаляйте коллекцию `NetworkCounters`: номера сущностей были бы выданы повторно.
 
 ## Репетируйте disaster recovery
 
@@ -169,6 +181,7 @@ Drill проходит только тогда, когда evidence опреде
 | Live copy SQLite пропустила WAL state | Отклоните её; используйте полную stopped copy или доказанный SQLite-consistent method |
 | Гарантии restore Mongo неизвестны | Не продвигайте в production, пока consistency provider и write concern не документированы |
 | Восстановленный binary не читает data или migration односторонняя | Не открывайте трафик и выберите совместимый release/backup или одобренное forward recovery |
+| Узлы отказываются стартовать с восстановленной базой | В копии записаны открытые запуски или журнал восстановления новее копии; см. [Восстановите сеть серверов](#восстановите-сеть-серверов) |
 | Backend checks прошли, но semantic probe нет | Оставьте restore изолированным; передайте владельцу игровой schema/system |
 | Backup, log или manifest раскрывает secret | Ограничьте доступ, отзовите или замените credential, сохраните очищенное incident evidence и следуйте [Security and Secrets](security-and-secrets.md) |
 
@@ -176,7 +189,7 @@ Drill проходит только тогда, когда evidence опреде
 
 Для каждого поддерживаемого persistent backend автоматизируйте создание backup, изолированный restore, integrity checks, startup сервера, semantic read/write/restart checks и измеряемое recovery evidence на синтетических данных. Проверяйте точную production topology и provider method в проектной lane; unit tests Engine доказывают механику backend и oplog, а не систему резервного копирования оператора.
 
-При изменении persistence или recovery source запускайте `Source/Tests/Test_DataBase.cpp` через Engine unit-test target. `Source/Tests/Test_DataBaseContract.cpp` проверяет обещания, общие для всех backend, а `BuildTools/tests/test_database_crash.py` — принудительно завершённые процессы. Сохраняйте failure-injection coverage для spill в oplog, reconnect/replay, invalid records, conflicts, thresholds и round trips backend. Запускайте package и release-operations lanes при изменении recovery unit или process procedure.
+При изменении persistence или recovery source запускайте `Source/Tests/Test_DataBase.cpp` через Engine unit-test target. `Source/Tests/Test_DataBaseContract.cpp` проверяет обещания, общие для всех backend, а `BuildTools/tests/test_database_crash.py` и `test_server_node_crash.py` — принудительно завершённые процессы. Сохраняйте failure-injection coverage для spill в oplog, reconnect/replay, invalid records, conflicts, thresholds и round trips backend. Запускайте package и release-operations lanes при изменении recovery unit или process procedure.
 
 ## Проверенные пути исходников
 
@@ -188,7 +201,10 @@ Drill проходит только тогда, когда evidence опреде
 - `Source/Server/DataBase-SQLite.cpp`
 - `Source/Server/DataBase-Mongo.cpp`
 - `Source/Server/DataBase-Memory.cpp`
+- `Source/Server/NodeProtocol.cpp`
+- `Source/Server/NodeDirectory.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_DataBaseContract.cpp`
 - `BuildTools/tests/test_database_crash.py`
+- `BuildTools/tests/test_server_node_crash.py`

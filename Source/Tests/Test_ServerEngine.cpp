@@ -638,6 +638,71 @@ TEST_CASE("ServerEngineQuiescenceFreezesAndCleansUp")
     server->CrMngr.DestroyCritter(held_critter);
 }
 
+// The time of a lock runs out while the last job ends, so the main worker stops for somebody who does not wait any more
+TEST_CASE("ServerEngineGoesOnAfterLockLimit")
+{
+    std::atomic_int32_t held_job {};
+    std::atomic_int32_t ended_job {};
+    std::atomic_bool has_next_job_run {};
+
+    auto settings {MakeServerTestSettings()};
+    auto server {ServerEngineTests::MakeServerEngine(settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    bool is_late {};
+
+    // An attempt says nothing when the main worker has not come to the lock in time. Only the end of the job brings the caller back
+    // after that
+    for (int32_t number {1}; number <= 20 && !is_late; number++) {
+        server->ScheduleDelayedCallback(timespan {}, [&held_job, &ended_job, number] {
+            held_job = number;
+            held_job.notify_all();
+            ended_job.wait(number - 1);
+        });
+        held_job.wait(number - 1);
+
+        auto is_locked {std::async(std::launch::async, [&server]() -> bool {
+            if (!server->Lock(timespan {std::chrono::milliseconds {50}})) {
+                return false;
+            }
+
+            server->Unlock();
+            return true;
+        })};
+        is_late = is_locked.wait_for(std::chrono::milliseconds {200}) == std::future_status::timeout;
+        ended_job = number;
+        ended_job.notify_all();
+        ignore_unused(is_locked.get());
+    }
+
+    REQUIRE(is_late);
+
+    server->ScheduleDelayedCallback(timespan {}, [&has_next_job_run] { has_next_job_run = true; });
+    nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {10}}};
+
+    while (!has_next_job_run && nanotime::now() < deadline) {
+        coarse_sleep(std::chrono::milliseconds {1});
+    }
+
+    bool goes_on {has_next_job_run};
+
+    // Whoever locks it again wakes a server that stands still, and it could not even be stopped without that
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    server->Unlock();
+    CHECK(goes_on);
+}
+
 TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
 {
     auto snapshot_root {std::filesystem::temp_directory_path() / std::format("fo_engine_snapshot_blockers_{}", std::chrono::steady_clock::now().time_since_epoch().count())};
@@ -768,6 +833,24 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
         CHECK_FALSE(result.State.has_value());
         CHECK(result.Payload.empty());
         CHECK(has_blocker(result, ServerSnapshotBlockerKind::CritterMovements));
+    }
+
+    SECTION("LocationLeftInTheDatabase")
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        {
+            auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+            auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"))};
+            server->EntityMngr.MakePersistent(location, true, true);
+            server->UnloadLocation(location);
+        }
+
+        auto result {server->CreateSnapshot(timespan {std::chrono::seconds {10}})};
+
+        CHECK(result.ReachedQuiescence);
+        CHECK_FALSE(result.State.has_value());
+        CHECK(result.Payload.empty());
+        CHECK(has_blocker(result, ServerSnapshotBlockerKind::UnloadedLocations));
     }
 
     SECTION("PersistentPlayerMovementRequiresProjectRestoration")

@@ -501,23 +501,15 @@ TEST_CASE("IndependentRootCoverEnumeration")
         small_vector<ptr<ServerEntity>, 2> tree_only_cover {loc, map};
         ctx->SyncEntities(tree_only_cover);
         CHECK_THROWS_WITH(server->MapMngr.DestroyLocation(loc), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        CHECK_FALSE(loc->IsDestroying());
+        CHECK_FALSE(map->IsDestroying());
 
-        // Detach the spectator from the location that stayed half-destroyed by that throw-as-signal failure
+        // The refusal has changed nothing, so the same destroy succeeds once the reported spectator is part of the cover
         ctx->SyncEntities(full_cover);
-        spectator->ResetViewMap();
-
-        // The same destroy succeeds once the reported spectator is part of the cover
-        auto covered_loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
-        auto covered_map {covered_loc->GetMapByIndex(0)};
-        REQUIRE(static_cast<bool>(covered_map));
-
-        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator};
-        ctx->SyncEntities(covered_cover);
-        spectator->SetViewMap(covered_map, mpos {10, 10});
-        REQUIRE(covered_map->GetSpectatorPlayersForSend().size() == 1);
-
-        CHECK_NOTHROW(server->MapMngr.DestroyLocation(covered_loc));
-        CHECK(covered_loc->IsDestroyed());
+        CHECK(static_cast<bool>(spectator->GetViewMapTarget()));
+        auto loc_holder {loc.hold_ref()};
+        CHECK_NOTHROW(server->MapMngr.DestroyLocation(loc));
+        CHECK(loc->IsDestroyed());
         CHECK_FALSE(static_cast<bool>(spectator->GetViewMapTarget()));
     }
 }
@@ -1351,6 +1343,43 @@ TEST_CASE("PlayerPreLoginRunsBeforeEveryRegistrationRoute", "[player][admission]
         CHECK_FALSE(existing_connection->IsHardDisconnected());
         CHECK_FALSE(existing_connection->IsGracefulDisconnected());
     }
+}
+
+// The map would keep the player whom the login has refused, and nobody could destroy it any more
+TEST_CASE("RefusedTemporaryPlayerLeavesTheMapInItsView", "[player][admission]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {server->Hashes.to_hashed_string("TestMap")}).hold_ref()};
+    auto map {loc->GetMaps().front().hold_ref()};
+    auto guest {CreatePreparedNotLoggedInPlayer(server, "RefusedSession").hold_ref()};
+    size_t login_calls {0};
+
+    Entity::EventCallbackData refuse {};
+    refuse.SubscriptionPtr = reinterpret_cast<uintptr_t>(&login_calls);
+    refuse.HasExplicitResult = true;
+    refuse.Callback = [&](FuncCallData&) {
+        guest->SetViewMap(map, mpos {10, 10});
+        CHECK(map->GetSpectatorPlayersForSend() == vector<refcount_ptr<Player>> {guest});
+        login_calls++;
+        return Entity::EventResult::StopChain;
+    };
+
+    server->OnPlayerLogin.Subscribe(std::move(refuse));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnPlayerLogin.Unsubscribe(reinterpret_cast<uintptr_t>(&login_calls)); })};
+
+    CHECK_THROWS_WITH(server->LoginPlayerToTempSession(guest), Catch::Matchers::ContainsSubstring("Temporary player login rejected by OnPlayerLogin"));
+    CHECK(login_calls == 1);
+    CHECK(guest->IsDestroyed());
+    CHECK(map->GetSpectatorPlayersForSend().empty());
+
+    CHECK_NOTHROW(server->MapMngr.DestroyLocation(loc));
+    CHECK(map->IsDestroyed());
 }
 
 TEST_CASE("PlayerPreLoginAllowsReconnectWithoutDuplicatingTheCritter", "[player][admission]")

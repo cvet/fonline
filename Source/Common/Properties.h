@@ -173,6 +173,10 @@ public:
     [[nodiscard]] auto IsNullGetterForProto() const noexcept -> bool { return _isNullGetterForProto; }
     [[nodiscard]] auto IsNullable() const noexcept -> bool { return _isNullable; }
     [[nodiscard]] auto IsTemporary() const noexcept -> bool { return (_isMutable || _isCoreProperty) && !_isPersistent; }
+    [[nodiscard]] auto IsEntityProperty() const noexcept -> bool { return _isEntityProperty; } // Registered for every entity type
+    [[nodiscard]] auto HasScope() const noexcept -> bool { return _hasScope; }
+    [[nodiscard]] auto GetScopeRole() const noexcept -> string_view { return _scopeRole; } // Empty for a value of the node itself
+    [[nodiscard]] auto IsUnavailable() const noexcept -> bool { return _isUnavailable; }
 
     [[nodiscard]] auto HasValueRange() const noexcept -> bool { return _checkMinValue || _checkMaxValue; }
     [[nodiscard]] auto IsMinValueChecked() const noexcept -> bool { return _checkMinValue; }
@@ -194,8 +198,21 @@ public:
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
+    // Closes or opens the value of a role; only the start of the server calls it, before other threads run
+    void SetAvailable(bool available) const { _isUnavailable = !available; }
+
+    // Refuses a value whose role another server holds; reading and writing test this flag every time
+    void ValidateAvailable() const
+    {
+        if (_isUnavailable) {
+            ThrowUnavailable();
+        }
+    }
+
 private:
     explicit Property(ptr<const PropertyRegistrar> registrar);
+
+    [[noreturn]] void ThrowUnavailable() const;
 
     ptr<const PropertyRegistrar> _registrar;
 
@@ -230,8 +247,10 @@ private:
     BaseTypeDesc _dictKeyType {};
 
     string _viewTypeName {};
+    string _scopeRole {};
 
     bool _isDisabled {};
+    mutable bool _isUnavailable {};
     bool _isComponentItself {};
     bool _isCoreProperty {};
     bool _isCommon {};
@@ -251,6 +270,8 @@ private:
     bool _isHistorical {};
     bool _isNullGetterForProto {};
     bool _isNullable {};
+    bool _isEntityProperty {};
+    bool _hasScope {};
     bool _containsFloat {};
     bool _checkMinValue {};
     bool _checkMaxValue {};
@@ -507,6 +528,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
     static_assert(alignof(T) <= MAX_SERIALIZED_ALIGNMENT, "Property value type is over-aligned for the MAX_SERIALIZED_ALIGNMENT raw-data layout contract");
 
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->GetBaseSize() == sizeof(T), "Property base size does not match requested value type", prop->GetName(), prop->GetBaseSize(), sizeof(T));
     FO_VERIFY_AND_THROW(prop->IsPlainData(), "Property is not plain data");
 
@@ -533,6 +555,7 @@ template<typename T>
 auto Properties::GetValue(ptr<const Property> prop) const -> T
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->GetBaseSize() == sizeof(hstring::hash_t), "Hash property base size does not match hash storage size", prop->GetName(), prop->GetBaseSize(), sizeof(hstring::hash_t));
     FO_VERIFY_AND_THROW(prop->IsPlainData(), "Property is not plain data");
     FO_VERIFY_AND_THROW(prop->IsBaseTypeHash(), "Property base type is not hash");
@@ -561,6 +584,7 @@ template<typename T>
 auto Properties::GetValue(ptr<const Property> prop) const -> T
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->IsString(), "Property base type is not string");
 
     if (prop->IsVirtual()) {
@@ -589,6 +613,7 @@ template<typename T>
 auto Properties::GetValue(ptr<const Property> prop) const -> T
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->IsArray(), "Property is not an array");
 
     PropertyRawData prop_data {};
@@ -785,6 +810,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
     static_assert(alignof(T) <= MAX_SERIALIZED_ALIGNMENT, "Property value type is over-aligned for the MAX_SERIALIZED_ALIGNMENT raw-data layout contract");
 
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->GetBaseSize() == sizeof(T), "Property base size does not match assigned value type", prop->GetName(), prop->GetBaseSize(), sizeof(T));
     FO_VERIFY_AND_THROW(prop->IsPlainData(), "Property is not plain data");
     FO_VERIFY_AND_THROW(prop->IsMutable() || prop->IsCoreProperty(), "Property must be mutable or core before raw data update");
@@ -848,6 +874,7 @@ template<typename T>
 void Properties::SetValue(ptr<const Property> prop, T new_value)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->GetBaseSize() == sizeof(hstring::hash_t), "Hash property base size does not match assigned hash storage size", prop->GetName(), prop->GetBaseSize(), sizeof(hstring::hash_t));
     FO_VERIFY_AND_THROW(prop->IsPlainData(), "Property is not plain data");
     FO_VERIFY_AND_THROW(prop->IsBaseTypeHash(), "Property base type is not hash");
@@ -901,6 +928,7 @@ template<typename T>
 void Properties::SetValue(ptr<const Property> prop, const T& new_value)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->IsString(), "Property base type is not string");
     FO_VERIFY_AND_THROW(prop->IsMutable() || prop->IsCoreProperty(), "Property must be mutable or core before raw data update");
 
@@ -944,6 +972,7 @@ template<typename T>
 void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     FO_VERIFY_AND_THROW(prop->IsArray(), "Property is not an array");
     FO_VERIFY_AND_THROW(prop->IsMutable() || prop->IsCoreProperty(), "Property must be mutable or core before raw data update");
 

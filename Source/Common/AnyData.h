@@ -118,6 +118,8 @@ public:
         [[nodiscard]] auto Size() const noexcept -> size_t { return _value.size(); }
         [[nodiscard]] auto Empty() const noexcept -> bool { return _value.empty(); }
         [[nodiscard]] auto Contains(string_view key) const noexcept -> bool { return _value.count(key) != 0; }
+        // Nothing when the key is missing or its value has another type
+        [[nodiscard]] auto Find(string_view key, ValueType type) const noexcept -> nptr<const Value>;
 
         [[nodiscard]] auto begin() const noexcept { return _value.cbegin(); }
         [[nodiscard]] auto end() const noexcept { return _value.cend(); }

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/native-cpp.html
 ---
 
 # Нативные скрипты C++
-<!-- docs-translation: {"document_id":"native-cpp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/native-cpp.md","source_sha256":"de2e34ca7ada10732492e748a9e0ec6b04f78e329492e878492512d0988b2b6c"} -->
+<!-- docs-translation: {"document_id":"native-cpp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/native-cpp.md","source_sha256":"6e61b5f7b3d5811a0b1a96a57a41fb27c8437fd1ea79af9908b76162dfc0c1d9"} -->
 > Принадлежащее движку руководство по нативному backend скриптов; игровые модули и политика принадлежат подключающему проекту.
 
 Нативные скрипты выполняют игровую логику, написанную в виде модулей C++20. Baker компилирует модули проекта в одну библиотеку на роль, а сервер, клиент и Mapper загружают библиотеку своей роли при запуске. Модуль работает с теми же сущностями, свойствами, событиями и удалёнными вызовами, что и скрипты AngelScript и Managed C#, через API, сгенерированный из запечённых метаданных.
@@ -175,6 +175,8 @@ Baker вычисляет `#if`, `#ifdef`, `#ifndef`, `#elif` и `#else` вокр
 
 У свойства без `Mutable` нет метода записи. Идентификаторами записи держателя и ссылкой пользовательской сущности на держателя распоряжается только движок.
 
+В сети серверов свойство или запись держателя `Game` может принадлежать роли. Сгенерированный модуль Server называет роль над каждым её членом: `// Shared value of the role <Role>, available only on the node that holds it`. Узел, который не держит роль, отклоняет такой доступ, см. [Значения `Game`](../../explanation/runtime/server-network.md#values-of-game).
+
 Векторные типы `ipos`, `ipos16`, `ipos8`, `isize`, `fpos` и `fsize` и типы времени `timespan`, `nanotime` и `synctime` поддерживают арифметику движка. `ToTimespan()` и `ToDuration()` преобразуют значения из `std::chrono` и обратно. `std::hash` определён для `HString` и обёрток сущностей.
 
 В роли Baker нет ни движка, ни сущностей. Её API содержит только перечисления, value types, хеши и функции скриптов.
@@ -209,6 +211,8 @@ Baker вычисляет `#if`, `#ifdef`, `#ifndef`, `#elif` и `#else` вокр
 | `FindScriptFunc<R(Args...)>(name)` | Находит функцию любого backend; если подходящей нет, результат пуст |
 
 Функция, созданная `MakeScriptFunc`, живёт, пока существует копия её `ScriptFunc` или пока её удерживает движок. Функция, созданная `MakeGlobalScriptFunc`, остаётся зарегистрированной до завершения работы движка. Так регистрируйте обратные вызовы, имена которых хранятся в сохраняемых данных.
+
+Сигнатура берётся из параметров вызываемого объекта, поэтому они называют сгенерированные типы. Обратный вызов `LoadLocationAsync` и `LoadCritterAsync` принимает `(NativeApi::ident, NativeApi::OwnershipResult)`, а обратный вызов `ClaimRoleAsync` — `(std::string, NativeApi::OwnershipResult)`. Он приходит один раз и без entity cover, поэтому читает сущность по id и синхронизирует её. В нативном скрипте нет `await`: обратный вызов — единственная форма, которая не блокирует вызывающего, а `LoadLocation`, `LoadCritter` и `ClaimRole` ждут базу данных. Роли, которая даёт имя значениям `Game`, нужен синхронный `ClaimRole` в подписчике `OnInit`. См. [ответы на запрос](../../explanation/runtime/server-network.md#answers).
 
 Обратные вызовы свойств называют свойство его сгенерированным тегом `<Owner>Props::<Property>`:
 

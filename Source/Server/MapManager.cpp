@@ -669,23 +669,59 @@ void MapManager::DestroyMapContent(ptr<Map> map)
     ValidateEntityAccess(map);
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; map->HasCritters() || map->HasItems();) {
-        for (ptr<Critter> cr : copy_hold_ref(map->GetCritters())) {
+        // Handlers can send somebody elsewhere or give him to a player before his turn, and he stays in the game then
+        for (ptr<Critter> cr : copy_hold_ref(map->GetNonPlayerCritters())) {
+            if (map->GetCritter(cr->GetId()) != nptr<Critter> {cr} || cr->GetControlledByPlayer()) {
+                continue;
+            }
+
             ValidateEntityAccess(cr);
 
-            if (cr->GetControlledByPlayer()) {
-                TransferOffMap(cr, {});
-            }
-            else if (cr->IsDestroying()) {
+            if (cr->IsDestroying()) {
                 RemoveCritterFromMap(cr, map);
             }
             else {
                 _engine->CrMngr.DestroyCritter(cr);
             }
+
+            // A map that only gets new content is not dying, so a handler can destroy or unload it
+            if (map->IsDestroyed()) {
+                return;
+            }
+        }
+
+        // The last ones, so that no NPC rides along and needs a claim of its own, which can be refused
+        for (ptr<Critter> cr : copy_hold_ref(map->GetPlayerCritters())) {
+            if (map->GetCritter(cr->GetId()) != nptr<Critter> {cr}) {
+                continue;
+            }
+
+            ValidateEntityAccess(cr);
+            TransferOffMap(cr, {});
+
+            if (map->IsDestroyed()) {
+                return;
+            }
         }
 
         for (ptr<Item> item : copy_hold_ref(map->GetItems())) {
+            if (map->GetItem(item->GetId()) != nptr<Item> {item}) {
+                continue;
+            }
+
             ValidateEntityAccess(item);
-            _engine->ItemMngr.DestroyItem(item);
+
+            // The finish event of the item still runs, and whoever has called it destroys the item afterwards
+            if (item->IsDestroying()) {
+                map->RemoveItem(item->GetId());
+            }
+            else {
+                _engine->ItemMngr.DestroyItem(item);
+            }
+
+            if (map->IsDestroyed()) {
+                return;
+            }
         }
 
         // Each pass must strictly reduce the map's remaining content; non-convergence is corruption
@@ -787,6 +823,8 @@ void MapManager::RegenerateMap(ptr<Map> map)
 
     ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot regenerate a map that is being destroyed or unloaded", map->GetId());
+    ValidatePlayersCanLeave(map);
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
@@ -843,11 +881,16 @@ void MapManager::DestroyLocation(ptr<Location> loc)
     if (loc->IsDestroying() || loc->IsDestroyed()) {
         return;
     }
+    if (loc->IsBeingLoaded()) {
+        throw GenericException("Location can't be destroyed while it is being loaded", loc->GetId());
+    }
 
     for (ptr<Map> map : loc->GetMaps()) {
         ValidateEntityAccess(map);
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is already being destroyed");
+        ValidateSpectatorsAccess(map);
+        ValidatePlayersCanLeave(map);
     }
 
     // Destroy location in couple with maps
@@ -868,6 +911,8 @@ void MapManager::DestroyLocation(ptr<Location> loc)
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         FO_VERIFY_AND_THROW(map->GetLocation() == loc, "Map is attached to a different location during location destruction", map->GetId(), loc->GetId(), map->GetLocation() ? map->GetLocation()->GetId() : ident_t {});
     }
+
+    _engine->EntityMngr.DeleteEntityRecord(loc);
 
     for (ptr<Map> map : loc->GetMaps()) {
         EnsureEntitySynced(map);
@@ -908,14 +953,22 @@ void MapManager::DestroyMap(ptr<Map> map)
         return;
     }
 
+    auto loc {map->GetLocation()};
+    FO_VERIFY_AND_THROW(loc, "Missing location instance");
+    auto loc_ptr {loc.hold_ref()};
+    ValidateEntityAccess(loc_ptr);
+
+    if (loc_ptr->IsBeingLoaded()) {
+        throw GenericException("Map can't be destroyed while its location is being loaded", map->GetId(), loc_ptr->GetId());
+    }
+
+    ValidateSpectatorsAccess(map);
+    ValidatePlayersCanLeave(map);
+
     map->MarkAsDestroying();
 
     _engine->OnMapFinish.Fire(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-
-    auto loc {map->GetLocation()};
-    FO_VERIFY_AND_THROW(loc, "Missing location instance");
-    auto loc_ptr {loc.hold_ref()};
     ValidateEntityAccess(loc_ptr);
     ValidateEntityAccess(map);
     loc_ptr->OnMapRemoved.Fire(map);
@@ -926,19 +979,46 @@ void MapManager::DestroyMap(ptr<Map> map)
     DestroyMapInternal(map);
 }
 
-void MapManager::DestroyMapInternal(ptr<Map> map)
+// Spectators are independent roots, so a caller that did not cover them is refused before anything has changed
+void MapManager::ValidateSpectatorsAccess(ptr<Map> map)
 {
-    FO_TRACE_ZONE(Map);
+    for (auto& player : map->GetSpectatorPlayersForSend()) {
+        ValidateEntityAccess(player);
+    }
+}
 
-    EnsureEntitySynced(map);
+// The critter of a player outlives the map. A map that somebody can't leave would never get empty
+void MapManager::ValidatePlayersCanLeave(ptr<Map> map)
+{
+    for (ptr<Critter> cr : map->GetPlayerCritters()) {
+        if (cr->IsMapTransfersLocked()) {
+            throw GenericException("Map can't be emptied while the critter of a player is in a transfer there", map->GetId(), cr->GetId());
+        }
+    }
+}
 
-    // Eject spectators before destroying map content so each spectator gets a clean LoadMap(nullptr) and clears its ViewMap
+void MapManager::EjectSpectators(ptr<Map> map)
+{
+    ValidateEntityAccess(map);
+
     while (map->HasSpectatorPlayers()) {
         auto player {map->GetSpectatorPlayers().back()};
         ValidateEntityAccess(player);
         player->ResetViewMap();
         safe_call([&] { player->Send_LoadMap(nullptr); });
     }
+}
+
+void MapManager::DestroyMapInternal(ptr<Map> map)
+{
+    FO_TRACE_ZONE(Map);
+
+    EnsureEntitySynced(map);
+
+    // Before the content goes, so each spectator gets a clean end of its view
+    EjectSpectators(map);
+
+    _engine->EntityMngr.DeleteEntityRecord(map);
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; map->HasCritters() || map->HasItems() || map->HasInnerEntities();) {
         try {
@@ -1256,6 +1336,24 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         ValidateEntityAccess(loc);
     }
 
+    if (prev_map_ref != map) {
+        auto prev_loc {prev_map_ref ? prev_map_ref->GetLocation() : nptr<Location> {}};
+        auto next_loc {map ? map->GetLocation() : nptr<Location> {}};
+        bool crosses_loading {(prev_loc && prev_loc->IsBeingLoaded()) || (next_loc && next_loc->IsBeingLoaded())};
+
+        // A location that is still being loaded can be refused, and then it takes along whoever is on its maps
+        if (prev_loc != next_loc && crosses_loading) {
+            throw GenericException("Critter can't enter or leave a location that is still being loaded", cr->GetId(), prev_map_id, map ? map->GetId() : ident_t {});
+        }
+
+        // The unload or destruction goes on after its handlers, and its caller may not have covered the other map
+        if (map && cr->IsDestroying()) {
+            throw GenericException("Critter that is being unloaded or destroyed can't enter another map", cr->GetId(), map->GetId());
+        }
+
+        _engine->EntityMngr.ClaimForTransfer(cr, map);
+    }
+
     cr->StopMoving();
 
     // A transfer places the critter on a hex; the sub-hex offset an interrupted step left belongs to the old position
@@ -1352,6 +1450,9 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         if (!NotifyCritterLeavingMap(cr, prev_map_ref)) {
             return;
         }
+
+        // A handler can have attached it or somebody to it once more, and nobody stays attached across maps
+        cr->DetachCompanions();
 
         mpos start_hex {hex};
         shared_ptr<OffMapGroup> off_map_group {};
@@ -1475,19 +1576,20 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         cr->Send_PlaceToGameComplete();
     }
 
-    // Transfer attached critters
+    // Transfer attached critters, without those who are leaving the game
     if (attached_critters.size() != 0) {
         for (ptr<Critter> attached_cr : attached_critters) {
-            if (!cr->IsDestroyed() && !attached_cr->IsDestroyed() && !attached_cr->GetIsAttached() && attached_cr->GetMapId() == prev_map_id) {
+            if (!cr->IsDestroyed() && !attached_cr->IsDestroying() && !attached_cr->GetIsAttached() && attached_cr->GetMapId() == prev_map_id) {
                 Transfer(attached_cr, map, cr->GetHex(), dir, std::nullopt, cr->GetId());
             }
         }
 
-        if (!cr->IsDestroyed() && !cr->GetIsAttached()) {
+        // Whoever is being unloaded or destroyed gets no company any more
+        if (!cr->IsDestroying() && !cr->GetIsAttached()) {
             auto master_cr {cr};
 
             for (ptr<Critter> attached_cr : attached_critters) {
-                if (!attached_cr->IsDestroyed() && !attached_cr->GetIsAttached() && !attached_cr->HasAttachedCritters() && attached_cr->GetMapId() == cr->GetMapId()) {
+                if (!attached_cr->IsDestroying() && !attached_cr->GetIsAttached() && !attached_cr->HasAttachedCritters() && attached_cr->GetMapId() == cr->GetMapId()) {
                     attached_cr->AttachToCritter(master_cr);
                 }
             }
@@ -1574,6 +1676,7 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
             auto cr_ids {map->GetCritterIds()};
             vec_add_unique_value(cr_ids, cr->GetId());
             map->SetCritterIds(cr_ids);
+            _engine->EntityMngr.SaveCritterPlacement(cr, map);
         }
 
         map->AddCritter(cr);
@@ -1625,7 +1728,8 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
         ValidateEntityAccess(cr);
         _engine->OnMapCritterOut.Fire(map, cr);
 
-        if (cr->IsDestroyed() || map->IsDestroyed()) {
+        // A handler that empties the map takes off it whoever is being destroyed or unloaded too
+        if (cr->IsDestroyed() || map->IsDestroyed() || (cr->IsDestroying() && !cr->GetMapId())) {
             return false;
         }
 
@@ -1646,7 +1750,7 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
             ValidateEntityAccess(cr);
             other->OnCritterDisappeared.Fire(cr);
 
-            if (cr->IsDestroyed() || map->IsDestroyed()) {
+            if (cr->IsDestroyed() || map->IsDestroyed() || (cr->IsDestroying() && !cr->GetMapId())) {
                 return false;
             }
 
@@ -1688,17 +1792,19 @@ void MapManager::DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map)
         // Notify spectators
         map->RefreshAreaSpectators(cr, true);
 
-        // Leaving the map may demote the critter, so its listing follows the persistence it had on the map
-        bool listed {cr->IsPersistent()};
+        // The map stops listing the critter before leaving may delete its record
+        if (cr->IsPersistent() && !cr->GetControlledByPlayer()) {
+            if (cr->IsExplicitlyPersistent()) {
+                _engine->EntityMngr.SaveCritterPlacement(cr, nullptr);
+            }
 
-        map->RemoveCritter(cr);
-        cr->SetMapId({});
-
-        if (listed && !cr->GetControlledByPlayer()) {
             auto cr_ids {map->GetCritterIds()};
             vec_remove_unique_value(cr_ids, cr->GetId());
             map->SetCritterIds(cr_ids);
         }
+
+        map->RemoveCritter(cr);
+        cr->SetMapId({});
     }
     else {
         auto& cr_group {cr->GetRawOffMapGroup()};

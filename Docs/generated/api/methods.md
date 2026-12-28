@@ -2622,6 +2622,12 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-callstaticitemfunction-fe9136fa13"></a>
 - [`symbol-script-method-server-game-callstaticitemfunction-fe9136fa13`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-callstaticitemfunction-fe9136fa13)
 
+<a id="symbol-script-method-server-game-claimrole-2d27bb7dcb"></a>
+- [`symbol-script-method-server-game-claimrole-2d27bb7dcb`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-claimrole-2d27bb7dcb)
+
+<a id="symbol-script-method-server-game-claimroleasync-912444a07f"></a>
+- [`symbol-script-method-server-game-claimroleasync-912444a07f`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-claimroleasync-912444a07f)
+
 <a id="symbol-script-method-server-game-cloneitem-d5a9c56e8c"></a>
 - [`symbol-script-method-server-game-cloneitem-d5a9c56e8c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-cloneitem-d5a9c56e8c)
 
@@ -2925,6 +2931,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-getonlineplayers-43845c421d"></a>
 - [`symbol-script-method-server-game-getonlineplayers-43845c421d`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getonlineplayers-43845c421d)
 
+<a id="symbol-script-method-server-game-getpartowner-d52bfbf793"></a>
+- [`symbol-script-method-server-game-getpartowner-d52bfbf793`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getpartowner-d52bfbf793)
+
 <a id="symbol-script-method-server-game-getplayer-97b88d9a53"></a>
 - [`symbol-script-method-server-game-getplayer-97b88d9a53`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getplayer-97b88d9a53)
 
@@ -2940,11 +2949,17 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-getregisteredplayerids-d374e2d52c"></a>
 - [`symbol-script-method-server-game-getregisteredplayerids-d374e2d52c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getregisteredplayerids-d374e2d52c)
 
+<a id="symbol-script-method-server-game-getroleowner-65d9fe34f9"></a>
+- [`symbol-script-method-server-game-getroleowner-65d9fe34f9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getroleowner-65d9fe34f9)
+
 <a id="symbol-script-method-server-game-getstaticitemsforprotomap-ad47e1d61f"></a>
 - [`symbol-script-method-server-game-getstaticitemsforprotomap-ad47e1d61f`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getstaticitemsforprotomap-ad47e1d61f)
 
 <a id="symbol-script-method-server-game-gettextcount-211f69a25c"></a>
 - [`symbol-script-method-server-game-gettextcount-211f69a25c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-gettextcount-211f69a25c)
+
+<a id="symbol-script-method-server-game-hasrole-582d920644"></a>
+- [`symbol-script-method-server-game-hasrole-582d920644`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-hasrole-582d920644)
 
 <a id="symbol-script-method-server-game-isentitylocked-fe2e74f382"></a>
 - [`symbol-script-method-server-game-isentitylocked-fe2e74f382`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-isentitylocked-fe2e74f382)
@@ -2961,8 +2976,20 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-loadcritter-f50433829d33781c-d2732fb3ef"></a>
 - [`symbol-script-method-server-game-loadcritter-f50433829d33781c-d2732fb3ef`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadcritter-f50433829d33781c-d2732fb3ef)
 
+<a id="symbol-script-method-server-game-loadcritter-f50638a95f79566e-f8e3b9a5d5"></a>
+- [`symbol-script-method-server-game-loadcritter-f50638a95f79566e-f8e3b9a5d5`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadcritter-f50638a95f79566e-f8e3b9a5d5)
+
+<a id="symbol-script-method-server-game-loadcritterasync-d259414eab"></a>
+- [`symbol-script-method-server-game-loadcritterasync-d259414eab`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadcritterasync-d259414eab)
+
 <a id="symbol-script-method-server-game-loadimage-00bbaf2cfa"></a>
 - [`symbol-script-method-server-game-loadimage-00bbaf2cfa`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadimage-00bbaf2cfa)
+
+<a id="symbol-script-method-server-game-loadlocation-330df2f2fe"></a>
+- [`symbol-script-method-server-game-loadlocation-330df2f2fe`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadlocation-330df2f2fe)
+
+<a id="symbol-script-method-server-game-loadlocationasync-982b735de9"></a>
+- [`symbol-script-method-server-game-loadlocationasync-982b735de9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadlocationasync-982b735de9)
 
 <a id="symbol-script-method-server-game-loadstaticmap-1db1c5d0ad"></a>
 - [`symbol-script-method-server-game-loadstaticmap-1db1c5d0ad`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loadstaticmap-1db1c5d0ad)
@@ -3003,6 +3030,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd"></a>
 - [`symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd)
 
+<a id="symbol-script-method-server-game-releaserole-22b8c73e80"></a>
+- [`symbol-script-method-server-game-releaserole-22b8c73e80`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-releaserole-22b8c73e80)
+
 <a id="symbol-script-method-server-game-setsynchronizedtime-e4b76181b9"></a>
 - [`symbol-script-method-server-game-setsynchronizedtime-e4b76181b9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-setsynchronizedtime-e4b76181b9)
 
@@ -3038,6 +3068,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-game-unloadcritter-266c20764b"></a>
 - [`symbol-script-method-server-game-unloadcritter-266c20764b`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-unloadcritter-266c20764b)
+
+<a id="symbol-script-method-server-game-unloadlocation-d62aedfc06"></a>
+- [`symbol-script-method-server-game-unloadlocation-d62aedfc06`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-unloadlocation-d62aedfc06)
 
 <a id="symbol-script-method-server-game-unloadstaticmap-4d0e59782e"></a>
 - [`symbol-script-method-server-game-unloadstaticmap-4d0e59782e`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-unloadstaticmap-4d0e59782e)

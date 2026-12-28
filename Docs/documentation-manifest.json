@@ -439,6 +439,7 @@
           "entity-model",
           "client-runtime",
           "server-runtime",
+          "server-network",
           "networking",
           "persistence",
           "frontend-rendering",
@@ -15872,6 +15873,29 @@
         "Source/Server/MapManager.cpp",
         "Source/Scripting/ServerCritterScriptMethods.cpp",
         "Docs/generated/api.json"
+      ]
+    },
+    "Docs/en/explanation/runtime/server-network.md": {
+      "id": "server-network",
+      "title": "Server Network",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "release-operator"
+      ],
+      "classification": {
+        "diataxis": "explanation",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "runtime",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/explanation/runtime/server-network.md",
+      "sources": [
+        "Source/Server",
+        "Source/Tests"
       ]
     }
   }

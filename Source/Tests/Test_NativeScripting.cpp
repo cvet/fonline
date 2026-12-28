@@ -11,6 +11,7 @@
 #include "catch_amalgamated.hpp"
 
 #include "Test_BakerHelpers.h"
+#include "Test_ServerNetworkHelpers.h"
 
 #include "Baker.h"
 #include "EngineBase.h"
@@ -117,12 +118,49 @@ namespace NativeScriptingTests
     {
         return "NativeTestRecord";
     }
+
+    // Library views of the engine types in a request for ownership as the generator writes them
+    enum class SdkOwnershipResult : int32_t
+    {
+        None = 0,
+        Granted = 1,
+        AlreadyLoaded = 2,
+        OtherNode = 3,
+        NotFound = 4,
+    };
+
+    constexpr auto NativeTypeName(NativeApi::Detail::TypeTag<SdkOwnershipResult> /*tag*/) noexcept -> std::string_view
+    {
+        return "OwnershipResult";
+    }
+
+    struct SdkIdent
+    {
+        int64_t Value {};
+    };
+
+    inline void EncodeValue(NativeApi::Detail::Writer& writer, const SdkIdent& value)
+    {
+        NativeApi::Detail::Encode(writer, value.Value);
+    }
+
+    inline void DecodeValue(NativeApi::Detail::Reader& reader, SdkIdent& value)
+    {
+        NativeApi::Detail::Decode(reader, value.Value);
+    }
+
+    constexpr auto NativeTypeName(NativeApi::Detail::TypeTag<SdkIdent> /*tag*/) noexcept -> std::string_view
+    {
+        return "ident";
+    }
 }
 
 FO_BEGIN_NAMESPACE
 
 namespace NativeScriptingTests
 {
+    using ::NativeScriptingTests::SdkIdent;
+    using ::NativeScriptingTests::SdkOwnershipResult;
     using ::NativeScriptingTests::SdkProbeKind;
     using ::NativeScriptingTests::SdkProbePoint;
     using ::NativeScriptingTests::SdkProbeRecord;
@@ -138,7 +176,7 @@ namespace NativeScriptingTests
                 {"Enum", {{"NativeTestKind", "int16", "Small", "-2", "Large", "700"}}},
                 {"Setting", {{"NativeTest.Magic", "int32"}}},
                 {"Entity", {{"NativeTestMemento", "HasProtos"}}},
-                {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}}},
+                {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}, {"Server", "Game", "NativeTestMemento", "SharedMemento", "Scope", "=", "NativeTestKeeper"}}},
                 {"FixedType", {{"NativeTestWeather"}}},
                 {"RefType", {{"NativeTestPoint", "X", "int32", "0", "Y", "int32", "0"}, {"NativeTestRecord", "Count", "int32", "0", "Label", "string", "0", "Tags", "hstring[]", "0", "Kind", "NativeTestKind", "0", "Origin", "NativeTestPoint", "0", "Path", "NativeTestPoint[]", "0"}}},
                 {"Event", {{"Game", "OnNativeTestRef", "int32", "", "base", "string &", "", "label"}}},
@@ -158,6 +196,10 @@ namespace NativeScriptingTests
                         {"NativeTestWeather", "Common", "int32", "NativeTestWind"},
                         {"Game", "Server", "NativeTestRecord", "NativeTestRecord", "Mutable"},
                         {"Game", "Server", "NativeTestRecord[]", "NativeTestRecords", "Mutable"},
+                        {"Game", "Server", "int32", "NativeTestStage", "Mutable", "Scope", "=", "NativeTestKeeper"},
+                        {"Game", "Server", "string", "NativeTestNews", "Mutable", "Scope", "=", "NativeTestKeeper"},
+                        {"Game", "Server", "bool", "NativeTestTrade", "Component", "Scope", "=", "NativeTestKeeper"},
+                        {"Game", "Server", "int32", "NativeTestOwn", "Mutable", "Scope", "=", "Node"},
                     }},
                 {"RemoteCall",
                     {
@@ -270,6 +312,7 @@ namespace NativeScriptingTests
     class RemoteCallProbeContext final : public NativeApi::Detail::ContextBase
     {
     public:
+        using ContextBase::AcquireGlobalEntity;
         using ContextBase::BindHook;
         using ContextBase::BindRemoteCall;
         using ContextBase::ContextBase;
@@ -597,6 +640,36 @@ namespace NativeScriptingTests
         void* _instance {};
     };
 
+    inline auto GetResultName(SdkOwnershipResult result) -> string
+    {
+        switch (result) {
+        case SdkOwnershipResult::None:
+            return "None";
+        case SdkOwnershipResult::Granted:
+            return "Granted";
+        case SdkOwnershipResult::AlreadyLoaded:
+            return "AlreadyLoaded";
+        case SdkOwnershipResult::OtherNode:
+            return "OtherNode";
+        case SdkOwnershipResult::NotFound:
+            return "NotFound";
+        }
+
+        return strex("Value {}", static_cast<int32_t>(result)).str();
+    }
+
+    // The module of a library that a test writes itself
+    inline auto GetLibraryBody() -> function<void(RemoteCallProbeContext&)>&
+    {
+        static function<void(RemoteCallProbeContext&)> body {};
+        return body;
+    }
+
+    inline auto InitLibraryBody(const FONativeScriptHostApi* host, void** instance, FONativeSink* error) noexcept -> int32_t
+    {
+        return NativeApi::Detail::InitInstance<RemoteCallProbeContext>(host, instance, error, [](RemoteCallProbeContext& context) { GetLibraryBody()(context); });
+    }
+
     inline auto MakeProbeModuleInfo(const NativeScriptManifest& manifest) -> FONativeScriptModuleInfo
     {
         return FONativeScriptModuleInfo {
@@ -820,6 +893,59 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         CHECK(api.find("SetDirProperty(") == string::npos);
         CHECK(api.find("void SetHex(const NativeApi::mpos& value) const;") == string::npos);
         CHECK(api.find("is not generated") == string::npos);
+    }
+
+    SECTION("A shared value names its role above each of its members")
+    {
+        string api {GenerateNativeScriptApi(engine, manifest)};
+        constexpr string_view comment {"        // Shared value of the role NativeTestKeeper, available only on the node that holds it\n"};
+        vector<string_view> members {
+            "[[nodiscard]] auto GetNativeTestStage() const -> int32_t;",
+            "void SetNativeTestStage(const int32_t& value) const;",
+            "[[nodiscard]] auto GetNativeTestNews() const -> std::string;",
+            "void SetNativeTestNews(const std::string& value) const;",
+            "[[nodiscard]] auto HasNativeTestTrade() const -> bool;",
+            "[[nodiscard]] auto GetSharedMementoIds() const -> std::vector<NativeApi::ident>;",
+            "[[nodiscard]] auto HasSharedMementos() const -> bool;",
+            "[[nodiscard]] auto GetSharedMementos() const -> std::vector<NativeApi::NativeTestMemento>;",
+            "[[nodiscard]] auto GetSharedMemento(const NativeApi::ident& id) const -> NativeApi::NativeTestMemento;",
+            "auto AddSharedMemento(const NativeApi::HString& pid) const -> NativeApi::NativeTestMemento;",
+        };
+
+        for (string_view member : members) {
+            CAPTURE(member);
+            CHECK(api.find(strex("{}        {}\n", comment, member).str()) != string::npos);
+        }
+
+        // Values of the node and values without a scope go without a comment
+        CHECK(api.find("[[nodiscard]] auto GetNativeTestOwn() const -> int32_t;") != string::npos);
+
+        size_t comments {};
+
+        for (size_t pos {api.find("Shared value of the role")}; pos != string::npos; pos = api.find("Shared value of the role", pos + 1)) {
+            comments++;
+        }
+
+        CHECK(comments == members.size());
+    }
+
+    SECTION("An enumeration of the engine is a result, a reference and an argument of a callback")
+    {
+        string api {GenerateNativeScriptApi(engine, manifest)};
+        vector<string_view> parts {
+            "    enum class OwnershipResult : int32_t\n    {\n        None = 0,\n        Granted = 1,\n        AlreadyLoaded = 2,\n        OtherNode = 3,\n        NotFound = 4,\n",
+            "        auto ClaimRole(const std::string& role) const -> NativeApi::OwnershipResult;\n",
+            "        auto LoadCritter(const NativeApi::ident& crId, const bool& forPlayer, NativeApi::OwnershipResult& result) const -> NativeApi::Critter;\n",
+            "        auto LoadCritterAsync(const NativeApi::ident& crId, const bool& forPlayer, const NativeApi::ScriptFunc<void(NativeApi::ident, NativeApi::OwnershipResult)>& callback) const -> void;\n",
+            "        auto ClaimRoleAsync(const std::string& role, const NativeApi::ScriptFunc<void(std::string, NativeApi::OwnershipResult)>& callback) const -> void;\n",
+            "        [[nodiscard]] auto OnLocationStartupLoad() const -> GlobalEvent<NativeApi::ident, NativeApi::HString, bool&>;\n",
+            ", crId, forPlayer, std::ref(result));\n",
+        };
+
+        for (string_view part : parts) {
+            CAPTURE(part);
+            CHECK(api.find(part) != string::npos);
+        }
     }
 
     SECTION("A member the API can't name fails the generation")
@@ -1330,6 +1456,348 @@ TEST_CASE("NativeScriptProtosAndHolders", "[native][scripting]")
         CHECK_THROWS_WITH(NativeApi::Detail::CreateInnerEntity<NativeApi::Entity>(game, memento->Id, NativeApi::HString {}), Catch::Matchers::ContainsSubstring("only where an entity manager exists"));
         CHECK_THROWS_WITH(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, numeric_cast<int32_t>(manifest.HolderEntries.size())), Catch::Matchers::ContainsSubstring("holder entry id is out of range"));
     }
+}
+
+TEST_CASE("NativeScriptClosedSharedValues", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> stage {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestStage")};
+    nptr<const NativeScriptManifestProperty> news {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestNews")};
+    nptr<const NativeScriptManifestProperty> own {NativeScriptingTests::FindManifestProperty(manifest, "Game", "NativeTestOwn")};
+    nptr<const NativeScriptManifestProperty> memento_ids {NativeScriptingTests::FindManifestProperty(manifest, "Game", "SharedMementoIds")};
+    auto memento {std::ranges::find(manifest.HolderEntries, "SharedMemento", &NativeScriptManifestHolderEntry::Name)};
+    REQUIRE(stage);
+    REQUIRE(news);
+    REQUIRE(own);
+    REQUIRE(memento_ids);
+    REQUIRE(memento != manifest.HolderEntries.end());
+
+    // One value takes the plain path and the other one the encoded path
+    REQUIRE(stage->PlainSize == sizeof(int32_t));
+    REQUIRE(news->PlainSize == 0);
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    NativeScriptingTests::DirectLibrary library {api};
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
+
+    NativeApi::Detail::SetPlainProperty<int32_t>(game, stage->Id, 3);
+    NativeApi::Detail::SetPlainProperty<int32_t>(game, own->Id, 5);
+    NativeApi::Detail::SetProperty<std::string>(game, news->Id, "open");
+
+    array<int32_t, 2> batch_ids {own->Id, stage->Id};
+    array<uint8_t, 8> batch {};
+    REQUIRE(api->GetPlainProperties(api->Host, handle, batch_ids.data(), 2, batch.data(), batch.size()) == FO_NATIVE_SCRIPT_OK);
+
+    for (const auto& prop : {stage, news, memento_ids}) {
+        prop->Prop->SetAvailable(false);
+    }
+
+    auto check_refused {[](string_view value, function<void()> access) {
+        CAPTURE(value);
+        CHECK_THROWS_MATCHES(access(), NativeApi::ScriptError, Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(strex("Shared value is available only on the node that holds its role\n- {}\n- NativeTestKeeper", value).c_str())));
+    }};
+
+    check_refused("NativeTestStage", [&] { ignore_unused(NativeApi::Detail::GetPlainProperty<int32_t>(game, stage->Id)); });
+    check_refused("NativeTestStage", [&] { NativeApi::Detail::SetPlainProperty<int32_t>(game, stage->Id, 4); });
+    check_refused("NativeTestStage", [&] { ignore_unused(NativeApi::Detail::GetProperty<int32_t>(game, stage->Id)); });
+    check_refused("NativeTestStage", [&] { NativeApi::Detail::SetProperty<int32_t>(game, stage->Id, 4); });
+    check_refused("NativeTestStage", [&] { NativeApi::Detail::CheckHost(api.get(), api->GetPlainProperties(api->Host, handle, batch_ids.data(), 2, batch.data(), batch.size())); });
+    check_refused("NativeTestNews", [&] { ignore_unused(NativeApi::Detail::GetProperty<std::string>(game, news->Id)); });
+    check_refused("NativeTestNews", [&] { NativeApi::Detail::SetProperty<std::string>(game, news->Id, "closed"); });
+    check_refused("SharedMementoIds", [&] { ignore_unused(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, memento->Id)); });
+    check_refused("SharedMementoIds", [&] { ignore_unused(NativeApi::Detail::GetInnerEntity<NativeApi::Entity>(game, memento->Id, 1)); });
+
+    // A value of the node stays usable next to the closed ones
+    NativeApi::Detail::SetPlainProperty<int32_t>(game, own->Id, 6);
+    CHECK(NativeApi::Detail::GetPlainProperty<int32_t>(game, own->Id) == 6);
+
+    for (const auto& prop : {stage, news, memento_ids}) {
+        prop->Prop->SetAvailable(true);
+    }
+
+    CHECK(NativeApi::Detail::GetPlainProperty<int32_t>(game, stage->Id) == 3);
+    CHECK(NativeApi::Detail::GetProperty<std::string>(game, news->Id) == "open");
+    CHECK(NativeApi::Detail::GetInnerEntities<NativeApi::Entity>(game, memento->Id).empty());
+    CHECK_FALSE(NativeApi::Detail::GetInnerEntity<NativeApi::Entity>(game, memento->Id, 1));
+}
+
+// A library on a node of a network asks for ownership with the calls of its generated API
+TEST_CASE("NativeScriptOwnership", "[native][scripting][server][network]")
+{
+    using NativeScriptingTests::GetResultName;
+    using NativeScriptingTests::SdkIdent;
+    using NativeScriptingTests::SdkOwnershipResult;
+    using ServerNetworkTests::RunLocked;
+    using ServerNetworkTests::WaitUntil;
+
+    // The library, its engine and the storage use them until the network is gone
+    optional<NativeScriptManifest> manifest {};
+    FONativeScriptModuleInfo module_info {};
+    map<int64_t, string> names {{987654321, "Nobody"}};
+    auto answer_marker {safe_alloc::make_shared<int32_t>()};
+    std::atomic_bool is_claiming {};
+    mutex notes_locker {};
+    vector<string> notes {};
+
+    auto note {[&notes_locker, &notes](string_view text) {
+        scoped_lock locker {notes_locker};
+
+        notes.emplace_back(text);
+    }};
+    auto take_notes {[&](size_t count) -> vector<string> {
+        (void)WaitUntil([&]() {
+            scoped_lock locker {notes_locker};
+
+            return notes.size() >= count;
+        });
+
+        scoped_lock locker {notes_locker};
+
+        return std::exchange(notes, {});
+    }};
+
+    ServerNetworkTests::TestNetwork network {};
+    auto alpha {network.Start("Alpha")};
+    auto beta {network.Start("Beta")};
+    map<string, ident_t> ids {{"Nobody", ident_t {987654321}}};
+
+    RunLocked(alpha, [&]() {
+        auto name_of {[&](string_view name) { return alpha->Hashes.to_hashed_string(name); }};
+
+        for (string_view name : {"Guest", "Twin", "Straggler", "Hermit"}) {
+            auto cr {alpha->CreateCritter(name_of("UnitTestRat"), false)};
+            alpha->EntityMngr.MakePersistent(cr, true, true);
+            ids.emplace(name, cr->GetId());
+            names.emplace(cr->GetId().underlying_value(), name);
+
+            if (name != "Hermit") {
+                alpha->UnloadCritter(cr);
+            }
+        }
+
+        for (string_view name : {"Mine", "Quarry", "Harbor"}) {
+            auto loc {alpha->MapMngr.CreateLocation(name_of("UnitTestLocation"))};
+            alpha->EntityMngr.MakePersistent(loc, true, true);
+            ids.emplace(name, loc->GetId());
+            names.emplace(loc->GetId().underlying_value(), name);
+
+            if (name != "Harbor") {
+                alpha->UnloadLocation(loc);
+            }
+        }
+
+        REQUIRE(alpha->ClaimRole("Watch") == OwnershipResult::Granted);
+    });
+    REQUIRE(WaitUntil([&]() { return network.GetOwners().size() == 3; }));
+
+    NativeScriptingTests::GetLibraryBody() = [&](NativeScriptingTests::RemoteCallProbeContext& context) {
+        // The last argument tells the forms of a method apart
+        auto get_method {[&manifest](string_view name, string_view last_arg) -> int32_t {
+            auto it {std::ranges::find_if(manifest->Methods, [&](const NativeScriptManifestMethod& entry) { return entry.Owner == "Game" && entry.Method->Name == name && !entry.Method->Args.empty() && entry.Method->Args.back().Name == last_arg; })};
+            FO_VERIFY_AND_THROW(it != manifest->Methods.end(), "Method is not in the manifest", name, last_arg);
+            return it->Id;
+        }};
+        auto get_event {[&manifest](string_view name) -> int32_t {
+            auto it {std::ranges::find_if(manifest->Events, [&](const NativeScriptManifestEvent& entry) { return entry.Owner == "Game" && entry.Event->Name == name; })};
+            FO_VERIFY_AND_THROW(it != manifest->Events.end(), "Event is not in the manifest", name);
+            return it->Id;
+        }};
+
+        NativeApi::Entity game {context.AcquireGlobalEntity()};
+        auto get_hold {[game, has_role = get_method("HasRole", "role")](const std::string& role) -> string_view { return NativeApi::Detail::CallMethod<bool>(game, has_role, role) ? "held" : "not held"; }};
+
+        for (string event : {"OnRoleClaim", "OnRoleRelease"}) {
+            (void)NativeApi::Detail::SubscribeEvent<std::string>(game, get_event(event), NativeApi::EventPriority::Normal, [&note, get_hold, event](const std::string& role) { note(strex("{} {}, {}", event, role, get_hold(role))); });
+        }
+        for (string event : {"OnLocationLoad", "OnLocationUnload"}) {
+            (void)NativeApi::Detail::SubscribeEvent<NativeApi::Entity>(game, get_event(event), NativeApi::EventPriority::Normal, [&note, &names, event](const NativeApi::Entity& location) { note(strex("{} {}", event, names.at(numeric_cast<int64_t>(location.GetId())))); });
+        }
+
+        (void)NativeApi::Detail::SubscribeEvent<SdkIdent, NativeApi::HString, bool&>(game, get_event("OnLocationStartupLoad"), NativeApi::EventPriority::High, [&note, &names, context](SdkIdent id, NativeApi::HString pid, bool& load) -> NativeApi::EventResult {
+            const string& name {names.at(id.Value)};
+            note(strex("OnLocationStartupLoad {} of {}: {}", name, context.ResolveHash(pid), load));
+            load = name != "Mine";
+            return name == "Harbor" ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
+        });
+        (void)NativeApi::Detail::SubscribeEvent<SdkIdent, NativeApi::HString, bool&>(game, get_event("OnLocationStartupLoad"), NativeApi::EventPriority::Normal, [&note, &names](SdkIdent id, NativeApi::HString pid, bool& load) {
+            ignore_unused(pid);
+            note(strex("OnLocationStartupLoad {}, second handler: {}", names.at(id.Value), load));
+            load = load && names.at(id.Value) != "Quarry";
+        });
+
+        auto answer {[&note, answer_marker](string_view name, SdkOwnershipResult result) {
+            ignore_unused(answer_marker);
+            nptr<const SyncContext> cover {SyncContext::GetCurrentOnThisThread()};
+            note(strex("Answer for {}: {}{}", name, GetResultName(result), cover && !cover->IsEmpty() ? ", covered" : ""));
+        }};
+        auto answer_for_part {[&names, answer](SdkIdent id, SdkOwnershipResult result) { answer(names.at(id.Value), result); }};
+        auto answer_for_role {[answer](const std::string& role, SdkOwnershipResult result) { answer(role, result); }};
+        int32_t load_critter_async {get_method("LoadCritterAsync", "callback")};
+
+        // The library drops every function right after the call, the engine keeps it for the answer
+        (void)context.MakeGlobalScriptFunc("Probe::Ask", [=, load_location_async = get_method("LoadLocationAsync", "callback"), claim_role_async = get_method("ClaimRoleAsync", "callback")](std::vector<SdkIdent> critters, std::vector<SdkIdent> locations, std::vector<std::string> roles) {
+            for (SdkIdent id : critters) {
+                NativeApi::Detail::CallMethod<void>(game, load_critter_async, id, false, context.MakeScriptFunc("Probe::Answer", answer_for_part));
+            }
+            for (SdkIdent id : locations) {
+                NativeApi::Detail::CallMethod<void>(game, load_location_async, id, context.MakeScriptFunc("Probe::Answer", answer_for_part));
+            }
+            for (const std::string& role : roles) {
+                NativeApi::Detail::CallMethod<void>(game, claim_role_async, role, context.MakeScriptFunc("Probe::Answer", answer_for_role));
+            }
+        });
+        (void)context.MakeGlobalScriptFunc("Probe::AskWrongly", [=, &note] {
+            try {
+                NativeApi::Detail::CallMethod<void>(game, load_critter_async, SdkIdent {}, false, context.MakeScriptFunc("Probe::Answer", answer_for_part));
+            }
+            catch (const NativeApi::ScriptError& ex) {
+                note(ex.what());
+            }
+        });
+        (void)context.MakeGlobalScriptFunc("Probe::LoadAtOnce", [&note, &names, game, load_critter = get_method("LoadCritter", "result"), load_location = get_method("LoadLocation", "result"), unload_location = get_method("UnloadLocation", "loc")](std::vector<SdkIdent> critters, std::vector<SdkIdent> locations) {
+            auto describe {[&names](const NativeApi::Entity& entity) -> string { return entity ? names.at(numeric_cast<int64_t>(entity.GetId())) : string {"nothing"}; }};
+
+            for (SdkIdent id : critters) {
+                SdkOwnershipResult result {};
+                auto critter {NativeApi::Detail::CallMethod<NativeApi::Entity>(game, load_critter, id, false, std::ref(result))};
+                note(strex("LoadCritter {}: {}, {}", names.at(id.Value), GetResultName(result), describe(critter)));
+            }
+            for (SdkIdent id : locations) {
+                SdkOwnershipResult result {};
+                auto location {NativeApi::Detail::CallMethod<NativeApi::Entity>(game, load_location, id, std::ref(result))};
+                note(strex("LoadLocation {}: {}, {}", names.at(id.Value), GetResultName(result), describe(location)));
+
+                if (location) {
+                    NativeApi::Detail::CallMethod<void>(game, unload_location, location);
+                }
+            }
+        });
+        (void)context.MakeGlobalScriptFunc("Probe::ClaimAndRelease", [&note, game, get_hold, claim_role = get_method("ClaimRole", "role"), release_role = get_method("ReleaseRole", "role")](std::string role) {
+            auto result {NativeApi::Detail::CallMethod<SdkOwnershipResult>(game, claim_role, role)};
+            note(strex("ClaimRole {}: {}, {}", role, GetResultName(result), get_hold(role)));
+            NativeApi::Detail::CallMethod<void>(game, release_role, role);
+            note(strex("ReleaseRole {}: {}", role, get_hold(role)));
+        });
+    };
+    auto forget_library {scope_exit([]() noexcept { NativeScriptingTests::GetLibraryBody() = {}; })};
+
+    manifest = BuildNativeScriptManifest(*beta, "Server");
+    module_info = NativeScriptingTests::MakeProbeModuleInfo(*manifest);
+    module_info.Init = &NativeScriptingTests::InitLibraryBody;
+    module_info.Shutdown = &NativeApi::Detail::ShutdownInstance;
+    RunLocked(beta, [&]() {
+        auto backend {safe_alloc::make_unique<NativeScriptBackend>(beta, beta->Settings, *manifest)};
+        ptr<NativeScriptBackend> library {backend.get()};
+        beta->RegisterBackend(ScriptSystemBackend::NATIVE_BACKEND_INDEX, std::move(backend));
+        library->Start(module_info, "test library");
+    });
+
+    auto call_library {[&]<typename... Args>(string_view name, const Args&... args) {
+        RunLocked(beta, [&]() {
+            auto func {beta->FindFunc<void, Args...>(beta->Hashes.to_hashed_string(name))};
+            CAPTURE(name);
+            REQUIRE(func);
+            REQUIRE(func.Call(args...));
+        });
+    }};
+    auto get_ids {[&](const vector<string>& part_names) -> vector<ident_t> {
+        vector<ident_t> result {};
+
+        for (const string& name : part_names) {
+            result.emplace_back(ids.at(name));
+        }
+
+        return result;
+    }};
+
+    // Every answer reaches a function of the library with its enumeration, and nothing is covered then
+    call_library("Probe::Ask", get_ids({"Guest", "Guest", "Hermit", "Nobody"}), get_ids({"Mine", "Harbor", "Nobody"}), vector<string> {"Fair", "Watch"});
+    vector<string> answers {take_notes(11)};
+    std::ranges::sort(answers);
+    CHECK(answers ==
+        vector<string> {
+            "Answer for Fair: Granted",
+            "Answer for Guest: AlreadyLoaded",
+            "Answer for Guest: Granted",
+            "Answer for Harbor: OtherNode",
+            "Answer for Hermit: OtherNode",
+            "Answer for Mine: Granted",
+            "Answer for Nobody: NotFound",
+            "Answer for Nobody: NotFound",
+            "Answer for Watch: OtherNode",
+            "OnLocationLoad Mine",
+            "OnRoleClaim Fair, held",
+        });
+    CHECK(network.GetPartOwner(ids.at("Guest")) == "Beta");
+    CHECK(network.GetPartOwner(ids.at("Mine")) == "Beta");
+
+    call_library("Probe::LoadAtOnce", get_ids({"Twin", "Twin", "Hermit", "Nobody"}), get_ids({"Quarry", "Harbor", "Nobody"}));
+    CHECK(take_notes(9) ==
+        vector<string> {
+            "LoadCritter Twin: Granted, Twin",
+            "LoadCritter Twin: AlreadyLoaded, nothing",
+            "LoadCritter Hermit: OtherNode, nothing",
+            "LoadCritter Nobody: NotFound, nothing",
+            "OnLocationLoad Quarry",
+            "LoadLocation Quarry: Granted, Quarry",
+            "OnLocationUnload Quarry",
+            "LoadLocation Harbor: OtherNode, nothing",
+            "LoadLocation Nobody: NotFound, nothing",
+        });
+
+    call_library("Probe::ClaimAndRelease", string {"Errand"});
+    CHECK(take_notes(4) == vector<string> {"OnRoleClaim Errand, held", "ClaimRole Errand: Granted, held", "OnRoleRelease Errand, held", "ReleaseRole Errand: not held"});
+    CHECK(network.FindOwnershipFaults() == "");
+
+    call_library("Probe::AskWrongly");
+    vector<string> refusals {take_notes(1)};
+    REQUIRE(refusals.size() == 1);
+    CHECK_THAT(std::string(refusals.front()), Catch::Matchers::ContainsSubstring("Critter id arg is zero"));
+
+    // The server reads the answer of the last handler back, with a result of the handler and without
+    auto ask_at_start {[&](const string& name) -> string {
+        bool load {true};
+        auto result {RunLocked(beta, [&]() { return beta->OnLocationStartupLoad.Fire(ids.at(name), beta->Hashes.to_hashed_string("UnitTestLocation"), load); })};
+        return strex("{}, load {}", result == Entity::EventResult::StopChain ? "Stop" : "Continue", load).str();
+    }};
+    CHECK(ask_at_start("Mine") == "Continue, load false");
+    CHECK(ask_at_start("Quarry") == "Continue, load false");
+    CHECK(ask_at_start("Harbor") == "Stop, load true");
+    CHECK(take_notes(5) ==
+        vector<string> {
+            "OnLocationStartupLoad Mine of UnitTestLocation: true",
+            "OnLocationStartupLoad Mine, second handler: false",
+            "OnLocationStartupLoad Quarry of UnitTestLocation: true",
+            "OnLocationStartupLoad Quarry, second handler: true",
+            "OnLocationStartupLoad Harbor of UnitTestLocation: true",
+        });
+
+    // The database holds a claim back until the server stops: nobody answers, and the function for the answer goes with the library
+    network.SetWriteHook("Beta", [&](const_span<DataBaseWrite> writes) {
+        if (std::ranges::any_of(writes, [](const DataBaseWrite& write) { return write.CollectionName.as_str() == "NetworkParts" && write.Type == DataBaseChangeType::Insert; })) {
+            is_claiming = true;
+            (void)WaitUntil([&]() { return beta->IsShutdownInProgress(); });
+        }
+
+        return DataBaseMemory::WriteFate::Apply;
+    });
+    call_library("Probe::Ask", get_ids({"Straggler"}), vector<ident_t> {}, vector<string> {});
+    CHECK(WaitUntil([&]() { return is_claiming.load(); }));
+    CHECK(answer_marker.use_count() > 1);
+    network.Stop("Beta");
+    network.SetWriteHook("Beta", {});
+    CHECK(notes.empty());
+    CHECK(answer_marker.use_count() == 1);
+    CHECK(network.GetOwners().size() == 3);
 }
 
 TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")

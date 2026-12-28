@@ -20,6 +20,7 @@
 #include "Map.h"
 #include "MapManager.h"
 #include "NetworkServer.h"
+#include "NodeDirectory.h"
 #include "OutboundHashes.h"
 #include "Player.h"
 #include "ProtoManager.h"
@@ -27,6 +28,7 @@
 #include "ServerConnection.h"
 #include "ServerHooks.h"
 #include "ServerImage.h"
+#include "ServerNode.h"
 #include "Settings.h"
 #include "UpdaterBackend.h"
 #include "WorkerPool.h"
@@ -36,6 +38,9 @@ FO_BEGIN_NAMESPACE
 FO_DECLARE_EXCEPTION(ServerInitException);
 FO_DECLARE_EXCEPTION(ServerQuiescenceException);
 FO_DECLARE_EXCEPTION(ServerSnapshotException);
+
+// The network has moved on to a newer build, so whoever started this server must not repeat it
+inline constexpr int32_t SERVER_BUILD_OUTDATED_EXIT_CODE {78};
 
 auto GetServerResources(GlobalSettings& settings) -> FileSystem;
 
@@ -50,6 +55,7 @@ enum class ServerSnapshotBlockerKind : uint8_t
     DelegateBoundTimeEvents,
     EmbeddingState,
     ManagedScriptWork,
+    UnloadedLocations,
 };
 
 struct ServerSnapshotBlocker
@@ -63,6 +69,20 @@ struct ServerSnapshotEligibilityIssue
 {
     string Identifier {};
     size_t Count {};
+};
+
+// Answer of a request to load a part of the world or to claim a role
+///@ ExportEnum
+enum class OwnershipResult : int32_t
+{
+    None = 0, // No answer yet
+    Granted = 1, // The part is loaded by this call, or the role belongs to this node
+    AlreadyLoaded = 2, // The entity is already in the memory of this node
+    OtherNode = 3, // Another node of the network holds the part or the role
+    NotFound = 4, // No such entity is stored, the id belongs to something of another kind, or scripts destroyed the entity while it was loading
+    Rejected = 5, // The stored entity can't be restored, a script refused it, or it belongs to a location
+    Busy = 6, // Another job of this node is loading, unloading or claiming it right now
+    Unavailable = 7, // The database gave no usable answer, the log has the reason; nothing has changed in memory, and a later try may succeed
 };
 
 // Exhaustive public lifecycle state for an authoritative server session
@@ -153,6 +173,7 @@ public:
     [[nodiscard]] auto IsStarted() const noexcept -> bool { return _started; }
     [[nodiscard]] auto IsStartingError() const noexcept -> bool { return _startingError; }
     [[nodiscard]] auto IsShutdownInProgress() const noexcept -> bool { return _shutdownInProgress.load(); }
+    [[nodiscard]] auto IsBuildOutdated() const noexcept -> bool { return _buildOutdated; }
     [[nodiscard]] auto IsRestoredFromSnapshot() const noexcept -> bool { return _restoreSnapshot.has_value(); }
     [[nodiscard]] auto IsSimulationPaused() const noexcept -> bool { return _simulationPaused.load(std::memory_order_acquire); }
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
@@ -169,6 +190,9 @@ public:
     [[nodiscard]] auto GetCompletedServerJobsCount() const -> uint64_t;
     [[nodiscard]] auto IsConnectionAdmissionOpen() const -> bool;
     [[nodiscard]] auto GetWorkerThreadCount() const -> int32_t;
+    [[nodiscard]] auto HasRole(string_view role) const -> bool;
+    // The names that scripts may use, those of the engine are not among them
+    static auto IsValidRoleName(string_view role) noexcept -> bool;
 
     void Shutdown() FO_TSA_EXCLUDES(_quiescenceLocker) override;
     void FlushExactSyncTime();
@@ -211,17 +235,30 @@ public:
     auto LoginPlayerToTempSession(ptr<Player> not_logged_in_player) -> ptr<Player>;
 
     auto CreateCritter(hstring pid, bool for_player, nptr<const Properties> props = nullptr) -> ptr<Critter>;
+    // Null unless `result` is `Granted`, which comes with the initialized critter under the cover of the caller's context
+    auto TryLoadCritter(ident_t cr_id, bool for_player, OwnershipResult& result) -> refcount_nptr<Critter>;
+    // Throws the reason of a refusal. With a map the critter goes back to its stored place there
     auto LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map = nullptr) -> ptr<Critter>;
     void UnloadCritter(ptr<Critter> cr);
-    void UnloadCritterInnerEntities(ptr<Critter> cr);
     void SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr);
     void ReturnPlayerFromViewMap(ptr<Player> player);
     void DestroyUnloadedCritter(ident_t cr_id);
+
+    // Null unless `result` is `Granted`, which comes with the initialized location under the cover of the caller's context
+    auto TryLoadLocation(ident_t loc_id, OwnershipResult& result) -> refcount_nptr<Location>;
+    void UnloadLocation(ptr<Location> loc);
+
+    // A role that gives its name to `Game` values is claimed before `OnInit` ends and kept until the server stops, because
+    // the values come with it
+    auto ClaimRole(string_view role) -> OwnershipResult;
+    void ReleaseRole(string_view role);
 
     void StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContext> moving, nptr<const Player> initiator, uint32_t plan_seq = 0, float32_t plan_distance_shift = 0.0f);
     void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
     void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, function<void()> customSend = nullptr);
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
+    // For a critter that leaves the memory: nobody hears about the end of its movement
+    void CancelCritterMovementJob(ptr<Critter> cr);
     // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
@@ -229,7 +266,7 @@ public:
     // Runs after script modules initialize and before the world is generated or restored; `StopChain` aborts server initialization
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnInit);
-    // Runs only for an empty database to create the initial world; `StopChain` aborts server initialization
+    // Runs once per database to create the initial world, in a network on one node only; `StopChain` aborts server initialization
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnGenerateWorld);
     // Runs after world generation or restoration and before normal server work; `StopChain` aborts startup
@@ -238,6 +275,12 @@ public:
     // Runs during server shutdown before script modules are finalized
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnFinish);
+    // Runs when this node starts to hold a role, so at every start again; for a role claimed during the start it runs after `OnStart`
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnRoleClaim, string /*role*/);
+    // Runs before this node gives a role back; changes made here are still saved
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnRoleRelease, string /*role*/);
     // Native admission gate before registration, storage or reconnect replacement; StopChain rejects the candidate
     FO_ENTITY_EVENT(OnPlayerPreLogin, ptr<Player> /*notLoggedInPlayer*/);
     // Native gate before each complete logged-in message; StopChain disconnects and stops dispatch
@@ -278,12 +321,21 @@ public:
     // Runs before a critter leaves its off-map group
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnOffMapCritterOut, ptr<Critter> /*cr*/);
+    // Asks at server start about each stored location before it is loaded; a handler clears `load` to leave it in the database, and `StopChain` aborts server initialization
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnLocationStartupLoad, ident_t /*locId*/, hstring /*locPid*/, bool& /*load*/);
     // Runs once before a location's own initialization script; `firstTime` distinguishes creation from restore
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLocationInit, ptr<Location> /*location*/, bool /*firstTime*/);
     // Runs while a location is being finished, before its maps are destroyed
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLocationFinish, ptr<Location> /*location*/);
+    // Runs after a location was loaded and initialized at run time; a location restored at server start reports only `OnLocationInit`
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnLocationLoad, ptr<Location> /*location*/);
+    // Runs before a persistent location leaves server memory without being destroyed; nothing can enter it any more, and changes made here are still saved
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnLocationUnload, ptr<Location> /*location*/);
     // Runs once before a map's own initialization script; `firstTime` distinguishes creation from restore
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnMapInit, ptr<Map> /*map*/, bool /*firstTime*/);
@@ -330,10 +382,13 @@ public:
 private:
     std::atomic_bool _started {false};
     std::atomic_bool _startingError {false};
+    std::atomic_bool _storageRestored {false}; // Nothing that an earlier process has logged is missing in the database
     std::atomic_bool _commitsStarted {false};
     std::atomic_bool _shutdownInProgress {false};
     std::atomic_bool _shutdownCompleted {false};
+    std::atomic_bool _buildOutdated {false};
     std::atomic<int32_t> _liveEntityCount {};
+    optional<NodeDirectory> _nodeDirectory {}; // Of a node only, locked as long as this process may touch the database
 
 public:
     EntityManager EntityMngr;
@@ -348,8 +403,15 @@ public:
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
     const hstring CountersCollectionName {Hashes.to_hashed_string("NetworkCounters")};
+    // Reserved on a single server too, but only a node creates them
+    const hstring NetworkCollectionName {Hashes.to_hashed_string(NETWORK_COLLECTION)};
+    const hstring PartsCollectionName {Hashes.to_hashed_string(PARTS_COLLECTION)};
+    const hstring RolesCollectionName {Hashes.to_hashed_string(ROLES_COLLECTION)};
+    const hstring NodeValuesCollectionName {Hashes.to_hashed_string("NetworkNodeValues")};
+    const hstring RoleValuesCollectionName {Hashes.to_hashed_string("NetworkRoleValues")};
     IdSequence EntityIds {make_ptr(this), "EntityIds", GetPropertyLastEntityId()};
     IdSequence HistoryIds {make_ptr(this), "HistoryIds", GetPropertyHistoryRecordsId()};
+    ServerNode Node;
 
     EventObserver<> OnWillFinish {};
     EventObserver<> OnDidFinish {};
@@ -413,6 +475,36 @@ private:
     auto CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) const -> bool;
     auto CollectSnapshotBlockers() -> vector<ServerSnapshotBlocker>;
 
+    // Refuses the start of a node while a Game value does not say whether every node or one role owns it
+    void ValidateNetworkScopes() const;
+    void ValidateNodeSettings() const;
+    // Returns false when the server has to stop
+    auto WaitDuringStart(timespan time) const -> bool;
+    auto OpenNodeRun(bool log_has_changes) -> bool;
+    void FinishNodeStart();
+
+    void RefuseNetworkDatabase(const AnyData::Document& globals_doc) const;
+    // Both return false for a database without a world, which this start has to generate
+    auto LoadGlobals() -> bool;
+    auto LoadNodeGlobals() -> bool;
+    void LoadRoleValues(string_view role);
+    // Restores the values of one scope from their record. The storage still has to take over the result
+    auto RestoreGlobalValues(AnyData::Document& doc, string_view role) -> AnyData::Document;
+    // The record of the values with this scope role, empty for those of the node itself
+    auto GetGlobalsRecord(string_view role) const -> pair<hstring, DataBaseKey>;
+    void SaveGlobalValue(ptr<const Property> prop, const AnyData::Value& value);
+    void ReportUnusedEntityLists(const AnyData::Document& world_doc) const;
+
+    void CollectSharedRoles();
+    auto IsSharedRole(string_view role) const -> bool;
+    void EndSharedRoleClaims();
+    void AnnounceStartRoles();
+    void FireRoleClaim(string_view role);
+    void FreeRole(const string& role) noexcept;
+
+    // What follows the restore: the critter enters the game and gets its events
+    void EnterLoadedCritter(ptr<Critter> cr, nptr<Map> map);
+
     void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
     void SyncPlayerInput(ptr<Player> player);
@@ -470,6 +562,7 @@ private:
     auto RpcWatchdogJob() -> std::optional<timespan>;
     auto HealthFileWriteJob(const string& health_info) -> std::optional<timespan>;
     auto WriteHealthFile(string_view text) -> bool;
+    auto DescribeNode() const -> vector<pair<string, string>>;
     auto InitScriptSystemJob() -> std::optional<timespan>;
     auto InitNetworkingJob() -> std::optional<timespan>;
     auto InitStorageJob() -> std::optional<timespan>;
@@ -499,6 +592,10 @@ private:
     void OnTimeEventCancel(uint32_t event_id);
     void OnPlayerConnected(ptr<Player> not_logged_in_player);
     void RequirePlayerPreLogin(ptr<Player> not_logged_in_player);
+    // Throws the reason of a refusal
+    void ClaimStoredPlayer(ident_t player_id);
+    // A map and a critter know their player without holding him, so every end of a session takes it off them
+    static void EndPlayerSession(ptr<Player> player) noexcept;
     auto NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std::optional<timespan>;
     void OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_in_player);
     auto PlayerJob(ptr<Player> player) -> std::optional<timespan>;
@@ -517,6 +614,14 @@ private:
     optional<WorkerPool> _workerPool {};
     std::atomic<uint64_t> _completedServerStatsJobs {};
     std::atomic<uint64_t> _revisionCounter {};
+
+    vector<string> _sharedRoles {}; // Named by the scopes of `Game` values, unchanged after the start of the scripts
+    std::atomic_bool _sharedRolesClosed {}; // `OnInit` is over, and values that are still closed stay so
+    mutex _rolesLocker {};
+    // One job at a time claims or releases a role. True while the scripts hear about a claim that is done
+    unordered_map<string, bool> _busyRoles FO_TSA_GUARDED_BY(_rolesLocker) {};
+    vector<string> _startRoles FO_TSA_GUARDED_BY(_rolesLocker) {}; // Claimed during the start, scripts have to hear about them yet
+    bool _startRolesAnnounced FO_TSA_GUARDED_BY(_rolesLocker) {};
 
     synctime _persistedSyncTimeMark {};
     static constexpr auto SyncTimePersistLead {std::chrono::seconds {10}};

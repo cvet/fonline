@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"e7f60f497e12afe313ac00e357c226b324dd35a90ada7045fd5118cb3ad87122"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"de589f136873f4ef6e051ba3a3dd8e38334a98e43e6ab61320e79fcc12d72cf3"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -173,6 +173,8 @@ Component callbacks восстанавливают имена metadata с точ
 
 Generated event wrappers поддерживают handlers, возвращающие `void`, `Task`, `EventResult` или `Task<EventResult>`. Native dispatch ожидает tasks с результатом до решения о продолжении subscriber chain. Используйте `Task<EventResult>`, если handler после await может употребить или уничтожить argument, который не должны получить последующие subscribers.
 
+Исключение в handler с результатом останавливает цепочку. Исключение в handler без результата пишется в лог, и цепочка продолжается. Поэтому событию, которое что-то решает, например серверным `Game.OnGenerateWorld` и `Game.OnLocationStartupLoad`, нужен handler с результатом: иначе после исключения решение остаётся прежним, а старт сервера продолжается.
+
 Синхронные обработчики изменяемых списков и словарей следуют [контракту обратной записи коллекций](#изменяемые-коллекции-событий).
 
 Time-event API принимают synchronous delegates и generated async delegates, возвращающие `Task`. Identity delegate является частью регистрации: остановка time event отдельно созданным delegate не находит существующий callback. Незавершённый callback task сохраняет событие зарегистрированным и приостановленным до окончательного завершения, исключая пересечение с собственным следующим запуском. Интервал повтора начинается после завершения; интервал и payload можно менять во время await. Изменения TimeEventContext после await применяются при завершении. Repeat/cancel меняет будущее расписание и не отменяет уже запущенный task.
@@ -201,6 +203,8 @@ Synchronous native-result callbacks и module initialization использую�
 
 `ScriptTask.Delay(timespan)` сохраняет наносекунды; `Delay(int)` переводит миллисекунды.
 Обе перегрузки запрещают синхронный callback. Масштабирование единиц использует checked-арифметику.
+
+На сервере тот же класс ожидает запрос части мира или [роли](../../explanation/runtime/server-network.md#roles): `ScriptTask.LoadLocation(locId)`, `ScriptTask.LoadCritter(crId, forPlayer)` и `ScriptTask.ClaimRole(role)` возвращают `Task<OwnershipResult>`. Это формы `Game.LoadLocationAsync`, `Game.LoadCritterAsync` и `Game.ClaimRoleAsync` для await, и [ответы](../../explanation/runtime/server-network.md#answers) значат то же самое. У continuation есть ответ, но рассчитывать на entity cover нельзя: прочитайте сущность по id и синхронизируйте её. Continuations выполняются в главном рабочем потоке сервера, поэтому после `await` берите эти формы, а не синхронные методы: те заняли бы его, пока база не ответит. Синхронному callback, как и с `ScriptTask.Delay`, нужна другая форма: синхронный метод с параметром `ref OwnershipResult result` или метод `Game` с callback. Этот callback возвращает `void` и не может ждать блокировку через await, поэтому сущность он блокирует через `Game.TrySyncEntity(id)`. Роль, которая даёт имя значениям `Game`, захватывается только синхронным `Game.ClaimRole` в `Game.OnInit`. Если сервер останавливается, такой task может не завершиться никогда. Метод, который его ждёт, тогда не продолжится, и даже его блок `finally` не выполнится.
 
 `ConfigureAwait(false)`, `Task.Run`, `Task.Factory`, `Parallel` и ручная отправка работы в ThreadPool намеренно обходят Engine synchronization context. Там можно выполнять изолированные вычисления, но нельзя вызывать Engine API. Привязка entry assembly к backend всё ещё позволяет определить Engine из такого thread, поэтому ошибка не обязана проявляться на каждом native call; надёжно её отклоняют только чувствительные к синхронизации маршруты, например server entity access. Подключающий проект должен статически запрещать эти escape API и возвращаться в захваченный Engine context до обращения к состоянию движка.
 

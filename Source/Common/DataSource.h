@@ -56,6 +56,8 @@ public:
     [[nodiscard]] virtual auto OpenFile(string_view path, size_t& size, uint64_t& write_time) const -> unique_del_nptr<const uint8_t> = 0;
     [[nodiscard]] virtual auto GetFileNames(string_view dir, bool recursive, string_view ext) const -> vector<string> = 0;
     [[nodiscard]] virtual auto GetIndexSnapshot() const -> optional<vector<IndexedFile>> { return std::nullopt; }
+    // Follows the paths and the bytes of the files alone, so a directory and a pack made from it answer alike
+    [[nodiscard]] virtual auto GetContentHash() const -> uint64_t;
 
     static auto MountDir(string_view dir, bool recursive, bool non_cached, bool maybe_not_available) -> unique_ptr<DataSource>;
     static auto MountPack(string_view dir, string_view name, bool maybe_not_available) -> unique_ptr<DataSource>;
@@ -83,6 +85,7 @@ public:
     [[nodiscard]] auto OpenFile(string_view path, size_t& size, uint64_t& write_time) const -> unique_del_nptr<const uint8_t> override { return _dataSource->OpenFile(path, size, write_time); }
     [[nodiscard]] auto GetFileNames(string_view dir, bool recursive, string_view ext) const -> vector<string> override { return _dataSource->GetFileNames(dir, recursive, ext); }
     [[nodiscard]] auto GetIndexSnapshot() const -> optional<vector<IndexedFile>> override { return _dataSource->GetIndexSnapshot(); }
+    [[nodiscard]] auto GetContentHash() const -> uint64_t override { return _dataSource->GetContentHash(); }
 
     auto Reindex() -> bool override { return _dataSource->Reindex(); }
 

@@ -83,6 +83,8 @@ private:
     void ParseRemoteCall(TagsParsingContext& ctx) const;
     void ParseSetting(TagsParsingContext& ctx) const;
     void ParseMigrationRule(TagsParsingContext& ctx) const;
+    // The scope of a Game value leaves the flags before any of them is looked for, because a role may be named like a flag
+    static auto CutScopeFlag(const CodeGenTagDesc& tag_desc, string_view name, vector<string_view>& flags) -> string_view;
 };
 
 FO_END_NAMESPACE

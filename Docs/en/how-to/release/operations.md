@@ -49,6 +49,8 @@ environments need not choose the same locations.
 
 Prefer the foreground headless binary under a supervisor. The daemon's parent exits before the child completes startup, so successful launch exit is not readiness evidence; it writes no PID file and implements no manager protocol.
 
+One failed start has an exit code of its own. The headless server and the daemon child end with `78` when the database belongs to a [server network](../../explanation/runtime/server-network.md#when-a-start-is-refused) that runs a newer build. The supervisor should install the present build then, not start the same one again. The daemon's parent has exited before, so this code reaches only a manager that follows the child.
+
 The Windows helper registers fixed SCM name `FOnlineServer` as demand-start. Running the service executable without a recognized control flag registers or updates a command composed from the quoted executable path, the current command line, and `--server-service-start`. Registration and dispatcher selection share `CommandLineSettings::ServerServiceStart`; `--server-service-delete` removes the registration. Existing registrations with the previously unrecognized `--server-service` suffix require an administrator to update their startup command or recreate the registration. Registration alone does not prove service startup: qualify the command under SCM on the target Windows system. The helper configures no working directory, account, dependencies, recovery actions, or product-specific name.
 
 ## Define readiness and health
@@ -81,7 +83,7 @@ Before changing a running environment:
 6. Confirm the previous compatible artifact/config/data unit is still available and name the operator authorized to roll back.
 7. Run the same start/readiness/smoke/stop sequence in a representative non-production environment.
 
-Never point old and new servers at the same writable database concurrently unless the game's persistence design and migration tests explicitly prove that topology.
+Never point old and new servers at the same writable database concurrently. Servers share a database only as [nodes of a server network](#run-nodes-of-a-server-network), and all nodes have the same build.
 
 ## Roll out and verify
 
@@ -110,7 +112,7 @@ their current work (no immediate cancellation guarantee). This does not handle
 console close, logoff, system shutdown, or forced termination. A GUI process
 without an attached console uses its normal window/application quit controls.
 
-`ServerEngine::Shutdown()` stops networking/jobs, fires `OnFinish`, destroys entities/backends, gives unused entity ids back and flushes time, waits for database commits, disconnects players, and logs `Server stopped!`.
+`ServerEngine::Shutdown()` stops networking/jobs, fires `OnFinish`, destroys entities/backends, gives unused entity ids back and flushes time, waits for database commits, closes the run of a network node, disconnects players, and logs `Server stopped!`.
 
 `Server.ShutdownGraceMs` bounds only the first worker-pool drain. Then parked lock waiters are aborted and an unbounded wait resumes; scripts, `OnFinish`, backends, and commits can extend stop. Size manager timeout from measured worst case; forced kill may lose pending state.
 
@@ -129,6 +131,17 @@ Rollback is a new controlled deployment, not a file copy over a running process:
 
 Restore data only under project consistency/data-loss policy. Never mix binaries, baked resources, config, client packs, native updater payloads, or data from incompatible release units.
 
+## Run nodes of a server network
+
+The nodes of a [server network](../../explanation/runtime/server-network.md#running-a-network) work on one database. The steps above hold for each of them, with these additions:
+
+- **Directory.** Give every node a `Common.UserWritablePath` of its own, on storage that outlives the process, the container and the release directory. It holds the recovery log and the token file `Node-<name>.tokens`, the only proof that an earlier run of this node is over. Never clean it between two starts.
+- **Restart.** Start a crashed node again with the same `Server.NodeName` and the same directory. Until then nobody gets the parts of the world and the roles that it owns. On MongoDB this start waits 36 seconds for late writes of the ended process, so allow for that in the startup timeout of the supervisor.
+- **Update.** Nodes of two builds never run together, so there is no rolling update. Stop all nodes, then start the new build with a higher `Server.BuildNumber`.
+- **Rollback.** The database remembers the build number and refuses a lower one, also when no node runs. Stop all nodes, then start the older build with a higher `Server.BuildNumber` than the newer build has.
+- **Health.** The health file of a node ends with the rows `Node name`, `Network`, `Node run`, `Node build`, `Owned parts`, `Owned roles` and `Waiting releases`, see [What an operator sees](../../explanation/runtime/server-network.md#what-an-operator-sees).
+- **Stop.** A node that stops cleanly gives back everything and logs `Node <name> closed run <number>` before `Server stopped!`. The error `Node <name> leaves run <number> open` means that the database has not taken all changes or the end of the run. Start this node again with its directory, so that both are saved.
+
 ## Failure routing
 
 | Observation | Route |
@@ -140,13 +153,15 @@ Restore data only under project consistency/data-loss policy. Never mix binaries
 | Graceful stop exceeds the supervisor timeout | Keep evidence, inspect the last `Shutdown stage:` marker, database availability, and game `OnFinish`; do not assume `ShutdownGraceMs` is a total bound |
 | New server is ready but clients cannot update or connect | Hold rollout and reconcile network, compatibility, updater generation/runtime ABI, and packaged client payloads |
 | Rollback binary cannot read current durable state | Do not start it against production data; follow the game-owned migration/restore decision |
+| Headless server exits with code `78` | The database belongs to a newer build; install that build, or raise `Server.BuildNumber` for an intended rollback |
+| A start is refused because of a server network | The last error names the reason, and [When a start is refused](../../explanation/runtime/server-network.md#when-a-start-is-refused) the way out; do not delete the token file, the recovery log or network records on your own |
 
 ## Validate the runbook
 
-Automate exact-package install, premature-readiness rejection, ready log/health transition, real handshake/login, graceful stop, `Server stopped!`, and successful exit. Inject startup and unavailable-database failures.
+Automate exact-package install, premature-readiness rejection, ready log/health transition, real handshake/login, graceful stop, `Server stopped!`, and successful exit. Inject startup and unavailable-database failures. For a server network also kill a node and start it again with its directory, and start an older build against the database.
 
 Run [Examples/PackagingMatrix](../../../../Examples/PackagingMatrix/) plus project infrastructure/persistence lanes. Rehearse rollback with immutable artifacts and synthetic data.
 
 ## Source paths inspected
 
-`Source/Applications/Server{App,HeadlessApp,ServiceApp,DaemonApp}.cpp`, `Source/Frontend/Application{Init,Headless}.cpp`, `Source/Essentials/Platform.cpp`, `Source/Server/Server.cpp`, `Source/Common/Settings.inc`, `BuildTools/cmake/stages/Applications.cmake`, `BuildTools/package.py`, `BuildTools/tests/test_docs_release_operations.py`, and `Examples/PackagingMatrix`.
+`Source/Applications/Server{App,HeadlessApp,ServiceApp,DaemonApp}.cpp`, `Source/Frontend/Application{Init,Headless}.cpp`, `Source/Essentials/Platform.cpp`, `Source/Server/Server.cpp`, `Source/Server/ServerNode.cpp`, `Source/Server/NodeDirectory.cpp`, `Source/Common/Settings.inc`, `BuildTools/cmake/stages/Applications.cmake`, `BuildTools/package.py`, `BuildTools/tests/test_docs_release_operations.py`, and `Examples/PackagingMatrix`.

@@ -60,40 +60,45 @@ TEST_CASE("LoadUnloadCritter")
         server->CrMngr.DestroyCritter(loaded);
     }
 
-    SECTION("DirectLoadReportsAndPrunesMissingInventoryItem")
+    SECTION("LoadRefusesCritterWithMissingInventoryItem")
     {
         auto cr {server->CreateCritter(get_func("TestCritter"), true)};
-
         auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), true)};
 
         server->EntityMngr.MakePersistent(cr, true, true);
 
         ident_t cr_id {cr->GetId()};
         ident_t item_id {item->GetId()};
+        hstring critters_collection {get_func("Critters")};
+        hstring items_collection {get_func("Items")};
 
-        server->DbStorage.Delete(get_func("Items"), item_id);
         server->UnloadCritter(cr);
-
         CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
         CHECK_FALSE(server->EntityMngr.GetItem(item_id));
 
-        bool is_error {false};
-        auto loaded_holder {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
+        auto cr_doc {server->DbStorage.Get(critters_collection, cr_id)};
+        auto item_doc {server->DbStorage.Get(items_collection, item_id)};
+        server->DbStorage.Delete(items_collection, item_id);
 
-        CHECK(is_error);
-        CHECK(loaded->GetItemIds().empty());
-        CHECK_FALSE(loaded->HasItems());
-        CHECK(server->EntityMngr.GetCritter(cr_id) == loaded);
-
-        loaded->MarkAsDestroying();
-        server->UnloadCritterInnerEntities(loaded);
-        loaded->MarkAsDestroyed();
-        server->EntityMngr.UnregisterCritter(loaded, false);
-
+        auto result {EntityLoadResult::Loaded};
+        CHECK_FALSE(server->EntityMngr.LoadCritter(cr_id, false, nullptr, result));
+        CHECK(result == EntityLoadResult::Rejected);
         CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
+        CHECK(server->DbStorage.Get(critters_collection, cr_id) == cr_doc);
+
+        // The list has kept the item, so the critter comes back whole once the record does
+        server->DbStorage.Insert(items_collection, item_id, item_doc);
+        auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
+        REQUIRE(loaded);
+        CHECK(result == EntityLoadResult::Loaded);
+        CHECK(server->EntityMngr.GetCritter(cr_id) == loaded);
+        CHECK(loaded->GetItemIds() == vector<ident_t> {item_id});
+        CHECK(loaded->GetInvItem(item_id));
+
+        server->EntityMngr.ForgetEntity(loaded);
+        CHECK(loaded->IsDestroyed());
+        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
+        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
     }
 
     SECTION("DirectCustomInnerEntityLifecycle")
@@ -162,17 +167,17 @@ TEST_CASE("LoadUnloadCritter")
         server->MapMngr.DestroyLocation(loc);
     }
 
-    SECTION("DirectLoadRestoresContainerItemTree")
+    SECTION("LoadRestoresContainerItemTree")
     {
-        auto container {server->ItemMngr.CreateItem(get_func("TestItem"), nullptr)};
-        auto container_holder {container.hold_ref()};
-
+        auto cr {server->CreateCritter(get_func("TestCritter"), true)};
+        auto container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), true)};
         auto inner {container->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), {})};
+        auto container_holder {container.hold_ref()};
         auto inner_holder {inner.hold_ref()};
 
-        server->EntityMngr.MakePersistent(container, true, true);
-        server->DbStorage.WaitCommitChanges();
+        server->EntityMngr.MakePersistent(cr, true, true);
 
+        ident_t cr_id {cr->GetId()};
         ident_t container_id {container->GetId()};
         ident_t inner_id {inner->GetId()};
 
@@ -182,25 +187,17 @@ TEST_CASE("LoadUnloadCritter")
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == container_id);
 
-        (void)container->TakeAllInnerItems();
-        inner->MarkAsDestroyed();
-        server->EntityMngr.UnregisterItem(inner, false);
-        container->MarkAsDestroyed();
-        server->EntityMngr.UnregisterItem(container, false);
-
+        server->UnloadCritter(cr);
+        CHECK(container->IsDestroyed());
+        CHECK(inner->IsDestroyed());
         CHECK_FALSE(server->EntityMngr.GetItem(container_id));
         CHECK_FALSE(server->EntityMngr.GetItem(inner_id));
 
-        bool is_error {false};
-        refcount_nptr<Item> loaded_holder {server->EntityMngr.LoadItem(container_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
-
-        CHECK_FALSE(is_error);
-        CHECK(loaded->GetId() == container_id);
+        auto loaded_cr {server->LoadCritter(cr_id, false)};
+        auto loaded {loaded_cr->GetInvItem(container_id)};
+        REQUIRE(loaded);
         CHECK(loaded->GetProtoId() == get_func("TestItem"));
-        CHECK(loaded->GetOwnership() == ItemOwnership::Nowhere);
+        CHECK(loaded->GetOwnership() == ItemOwnership::CritterInventory);
         CHECK(loaded->GetInnerItemIds() == vector<ident_t> {inner_id});
         CHECK(server->EntityMngr.GetItem(container_id) == loaded);
 
@@ -215,7 +212,7 @@ TEST_CASE("LoadUnloadCritter")
         CHECK(loaded_inner->GetParent() == loaded);
         CHECK(server->EntityMngr.GetItem(inner_id) == loaded_inner);
 
-        server->ItemMngr.DestroyItem(loaded);
+        server->CrMngr.DestroyCritter(loaded_cr);
         CHECK_FALSE(server->EntityMngr.GetItem(container_id));
         CHECK_FALSE(server->EntityMngr.GetItem(inner_id));
     }
@@ -238,309 +235,56 @@ TEST_CASE("LoadUnloadCritter")
         server->ItemMngr.DestroyItem(outer);
     }
 
-    SECTION("DirectLoadMapRestoresCrittersAndItems")
+    SECTION("LocationComesBackWithItsContent")
     {
         vector<hstring> map_pids {get_func("TestMap")};
         auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
-
-        auto loc_maps {loc->GetMaps()};
-        REQUIRE(loc_maps.size() == 1);
-
-        auto map {loc_maps.front()};
+        auto map {loc->GetMaps().front()};
 
         auto cr {server->CreateCritter(get_func("TestCritter"), false)};
         server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
-
         auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
-        server->DbStorage.WaitCommitChanges();
 
         ident_t loc_id {loc->GetId()};
         ident_t map_id {map->GetId()};
         ident_t cr_id {cr->GetId()};
         ident_t item_id {item->GetId()};
-
-        REQUIRE(loc_id);
-        REQUIRE(map_id);
-        REQUIRE(cr_id);
-        REQUIRE(item_id);
-        CHECK(map->GetCritterIds() == vector<ident_t> {cr_id});
-        CHECK(map->GetItemIds() == vector<ident_t> {item_id});
-
-        hstring locations_collection {get_func("Locations")};
-        hstring maps_collection {get_func("Maps")};
         hstring critters_collection {get_func("Critters")};
         hstring items_collection {get_func("Items")};
 
-        auto loc_doc {server->DbStorage.Get(locations_collection, loc_id)};
-        auto map_doc {server->DbStorage.Get(maps_collection, map_id)};
-        auto cr_doc {server->DbStorage.Get(critters_collection, cr_id)};
-        auto item_doc {server->DbStorage.Get(items_collection, item_id)};
-
-        REQUIRE_FALSE(loc_doc.Empty());
-        REQUIRE_FALSE(map_doc.Empty());
-        REQUIRE_FALSE(cr_doc.Empty());
-        REQUIRE_FALSE(item_doc.Empty());
-
-        server->MapMngr.DestroyLocation(loc);
-        server->DbStorage.WaitCommitChanges();
-
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-
-        server->DbStorage.Insert(locations_collection, loc_id, loc_doc);
-        server->DbStorage.Insert(maps_collection, map_id, map_doc);
-        server->DbStorage.Insert(critters_collection, cr_id, cr_doc);
-        server->DbStorage.Insert(items_collection, item_id, item_doc);
-        server->DbStorage.WaitCommitChanges();
-
-        bool is_error {false};
-        refcount_nptr<Map> loaded_holder {server->EntityMngr.LoadMap(map_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
-
-        CHECK_FALSE(is_error);
-        CHECK(loaded->GetId() == map_id);
-        CHECK(loaded->GetLocId() == loc_id);
-        CHECK(loaded->GetCritterIds() == vector<ident_t> {cr_id});
-        CHECK(loaded->GetItemIds() == vector<ident_t> {item_id});
-        CHECK(server->EntityMngr.GetMap(map_id) == loaded);
-
-        auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
-        CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 21} : mpos {}));
-        CHECK(loaded->GetCritter(cr_id) == loaded_cr);
-
-        auto loaded_item {server->EntityMngr.GetItem(item_id)};
-        CHECK(loaded_item->GetOwnership() == ItemOwnership::MapHex);
-        CHECK(loaded_item->GetMapId() == map_id);
-        CHECK(loaded_item->GetHex() == mpos {22, 23});
-        CHECK(loaded->GetItem(item_id) == loaded_item);
-
-        server->CrMngr.DestroyCritter(loaded_cr.get());
-        loaded_cr.reset();
-
-        server->ItemMngr.DestroyItem(loaded_item.get());
-        loaded_item.reset();
-
-        CHECK(loaded->GetCritters().empty());
-        CHECK(loaded->GetItems().empty());
-
-        loaded->MarkAsDestroyed();
-        server->EntityMngr.UnregisterMap(loaded);
-    }
-
-    SECTION("DirectLoadMapClampsInvalidCritterAndItemHex")
-    {
-        vector<hstring> map_pids {get_func("TestMap")};
-        auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
-
-        auto loc_maps {loc->GetMaps()};
-        REQUIRE(loc_maps.size() == 1);
-
-        auto map {loc_maps.front()};
-
-        auto cr {server->CreateCritter(get_func("TestCritter"), false)};
-        server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
-
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
-
-        server->EntityMngr.MakePersistent(loc, true, true);
-        server->DbStorage.WaitCommitChanges();
-
-        ident_t loc_id {loc->GetId()};
-        ident_t map_id {map->GetId()};
-        ident_t cr_id {cr->GetId()};
-        ident_t item_id {item->GetId()};
-
-        REQUIRE(loc_id);
-        REQUIRE(map_id);
-        REQUIRE(cr_id);
-        REQUIRE(item_id);
-
-        hstring maps_collection {get_func("Maps")};
-        hstring critters_collection {get_func("Critters")};
-        hstring items_collection {get_func("Items")};
-
-        auto map_doc {server->DbStorage.Get(maps_collection, map_id)};
-        auto cr_doc {server->DbStorage.Get(critters_collection, cr_id)};
-        auto item_doc {server->DbStorage.Get(items_collection, item_id)};
-
-        REQUIRE_FALSE(map_doc.Empty());
-        REQUIRE_FALSE(cr_doc.Empty());
-        REQUIRE_FALSE(item_doc.Empty());
-
-        cr_doc.Assign("Hex", AnyData::Value {string {"-5 300"}});
-        item_doc.Assign("Hex", AnyData::Value {string {"300 -5"}});
-
-        server->MapMngr.DestroyLocation(loc);
-        server->DbStorage.WaitCommitChanges();
-
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-
-        server->DbStorage.Insert(maps_collection, map_id, map_doc);
-        server->DbStorage.Insert(critters_collection, cr_id, cr_doc);
-        server->DbStorage.Insert(items_collection, item_id, item_doc);
-        server->DbStorage.WaitCommitChanges();
-
-        bool is_error {false};
-        refcount_nptr<Map> loaded_holder {server->EntityMngr.LoadMap(map_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
-
-        CHECK_FALSE(is_error);
-        CHECK(loaded->GetId() == map_id);
-        CHECK(loaded->GetCritterIds() == vector<ident_t> {cr_id});
-        CHECK(loaded->GetItemIds() == vector<ident_t> {item_id});
-        CHECK(server->EntityMngr.GetMap(map_id) == loaded);
-
-        auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
-        CHECK(loaded_cr->GetMapId() == map_id);
-        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {0, 199} : mpos {}));
-        CHECK(loaded->GetCritter(cr_id) == loaded_cr);
-
-        auto loaded_item {server->EntityMngr.GetItem(item_id)};
-        CHECK(loaded_item->GetOwnership() == ItemOwnership::MapHex);
-        CHECK(loaded_item->GetMapId() == map_id);
-        CHECK(loaded_item->GetHex() == mpos {199, 0});
-        CHECK(loaded->GetItem(item_id) == loaded_item);
-
-        server->CrMngr.DestroyCritter(loaded_cr.get());
-        loaded_cr.reset();
-
-        server->ItemMngr.DestroyItem(loaded_item.get());
-        loaded_item.reset();
-
-        CHECK(loaded->GetCritters().empty());
-        CHECK(loaded->GetItems().empty());
-
-        loaded->MarkAsDestroyed();
-        server->EntityMngr.UnregisterMap(loaded);
-    }
-
-    SECTION("DirectLoadMapPrunesMissingCritterAndItemRefs")
-    {
-        vector<hstring> map_pids {get_func("TestMap")};
-        auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
-
-        auto loc_maps {loc->GetMaps()};
-        REQUIRE(loc_maps.size() == 1);
-
-        auto map {loc_maps.front()};
-
-        auto cr {server->CreateCritter(get_func("TestCritter"), false)};
-        server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
-
-        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
-
-        server->EntityMngr.MakePersistent(loc, true, true);
-        server->DbStorage.WaitCommitChanges();
-
-        ident_t loc_id {loc->GetId()};
-        ident_t map_id {map->GetId()};
-        ident_t cr_id {cr->GetId()};
-        ident_t item_id {item->GetId()};
-
-        REQUIRE(loc_id);
-        REQUIRE(map_id);
-        REQUIRE(cr_id);
-        REQUIRE(item_id);
-        CHECK(map->GetCritterIds() == vector<ident_t> {cr_id});
-        CHECK(map->GetItemIds() == vector<ident_t> {item_id});
-
-        hstring maps_collection {get_func("Maps")};
-        auto map_doc {server->DbStorage.Get(maps_collection, map_id)};
-        REQUIRE_FALSE(map_doc.Empty());
-
-        server->MapMngr.DestroyLocation(loc);
-        server->DbStorage.WaitCommitChanges();
-
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-
-        server->DbStorage.Insert(maps_collection, map_id, map_doc);
-        server->DbStorage.WaitCommitChanges();
-
-        bool is_error {false};
-        refcount_nptr<Map> loaded_holder {server->EntityMngr.LoadMap(map_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
-
-        CHECK(is_error);
-        CHECK(loaded->GetId() == map_id);
-        CHECK(loaded->GetLocId() == loc_id);
-        CHECK(loaded->GetCritterIds().empty());
-        CHECK(loaded->GetItemIds().empty());
-        CHECK(loaded->GetCritters().empty());
-        CHECK(loaded->GetItems().empty());
-        CHECK(server->EntityMngr.GetMap(map_id) == loaded);
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-
-        loaded->MarkAsDestroyed();
-        server->EntityMngr.UnregisterMap(loaded);
-    }
-
-    SECTION("DirectLoadLocationRestoresMapRefs")
-    {
-        vector<hstring> map_pids {get_func("TestMap")};
-        auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
-
-        auto loc_maps {loc->GetMaps()};
-        REQUIRE(loc_maps.size() == 1);
-
-        auto map {loc_maps.front()};
-
-        server->EntityMngr.MakePersistent(loc, true, true);
-        server->DbStorage.WaitCommitChanges();
-
-        ident_t loc_id {loc->GetId()};
-        ident_t map_id {map->GetId()};
-
-        REQUIRE(loc_id);
-        REQUIRE(map_id);
         CHECK(loc->GetMapIds() == vector<ident_t> {map_id});
         CHECK(map->GetLocId() == loc_id);
         CHECK(map->GetLocMapIndex() == 0);
-        CHECK(map->GetLocation() == loc);
+        CHECK(map->GetCritterIds() == vector<ident_t> {cr_id});
+        CHECK(map->GetItemIds() == vector<ident_t> {item_id});
 
-        hstring locations_collection {get_func("Locations")};
-        hstring maps_collection {get_func("Maps")};
+        server->UnloadLocation(loc);
 
-        auto loc_doc {server->DbStorage.Get(locations_collection, loc_id)};
-        auto map_doc {server->DbStorage.Get(maps_collection, map_id)};
+        for (ident_t id : {loc_id, map_id, cr_id, item_id}) {
+            CHECK_FALSE(server->EntityMngr.GetEntity(id));
+        }
 
-        REQUIRE_FALSE(loc_doc.Empty());
-        REQUIRE_FALSE(map_doc.Empty());
+        bool damaged_position {false};
 
-        server->MapMngr.DestroyLocation(loc);
-        server->DbStorage.WaitCommitChanges();
+        SECTION("AsItWas")
+        {
+        }
+        SECTION("WithPositionsInsideTheMap")
+        {
+            damaged_position = true;
+            server->DbStorage.Update(critters_collection, cr_id, "Hex", AnyData::Value {string {"-5 300"}});
+            server->DbStorage.Update(items_collection, item_id, "Hex", AnyData::Value {string {"300 -5"}});
+        }
 
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
+        mpos cr_hex {damaged_position ? mpos {0, 199} : mpos {20, 21}};
+        mpos item_hex {damaged_position ? mpos {199, 0} : mpos {22, 23}};
 
-        server->DbStorage.Insert(locations_collection, loc_id, loc_doc);
-        server->DbStorage.Insert(maps_collection, map_id, map_doc);
-        server->DbStorage.WaitCommitChanges();
-
-        bool is_error {false};
-        refcount_nptr<Location> loaded_holder {server->EntityMngr.LoadLocation(loc_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
-
-        CHECK_FALSE(is_error);
+        auto result {OwnershipResult::NotFound};
+        auto loaded {server->TryLoadLocation(loc_id, result)};
+        REQUIRE(loaded);
+        CHECK(result == OwnershipResult::Granted);
         CHECK(loaded->GetId() == loc_id);
         CHECK(loaded->GetProtoId() == get_func("TestLocation"));
         CHECK(loaded->GetMapIds() == vector<ident_t> {map_id});
@@ -548,74 +292,104 @@ TEST_CASE("LoadUnloadCritter")
 
         auto loaded_maps {loaded->GetMaps()};
         REQUIRE(loaded_maps.size() == 1);
-
         auto loaded_map {loaded_maps.front()};
         CHECK(loaded_map->GetId() == map_id);
         CHECK(loaded_map->GetProtoId() == get_func("TestMap"));
         CHECK(loaded_map->GetLocId() == loc_id);
         CHECK(loaded_map->GetLocMapIndex() == 0);
         CHECK(loaded_map->GetLocation() == loaded);
+        CHECK(loaded_map->GetCritterIds() == vector<ident_t> {cr_id});
+        CHECK(loaded_map->GetItemIds() == vector<ident_t> {item_id});
         CHECK(server->EntityMngr.GetMap(map_id) == loaded_map);
 
-        server->MapMngr.DestroyLocation(loaded);
-        loaded_holder.reset();
-        server->DbStorage.WaitCommitChanges();
+        auto loaded_cr {server->EntityMngr.GetCritter(cr_id)};
+        REQUIRE(loaded_cr);
+        CHECK(loaded_cr->GetMapId() == map_id);
+        CHECK(loaded_cr->GetHex() == (FO_PERSISTENT_CRITTER_POSITION != 0 ? cr_hex : mpos {}));
+        CHECK(loaded_map->GetCritter(cr_id) == loaded_cr);
 
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
+        auto loaded_item {server->EntityMngr.GetItem(item_id)};
+        REQUIRE(loaded_item);
+        CHECK(loaded_item->GetOwnership() == ItemOwnership::MapHex);
+        CHECK(loaded_item->GetMapId() == map_id);
+        CHECK(loaded_item->GetHex() == item_hex);
+        CHECK(loaded_map->GetItem(item_id) == loaded_item);
+        CHECK(vec_exists(loaded_map->GetItemsOnHex(item_hex), loaded_item));
+
+        // The corrected positions are in the records as well
+        CHECK(AnyData::ValueToString(server->DbStorage.Get(items_collection, item_id)["Hex"]) == (damaged_position ? "199 0" : "22 23"));
+
+        loaded_cr.reset();
+        loaded_item.reset();
+        server->MapMngr.DestroyLocation(loaded);
+
+        for (ident_t id : {loc_id, map_id, cr_id, item_id}) {
+            CHECK_FALSE(server->EntityMngr.GetEntity(id));
+        }
     }
 
-    SECTION("DirectLoadLocationPrunesMissingMapRefs")
+    SECTION("LocationWithMissingRecordIsRefusedAsAWhole")
     {
         vector<hstring> map_pids {get_func("TestMap")};
         auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+        auto map {loc->GetMaps().front()};
 
-        auto loc_maps {loc->GetMaps()};
-        REQUIRE(loc_maps.size() == 1);
-
-        auto map {loc_maps.front()};
+        auto cr {server->CreateCritter(get_func("TestCritter"), false)};
+        server->MapMngr.AddCritterToMap(cr, map, mpos {20, 21}, mdir {0}, ident_t {});
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {22, 23}, mdir {}, get_func("TestItem"), nullptr)};
 
         server->EntityMngr.MakePersistent(loc, true, true);
-        server->DbStorage.WaitCommitChanges();
 
-        ident_t loc_id {loc->GetId()};
-        ident_t map_id {map->GetId()};
+        vector<pair<hstring, ident_t>> records {
+            {get_func("Locations"), loc->GetId()},
+            {get_func("Maps"), map->GetId()},
+            {get_func("Critters"), cr->GetId()},
+            {get_func("Items"), item->GetId()},
+        };
 
-        REQUIRE(loc_id);
-        REQUIRE(map_id);
-        CHECK(loc->GetMapIds() == vector<ident_t> {map_id});
+        server->UnloadLocation(loc);
 
-        hstring locations_collection {get_func("Locations")};
-        auto loc_doc {server->DbStorage.Get(locations_collection, loc_id)};
-        REQUIRE_FALSE(loc_doc.Empty());
+        size_t missing {0};
 
-        server->MapMngr.DestroyLocation(loc);
-        server->DbStorage.WaitCommitChanges();
+        SECTION("Map")
+        {
+            missing = 1;
+        }
+        SECTION("Item")
+        {
+            missing = 3;
+        }
 
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
+        vector<AnyData::Document> docs {};
 
-        server->DbStorage.Insert(locations_collection, loc_id, loc_doc);
-        server->DbStorage.WaitCommitChanges();
+        for (const auto& [collection, id] : records) {
+            docs.emplace_back(server->DbStorage.Get(collection, id));
+        }
 
-        bool is_error {false};
-        refcount_nptr<Location> loaded_holder {server->EntityMngr.LoadLocation(loc_id, is_error)};
-        REQUIRE(loaded_holder);
-        auto loaded {loaded_holder};
-        FO_VERIFY_AND_THROW(loaded, "Loaded entity is null");
+        server->DbStorage.Delete(records[missing].first, records[missing].second);
 
-        CHECK(is_error);
-        CHECK(loaded->GetId() == loc_id);
-        CHECK(loaded->GetMapIds().empty());
-        CHECK_FALSE(loaded->HasMaps());
-        CHECK(server->EntityMngr.GetLocation(loc_id) == loaded);
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
+        auto result {OwnershipResult::Granted};
+        CHECK_FALSE(server->TryLoadLocation(records[0].second, result));
+        CHECK(result == OwnershipResult::Rejected);
+
+        for (size_t i {0}; i < records.size(); i++) {
+            CHECK_FALSE(server->EntityMngr.GetEntity(records[i].second));
+
+            if (i != missing) {
+                CHECK(server->DbStorage.Get(records[i].first, records[i].second) == docs[i]);
+            }
+        }
+
+        server->DbStorage.Insert(records[missing].first, records[missing].second, docs[missing]);
+        auto loaded {server->TryLoadLocation(records[0].second, result)};
+        REQUIRE(loaded);
+        CHECK(result == OwnershipResult::Granted);
+
+        for (const auto& [collection, id] : records) {
+            CHECK(server->EntityMngr.GetEntity(id));
+        }
 
         server->MapMngr.DestroyLocation(loaded);
-        loaded_holder.reset();
-        server->DbStorage.WaitCommitChanges();
-
-        CHECK_FALSE(server->EntityMngr.GetLocation(loc_id));
     }
 }
 
@@ -1077,7 +851,6 @@ TEST_CASE("EntityManagerLoadDocumentDiagnostics")
 
     hstring locations_collection {get_func("Locations")};
     hstring maps_collection {get_func("Maps")};
-    hstring items_collection {get_func("Items")};
 
     auto make_doc {[](std::initializer_list<pair<string, AnyData::Value>> entries) {
         AnyData::Document doc {};
@@ -1089,19 +862,15 @@ TEST_CASE("EntityManagerLoadDocumentDiagnostics")
         return doc;
     }};
 
-    SECTION("MissingDocumentsAreReportedAsErrors")
+    SECTION("MissingDocumentsAreReportedAsNotFound")
     {
-        bool is_error {false};
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadLocation(ident_t {900001}, is_error)));
-        CHECK(is_error);
+        auto result {EntityLoadResult::Loaded};
+        CHECK_FALSE(server->EntityMngr.LoadLocation(ident_t {900001}, result));
+        CHECK(result == EntityLoadResult::NotFound);
 
-        is_error = false;
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadMap(ident_t {900002}, is_error)));
-        CHECK(is_error);
-
-        is_error = false;
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadItem(ident_t {900003}, is_error)));
-        CHECK(is_error);
+        result = EntityLoadResult::Loaded;
+        CHECK_FALSE(server->EntityMngr.LoadCritter(ident_t {900002}, false, nullptr, result));
+        CHECK(result == EntityLoadResult::NotFound);
     }
 
     SECTION("MalformedProtoSectionsAreRejected")
@@ -1118,55 +887,62 @@ TEST_CASE("EntityManagerLoadDocumentDiagnostics")
         server->DbStorage.Insert(locations_collection, DataBaseKey {unknown_proto_id}, make_doc({{"_Proto", AnyData::Value {string {"NoSuchLocationProto"}}}}));
         server->DbStorage.WaitCommitChanges();
 
-        // A document without a '_Proto' section fails because a location is expected to carry one
-        bool is_error {false};
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadLocation(no_proto_id, is_error)));
-        CHECK(is_error);
+        // No section at all, a value that is not a string, an empty name and a name that no prototype has
+        for (ident_t loc_id : {no_proto_id, wrong_type_id, empty_proto_id, unknown_proto_id}) {
+            CAPTURE(loc_id);
 
-        // A '_Proto' section of the wrong value type is rejected before any hashing happens
-        is_error = false;
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadLocation(wrong_type_id, is_error)));
-        CHECK(is_error);
-
-        is_error = false;
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadLocation(empty_proto_id, is_error)));
-        CHECK(is_error);
-
-        // A well-formed name that no proto matches fails later, at proto resolution
-        is_error = false;
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.LoadLocation(unknown_proto_id, is_error)));
-        CHECK(is_error);
+            auto result {EntityLoadResult::Loaded};
+            CHECK_FALSE(server->EntityMngr.LoadLocation(loc_id, result));
+            CHECK(result == EntityLoadResult::Rejected);
+        }
     }
 
-    SECTION("LocationDropsMapIdsThatCannotBeLoaded")
+    SECTION("ListsThatNameNoRecordOnceAreRejected")
     {
         ident_t loc_id {900021};
-        ident_t missing_map_id {900022};
+        vector<int64_t> listed_ids {};
+
+        SECTION("Missing")
+        {
+            listed_ids = {900022};
+        }
+        SECTION("Zero")
+        {
+            listed_ids = {0};
+        }
+        SECTION("Twice")
+        {
+            listed_ids = {900023, 900023};
+        }
+        SECTION("TheHolderItself")
+        {
+            listed_ids = {900021};
+        }
 
         AnyData::Array map_ids {};
-        map_ids.EmplaceBack(AnyData::Value {numeric_cast<int64_t>(missing_map_id.underlying_value())});
+
+        for (int64_t listed_id : listed_ids) {
+            map_ids.EmplaceBack(AnyData::Value {listed_id});
+        }
 
         AnyData::Document loc_doc {};
         loc_doc.Assign("_Proto", AnyData::Value {string {"TestLocation"}});
         loc_doc.Assign("MapIds", AnyData::Value {std::move(map_ids)});
 
-        server->DbStorage.StartCommitChanges();
-        server->DbStorage.Insert(locations_collection, DataBaseKey {loc_id}, std::move(loc_doc));
-        server->DbStorage.WaitCommitChanges();
+        AnyData::Document map_doc {};
+        map_doc.Assign("_Proto", AnyData::Value {string {"TestMap"}});
+        map_doc.Assign("LocId", AnyData::Value {numeric_cast<int64_t>(loc_id.underlying_value())});
 
-        bool is_error {false};
-        auto loc {server->EntityMngr.LoadLocation(loc_id, is_error)};
+        server->DbStorage.Insert(locations_collection, DataBaseKey {loc_id}, loc_doc);
+        server->DbStorage.Insert(maps_collection, DataBaseKey {ident_t {900023}}, map_doc);
 
-        // The location itself restores, but the unloadable map is pruned from its id list
-        REQUIRE(static_cast<bool>(loc));
-        CHECK(is_error);
-        CHECK(loc->GetMapsCount() == 0);
-        CHECK(loc->GetMapIds().empty());
-
-        server->MapMngr.DestroyLocation(loc);
+        auto result {EntityLoadResult::Loaded};
+        CHECK_FALSE(server->EntityMngr.LoadLocation(loc_id, result));
+        CHECK(result == EntityLoadResult::Rejected);
+        CHECK(server->EntityMngr.GetLocationsCount() == 0);
+        CHECK(server->EntityMngr.GetMapsCount() == 0);
+        CHECK(server->DbStorage.Get(locations_collection, loc_id) == loc_doc);
     }
-
-    ignore_unused(maps_collection, items_collection);
 }
 
 TEST_CASE("TimeEventManagerCollectsReadyEventsAndNotifiesDispatcher")

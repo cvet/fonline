@@ -132,4 +132,31 @@ auto DataSource::MountPack(string_view dir, string_view name, bool maybe_not_ava
     throw DataSourceException("Data pack not found", path);
 }
 
+auto DataSource::GetContentHash() const -> uint64_t
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    // A pack keeps its catalog in this order, and the listing order of a directory differs from disk to disk
+    vector<string> paths {GetFileNames("", true, "")};
+    std::sort(paths.begin(), paths.end());
+
+    vector<ResourcePackEntryRef> entries {};
+    entries.reserve(paths.size());
+
+    for (string& path : paths) {
+        size_t size {};
+        uint64_t write_time {};
+        auto data {OpenFile(path, size, write_time)};
+        FO_VERIFY_AND_THROW(data, "Data source listed a file but did not open it", GetPackName(), path);
+
+        ResourcePackEntryRef entry {};
+        entry.Path = std::move(path);
+        entry.DecodedSize = numeric_cast<uint64_t>(size);
+        entry.FileContentHash = HashResourceBytes(RESOURCE_PACK_HASH_SEED, {data.get(), size});
+        entries.emplace_back(std::move(entry));
+    }
+
+    return ComputeResourcePackContentHash(entries);
+}
+
 FO_END_NAMESPACE

@@ -383,6 +383,7 @@ auto NativeScriptHost::GetInnerEntities(ptr<Entity> holder, int32_t holder_entry
 {
     const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
     holder->ValidateAccess();
+    _meta->ValidateHolderEntryAvailable(holder, entry.Entry);
 
     vector<ptr<const Entity>> entities {};
 
@@ -402,6 +403,7 @@ auto NativeScriptHost::GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_i
 {
     const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
     holder->ValidateAccess();
+    _meta->ValidateHolderEntryAvailable(holder, entry.Entry);
 
     ident_t entity_id {std::bit_cast<int64_t>(id)};
 
@@ -1689,6 +1691,7 @@ static auto ReadPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) ->
     }
     else {
         auto props {entity->GetProperties()};
+        prop->ValidateAvailable();
         props->ValidateForRawData(prop);
         prop_data.Pass(props->GetRawData(prop));
     }
@@ -1718,6 +1721,7 @@ static void ReadPlainValue(ptr<Entity> entity, ptr<const Property> prop, span<ui
         return;
     }
 
+    prop->ValidateAvailable();
     copy_value(entity->GetProperties()->GetRawData(prop));
 }
 

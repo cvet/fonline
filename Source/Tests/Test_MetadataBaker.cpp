@@ -55,6 +55,18 @@ static auto ReadMetadataTags(const vector<uint8_t>& output) -> map<string, vecto
     return tags;
 }
 
+static auto ReadGameRecords(const map<string, vector<vector<string>>>& tags, string_view section, size_t holder_index) -> vector<vector<string>>
+{
+    vector<vector<string>> records {};
+    std::ranges::copy_if(tags.at(string(section)), std::back_inserter(records), [holder_index](const auto& record) { return record[holder_index] == "Game"; });
+    return records;
+}
+
+static auto ContainsText(const vector<uint8_t>& data, string_view text) -> bool
+{
+    return !std::ranges::search(data, text, {}, [](uint8_t byte) { return static_cast<char>(byte); }).empty();
+}
+
 #if FO_ANGELSCRIPT_SCRIPTING
 static void ExpectMetadataBakerError(string_view script, string_view message)
 {
@@ -1674,6 +1686,208 @@ TEST_CASE("MetadataBakerEntityHolderScopes")
         invalid_rig.AddSourceFile("Scripts/UnknownHolder.cs", "///@ Entity Server ScopeTarget\n///@ EntityHolder Server MissingHolder ScopeTarget Children Persistent\n");
         MetadataBaker invalid_baker {invalid_rig.MakeContext()};
         REQUIRE_THROWS_WITH(invalid_baker.BakeFiles(invalid_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("unknown holder entity type"));
+    }
+}
+
+TEST_CASE("MetadataBakerGameValueScopes")
+{
+    BakerTests::TestRig rig {};
+
+    SECTION("names a role only in the pack of the server")
+    {
+        // Roles named like a flag must stay values, and a group or a property named Scope is no scope
+        rig.AddSourceFile("Scripts/GameValueScopes.cs", R"(
+///@ Entity Common ScopedRecord
+///@ Property Game Server int32 NodeCounter Mutable Scope = Node
+///@ Property Game Server int32 AuctionLots Mutable Scope = AuctionKeeper Persistent Group = Auction ^ 5
+///@ Property Game Common int32 SeasonStage Mutable PublicSync Scope = SeasonKeeper
+///@ Property Game Server bool Trade Component Scope = TradeKeeper
+///@ Property Game Server int32 Trade.Rate Scope = TradeKeeper Mutable Min = -7
+///@ Property Game Server int32 FlagRole Mutable Scope = Persistent
+///@ Property Game Server int32 MarkerRole Mutable Scope = Component
+///@ Property Game Server int32 Ungoverned Mutable Group = Scope
+///@ Property Game Server int32 Scope Mutable Scope = Node
+///@ Property ScopedRecord Server hstring Scope
+///@ EntityHolder Server Game ScopedRecord ServerRecords Scope = RecordKeeper Persistent
+///@ EntityHolder Server Game ScopedRecord FlagRecords Scope = Persistent
+///@ EntityHolder Common Game ScopedRecord SharedRecords Scope = ShowcaseKeeper PublicSync
+)");
+        MetadataBaker baker {rig.MakeContext("Metadata")};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        const auto& server_pack {rig.Outputs.at("Metadata.fometa-server")};
+        auto server_tags {ReadMetadataTags(server_pack)};
+
+        CHECK(ReadGameRecords(server_tags, "Property", 0) ==
+            vector<vector<string>> {
+                {"Game", "Server", "int32", "NodeCounter", "Mutable", "Scope", "=", "Node"},
+                {"Game", "Server", "int32", "AuctionLots", "Mutable", "Persistent", "Group", "=", "Auction", "^", "5", "Scope", "=", "AuctionKeeper"},
+                {"Game", "Common", "int32", "SeasonStage", "Mutable", "PublicSync", "Scope", "=", "SeasonKeeper"},
+                {"Game", "Server", "bool", "Trade", "Component", "Scope", "=", "TradeKeeper"},
+                {"Game", "Server", "int32", "Trade.Rate", "Mutable", "Min", "=", "-", "7", "Scope", "=", "TradeKeeper"},
+                {"Game", "Server", "int32", "FlagRole", "Mutable", "Scope", "=", "Persistent"},
+                {"Game", "Server", "int32", "MarkerRole", "Mutable", "Scope", "=", "Component"},
+                {"Game", "Server", "int32", "Ungoverned", "Mutable", "Group", "=", "Scope"},
+                {"Game", "Server", "int32", "Scope", "Mutable", "Scope", "=", "Node"},
+            });
+        CHECK(ReadGameRecords(server_tags, "EntityHolder", 1) ==
+            vector<vector<string>> {
+                {"Server", "Game", "ScopedRecord", "ServerRecords", "Persistent", "Scope", "=", "RecordKeeper"},
+                {"Server", "Game", "ScopedRecord", "FlagRecords", "Scope", "=", "Persistent"},
+                {"Common", "Game", "ScopedRecord", "SharedRecords", "PublicSync", "Scope", "=", "ShowcaseKeeper"},
+            });
+
+        for (string_view target : {"client", "mapper"}) {
+            CAPTURE(target);
+            const auto& player_pack {rig.Outputs.at(strex("Metadata.fometa-{}", target))};
+            auto player_tags {ReadMetadataTags(player_pack)};
+
+            // Every property keeps its place, only the scope is missing
+            CHECK(ReadGameRecords(player_tags, "Property", 0) ==
+                vector<vector<string>> {
+                    {"Game", "Server", "int32", "NodeCounter", "Mutable"},
+                    {"Game", "Server", "int32", "AuctionLots", "Mutable", "Persistent", "Group", "=", "Auction", "^", "5"},
+                    {"Game", "Common", "int32", "SeasonStage", "Mutable", "PublicSync"},
+                    {"Game", "Server", "bool", "Trade", "Component"},
+                    {"Game", "Server", "int32", "Trade.Rate", "Mutable", "Min", "=", "-", "7"},
+                    {"Game", "Server", "int32", "FlagRole", "Mutable"},
+                    {"Game", "Server", "int32", "MarkerRole", "Mutable"},
+                    {"Game", "Server", "int32", "Ungoverned", "Mutable", "Group", "=", "Scope"},
+                    {"Game", "Server", "int32", "Scope", "Mutable"},
+                });
+            CHECK(ReadGameRecords(player_tags, "EntityHolder", 1) ==
+                vector<vector<string>> {
+                    {"Stub", "Game", "", "ServerRecords", "Persistent"},
+                    {"Stub", "Game", "", "FlagRecords"},
+                    {"Common", "Game", "ScopedRecord", "SharedRecords", "PublicSync"},
+                });
+
+            // Nothing of a role may be left anywhere in the file, not only in the records that carry a scope
+            for (string_view role : {"AuctionKeeper", "SeasonKeeper", "TradeKeeper", "RecordKeeper", "ShowcaseKeeper"}) {
+                CAPTURE(role);
+                CHECK(ContainsText(server_pack, role));
+                CHECK_FALSE(ContainsText(player_pack, role));
+            }
+        }
+
+        for (string_view target : {"server", "client", "mapper"}) {
+            rig.AddBakedFile(strex("Metadata.fometa-{}", target), rig.Outputs.at(strex("Metadata.fometa-{}", target)));
+        }
+
+        BakerServerEngine server {rig.BakedFiles};
+        BakerClientEngine client {rig.BakedFiles};
+        BakerMapperEngine mapper {rig.BakedFiles};
+
+        // The packs differ, but their version stays common: a client of the same bake is accepted
+        CHECK_FALSE(server.GetMetadataVersion().empty());
+        CHECK(client.GetMetadataVersion() == server.GetMetadataVersion());
+        CHECK(mapper.GetMetadataVersion() == server.GetMetadataVersion());
+
+        auto server_game {server.GetPropertyRegistrar("Game")};
+        REQUIRE(server_game);
+
+        for (const auto& [name, role] : {pair<string_view, string_view> {"NodeCounter", ""}, {"Scope", ""}, {"AuctionLots", "AuctionKeeper"}, {"SeasonStage", "SeasonKeeper"}, {"Trade", "TradeKeeper"}, {"Trade.Rate", "TradeKeeper"}, {"FlagRole", "Persistent"}, {"MarkerRole", "Component"}, {"ServerRecordsIds", "RecordKeeper"}, {"FlagRecordsIds", "Persistent"}, {"SharedRecordsIds", "ShowcaseKeeper"}}) {
+            CAPTURE(name);
+            auto prop {server_game->FindProperty(name)};
+            REQUIRE(prop);
+            CHECK(prop->HasScope());
+            CHECK(prop->GetScopeRole() == role);
+        }
+
+        CHECK_FALSE(server_game->FindProperty("Ungoverned")->HasScope());
+        CHECK_FALSE(server.GetPropertyRegistrar("ScopedRecord")->FindProperty("Scope")->HasScope());
+        CHECK(server_game->FindProperty("AuctionLots")->IsPersistent());
+        CHECK_FALSE(server_game->FindProperty("FlagRole")->IsPersistent());
+        CHECK_FALSE(server_game->FindProperty("MarkerRole")->IsComponentItself());
+        CHECK(server_game->FindProperty("ServerRecordsIds")->IsPersistent());
+        CHECK_FALSE(server_game->FindProperty("FlagRecordsIds")->IsPersistent());
+
+        for (ptr<const EngineMetadata> player_meta : {ptr<const EngineMetadata> {&client}, ptr<const EngineMetadata> {&mapper}}) {
+            auto player_game {player_meta->GetPropertyRegistrar("Game")};
+            REQUIRE(player_game);
+            CHECK(player_game->GetPropertiesCount() == server_game->GetPropertiesCount());
+
+            for (size_t i {1}; i < player_game->GetPropertiesCount(); i++) {
+                auto prop {player_game->GetPropertyByIndexUnsafe(i)};
+                CAPTURE(prop->GetName());
+                CHECK(prop->GetName() == server_game->GetPropertyByIndexUnsafe(i)->GetName());
+                CHECK(prop->IsPersistent() == server_game->GetPropertyByIndexUnsafe(i)->IsPersistent());
+                CHECK(prop->GetScopeRole().empty());
+            }
+        }
+    }
+
+    SECTION("takes every word as the name of a role")
+    {
+        // A role is UTF-8 text, the second one is Cyrillic
+        rig.AddSourceFile("Scripts/RoleNames.cs", "///@ Property Game Server int32 DigitRole Mutable Scope = Keeper_2\n///@ Property Game Server int32 TextRole Scope = \xD0\x9C\xD0\xB8\xD1\x80 Mutable\n");
+        MetadataBaker baker {rig.MakeContext("Metadata")};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        CHECK(ReadGameRecords(ReadMetadataTags(rig.Outputs.at("Metadata.fometa-server")), "Property", 0) ==
+            vector<vector<string>> {
+                {"Game", "Server", "int32", "DigitRole", "Mutable", "Scope", "=", "Keeper_2"},
+                {"Game", "Server", "int32", "TextRole", "Mutable", "Scope", "=", "\xD0\x9C\xD0\xB8\xD1\x80"},
+            });
+    }
+
+    SECTION("stops the bake at a wrong scope")
+    {
+        struct WrongScope
+        {
+            string_view Script {};
+            string_view Message {};
+            string_view Name {};
+        };
+
+        constexpr string_view expected_value {"expected '=' and Node or a role name"};
+        constexpr string_view duplicate {"duplicate scope"};
+        constexpr string_view only_game {"only Game properties and holder entries have a scope"};
+        constexpr string_view client_property {"client property can't have a scope"};
+        constexpr string_view client_holder {"client holder entry can't have a scope"};
+        constexpr string_view virtual_property {"virtual property can't have a scope"};
+        constexpr string_view engine_name {"names starting with '_' belong to the engine"};
+
+        vector<WrongScope> cases {
+            {"///@ Property Game Server int32 Broken Mutable Scope", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope =", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope Node", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Scope Mutable = Node", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Scope Node Mutable", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = = Node", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = Auction.Keeper", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = Auction-Keeper", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = Auction/Keeper", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = Keeper?", expected_value, "Broken"},
+            {"///@ Property Game Server int32 Broken Scope = Node Mutable Scope = Node", duplicate, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = AuctionKeeper Scope = Node", duplicate, "Broken"},
+            {"///@ Property Game Server int32 Broken Mutable Scope = _Engine", engine_name, "Broken"},
+            {"///@ Property Critter Server int32 Broken Mutable Scope = Node", only_game, "Broken"},
+            {"///@ Property Game Client int32 Broken Mutable Scope = Node", client_property, "Broken"},
+            {"///@ Property Game Server int32 Broken Virtual Scope = Node", virtual_property, "Broken"},
+            {"///@ RefType Common Snapshot\n///@ Property Snapshot Common int32 Broken Scope = Node", only_game, "Broken"},
+            {"///@ FixedType Server Table\n///@ Property Table Server int32 Broken Scope = Node", only_game, "Broken"},
+            {"///@ Property Game Server bool Marker Component Scope = Node\n///@ Property Game Server int32 Marker.Broken Mutable Scope", expected_value, "Marker.Broken"},
+            {"///@ Entity Server Record\n///@ EntityHolder Server Game Record Broken Persistent Scope", expected_value, "Broken"},
+            {"///@ Entity Server Record\n///@ EntityHolder Server Game Record Broken Scope = Record.Keeper Persistent", expected_value, "Broken"},
+            {"///@ Entity Server Record\n///@ EntityHolder Server Game Record Broken Scope = Node Scope = Node", duplicate, "Broken"},
+            {"///@ Entity Server Record\n///@ EntityHolder Server Game Record Broken Scope = _Engine", engine_name, "Broken"},
+            {"///@ Entity Server Record\n///@ EntityHolder Server Critter Record Broken Scope = Node", only_game, "Broken"},
+            {"///@ Entity Client Record\n///@ EntityHolder Client Game Record Broken NoSync Scope = Node", client_holder, "Broken"},
+            {"///@ Entity Mapper Record\n///@ EntityHolder Mapper Game Record Broken NoSync Scope = Node", client_holder, "Broken"},
+        };
+
+        for (const auto& wrong : cases) {
+            CAPTURE(wrong.Script);
+            BakerTests::TestRig wrong_rig {};
+            wrong_rig.AddSourceFile("Scripts/WrongScope.cs", wrong.Script);
+            MetadataBaker baker {wrong_rig.MakeContext()};
+
+            // Every case has its fault in its last line
+            string expected {strex("Invalid Scope flag: {}\n- Scripts/WrongScope.cs\n- {}\n- {}", wrong.Message, std::ranges::count(wrong.Script, '\n') + 1, wrong.Name)};
+            CHECK_THROWS_WITH(baker.BakeFiles(wrong_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring(std::string(expected)));
+            CHECK(wrong_rig.Outputs.empty());
+        }
     }
 }
 

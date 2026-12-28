@@ -108,6 +108,18 @@ auto DataBase::GetRecordMark(hstring collection_name, const DataBaseKey& id) con
     return _impl->GetRecordMark(collection_name, id);
 }
 
+auto DataBase::GetKnownMark(hstring collection_name, const DataBaseKey& id) const -> int64_t
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetKnownMark(collection_name, id);
+}
+
+auto DataBase::GetOldWritesTime() const -> timespan
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->GetOldWritesTime();
+}
+
 auto DataBase::GetAllIds(hstring collection_name) const -> vector<DataBaseKey>
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -246,6 +258,18 @@ void DataBase::MarkRecords(hstring collection_name, const vector<DataBaseKey>& i
     _impl->MarkRecords(collection_name, ids, mark);
 }
 
+auto DataBase::InitializeOpLogs() -> bool
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    return _impl->InitializeOpLogs();
+}
+
+void DataBase::RestorePendingChanges()
+{
+    FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
+    _impl->RestorePendingChanges();
+}
+
 void DataBase::StartCommitChanges()
 {
     FO_VERIFY_AND_THROW(_impl, "Database implementation is null");
@@ -339,6 +363,14 @@ auto DataBaseImpl::GetRecordMark(hstring collection_name, const DataBaseKey& id)
     }
 
     return ReadRecords(collection_name, {id}).front().Mark;
+}
+
+auto DataBaseImpl::GetKnownMark(hstring collection_name, const DataBaseKey& id) const -> int64_t
+{
+    ValidateCollectionKey(collection_name, id);
+
+    scoped_lock locker {_stateLocker};
+    return GetKnownMark({collection_name, id});
 }
 
 auto DataBaseImpl::GetCollectionKeyType(hstring collection_name) const -> DataBaseKeyType
@@ -583,12 +615,17 @@ void DataBaseImpl::InitializeCollections(const DataBaseCollectionSchemas& collec
     }
 }
 
-void DataBaseImpl::InitializeOpLogs()
+auto DataBaseImpl::InitializeOpLogs() -> bool
 {
     FO_TRACE_ZONE(Database);
 
     if (!_opLogEnabled) {
-        return;
+        return false;
+    }
+
+    {
+        scoped_lock locker {_stateLocker};
+        FO_VERIFY_AND_THROW(!_commitThreadActive, "Recovery log has to be opened before commits start", _settings->DataBase.OpLogPath);
     }
 
     if (_settings->DataBase.OpLogPath.empty()) {
@@ -603,6 +640,12 @@ void DataBaseImpl::InitializeOpLogs()
         throw DataBaseException("Oplog directory can't be created", dir);
     }
 
+    // A start that goes on nevertheless finds no log to restore, and an operator can take the files
+    auto close_logs {scope_fail([this]() noexcept {
+        _pendingChangesLog.reset();
+        _committedChangesLog.reset();
+    })};
+
     _pendingChangesLog.emplace(std::move(pending_path));
     _committedChangesLog.emplace(std::move(committed_path));
 
@@ -612,6 +655,15 @@ void DataBaseImpl::InitializeOpLogs()
             (void)ParseLogCommand(command);
         }
     }
+
+    // After an interrupted cleanup only the progress is left, and the storage has everything. Files that contradict each
+    // other stop the start as well, because nobody can tell what the storage lacks
+    auto pending_portions {_pendingChangesLog->GetPortions()};
+    bool has_changes {!pending_portions.empty() && CountCommittedPortions() < pending_portions.size()};
+
+    CountLoggedChanges();
+
+    return has_changes;
 }
 
 void DataBaseImpl::RestorePendingChanges()
@@ -622,8 +674,20 @@ void DataBaseImpl::RestorePendingChanges()
         return;
     }
 
-    // The storage may still lose what it has got before the crash, and the replay would take that for saved
-    if (_pendingChangesLog->GetCommandsCount() != 0 && !TryReconnect()) {
+    uint64_t failures_before {0};
+
+    {
+        scoped_lock locker {_stateLocker};
+        FO_VERIFY_AND_THROW(!_commitThreadActive, "Recovery log has to be restored before commits start", _settings->DataBase.OpLogPath);
+
+        failures_before = _backendFailures;
+    }
+
+    FO_VERIFY_AND_THROW(_pendingChangesLog && _committedChangesLog, "Recovery log has to be opened before its changes are restored", _settings->DataBase.OpLogPath);
+
+    // The storage may still lose what it has got before the crash, and the replay would take that for saved. A request of
+    // this start may have failed as well, and only the storage can tell that it is back
+    if ((_pendingChangesLog->GetCommandsCount() != 0 || _backendFailed) && !TryReconnect()) {
         throw DataBaseException("Storage is not ready to take pending database changes", _settings->DataBase.OpLogPath);
     }
 
@@ -636,8 +700,7 @@ void DataBaseImpl::RestorePendingChanges()
         throw DataBaseException("Storage refused pending database changes, their records have a newer owner", _settings->DataBase.OpLogPath);
     }
 
-    _backendFailed = false;
-    OnPendingChangesRestored();
+    FinishRecovery(failures_before);
 }
 
 void DataBaseImpl::Insert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc)
@@ -836,6 +899,9 @@ void DataBaseImpl::StartCommitChanges()
         scoped_lock locker {_stateLocker};
 
         if (!_commitThreadActive) {
+            // What an earlier run has left goes before the first change of this one, and a failure needs an open log
+            FO_VERIFY_AND_THROW(IsLogRestored(), "Recovery log has to be restored before commits start", _settings->DataBase.OpLogPath);
+
             _commitThreadActive = true;
             _commitStartTime = nanotime::now();
         }
@@ -925,6 +991,10 @@ void DataBaseImpl::RestoreSnapshot(const_span<uint8_t> snapshot_data)
         }
         if (!InValidState()) {
             throw DataBaseException("Database snapshot restore requires a valid backend");
+        }
+        // The changes in the log belong to the world that is replaced. After the start the log belongs to the commits
+        if (!_commitThreadActive && !IsLogRestored()) {
+            throw DataBaseException("Database snapshot restore requires a restored recovery log", _settings->DataBase.OpLogPath);
         }
 
         _snapshotInProgress = true;
@@ -1869,23 +1939,7 @@ void DataBaseImpl::RecoverBackend()
 
         switch (_opLogEnabled ? ReplayPendingChanges() : ReplayResult::Restored) {
         case ReplayResult::Restored:
-            _failedReplays = 0;
-            _replayedChanges = 0;
-
-            {
-                scoped_lock locker {_stateLocker};
-
-                // A change of another thread may have failed after the reconnection, and its outcome is not confirmed
-                if (_backendFailures == failures_before) {
-                    _backendFailed = false;
-                    _directChangeLost = false;
-                }
-            }
-
-            if (_opLogEnabled) {
-                OnPendingChangesRestored();
-            }
-
+            FinishRecovery(failures_before);
             break;
         case ReplayResult::StorageFailed:
             if (_replayedChanges != replayed_before) {
@@ -1905,6 +1959,36 @@ void DataBaseImpl::RecoverBackend()
         exceptions::report_and_continue(ex);
         StartPanic("Failed to restore pending changes after successful backend reconnection");
     }
+}
+
+// Ends a recovery that has begun after `failures_before` failures and has left nothing in the log
+void DataBaseImpl::FinishRecovery(uint64_t failures_before)
+{
+    _failedReplays = 0;
+    _replayedChanges = 0;
+
+    {
+        scoped_lock locker {_stateLocker};
+
+        // A change of another thread may have failed after the reconnection, and its outcome is not confirmed
+        if (_backendFailures == failures_before) {
+            _backendFailed = false;
+            _directChangeLost = false;
+        }
+    }
+
+    if (_opLogEnabled) {
+        OnPendingChangesRestored();
+    }
+}
+
+auto DataBaseImpl::IsLogRestored() const -> bool
+{
+    if (!_opLogEnabled) {
+        return true;
+    }
+
+    return _pendingChangesLog && _committedChangesLog && _pendingChangesLog->GetCommandsCount() == 0 && _committedChangesLog->GetCommandsCount() == 0;
 }
 
 // Throws when the storage contradicts the log, then it needs a decision of an operator
@@ -2337,8 +2421,6 @@ auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection
 
     auto finish_connect {[&](unique_ptr<DataBaseImpl> impl) -> DataBase {
         impl->InitializeCollections(collection_schemas);
-        impl->InitializeOpLogs();
-        impl->RestorePendingChanges();
         return DataBase(std::move(impl));
     }};
 

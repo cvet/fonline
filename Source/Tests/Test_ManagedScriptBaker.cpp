@@ -1851,6 +1851,76 @@ TEST_CASE("ManagedScriptBaker emits the remote caller surface with the server cr
     CHECK(client_entities.find("PlayerClientCall") == string::npos);
 }
 
+TEST_CASE("ManagedScriptBaker names the role of a shared value above each of its members")
+{
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path core_dir {temp_dir.Path() / "CoreScripts"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts"};
+    WriteTextFile(core_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(temp_dir.Path() / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSharedValues");
+    rig.AddBakedFile("Metadata.fometa-server",
+        MakeMetadataBlob({
+            {"Entity", {{"ManagedRoute"}}},
+            {"EntityHolder", {{"Server", "Game", "ManagedRoute", "SharedRoute", "Scope", "=", "ManagedKeeper"}, {"Server", "Game", "ManagedRoute", "OwnRoute", "Scope", "=", "Node"}}},
+            {"Property", {{"Game", "Common", "int32", "SharedStage", "Mutable", "PublicSync", "Scope", "=", "ManagedKeeper"}, {"Game", "Server", "string", "SharedNews", "Mutable", "Scope", "=", "ManagedKeeper"}, {"Game", "Server", "bool", "SharedTrade", "Component", "Scope", "=", "ManagedKeeper"}, {"Game", "Server", "int32", "SharedTrade.Rate", "Mutable", "Scope", "=", "ManagedKeeper"}, {"Game", "Server", "int32", "OwnStage", "Mutable", "Scope", "=", "Node"}}},
+        }));
+    rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"Property", {{"Game", "Common", "int32", "SharedStage", "Mutable", "PublicSync"}}}}));
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+    ManagedScriptBaker baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
+    REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+    string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
+    constexpr string_view comment {"    // Shared value of the role ManagedKeeper, available only on the node that holds it\n"};
+    vector<string_view> members {
+        "public static int SharedStage",
+        "public static string SharedNews",
+        "public static GameSharedTradeComponent SharedTrade",
+        "public static bool HasSharedTrade",
+        "public int Rate",
+        "public static List<ident> SharedRouteIds",
+        "public static ManagedRoute AddSharedRoute()",
+        "public static bool HasSharedRoutes()",
+        "public static int GetSharedRoutes(ManagedRoute[] buffer)",
+        "public static System.Collections.Generic.List<ManagedRoute> GetSharedRoutes()",
+    };
+
+    for (string_view member : members) {
+        CAPTURE(member);
+        CHECK(server_entities.find(strex("{}    {}\n", comment, member).str()) != string::npos);
+    }
+
+    // Values of the node go without a comment
+    CHECK(server_entities.find("public static int OwnStage\n") != string::npos);
+    CHECK(server_entities.find("public static ManagedRoute AddOwnRoute()\n") != string::npos);
+
+    size_t comments {};
+
+    for (size_t pos {server_entities.find("Shared value of the role")}; pos != string::npos; pos = server_entities.find("Shared value of the role", pos + 1)) {
+        comments++;
+    }
+
+    CHECK(comments == members.size());
+
+    // A client pack carries no role, so the client API has the plain member
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("public static int SharedStage\n") != string::npos);
+    CHECK(client_entities.find("Shared value of the role") == string::npos);
+}
+
 TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly outside the server")
 {
     using namespace BakerTests;

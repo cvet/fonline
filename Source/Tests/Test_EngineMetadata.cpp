@@ -812,6 +812,126 @@ BoundsMaxZ = 2 2
 
 #endif
 
+TEST_CASE("GameValuesOfTheEngineBelongToTheNode")
+{
+    BakerTests::TestRig rig {};
+    rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
+    BakerServerEngine server {rig.BakedFiles};
+    BakerClientEngine client {rig.BakedFiles};
+
+    for (ptr<const EngineMetadata> meta : {ptr<const EngineMetadata> {&server}, ptr<const EngineMetadata> {&client}}) {
+        auto game_registrar {meta->GetPropertyRegistrar("Game")};
+        REQUIRE(game_registrar);
+
+        // A new property of the engine without a scope would stop every node of every project at its start
+        for (size_t i {1}; i < game_registrar->GetPropertiesCount(); i++) {
+            auto prop {game_registrar->GetPropertyByIndexUnsafe(i)};
+            CAPTURE(prop->GetName());
+            CHECK(prop->HasScope() != prop->IsEntityProperty());
+            CHECK(prop->GetScopeRole().empty());
+            CHECK_FALSE(prop->IsUnavailable());
+        }
+
+        for (string_view name : {"SynchronizedTime", "LastEntityId", "HistoryRecordsId", "FrameTime", "FrameDeltaTime", "FramesPerSecond"}) {
+            CAPTURE(name);
+            REQUIRE(game_registrar->FindProperty(name));
+            CHECK(game_registrar->FindProperty(name)->HasScope());
+        }
+
+        // What every entity type has carries no scope anywhere, not even at Game
+        for (string_view type_name : {"Game", "Player", "Location", "Map", "Critter", "Item"}) {
+            CAPTURE(type_name);
+            auto registrar {meta->GetPropertyRegistrar(type_name)};
+            REQUIRE(registrar);
+            REQUIRE(registrar->FindProperty("CustomHolderId"));
+            CHECK(registrar->FindProperty("CustomHolderId")->IsEntityProperty());
+            CHECK_FALSE(registrar->FindProperty("CustomHolderId")->HasScope());
+        }
+    }
+}
+
+TEST_CASE("HolderEntryOfGameCarriesItsScope")
+{
+    BakerTests::TestRig rig {};
+    rig.AddBakedFile("Metadata.fometa-server",
+        BakerTests::MakeMetadataBlob({
+            {"Entity", {{"ScopeRecord"}}},
+            {"EntityHolder",
+                {
+                    {"Server", "Game", "ScopeRecord", "RoleRecords", "Persistent", "Scope", "=", "Keeper"},
+                    {"Server", "Game", "ScopeRecord", "NodeRecords", "Scope", "=", "Node"},
+                    {"Server", "Game", "ScopeRecord", "FlagRecords", "Scope", "=", "Persistent"},
+                    {"Common", "Game", "ScopeRecord", "SharedRecords", "Scope", "=", "OwnerSync", "PublicSync"},
+                    {"Server", "Game", "ScopeRecord", "PlainRecords", "Persistent"},
+                    {"Server", "Critter", "ScopeRecord", "HeldRecords", "Persistent"},
+                    {"Common", "Critter", "ScopeRecord", "OwnRecords", "OwnerSync"},
+                    {"Stub", "Game", "", "ClientRecords"},
+                    {"Stub", "Critter", "", "ClientHeldRecords"},
+                }},
+        }));
+    rig.AddBakedFile("Metadata.fometa-client",
+        BakerTests::MakeMetadataBlob({
+            {"Entity", {{"ScopeRecord"}}},
+            {"EntityHolder",
+                {
+                    {"Stub", "Game", "", "RoleRecords", "Persistent"},
+                    {"Common", "Game", "ScopeRecord", "SharedRecords", "PublicSync"},
+                    {"Client", "Game", "ScopeRecord", "ClientRecords", "NoSync"},
+                }},
+        }));
+    BakerServerEngine server {rig.BakedFiles};
+    BakerClientEngine client {rig.BakedFiles};
+
+    auto check_entry {[](const EngineMetadata& meta, string_view holder, string_view entry, optional<string_view> role, bool persistent, EntityHolderEntrySync sync) {
+        CAPTURE(holder, entry);
+        const auto& entries {meta.GetEntityType(meta.Hashes.to_hashed_string(holder)).HolderEntries};
+        REQUIRE(entries.contains(meta.Hashes.to_hashed_string(entry)));
+        const auto& desc {entries.at(meta.Hashes.to_hashed_string(entry))};
+        REQUIRE(desc.IdsProperty);
+        CHECK(desc.IdsProperty == meta.GetPropertyRegistrar(holder)->FindProperty(strex("{}Ids", entry)));
+        CHECK(desc.IdsProperty->HasScope() == role.has_value());
+        CHECK(desc.IdsProperty->GetScopeRole() == role.value_or(string_view {}));
+        CHECK(desc.Persistent == persistent);
+        CHECK(desc.IdsProperty->IsPersistent() == persistent);
+        CHECK(desc.Sync == sync);
+        CHECK(meta.ResolveEnumValue(strex("{}Property", holder), strex("{}Ids", entry)) == desc.IdsProperty->GetRegIndex());
+    }};
+
+    // A role named like a flag changes no flag of its entry
+    check_entry(server, "Game", "RoleRecords", "Keeper", true, EntityHolderEntrySync::NoSync);
+    check_entry(server, "Game", "NodeRecords", "", false, EntityHolderEntrySync::NoSync);
+    check_entry(server, "Game", "FlagRecords", "Persistent", false, EntityHolderEntrySync::NoSync);
+    check_entry(server, "Game", "SharedRecords", "OwnerSync", false, EntityHolderEntrySync::PublicSync);
+    check_entry(server, "Game", "PlainRecords", std::nullopt, true, EntityHolderEntrySync::NoSync);
+    check_entry(server, "Critter", "HeldRecords", std::nullopt, true, EntityHolderEntrySync::NoSync);
+    check_entry(server, "Critter", "OwnRecords", std::nullopt, false, EntityHolderEntrySync::OwnerSync);
+    check_entry(client, "Game", "SharedRecords", std::nullopt, false, EntityHolderEntrySync::PublicSync);
+    check_entry(client, "Game", "ClientRecords", std::nullopt, false, EntityHolderEntrySync::NoSync);
+
+    // An entry of the client leaves only an empty list on the server, which every node has for itself
+    auto server_game {server.GetPropertyRegistrar("Game")};
+    REQUIRE(server_game->FindProperty("ClientRecordsIds"));
+    CHECK(server_game->FindProperty("ClientRecordsIds")->HasScope());
+    CHECK(server_game->FindProperty("ClientRecordsIds")->GetScopeRole().empty());
+    CHECK(server.ResolveEnumValue("GameProperty", "ClientRecordsIds") == server_game->FindProperty("ClientRecordsIds")->GetRegIndex());
+    CHECK_FALSE(server.GetEntityType(server.Hashes.to_hashed_string("Game")).HolderEntries.contains(server.Hashes.to_hashed_string("ClientRecords")));
+    REQUIRE(server.GetPropertyRegistrar("Critter")->FindProperty("ClientHeldRecordsIds"));
+    CHECK_FALSE(server.GetPropertyRegistrar("Critter")->FindProperty("ClientHeldRecordsIds")->HasScope());
+    REQUIRE(client.GetPropertyRegistrar("Game")->FindProperty("RoleRecordsIds"));
+    CHECK_FALSE(client.GetPropertyRegistrar("Game")->FindProperty("RoleRecordsIds")->HasScope());
+
+    for (const vector<string_view>& broken_entry : {
+             vector<string_view> {"Server", "Game", "ScopeRecord", "BrokenRecords", "Scope"},
+             vector<string_view> {"Server", "Game", "ScopeRecord", "BrokenRecords", "Persistent", "Scope", "="},
+             vector<string_view> {"Server", "Game", "ScopeRecord", "BrokenRecords", "Scope", "Node", "Persistent"},
+         }) {
+        BakerTests::TestRig broken_rig {};
+        broken_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"ScopeRecord"}}}, {"EntityHolder", {broken_entry}}}));
+        CHECK_THROWS_WITH(BakerServerEngine {broken_rig.BakedFiles}, Catch::Matchers::ContainsSubstring("EntityHolder metadata record has a scope without a value"));
+    }
+}
+
 TEST_CASE("PropertyRemovePermanentlyRetiresTheName")
 {
     EngineMetadata meta {[] { }};

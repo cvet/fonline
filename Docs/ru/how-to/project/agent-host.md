@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"28b5f34c906069e8526ec36da89827bf437b4bf44b2467073a9472696f09cd3f"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"bf22c3547e1703ad38d28747a9e21eca43b9a59ddc63b493d75134076e7f7de1"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -179,7 +179,10 @@ Mapper и viewers дают редактирование через свои см
 `maxExecutionMs`, `maxLockWaitMs` и `uptimeMs`. Лог сообщает о тех же превышениях
 независимо, сводя повторы в одну строку за окно
 (см. [Managed C#](../scripting/managed-csharp.md)). `recentScriptOverruns` хранит последние
-16 таких объектов, от старых к новым.
+16 таких объектов, от старых к новым. На узле
+[сети серверов](../../explanation/runtime/server-network.md#what-an-operator-sees) в `stats`
+есть объект `node` с полями `name`, `network`, `run`, `build`, `fingerprint`, `parts`,
+`roles` и `waitingReleases`.
 
 Если `Agent.Enabled` установлен, а сборка не содержит роли, клиент и mapper выбрасывают
 `AgentInterfaceException` при запуске

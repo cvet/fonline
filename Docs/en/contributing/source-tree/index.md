@@ -171,6 +171,8 @@ Authoritative runtime. It includes server startup/composition, players, critters
 
 Server behavior is usually where persistence, validation, and authoritative entity lifecycle questions start.
 
+Three modules own what a node of a [server network](../../explanation/runtime/server-network.md) holds. `NodeProtocol.*` decides which request to the database comes next and what its answer means; it uses neither a database nor threads. `ServerNode.*` runs these requests, answers the engine and gives parts and roles back in the background; on a single server it makes no requests. `NodeDirectory.*` owns the lock file and the token file in the directory of the node.
+
 ## `Source/Scripting/`
 
 Script integration and script-visible native method registration. `AngelScript/`, `Managed/`, and `Native/` hold the three backends. `Managed/` also owns C# CoreScripts, analyzers, runtime hosting, and backend tests. `Native/` owns the C boundary, the module SDK, the role manifest, and the library host of the optional C++20-module backend. Registration files are grouped by runtime side and entity type, such as common/client/server global methods and critter/item/map/player methods. Start with [Scripting](../../explanation/scripting-runtime/) and use [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), [Native C++ Scripting](../../how-to/scripting/native-cpp.md), or [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md) for the selected backend.

@@ -263,7 +263,7 @@ auto EngineMetadata::RegisterFixedType(string_view name, bool exported) -> ptr<P
     return entry.first->second.PropRegistrar;
 }
 
-void EngineMetadata::RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent)
+void EngineMetadata::RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent, string_view scope)
 {
     FO_VERIFY_AND_THROW(IsValidEntityType(target_type), "Invalid migration target entity type");
 
@@ -271,13 +271,26 @@ void EngineMetadata::RegsiterEntityHolderEntry(string_view holder_type, string_v
     FO_VERIFY_AND_THROW(it != _entityTypesByStr.end(), "Holder entry registration references an unknown holder entity type", holder_type, target_type, entry);
     FO_VERIFY_AND_THROW(it->second->HolderEntries.count(Hashes.to_hashed_string(entry)) == 0, "Holder entity type already has an entry with this name", holder_type, target_type, entry);
 
-    auto registrar {GetPropertyRegistrarForEdit(holder_type)};
-    ptr<const Property> prop {persistent ? //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "NoPostSetter", "CoreProperty"}) : //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "NoPostSetter", "CoreProperty"})};
-    RegisterEnumEntry(strex("{}Property", holder_type), strex("{}Ids", entry), numeric_cast<int32_t>(prop->GetRegIndex()));
+    ptr<const Property> prop {RegisterEntityHolderIdsProperty(holder_type, entry, persistent, scope)};
 
-    it->second->HolderEntries.emplace(Hashes.to_hashed_string(entry), EntityTypeDesc::HolderEntryDesc {.TargetType = Hashes.to_hashed_string(target_type), .Sync = sync, .Persistent = persistent});
+    it->second->HolderEntries.emplace(Hashes.to_hashed_string(entry), EntityTypeDesc::HolderEntryDesc {.TargetType = Hashes.to_hashed_string(target_type), .Sync = sync, .Persistent = persistent, .IdsProperty = prop});
+}
+
+auto EngineMetadata::RegisterEntityHolderIdsProperty(string_view holder_type, string_view entry, bool persistent, string_view scope) -> ptr<const Property>
+{
+    string prop_name {strex("{}Ids", entry).str()};
+    vector<string_view> tokens {"Server", "ident[]", prop_name, "NoPostSetter", "CoreProperty"};
+
+    if (persistent) {
+        tokens.emplace_back("Persistent");
+    }
+    if (!scope.empty()) {
+        tokens.insert(tokens.end(), {"Scope", "=", scope});
+    }
+
+    ptr<const Property> prop {GetPropertyRegistrarForEdit(holder_type)->RegisterProperty(tokens)};
+    RegisterEnumEntry(strex("{}Property", holder_type), prop_name, numeric_cast<int32_t>(prop->GetRegIndex()));
+    return prop;
 }
 
 void EngineMetadata::RegisterEnumGroup(string_view name, string_view underlying_type, unordered_map<string, int32_t>&& key_values)
@@ -916,13 +929,21 @@ auto EngineMetadata::GetFixedTypes() const noexcept -> const map<hstring, Entity
     return _fixedTypes;
 }
 
-auto EngineMetadata::GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) const -> ptr<const Property>
+auto EngineMetadata::GetEntityHolderIdsProp(ptr<const Entity> holder, hstring entry) const -> ptr<const Property>
 {
-    hstring prop_name {Hashes.to_hashed_string(strex("{}Ids", entry))};
-    auto holder_prop {holder->GetProperties()->GetRegistrar()->FindProperty(prop_name)};
-    FO_VERIFY_AND_THROW(holder_prop, "Missing required holder property");
+    const auto& holder_entries {GetEntityType(holder->GetTypeName()).HolderEntries};
+    auto it {holder_entries.find(entry)};
+    FO_VERIFY_AND_THROW(it != holder_entries.end() && it->second.IdsProperty, "Missing required holder property", holder->GetTypeName(), entry);
 
-    return holder_prop;
+    return it->second.IdsProperty;
+}
+
+void EngineMetadata::ValidateHolderEntryAvailable(ptr<const Entity> holder, hstring entry) const
+{
+    // Only Game has values of a role, entities of any other holder belong to its part
+    if (holder->IsGlobal()) {
+        GetEntityHolderIdsProp(holder, entry)->ValidateAvailable();
+    }
 }
 
 auto EngineMetadata::GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>

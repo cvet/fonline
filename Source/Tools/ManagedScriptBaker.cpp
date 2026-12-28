@@ -136,6 +136,7 @@ static auto HasMethodSignature(const vector<MethodDesc>& methods, string_view me
 static void AppendMethodProperties(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendMethods(ostringstream& out, const vector<MethodDesc>& methods, string_view owner_type_name, bool is_static, bool is_ref_type_owner, bool allow_native_bridge, bool is_synced_entity_owner, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
 static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view owner_type_name, unordered_set<string>& member_names);
+static void AppendScopeComment(ostringstream& out, string_view scope_role);
 static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names);
 static void AppendComponentAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, bool is_static, unordered_set<string>& member_names);
 static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_type_name, const EntityTypeDesc& desc, string_view target_name, bool is_static, unordered_set<string>& member_names, const ManagedAbiManifest& abi);
@@ -4559,6 +4560,14 @@ static void AppendDynamicRefTypeProperties(ostringstream& out, ptr<const Propert
     }
 }
 
+// Only the metadata of the server carries roles, so the client and mapper API never names one
+static void AppendScopeComment(ostringstream& out, string_view scope_role)
+{
+    if (!scope_role.empty()) {
+        out << CS_INDENT << "// Shared value of the role " << scope_role << ", available only on the node that holds it\n";
+    }
+}
+
 static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistrar> registrar, string_view component_name, bool is_static, bool allow_native_bridge, bool force_writable, bool shadows_entity_base, string_view direct_getter_owner, unordered_set<string>& member_names)
 {
     for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
@@ -4578,6 +4587,10 @@ static void AppendEntityProperties(ostringstream& out, ptr<const PropertyRegistr
         }
 
         string prop_name {EscapeCsIdentifier(prop->GetNameWithoutComponent())};
+
+        if (!member_names.contains(prop_name)) {
+            AppendScopeComment(out, prop->GetScopeRole());
+        }
 
         if (allow_native_bridge && CanUseManagedPropertyBridge(prop)) {
             AppendNativeProperty(out, prop, is_static, shadows_entity_base, direct_getter_owner, member_names);
@@ -4613,6 +4626,7 @@ static void AppendComponentAccessors(ostringstream& out, string_view owner_type_
         string has_accessor_name {EscapeCsIdentifier(strex("Has{}", component_name).str())};
 
         if (member_names.emplace(accessor_name).second) {
+            AppendScopeComment(out, prop->GetScopeRole());
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4641,6 +4655,7 @@ static void AppendComponentAccessors(ostringstream& out, string_view owner_type_
         }
 
         if (member_names.emplace(has_accessor_name).second) {
+            AppendScopeComment(out, prop->GetScopeRole());
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4876,9 +4891,11 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
         nptr<const ManagedAbiInnerEntry> abi_entry {FindManagedAbiInnerEntry(abi, owner_type_name, entry_name)};
         FO_VERIFY_AND_THROW(abi_entry, "Managed inner entry is missing from the ABI manifest", owner_type_name, entry_name);
         int32_t entry_id {abi_entry->Id};
+        string_view scope_role {holder_entry->IdsProperty->GetScopeRole()};
         ignore_unused(entry_literal);
 
         if (can_create_inner_entities && member_names.emplace(add_method_name).second) {
+            AppendScopeComment(out, scope_role);
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4907,6 +4924,7 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
         }
 
         if (member_names.emplace(has_method_name).second) {
+            AppendScopeComment(out, scope_role);
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4920,6 +4938,7 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
         }
 
         if (member_names.emplace(get_all_method_name).second) {
+            AppendScopeComment(out, scope_role);
             out << CS_INDENT << "public ";
 
             if (is_static) {
@@ -4946,6 +4965,7 @@ static void AppendEntityHolderAccessors(ostringstream& out, string_view owner_ty
             out << CS_INDENT << "    return __required;\n";
             out << CS_INDENT << "}\n\n";
 
+            AppendScopeComment(out, scope_role);
             out << CS_INDENT << "public ";
 
             if (is_static) {

@@ -164,6 +164,21 @@ void ServerEngine::UpdateAgentStatus(nanotime cur_time)
     stats["dbOldestQueuedChangeMs"] = db_queue_state.OldestChangeAge.to_ms<int64_t>();
     stats["dbLoggedChanges"] = db_queue_state.LoggedChanges;
 
+    if (Node.IsNetwork()) {
+        ServerNodeStatus node_status {Node.GetStatus()};
+
+        nlohmann::json node {};
+        node["name"] = node_status.Name;
+        node["network"] = node_status.NetworkId;
+        node["run"] = node_status.Run;
+        node["build"] = node_status.Build;
+        node["fingerprint"] = node_status.Fingerprint;
+        node["parts"] = node_status.Keys.HeldParts;
+        node["roles"] = node_status.Keys.HeldRoles;
+        node["waitingReleases"] = node_status.Keys.WaitingReleases;
+        stats["node"] = std::move(node);
+    }
+
     if (_stats.CpuUsageAvailable) {
         stats["cpu"] = {{"system", _stats.CpuSystemLoad}, {"process", _stats.CpuProcessLoad}};
     }

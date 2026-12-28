@@ -128,6 +128,19 @@ auto Location::GetMapIndex(hstring map_pid) const -> size_t
     throw GenericException("Map not found", map_pid);
 }
 
+auto Location::IsBeingLoaded() const noexcept -> bool
+{
+    // NOT LOCKED: a transfer covers only the maps, and the mark changes only while nobody else can cover them
+    FO_VALIDATE_ENTITY(NONE);
+    return _beingLoaded;
+}
+
+void Location::SetBeingLoaded(bool being_loaded) noexcept
+{
+    FO_VALIDATE_ENTITY(LOCKED);
+    _beingLoaded = being_loaded;
+}
+
 void Location::RestoreMap(ptr<Map> map)
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
@@ -146,16 +159,16 @@ void Location::AddMap(ptr<Map> map)
 {
     vec_add_unique_value(_locMaps, map.hold_ref());
 
+    map->SetLocId(GetId());
+    map->SetLocMapIndex(numeric_cast<int32_t>(_locMaps.size()) - 1);
+    map->SetLocation(this);
+
     // The restore index lists maps that have their own records; promotion lists a temporary one
     if (map->IsPersistent()) {
         auto map_ids {GetMapIds()};
         vec_add_unique_value(map_ids, map->GetId());
         SetMapIds(map_ids);
     }
-
-    map->SetLocId(GetId());
-    map->SetLocMapIndex(numeric_cast<int32_t>(_locMaps.size()) - 1);
-    map->SetLocation(this);
 
     if (IsPersistent()) {
         _engine->EntityMngr.MakePersistent(map, true);

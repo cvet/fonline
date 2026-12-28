@@ -161,11 +161,16 @@ public:
 
     explicit DbSQLite(ptr<DataBaseSettings> db_settings, string_view storage_dir, DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
-        _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)}
+        _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)},
+        _shared {fs::is_absolute_path(storage_dir)}
     {
         DataBaseSQLite::InitializeRuntime();
         (void)fs::create_directories(_storageDir);
         OpenDataBase();
+
+        // Without the thread there is no storage, and no destructor that would close its handles
+        auto close_handles {scope_fail([this]() noexcept { CloseDataBase(); })};
+
         StartCommitThread();
     }
 
@@ -176,8 +181,9 @@ public:
         CloseDataBase();
     }
 
-    // The locks of the file work between the processes of one machine
-    [[nodiscard]] auto IsShared() const noexcept -> bool override { return true; }
+    // The locks of the file work between the processes of one machine, but a relative directory is another one for every
+    // process with a writable root of its own
+    [[nodiscard]] auto IsShared() const noexcept -> bool override { return _shared; }
 
 protected:
     auto GetStringKeyEscaping() const noexcept -> DataBaseStringKeyEscaping override { return DataBaseStringKeyEscaping::Hex; }
@@ -647,6 +653,7 @@ private:
     }
 
     // Called by SQLite again and again while another process holds a lock, zero gives up
+    // FO_RAW_POINTER_ALLOWLIST: signature of a SQLite callback
     static auto WaitForLock(void* wait_start_data, int32_t earlier_attempts) -> int32_t
     {
         ptr<nanotime> wait_start {cast_from_void<nanotime*>(wait_start_data)};
@@ -771,6 +778,7 @@ private:
     }
 
     string _storageDir {};
+    bool _shared {};
     mutable mutex _writeLocker {};
     mutable mutex _readLocker {};
     nanotime _writerLockWaitStart FO_TSA_GUARDED_BY(_writeLocker) {};

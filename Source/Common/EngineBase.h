@@ -62,7 +62,7 @@ public:
     [[nodiscard]] auto IsFixedType(string_view type_name) const noexcept -> bool;
     [[nodiscard]] auto GetFixedType(hstring type_name) const -> const EntityTypeDesc&;
     [[nodiscard]] auto GetFixedTypes() const noexcept -> const map<hstring, EntityTypeDesc>&;
-    [[nodiscard]] auto GetEntityHolderIdsProp(ptr<Entity> holder, hstring entry) const -> ptr<const Property>;
+    [[nodiscard]] auto GetEntityHolderIdsProp(ptr<const Entity> holder, hstring entry) const -> ptr<const Property>;
     [[nodiscard]] auto GetAllEnums() const noexcept -> const auto& { return _enums; }
     [[nodiscard]] auto GetEnumUnderlyingType(string_view name) const noexcept -> nptr<const BaseTypeDesc>;
     [[nodiscard]] auto GetOutboundRemoteCalls() const noexcept -> ptr<const unordered_map<hstring, RemoteCallDesc>> { return &_outboundRemoteCalls; }
@@ -89,13 +89,16 @@ public:
     [[nodiscard]] auto GetProtoMigrators() const noexcept -> const auto& { return _protoMigrators; }
     [[nodiscard]] auto ResolveDocumentProto(hstring owner, hstring target, const AnyData::Document& document) const -> hstring;
     void VerifyDocumentMigrators() const;
+    // Refuses entities held by Game while the role of their entry belongs to another server
+    void ValidateHolderEntryAvailable(ptr<const Entity> holder, hstring entry) const;
 
     void RegisterSide(EngineSideKind side);
     void RegisterMetadataVersion(string_view version);
     void RegisterNativeScriptLibrary(string_view role);
     auto RegisterEntityType(string_view name, bool exported, bool is_global, bool has_protos, bool has_statics, bool has_abstract) -> ptr<PropertyRegistrar>;
     auto RegisterFixedType(string_view name, bool exported) -> ptr<PropertyRegistrar>;
-    void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent);
+    void RegsiterEntityHolderEntry(string_view holder_type, string_view target_type, string_view entry, EntityHolderEntrySync sync, bool persistent, string_view scope);
+    auto RegisterEntityHolderIdsProperty(string_view holder_type, string_view entry, bool persistent, string_view scope) -> ptr<const Property>;
     void RegisterEnumGroup(string_view name, string_view underlying_type, unordered_map<string, int32_t>&& key_values);
     void RegisterEnumEntry(string_view name, string_view entry_name, int32_t entry_value);
     void RegisterValueType(string_view name);

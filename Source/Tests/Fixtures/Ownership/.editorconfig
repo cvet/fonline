@@ -1,0 +1,3 @@
+# The probe calls the synchronous requests in asynchronous methods too, and no awaitable form may pass for theirs
+[*.cs]
+dotnet_diagnostic.CA1849.severity = error

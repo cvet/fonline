@@ -63,6 +63,8 @@ The Engine also opens `DataBase.OpLogPath` and derives the committed-progress pa
 
 Both oplog files belong to capture and incident evidence. Preserve them with the backend snapshot, even when empty. Never edit, merge, reorder, partially copy, or manually truncate them.
 
+In a [server network](../../explanation/runtime/server-network.md) the durable set is the shared database and the directory of every node. A directory holds the two oplog files of its node and the token file `Node-<name>.tokens`. The token file has no game data, but without it a node that has not stopped cleanly cannot prove that its run is over, and its start is refused.
+
 ## Understand the recovery oplog
 
 The recovery oplog is not a backup, replication stream, audit history, or point-in-time log.
@@ -88,7 +90,7 @@ Before operating production, record one reviewed policy per environment:
 
 | Required field | What to record |
 |---|---|
-| Scope | Backend identity, complete storage set, both oplog paths, external files needed by game-owned persistence, and explicit exclusions |
+| Scope | Backend identity, complete storage set, both oplog paths, the directory of every node of a server network, external files needed by game-owned persistence, and explicit exclusions |
 | Consistency method | Graceful-stop copy, filesystem snapshot, SQLite-consistent backup, or Mongo/provider-native snapshot/dump; include the proven atomicity boundary |
 | Recovery objectives | RPO, RTO, backup frequency, replication lag allowance, and maximum acceptable restore age |
 | Retention | Rotation classes, off-site copies, legal/privacy expiry, deletion authority, and immutable-copy policy |
@@ -105,7 +107,7 @@ A stopped backup is the reusable baseline when no reviewed online method exists:
 1. Confirm the target environment, backup ID, restore destination, free capacity, retention class, and operator authority. Reject an ambiguous storage path or database name.
 2. Stop new sessions and game-owned mutating jobs through project infrastructure. The Engine has no traffic-drain protocol.
 3. Request graceful stop through the process route in [Release Operations](operations.md). Do not copy data merely because the process disappeared.
-4. Require `Server stopped!`, successful process exit, no critical database failure, and no warning that pending commits could not be guaranteed. If any is absent, switch to the incident capture path below.
+4. Require `Server stopped!`, successful process exit, no critical database failure, and no warning that pending commits could not be guaranteed. In a server network require this from every node, together with `Node <name> closed run <number>`. If any is absent, switch to the incident capture path below.
 5. Capture the backend using the backend-appropriate complete set. Capture both oplog files without modifying them.
 6. Create the sidecar manifest, hashes/inventory, and provider completion evidence. Make the backup immutable according to project policy before reopening traffic.
 7. Restore the new backup into an isolated environment and run the acceptance checks. A completed copy without a tested restore is only a backup candidate.
@@ -118,8 +120,8 @@ An online backup is acceptable only when the backend/provider method gives a doc
 After `Critical database failure`, a forced exit, corrupted storage, or a failed oplog replay:
 
 1. Remove traffic and prevent automated restart loops from mutating evidence.
-2. Preserve server logs, crash reports, health evidence, effective non-secret configuration identity, backend state, and both oplog files as one timestamped incident set.
-3. Do not start a second server against the same files or database namespace. Oplog handles use exclusive file locking, but that does not protect the backend from every external writer.
+2. Preserve server logs, crash reports, health evidence, effective non-secret configuration identity, backend state, and both oplog files as one timestamped incident set. Add the token file of a network node.
+3. Do not start a second server against the same files or database namespace. Oplog handles use exclusive file locking, but that does not protect the backend from every external writer. The other nodes of a server network may go on: what the failed node owned stays reserved for it.
 4. Do not truncate or repair production data in place. Clone the evidence and investigate the clone.
 5. Select a known-good backup whose code/data compatibility and integrity are proven. Treat the incident oplog as replay evidence only; do not assume it fills the interval since that backup.
 6. Escalate malformed/mismatched oplogs, insert conflicts, backend integrity failures, or unknown migration state to the project data owner before any production write.
@@ -139,6 +141,16 @@ Restore first to an isolated namespace or host with outbound player traffic and 
 9. Record actual restore duration, resulting recovery point, data loss against RPO, all commands/tools used, check results, and approver. Promote the restored environment only through the staged rollout/readiness procedure.
 
 Do not let an automatic startup migration modify the first restored copy before an unmodified baseline has been retained. Test forward migration, restart, and any promised rollback against clones.
+
+### Restore a server network
+
+The database of a [server network](../../explanation/runtime/server-network.md) also records which nodes run and what they own. Restore all of its collections together, and start it only with nodes: a server without `Server.NodeName` is refused.
+
+- A backup taken after a clean stop of all nodes needs nothing else. It has no open run, and every part of the world and every role is free.
+- A backup taken while nodes were running names their open runs. A node goes on from such a run only with the token file of the same time. Without these files the nodes refuse to start. Delete the record `Network` of the collection `NetworkState` in the restored database then, before the first start, and nothing else. This also frees everything that the nodes owned.
+- A recovery log belongs to one state of the database. When the nodes go back to a backup in their old directories, set their recovery logs aside first. A node refuses a log that is not from its own open run.
+
+Never delete the record while a node works on this database, and never delete the collection `NetworkCounters`: entity ids would be issued twice.
 
 ## Rehearse disaster recovery
 
@@ -168,6 +180,7 @@ A drill passes only when evidence identifies the backup, release unit, restore o
 | SQLite live copy omitted WAL state | Reject it; use a complete stopped copy or a proven SQLite-consistent method |
 | Mongo restore guarantee is unknown | Reject production promotion until provider consistency and write concern are documented |
 | Restored binary cannot read data or migration is one-way | Keep traffic closed and choose a compatible release/backup or approved forward recovery |
+| Nodes refuse to start on a restored database | The backup holds open runs, or a recovery log is newer than the backup; see [Restore a server network](#restore-a-server-network) |
 | Backend checks pass but semantic probe fails | Keep the restore isolated; route to the owning game schema/system maintainer |
 | A backup, log, or manifest exposes a secret | Restrict access, revoke/rotate the credential, preserve sanitized incident evidence, and follow [Security and Secrets](security-and-secrets.md) |
 
@@ -175,7 +188,7 @@ A drill passes only when evidence identifies the backup, release unit, restore o
 
 For every supported persistent backend, automate backup creation, isolated restore, integrity checks, server startup, semantic read/write/restart checks, and measured recovery evidence using synthetic data. Test the exact production topology and provider method in the project lane; Engine unit tests prove backend and oplog mechanics, not an operator's backup system.
 
-When persistence or recovery source changes, run `Source/Tests/Test_DataBase.cpp` through the Engine unit-test target. Run `Source/Tests/Test_DataBaseContract.cpp` for the promises every backend keeps and `BuildTools/tests/test_database_crash.py` for killed processes. Keep failure-injection coverage for spill-to-oplog, reconnect/replay, invalid records, conflicts, thresholds, and backend round trips. Run the package and release-operations lanes when a recovery unit or process procedure changes.
+When persistence or recovery source changes, run `Source/Tests/Test_DataBase.cpp` through the Engine unit-test target. Run `Source/Tests/Test_DataBaseContract.cpp` for the promises every backend keeps and `BuildTools/tests/test_database_crash.py` and `test_server_node_crash.py` for killed processes. Keep failure-injection coverage for spill-to-oplog, reconnect/replay, invalid records, conflicts, thresholds, and backend round trips. Run the package and release-operations lanes when a recovery unit or process procedure changes.
 
 ## Source paths inspected
 
@@ -187,7 +200,10 @@ When persistence or recovery source changes, run `Source/Tests/Test_DataBase.cpp
 - `Source/Server/DataBase-SQLite.cpp`
 - `Source/Server/DataBase-Mongo.cpp`
 - `Source/Server/DataBase-Memory.cpp`
+- `Source/Server/NodeProtocol.cpp`
+- `Source/Server/NodeDirectory.cpp`
 - `Source/Server/Server.cpp`
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_DataBaseContract.cpp`
 - `BuildTools/tests/test_database_crash.py`
+- `BuildTools/tests/test_server_node_crash.py`

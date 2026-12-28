@@ -70,7 +70,7 @@ internal sealed class ScriptSynchronizationContext : SynchronizationContext, IDi
             lock (SchedulerGate)
             {
                 if (context.GetSynchronousOwner() != null) {
-                    throw new InvalidOperationException("A synchronous script callback cannot yield an engine timer");
+                    throw new InvalidOperationException("A synchronous script callback cannot wait for the engine");
                 }
             }
         }

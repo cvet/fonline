@@ -8,7 +8,7 @@ permalink: /Docs/en/contributing/decisions/0008-server-network-foundation.html
 
 # ADR-0008: Server Network Foundation
 
-- Status: accepted, storage contract implemented
+- Status: accepted, storage contract and ownership implemented
 - Date: 2026-12-26
 - Owners: runtime, networking
 
@@ -82,8 +82,8 @@ The Engine should supply them as primitives and leave the topology to the projec
    admits the player. A login through any node uses the same redirect to the owner.
 7. **Shared data has one writer.** Other nodes hold read-only copies with version
    numbers and ask the writer for changes. Every server-side `Game` property declares
-   whether it belongs to a node or is shared. A network of two or more nodes does not
-   start while a declaration is missing.
+   whether it belongs to a node or is shared. A node does not start while a declaration
+   is missing, even when it is the only one, because it can't know who joins it later.
 8. **Different builds never run the world together.** The project gives each build a
    number that only grows, and the Engine adds a fingerprint of code, metadata, scripts
    and server resources. An older node does not start. A node with the same number and
@@ -92,7 +92,10 @@ The Engine should supply them as primitives and leave the topology to the projec
    conditional write switches the network to their build. The old nodes stop claiming,
    unload, release everything and exit; then one new node migrates the data. Old nodes
    learn about the switch from the shared database, so builds share only the format of
-   the network, node and ownership records.
+   the network record and of the ownership records. A node has no record of its own there:
+   it is an entry of the network record, and one conditional change of this record opens
+   the run of the node and declares its build. So a refused start declares nothing, and of
+   two builds that start at the same moment only one gets in.
 9. **Policy stays in the project.** The project decides which node owns what, when
    players move, how long to wait for a failed node, how often a working copy is
    returned and which data is shared. The Engine names no topology and no database
@@ -174,18 +177,23 @@ link stay behind interfaces, so a project can replace the implementation.
 ## Verification
 
 The storage contract is implemented, together with entity ids that servers of one database
-take in blocks from a common counter. No server can join a network yet. A stage is
-complete only with its own evidence:
+take in blocks from a common counter. Runs, ownership of parts and roles, loading and
+unloading of locations and the scope of `Game` values are implemented too, and
+[Server Network](../../explanation/runtime/server-network.md) describes them. Until the
+stage of failed nodes and the build switch lands, a crashed node keeps its parts until it
+starts again, and a node of another build is refused while another node has an open run
+of the present one. A stage is complete only with its own evidence:
 
 - storage contract: `Test_DataBaseContract.cpp` runs one suite for every backend. It
   covers refused writes and, for shareable backends, conditional changes from two
   connections at once. `test_database_crash.py` kills the server process and the database
   at random points of the write sequence;
 - ownership, return and transfer: a state-machine test without a network or a database
-  goes through different orders of events;
+  goes through different orders of events. For ownership this is `Test_NodeProtocol.cpp`;
 - network: several servers in one process fail at every step of a transfer, a return and
   a build switch, and the test proves that no part is loaded twice, identifiers stay
-  unique and the sum of values does not change;
+  unique and the sum of values does not change. For ownership these are
+  `Test_ServerNetwork.cpp` and, with processes that are killed, `test_server_node_crash.py`;
 - single server: the existing server and persistence tests pass.
 
 The record itself is checked with `python BuildTools/docs_prepare.py` and
@@ -195,6 +203,7 @@ The record itself is checked with `python BuildTools/docs_prepare.py` and
 
 - [Persistence](../../explanation/persistence/)
 - [Server Runtime](../../explanation/runtime/server.md)
+- [Server Network](../../explanation/runtime/server-network.md)
 - [Networking](../../explanation/authority-and-networking/)
 - [Release Operations](../../how-to/release/operations.md)
 - [Backup and Recovery](../../how-to/release/backup-and-recovery.md)

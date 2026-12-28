@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -113,6 +114,30 @@ class DocumentationRuntimeFoundationsTests(unittest.TestCase):
             self.assertEqual(legacy["state"], "redirect")
             self.assertEqual(legacy["redirect_to"], document_id)
             self.assertEqual(legacy["target"], canonical_path)
+
+    def test_server_network_example_is_the_code_that_the_tests_run(self) -> None:
+        csharp = (
+            ENGINE_ROOT / "Source/Tests/Fixtures/NetworkExample/Duties.cs"
+        ).read_text(encoding="utf-8")
+        script_tests = (
+            ENGINE_ROOT / "Source/Tests/Test_ServerOwnershipScripts.cpp"
+        ).read_text(encoding="utf-8")
+        angelscript = re.search(
+            r'EXAMPLE_SCRIPT \{R"script\(\n(.*?)\)script"\}', script_tests, re.DOTALL
+        )
+        self.assertIsNotNone(angelscript)
+
+        for language in ("en", "ru"):
+            page = (
+                ENGINE_ROOT
+                / f"Docs/{language}/explanation/runtime/server-network.md"
+            ).read_text(encoding="utf-8")
+
+            with self.subTest(language=language):
+                self.assertIn(f"```csharp\n{csharp.strip()}\n```", page)
+                self.assertIn(
+                    f"```angelscript\n{angelscript.group(1).strip()}\n```", page
+                )
 
 
 if __name__ == "__main__":

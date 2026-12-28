@@ -118,7 +118,10 @@ namespace
         auto Open() -> DataBase
         {
             DataBaseCollectionSchemas schemas {{_numbers, DataBaseKeyType::IntId}, {_otherNumbers, DataBaseKeyType::IntId}, {_names, DataBaseKeyType::String}};
-            return ConnectToDataBase(&_settings, _connection, schemas, [this]() { ++_panicCount; });
+            auto db {ConnectToDataBase(&_settings, _connection, schemas, [this]() { ++_panicCount; })};
+            (void)db.InitializeOpLogs();
+            db.RestorePendingChanges();
+            return db;
         }
 
         auto OpenStarted() -> DataBase
@@ -265,6 +268,9 @@ TEST_CASE("DataBaseContractStorageDeclaresWhetherItIsShared")
     auto db {storage.OpenStarted()};
 
     CHECK(db.IsShared() == (provider != "JSON"));
+
+    // Only a server of a database may still be busy with the writes of a process that is gone
+    CHECK((db.GetOldWritesTime() > timespan::zero) == (provider == "Mongo"));
 
     if (!db.IsShared()) {
         CHECK_THROWS_AS(storage.Open(), DataBaseException);

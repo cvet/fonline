@@ -72,6 +72,10 @@ public:
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
+    [[nodiscard]] auto GetPendingMap() noexcept -> nptr<Map>;
+    [[nodiscard]] auto HasPlace() const noexcept -> bool;
+    [[nodiscard]] auto IsStoredInLocation() const noexcept -> bool;
+    [[nodiscard]] auto HasOwnClaim() const noexcept -> bool;
     [[nodiscard]] auto HasAttachedCritters() const noexcept -> bool;
     [[nodiscard]] auto GetAttachedCritters() noexcept -> span<ptr<Critter>>;
     [[nodiscard]] auto GetAttachedCritters() const noexcept -> const_span<ptr<Critter>>;
@@ -95,6 +99,7 @@ public:
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
     void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
+    void DetachCompanions();
     void MoveAttachedCritters();
     void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);
@@ -104,6 +109,11 @@ public:
     void ChangeDir(mdir dir);
     void LockMapTransfers() noexcept;
     void UnlockMapTransfers() noexcept;
+    // The map whose stored list brings the critter back, set until the critter takes its place there
+    void SetPendingMap(nptr<Map> map) noexcept;
+    // Follows the record of the critter, which only the entity manager writes
+    void SetStoredInLocation(bool in_location) noexcept;
+    void SetOwnClaim() noexcept;
     void ClearAllAssociations() noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
@@ -194,6 +204,9 @@ private:
     unordered_set<ident_t> _visibleItems {};
     shared_ptr<OffMapGroup> _offMapGroup {};
     int32_t _lockMapTransfers {};
+    nptr<Map> _pendingMap {};
+    bool _storedInLocation {};
+    bool _ownClaim {}; // A claim without it belongs to a job that only looks for the critter
     EntityLock _ownedLock {};
 };
 

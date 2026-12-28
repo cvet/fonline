@@ -12,6 +12,8 @@ struct MemoryStorage
 {
     mutable mutex Locker {};
     unordered_map<string, DataBaseCollection> Collections FO_TSA_GUARDED_BY(Locker) {};
+    shared_ptr<DataBaseMemory::WriteHook> Hook FO_TSA_GUARDED_BY(Locker) {}; // Shared with those who are asking it
+    shared_ptr<DataBaseMemory::ReadHook> HookOfReads FO_TSA_GUARDED_BY(Locker) {};
 };
 
 // Process-wide on purpose: a named storage stands in for a database server that several engines connect to
@@ -23,12 +25,14 @@ struct NamedMemoryStoragesData
 FO_GLOBAL_DATA(NamedMemoryStoragesData, NamedMemoryStorages);
 
 static auto OpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>;
+static auto FindOpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>;
 
 class DbMemory final : public DataBaseImpl
 {
 public:
     explicit DbMemory(ptr<DataBaseSettings> db_settings, string_view storage_name, DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
+        _writer {db_settings},
         _storage {OpenMemoryStorage(storage_name)},
         _shared {!storage_name.empty()}
     {
@@ -77,6 +81,8 @@ protected:
     {
         FO_TRACE_ZONE(Database);
 
+        CallReadHook(collection_name, ids);
+
         scoped_lock locker {_storage->Locker};
 
         const auto& collection {_storage->Collections.at(collection_name.as_str())};
@@ -95,59 +101,73 @@ protected:
     {
         FO_TRACE_ZONE(Database);
 
-        DataBaseWriteResult result {};
+        return ChangeStorage(writes, DataBaseWriteResult {.Applied = writes.size()}, [&]() -> DataBaseWriteResult {
+            DataBaseWriteResult result {};
 
-        scoped_lock locker {_storage->Locker};
+            scoped_lock locker {_storage->Locker};
 
-        for (const auto& write : writes) {
-            auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
-            auto it {collection.try_emplace(write.RecordId).first};
-            bool applied {ApplyWrite(it->second, write, writer_number, result)};
+            for (const auto& write : writes) {
+                auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
+                auto it {collection.try_emplace(write.RecordId).first};
+                bool applied {ApplyWrite(it->second, write, writer_number, result)};
 
-            if (it->second.Empty()) {
-                collection.erase(it);
+                if (it->second.Empty()) {
+                    collection.erase(it);
+                }
+                if (!applied) {
+                    break;
+                }
             }
-            if (!applied) {
-                break;
-            }
-        }
 
-        return result;
+            return result;
+        });
     }
 
     auto WriteRecordIf(const DataBaseWrite& write, const AnyData::Document& expected, int64_t writer_number) -> DataBaseConditionResult override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storage->Locker};
+        return ChangeStorage(make_span(make_ptr(&write), 1), DataBaseConditionResult::Applied, [&]() -> DataBaseConditionResult {
+            scoped_lock locker {_storage->Locker};
 
-        auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
-        auto it {collection.try_emplace(write.RecordId).first};
-        auto result {ApplyWriteIf(it->second, write, expected, writer_number)};
+            auto& collection {_storage->Collections.at(write.CollectionName.as_str())};
+            auto it {collection.try_emplace(write.RecordId).first};
+            auto result {ApplyWriteIf(it->second, write, expected, writer_number)};
 
-        if (it->second.Empty()) {
-            collection.erase(it);
-        }
+            if (it->second.Empty()) {
+                collection.erase(it);
+            }
 
-        return result;
+            return result;
+        });
     }
 
     void WriteMarks(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark) override
     {
         FO_TRACE_ZONE(Database);
 
-        scoped_lock locker {_storage->Locker};
+        vector<DataBaseWrite> writes {vec_transform(ids, [&](const DataBaseKey& id) -> DataBaseWrite { return DataBaseWrite {.Type = DataBaseChangeType::Update, .CollectionName = collection_name, .RecordId = id, .KnownMark = mark}; })};
 
-        auto& collection {_storage->Collections.at(collection_name.as_str())};
+        (void)ChangeStorage(writes, true, [&]() -> bool {
+            scoped_lock locker {_storage->Locker};
 
-        for (const auto& id : ids) {
-            if (auto it {collection.find(id)}; it != collection.end()) {
-                (void)RaiseDocumentMark(it->second, mark);
+            auto& collection {_storage->Collections.at(collection_name.as_str())};
+
+            for (const auto& id : ids) {
+                if (auto it {collection.find(id)}; it != collection.end()) {
+                    (void)RaiseDocumentMark(it->second, mark);
+                }
             }
-        }
+
+            return true;
+        });
     }
 
-    auto TryReconnect() -> bool override { return true; }
+    auto TryReconnect() -> bool override
+    {
+        auto fate {AskWriteHook({})};
+        return fate == DataBaseMemory::WriteFate::Apply || fate == DataBaseMemory::WriteFate::Vanish;
+    }
 
     void DrawGui() override
     {
@@ -261,6 +281,55 @@ protected:
     }
 
 private:
+    // Does to the change what a test wants. `believed` is the answer to a writer whose change has vanished
+    template<typename Result, typename Change>
+    auto ChangeStorage(const_span<DataBaseWrite> writes, Result believed, const Change& change) -> Result
+    {
+        switch (AskWriteHook(writes)) {
+        case DataBaseMemory::WriteFate::Apply:
+            return change();
+        case DataBaseMemory::WriteFate::Fail:
+            break;
+        case DataBaseMemory::WriteFate::LoseAnswer:
+            (void)change();
+            break;
+        case DataBaseMemory::WriteFate::Vanish:
+            return believed;
+        }
+
+        throw DataBaseException("Memory storage gives no answer", writes.size());
+    }
+
+    // Without the lock of the storage, because the hook may hold this writer while the others go on
+    auto AskWriteHook(const_span<DataBaseWrite> writes) const -> DataBaseMemory::WriteFate
+    {
+        shared_ptr<DataBaseMemory::WriteHook> hook {};
+
+        {
+            scoped_lock locker {_storage->Locker};
+
+            hook = _storage->Hook;
+        }
+
+        return hook ? (*hook)(_writer, writes) : DataBaseMemory::WriteFate::Apply;
+    }
+
+    void CallReadHook(string_view collection_name, const_span<DataBaseKey> ids) const
+    {
+        shared_ptr<DataBaseMemory::ReadHook> hook {};
+
+        {
+            scoped_lock locker {_storage->Locker};
+
+            hook = _storage->HookOfReads;
+        }
+
+        if (hook) {
+            (*hook)(_writer, collection_name, ids);
+        }
+    }
+
+    ptr<const DataBaseSettings> _writer;
     shared_ptr<MemoryStorage> _storage;
     bool _shared {};
 };
@@ -268,6 +337,35 @@ private:
 auto DataBaseMemory::Create(ptr<DataBaseSettings> db_settings, string_view storage_name, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>
 {
     return safe_alloc::make_unique<DbMemory>(db_settings, storage_name, std::move(panic_callback));
+}
+
+void DataBaseMemory::SetWriteHook(string_view storage_name, WriteHook hook)
+{
+    auto storage {FindOpenMemoryStorage(storage_name)};
+    shared_ptr<WriteHook> replaced_hook {};
+
+    if (hook) {
+        replaced_hook = safe_alloc::make_shared<WriteHook>(std::move(hook));
+    }
+
+    // The former hook is destroyed after the lock, or later by the last one who is asking it
+    scoped_lock locker {storage->Locker};
+
+    std::swap(storage->Hook, replaced_hook);
+}
+
+void DataBaseMemory::SetReadHook(string_view storage_name, ReadHook hook)
+{
+    auto storage {FindOpenMemoryStorage(storage_name)};
+    shared_ptr<ReadHook> replaced_hook {};
+
+    if (hook) {
+        replaced_hook = safe_alloc::make_shared<ReadHook>(std::move(hook));
+    }
+
+    scoped_lock locker {storage->Locker};
+
+    std::swap(storage->HookOfReads, replaced_hook);
 }
 
 static auto OpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>
@@ -284,6 +382,25 @@ static auto OpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStor
     if (!storage) {
         storage = safe_alloc::make_shared<MemoryStorage>();
         known_storage = storage;
+    }
+
+    return storage;
+}
+
+static auto FindOpenMemoryStorage(string_view storage_name) -> shared_ptr<MemoryStorage>
+{
+    shared_ptr<MemoryStorage> storage {};
+
+    {
+        scoped_lock locker {NamedMemoryStorages->Locker};
+
+        if (auto it {NamedMemoryStorages->Storages.find(storage_name)}; it != NamedMemoryStorages->Storages.end()) {
+            storage = it->second.lock();
+        }
+    }
+
+    if (!storage) {
+        throw DataBaseException("Memory storage is not open", storage_name);
     }
 
     return storage;

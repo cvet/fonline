@@ -149,8 +149,18 @@ void ItemManager::DestroyItem(ptr<Item> item)
 
     EnsureEntitySynced(item);
 
-    // Redundant calls
-    if (item->IsDestroying() || item->IsDestroyed()) {
+    if (item->IsDestroyed()) {
+        return;
+    }
+
+    if (item->IsDestroying()) {
+        // A holder that ends in the finish event of the item still has to get rid of it
+        if (item->GetOwnership() != ItemOwnership::Nowhere) {
+            if (auto holder {GetItemHolder(item)}; holder->IsDestroying()) {
+                RemoveItemHolder(item, holder);
+            }
+        }
+
         return;
     }
 
@@ -165,6 +175,8 @@ void ItemManager::DestroyItem(ptr<Item> item)
         FO_VERIFY_AND_THROW(holder, "Missing required holder");
         ValidateEntityAccess(holder);
     }
+
+    _engine->EntityMngr.DeleteEntityRecord(item);
 
     // Tear off from environment
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; item->GetOwnership() != ItemOwnership::Nowhere || item->HasInnerItems() || item->HasInnerEntities();) {
@@ -199,7 +211,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
     _engine->TimeEventMngr.CancelAllForEntity(item);
     item->SetParent(nullptr);
     item->MarkAsDestroyed();
-    _engine->EntityMngr.UnregisterItem(item, true);
+    _engine->EntityMngr.UnregisterItem(item);
 }
 
 auto ItemManager::CloneItem(ptr<Item> source) -> ptr<Item>
@@ -227,6 +239,11 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>
 
     if (item->GetOwnership() == ItemOwnership::CritterInventory && item->GetCritterId() == to_cr->GetId()) {
         return item;
+    }
+
+    // Whoever is leaving the game takes nothing, and the item stays with its holder
+    if (to_cr->IsDestroying()) {
+        return nullptr;
     }
 
     auto holder {GetMoveSourceHolder(item)};
@@ -258,6 +275,10 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to
 
     if (item->GetOwnership() == ItemOwnership::MapHex && item->GetMapId() == to_map->GetId() && item->GetHex() == to_hex && item->GetDir() == to_dir) {
         return item;
+    }
+
+    if (to_map->IsDestroying()) {
+        return nullptr;
     }
 
     // A refused placement leaves the item with its holder
@@ -304,6 +325,10 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
 
     if (item->GetOwnership() == ItemOwnership::ItemContainer && item->GetContainerId() == to_cont->GetId() && item->GetContainerStack() == stack_id) {
         return item;
+    }
+
+    if (to_cont->IsDestroying()) {
+        return nullptr;
     }
 
     // A refused placement leaves the item with its holder

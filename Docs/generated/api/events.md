@@ -307,6 +307,15 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-game-onlocationinit-3c1343d630"></a>
 - [`symbol-script-event-server-game-onlocationinit-3c1343d630`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onlocationinit-3c1343d630)
 
+<a id="symbol-script-event-server-game-onlocationload-664c9ab7a5"></a>
+- [`symbol-script-event-server-game-onlocationload-664c9ab7a5`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onlocationload-664c9ab7a5)
+
+<a id="symbol-script-event-server-game-onlocationstartupload-81dc5798ea"></a>
+- [`symbol-script-event-server-game-onlocationstartupload-81dc5798ea`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onlocationstartupload-81dc5798ea)
+
+<a id="symbol-script-event-server-game-onlocationunload-56f4478afe"></a>
+- [`symbol-script-event-server-game-onlocationunload-56f4478afe`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onlocationunload-56f4478afe)
+
 <a id="symbol-script-event-server-game-onmapcritterin-633df28641"></a>
 - [`symbol-script-event-server-game-onmapcritterin-633df28641`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onmapcritterin-633df28641)
 
@@ -342,6 +351,12 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 
 <a id="symbol-script-event-server-game-onplayermovementauthority-27d30c0ebb"></a>
 - [`symbol-script-event-server-game-onplayermovementauthority-27d30c0ebb`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onplayermovementauthority-27d30c0ebb)
+
+<a id="symbol-script-event-server-game-onroleclaim-8f9c6ea456"></a>
+- [`symbol-script-event-server-game-onroleclaim-8f9c6ea456`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onroleclaim-8f9c6ea456)
+
+<a id="symbol-script-event-server-game-onrolerelease-2b1b2278d7"></a>
+- [`symbol-script-event-server-game-onrolerelease-2b1b2278d7`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onrolerelease-2b1b2278d7)
 
 <a id="symbol-script-event-server-game-onstart-60703820d5"></a>
 - [`symbol-script-event-server-game-onstart-60703820d5`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onstart-60703820d5)

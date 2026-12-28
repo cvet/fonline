@@ -28,17 +28,18 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 
 `Source/Server/DataBase.h` defines the public facade `DataBase`. It wraps a `DataBaseImpl` backend and exposes collection/document operations:
 
-- state/metrics: `InValidState()`, `IsShared()`, `GetQueueState()`, `GetDbRequestsPerMinute()`, `GetDbRequestsTotal()`;
+- state/metrics: `InValidState()`, `IsShared()`, `GetOldWritesTime()`, `GetQueueState()`, `GetDbRequestsPerMinute()`, `GetDbRequestsTotal()`;
 - enumeration: `GetAllIds()`, `GetAllIntIds()`, `GetAllStringIds()`;
 - reads: `Get()`, `GetMany()`, `Valid()`;
 - queued writes: `Insert()`, `Update()`, `UpdateFields()` (several fields of one record as one change), `Delete()`;
 - [conditional changes](#conditional-mutations): `TryInsert()`, `TryUpdate()`, `TryDelete()`, `CompareExchange()`, `AdvanceCounter()`, `RewindCounter()`;
-- [record marks](#record-marks): `GetWriterNumber()`, `RaiseWriterNumber()`, `GetRecordMark()`, `MarkRecords()`, `SetRefusalCallback()`;
+- [record marks](#record-marks): `GetWriterNumber()`, `RaiseWriterNumber()`, `GetRecordMark()`, `GetKnownMark()`, `MarkRecords()`, `SetRefusalCallback()`;
+- [steps of a start](#steps-of-a-start): `InitializeOpLogs()`, `RestorePendingChanges()`;
 - commit control: `StartCommitChanges()`, `WaitCommitChanges()`, `ClearChanges()`;
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
 
-`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `SQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `SQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
+`ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `SQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `SQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar. The function connects and creates the missing collections, and nothing else: the recovery log is a matter of the [steps of a start](#steps-of-a-start).
 
 `GetMany(collection, ids)` reads several records of one collection through one backend `GetRecords()` request and returns documents aligned with the requested ids: a missing record produces an empty document and a repeated id repeats the same result. Each document follows the `Get()` contract, with queued changes overlaid; only a record written during the batch read is fetched again. A change stops being overlaid when the storage has it and it leaves the queue. If that occurs after a read fetched the old record but before it checked the queue, the affected record is fetched again; unaffected records are not. `Get()` itself uses the same path for one id.
 
@@ -48,6 +49,21 @@ Active readers share a record generation, with each backend request capturing it
 
 `GetAllIds(collection)` and its typed `GetAllIntIds()` / `GetAllStringIds()` variants enumerate backend keys with pending inserts and deletes overlaid in queue order, matching what `Get()` can read. A pending delete removes a listed key; a pending insert adds it. If an insert or delete for that collection commits while backend keys are being listed, the listing is retried. Updates do not change the key set. `DataBaseGetAllDocumentIdsAppliesPendingInsertsAndDeletes` and `DataBaseGetAllDocumentIdsRelistsKeysCommittedDuringListing` cover the overlay and concurrent commit.
 
+### Steps of a start
+
+Reads and [conditional changes](#conditional-mutations) work as soon as the storage is connected. Queued changes wait until the owner of the storage has gone through these steps:
+
+1. `InitializeOpLogs()` opens the recovery log and returns `true` when it has changes that the storage lacks. A command that nobody can read, or two files that contradict each other, end this step before anything is written. After an exception both files are closed again, so this step has to be repeated before the next one.
+2. `RestorePendingChanges()` writes these changes into the storage. When there are some, or when a request has failed since the connection, it first asks the storage whether it is ready. After an exception the changes are still in the log, and the step may be repeated.
+3. `RestoreSnapshot()`, when the content has to be replaced. It is refused before the log is restored, because the changes in the log belong to the replaced content.
+4. `StartCommitChanges()` starts the queue. It refuses a log that is not restored, and the first two steps are refused after it.
+
+With `DataBase.OpLogEnabled` off, the first step returns `false` without looking for a file, and the second does nothing.
+
+A storage may still execute the last writes of a process that is gone, and they would come after the changes of the log or of the new process. `GetOldWritesTime()` tells how long this can last: 36 seconds for Mongo and zero for the other backends. The server therefore waits for this time between the first two steps when its log has changes, and a [node](../runtime/server-network.md) after every end that was not clean. Native code that opens a storage on its own has to do the same.
+
+`DataBaseCommitsNeedARestoredLog`, `DataBaseRestoreMayBeRepeatedAfterAFailure` and `DataBaseSnapshotRestoreNeedsARestoredLog` cover these rules.
+
 ## The storage contract
 
 A project, the entity code and a network of servers rely on the same promises of every backend, and none of them depends on the chosen product:
@@ -56,7 +72,7 @@ A project, the entity code and a network of servers rely on the same promises of
 2. **Barrier.** `WaitCommitChanges()` waits for the changes queued before the call. It returns `true` when the storage has them and no crash can take them back, and `false` when they have not reached the storage: the backend fails, the queue was thrown away, or nobody writes it yet.
 3. **Conditional changes.** The condition and the write are one step inside the storage. Every process sees the result, and it survives a crash once the call has returned.
 4. **Marks.** A record can carry a number, and a writer with a lower number is refused.
-5. **Sharing.** `IsShared()` tells whether several processes may keep the storage open. It is `true` for Mongo, for SQLite on one machine, and for a named Memory storage inside one process; JSON and an unnamed Memory storage belong to one server. This describes the storage and permits nothing yet: two servers that load the same world would change the same entities, so they still must not run on one database.
+5. **Sharing.** `IsShared()` tells whether several processes may keep the storage open. It is `true` for Mongo, for SQLite with an absolute directory on one machine, and for a named Memory storage inside one process. JSON, an unnamed Memory storage and SQLite with a relative directory belong to one server: a relative directory is another one for every process with a writable root of its own. This describes the storage and permits nothing by itself. Two servers that load the same world would change the same entities, so only the nodes of a [server network](../runtime/server-network.md) may run on one database, because each of them owns its part of the world.
 
 There is no transaction over several records. An operation that changes several of them has to choose an order in which every beginning is acceptable.
 
@@ -87,7 +103,9 @@ Server scripts expose `Game.DbTryInsertRecord(collection, id, keyValues)` and `G
 
 ## Record marks
 
-A process that lost its part of the data must not write there any more, even when it does not know about the loss yet. Every writer has a number, zero until `RaiseWriterNumber()` raises it, and `MarkRecords(collection, ids, mark)` stamps records with the number of the new owner. From then on the storage refuses a change whose writer has a lower number. Numbers and marks only grow. A single server never raises its number and never meets a mark.
+A process that lost its part of the data must not write there any more, even when it does not know about the loss yet. Every writer has a number, zero until `RaiseWriterNumber()` raises it, and `MarkRecords(collection, ids, mark)` stamps records with the number of the new owner. From then on the storage refuses a change whose writer has a lower number. Numbers and marks only grow. `GetRecordMark()` reads the mark of a record from the storage. `GetKnownMark()` returns the highest mark that this process has met on it, without a request.
+
+A single server never raises its number, and its own records have no marks. The first start of a [node](../runtime/server-network.md) marks the `Game` record, and when a node generates the world, this record has the field `_Incomplete` from the first change on: `true` until the whole world is stored, `false` after that. By the mark or by the field a single server recognizes the database of a network and refuses to start on it.
 
 The first refusal ends the queue of the refused process for good: nothing of it is written, neither to the storage nor to the recovery log, because the records belong to somebody else. `SetRefusalCallback()` receives the event instead of the panic callback; without a callback a refusal is a panic.
 
@@ -110,6 +128,8 @@ Core types:
 
 `DataBaseImpl::ValidateCollectionKey()` enforces that collection schemas and record IDs agree. When adding a new persistent collection, add the schema at the server/entity-manager layer and validate all backend implementations.
 
+The engine owns the collections `Game` and `History`, one collection for every entity type, and the collections of a [server network](../runtime/server-network.md#collections-in-the-database). Of the latter a single server has only `NetworkCounters`; `NetworkState`, `NetworkParts`, `NetworkRoles`, `NetworkNodeValues` and `NetworkRoleValues` appear with the first node. `DataBase.CustomCollections` can't take any of these names, on a single server either. `Game.Db*` methods refuse to write into `NetworkState`, `NetworkParts`, `NetworkRoles` and `NetworkCounters`, because their records tell which server may write what. Reading them is allowed.
+
 ## Backend interface
 
 `DataBaseImpl` is the backend base class. Backends must implement:
@@ -126,6 +146,7 @@ Core types:
 
 Backends can override:
 
+- `GetOldWritesTime()` when the storage may still execute writes of a process that is gone, zero by default;
 - `CreateSnapshotData()` and `RestoreSnapshotData()` when the backend can represent its whole content as bytes;
 - `MakeStoredDocument()` when a read returns something else than was written, as Mongo does with the names it has to escape;
 - `DrawGui()`;
@@ -174,7 +195,7 @@ The first block is taken with the first id, or at the end of the server start wh
 
 ## Backend-consistent snapshots
 
-`DataBase::CreateSnapshot()` returns the whole database content as bytes and `RestoreSnapshot(bytes)` puts such a content back. The database never names a file, creates a directory, or decides where a snapshot lives: storing the bytes is the caller's business. Shared `DataBaseImpl` logic requires an active commit thread for a capture, drains the pending commit queue, rejects a failed backend, then blocks new queued and conditional changes until the backend operation returns or throws. A restore requires an already drained queue and blocks producers the same way; afterwards every registered collection is ensured again, because an older snapshot can miss one. Concurrent snapshot operations serialize. Reads may continue, subject to the backend's own storage lock.
+`DataBase::CreateSnapshot()` returns the whole database content as bytes and `RestoreSnapshot(bytes)` puts such a content back. The database never names a file, creates a directory, or decides where a snapshot lives: storing the bytes is the caller's business. Shared `DataBaseImpl` logic requires an active commit thread for a capture, drains the pending commit queue, rejects a failed backend, then blocks new queued and conditional changes until the backend operation returns or throws. A restore requires an already drained queue and a [restored recovery log](#steps-of-a-start) and blocks producers the same way; afterwards every registered collection is ensured again, because an older snapshot can miss one. Concurrent snapshot operations serialize. Reads may continue, subject to the backend's own storage lock.
 
 A backend without a byte representation throws `DataBaseException` in both directions, so an unsupported backend fails loudly instead of returning an empty snapshot. These operations do not select slot names, publish packages, write manifests, capture Engine/runtime state, or authorize a save; those policies belong to the embedding session controller. The caller must first stop gameplay/runtime producers and materialize any exact state that needs to enter the commit queue.
 
@@ -239,7 +260,7 @@ When changing commit durability, validate failed-write recovery and pending-log 
 - JSON backend: file/directory-oriented storage and string-key escaping suitable for filesystem paths. `Storage.lock` keeps a second server out of the directory. Every record is written to a sibling file, synced and renamed. The directory of a collection is synced before the batch goes on to another collection and at the end of the batch, because changes of two directories may reach the disk in any order. A read or a listing throws when it cannot look into the directory, so an unreachable disk does not pass for absent records. After a failure the storage counts as ready when all its directories sync and a small file `Storage.probe` can be written and deleted, which a full or read-only disk refuses.
 - SQLite backend: enabled only when the build has `FO_DATABASE_SQLITE`, which is server-only — clients link no embedded database. Every collection is a table inside one `Storage.sqlite` file, journalled in WAL mode with `synchronous=FULL`; a batch is one transaction, and reads use a connection of their own, so they do not wait for a write. Several processes of one machine may work with the file, and a write waits up to 30 seconds for the transaction of another process before it fails. SQLite allocates through the engine memory system via `SQLITE_CONFIG_MALLOC`, and `CreateSnapshot()` returns the serialized page image rather than copying the live files.
 - Mongo backend: see [Mongo](#mongo) below.
-- Memory backend: useful for tests and non-durable runtime paths. `Memory` is private to the server; `Memory <name>` is shared by all connections of the process that use the name and disappears with the last of them.
+- Memory backend: useful for tests and non-durable runtime paths. `Memory` is private to the server; `Memory <name>` is shared by all connections of the process that use the name and disappears with the last of them. `DataBaseMemory::SetWriteHook()` lets a test decide the fate of every change of a named storage: the storage takes it, refuses it with an error, takes it and loses the answer, or loses the change itself while the writer believes that it is stored, as if the process had died.
 
 ### Mongo
 
@@ -267,7 +288,23 @@ Use empty JSON/SQLite storage: old EJSON/BSON has no reader/converter. Preserve 
 
 Persistence stores documents; entity state reaches those documents through property serialization and server entity-management code.
 
-A failed critter restoration reports the error but does not save persistent server-entity holder ID lists pruned to its partial runtime graph. Missing child documents therefore remain retryable without losing durable references. Successful pre-load handlers and explicit migrations still persist their changes normally.
+A stored location or critter is restored completely or not at all. A failed restoration names every missing or damaged record in the log and changes none, so the same load can be repeated once the records are repaired. Successful pre-load handlers and explicit migrations still persist their changes normally. The order of the restoration is described in [Server Runtime](../runtime/server.md#entity-ownership-and-persistence).
+
+### Where a critter comes back
+
+A critter comes back either with its location or alone, by its id. The field `_InLocation` in its record tells which of the two it is:
+
+| `_InLocation` | Meaning |
+| --- | --- |
+| `true` | The critter comes back with its location. Loading it by its id is refused |
+| `false` | The critter is loaded by its id, like every critter of a player. Its location comes back without it |
+| No such field | An older record. The list `CritterIds` of its map decides |
+
+The Engine writes the field with every new critter record and whenever a critter begins or ceases to come back with a location. A critter gets into the list of the map first and gets `true` after that; on the way out it gets `false` before the list forgets it. A crash between the two steps therefore never makes a critter look separate that a location brings back. The record has the last word: when it says `false`, names another map, or is gone, the location comes back without this critter and removes it from the list with a warning in the log.
+
+When a [migration rule](../../how-to/project/data-migrations.md) `Remove` takes away the prototype of a map or of its location, this place never comes back. The critters stored with it can then be loaded by their ids, and the Engine writes `false` into their records. A `Transform` rule that drops such a prototype does not have this effect, and its critters stay refused: use `Remove` for maps and locations.
+
+A project that edits stored records itself, in a migration or with a tool, has to change both places: whoever adds a critter to `CritterIds` of a stored map or removes it there also sets `_InLocation` of the critter. A new critter record may do without the field, then the list of the map decides.
 
 Relevant entity/property concepts from [Entity Model](../entity-and-property-model/):
 
@@ -306,7 +343,9 @@ Relevant tests include:
 - `Source/Tests/Test_DataBaseContract.cpp` for the contract of all backends; Mongo joins when `FO_TEST_MONGO_URI` names a disposable server;
 - `Source/Tests/Test_DataBaseRecoveryLog.cpp` for the file of a recovery log;
 - `Source/Tests/Test_IdSequence.cpp` for id blocks of several servers on one storage;
+- `Source/Tests/Test_ServerNetwork.cpp` for several complete servers on one storage, and for the number of requests of a single server;
 - `BuildTools/tests/test_database_crash.py` for killed and frozen processes. It needs `FO_TEST_UNIT_TEST_BINARY`, and `FO_TEST_MONGOD_BINARY` for the Mongo part, which starts a server of its own;
+- `BuildTools/tests/test_server_node_crash.py` for killed nodes of a [server network](../runtime/server-network.md), each with a recovery log of its own. It needs the same variables;
 - entity-management tests such as `Test_LocationAndEntityMgmt.cpp` when persistence affects saved entities;
 - backend-specific tests when enabled by build options.
 

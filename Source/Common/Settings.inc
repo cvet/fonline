@@ -454,6 +454,8 @@ SETTING(int32_t, Server, MoveBridgeReportHexes, 2); // Async-fix bridge length i
 SETTING(int32_t, Server, MoveFinishCatchUpMaxMs, 300); // Upper bound in milliseconds on the movement remainder a client-reported arrival may fast-forward; the effective allowance is also capped by the connection round trip
 SETTING(int32_t, Server, HealthFilePeriodMs, 300); // Health-file refresh job period in milliseconds
 SETTING(int32_t, Server, ShutdownGraceMs, 5000); // Grace period in milliseconds for in-flight worker jobs to drain on shutdown before parked entity-lock waiters are force-aborted
+SETTING(string, Server, NodeName); // Name of this server in a network of servers with one database: letters, digits, '-' and '_', up to 64. Empty for a single server. Every node needs a writable directory of its own
+SETTING(int64_t, Server, BuildNumber, 0); // Number of the project build, it only grows. Servers of different builds never work in one network at the same time, and a lower number does not start. Used only with NodeName
 SETTING_GROUP_END(Server);
 
 #undef SETTING

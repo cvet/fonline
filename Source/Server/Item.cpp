@@ -239,6 +239,13 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
     EnsureEntitySynced(item);
 
+    // The record of the item names its container as long as the container lists it
+    if (item->IsPersistent()) {
+        auto inner_item_ids {GetInnerItemIds()};
+        vec_remove_unique_value(inner_item_ids, item->GetId());
+        SetInnerItemIds(inner_item_ids);
+    }
+
     item->SetParent(nullptr);
     item->SetOwnership(ItemOwnership::Nowhere);
     item->SetContainerId({});
@@ -248,12 +255,6 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
 
     if (_innerItems->empty()) {
         _innerItems.reset();
-    }
-
-    if (item->IsPersistent()) {
-        auto inner_item_ids {GetInnerItemIds()};
-        vec_remove_unique_value(inner_item_ids, item->GetId());
-        SetInnerItemIds(inner_item_ids);
     }
 
     if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {

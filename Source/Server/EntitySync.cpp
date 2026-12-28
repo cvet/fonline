@@ -1130,8 +1130,11 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
 
     // Ownership by another active context is not enough, because this one must keep the lock alive when that
     // context releases; it also makes repeated retention idempotent
-    if (std::ranges::find(_heldLocks, lock) != _heldLocks.end() || std::ranges::find(_singletonLocks, lock) != _singletonLocks.end()) {
-        return;
+    if (lock->IsLockedByCurrentThread()) {
+        // From the latest one, or a context that takes over a whole location would search it again for every entity
+        if (std::find(_heldLocks.rbegin(), _heldLocks.rend(), lock) != _heldLocks.rend() || std::ranges::find(_singletonLocks, lock) != _singletonLocks.end()) {
+            return;
+        }
     }
 
     // Retention only, never a release-and-reacquire: the own lock and the marks up to the cover are taken as
@@ -1145,11 +1148,12 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
         if (!parent_lock || parent_lock == lock) {
             continue; // no lock, or shares `entity`'s lock — not a separate ancestor
         }
-        if (std::ranges::find(_heldLocks, parent_lock) != _heldLocks.end()) {
-            continue; // already covered exclusively
-        }
+        // The short list goes first, because a context that takes over a whole location asks for the same ancestors every time
         if (std::ranges::find(_heldDescendantHolds, parent_lock) != _heldDescendantHolds.end()) {
             continue; // already marked
+        }
+        if (std::ranges::find(_heldLocks, parent_lock) != _heldLocks.end()) {
+            continue; // already covered exclusively
         }
         if (std::ranges::find(add_marks, parent_lock) != add_marks.end()) {
             continue;
@@ -1163,7 +1167,12 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
     // and no acquired lock can end up missing from this context's release lists
     auto lock_owner {FindLockOwner(entity, lock)};
     _heldLocks.reserve(_heldLocks.size() + 1);
-    _heldLockOwners.reserve(_heldLockOwners.size() + 1);
+
+    // A vector reserves exactly what it is asked for, which would move the whole list for every entity
+    if (_heldLockOwners.size() == _heldLockOwners.capacity()) {
+        _heldLockOwners.reserve(std::max(_heldLockOwners.size() * 2, size_t {4}));
+    }
+
     _heldDescendantHolds.reserve(_heldDescendantHolds.size() + add_marks.size());
     _heldDescendantHoldOwners.reserve(_heldDescendantHoldOwners.size() + add_mark_owners.size());
 

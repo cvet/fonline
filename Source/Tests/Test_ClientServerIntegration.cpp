@@ -631,6 +631,127 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
     }
 }
 
+TEST_CASE("ServerKeepsClientThatWritesAClosedSharedValue")
+{
+    using namespace TestClientServerIntegration;
+
+    auto port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableZlibCompression, true);
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(HasInterthreadListener(port));
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    constexpr string_view log_key {"closed-shared-value-test"};
+    mutex log_locker {};
+    vector<string> dropped_writes {};
+    logging::set_callback(log_key, [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (message.find("Process_Property") != string_view::npos) {
+            scoped_lock locker {log_locker};
+            dropped_writes.emplace_back(message);
+        }
+    });
+    auto restore_logger {scope_exit([log_key]() noexcept { logging::set_callback(log_key, {}); })};
+
+    auto registrar {server->GetPropertyRegistrar("Game")};
+    REQUIRE(registrar);
+    auto mark_prop {registrar->FindProperty("UnitTestGameMark")};
+    REQUIRE(mark_prop);
+    REQUIRE(mark_prop->GetScopeRole() == "UnitTestKeeper");
+
+    auto run_locked {[&server](function<void()> action) {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+        action();
+    }};
+
+    run_locked([&] {
+        server->SetRemoteCallHandler(server->Hashes.to_hashed_string("UnitTestLogin"), [&](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) { ignore_unused(server->LoginPlayerToTempSession(caller.dyn_cast<Player>())); }, BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+        mark_prop->SetAvailable(false);
+    });
+
+    RawChannelClient client {port};
+    REQUIRE(WaitForServerConnectionCount(server, 1));
+    SendCompatibleHandshake(client, server);
+    REQUIRE(WaitForServerMessageCount(client, NetMessage::InitData, 1));
+
+    NetOutBuffer login {32};
+    login.StartMsg(NetMessage::RemoteCall);
+    login.Write<hstring>(server->Hashes.to_hashed_string("UnitTestLogin"));
+    login.Write<int32_t>(0);
+    login.EndMsg();
+    client.Send(login.GetData());
+    REQUIRE(WaitForServerMessageCount(client, NetMessage::LoginSuccess, 1));
+
+    size_t answers {0};
+
+    // The server takes the messages of a connection in order, so the answer to the ping comes after the write is over
+    auto write_mark {[&](int32_t value) {
+        NetOutBuffer write {64};
+        write.StartMsg(NetMessage::SendProperty);
+        write.Write<uint32_t>(sizeof(value));
+        write.Write(NetProperty::Game);
+        write.Write(mark_prop->GetRegIndex());
+        write.Write(value);
+        write.EndMsg();
+        client.Send(write.GetData());
+
+        NetOutBuffer ping {64};
+        ping.StartMsg(NetMessage::Ping);
+        ping.Write(false);
+        ping.Write(nanotime::now().milliseconds());
+        ping.EndMsg();
+        client.Send(ping.GetData());
+
+        answers++;
+        REQUIRE(WaitForServerMessageCount(client, NetMessage::TimeSync, answers));
+        CHECK_FALSE(client.IsDisconnected());
+        CHECK(GetServerConnectionCount(server) == 1);
+        CHECK(exception_reports.load() == 0);
+    }};
+
+    auto check_mark {[&](int32_t expected) { run_locked([&] { CHECK(server->GetProperties()->GetValueFast<int32_t>(mark_prop) == expected); }); }};
+
+    // Another server holds the role of the value, which the client can't know
+    write_mark(5);
+    check_mark(0);
+
+    {
+        // The log tells the operator which role is missing here, nothing about the client is stale
+        scoped_lock locker {log_locker};
+        REQUIRE(dropped_writes.size() == 1);
+        CHECK(dropped_writes.front().find("property 'UnitTestGameMark'") != string::npos);
+        CHECK(dropped_writes.front().find("role 'UnitTestKeeper'") != string::npos);
+        CHECK(dropped_writes.front().find("stale") == string::npos);
+    }
+
+    // The same message changes an open value, so only the closed role stopped it
+    run_locked([&] { mark_prop->SetAvailable(true); });
+    write_mark(6);
+    check_mark(6);
+
+    run_locked([&] { mark_prop->SetAvailable(false); });
+    write_mark(7);
+    check_mark(6);
+    run_locked([&] { mark_prop->SetAvailable(true); });
+}
+
 TEST_CASE("ServerDisconnectsPreLoginConnectionAfterLoginTimeout")
 {
     using namespace TestClientServerIntegration;

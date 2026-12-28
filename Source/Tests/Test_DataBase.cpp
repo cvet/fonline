@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "DataBase-Memory.h"
 #include "DataBase-Mongo.h"
 #include "DataBase-SQLite.h"
 #include "DataBase.h"
@@ -23,6 +24,8 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
+    using DataBaseMemory::WriteFate;
+
     template<typename T>
     auto FixedSettingForOverride(const T& setting) noexcept -> ptr<T>
     {
@@ -871,6 +874,13 @@ namespace
         vector<string> _messages FO_TSA_GUARDED_BY(_messagesLocker) {};
     };
 
+    // Names a storage in the memory of the process that only this test opens, as often as it wants
+    auto MakeMemoryStorageName(string_view test_name) -> string
+    {
+        static std::atomic_int32_t storage_number {};
+        return strex("{}_{}", test_name, ++storage_number).str();
+    }
+
     void ConfigureRecoverySettings(GlobalSettings& settings, string_view oplog_path)
     {
         *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = true;
@@ -884,6 +894,15 @@ namespace
     void DisableRecovery(GlobalSettings& settings)
     {
         *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = false;
+        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    }
+
+    // For a writer of a memory storage whose hook takes the answers away. A panic does not end the process
+    void ConfigureHookedWriter(GlobalSettings& settings, const ScopedRecoveryLogs& recovery_logs, bool log_enabled)
+    {
+        ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+        *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = log_enabled;
+        *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 1;
         *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
     }
 
@@ -2063,6 +2082,26 @@ TEST_CASE("DataBaseSnapshotRestoreWaitsForAConditionalChange")
     CHECK(db.SnapshotRecord(collection, id)["value"].AsInt64() == 2);
 }
 
+// The log has changes of the world that the snapshot replaces
+TEST_CASE("DataBaseSnapshotRestoreNeedsARestoredLog")
+{
+    GlobalSettings settings {false};
+    ScopedRecoveryLogs recovery_logs {"snapshot-needs-a-log"};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    WriteRecoveryLogs(recovery_logs, "insert test_collection 1001 {\"value\":1}\n");
+    vector<uint8_t> snapshot_data {1};
+    TestDataBase db {settings};
+    CHECK_THROWS_WITH(db.RestoreSnapshot(snapshot_data), Catch::Matchers::ContainsSubstring("Database snapshot restore requires a restored recovery log"));
+    CHECK(db.InitializeOpLogs());
+    CHECK_THROWS_WITH(db.RestoreSnapshot(snapshot_data), Catch::Matchers::ContainsSubstring("Database snapshot restore requires a restored recovery log"));
+
+    // The fake backend has no snapshots, and this is the only obstacle that is left
+    db.RestorePendingChanges();
+    CHECK_THROWS_WITH(db.RestoreSnapshot(snapshot_data), Catch::Matchers::ContainsSubstring("Database backend does not support snapshots"));
+    db.StartCommitChanges();
+    CHECK_THROWS_WITH(db.RestoreSnapshot(snapshot_data), Catch::Matchers::ContainsSubstring("Database backend does not support snapshots"));
+}
+
 TEST_CASE("DataBaseClearChangesDuringAWriteKeepsLaterChanges")
 {
     GlobalSettings settings {false};
@@ -2219,6 +2258,54 @@ TEST_CASE("DataBaseMarkingWaitsForEarlierChangesOfTheRecord")
     CHECK(db.WaitCommitChanges());
     CHECK(db.GetRecordMark(collection, id) == 5);
     CHECK(db.GetDocument(collection, id)["value"].AsInt64() == 3);
+}
+
+TEST_CASE("DataBaseKnownMarkCostsNoRequest")
+{
+    GlobalSettings settings {false};
+    GlobalSettings other_settings {false};
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    string connection {strex("Memory {}", MakeMemoryStorageName("known_mark")).str()};
+    ident_t id {1001};
+    ident_t other_id {1002};
+    auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+    auto other_db {ConnectToDataBase(&other_settings, connection, schemas, {})};
+    REQUIRE(db.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+    REQUIRE(db.TryInsert(collection, other_id, MakeDoc({{"value", 2}})));
+
+    auto check_known_mark {[&](const DataBase& asked_db, ident_t asked_id, int64_t mark) {
+        size_t requests {asked_db.GetDbRequestsTotal()};
+        CHECK(asked_db.GetKnownMark(collection, asked_id) == mark);
+        CHECK(asked_db.GetDbRequestsTotal() == requests);
+    }};
+
+    check_known_mark(db, id, 0);
+    db.MarkRecords(collection, {id}, 5);
+    check_known_mark(db, id, 5);
+    check_known_mark(db, other_id, 0);
+
+    // Another process learns about the mark with the record
+    check_known_mark(other_db, id, 0);
+    CHECK(other_db.Get(collection, id)["value"].AsInt64() == 1);
+    check_known_mark(other_db, id, 5);
+
+    other_db.MarkRecords(collection, {id, other_id}, 8);
+    check_known_mark(other_db, id, 8);
+    check_known_mark(db, id, 5);
+    CHECK(db.GetMany(collection, {other_id, id}).size() == 2);
+    check_known_mark(db, id, 8);
+    check_known_mark(db, other_id, 8);
+
+    // A record that has gone keeps its owner
+    other_db.RaiseWriterNumber(8);
+    REQUIRE(other_db.TryDelete(collection, id, {}));
+    CHECK_FALSE(db.Valid(collection, id));
+    check_known_mark(db, id, 8);
+
+    CHECK_THROWS_AS(db.GetKnownMark(collection, string {"1001"}), DataBaseException);
+    CHECK_THROWS_AS(db.GetKnownMark(hashes.to_hashed_string("unknown_collection"), id), DataBaseException);
 }
 
 TEST_CASE("DataBaseClearChangesStopsAWaitingConditionalChange")
@@ -3037,7 +3124,9 @@ TEST_CASE("DataBaseReplayMayGetFurtherInsideOnePortion")
 
 TEST_CASE("DataBaseRestoreRefusesACommittedLogOfOtherChanges")
 {
-    string_view committed_content {GENERATE("insert test_collection 1001 {\"value\":3}\n", "insert test_collection 1001 {\"value\":1}\ninsert test_collection 1002 {\"value\":2}\ndelete test_collection 1001\n")};
+    string_view committed_content {GENERATE("insert test_collection 1001 {\"value\":3}\n", //
+        "insert test_collection 1001 {\"value\":1}\ninsert test_collection 1002 {\"value\":3}\n", //
+        "insert test_collection 1001 {\"value\":1}\ninsert test_collection 1002 {\"value\":2}\ndelete test_collection 1001\n")};
     CAPTURE(committed_content);
     GlobalSettings settings {false};
     hash_storage hashes {};
@@ -3047,11 +3136,82 @@ TEST_CASE("DataBaseRestoreRefusesACommittedLogOfOtherChanges")
     WriteRecoveryLogs(recovery_logs, pending_content, committed_content);
 
     TestDataBase db {settings};
-    db.InitializeOpLogs();
-    CHECK_THROWS_AS(db.RestorePendingChanges(), DataBaseException);
+    CHECK_THROWS_WITH(db.InitializeOpLogs(), Catch::Matchers::ContainsSubstring("Committed database changes file doesn't match pending database changes file"));
+    CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Recovery log has to be opened before its changes are restored"));
     CHECK(db.GetBatchSizes().empty());
     CHECK(fs::read_file(recovery_logs.PendingPath()) == pending_content);
     CHECK(fs::read_file(recovery_logs.CommittedPath()) == string {committed_content});
+}
+
+// The replay writes a long log in steps, so it would save everything before the step with the command that nobody can read
+TEST_CASE("DataBaseRestoreRefusesALogWithAnUnreadableCommand")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"unreadable-log"};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    string readable_content {};
+
+    for (int64_t i {1}; i <= 300; i++) {
+        readable_content += strex("insert test_collection {} {{\"value\":1}}\n", i).str();
+    }
+
+    WriteRecoveryLogs(recovery_logs, readable_content + "upsert test_collection 301 {\"value\":1}\n");
+    TestDataBase db {settings};
+    CHECK_THROWS_WITH(db.InitializeOpLogs(), Catch::Matchers::ContainsSubstring("Oplog file has unknown command"));
+    CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Recovery log has to be opened before its changes are restored"));
+    CHECK(db.GetBatchSizes().empty());
+
+    // An operator can take the files while the server that has failed is still there
+    CHECK_NOTHROW(DataBaseRecoveryLog {string(recovery_logs.PendingPath())});
+    CHECK_NOTHROW(DataBaseRecoveryLog {string(recovery_logs.CommittedPath())});
+    WriteRecoveryLogs(recovery_logs, readable_content);
+    CHECK(db.InitializeOpLogs());
+    db.RestorePendingChanges();
+    CHECK(db.GetAllDocumentIds(collection).size() == 300);
+}
+
+TEST_CASE("DataBaseRestoreMayBeRepeatedAfterAFailure")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"repeated-restore"};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 1;
+    *FixedSettingForOverride(settings.DataBase.CommitBatchSize) = 256;
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    string pending_content {};
+
+    for (int64_t i {1}; i <= 20; i++) {
+        pending_content += strex("insert test_collection {} {{\"value\":1}}\n", i).str();
+    }
+
+    WriteRecoveryLogs(recovery_logs, pending_content);
+    std::atomic_int32_t panics {};
+    TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&] { ++panics; }};
+    db.SetWritesPerCall(1);
+    db.SetWriteFailuresAfter({19});
+    CHECK(db.InitializeOpLogs());
+    CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Storage failed while pending database changes were restored"));
+    CHECK(db.GetQueueState().LoggedChanges == 20);
+
+    db.RestorePendingChanges();
+    CHECK(db.GetQueueState().LoggedChanges == 0);
+    CHECK(db.GetAllDocumentIds(collection).size() == 20);
+
+    // How far the start has got says nothing about a later outage, where every attempt saves a little more
+    for (int64_t i {21}; i <= 40; i++) {
+        db.Insert(collection, ident_t {i}, MakeDoc({{"value", i}}));
+    }
+
+    db.SetWriteFailuresAfter(vector<size_t>(10, size_t {1}));
+    db.StartCommitChanges();
+    CHECK(WaitUntil([&] { return db.WaitCommitChanges() || panics != 0; }));
+    CHECK(panics == 0);
+    CHECK(db.GetFailuresLeft() == 0);
+    CHECK(db.GetAllDocumentIds(collection).size() == 40);
 }
 
 TEST_CASE("DataBaseReplayJoinsSmallPortions")
@@ -3337,6 +3497,186 @@ TEST_CASE("DataBaseInitializeOpLogsRejectsInvalidHexStringKey")
         TestDataBase db {settings, DataBaseStringKeyEscaping::Hex};
         REQUIRE_THROWS_AS(db.InitializeOpLogs(), DataBaseException);
     }
+}
+
+TEST_CASE("DataBaseConnectionLeavesTheRecoveryLogAlone")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"connection"};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+
+    {
+        auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+        CHECK_FALSE(fs::exists(recovery_logs.PendingPath()));
+        CHECK_FALSE(fs::exists(recovery_logs.CommittedPath()));
+    }
+
+    WriteRecoveryLogs(recovery_logs, "insert test_collection 1 {\"value\":1}\n");
+    auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+    CHECK(db.GetAllIntIds(collection).empty());
+
+    // An open log is closed for everybody else
+    {
+        DataBaseRecoveryLog pending_log {string(recovery_logs.PendingPath())};
+        DataBaseRecoveryLog committed_log {string(recovery_logs.CommittedPath())};
+        CHECK(pending_log.GetCommandsCount() == 1);
+        CHECK(committed_log.GetCommandsCount() == 0);
+    }
+
+    CHECK(db.InitializeOpLogs());
+    CHECK_THROWS_AS(DataBaseRecoveryLog {string(recovery_logs.PendingPath())}, DataBaseException);
+    CHECK_THROWS_AS(DataBaseRecoveryLog {string(recovery_logs.CommittedPath())}, DataBaseException);
+    CHECK(db.GetAllIntIds(collection).empty());
+
+    db.RestorePendingChanges();
+    CHECK(db.GetAllIntIds(collection) == vector<ident_t> {ident_t {1}});
+}
+
+TEST_CASE("DataBaseTellsWhetherTheLogHasChanges")
+{
+    struct LogState
+    {
+        string Name {};
+        string Pending {};
+        string Committed {};
+        size_t StoredRecords {}; // What the storage has got before the crash
+        size_t LoggedChanges {}; // What the log still has for it
+        size_t RestoredRecords {};
+    };
+
+    string first {"insert test_collection 1 {\"value\":1}\n"};
+    string both {first + "insert test_collection 2 {\"value\":2}\n"};
+    vector<LogState> states {
+        {.Name = "empty", .StoredRecords = 1, .RestoredRecords = 1},
+        {.Name = "pending", .Pending = both, .LoggedChanges = 2, .RestoredRecords = 2},
+        {.Name = "partly committed", .Pending = both, .Committed = first, .StoredRecords = 1, .LoggedChanges = 1, .RestoredRecords = 2},
+        // The log does not know what the storage has, only the replay finds it out
+        {.Name = "not confirmed", .Pending = both, .Committed = first, .StoredRecords = 2, .LoggedChanges = 1, .RestoredRecords = 2},
+        {.Name = "committed", .Pending = both, .Committed = both, .StoredRecords = 2, .RestoredRecords = 2},
+        {.Name = "interrupted cleanup", .Committed = both, .StoredRecords = 2, .RestoredRecords = 2},
+    };
+
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+
+    for (const auto& state : states) {
+        CAPTURE(state.Name);
+        GlobalSettings settings {false};
+        GlobalSettings other_settings {false};
+        ScopedRecoveryLogs recovery_logs {"log-state"};
+        string connection {strex("Memory {}", MakeMemoryStorageName("log_state")).str()};
+        auto other_db {ConnectToDataBase(&other_settings, connection, schemas, {})};
+
+        for (size_t i {1}; i <= state.StoredRecords; i++) {
+            REQUIRE(other_db.TryInsert(collection, ident_t {numeric_cast<int64_t>(i)}, MakeDoc({{"value", numeric_cast<int64_t>(i)}})));
+        }
+
+        WriteRecoveryLogs(recovery_logs, state.Pending, state.Committed);
+        auto check_logs {[&]() {
+            CHECK(fs::read_file(recovery_logs.PendingPath()) == optional<string> {state.Pending});
+            CHECK(fs::read_file(recovery_logs.CommittedPath()) == optional<string> {state.Committed});
+        }};
+
+        // Without the setting nobody looks into the files
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+            CHECK_FALSE(db.InitializeOpLogs());
+            db.RestorePendingChanges();
+        }
+
+        CHECK(other_db.GetAllIntIds(collection).size() == state.StoredRecords);
+        check_logs();
+        ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+
+        // Whoever leaves after the answer has changed nothing
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+            CHECK(db.InitializeOpLogs() == (state.LoggedChanges != 0));
+            CHECK(db.GetQueueState().LoggedChanges == state.LoggedChanges);
+        }
+
+        CHECK(other_db.GetAllIntIds(collection).size() == state.StoredRecords);
+        check_logs();
+
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+            CHECK(db.InitializeOpLogs() == (state.LoggedChanges != 0));
+            db.RestorePendingChanges();
+            CHECK(db.GetQueueState().LoggedChanges == 0);
+        }
+
+        CHECK(other_db.GetAllIntIds(collection).size() == state.RestoredRecords);
+        CheckRecoveryLogsCleared(recovery_logs);
+    }
+}
+
+TEST_CASE("DataBaseCommitsNeedARestoredLog")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"commits-need-a-log"};
+    ConfigureRecoverySettings(settings, recovery_logs.PendingPath());
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    string pending {"insert test_collection 1 {\"value\":1}\n"};
+
+    auto check_refusal {[&](DataBase& db) {
+        CHECK_THROWS_WITH(db.StartCommitChanges(), Catch::Matchers::ContainsSubstring("Recovery log has to be restored before commits start"));
+
+        // The commits have not started, so nothing leaves the queue
+        db.Insert(collection, ident_t {2}, MakeDoc({{"value", 2}}));
+        CHECK_FALSE(db.WaitCommitChanges());
+        CHECK(db.GetQueueState().PendingChanges == 1);
+        db.ClearChanges();
+    }};
+
+    {
+        auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+        check_refusal(db);
+        CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Recovery log has to be opened before its changes are restored"));
+        CHECK_FALSE(db.InitializeOpLogs());
+        db.StartCommitChanges();
+        db.Insert(collection, ident_t {2}, MakeDoc({{"value", 2}}));
+        CHECK(db.WaitCommitChanges());
+    }
+
+    // Changes that wait for the storage, that it has got already, and a cleanup that is not over
+    vector<pair<string, string>> logs {{pending, ""}, {pending, pending}, {"", pending}};
+
+    for (const auto& [pending_content, committed_content] : logs) {
+        CAPTURE(pending_content, committed_content);
+        WriteRecoveryLogs(recovery_logs, pending_content, committed_content);
+        auto db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+        (void)db.InitializeOpLogs();
+        check_refusal(db);
+
+        db.RestorePendingChanges();
+        db.StartCommitChanges();
+
+        // The log belongs to the commits from now on
+        CHECK_THROWS_WITH(db.InitializeOpLogs(), Catch::Matchers::ContainsSubstring("Recovery log has to be opened before commits start"));
+        CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Recovery log has to be restored before commits start"));
+        db.Insert(collection, ident_t {2}, MakeDoc({{"value", 2}}));
+        CHECK(db.WaitCommitChanges());
+    }
+
+    // The log of a storage that has failed since belongs to commits that go on
+    TestDataBase db {settings};
+    db.InitializeOpLogs();
+    db.StartCommitChanges();
+    db.SetBackendWriteFailure();
+    db.Insert(collection, ident_t {2}, MakeDoc({{"value", 2}}));
+    db.WaitUntilCommitOperationWrittenToOpLog();
+    CHECK_NOTHROW(db.StartCommitChanges());
+
+    db.SetBackendWriteFailure(false);
+    CHECK(WaitUntil([&]() { return db.WaitCommitChanges(); }));
+    CHECK(db.SnapshotRecord(collection, ident_t {2})["value"].AsInt64() == 2);
 }
 
 TEST_CASE("DataBaseWaitCommitChangesReturnsAfterSpillToOplog")
@@ -4309,6 +4649,8 @@ TEST_CASE("JsonDataBaseWaitsForADiskThatTakesNoFiles")
     auto storage_dir {*storage_scope.Dir() / "storage"};
     std::atomic_int32_t panics {};
     auto db {ConnectToDataBase(&settings, strex("JSON {}", fs::path_to_string(storage_dir)).str(), {{collection, DataBaseKeyType::IntId}}, [&panics] { ++panics; })};
+    (void)db.InitializeOpLogs();
+    db.RestorePendingChanges();
     db.StartCommitChanges();
 
     auto set_permissions {[&](std::filesystem::perms permissions) {
@@ -4351,6 +4693,8 @@ TEST_CASE("JsonDataBaseWaitsForAnUnreachableDirectory")
     ident_t updated_id {1001};
     ident_t deleted_id {1002};
     auto db {ConnectToDataBase(&settings, strex("JSON {}", fs::path_to_string(*storage_scope.Dir() / "storage")).str(), {{collection, DataBaseKeyType::IntId}}, {})};
+    (void)db.InitializeOpLogs();
+    db.RestorePendingChanges();
     db.Insert(collection, updated_id, MakeDoc({{"value", 1}}));
     db.Insert(collection, deleted_id, MakeDoc({{"value", 2}}));
     db.StartCommitChanges();
@@ -4582,6 +4926,779 @@ TEST_CASE("MemoryDataBaseBatchReadMatchesSingleReads")
     CheckBatchReadMatchesSingleReads(db, int_collection, string_collection, 1100);
 }
 
+TEST_CASE("MemoryDataBaseWriteHookDecidesTheFateOfEveryChange")
+{
+    struct FateOutcome
+    {
+        string Name {};
+        WriteFate Fate {};
+        bool Arrives {}; // The storage gets the change
+        bool Answered {}; // The writer believes that it has
+    };
+    struct ChangeKind
+    {
+        string Name {};
+        bool Queued {};
+        int64_t Mark {};
+        function<bool(DataBase&)> Make {}; // Returns whether the writer believes that the storage has the change
+        function<bool(const DataBase&)> IsStored {};
+    };
+
+    vector<FateOutcome> outcomes {
+        {.Name = "apply", .Fate = WriteFate::Apply, .Arrives = true, .Answered = true},
+        {.Name = "fail", .Fate = WriteFate::Fail},
+        {.Name = "lose answer", .Fate = WriteFate::LoseAnswer, .Arrives = true},
+        {.Name = "vanish", .Fate = WriteFate::Vanish, .Answered = true},
+    };
+
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    ident_t new_id {1002};
+    ident_t last_id {1003};
+
+    auto insert {[&](DataBase& db) {
+        db.Insert(collection, new_id, MakeDoc({{"value", 2}}));
+        return db.WaitCommitChanges();
+    }};
+    auto update {[&](DataBase& db) {
+        db.UpdateFields(collection, id, MakeDoc({{"value", 2}}));
+        return db.WaitCommitChanges();
+    }};
+    auto remove {[&](DataBase& db) {
+        db.Delete(collection, id);
+        return db.WaitCommitChanges();
+    }};
+    auto try_insert {[&](DataBase& db) { return db.TryInsert(collection, new_id, MakeDoc({{"value", 2}})); }};
+    auto try_update {[&](DataBase& db) { return db.TryUpdate(collection, id, MakeDoc({{"value", 1}}), MakeDoc({{"value", 2}})); }};
+    auto try_delete {[&](DataBase& db) { return db.TryDelete(collection, id, MakeDoc({{"value", 1}})); }};
+    auto mark {[&](DataBase& db) {
+        db.MarkRecords(collection, {id}, 5);
+        return true;
+    }};
+    auto is_inserted {[&](const DataBase& db) { return db.Valid(collection, new_id); }};
+    auto is_updated {[&](const DataBase& db) { return db.Get(collection, id)["value"].AsInt64() == 2; }};
+    auto is_deleted {[&](const DataBase& db) { return !db.Valid(collection, id); }};
+    auto is_marked {[&](const DataBase& db) { return db.GetRecordMark(collection, id) == 5; }};
+
+    vector<ChangeKind> kinds {};
+    kinds.emplace_back(ChangeKind {.Name = "insert", .Queued = true, .Make = insert, .IsStored = is_inserted});
+    kinds.emplace_back(ChangeKind {.Name = "update", .Queued = true, .Make = update, .IsStored = is_updated});
+    kinds.emplace_back(ChangeKind {.Name = "delete", .Queued = true, .Make = remove, .IsStored = is_deleted});
+    kinds.emplace_back(ChangeKind {.Name = "conditional insert", .Make = try_insert, .IsStored = is_inserted});
+    kinds.emplace_back(ChangeKind {.Name = "conditional update", .Make = try_update, .IsStored = is_updated});
+    kinds.emplace_back(ChangeKind {.Name = "conditional delete", .Make = try_delete, .IsStored = is_deleted});
+    kinds.emplace_back(ChangeKind {.Name = "mark", .Mark = 5, .Make = mark, .IsStored = is_marked});
+
+    auto check_change {[&](const ChangeKind& kind, const FateOutcome& outcome, bool log_enabled) {
+        CAPTURE(kind.Name, outcome.Name, log_enabled);
+        ScopedRecoveryLogs recovery_logs {"write-fate"};
+        GlobalSettings settings {false};
+        GlobalSettings observer_settings {false};
+        ConfigureHookedWriter(settings, recovery_logs, log_enabled);
+        string storage_name {MakeMemoryStorageName("write_fate")};
+        string connection {strex("Memory {}", storage_name).str()};
+        std::atomic_size_t asked_changes {};
+        std::atomic_bool storage_is_back {};
+        std::atomic_int32_t panics {};
+        auto observer {ConnectToDataBase(&observer_settings, connection, schemas, {})};
+        auto db {ConnectToDataBase(&settings, connection, schemas, [&panics] { ++panics; })};
+        REQUIRE(observer.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+        (void)db.InitializeOpLogs();
+        db.RestorePendingChanges();
+        db.StartCommitChanges();
+
+        ptr<const DataBaseSettings> hooked_writer {&settings};
+        DataBaseMemory::SetWriteHook(storage_name, [&, hooked_writer](ptr<const DataBaseSettings> writer, const_span<DataBaseWrite> writes) -> WriteFate {
+            if (writer != hooked_writer) {
+                return WriteFate::Apply;
+            }
+            if (writes.empty()) {
+                return storage_is_back ? WriteFate::Apply : WriteFate::Fail;
+            }
+
+            return ++asked_changes == 1 ? outcome.Fate : WriteFate::Apply;
+        });
+
+        bool believed {false};
+        bool unknown {false};
+
+        try {
+            believed = kind.Make(db);
+        }
+        catch (const DataBaseException&) {
+            unknown = true;
+        }
+
+        CHECK(believed == outcome.Answered);
+        CHECK(unknown == (!outcome.Answered && !kind.Queued));
+        CHECK(kind.IsStored(observer) == outcome.Arrives);
+        CHECK(db.InValidState() == outcome.Answered);
+        CHECK(db.GetKnownMark(collection, id) == (outcome.Answered ? kind.Mark : 0));
+
+        if (outcome.Answered) {
+            CHECK(kind.IsStored(db) == outcome.Arrives);
+        }
+        else {
+            CHECK_THROWS_AS(kind.IsStored(db), DataBaseException);
+
+            if (kind.Queued && !log_enabled) {
+                // Nothing can keep the change for a retry
+                REQUIRE(WaitUntil([&]() { return panics == 1; }));
+                CHECK(db.GetQueueState().PendingChanges == 1);
+                CHECK(asked_changes.load() == 1);
+                return;
+            }
+
+            size_t logged_changes {kind.Queued ? size_t {1} : size_t {0}};
+            REQUIRE(WaitUntil([&]() { return db.GetQueueState().LoggedChanges == logged_changes && db.GetQueueState().PendingChanges == 0; }));
+            CHECK(asked_changes.load() == 1);
+
+            storage_is_back = true;
+            REQUIRE(WaitUntil([&]() { return db.InValidState(); }));
+
+            // The log brings what has not arrived, while the caller of a conditional change has to look for itself
+            bool repeated {kind.Queued && !outcome.Arrives};
+            CHECK(kind.IsStored(db) == (outcome.Arrives || repeated));
+            CHECK(asked_changes.load() == (repeated ? size_t {2} : size_t {1}));
+        }
+
+        CHECK(db.GetQueueState().LoggedChanges == 0);
+        db.Insert(collection, last_id, MakeDoc({{"value", 3}}));
+        CHECK(db.WaitCommitChanges());
+        CHECK(observer.Valid(collection, last_id));
+        CHECK(panics.load() == 0);
+    }};
+
+    for (const auto& kind : kinds) {
+        for (const auto& outcome : outcomes) {
+            check_change(kind, outcome, false);
+            check_change(kind, outcome, true);
+        }
+    }
+}
+
+TEST_CASE("MemoryDataBaseWithoutAnAnswerKeepsTheBatchInTheLog")
+{
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+
+    for (auto fate : {WriteFate::Fail, WriteFate::LoseAnswer}) {
+        bool arrives {fate == WriteFate::LoseAnswer};
+        CAPTURE(arrives);
+        ScopedRecoveryLogs recovery_logs {"lost-batch"};
+        GlobalSettings settings {false};
+        GlobalSettings observer_settings {false};
+        ConfigureHookedWriter(settings, recovery_logs, true);
+        *FixedSettingForOverride(settings.DataBase.CommitBatchSize) = 16;
+        string storage_name {MakeMemoryStorageName("lost_batch")};
+        string connection {strex("Memory {}", storage_name).str()};
+        std::atomic_size_t asked_changes {};
+        auto observer {ConnectToDataBase(&observer_settings, connection, schemas, {})};
+        REQUIRE(observer.TryInsert(collection, ident_t {1}, MakeDoc({{"value", 1}})));
+
+        // The process ends while the storage is still away
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+            CHECK_FALSE(db.InitializeOpLogs());
+            db.RestorePendingChanges();
+            DataBaseMemory::SetWriteHook(storage_name, [&, fate](ptr<const DataBaseSettings>, const_span<DataBaseWrite> writes) -> WriteFate {
+                asked_changes += writes.size();
+                return fate;
+            });
+
+            db.Update(collection, ident_t {1}, "value", numeric_cast<int64_t>(2));
+            db.Insert(collection, ident_t {2}, MakeDoc({{"value", 3}}));
+            db.Delete(collection, ident_t {1});
+            db.StartCommitChanges();
+            CHECK_FALSE(db.WaitCommitChanges());
+            REQUIRE(WaitUntil([&]() { return db.GetQueueState().LoggedChanges == 3 && db.GetQueueState().PendingChanges == 0; }));
+        }
+
+        CHECK(asked_changes.load() == 3);
+        CHECK(observer.Valid(collection, ident_t {1}) == !arrives);
+        CHECK(observer.Valid(collection, ident_t {2}) == arrives);
+
+        // The next one writes only what the storage does not have
+        DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite> writes) -> WriteFate {
+            asked_changes += writes.size();
+            return WriteFate::Apply;
+        });
+
+        auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+        CHECK(db.InitializeOpLogs());
+        db.RestorePendingChanges();
+        CHECK(asked_changes.load() == (arrives ? size_t {3} : size_t {6}));
+        CHECK(observer.GetAllIntIds(collection) == vector<ident_t> {ident_t {2}});
+        CHECK(observer.Get(collection, ident_t {2})["value"].AsInt64() == 3);
+    }
+}
+
+TEST_CASE("MemoryDataBaseWriteHookDecidesWhenTheStorageIsBack")
+{
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+
+    for (auto good_fate : {WriteFate::Apply, WriteFate::Vanish}) {
+        CAPTURE(good_fate == WriteFate::Apply);
+        ScopedRecoveryLogs recovery_logs {"reconnection"};
+        GlobalSettings settings {false};
+        GlobalSettings observer_settings {false};
+        ConfigureHookedWriter(settings, recovery_logs, true);
+        string storage_name {MakeMemoryStorageName("reconnection")};
+        string connection {strex("Memory {}", storage_name).str()};
+        std::atomic<WriteFate> reconnection_fate {WriteFate::Fail};
+        std::atomic_size_t reconnections {};
+        std::atomic_size_t asked_changes {};
+        std::atomic_int32_t panics {};
+        auto observer {ConnectToDataBase(&observer_settings, connection, schemas, {})};
+        DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite> writes) -> WriteFate {
+            if (writes.empty()) {
+                ++reconnections;
+                return reconnection_fate;
+            }
+
+            return ++asked_changes == 1 ? WriteFate::Fail : WriteFate::Apply;
+        });
+
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, [&panics] { ++panics; })};
+            CHECK_FALSE(db.InitializeOpLogs());
+            db.RestorePendingChanges();
+            CHECK(reconnections.load() == 0);
+
+            db.StartCommitChanges();
+            db.Insert(collection, id, MakeDoc({{"value", 1}}));
+            CHECK_FALSE(db.WaitCommitChanges());
+
+            for (auto bad_fate : {WriteFate::Fail, WriteFate::LoseAnswer}) {
+                reconnection_fate = bad_fate;
+                size_t made_reconnections {reconnections};
+                REQUIRE(WaitUntil([&]() { return reconnections >= made_reconnections + 3; }));
+                CHECK_FALSE(db.InValidState());
+                CHECK(db.GetQueueState().LoggedChanges == 1);
+            }
+
+            CHECK(asked_changes.load() == 1);
+            CHECK_FALSE(observer.Valid(collection, id));
+
+            reconnection_fate = good_fate;
+            REQUIRE(WaitUntil([&]() { return db.InValidState(); }));
+            CHECK(asked_changes.load() == 2);
+            CHECK(observer.Valid(collection, id));
+            CHECK(db.GetQueueState().LoggedChanges == 0);
+        }
+
+        // A start with changes in the log asks the storage as well
+        string pending_content {"update test_collection 1001 {\"value\":2}\n"};
+        WriteRecoveryLogs(recovery_logs, pending_content);
+
+        for (auto bad_fate : {WriteFate::Fail, WriteFate::LoseAnswer}) {
+            reconnection_fate = bad_fate;
+
+            {
+                auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+                CHECK(db.InitializeOpLogs());
+                CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Storage is not ready to take pending database changes"));
+                CHECK(db.GetQueueState().LoggedChanges == 1);
+            }
+
+            CHECK(fs::read_file(recovery_logs.PendingPath()) == optional<string> {pending_content});
+            CHECK(observer.Get(collection, id)["value"].AsInt64() == 1);
+        }
+
+        reconnection_fate = good_fate;
+        auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+        CHECK(db.InitializeOpLogs());
+        db.RestorePendingChanges();
+        CHECK(observer.Get(collection, id)["value"].AsInt64() == 2);
+        CHECK(asked_changes.load() == 3);
+        CHECK(panics.load() == 0);
+    }
+}
+
+// A start may make requests before it restores the log. The end of the restore must not hide that one of them has failed
+TEST_CASE("MemoryDataBaseRestoreAsksAStorageThatHasFailedBefore")
+{
+    GlobalSettings settings {false};
+    ScopedRecoveryLogs recovery_logs {"failed-start"};
+    ConfigureHookedWriter(settings, recovery_logs, true);
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    string storage_name {MakeMemoryStorageName("failed_start")};
+    std::atomic_bool storage_is_back {};
+    auto db {ConnectToDataBase(&settings, strex("Memory {}", storage_name).str(), schemas, {})};
+    DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite>) -> WriteFate { return storage_is_back ? WriteFate::Apply : WriteFate::Fail; });
+
+    CHECK_FALSE(db.InitializeOpLogs());
+    CHECK_THROWS_AS(db.TryInsert(collection, id, MakeDoc({{"value", 1}})), DataBaseException);
+    CHECK_THROWS_WITH(db.RestorePendingChanges(), Catch::Matchers::ContainsSubstring("Storage is not ready to take pending database changes"));
+    CHECK_FALSE(db.InValidState());
+
+    storage_is_back = true;
+    db.RestorePendingChanges();
+    CHECK(db.InValidState());
+    db.StartCommitChanges();
+    CHECK(db.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+    CHECK(db.Get(collection, id)["value"].AsInt64() == 1);
+}
+
+// The storage has said that it is ready before the restore, and that is no answer to a change that is lost during it
+TEST_CASE("MemoryDataBaseRestoreKeepsAFailureThatComesMeanwhile")
+{
+    GlobalSettings settings {false};
+    ScopedRecoveryLogs recovery_logs {"failure-during-restore"};
+    ConfigureHookedWriter(settings, recovery_logs, true);
+    WriteRecoveryLogs(recovery_logs, "insert test_collection 1001 {\"value\":1}\n");
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    ident_t lost_id {1002};
+    ident_t queued_id {1003};
+    string storage_name {MakeMemoryStorageName("failure_during_restore")};
+    std::atomic_size_t reconnections {};
+    std::atomic_size_t reconnections_before_queue {};
+    auto db {ConnectToDataBase(&settings, strex("Memory {}", storage_name).str(), schemas, {})};
+    DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite> writes) -> WriteFate {
+        if (writes.empty()) {
+            ++reconnections;
+            return WriteFate::Apply;
+        }
+        if (writes.front().RecordId == DataBaseKey {lost_id}) {
+            return WriteFate::LoseAnswer;
+        }
+        if (writes.front().RecordId == DataBaseKey {queued_id}) {
+            reconnections_before_queue = reconnections.load();
+            return WriteFate::Apply;
+        }
+
+        CHECK_THROWS_AS(db.TryInsert(collection, lost_id, MakeDoc({{"value", 2}})), DataBaseException);
+        return WriteFate::Apply;
+    });
+
+    CHECK(db.InitializeOpLogs());
+    db.RestorePendingChanges();
+    CHECK(db.GetQueueState().LoggedChanges == 0);
+    CHECK(reconnections.load() == 1);
+    CHECK_FALSE(db.InValidState());
+
+    // The storage is asked again before it gets the first change of the queue
+    db.Insert(collection, queued_id, MakeDoc({{"value", 3}}));
+    db.StartCommitChanges();
+    REQUIRE(WaitUntil([&]() { return db.InValidState() && db.WaitCommitChanges(); }));
+    CHECK(reconnections_before_queue.load() == 2);
+    CHECK(db.Get(collection, id)["value"].AsInt64() == 1);
+    CHECK(db.Get(collection, lost_id)["value"].AsInt64() == 2);
+    CHECK(db.Get(collection, queued_id)["value"].AsInt64() == 3);
+}
+
+TEST_CASE("MemoryDataBaseWriteHookHoldsOnlyTheWriterThatAsks")
+{
+    struct HeldCall
+    {
+        string Name {};
+        function<void(DataBase&)> Make {};
+        bool AtReconnection {};
+        int64_t Value {}; // What the record has after the call
+        int64_t Mark {};
+    };
+
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t held_id {1001};
+    ident_t free_id {1002};
+
+    auto update {[&](DataBase& db) {
+        db.UpdateFields(collection, held_id, MakeDoc({{"value", 2}}));
+        (void)db.WaitCommitChanges();
+    }};
+    auto try_update {[&](DataBase& db) { (void)db.TryUpdate(collection, held_id, MakeDoc({{"value", 1}}), MakeDoc({{"value", 2}})); }};
+    auto mark {[&](DataBase& db) { db.MarkRecords(collection, {held_id}, 5); }};
+
+    vector<HeldCall> calls {};
+    calls.emplace_back(HeldCall {.Name = "queued change", .Make = update, .Value = 2});
+    calls.emplace_back(HeldCall {.Name = "conditional change", .Make = try_update, .Value = 2});
+    calls.emplace_back(HeldCall {.Name = "mark", .Make = mark, .Value = 1, .Mark = 5});
+    calls.emplace_back(HeldCall {.Name = "reconnection", .Make = try_update, .AtReconnection = true, .Value = 1});
+
+    for (const auto& call : calls) {
+        CAPTURE(call.Name);
+        GlobalSettings held_settings {false};
+        GlobalSettings free_settings {false};
+        *FixedSettingForOverride(held_settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+        string storage_name {MakeMemoryStorageName("held_writer")};
+        string connection {strex("Memory {}", storage_name).str()};
+        std::atomic_bool held {};
+        std::atomic_bool released {};
+        auto held_db {ConnectToDataBase(&held_settings, connection, schemas, {})};
+        auto free_db {ConnectToDataBase(&free_settings, connection, schemas, {})};
+        REQUIRE(free_db.TryInsert(collection, held_id, MakeDoc({{"value", 1}})));
+        held_db.StartCommitChanges();
+        free_db.StartCommitChanges();
+
+        ptr<const DataBaseSettings> held_writer {&held_settings};
+        auto hook_owner {safe_alloc::make_shared<int32_t>(1)};
+        weak_ptr<int32_t> hook_life {hook_owner};
+        DataBaseMemory::SetWriteHook(storage_name, [&held, &released, &call, held_writer, owner = std::move(hook_owner)](ptr<const DataBaseSettings> writer, const_span<DataBaseWrite> writes) -> WriteFate {
+            if (writer != held_writer) {
+                return WriteFate::Apply;
+            }
+            // The way to a reconnection leads through a failure
+            if (writes.empty() != call.AtReconnection) {
+                return WriteFate::Fail;
+            }
+
+            held = true;
+            released.wait(false);
+            return WriteFate::Apply;
+        });
+
+        bool free_writer_served {false};
+        BackgroundCall held_call {[&] { call.Make(held_db); }};
+        BackgroundCall free_call {[&] {
+            if (!WaitUntil([&]() { return held.load(); })) {
+                return;
+            }
+
+            free_db.Insert(collection, free_id, MakeDoc({{"value", 1}}));
+            bool inserted {free_db.WaitCommitChanges()};
+            bool updated {free_db.TryUpdate(collection, free_id, MakeDoc({{"value", 1}}), MakeDoc({{"value", 2}}))};
+            free_db.MarkRecords(collection, {free_id}, 3);
+            // The call that waits keeps the hook that it has asked
+            DataBaseMemory::SetWriteHook(storage_name, {});
+            free_writer_served = inserted && updated && free_db.GetRecordMark(collection, free_id) == 3;
+        }};
+        auto release_call {[&]() noexcept {
+            released = true;
+            released.notify_all();
+        }};
+        auto release_finally {scope_exit(release_call)};
+
+        REQUIRE(WaitUntil([&]() { return free_call.IsFinished(); }));
+        CHECK(free_writer_served);
+        CHECK(free_db.Get(collection, held_id)["value"].AsInt64() == 1);
+        CHECK(free_db.GetRecordMark(collection, held_id) == 0);
+        CHECK(hook_life.use_count() == 1);
+
+        if (call.AtReconnection) {
+            CHECK_FALSE(held_db.InValidState());
+        }
+        else {
+            CHECK_FALSE(held_call.IsFinished());
+            CHECK(held_db.InValidState());
+            CHECK(held_db.Get(collection, free_id)["value"].AsInt64() == 2);
+        }
+
+        release_call();
+        CHECK(held_call.Wait() != call.AtReconnection);
+        CHECK(WaitUntil([&]() { return held_db.InValidState(); }));
+        CHECK(free_db.Get(collection, held_id)["value"].AsInt64() == call.Value);
+        CHECK(free_db.GetRecordMark(collection, held_id) == call.Mark);
+        CHECK(WaitUntil([&]() { return hook_life.use_count() == 0; }));
+    }
+}
+
+// Reads are not asked for. A read fails when the hook of the change before it has lost another change of the same writer
+TEST_CASE("MemoryDataBaseWriteHookMayUseTheDataBaseThatAsks")
+{
+    GlobalSettings settings {false};
+    GlobalSettings observer_settings {false};
+    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 1;
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    ident_t lost_id {1002};
+    string storage_name {MakeMemoryStorageName("nested_change")};
+    string connection {strex("Memory {}", storage_name).str()};
+    std::atomic_bool storage_is_back {};
+    auto observer {ConnectToDataBase(&observer_settings, connection, schemas, {})};
+    auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+    db.StartCommitChanges();
+
+    DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite> writes) -> WriteFate {
+        if (writes.empty()) {
+            return storage_is_back ? WriteFate::Apply : WriteFate::Fail;
+        }
+        if (writes.front().RecordId == DataBaseKey {lost_id}) {
+            return WriteFate::Fail;
+        }
+
+        CHECK_THROWS_AS(db.TryInsert(collection, lost_id, MakeDoc({{"value", 2}})), DataBaseException);
+        return WriteFate::Apply;
+    });
+
+    CHECK(db.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+    CHECK_THROWS_AS(db.Get(collection, id), DataBaseException);
+    CHECK(observer.GetAllIntIds(collection) == vector<ident_t> {id});
+
+    storage_is_back = true;
+    REQUIRE(WaitUntil([&]() { return db.InValidState(); }));
+    CHECK(db.Get(collection, id)["value"].AsInt64() == 1);
+}
+
+TEST_CASE("MemoryDataBaseVanishedWriterLeavesWhatItHasWrittenBefore")
+{
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    ident_t other_id {1002};
+
+    // One request to the storage each. The result is what the writer believes
+    vector<function<bool(DataBase&)>> changes {};
+    changes.emplace_back([&](DataBase& db) {
+        db.Insert(collection, id, MakeDoc({{"value", 1}}));
+        return db.WaitCommitChanges();
+    });
+    changes.emplace_back([&](DataBase& db) { return db.TryInsert(collection, other_id, MakeDoc({{"value", 1}})); });
+    changes.emplace_back([&](DataBase& db) {
+        db.UpdateFields(collection, id, MakeDoc({{"value", 2}}));
+        return db.WaitCommitChanges();
+    });
+    changes.emplace_back([&](DataBase& db) { return db.TryUpdate(collection, other_id, MakeDoc({{"value", 1}}), MakeDoc({{"value", 2}})); });
+    changes.emplace_back([&](DataBase& db) {
+        db.RaiseWriterNumber(5);
+        db.MarkRecords(collection, {id, other_id}, 5);
+        return true;
+    });
+    changes.emplace_back([&](DataBase& db) {
+        db.Delete(collection, id);
+        return db.WaitCommitChanges();
+    });
+    changes.emplace_back([&](DataBase& db) { return db.TryDelete(collection, other_id, {}); });
+
+    auto read_storage {[&](const DataBase& db) -> vector<string> {
+        vector<string> records {};
+
+        for (auto record_id : {id, other_id}) {
+            auto doc {db.Get(collection, record_id)};
+            records.emplace_back(strex("{} {} {}", record_id, DataBaseSerialization::ToJson(doc).dump(), db.GetRecordMark(collection, record_id)).str());
+        }
+
+        return records;
+    }};
+
+    for (size_t kept_changes {0}; kept_changes <= changes.size(); kept_changes++) {
+        CAPTURE(kept_changes);
+        GlobalSettings settings {false};
+        GlobalSettings expected_settings {false};
+        GlobalSettings observer_settings {false};
+        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+        string storage_name {MakeMemoryStorageName("vanished")};
+        string connection {strex("Memory {}", storage_name).str()};
+        size_t asked_changes {0};
+        auto observer {ConnectToDataBase(&observer_settings, connection, schemas, {})};
+        auto expected_db {ConnectToDataBase(&expected_settings, "Memory", schemas, {})};
+        expected_db.StartCommitChanges();
+
+        for (size_t i {0}; i < kept_changes; i++) {
+            REQUIRE(changes[i](expected_db));
+        }
+
+        // The writer makes one change at a time, so nothing else guards the counter
+        DataBaseMemory::SetWriteHook(storage_name, [&](ptr<const DataBaseSettings>, const_span<DataBaseWrite>) -> WriteFate { return asked_changes++ < kept_changes ? WriteFate::Apply : WriteFate::Vanish; });
+
+        {
+            auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+            db.StartCommitChanges();
+
+            for (const auto& change : changes) {
+                CHECK(change(db));
+            }
+
+            CHECK(asked_changes == changes.size());
+            CHECK(db.InValidState());
+            CHECK(read_storage(observer) == read_storage(expected_db));
+
+            // The rest of the queue goes the same way when the writer stops
+            db.Insert(collection, ident_t {1003}, MakeDoc({{"value", 1}}));
+        }
+
+        CHECK(asked_changes == changes.size() + 1);
+        CHECK_FALSE(observer.Valid(collection, ident_t {1003}));
+        CHECK(read_storage(observer) == read_storage(expected_db));
+    }
+}
+
+TEST_CASE("MemoryDataBaseWriteHookSeesEveryChange")
+{
+    GlobalSettings settings {false};
+    GlobalSettings other_settings {false};
+    *FixedSettingForOverride(settings.DataBase.CommitBatchSize) = 16;
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    hstring string_collection {hashes.to_hashed_string("test_string_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}, {string_collection, DataBaseKeyType::String}};
+    string storage_name {MakeMemoryStorageName("seen_changes")};
+    string connection {strex("Memory {}", storage_name).str()};
+    mutex calls_locker {};
+    vector<string> calls {};
+    auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+    auto other_db {ConnectToDataBase(&other_settings, connection, schemas, {})};
+
+    ptr<const DataBaseSettings> other_writer {&other_settings};
+    DataBaseMemory::SetWriteHook(storage_name, [&, other_writer](ptr<const DataBaseSettings> writer, const_span<DataBaseWrite> writes) -> WriteFate {
+        string call {writer == other_writer ? "other writer:" : "writer:"};
+
+        for (const auto& write : writes) {
+            string_view type {write.Type == DataBaseChangeType::Insert ? "insert" : write.Type == DataBaseChangeType::Update ? "update" : "delete"};
+            string doc {"no document"};
+
+            if (write.Doc) {
+                doc = strex("{}", DataBaseSerialization::ToJson(*write.Doc).dump()).str();
+            }
+
+            call += strex(" {} {} {} {} {};", type, write.CollectionName, write.RecordId, doc, write.KnownMark).str();
+        }
+
+        scoped_lock locker {calls_locker};
+
+        calls.emplace_back(std::move(call));
+        return calls.size() == 6 ? WriteFate::Fail : WriteFate::Apply;
+    });
+
+    // A batch of queued changes is one question
+    db.Insert(collection, ident_t {1}, MakeDoc({{"value", 1}}));
+    db.Insert(string_collection, string {"name"}, MakeDoc({{"value", 2}}));
+    db.Delete(string_collection, string {"name"});
+    db.StartCommitChanges();
+    REQUIRE(db.WaitCommitChanges());
+    db.MarkRecords(collection, {ident_t {1}, ident_t {2}}, 5);
+    db.RaiseWriterNumber(5);
+    CHECK(db.CompareExchange(collection, ident_t {1}, "value", numeric_cast<int64_t>(1), numeric_cast<int64_t>(3)));
+    CHECK(other_db.TryInsert(collection, ident_t {3}, MakeDoc({{"value", 4}})));
+    CHECK(other_db.TryDelete(collection, ident_t {3}, {}));
+    CHECK_THROWS_AS(db.TryDelete(collection, ident_t {1}, {}), DataBaseException);
+    REQUIRE(WaitUntil([&]() { return db.InValidState(); }));
+
+    // Reads and listings are not asked for
+    CHECK(db.GetAllIntIds(collection) == vector<ident_t> {ident_t {1}});
+    CHECK(db.Get(collection, ident_t {1})["value"].AsInt64() == 3);
+
+    vector<string> expected_calls {
+        "writer: insert test_collection 1 {\"value\":1} 0; insert test_string_collection name {\"value\":2} 0; delete test_string_collection name {} 0;",
+        "writer: update test_collection 1 no document 5; update test_collection 2 no document 5;",
+        "writer: update test_collection 1 {\"value\":3} 5;",
+        "other writer: insert test_collection 3 {\"value\":4} 0;",
+        "other writer: delete test_collection 3 {} 0;",
+        "writer: delete test_collection 1 {} 5;",
+        "writer:",
+    };
+
+    scoped_lock locker {calls_locker};
+
+    CHECK(calls == expected_calls);
+}
+
+TEST_CASE("MemoryDataBaseWriteHookBelongsToOneOpenStorage")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    string storage_name {MakeMemoryStorageName("hook_storage")};
+    string connection {strex("Memory {}", storage_name).str()};
+    auto vanish {[](ptr<const DataBaseSettings>, const_span<DataBaseWrite>) -> WriteFate { return WriteFate::Vanish; }};
+    auto insert_arrives {[&](DataBase& db) {
+        REQUIRE(db.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+        return db.Valid(collection, id);
+    }};
+
+    CHECK_THROWS_AS(DataBaseMemory::SetWriteHook(storage_name, vanish), DataBaseException);
+
+    {
+        auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+        auto other_db {ConnectToDataBase(&settings, strex("{}_other", connection).str(), schemas, {})};
+        auto unnamed_db {ConnectToDataBase(&settings, "Memory", schemas, {})};
+        DataBaseMemory::SetWriteHook(storage_name, vanish);
+        CHECK_THROWS_AS(DataBaseMemory::SetWriteHook("", vanish), DataBaseException);
+        CHECK_FALSE(insert_arrives(db));
+        CHECK(insert_arrives(other_db));
+        CHECK(insert_arrives(unnamed_db));
+
+        DataBaseMemory::SetWriteHook(storage_name, {});
+        CHECK(insert_arrives(db));
+        DataBaseMemory::SetWriteHook(storage_name, vanish);
+    }
+
+    // The hook has gone with the storage
+    CHECK_THROWS_AS(DataBaseMemory::SetWriteHook(storage_name, vanish), DataBaseException);
+    auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+    CHECK(insert_arrives(db));
+}
+
+TEST_CASE("MemoryDataBaseReadHookHoldsOnlyTheReader")
+{
+    GlobalSettings held_settings {false};
+    GlobalSettings free_settings {false};
+    hash_storage hashes {};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    ident_t id {1001};
+    ident_t missing_id {1002};
+    string storage_name {MakeMemoryStorageName("held_reader")};
+    string connection {strex("Memory {}", storage_name).str()};
+    std::atomic_bool held {};
+    std::atomic_bool released {};
+    CHECK_THROWS_AS(DataBaseMemory::SetReadHook(storage_name, {}), DataBaseException);
+
+    auto held_db {ConnectToDataBase(&held_settings, connection, schemas, {})};
+    auto free_db {ConnectToDataBase(&free_settings, connection, schemas, {})};
+    REQUIRE(free_db.TryInsert(collection, id, MakeDoc({{"value", 1}})));
+
+    ptr<const DataBaseSettings> held_reader {&held_settings};
+    DataBaseMemory::SetReadHook(storage_name, [&held, &released, held_reader](ptr<const DataBaseSettings> reader, string_view, const_span<DataBaseKey>) {
+        if (reader == held_reader) {
+            held = true;
+            released.wait(false);
+        }
+    });
+
+    int64_t held_value {};
+    BackgroundCall held_call {[&] { held_value = held_db.Get(collection, id)["value"].AsInt64(); }};
+    auto release_call {[&]() noexcept {
+        released = true;
+        released.notify_all();
+    }};
+    auto release_finally {scope_exit(release_call)};
+    REQUIRE(WaitUntil([&]() { return held.load(); }));
+
+    // The others go on, and the reader gets what is stored at the end of its wait
+    CHECK(free_db.TryUpdate(collection, id, MakeDoc({{"value", 1}}), MakeDoc({{"value", 2}})));
+    CHECK(free_db.Get(collection, id)["value"].AsInt64() == 2);
+    CHECK_FALSE(held_call.IsFinished());
+    release_call();
+    CHECK(held_call.Wait());
+    CHECK(held_value == 2);
+
+    // Records that do not exist are asked for too
+    string asked_collection {};
+    vector<DataBaseKey> asked_ids {};
+    DataBaseMemory::SetReadHook(storage_name, [&](ptr<const DataBaseSettings>, string_view collection_name, const_span<DataBaseKey> ids) {
+        asked_collection = collection_name;
+        asked_ids.assign(ids.begin(), ids.end());
+    });
+    CHECK(free_db.GetMany(collection, {missing_id, id}).size() == 2);
+    CHECK(asked_collection == "test_collection");
+    CHECK(asked_ids == vector<DataBaseKey> {missing_id, id});
+
+    DataBaseMemory::SetReadHook(storage_name, {});
+    asked_ids.clear();
+    CHECK(free_db.Get(collection, id)["value"].AsInt64() == 2);
+    CHECK(asked_ids.empty());
+}
+
 TEST_CASE("DataBaseConnectionDiagnosticsDoNotExposeCredentials")
 {
     GlobalSettings settings {false};
@@ -4805,6 +5922,26 @@ TEST_CASE("SQLiteDataBasePersistsDocumentsAcrossReconnects")
         REQUIRE(string_ids.size() == 1);
         CHECK(string_ids.front() == std::get<string>(string_id));
     }
+}
+
+TEST_CASE("DataBaseSQLiteIsSharedOnlyByAnAbsolutePath")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs writable_root_scope {"sqlite-shared"};
+    string writable_root {fs::path_to_string(*writable_root_scope.Dir())};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
+    settings.ApplyWritableRoot(writable_root);
+
+    // Both names lead to one file here, but the first one leads a process with another writable root to another file
+    auto relative_db {ConnectToDataBase(&settings, "SQLite WorldData", schemas, {})};
+    auto absolute_db {ConnectToDataBase(&settings, strex("SQLite {}/WorldData", writable_root).str(), schemas, {})};
+    CHECK(relative_db.TryInsert(collection, ident_t {1001}, MakeDoc({{"value", 1}})));
+    CHECK(absolute_db.Get(collection, ident_t {1001})["value"].AsInt64() == 1);
+
+    CHECK_FALSE(relative_db.IsShared());
+    CHECK(absolute_db.IsShared());
 }
 
 TEST_CASE("SQLiteDataBaseSnapshotRoundTripsThroughBytes")
@@ -5140,6 +6277,8 @@ TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration
 
     {
         auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+        (void)db.InitializeOpLogs();
+        db.RestorePendingChanges();
         db.StartCommitChanges();
         db.Insert(collection, id, MakeComplexDoc());
         db.WaitCommitChanges();
@@ -5180,6 +6319,8 @@ TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration
     }
 
     auto db {ConnectToDataBase(&settings, connection, schemas, {})};
+    (void)db.InitializeOpLogs();
+    db.RestorePendingChanges();
     CHECK(db.Get(collection, id)["after_restart"].AsInt64() == int64_t {9007199254740993});
     db.Delete(collection, id);
     db.WaitCommitChanges();

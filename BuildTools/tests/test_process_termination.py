@@ -9,6 +9,18 @@ import pytest
 
 
 ENGINE = Path(__file__).resolve().parents[2]
+CRT_CLEANUP = {
+    "quick": ["QUICK_HANDLER"],
+    "normal": ["NORMAL_HANDLER", "GLOBAL_DESTRUCTOR"],
+    "immediate": [],
+}
+
+
+def read_canonical_function(header, source, name):
+    declaration = next(line for line in header.splitlines() if line.startswith(f"[[noreturn]] void {name}("))
+    start = source.index(f"void {name}(")
+    end = source.index("\n}\n", start) + len("\n}\n")
+    return declaration, source[start:end]
 
 
 @pytest.fixture(scope="module", params=["quick", "normal", "immediate"])
@@ -22,17 +34,16 @@ def termination_probe(request, tmp_path_factory):
 
     source = (ENGINE / "Source/Essentials/BasicCore.cpp").read_text(encoding="utf-8")
     header = (ENGINE / "Source/Essentials/BasicCore.h").read_text(encoding="utf-8")
-    function = "exit_app_immediately" if request.param == "immediate" else "exit_app"
-    declaration = next(line for line in header.splitlines() if line.startswith(f"[[noreturn]] void {function}("))
-    start = source.index(f"void {function}(bool success) noexcept\n{{")
-    end = source.index("\n}\n", start) + len("\n}\n")
-    # Compile the exact canonical declaration/body. Platform macros only select its existing CRT branch
+    functions = ["exit_app_immediately"] if request.param == "immediate" else ["exit_app", "exit_app_with_code"]
+    declarations, bodies = zip(*(read_canonical_function(header, source, name) for name in functions))
+    # Compile the exact canonical declarations/bodies. Platform macros only select their existing CRT branch
     probe = "\n".join([
         "#include <chrono>", "#include <cstdint>", "#include <cstdio>", "#include <cstdlib>",
         "#include <cstring>", "#include <thread>",
         f"#define HAS_QUICK_EXIT {int(has_quick_exit)}",
+        f"#define HAS_EXIT_CODE {int('exit_app_with_code' in functions)}",
         "#define FO_WEB 0", "#define FO_MAC 0", "#define FO_IOS 0", f"#define FO_ANDROID {int(request.param == 'normal')}",
-        declaration, source[start:end],
+        *declarations, *bodies,
     ]) + r"""
 void QuickHandler() { std::puts("QUICK_HANDLER"); std::fflush(stdout); }
 void NormalHandler() { std::puts("NORMAL_HANDLER"); std::fflush(stdout); }
@@ -59,10 +70,15 @@ int main(int argc, char** argv)
     if (std::strcmp(argv[1], "return") == 0) {
         return 0;
     }
+#if HAS_EXIT_CODE
+    if (std::strcmp(argv[1], "success") != 0 && std::strcmp(argv[1], "failure") != 0) {
+        exit_app_with_code(std::atoi(argv[1]));
+    }
+#endif
 
     EXIT_FUNCTION(std::strcmp(argv[1], "success") == 0);
 }
-""".replace("EXIT_FUNCTION", function)
+""".replace("EXIT_FUNCTION", functions[0])
     directory = tmp_path_factory.mktemp("process-termination")
     path = directory / "probe.cpp"
     path.write_text(probe, encoding="utf-8")
@@ -80,12 +96,17 @@ def test_exit_app_preserves_status_and_crt_cleanup(termination_probe, argument, 
     executable, mode = termination_probe
     result = subprocess.run([str(executable), argument], capture_output=True, text=True, timeout=10, check=False)
     assert result.returncode == exit_code, result.stdout + result.stderr
-    expected = {
-        "quick": ["QUICK_HANDLER"],
-        "normal": ["NORMAL_HANDLER", "GLOBAL_DESTRUCTOR"],
-        "immediate": [],
-    }
-    assert result.stdout.splitlines() == expected[mode]
+    assert result.stdout.splitlines() == CRT_CLEANUP[mode]
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("termination_probe", ["quick", "normal"], indirect=True)
+@pytest.mark.parametrize("exit_code", [0, 1, 78, 255])
+def test_exit_app_with_code_preserves_code_and_crt_cleanup(termination_probe, exit_code):
+    executable, mode = termination_probe
+    result = subprocess.run([str(executable), str(exit_code)], capture_output=True, text=True, timeout=10, check=False)
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    assert result.stdout.splitlines() == CRT_CLEANUP[mode]
     assert result.stderr == ""
 
 

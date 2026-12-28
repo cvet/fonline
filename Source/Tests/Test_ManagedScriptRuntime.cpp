@@ -6,10 +6,10 @@
 #if FO_MANAGED_SCRIPTING
 
 #include "ManagedScriptBackend.h"
-#include "ManagedScriptBaker.h"
 #include "PropertiesSerializer.h"
 #include "Test_AgentHostHelpers.h"
 #include "Test_ClientEngineHelpers.h"
+#include "Test_ManagedScriptHelpers.h"
 #include "Test_MapperHelpers.h"
 #include "Test_ServerEngineHelpers.h"
 
@@ -64,9 +64,15 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
     properties.emplace_back(vector<string_view> {"Critter", "Server", "CritterProperty=>any[]", "RuntimeEnumGroups", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeManagedMigrated", "Mutable", "Persistent"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeAngelScriptMigrated", "Mutable", "Persistent"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "int32", "SharedStage", "Mutable", "Scope", "=", "RuntimeKeeper"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "string", "SharedNews", "Mutable", "Scope", "=", "RuntimeKeeper"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "int32[]", "SharedPrices", "Mutable", "Scope", "=", "RuntimeKeeper"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "bool", "SharedTrade", "Component", "Scope", "=", "RuntimeKeeper"});
 
     return BakerTests::MakeMetadataBlob({
         {"Setting", {{"PackagedProbe.Value", "int64"}}},
+        {"Entity", {{"RuntimeRoute"}}},
+        {"EntityHolder", {{"Server", "Game", "RuntimeRoute", "SharedRoute", "Scope", "=", "RuntimeKeeper"}}},
         {"Property", properties},
         {"RemoteCall",
             {
@@ -79,73 +85,9 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
     });
 }
 
-class ManagedRuntimeTestResources final
-{
-public:
-    explicit ManagedRuntimeTestResources(vector<uint8_t> server_metadata = MakeRuntimeCallbackMetadata()) :
-        Root {std::filesystem::temp_directory_path() / fs::make_path(strex("FOnlineManagedRuntimeTest_{}_{}", platform::get_current_process_id_str(), nanotime::now().milliseconds()).str())},
-        ServerMetadata {std::move(server_metadata)}
-    {
-        bool created {fs::create_directories(fs::path_to_string(Root))};
-        REQUIRE(created);
-
-        auto cleanup_failed_construction {scope_fail([this]() noexcept { (void)fs::remove_dir_tree(fs::path_to_string(Root)); })};
-
-        std::filesystem::path engine_root {std::filesystem::path {fs::make_path(__FILE__)}.parent_path().parent_path().parent_path()};
-        std::filesystem::path config_path {Root / "Runtime.fomain"};
-        bool config_written {fs::write_file(fs::path_to_string(config_path), BakerTests::MakeCompleteConfigBakerConfig())};
-        REQUIRE(config_written);
-
-        Rig.emplace("Runtime.fomain", fs::path_to_string(Root));
-        BakerTests::OverrideSetting(Rig->Settings.Baking.BakeOutput, fs::path_to_string(Root / "Baking"));
-        BakerTests::OverrideSetting(Rig->Settings.ManagedScript.GeneratedDir, fs::path_to_string(Root / "Generated"));
-        BakerTests::OverrideSetting(Rig->Settings.ManagedScript.ProjectName, string {"RuntimeProbe"});
-        BakerTests::OverrideSetting(Rig->Settings.ManagedScript.Dirs,
-            vector<string> {
-                fs::path_to_string(engine_root / "Source/Scripting/Managed/CoreScripts"),
-                fs::path_to_string(engine_root / "Source/Tests/Fixtures"),
-            });
-
-        Rig->AddBakedFile("Metadata.fometa-server", ServerMetadata);
-        Rig->AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
-        Rig->AddBakedFile("Metadata.fometa-mapper", BakerTests::MakeEmptyMetadataBlob());
-
-        ManagedScriptBaker baker {Rig->MakeContext("RuntimeProbe")};
-        baker.BakeFiles(BakerTests::TestRig::MakeEmptyFiles(), "");
-        REQUIRE(Rig->Outputs.contains("Assemblies/Assemblies-server/RuntimeProbe.Server.dll"));
-        REQUIRE(Rig->Outputs.contains("Assemblies/Assemblies-client/RuntimeProbe.Client.dll"));
-        REQUIRE(Rig->Outputs.contains("Assemblies/Assemblies-mapper/RuntimeProbe.Mapper.dll"));
-    }
-    ManagedRuntimeTestResources(const ManagedRuntimeTestResources&) = delete;
-    ManagedRuntimeTestResources(ManagedRuntimeTestResources&&) noexcept = delete;
-    auto operator=(const ManagedRuntimeTestResources&) = delete;
-    auto operator=(ManagedRuntimeTestResources&&) noexcept = delete;
-    ~ManagedRuntimeTestResources() { (void)fs::remove_dir_tree(fs::path_to_string(Root)); }
-
-    auto GetServerMetadata() const -> const vector<uint8_t>& { return ServerMetadata; }
-
-    void AddTo(FileSystem& resources) const
-    {
-        auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ManagedRuntimeAssemblies")};
-
-        source->AddFile("Metadata.fometa-server", ServerMetadata);
-
-        for (const auto& [path, bytes] : Rig->Outputs) {
-            source->AddFile(path, bytes);
-        }
-
-        resources.AddCustomSource(std::move(source));
-    }
-
-private:
-    std::filesystem::path Root;
-    const vector<uint8_t> ServerMetadata;
-    optional<BakerTests::TestRig> Rig {};
-};
-
 TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
 {
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto profile_source {ServerEngineTests::MakeServerTestSettings()};
     BakerTests::OverrideSetting(profile_source.Network.DisableInterthreadCommunication, true);
     BakerTests::OverrideSetting(profile_source.DataBase.CustomCollections, vector<string> {"test_collection:Int", "test_strings:Str"});
@@ -553,7 +495,7 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
 
 TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][property]")
 {
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
     BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
@@ -748,6 +690,80 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
     }
 }
 
+TEST_CASE("ManagedScriptsAreRefusedClosedSharedValues", "[managed][scripting][property]")
+{
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto ctx {server->RequireCurrentSyncContext()};
+    auto engine_lock {server->GetEntityLock()};
+    ctx->LockSingleton(engine_lock);
+    auto unlock_singleton {scope_exit([&]() noexcept { safe_call([&] { ctx->UnlockSingleton(engine_lock); }); })};
+
+    auto use {server->FindFunc<string, string>(server->Hashes.to_hashed_string("SharedValueProbe::Use"))};
+    auto report {server->FindFunc<string>(server->Hashes.to_hashed_string("SharedValueProbe::Report"))};
+    REQUIRE(use);
+    REQUIRE(report);
+
+    // Every way of a script and the closed property it runs into
+    vector<pair<string_view, string_view>> ways {
+        {"Stage", "SharedStage"},
+        {"Stage=", "SharedStage"},
+        {"News", "SharedNews"},
+        {"News=", "SharedNews"},
+        {"Prices", "SharedPrices"},
+        {"Prices=", "SharedPrices"},
+        {"HasTrade", "SharedTrade"},
+        {"AddRoute", "SharedRouteIds"},
+        {"HasRoutes", "SharedRouteIds"},
+        {"Routes", "SharedRouteIds"},
+        {"RoutesBuffer", "SharedRouteIds"},
+        {"RouteIds", "SharedRouteIds"},
+    };
+
+    for (const auto& way : ways | std::views::keys) {
+        CAPTURE(way);
+        REQUIRE(use.Call(string {way}));
+        CHECK(use.GetResult() == "open");
+    }
+
+    REQUIRE(report.Call());
+    string open_report {report.GetResult()};
+    CHECK(open_report == "2|news 4|6,6|1");
+
+    auto registrar {server->GetPropertyRegistrar("Game")};
+    REQUIRE(registrar);
+
+    auto set_available {[&](bool available) {
+        for (string_view prop_name : ways | std::views::values) {
+            registrar->FindProperty(prop_name)->SetAvailable(available);
+        }
+    }};
+
+    set_available(false);
+
+    for (const auto& [way, prop_name] : ways) {
+        CAPTURE(way);
+        REQUIRE(use.Call(string {way}));
+        CHECK(use.GetResult() == strex("PropertiesException: Shared value is available only on the node that holds its role\n- {}\n- RuntimeKeeper", prop_name).str());
+    }
+
+    // Neither a refused write nor a refused creation left anything behind
+    set_available(true);
+    REQUIRE(report.Call());
+    CHECK(report.GetResult() == open_report);
+}
+
 #if FO_ANGELSCRIPT_SCRIPTING
 static auto MakeMixedMigrationScript(const FileSystem& metadata_resources) -> vector<uint8_t>
 {
@@ -780,7 +796,7 @@ TEST_CASE("ManagedDocumentMigratorsStartWithEveryBackend", "[managed][scripting]
     rules.emplace_back(vector<string_view> {"Property", "Critter", "Transform", "RuntimeAngelScriptMigrated", "MixedMigrations::Rewrite"});
 #endif
 
-    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(rules)};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata(rules)};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
 #if FO_ANGELSCRIPT_SCRIPTING
     auto resources {ServerEngineTests::MakeServerTestResourcesWithScript("MixedMigrations.fos-bin-server", MakeMixedMigrationScript, assemblies.GetServerMetadata())};
@@ -827,7 +843,7 @@ TEST_CASE("ManagedDocumentMigratorsMissingEverywhereStopStartup", "[managed][scr
 
     SECTION("WithAssemblies")
     {
-        ManagedRuntimeTestResources assemblies {metadata};
+        ManagedScriptTests::TestAssemblies assemblies {metadata};
         auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, metadata)};
         assemblies.AddTo(resources);
 
@@ -837,7 +853,7 @@ TEST_CASE("ManagedDocumentMigratorsMissingEverywhereStopStartup", "[managed][scr
 
 TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
 {
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
     BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
@@ -932,7 +948,7 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
 
 TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]")
 {
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
     BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
@@ -1284,7 +1300,7 @@ TEST_CASE("ManagedAgentToolsRunAcrossClientFrames", "[managed][scripting][agent]
 {
     using namespace AgentHostTests;
 
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto client_settings {ClientEngineTests::MakeClientTestSettings()};
     BakerTests::OverrideSetting(client_settings.Agent.Enabled, true);
     auto client_resources {ClientEngineTests::MakeClientTestResources()};
@@ -1407,7 +1423,7 @@ TEST_CASE("ManagedAgentToolsRegisterInTheMapper", "[managed][scripting][agent]")
 {
     using namespace AgentHostTests;
 
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     auto mapper_settings {MapperTests::MakeMapperTestSettings()};
     BakerTests::OverrideSetting(mapper_settings.Agent.Enabled, true);
     auto mapper_resources {MapperTests::MakeMapperTestResources()};
@@ -1442,7 +1458,7 @@ TEST_CASE("ManagedAgentToolsRegisterInTheMapper", "[managed][scripting][agent]")
 #if FO_DATABASE_SQLITE
 TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][scripting][snapshot]")
 {
-    ManagedRuntimeTestResources assemblies {};
+    ManagedScriptTests::TestAssemblies assemblies {MakeRuntimeCallbackMetadata()};
     string storage_root {ServerEngineTests::MakeTempServerResourceDir("managed_session_restore")};
     auto cleanup {scope_exit([&storage_root]() noexcept { (void)fs::remove_dir_tree(storage_root); })};
     ServerSnapshotState state {};

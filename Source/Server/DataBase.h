@@ -121,6 +121,10 @@ public:
     [[nodiscard]] auto GetDbRequestsTotal() const -> size_t;
     [[nodiscard]] auto GetWriterNumber() const -> int64_t;
     [[nodiscard]] auto GetRecordMark(hstring collection_name, const DataBaseKey& id) const -> int64_t;
+    // The highest mark this process has met on the record, without a request
+    [[nodiscard]] auto GetKnownMark(hstring collection_name, const DataBaseKey& id) const -> int64_t;
+    // How long the storage may still execute the writes of a process that is gone
+    [[nodiscard]] auto GetOldWritesTime() const -> timespan;
     [[nodiscard]] auto GetAllIds(hstring collection_name) const -> vector<DataBaseKey>;
     [[nodiscard]] auto GetAllIntIds(hstring collection_name) const -> vector<ident_t>;
     [[nodiscard]] auto GetAllStringIds(hstring collection_name) const -> vector<string>;
@@ -155,6 +159,11 @@ public:
     void RaiseWriterNumber(int64_t number);
     void MarkRecords(hstring collection_name, const vector<DataBaseKey>& ids, int64_t mark);
 
+    // The start goes on with these two. The first opens the recovery log and tells whether it has changes for the storage,
+    // the second writes them
+    auto InitializeOpLogs() -> bool;
+    void RestorePendingChanges();
+
     void StartCommitChanges();
     // Waits for the changes queued before the call; false when they have not reached the storage
     auto WaitCommitChanges() -> bool;
@@ -183,11 +192,13 @@ public:
 
     [[nodiscard]] auto InValidState() const noexcept -> bool;
     [[nodiscard]] virtual auto IsShared() const noexcept -> bool = 0;
+    [[nodiscard]] virtual auto GetOldWritesTime() const noexcept -> timespan { return timespan::zero; }
     [[nodiscard]] auto GetQueueState() const -> DataBaseQueueState;
     [[nodiscard]] auto GetDbRequestsPerMinute() const -> size_t;
     [[nodiscard]] auto GetDbRequestsTotal() const -> size_t;
     [[nodiscard]] auto GetWriterNumber() const -> int64_t;
     [[nodiscard]] auto GetRecordMark(hstring collection_name, const DataBaseKey& id) const -> int64_t;
+    [[nodiscard]] auto GetKnownMark(hstring collection_name, const DataBaseKey& id) const -> int64_t;
     [[nodiscard]] auto GetCollectionKeyType(hstring collection_name) const -> DataBaseKeyType;
     [[nodiscard]] virtual auto GetStringKeyEscaping() const noexcept -> DataBaseStringKeyEscaping = 0;
     [[nodiscard]] virtual auto GetAllRecordIds(hstring collection_name) const -> vector<DataBaseKey> = 0;
@@ -196,7 +207,7 @@ public:
     [[nodiscard]] auto GetDocuments(hstring collection_name, const vector<DataBaseKey>& ids) const -> vector<AnyData::Document>;
 
     void InitializeCollections(const DataBaseCollectionSchemas& collection_schemas);
-    void InitializeOpLogs();
+    auto InitializeOpLogs() -> bool;
     void RestorePendingChanges();
     void Insert(hstring collection_name, const DataBaseKey& id, const AnyData::Document& doc);
     void Update(hstring collection_name, const DataBaseKey& id, string_view key, const AnyData::Value& value);
@@ -333,6 +344,8 @@ private:
     void CountLoggedChanges();
     void ReportMissingRecords(const PendingChange& change, size_t count);
     void RecoverBackend();
+    void FinishRecovery(uint64_t failures_before);
+    auto IsLogRestored() const -> bool;
     auto ReplayPendingChanges() -> ReplayResult;
     auto CountCommittedPortions() const -> size_t;
     auto CountAppliedChanges(const_span<shared_ptr<PendingChange>> changes) const -> optional<size_t>;

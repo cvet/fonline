@@ -26,6 +26,7 @@ int main(int argc, char** argv)
         (void)platform::fork_process();
 
         InitApp(args, AppInitFlags::PrebakeResources);
+        bool is_build_outdated {};
 
         {
             auto settings {make_ptr(&GetApp()->Settings)};
@@ -41,6 +42,11 @@ int main(int argc, char** argv)
             }
 
             server->Shutdown();
+            is_build_outdated = server->IsBuildOutdated();
+        }
+
+        if (is_build_outdated) {
+            exit_app_with_code(SERVER_BUILD_OUTDATED_EXIT_CODE);
         }
 
         exit_app(GetApp()->GetRequestedQuitSuccess());

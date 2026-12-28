@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/operations.html
 ---
 
 # Эксплуатация релиза
-<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"7768a63790f7cfa2c83918b88df0269c903ad8c5b8ac3968de35012329f55376"} -->
+<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"24aa90485b995d3f5d3f94682974e084850522371c8e41e21e399aa5f02a781a"} -->
 Это руководство описывает переиспользуемый жизненный цикл сервера FOnline: готовность, развёртывание, остановку и откат. [Упаковка и выпуск](packaging.md) владеет артефактами; [Persistence](../../explanation/persistence/) — механикой базы данных; [резервное копирование и восстановление](backup-and-recovery.md) — нейтральной к провайдеру процедурой восстановления. Игра владеет инфраструктурой, политикой данных, целевыми показателями и инцидентами.
 
 ## Решение о rollout
@@ -50,6 +50,8 @@ health-файл, cache, resource overlay, self-updated binaries и server databa
 
 Предпочитайте foreground headless-бинарник под supervisor. Родитель daemon завершается до окончания запуска дочернего процесса, поэтому успешный exit команды запуска не доказывает готовность. Daemon не записывает PID-файл и не реализует протокол менеджера процессов.
 
+Один неудачный старт имеет собственный код выхода. Headless-сервер и дочерний процесс daemon завершаются с кодом `78`, если база принадлежит [сети серверов](../../explanation/runtime/server-network.md#when-a-start-is-refused), которая работает на более новой сборке. Supervisor в этом случае должен установить текущую сборку, а не запускать прежнюю ещё раз. Родитель daemon к этому моменту уже завершился, поэтому код увидит только менеджер, который следит за дочерним процессом.
+
 Windows helper регистрирует фиксированное имя SCM `FOnlineServer` с demand-start. Запуск service executable без распознанного control-флага регистрирует или обновляет команду из quoted executable path, текущей command line и `--server-service-start`. Регистрация и выбор SCM dispatcher используют общую константу `CommandLineSettings::ServerServiceStart`; `--server-service-delete` удаляет регистрацию. Для существующих регистраций с прежним нераспознаваемым суффиксом `--server-service` администратор должен обновить команду запуска либо пересоздать регистрацию. Одна регистрация не доказывает запуск: проверяйте команду под SCM на целевой Windows-системе. Helper не задаёт рабочий каталог, учётную запись, зависимости, recovery actions или продуктовое имя.
 
 ## Определите готовность и здоровье
@@ -82,7 +84,7 @@ Engine не предоставляет HTTP endpoint для health/drain и не
 6. Убедитесь, что предыдущий совместимый комплект артефакта, конфигурации и данных по-прежнему доступен, и назовите оператора, уполномоченного на откат.
 7. Выполните ту же последовательность start/readiness/smoke/stop в репрезентативной непроизводственной среде.
 
-Никогда не подключайте старый и новый серверы одновременно к одной изменяемой базе данных, если persistence design и migration tests игры явно не доказывают безопасность такой топологии.
+Никогда не подключайте старый и новый серверы одновременно к одной изменяемой базе данных. Серверы делят одну базу только как [узлы сети серверов](#запускайте-узлы-сети-серверов), и сборка у всех узлов одна.
 
 ## Разверните и проверьте
 
@@ -111,7 +113,7 @@ Engine не предоставляет HTTP endpoint для health/drain и не
 консоли, выход из системы, остановка ОС и принудительное завершение сюда не
 входят. GUI-процесс без консоли использует обычные элементы выхода окна/приложения.
 
-`ServerEngine::Shutdown()` останавливает networking и jobs, вызывает `OnFinish`, уничтожает сущности и backends, возвращает неиспользованные номера сущностей и сохраняет время, ожидает commits базы данных, отключает игроков и пишет `Server stopped!`.
+`ServerEngine::Shutdown()` останавливает networking и jobs, вызывает `OnFinish`, уничтожает сущности и backends, возвращает неиспользованные номера сущностей и сохраняет время, ожидает commits базы данных, закрывает запуск узла сети, отключает игроков и пишет `Server stopped!`.
 
 `Server.ShutdownGraceMs` ограничивает только первый drain worker pool. Затем ожидающие на lock потоки принудительно пробуждаются, после чего продолжается неограниченное ожидание; скрипты, `OnFinish`, backends и commits могут продлить остановку. Выбирайте timeout менеджера по измеренному худшему случаю; принудительное убийство может потерять ожидающее состояние.
 
@@ -130,6 +132,17 @@ Engine не предоставляет HTTP endpoint для health/drain и не
 
 Восстанавливайте данные только по политике согласованности и допустимой потери данных проекта. Никогда не смешивайте бинарные файлы, запечённые ресурсы, config, клиентские пакеты, нативные updater payloads или данные из несовместимых release units.
 
+## Запускайте узлы сети серверов
+
+Узлы [сети серверов](../../explanation/runtime/server-network.md#running-a-network) работают с одной базой данных. Для каждого из них действуют все шаги выше и эти дополнения:
+
+- **Каталог.** Дайте каждому узлу собственный `Common.UserWritablePath` в хранилище, которое переживает процесс, контейнер и каталог релиза. В нём лежат журнал восстановления и файл токенов `Node-<name>.tokens` — единственное доказательство, что прежний запуск этого узла закончился. Никогда не чистите его между двумя стартами.
+- **Перезапуск.** Запускайте упавший узел снова с тем же `Server.NodeName` и тем же каталогом. До этого никто не получит части мира и роли, которыми он владеет. На MongoDB такой старт 36 секунд ждёт поздние записи закончившегося процесса, поэтому учтите это время в startup timeout у supervisor.
+- **Обновление.** Узлы двух сборок никогда не работают вместе, поэтому обновить сеть по одному узлу нельзя. Остановите все узлы, затем запустите новую сборку с большим `Server.BuildNumber`.
+- **Откат.** База помнит номер сборки и отклоняет меньший, даже если ни один узел не работает. Остановите все узлы, затем запустите старую сборку с `Server.BuildNumber` больше, чем у новой.
+- **Здоровье.** Health-файл узла заканчивается строками `Node name`, `Network`, `Node run`, `Node build`, `Owned parts`, `Owned roles` и `Waiting releases`, см. [Что видит оператор](../../explanation/runtime/server-network.md#what-an-operator-sees).
+- **Остановка.** Узел, который остановлен корректно, отдаёт всё и пишет `Node <name> closed run <number>` перед `Server stopped!`. Ошибка `Node <name> leaves run <number> open` означает, что база приняла не все изменения или не приняла завершение запуска. Запустите этот узел снова с его каталогом, чтобы сохранилось и то и другое.
+
 ## Маршрутизация отказов
 
 | Наблюдение | Действие |
@@ -141,13 +154,15 @@ Engine не предоставляет HTTP endpoint для health/drain и не
 | Корректная остановка превысила timeout supervisor | Сохраните evidence, исследуйте последний маркер `Shutdown stage:`, доступность базы данных и игровой `OnFinish`; не считайте `ShutdownGraceMs` общей границей |
 | Новый сервер готов, но клиенты не могут обновиться или подключиться | Приостановите rollout и согласуйте сеть, compatibility, поколение updater/runtime ABI и упакованные client payloads |
 | Бинарный файл отката не читает текущее долговечное состояние | Не запускайте его с production data; следуйте принадлежащему игре решению о migration/restore |
+| Headless-сервер завершился с кодом `78` | База принадлежит более новой сборке; установите её, а для намеренного отката увеличьте `Server.BuildNumber` |
+| Старт отклонён из-за сети серверов | Причину называет последняя ошибка, а выход — раздел [Когда старт отклоняется](../../explanation/runtime/server-network.md#when-a-start-is-refused); не удаляйте файл токенов, журнал восстановления и записи сети по собственному решению |
 
 ## Проверьте runbook
 
-Автоматизируйте установку точного пакета, отклонение преждевременной readiness, переход логов и health в ready, реальный handshake/login, корректную остановку, `Server stopped!` и успешный exit. Внедряйте ошибки запуска и недоступности базы данных.
+Автоматизируйте установку точного пакета, отклонение преждевременной readiness, переход логов и health в ready, реальный handshake/login, корректную остановку, `Server stopped!` и успешный exit. Внедряйте ошибки запуска и недоступности базы данных. Для сети серверов также убейте узел и запустите его снова с его каталогом, а ещё запустите старую сборку с этой базой.
 
 Запустите [Examples/PackagingMatrix](../../../../Examples/PackagingMatrix/) вместе с проектными infrastructure/persistence lanes. Репетируйте откат с неизменяемыми артефактами и синтетическими данными.
 
 ## Проверенные пути исходников
 
-`Source/Applications/Server{App,HeadlessApp,ServiceApp,DaemonApp}.cpp`, `Source/Frontend/Application{Init,Headless}.cpp`, `Source/Essentials/Platform.cpp`, `Source/Server/Server.cpp`, `Source/Common/Settings.inc`, `BuildTools/cmake/stages/Applications.cmake`, `BuildTools/package.py`, `BuildTools/tests/test_docs_release_operations.py` и `Examples/PackagingMatrix`.
+`Source/Applications/Server{App,HeadlessApp,ServiceApp,DaemonApp}.cpp`, `Source/Frontend/Application{Init,Headless}.cpp`, `Source/Essentials/Platform.cpp`, `Source/Server/Server.cpp`, `Source/Server/ServerNode.cpp`, `Source/Server/NodeDirectory.cpp`, `Source/Common/Settings.inc`, `BuildTools/cmake/stages/Applications.cmake`, `BuildTools/package.py`, `BuildTools/tests/test_docs_release_operations.py` и `Examples/PackagingMatrix`.

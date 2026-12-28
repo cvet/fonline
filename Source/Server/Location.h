@@ -36,7 +36,9 @@ public:
     [[nodiscard]] auto GetMapsCount() const -> size_t;
     [[nodiscard]] auto GetMapByPid(hstring map_pid) noexcept -> nptr<Map>;
     [[nodiscard]] auto GetMapIndex(hstring map_pid) const -> size_t;
+    [[nodiscard]] auto IsBeingLoaded() const noexcept -> bool;
 
+    void SetBeingLoaded(bool being_loaded) noexcept;
     void RestoreMap(ptr<Map> map);
     void AddMap(ptr<Map> map);
     void RemoveMap(ptr<Map> map);
@@ -54,6 +56,7 @@ public:
 
 private:
     vector<refcount_ptr<Map>> _locMaps {};
+    bool _beingLoaded {};
     EntityLock _ownedLock {};
 };
 

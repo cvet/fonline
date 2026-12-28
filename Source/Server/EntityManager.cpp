@@ -15,17 +15,10 @@ FO_BEGIN_NAMESPACE
 
 EntityManager::EntityManager(ptr<ServerEngine> engine) :
     _engine {engine},
-    _playerTypeName {engine->Hashes.to_hashed_string(Player::ENTITY_TYPE_NAME)},
     _locationTypeName {engine->Hashes.to_hashed_string(Location::ENTITY_TYPE_NAME)},
     _mapTypeName {engine->Hashes.to_hashed_string(Map::ENTITY_TYPE_NAME)},
     _critterTypeName {engine->Hashes.to_hashed_string(Critter::ENTITY_TYPE_NAME)},
-    _itemTypeName {engine->Hashes.to_hashed_string(Item::ENTITY_TYPE_NAME)},
-    _playerCollectionName {engine->Hashes.to_hashed_string(strex("{}s", Player::ENTITY_TYPE_NAME))},
-    _locationCollectionName {engine->Hashes.to_hashed_string(strex("{}s", Location::ENTITY_TYPE_NAME))},
-    _mapCollectionName {engine->Hashes.to_hashed_string(strex("{}s", Map::ENTITY_TYPE_NAME))},
-    _critterCollectionName {engine->Hashes.to_hashed_string(strex("{}s", Critter::ENTITY_TYPE_NAME))},
-    _itemCollectionName {engine->Hashes.to_hashed_string(strex("{}s", Item::ENTITY_TYPE_NAME))},
-    _protoMigrationRuleName {engine->Hashes.to_hashed_string("Proto")}
+    _itemTypeName {engine->Hashes.to_hashed_string(Item::ENTITY_TYPE_NAME)}
 {
 }
 
@@ -72,6 +65,13 @@ auto EntityManager::GetEntitiesCount() const noexcept -> size_t
     shared_lock lock {_registryLock};
 
     return _allEntities.size();
+}
+
+auto EntityManager::GetEntityTree(ptr<ServerEntity> root) const -> vector<refcount_ptr<ServerEntity>>
+{
+    vector<refcount_ptr<ServerEntity>> entities {};
+    AddEntityTree(root, entities);
+    return entities;
 }
 
 auto EntityManager::GetPlayer(ident_t id) const noexcept -> refcount_nptr<const Player>
@@ -162,6 +162,13 @@ auto EntityManager::GetLocationsCount() const noexcept -> size_t
     shared_lock lock {_registryLock};
 
     return _allLocations.size();
+}
+
+auto EntityManager::GetUnloadedLocationsCount() const noexcept -> size_t
+{
+    shared_lock lock {_registryLock};
+
+    return _unloadedLocations.size();
 }
 
 auto EntityManager::GetMap(ident_t id) const noexcept -> refcount_nptr<const Map>
@@ -300,31 +307,108 @@ auto EntityManager::GetItemsCount() const noexcept -> size_t
 }
 
 // Runs single-threaded during init and calls back into the engine, which re-locks the registry
-void EntityManager::LoadEntities() FO_TSA_NO_ANALYSIS
+void EntityManager::LoadEntities(bool whole_world) FO_TSA_NO_ANALYSIS
 {
     FO_TRACE_ZONE(Entity);
 
     logging::write("Load entities");
 
-    bool is_error {false};
-
-    {
-        auto engine_lock {_engine->GetEntityLock()};
-        auto ctx {_engine->RequireCurrentSyncContext()};
-        ctx->LockSingleton(engine_lock);
-        auto unlock_engine {scope_exit([&]() noexcept { safe_call([&] { ctx->UnlockSingleton(engine_lock); }); })};
-
-        LoadInnerEntities(_engine, is_error);
-    }
-
-    auto loc_ids {_engine->DbStorage.GetAllIntIds(_locationCollectionName)};
+    bool is_network {_engine->Node.IsNetwork()};
+    bool failed {!LoadEngineEntities()};
+    vector<ident_t> damaged_locations {};
+    int32_t left_locations {};
+    int32_t foreign_locations {};
+    auto loc_ids {_engine->DbStorage.GetAllIntIds(GetCollectionName(_locationTypeName))};
 
     for (auto loc_id : loc_ids) {
-        LoadLocation(loc_id, is_error);
+        // Scripts can have created or loaded it already while the game was being initialized
+        if (GetLocation(loc_id)) {
+            continue;
+        }
+
+        AnyData::Document loc_doc {};
+        hstring loc_pid {};
+        bool load {true};
+        auto result {ReadStoredRecord(_locationTypeName, loc_id, loc_doc)};
+
+        if (result == EntityLoadResult::Loaded) {
+            result = ResolveStoredProto(_locationTypeName, loc_id, loc_doc, loc_pid);
+        }
+
+        if (result == EntityLoadResult::Loaded && !whole_world) {
+            size_t requests_before {_engine->DbStorage.GetDbRequestsTotal()};
+
+            if (_engine->OnLocationStartupLoad.Fire(loc_id, loc_pid, load) == Entity::EventResult::StopChain) {
+                throw ServerInitException("Location startup load script failed", loc_id, loc_pid);
+            }
+
+            // The handler can have loaded it itself
+            if (GetLocation(loc_id)) {
+                continue;
+            }
+
+            // Or it has changed or destroyed it, and for that it had to read its records
+            if (_engine->DbStorage.GetDbRequestsTotal() != requests_before) {
+                result = ReadStoredRecord(_locationTypeName, loc_id, loc_doc);
+            }
+        }
+
+        if (result == EntityLoadResult::Loaded && !load) {
+            left_locations++;
+
+            if (!is_network) {
+                _unloadedLocations.emplace(loc_id);
+            }
+
+            continue;
+        }
+
+        if (result == EntityLoadResult::Loaded) {
+            // `OnInit` or the handler can have loaded and unloaded it before
+            _unloadedLocations.erase(loc_id);
+            result = ClaimPart(GetCollectionName(_locationTypeName), loc_id, nullptr);
+
+            if (result == EntityLoadResult::Loaded) {
+                // Until the claim another node could change the location, so its record is read again
+                if (is_network) {
+                    loc_doc = {};
+                }
+
+                (void)RestoreLocation(loc_id, std::move(loc_doc), result);
+            }
+        }
+
+        switch (result) {
+        case EntityLoadResult::Loaded:
+        case EntityLoadResult::Dropped:
+        case EntityLoadResult::AlreadyHeld:
+            break;
+        case EntityLoadResult::OtherOwner:
+            left_locations++;
+            foreign_locations++;
+            break;
+        case EntityLoadResult::NotFound:
+            // Other nodes and handlers can have destroyed it since the ids were listed
+            if (!is_network && vec_exists(_engine->DbStorage.GetAllIntIds(GetCollectionName(_locationTypeName)), loc_id)) {
+                logging::write(logging::type::warning, "{} {} has no record", _locationTypeName, loc_id);
+                damaged_locations.emplace_back(loc_id);
+            }
+
+            break;
+        case EntityLoadResult::Rejected:
+        case EntityLoadResult::Contained:
+            damaged_locations.emplace_back(loc_id);
+            break;
+        case EntityLoadResult::Unavailable:
+            throw ServerInitException("Load entities failed, the database has not answered", loc_id);
+        case EntityLoadResult::Stopping:
+            throw ServerInitException("Load entities failed, the server is stopping", loc_id);
+        }
     }
 
-    if (is_error) {
-        throw ServerInitException("Load entities failed");
+    // The log names every damaged location by now
+    if (failed || !damaged_locations.empty()) {
+        throw ServerInitException("Load entities failed, the lines before name every damaged record", damaged_locations.size(), damaged_locations.empty() ? ident_t {} : damaged_locations.front());
     }
 
     logging::write("Loaded {} locations", _allLocations.size());
@@ -332,6 +416,13 @@ void EntityManager::LoadEntities() FO_TSA_NO_ANALYSIS
     logging::write("Loaded {} critters", _allCritters.size());
     logging::write("Loaded {} items", _allItems.size());
     logging::write("Loaded {} other entities", _allEntities.size() - _allLocations.size() - _allMaps.size() - _allCritters.size() - _allItems.size());
+
+    if (left_locations != 0 && is_network) {
+        logging::write("Left {} locations in the database, {} belong to other nodes", left_locations, foreign_locations);
+    }
+    else if (left_locations != 0) {
+        logging::write("Left {} locations in the database", left_locations);
+    }
 }
 
 void EntityManager::InitLoadedEntities() FO_TSA_NO_ANALYSIS
@@ -340,663 +431,1241 @@ void EntityManager::InitLoadedEntities() FO_TSA_NO_ANALYSIS
 
     logging::write("Init entities");
 
-    for (ptr<Location> loc : copy_hold_ref(_allLocations)) {
+    auto locs {copy_hold_ref(_allLocations)};
+    vector<ptr<ServerEntity>> uncovered_locs {};
+
+    for (ptr<Location> loc : locs) {
+        if (!IsEntityAccessValid(loc, false)) {
+            uncovered_locs.emplace_back(loc);
+        }
+    }
+
+    // Scripts have loaded or created these in `OnInit`, and the cover of a handler ends with it
+    if (!uncovered_locs.empty()) {
+        _engine->RequireCurrentSyncContext()->WidenEntities(uncovered_locs);
+    }
+
+    for (ptr<Location> loc : locs) {
         if (!loc->IsDestroyed()) {
-            CallInit(loc, false);
+            InitLoadedPart(loc);
         }
     }
 
-    for (ptr<Critter> cr : copy_hold_ref(_allCritters)) {
-        if (!cr->IsDestroyed()) {
-            _engine->MapMngr.ProcessVisibleCritters(cr);
+    // Handlers can send somebody off the map, or to a place that has had its turn, before the turn of his old place comes
+    auto init_missed {[this](ptr<ServerEntity> entity) {
+        // To widen the cover of the whole world for each of them would take all its locks again
+        ScopedSyncContext missed_sync {};
+
+        if (!entity->IsDestroyed() && !IsEntityAccessValid(entity, false)) {
+            missed_sync.Sync(entity);
         }
-        if (!cr->IsDestroyed()) {
-            _engine->MapMngr.ProcessVisibleItems(cr);
+
+        if (!entity->IsDestroyed() && !entity->IsInitCalled()) {
+            InitLoadedPart(entity);
         }
+    }};
+
+    for (ptr<Critter> cr : GetCritters()) {
+        init_missed(cr);
+    }
+    for (ptr<Item> item : GetItems()) {
+        init_missed(item);
+    }
+
+    for (ptr<Location> loc : locs) {
+        ProcessLoadedLocationView(loc);
     }
 }
 
-// Failed restoration prunes runtime IDs without overwriting the durable list needed by the next attempt
-void EntityManager::PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, const function<void()>& prune_ids)
-{
-    bool restore_persistent {is_error && entity->IsPersistent()};
-
-    if (restore_persistent) {
-        entity->SetPersistent(false);
-    }
-
-    auto restore_persistence {scope_exit([entity, restore_persistent]() mutable noexcept {
-        if (restore_persistent) {
-            entity->SetPersistent(true);
-        }
-    })};
-
-    prune_ids();
-}
-
-auto EntityManager::LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>
+void EntityManager::InitLoadedLocation(ptr<Location> loc)
 {
     FO_TRACE_ZONE(Entity);
 
-    auto&& [loc_doc, loc_pid] {LoadEntityDoc(_locationTypeName, _locationCollectionName, loc_id, true, is_error)};
+    auto loc_holder {loc.hold_ref()};
+    ignore_unused(loc_holder);
 
-    if (!loc_pid) {
-        return nullptr;
-    }
+    InitLoadedPart(loc);
+    ProcessLoadedLocationView(loc);
+}
 
-    auto loc_proto {_engine->GetProtoLocation(loc_pid)};
+void EntityManager::InitLoadedPart(ptr<ServerEntity> root)
+{
+    FO_TRACE_ZONE(Entity);
 
-    if (!loc_proto) {
-        logging::write(logging::type::warning, "Location {} proto {} not found", loc_id, loc_pid);
-        is_error = true;
-        return nullptr;
-    }
+    ValidateEntityAccess(root);
 
-    auto loc {safe_alloc::make_refcounted<Location>(_engine, loc_id, loc_proto)};
+    ScopedSyncContext init_sync {};
+    auto entities {CoverEntityTree(root)};
 
-    if (!PropertiesSerializer::LoadFromDocument(loc->GetPropertiesForEdit(), loc_doc, _engine->Hashes, *_engine)) {
-        logging::write(logging::type::warning, "Failed to restore location {} {} properties", loc_pid, loc_id);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        RegisterLocation(loc);
-        loc->SetPersistent(true);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed to register location {} {}", loc_pid, loc_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        auto map_ids {loc->GetMapIds()};
-        bool map_ids_changed {false};
-
-        for (const auto& map_id : map_ids) {
-            auto map {LoadMap(map_id, is_error)};
-
-            if (map) {
-                FO_VERIFY_AND_THROW(map->GetLocId() == loc->GetId(), "Loaded map belongs to a different location");
-
-                int32_t loc_map_index {map->GetLocMapIndex()};
-                int32_t expected_loc_map_index {numeric_cast<int32_t>(loc->GetMapsCount())};
-
-                if (loc_map_index != expected_loc_map_index) {
-                    map_ids_changed = true;
-                    map->SetLocMapIndex(expected_loc_map_index);
-                }
-
-                loc->RestoreMap(map);
-            }
-            else {
-                map_ids_changed = true;
-            }
+    // The root takes along what is in its place, and the rest is what a handler has sent elsewhere before
+    for (auto& entity : entities) {
+        if (entity->IsDestroyed()) {
+            continue;
         }
 
-        if (map_ids_changed) {
-            vector<ident_t> actual_map_ids {vec_transform(loc->GetMaps(), [](ptr<Map> map) -> ident_t { return map->GetId(); })};
-            PruneRestoredEntityIds(loc, is_error, [&] { loc->SetMapIds(actual_map_ids); });
+        // At a start the turn of its new holder may be still to come, while the caller waits for the root itself
+        if (auto holder {entity->GetParentRaw()}; entity != root && holder && IsEntityAccessValid(holder, false) && !holder->IsInitCalled()) {
+            continue;
         }
 
-        // Inner entities
-        LoadInnerEntities(loc, is_error);
+        if (auto loc {entity.dyn_cast<Location>()}) {
+            CallInit(loc, false);
+        }
+        else if (auto cr {entity.dyn_cast<Critter>()}) {
+            CallInit(cr, false);
+        }
+        else if (auto item {entity.dyn_cast<Item>()}) {
+            CallInit(item, false);
+        }
     }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during restore location content {} {}", loc_pid, loc_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
+}
+
+void EntityManager::ProcessLoadedLocationView(ptr<Location> loc)
+{
+    if (loc->IsDestroyed()) {
+        return;
+    }
+
+    ScopedSyncContext view_sync {};
+    (void)CoverEntityTree(loc);
+
+    for (ptr<Map> map : copy_hold_ref(loc->GetMaps())) {
+        if (map->IsDestroyed()) {
+            continue;
+        }
+
+        // Whoever has gone elsewhere meanwhile has been shown there already
+        for (ptr<Critter> cr : copy_hold_ref(map->GetCritters())) {
+            if (!cr->IsDestroyed() && cr->GetMapId() == map->GetId()) {
+                _engine->MapMngr.ProcessVisibleCritters(cr);
+            }
+            if (!cr->IsDestroyed() && cr->GetMapId() == map->GetId()) {
+                _engine->MapMngr.ProcessVisibleItems(cr);
+            }
+        }
+    }
+}
+
+// Handlers have contexts of their own and can send any of the entities elsewhere, while the cover of the root ends with it
+auto EntityManager::CoverEntityTree(ptr<ServerEntity> root) -> vector<refcount_ptr<ServerEntity>>
+{
+    auto entities {GetEntityTree(root)};
+
+    for (auto& entity : entities) {
+        EnsureEntitySynced(entity);
+    }
+
+    return entities;
+}
+
+// The custom entities that the engine singleton itself holds
+auto EntityManager::LoadEngineEntities() -> bool
+{
+    FO_TRACE_ZONE(Entity);
+
+    auto engine_lock {_engine->GetEntityLock()};
+    auto ctx {_engine->RequireCurrentSyncContext()};
+    ctx->LockSingleton(engine_lock);
+    auto unlock_engine {scope_exit([&]() noexcept { safe_call([&] { ctx->UnlockSingleton(engine_lock); }); })};
+
+    StoredPart part {};
+    vector<StoredList> lists {};
+    CollectStoredCustomLists(part, _engine, std::nullopt, lists);
+    ReadStoredContent(part, std::move(lists));
+
+    return part.Result == EntityLoadResult::Loaded && RestoreStoredPart(part);
+}
+
+auto EntityManager::LoadLocation(ident_t loc_id, EntityLoadResult& result) -> refcount_nptr<Location>
+{
+    FO_TRACE_ZONE(Entity);
+
+    result = ClaimPart(GetCollectionName(_locationTypeName), loc_id, nullptr);
+    auto loc {result == EntityLoadResult::Loaded ? RestoreLocation(loc_id, {}, result) : refcount_nptr<Location> {}};
+
+    if (result == EntityLoadResult::NotFound) {
+        logging::write(logging::type::warning, "{} {} has no record", _locationTypeName, loc_id);
+    }
+
+    // It is in memory now, or no load brings it back any more
+    if (result == EntityLoadResult::Loaded || result == EntityLoadResult::Dropped || result == EntityLoadResult::NotFound) {
+        scoped_lock lock {_registryLock};
+
+        _unloadedLocations.erase(loc_id);
     }
 
     return loc;
 }
 
-auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>
+// Takes over the claim of the location. An empty record is read here
+auto EntityManager::RestoreLocation(ident_t loc_id, AnyData::Document loc_doc, EntityLoadResult& result) -> refcount_nptr<Location>
 {
     FO_TRACE_ZONE(Entity);
 
-    auto&& [map_doc, map_pid] {LoadEntityDoc(_mapTypeName, _mapCollectionName, map_id, true, is_error)};
+    StoredPart part {};
+    auto release_unregistered {scope_exit([this, loc_id, &part]() noexcept {
+        ReleaseCritterClaims(part);
 
-    if (!map_pid) {
+        if (!part.RootRegistered) {
+            ReleasePart(loc_id);
+        }
+    })};
+
+    if (loc_doc.Empty()) {
+        result = ReadStoredRecord(_locationTypeName, loc_id, loc_doc);
+
+        if (result != EntityLoadResult::Loaded) {
+            return nullptr;
+        }
+    }
+
+    part = ReadStoredPart(_locationTypeName, loc_id, std::move(loc_doc));
+    result = part.Result;
+
+    if (result != EntityLoadResult::Loaded) {
         return nullptr;
     }
 
-    auto map_proto {_engine->GetProtoMap(map_pid)};
+    auto loc {require_refcount_ptr(part.Entities.front().Entity.dyn_cast<Location>())};
 
-    if (!map_proto) {
-        logging::write(logging::type::warning, "Map {} proto {} not found", map_id, map_pid);
-        is_error = true;
+    // The caller keeps the cover of the location, whose content needs locks of its own only until it is in place
+    _engine->RequireCurrentSyncContext()->EnsureFreshEntitySynced(loc);
+
+    ScopedSyncContext content_sync {};
+    loc->SetBeingLoaded(true);
+    auto finish_loading {scope_exit([loc_ = loc.as_ptr()]() mutable noexcept { loc_->SetBeingLoaded(false); })};
+
+    if (!RestoreStoredPart(part) || !PlaceStoredCritters(part)) {
+        result = EntityLoadResult::Rejected;
         return nullptr;
     }
 
-    auto static_map {_engine->MapMngr.GetStaticMap(map_proto)};
-    auto map {safe_alloc::make_refcounted<Map>(_engine, map_id, map_proto, nullptr, static_map)};
-
-    if (!PropertiesSerializer::LoadFromDocument(map->GetPropertiesForEdit(), map_doc, _engine->Hashes, *_engine)) {
-        logging::write(logging::type::warning, "Failed to restore map {} {} properties", map_pid, map_id);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        RegisterMap(map);
-        map->SetPersistent(true);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed to register map {} {}", map_pid, map_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        // Map critters
-        auto cr_ids {map->GetCritterIds()};
-        bool cr_ids_changed {false};
-
-        for (const auto& cr_id : cr_ids) {
-            auto cr {LoadCritter(cr_id, false, nullptr, is_error)};
-
-            if (cr) {
-                cr->SetMapId(map->GetId());
-                FO_VERIFY_AND_THROW(cr->GetMapId() == map->GetId(), "Critter belongs to a different map");
-
-                if (auto hex {cr->GetHex()}; !map->GetSize().is_valid_pos(hex)) {
-                    cr->SetHex(map->GetSize().clamp_pos(hex));
-                }
-
-                map->AddCritter(cr);
-            }
-            else {
-                cr_ids_changed = true;
-            }
-        }
-
-        if (cr_ids_changed) {
-            vector<ident_t> actual_cr_ids {vec_transform(map->GetCritters(), [](ptr<Critter> cr) -> ident_t { return cr->GetId(); })};
-            PruneRestoredEntityIds(map, is_error, [&] { map->SetCritterIds(actual_cr_ids); });
-        }
-
-        // Map items
-        auto item_ids {map->GetItemIds()};
-        bool item_ids_changed {false};
-        auto items {LoadItems(item_ids, is_error)};
-
-        for (auto& item : items) {
-            if (item) {
-                FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
-                FO_VERIFY_AND_THROW(item->GetMapId() == map->GetId(), "Item belongs to a different map");
-
-                if (auto hex {item->GetHex()}; !map->GetSize().is_valid_pos(hex)) {
-                    item->SetHex(map->GetSize().clamp_pos(hex));
-                }
-
-                map->SetItem(item);
-            }
-            else {
-                item_ids_changed = true;
-            }
-        }
-
-        if (item_ids_changed) {
-            vector<ident_t> actual_item_ids {vec_transform(map->GetItems(), [](ptr<Item> item) -> ident_t { return item->GetId(); })};
-            PruneRestoredEntityIds(map, is_error, [&] { map->SetItemIds(actual_item_ids); });
-        }
-
-        // Inner entities
-        LoadInnerEntities(map, is_error);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during restore map content {} {}", map_pid, map_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-    }
-
-    return map;
+    return loc;
 }
 
-auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>
+auto EntityManager::LoadCritter(ident_t cr_id, bool for_player, nptr<EntityLoadDetails> details, EntityLoadResult& result) -> refcount_nptr<Critter>
 {
     FO_TRACE_ZONE(Entity);
 
-    auto&& [cr_doc, cr_pid] {LoadEntityDoc(_critterTypeName, _critterCollectionName, cr_id, true, is_error)};
+    AnyData::Document cr_doc {};
+    result = ClaimStoredCritter(cr_id, cr_doc, details);
 
-    if (!cr_pid) {
+    if (result == EntityLoadResult::NotFound) {
+        logging::write(logging::type::warning, "{} {} has no record", _critterTypeName, cr_id);
+    }
+    if (result != EntityLoadResult::Loaded) {
         return nullptr;
     }
 
-    auto proto {_engine->GetProtoCritter(cr_pid)};
+    StoredPart part {};
+    auto release_unregistered {scope_exit([this, cr_id, &part]() noexcept {
+        if (!part.RootRegistered) {
+            ReleasePart(cr_id);
+        }
+    })};
 
-    if (!proto) {
-        logging::write(logging::type::warning, "Critter {} proto {} not found", cr_id, cr_pid);
-        is_error = true;
+    part = ReadStoredPart(_critterTypeName, cr_id, std::move(cr_doc));
+    result = part.Result;
+
+    if (result != EntityLoadResult::Loaded) {
         return nullptr;
     }
 
-    auto cr {safe_alloc::make_refcounted<Critter>(_engine, cr_id, proto)};
+    auto cr {require_refcount_ptr(part.Entities.front().Entity.dyn_cast<Critter>())};
 
-    if (!PropertiesSerializer::LoadFromDocument(cr->GetPropertiesForEdit(), cr_doc, _engine->Hashes, *_engine)) {
-        logging::write(logging::type::warning, "Failed to restore critter {} {} properties", cr_pid, cr_id);
-        is_error = true;
-        return nullptr;
+    if (details) {
+        details->StoredMapId = cr->GetProperties()->GetValueFast<ident_t>(cr->GetPropertyMapId());
     }
+
+    _engine->RequireCurrentSyncContext()->EnsureFreshEntitySynced(cr);
+
+    {
+        ScopedSyncContext content_sync {};
+
+        if (!RestoreStoredPart(part)) {
+            result = EntityLoadResult::Rejected;
+            return nullptr;
+        }
+    }
+
+    bool accepted {false};
 
     try {
-        RegisterCritter(cr);
-
-        if (stored_map_id) {
-            *stored_map_id = cr->GetMapId();
+        // Handlers of the pre-load event see the critter bound to its player already
+        if (for_player) {
+            cr->MarkIsForPlayer();
         }
 
-        cr->SetMapId({});
-        cr->SetPersistent(true);
+        accepted = PreLoadCritter(cr);
     }
     catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed to register critter {} {}", cr_pid, cr_id);
+        logging::write(logging::type::warning, "Failed during pre-load of critter {} {}", cr->GetProtoId(), cr_id);
         exceptions::report_and_continue(ex);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        // Inventory
-        auto item_ids {cr->GetItemIds()};
-        bool item_ids_changed {false};
-        auto items {LoadItems(item_ids, is_error)};
-
-        for (auto& item : items) {
-            if (item) {
-                FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::CritterInventory, "Loaded critter inventory item has a non-inventory ownership state", item->GetId(), cr->GetId(), item->GetOwnership());
-                FO_VERIFY_AND_THROW(item->GetCritterId() == cr->GetId(), "Loaded inventory item belongs to a different critter");
-
-                cr->SetItem(item);
-            }
-            else {
-                item_ids_changed = true;
-            }
-        }
-
-        if (item_ids_changed) {
-            vector<ident_t> actual_item_ids {vec_transform(cr->GetInvItems(), [](ptr<Item> item) -> ident_t { return item->GetId(); })};
-            PruneRestoredEntityIds(cr, is_error, [&] { cr->SetItemIds(actual_item_ids); });
-        }
-
-        // Inner entities
-        LoadInnerEntities(cr, is_error);
-
-        // The persistence-migration boundary: scripts see a fully restored critter before any map attachment or
-        // world-entry event, with player binding already marked so handlers see the real state
-        if (!is_error) {
-            ValidateEntityAccess(cr);
-
-            if (for_player) {
-                cr->MarkIsForPlayer();
-            }
-
-            cr->LockMapTransfers();
-            auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
-
-            if (_engine->OnCritterPreLoad.Fire(cr) == Entity::EventResult::StopChain) {
-                logging::write(logging::type::warning, "Critter {} {} pre-load failed", cr_pid, cr_id);
-                is_error = true;
-            }
-        }
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during restore critter content {} {}", cr_pid, cr_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
     }
 
     if (cr->IsDestroyed()) {
-        if (!is_error) {
-            logging::write(logging::type::info, "Critter {} {} dropped during pre-load", cr_pid, cr_id);
-        }
-
+        result = accepted ? EntityLoadResult::Dropped : EntityLoadResult::Rejected;
+        return nullptr;
+    }
+    if (!accepted) {
+        ForgetEntity(cr);
+        result = EntityLoadResult::Rejected;
         return nullptr;
     }
 
     return cr;
 }
 
-auto EntityManager::LoadItem(ident_t item_id, bool& is_error) noexcept -> refcount_nptr<Item>
+// The persistence-migration boundary: scripts see a fully restored critter before any map attachment or world-entry event
+auto EntityManager::PreLoadCritter(ptr<Critter> cr) -> bool
 {
-    auto items {LoadItems({item_id}, is_error)};
-    return std::move(items.front());
+    ValidateEntityAccess(cr);
+
+    cr->LockMapTransfers();
+    auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
+
+    if (_engine->OnCritterPreLoad.Fire(cr) == Entity::EventResult::StopChain) {
+        logging::write(logging::type::warning, "Critter {} {} pre-load failed", cr->GetProtoId(), cr->GetId());
+        return false;
+    }
+
+    if (cr->IsDestroyed()) {
+        logging::write(logging::type::info, "Critter {} {} dropped during pre-load", cr->GetProtoId(), cr->GetId());
+    }
+
+    return true;
 }
 
-// Each nesting level of the item tree is read with one database request, so restoring an inventory costs as many
-// requests as its deepest container is deep rather than one per item
-auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>
+auto EntityManager::ClaimStoredCritter(ident_t cr_id, AnyData::Document& cr_doc, nptr<EntityLoadDetails> details) -> EntityLoadResult
 {
     FO_TRACE_ZONE(Entity);
 
-    vector<refcount_nptr<Item>> items {vector<refcount_nptr<Item>>(item_ids.size())};
-
-    if (item_ids.empty()) {
-        return items;
-    }
-
-    auto item_docs {LoadEntityDocs(_itemTypeName, _itemCollectionName, item_ids, true, is_error)};
-
-    for (size_t i {0}; i < item_ids.size(); i++) {
-        auto& [item_doc, item_pid] {item_docs[i]};
-
-        if (item_pid) {
-            items[i] = RestoreItem(item_ids[i], item_doc, item_pid, is_error);
+    // Only a hint. But the claim of a critter by mistake would keep it in its location on the other node
+    if (_engine->Node.IsNetwork()) {
+        if (auto result {ReadStoredCritter(cr_id, cr_doc, details)}; result != EntityLoadResult::Loaded) {
+            return result;
         }
     }
 
-    vector<ident_t> inner_item_ids {};
-    vector<size_t> inner_item_counts {vector<size_t>(items.size())};
-    vector<uint8_t> content_failed {vector<uint8_t>(items.size())};
-
-    for (size_t i {0}; i < items.size(); i++) {
-        if (!items[i]) {
-            continue;
-        }
-
-        try {
-            auto item_inner_ids {items[i]->GetInnerItemIds()};
-            inner_item_ids.insert(inner_item_ids.end(), item_inner_ids.begin(), item_inner_ids.end());
-            inner_item_counts[i] = item_inner_ids.size();
-        }
-        catch (const std::exception& ex) {
-            logging::write(logging::type::warning, "Failed during restore item content {} {}", items[i]->GetProtoId(), item_ids[i]);
-            exceptions::report_and_continue(ex);
-            is_error = true;
-            content_failed[i] = 1;
-        }
-    }
-
-    auto inner_items {LoadItems(inner_item_ids, is_error)};
-    size_t inner_item_pos {0};
-
-    for (size_t i {0}; i < items.size(); i++) {
-        size_t first_inner_item {inner_item_pos};
-        inner_item_pos += inner_item_counts[i];
-
-        if (!items[i] || content_failed[i] != 0) {
-            continue;
-        }
-
-        ptr<Item> item {items[i]};
-
-        try {
-            bool inner_item_ids_changed {false};
-
-            for (size_t k {first_inner_item}; k < inner_item_pos; k++) {
-                if (!inner_items[k]) {
-                    inner_item_ids_changed = true;
-                    continue;
-                }
-
-                ptr<Item> inner_item {inner_items[k]};
-                FO_VERIFY_AND_THROW(inner_item->GetOwnership() == ItemOwnership::ItemContainer, "Loaded container item has a non-container ownership state", inner_item->GetId(), item->GetId(), inner_item->GetOwnership());
-                FO_VERIFY_AND_THROW(inner_item->GetContainerId() == item->GetId(), "Loaded inner item belongs to a different container");
-
-                item->SetItemToContainer(inner_item);
-            }
-
-            if (inner_item_ids_changed) {
-                PruneRestoredEntityIds(item, is_error, [&] {
-                    if (item->HasInnerItems()) {
-                        auto actual_inner_item_ids {vec_transform(item->GetAllInnerItems(), [](auto&& inner_item) -> ident_t { return inner_item->GetId(); })};
-                        item->SetInnerItemIds(actual_inner_item_ids);
-                    }
-                    else {
-                        item->SetInnerItemIds({});
-                    }
-                });
-            }
-
-            LoadInnerEntities(item, is_error);
-        }
-        catch (const std::exception& ex) {
-            logging::write(logging::type::warning, "Failed during restore item content {} {}", item->GetProtoId(), item->GetId());
-            exceptions::report_and_continue(ex);
-            is_error = true;
-        }
-    }
-
-    return items;
-}
-
-auto EntityManager::RestoreItem(ident_t item_id, const AnyData::Document& item_doc, hstring item_pid, bool& is_error) noexcept -> refcount_nptr<Item>
-{
-    FO_TRACE_ZONE(Entity);
-
-    auto proto {_engine->GetProtoItem(item_pid)};
-
-    if (!proto) {
-        logging::write(logging::type::warning, "Item {} proto {} not found", item_id, item_pid);
-        is_error = true;
-        return nullptr;
-    }
-
-    auto item {safe_alloc::make_refcounted<Item>(_engine, item_id, proto)};
-
-    if (!PropertiesSerializer::LoadFromDocument(item->GetPropertiesForEdit(), item_doc, _engine->Hashes, *_engine)) {
-        logging::write(logging::type::warning, "Failed to restore item {} {} properties", item_pid, item_id);
-        is_error = true;
-        return nullptr;
-    }
-
-    try {
-        RegisterItem(item);
-        item->SetStatic(false);
-        item->SetPersistent(true);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed to register item {} {}", item_pid, item_id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return nullptr;
-    }
-
-    return item;
-}
-
-void EntityManager::LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept
-{
-    try {
-        const auto& holder_type {_engine->GetEntityType(holder->GetTypeName())};
-
-        for (const auto& entry : holder_type.HolderEntries | std::views::keys) {
-            LoadInnerEntitiesEntry(holder, entry, is_error);
-        }
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during restore inner entities for {}", holder->GetTypeName());
-        exceptions::report_and_continue(ex);
-        is_error = true;
-    }
-}
-
-void EntityManager::LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error) noexcept
-{
-    try {
-        auto holder_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
-        auto holder_props {holder->GetPropertiesForEdit()};
-        auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
-
-        if (inner_entity_ids.empty()) {
-            return;
-        }
-
-        bool inner_entity_ids_changed {false};
-        ident_t holder_id {};
-
-        if (auto holder_with_id {holder.dyn_cast<ServerEntity>()}) {
-            holder_id = holder_with_id->GetId();
-        }
-
-        const auto& holder_type {_engine->GetEntityType(holder->GetTypeName())};
-        hstring inner_entity_type_name {holder_type.HolderEntries.at(entry).TargetType};
-        auto custom_entities {LoadCustomEntities(holder, inner_entity_type_name, inner_entity_ids, is_error)};
-
-        for (auto& custom_entity : custom_entities) {
-            if (custom_entity) {
-                FO_VERIFY_AND_THROW(custom_entity->GetCustomHolderId() == holder_id, "Custom entity belongs to a different holder");
-
-                holder->AddInnerEntity(custom_entity->GetCustomHolderEntry(), custom_entity);
-
-                // Inner entities
-                LoadInnerEntities(custom_entity, is_error);
-            }
-            else {
-                inner_entity_ids_changed = true;
-            }
-        }
-
-        if (inner_entity_ids_changed) {
-            vector<ident_t> actual_inner_entity_ids {};
-            auto inner_entities {holder->GetInnerEntities(entry)};
-
-            if (inner_entities) {
-                actual_inner_entity_ids = vec_transform(*inner_entities, [](auto&& entity) -> ident_t {
-                    auto custom_entity {require_refcount_ptr(entity.template dyn_cast<const CustomEntity>())};
-                    return custom_entity->GetId();
-                });
-            }
-
-            if (auto server_holder {holder.dyn_cast<ServerEntity>()}) {
-                PruneRestoredEntityIds(server_holder, is_error, [&] { holder_props->SetValue(holder_prop, actual_inner_entity_ids); });
-            }
-            else {
-                holder_props->SetValue(holder_prop, actual_inner_entity_ids);
-            }
-        }
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during restore inner entities for {}", holder->GetTypeName());
-        exceptions::report_and_continue(ex);
-        is_error = true;
-    }
-}
-
-auto EntityManager::LoadEntityDoc(hstring type_name, hstring collection_name, ident_t id, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>
-{
-    auto docs {LoadEntityDocs(type_name, collection_name, {id}, expect_proto, is_error)};
-    return std::move(docs.front());
-}
-
-auto EntityManager::LoadEntityDocs(hstring type_name, hstring collection_name, const vector<ident_t>& ids, bool expect_proto, bool& is_error) noexcept -> vector<tuple<AnyData::Document, hstring>>
-{
-    FO_TRACE_ZONE(Entity);
-
-    vector<tuple<AnyData::Document, hstring>> result {vector<tuple<AnyData::Document, hstring>>(ids.size())};
-    vector<DataBaseKey> request_ids {};
-    vector<size_t> request_positions {};
-
-    for (size_t i {0}; i < ids.size(); i++) {
-        if (ids[i].underlying_value() == 0) {
-            logging::write(logging::type::warning, "Failed during load document {} {}: generated entity id is zero", collection_name, ids[i]);
-            is_error = true;
-            continue;
-        }
-
-        request_ids.emplace_back(ids[i]);
-        request_positions.emplace_back(i);
-    }
-
-    if (request_ids.empty()) {
+    if (auto result {ClaimPart(GetCollectionName(_critterTypeName), cr_id, details)}; result != EntityLoadResult::Loaded) {
         return result;
     }
 
-    vector<AnyData::Document> docs {};
+    auto result {EntityLoadResult::Rejected};
+    auto release_refused {scope_exit([this, cr_id, &result]() noexcept {
+        if (result != EntityLoadResult::Loaded) {
+            ReleasePart(cr_id);
+        }
+    })};
 
-    try {
-        docs = _engine->DbStorage.GetMany(collection_name, request_ids);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during load documents {}", collection_name);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return result;
-    }
+    result = ReadStoredCritter(cr_id, cr_doc, details);
 
-    for (size_t i {0}; i < request_positions.size(); i++) {
-        size_t position {request_positions[i]};
-        result[position] = ParseEntityDoc(type_name, collection_name, ids[position], std::move(docs[i]), expect_proto, is_error);
+    // An older record does not tell that the critter has come back with its location in the meantime
+    if (result == EntityLoadResult::Loaded) {
+        shared_lock lock {_registryLock};
+
+        if (_allCritters.contains(cr_id)) {
+            result = EntityLoadResult::AlreadyHeld;
+        }
     }
 
     return result;
 }
 
-auto EntityManager::ParseEntityDoc(hstring type_name, hstring collection_name, ident_t id, AnyData::Document doc, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>
+void EntityManager::ClaimSeparateCritter(ptr<Critter> cr)
+{
+    if (cr->HasOwnClaim()) {
+        return;
+    }
+
+    // Whoever holds the claim now is a job that looks for the critter and gives it back
+    EntityLoadDetails details {};
+    auto result {ClaimPart(cr->IsPersistent() ? GetCollectionName(_critterTypeName) : hstring {}, cr->GetId(), &details)};
+
+    if (result != EntityLoadResult::Loaded) {
+        throw EntityManagerException("Critter can't leave its location, its claim is refused", cr->GetId(), result, details.Owner);
+    }
+
+    cr->SetOwnClaim();
+}
+
+void EntityManager::ClaimForTransfer(ptr<Critter> cr, nptr<Map> map)
+{
+    if (NeedsClaimForTransfer(cr, map)) {
+        ClaimSeparateCritter(cr);
+    }
+
+    for (ptr<Critter> rider : cr->GetAttachedCritters()) {
+        ValidateEntityAccess(rider);
+
+        if (!rider->IsDestroying() && NeedsClaimForTransfer(rider, map)) {
+            ClaimSeparateCritter(rider);
+        }
+    }
+}
+
+auto EntityManager::NeedsClaimForTransfer(ptr<Critter> cr, nptr<Map> map) -> bool
+{
+    // On the way from one stored map to another nobody lists the critter, while its record stays
+    if (cr->IsPersistent() && cr->IsExplicitlyPersistent()) {
+        return true;
+    }
+
+    // Everybody on a persistent map has a record. Only a stored location brings somebody back, and never the critter of a player
+    return map && map->IsPersistent() && cr->IsStoredInLocation() && (cr->GetControlledByPlayer() || !IsStoredMap(map));
+}
+
+void EntityManager::SaveCritterPlacement(ptr<Critter> cr, nptr<Map> map)
+{
+    bool in_location {map && IsStoredMap(map)};
+
+    if (cr->IsStoredInLocation() == in_location) {
+        return;
+    }
+
+    // Scripts can have made a critter explicitly persistent after its transfer was claimed for
+    if (!in_location) {
+        ClaimSeparateCritter(cr);
+    }
+
+    cr->SetStoredInLocation(in_location);
+    _engine->DbStorage.Update(_engine->CrittersCollectionName, cr->GetId(), IN_LOCATION_DOCUMENT_KEY, AnyData::Value {in_location});
+}
+
+// Nothing of a stored part is read or changed before. Without a collection the part has no record yet
+auto EntityManager::ClaimPart(hstring root_collection, ident_t id, nptr<EntityLoadDetails> details) -> EntityLoadResult
+{
+    NodeClaimResult claim {_engine->Node.ClaimPart(root_collection, id)};
+
+    switch (claim.Status) {
+    case NodeClaimStatus::Owned:
+        return EntityLoadResult::Loaded;
+    case NodeClaimStatus::AlreadyHeld:
+    case NodeClaimStatus::Busy:
+        return EntityLoadResult::AlreadyHeld;
+    case NodeClaimStatus::OtherOwner:
+        if (details) {
+            details->Owner = std::move(claim.Owner);
+        }
+
+        return EntityLoadResult::OtherOwner;
+    case NodeClaimStatus::NotFound:
+        return EntityLoadResult::NotFound;
+    case NodeClaimStatus::RunLost:
+    case NodeClaimStatus::NoRun:
+        return EntityLoadResult::Stopping;
+    case NodeClaimStatus::Failed:
+    case NodeClaimStatus::BrokenRecord:
+        return EntityLoadResult::Unavailable;
+    }
+
+    FO_UNREACHABLE_PLACE();
+}
+
+void EntityManager::ReleasePart(ident_t id) noexcept
+{
+    safe_call([this, id]() { _engine->Node.ReleasePart(id); });
+}
+
+auto EntityManager::ReadStoredRecord(hstring type_name, ident_t id, AnyData::Document& doc) -> EntityLoadResult
+{
+    vector<AnyData::Document> docs {};
+
+    if (!ReadStoredDocs(type_name, {id}, docs)) {
+        return EntityLoadResult::Unavailable;
+    }
+    if (docs.front().Empty()) {
+        return EntityLoadResult::NotFound;
+    }
+
+    doc = std::move(docs.front());
+    return EntityLoadResult::Loaded;
+}
+
+// Refuses a critter that comes back with its location, where it would be a second time
+auto EntityManager::ReadStoredCritter(ident_t cr_id, AnyData::Document& cr_doc, nptr<EntityLoadDetails> details) -> EntityLoadResult
+{
+    auto result {ReadStoredRecord(_critterTypeName, cr_id, cr_doc)};
+
+    if (result != EntityLoadResult::Loaded) {
+        return result;
+    }
+
+    string map_key {GetStoredKey(_critterTypeName, Critter::MapId_RegIndex)};
+    ident_t map_id {GetStoredId(cr_doc, map_key)};
+    optional<bool> in_location {GetStoredPlacement(cr_doc)};
+
+    // An older record leaves the question to the map. With every location in memory the registry has answered it already
+    if (!in_location && map_id && (_engine->Node.IsNetwork() || GetUnloadedLocationsCount() != 0)) {
+        in_location = ReadStoredListing(map_id, cr_id);
+
+        if (!in_location) {
+            return EntityLoadResult::Unavailable;
+        }
+
+        // The critter can have come back with its location and died there since its record was read
+        if (!*in_location) {
+            result = ReadStoredRecord(_critterTypeName, cr_id, cr_doc);
+
+            if (result != EntityLoadResult::Loaded) {
+                return result;
+            }
+
+            map_id = GetStoredId(cr_doc, map_key);
+            in_location = GetStoredPlacement(cr_doc);
+        }
+    }
+
+    // Whoever has a record of its own does not go with a place that nobody will ever load again
+    if (in_location.value_or(false)) {
+        optional<bool> is_removed {IsStoredPlaceRemoved(map_id)};
+
+        if (!is_removed) {
+            return EntityLoadResult::Unavailable;
+        }
+
+        in_location = !*is_removed;
+    }
+
+    if (!in_location.value_or(false)) {
+        return EntityLoadResult::Loaded;
+    }
+
+    if (details) {
+        details->StoredMapId = map_id;
+    }
+
+    logging::write(logging::type::warning, "Critter {} belongs to map {} and comes back with its location only", cr_id, map_id);
+    return EntityLoadResult::Contained;
+}
+
+auto EntityManager::GetStoredPlacement(const AnyData::Document& cr_doc) -> optional<bool>
+{
+    auto value {cr_doc.Find(IN_LOCATION_DOCUMENT_KEY, AnyData::ValueType::Bool)};
+    return value ? optional<bool> {value->AsBool()} : std::nullopt;
+}
+
+// Tells whether the map would bring the critter back. The answer is empty when the database gives none
+auto EntityManager::ReadStoredListing(ident_t map_id, ident_t cr_id) -> optional<bool>
+{
+    vector<AnyData::Document> docs {};
+
+    if (!ReadStoredDocs(_mapTypeName, {map_id}, docs)) {
+        return std::nullopt;
+    }
+    if (!IsStoredIdListed(docs.front(), GetStoredKey(_mapTypeName, Map::CritterIds_RegIndex), cr_id)) {
+        return false;
+    }
+
+    // Scripts can store a map without its location, and a crash can leave one. Nobody loads such a map any more
+    ident_t loc_id {GetStoredId(docs.front(), GetStoredKey(_mapTypeName, Map::LocId_RegIndex))};
+
+    if (!loc_id) {
+        return false;
+    }
+    if (!ReadStoredDocs(_locationTypeName, {loc_id}, docs)) {
+        return std::nullopt;
+    }
+
+    return IsStoredIdListed(docs.front(), GetStoredKey(_locationTypeName, Location::MapIds_RegIndex), map_id);
+}
+
+// True when a migration rule has removed the map or its location, so that no node can have them in memory. Anything else, a record
+// that is missing too, can change while it is read. The answer is empty when the database gives none
+auto EntityManager::IsStoredPlaceRemoved(ident_t map_id) -> optional<bool>
+{
+    vector<AnyData::Document> docs {};
+
+    if (!map_id) {
+        return false;
+    }
+    if (!ReadStoredDocs(_mapTypeName, {map_id}, docs)) {
+        return std::nullopt;
+    }
+    if (IsStoredProtoRemoved(_mapTypeName, docs.front())) {
+        return true;
+    }
+
+    ident_t loc_id {GetStoredId(docs.front(), GetStoredKey(_mapTypeName, Map::LocId_RegIndex))};
+
+    if (!loc_id) {
+        return false;
+    }
+    if (!ReadStoredDocs(_locationTypeName, {loc_id}, docs)) {
+        return std::nullopt;
+    }
+
+    return IsStoredProtoRemoved(_locationTypeName, docs.front());
+}
+
+// Scripts that remove entities decide by the whole record, so their answer is not asked here
+auto EntityManager::IsStoredProtoRemoved(hstring type_name, const AnyData::Document& doc) const -> bool
+{
+    auto value {doc.Find(PropertiesSerializer::PROTO_DOCUMENT_KEY, AnyData::ValueType::String)};
+
+    if (!value) {
+        return false;
+    }
+
+    hstring proto_id {_engine->Hashes.to_hashed_string(value->AsString())};
+    optional<hstring> migrated_id {_engine->CheckMigrationRule(_engine->Hashes.to_hashed_string("Proto"), type_name, proto_id)};
+    return migrated_id && !*migrated_id;
+}
+
+auto EntityManager::GetStoredId(const AnyData::Document& doc, const string& key) -> ident_t
+{
+    auto value {doc.Find(key, AnyData::ValueType::Int64)};
+    return value ? ident_t {value->AsInt64()} : ident_t {};
+}
+
+auto EntityManager::IsStoredIdListed(const AnyData::Document& doc, const string& key, ident_t id) -> bool
+{
+    auto ids {doc.Find(key, AnyData::ValueType::Array)};
+
+    return ids && std::ranges::any_of(ids->AsArray(), [id](const AnyData::Value& value) { //
+        return value.Type() == AnyData::ValueType::Int64 && value.AsInt64() == id.underlying_value();
+    });
+}
+
+auto EntityManager::ReadStoredDocs(hstring type_name, const vector<DataBaseKey>& ids, vector<AnyData::Document>& docs) -> bool
 {
     try {
-        if (doc.Empty()) {
-            logging::write(logging::type::warning, "{} document {} not found", collection_name, id);
-            is_error = true;
-            return {};
+        docs = _engine->DbStorage.GetMany(GetCollectionName(type_name), ids);
+        return true;
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Failed to read {} records of type {}", ids.size(), type_name);
+        exceptions::report_and_continue(ex);
+        return false;
+    }
+}
+
+// Reads what the entity of the record holds down to the last level. Nothing is registered or written yet, so a part
+// that turns out to be damaged leaves no traces
+auto EntityManager::ReadStoredPart(hstring type_name, ident_t id, AnyData::Document doc) -> StoredPart
+{
+    FO_TRACE_ZONE(Entity);
+
+    StoredPart part {};
+    auto release_claims {scope_fail([this, &part]() noexcept { ReleaseCritterClaims(part); })};
+    vector<StoredList> lists {};
+    AddStoredList(part, lists, StoredList {.TypeName = type_name}, {id});
+
+    vector<AnyData::Document> docs {};
+    docs.emplace_back(std::move(doc));
+
+    vector<StoredList> inner_lists {};
+    AddStoredEntities(part, lists, docs, inner_lists);
+    ReadStoredContent(part, std::move(inner_lists));
+    return part;
+}
+
+// One database request per type and level of nesting, however many entities there are
+void EntityManager::ReadStoredContent(StoredPart& part, vector<StoredList> lists)
+{
+    FO_TRACE_ZONE(Entity);
+
+    while (!lists.empty()) {
+        std::ranges::stable_sort(lists, [](const StoredList& left, const StoredList& right) { return left.TypeName.as_str() < right.TypeName.as_str(); });
+
+        vector<StoredList> inner_lists {};
+
+        for (size_t first {0}; first < lists.size();) {
+            hstring type_name {lists[first].TypeName};
+            vector<DataBaseKey> ids {};
+            size_t last {first};
+
+            for (; last < lists.size() && lists[last].TypeName == type_name; last++) {
+                ids.insert(ids.end(), lists[last].Ids.begin(), lists[last].Ids.end());
+            }
+
+            vector<AnyData::Document> docs {};
+
+            if (!ReadStoredDocs(type_name, ids, docs)) {
+                part.Result = EntityLoadResult::Unavailable;
+                return;
+            }
+
+            AddStoredEntities(part, const_span<StoredList> {lists}.subspan(first, last - first), docs, inner_lists);
+
+            if (part.Result == EntityLoadResult::Unavailable || part.Result == EntityLoadResult::Stopping) {
+                return;
+            }
+
+            first = last;
         }
 
-        auto registrar {_engine->GetPropertyRegistrar(type_name)};
-        FO_VERIFY_AND_THROW(registrar, "Missing property registrar for document migration", type_name);
+        lists = std::move(inner_lists);
+    }
+}
 
-        auto migrate_document {[&](optional<AnyData::Value> prototype = std::nullopt) {
-            AnyData::Document updates {};
-            (void)PropertiesSerializer::MigrateDocument(registrar, doc, &updates, std::move(prototype));
+// The lists have one type. After a damaged record the others are still examined, so the log names every one of them
+void EntityManager::AddStoredEntities(StoredPart& part, const_span<StoredList> lists, vector<AnyData::Document>& docs, vector<StoredList>& inner_lists)
+{
+    FO_TRACE_ZONE(Entity);
 
-            if (!updates.Empty()) {
-                _engine->DbStorage.UpdateFields(collection_name, id, updates);
+    size_t doc_index {0};
+
+    for (const auto& list : lists) {
+        vector<ident_t> kept_ids {};
+        kept_ids.reserve(list.Ids.size());
+
+        for (auto id : list.Ids) {
+            auto result {EntityLoadResult::Rejected};
+
+            try {
+                result = AddStoredEntity(part, list, id, std::move(docs[doc_index]), numeric_cast<int32_t>(kept_ids.size()), inner_lists);
             }
-        }};
+            catch (const std::exception& ex) {
+                logging::write(logging::type::warning, "Failed to restore {} {}", list.TypeName, id);
+                exceptions::report_and_continue(ex);
+            }
 
-        if (!doc.Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
-            if (expect_proto) {
-                logging::write(logging::type::warning, "{} '_Proto' section not found in entity {}", collection_name, id);
-                is_error = true;
+            doc_index++;
+
+            if (result == EntityLoadResult::Loaded) {
+                kept_ids.emplace_back(id);
+            }
+            else if (result == EntityLoadResult::Unavailable || result == EntityLoadResult::Stopping) {
+                part.Result = result;
+                return;
+            }
+            else if (!list.IdsProp) {
+                part.Result = result;
+            }
+            else if (result != EntityLoadResult::Dropped) {
+                part.Result = EntityLoadResult::Rejected;
+            }
+        }
+
+        // What was dropped leaves the list too
+        if (list.IdsProp && kept_ids.size() != list.Ids.size()) {
+            if (list.HolderIndex) {
+                CorrectStoredValue(part.Entities[*list.HolderIndex], list.IdsProp, make_const_span(kept_ids));
             }
             else {
-                migrate_document();
+                part.EngineLists.emplace_back(list.IdsProp, std::move(kept_ids));
             }
-
-            return {std::move(doc), hstring()};
         }
+    }
+}
 
+auto EntityManager::AddStoredEntity(StoredPart& part, const StoredList& list, ident_t id, AnyData::Document doc, int32_t position, vector<StoredList>& inner_lists) -> EntityLoadResult
+{
+    if (doc.Empty()) {
+        logging::write(logging::type::warning, "{} {} has no record", list.TypeName, id);
+        // An interrupted move leaves a separate critter in the list of its old map, and nobody corrects it while the map is not loaded
+        return list.TypeName == _critterTypeName ? EntityLoadResult::Dropped : EntityLoadResult::NotFound;
+    }
+
+    if (list.TypeName == _critterTypeName && list.HolderIndex && !GetStoredPlacement(doc)) {
+        auto claim_result {ClaimOlderCritter(part, id, part.Entities[*list.HolderIndex].Entity->GetId(), doc)};
+
+        if (claim_result != EntityLoadResult::Loaded) {
+            return claim_result;
+        }
+    }
+
+    hstring proto_id {};
+    auto proto_result {ResolveStoredProto(list.TypeName, id, doc, proto_id)};
+
+    if (proto_result != EntityLoadResult::Loaded) {
+        return proto_result;
+    }
+
+    auto updates {MigrateStoredRecord(list.TypeName, doc, proto_id)};
+    auto entity {ConstructStoredEntity(list.TypeName, id, proto_id)};
+
+    if (!PropertiesSerializer::LoadFromDocument(entity->GetPropertiesForEdit(), doc, _engine->Hashes, *_engine)) {
+        logging::write(logging::type::warning, "Failed to restore properties of {} {}", list.TypeName, id);
+        return EntityLoadResult::Rejected;
+    }
+
+    StoredEntity stored {.Entity = std::move(entity), .Updates = std::move(updates)};
+
+    if (list.HolderIndex) {
+        stored.Holder = part.Entities[*list.HolderIndex].Entity;
+    }
+
+    if (stored.Entity.dyn_cast<Critter>() && !FitStoredPlacement(stored, GetStoredPlacement(doc))) {
+        logging::write(logging::type::warning, "Critter {} leaves the list of its map, its record says that it is elsewhere", id);
+        return EntityLoadResult::Dropped;
+    }
+    if (list.IdsProp && !FitStoredEntity(stored, list, position)) {
+        logging::write(logging::type::warning, "{} {} is listed by a holder that its record does not name", list.TypeName, id);
+        return EntityLoadResult::Rejected;
+    }
+
+    part.Entities.emplace_back(std::move(stored));
+    CollectStoredLists(part, part.Entities.size() - 1, inner_lists);
+    return EntityLoadResult::Loaded;
+}
+
+// While an older record names the map that lists the critter, whoever is asked for him alone finds him there. When a crash has left
+// anything else, the map that the record names comes first, and then the claim decides
+auto EntityManager::ClaimOlderCritter(StoredPart& part, ident_t cr_id, ident_t listing_map_id, AnyData::Document& cr_doc) -> EntityLoadResult
+{
+    ident_t map_id {GetStoredId(cr_doc, GetStoredKey(_critterTypeName, Critter::MapId_RegIndex))};
+
+    if (map_id == listing_map_id) {
+        return EntityLoadResult::Loaded;
+    }
+
+    if (map_id) {
+        optional<bool> is_listed {ReadStoredListing(map_id, cr_id)};
+
+        if (!is_listed) {
+            return EntityLoadResult::Unavailable;
+        }
+        if (*is_listed) {
+            logging::write(logging::type::warning, "Critter {} leaves the list of map {}, its record names map {} that lists it too", cr_id, listing_map_id, map_id);
+            return EntityLoadResult::Dropped;
+        }
+    }
+
+    auto result {ClaimPart(GetCollectionName(_critterTypeName), cr_id, nullptr)};
+
+    if (result == EntityLoadResult::Loaded) {
+        part.CritterClaims.emplace_back(cr_id);
+        // Until the claim its last owner could change the record
+        result = ReadStoredRecord(_critterTypeName, cr_id, cr_doc);
+    }
+
+    if (result == EntityLoadResult::OtherOwner || result == EntityLoadResult::AlreadyHeld || result == EntityLoadResult::NotFound) {
+        logging::write(logging::type::warning, "Critter {} leaves the list of map {}, it was loaded or destroyed alone", cr_id, listing_map_id);
+        return EntityLoadResult::Dropped;
+    }
+
+    return result;
+}
+
+void EntityManager::ReleaseCritterClaims(const StoredPart& part) noexcept
+{
+    for (ident_t cr_id : part.CritterClaims) {
+        ReleasePart(cr_id);
+    }
+}
+
+// The prototype after the migration rules. An entity whose prototype a rule has removed is dropped on purpose
+auto EntityManager::ResolveStoredProto(hstring type_name, ident_t id, const AnyData::Document& doc, hstring& proto_id) -> EntityLoadResult
+{
+    const auto& type_desc {_engine->GetEntityType(type_name)};
+
+    if (doc.Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY)) {
         const auto& proto_value {doc[PropertiesSerializer::PROTO_DOCUMENT_KEY]};
 
         if (proto_value.Type() != AnyData::ValueType::String) {
-            logging::write(logging::type::warning, "{} '_Proto' section of entity {} is not string type (but {})", collection_name, id, proto_value.Type());
-            is_error = true;
-            return {};
+            logging::write(logging::type::warning, "'_Proto' section of {} {} is not string type (but {})", type_name, id, proto_value.Type());
+            return EntityLoadResult::Rejected;
         }
 
         string_view proto_name {proto_value.AsString()};
 
         if (proto_name.empty()) {
-            logging::write(logging::type::warning, "{} '_Proto' section of entity {} is empty", collection_name, id);
-            is_error = true;
-            return {};
+            logging::write(logging::type::warning, "'_Proto' section of {} {} is empty", type_name, id);
+            return EntityLoadResult::Rejected;
         }
 
-        hstring proto_id {_engine->Hashes.to_hashed_string(proto_name)};
+        hstring stored_proto_id {_engine->Hashes.to_hashed_string(proto_name)};
+        proto_id = _engine->ResolveDocumentProto(type_name, stored_proto_id, doc);
 
-        // A proto removed on purpose by a migration rule skips cleanly so callers drop the entity, while a
-        // genuinely missing one keeps its id and surfaces later as proto-not-found
-        hstring migrated_proto_id {_engine->ResolveDocumentProto(type_name, proto_id, doc)};
+        if (!proto_id) {
+            logging::write(logging::type::info, "{} {} dropped: proto {} removed by migration rule", type_name, id, stored_proto_id);
+            return EntityLoadResult::Dropped;
+        }
+    }
+    else if (type_desc.Exported) {
+        logging::write(logging::type::warning, "'_Proto' section of {} {} not found", type_name, id);
+        return EntityLoadResult::Rejected;
+    }
+    else if (type_desc.HasProtos) {
+        proto_id = _engine->Hashes.to_hashed_string("Default");
+    }
 
-        if (!migrated_proto_id) {
-            logging::write(logging::type::info, "{} {} dropped: proto {} removed by migration rule", collection_name, id, proto_id);
-            return {};
+    if (type_desc.HasProtos && !_engine->GetProtoEntity(type_name, proto_id)) {
+        logging::write(logging::type::warning, "{} {} proto {} not found", type_name, id, proto_id);
+        return EntityLoadResult::Rejected;
+    }
+
+    return EntityLoadResult::Loaded;
+}
+
+// Brings a record to the current names and values and returns the changes that the database has to take over
+auto EntityManager::MigrateStoredRecord(hstring type_name, AnyData::Document& doc, hstring proto_id) -> AnyData::Document
+{
+    auto registrar {_engine->GetPropertyRegistrar(type_name)};
+    FO_VERIFY_AND_THROW(registrar, "Missing property registrar for document migration", type_name);
+
+    optional<AnyData::Value> migrated_proto {};
+
+    if (doc.Contains(PropertiesSerializer::PROTO_DOCUMENT_KEY) && doc[PropertiesSerializer::PROTO_DOCUMENT_KEY].AsString() != proto_id.as_str()) {
+        migrated_proto = AnyData::Value {string {proto_id.as_str()}};
+    }
+
+    AnyData::Document updates {};
+    (void)PropertiesSerializer::MigrateDocument(registrar, doc, &updates, std::move(migrated_proto));
+    return updates;
+}
+
+auto EntityManager::ConstructStoredEntity(hstring type_name, ident_t id, hstring proto_id) -> refcount_ptr<ServerEntity>
+{
+    if (type_name == _locationTypeName) {
+        auto proto {_engine->GetProtoLocation(proto_id)};
+        FO_VERIFY_AND_THROW(proto, "Missing location prototype", proto_id);
+        return safe_alloc::make_refcounted<Location>(_engine, id, proto);
+    }
+
+    if (type_name == _mapTypeName) {
+        auto proto {_engine->GetProtoMap(proto_id)};
+        FO_VERIFY_AND_THROW(proto, "Missing map prototype", proto_id);
+        return safe_alloc::make_refcounted<Map>(_engine, id, proto, nullptr, _engine->MapMngr.GetStaticMap(proto));
+    }
+
+    if (type_name == _critterTypeName) {
+        auto proto {_engine->GetProtoCritter(proto_id)};
+        FO_VERIFY_AND_THROW(proto, "Missing critter prototype", proto_id);
+        return safe_alloc::make_refcounted<Critter>(_engine, id, proto);
+    }
+
+    if (type_name == _itemTypeName) {
+        auto proto {_engine->GetProtoItem(proto_id)};
+        FO_VERIFY_AND_THROW(proto, "Missing item prototype", proto_id);
+        return safe_alloc::make_refcounted<Item>(_engine, id, proto);
+    }
+
+    return ConstructCustomEntity(type_name, id, proto_id);
+}
+
+// Who holds an entity must agree on both sides, while the list alone decides about the place in it. What a list or a map
+// has outgrown is corrected, and `false` means that the record belongs elsewhere
+auto EntityManager::FitStoredEntity(StoredEntity& stored, const StoredList& list, int32_t position) -> bool
+{
+    auto props {stored.Entity->GetProperties()};
+    ident_t holder_id {stored.Holder ? stored.Holder->GetId() : ident_t {}};
+
+    if (auto map {stored.Entity.dyn_cast<Map>()}) {
+        if (props->GetValueFast<int32_t>(map->GetPropertyLocMapIndex()) != position) {
+            CorrectStoredValue(stored, map->GetPropertyLocMapIndex(), object_to_bytes(position));
         }
 
-        FO_VERIFY_AND_THROW(migrated_proto_id == proto_id || _engine->GetProtoEntity(type_name, migrated_proto_id), "Document Proto migration destination does not exist", type_name, proto_id, migrated_proto_id);
-        migrate_document(migrated_proto_id != proto_id ? optional<AnyData::Value> {AnyData::Value {string {migrated_proto_id.as_str()}}} : std::nullopt);
+        return props->GetValueFast<ident_t>(map->GetPropertyLocId()) == holder_id;
+    }
 
-        return {std::move(doc), migrated_proto_id};
+    if (auto cr {stored.Entity.dyn_cast<Critter>()}) {
+        if (props->GetValueFast<ident_t>(cr->GetPropertyMapId()) != holder_id) {
+            CorrectStoredValue(stored, cr->GetPropertyMapId(), object_to_bytes(holder_id));
+        }
+
+        return true;
+    }
+
+    if (auto item {stored.Entity.dyn_cast<Item>()}) {
+        auto ownership {props->GetValueFast<ItemOwnership>(item->GetPropertyOwnership())};
+
+        if (auto holder_map {stored.Holder.dyn_cast<Map>()}) {
+            auto map_size {holder_map->GetProperties()->GetValueFast<msize>(holder_map->GetPropertySize())};
+            auto hex {props->GetValueFast<mpos>(item->GetPropertyHex())};
+
+            if (!map_size.is_valid_pos(hex)) {
+                CorrectStoredValue(stored, item->GetPropertyHex(), object_to_bytes(map_size.clamp_pos(hex)));
+            }
+
+            return ownership == ItemOwnership::MapHex && props->GetValueFast<ident_t>(item->GetPropertyMapId()) == holder_id;
+        }
+        if (stored.Holder.dyn_cast<Critter>()) {
+            return ownership == ItemOwnership::CritterInventory && props->GetValueFast<ident_t>(item->GetPropertyCritterId()) == holder_id;
+        }
+
+        return ownership == ItemOwnership::ItemContainer && props->GetValueFast<ident_t>(item->GetPropertyContainerId()) == holder_id;
+    }
+
+    auto custom_entity {stored.Entity.dyn_cast<CustomEntity>()};
+    FO_VERIFY_AND_THROW(custom_entity, "Stored entity has an unexpected type", list.TypeName);
+
+    if (props->GetValueFast<hstring>(custom_entity->GetPropertyCustomHolderEntry()) != list.Entry) {
+        CorrectStoredValue(stored, custom_entity->GetPropertyCustomHolderEntry(), object_to_bytes(list.Entry.as_hash()));
+    }
+
+    return props->GetValueFast<ident_t>(custom_entity->GetPropertyCustomHolderId()) == holder_id;
+}
+
+// The record of a critter has the last word about its place, because it may be separate, on a map of another location and
+// with another node already
+auto EntityManager::FitStoredPlacement(StoredEntity& stored, optional<bool> stored_placement) -> bool
+{
+    auto cr {require_refcount_ptr(stored.Entity.dyn_cast<Critter>())};
+    bool in_location {static_cast<bool>(stored.Holder)};
+
+    if (in_location && stored_placement) {
+        ident_t map_id {cr->GetProperties()->GetValueFast<ident_t>(cr->GetPropertyMapId())};
+
+        if (!*stored_placement || map_id != stored.Holder->GetId()) {
+            return false;
+        }
+    }
+
+    // Only the nodes of a network ask the record before they know the map. Whoever has lost its place says so from now on
+    if (stored_placement ? *stored_placement != in_location : _engine->Node.IsNetwork()) {
+        stored.Updates.Assign(string {IN_LOCATION_DOCUMENT_KEY}, AnyData::Value {in_location});
+    }
+
+    return true;
+}
+
+// Past the setters, which would act on an entity that nobody may see yet
+void EntityManager::CorrectStoredValue(StoredEntity& stored, ptr<const Property> prop, const_span<uint8_t> raw_value)
+{
+    stored.Entity->GetPropertiesForEdit()->SetRawData(prop, raw_value);
+
+    if (prop->IsDataBaseStored()) {
+        stored.Updates.Assign(string {prop->GetName()}, PropertiesSerializer::SavePropertyToValue(prop, raw_value, _engine->Hashes, *_engine));
+    }
+}
+
+void EntityManager::CollectStoredLists(StoredPart& part, size_t entity_index, vector<StoredList>& lists)
+{
+    auto entity {part.Entities[entity_index].Entity};
+    auto props {entity->GetProperties()};
+
+    auto add_list {[&](ptr<const Property> ids_prop, hstring type_name) { //
+        AddStoredList(part, lists, StoredList {.HolderIndex = entity_index, .IdsProp = ids_prop, .TypeName = type_name}, props->GetValueFast<vector<ident_t>>(ids_prop));
+    }};
+
+    if (auto loc {entity.dyn_cast<Location>()}) {
+        add_list(loc->GetPropertyMapIds(), _mapTypeName);
+    }
+    else if (auto map {entity.dyn_cast<Map>()}) {
+        add_list(map->GetPropertyCritterIds(), _critterTypeName);
+        add_list(map->GetPropertyItemIds(), _itemTypeName);
+    }
+    else if (auto cr {entity.dyn_cast<Critter>()}) {
+        add_list(cr->GetPropertyItemIds(), _itemTypeName);
+    }
+    else if (auto item {entity.dyn_cast<Item>()}) {
+        add_list(item->GetPropertyInnerItemIds(), _itemTypeName);
+    }
+
+    CollectStoredCustomLists(part, entity, entity_index, lists);
+}
+
+void EntityManager::CollectStoredCustomLists(StoredPart& part, ptr<Entity> holder, optional<size_t> holder_index, vector<StoredList>& lists)
+{
+    for (const auto& [entry, entry_desc] : _engine->GetEntityType(holder->GetTypeName()).HolderEntries) {
+        auto ids_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
+
+        AddStoredList(part, lists, StoredList {.HolderIndex = holder_index, .IdsProp = ids_prop, .TypeName = entry_desc.TargetType, .Entry = entry}, holder->GetProperties()->GetValueFast<vector<ident_t>>(ids_prop));
+    }
+}
+
+// Every entity has one place in a part, so an id that comes twice is as wrong as an id that names nothing
+void EntityManager::AddStoredList(StoredPart& part, vector<StoredList>& lists, StoredList list, const vector<ident_t>& ids)
+{
+    for (auto id : ids) {
+        if (!id || !part.KnownIds.emplace(id).second) {
+            logging::write(logging::type::warning, "{} {} is listed {}", list.TypeName, id, id ? "twice" : "without an id");
+            part.Result = EntityLoadResult::Rejected;
+            continue;
+        }
+
+        list.Ids.emplace_back(id);
+    }
+
+    if (!list.Ids.empty()) {
+        lists.emplace_back(std::move(list));
+    }
+}
+
+auto EntityManager::GetCollectionName(hstring type_name) const -> hstring
+{
+    auto registrar {_engine->GetPropertyRegistrar(type_name)};
+    FO_VERIFY_AND_THROW(registrar, "Missing property registrar of a stored type", type_name);
+    return registrar->GetTypeNamePlural();
+}
+
+auto EntityManager::GetStoredKey(hstring type_name, int32_t prop_index) const -> string
+{
+    auto registrar {_engine->GetPropertyRegistrar(type_name)};
+    FO_VERIFY_AND_THROW(registrar, "Missing property registrar of a stored type", type_name);
+    auto prop {registrar->GetPropertyByIndex(prop_index)};
+    FO_VERIFY_AND_THROW(prop, "Property not found by index", type_name, prop_index);
+    return string {prop->GetName()};
+}
+
+// The changes that the reading has found necessary are saved only after every entity is in its place
+auto EntityManager::RestoreStoredPart(StoredPart& part) -> bool
+{
+    FO_TRACE_ZONE(Entity);
+
+    vector<refcount_ptr<ServerEntity>> registered {};
+    registered.reserve(part.Entities.size());
+
+    try {
+        for (auto& stored : part.Entities) {
+            RegisterStoredEntity(stored);
+            part.RootRegistered = true;
+            registered.emplace_back(stored.Entity);
+            AttachStoredEntity(stored);
+        }
+
+        for (auto& stored : part.Entities) {
+            stored.Entity->SetPersistent(true);
+        }
+
+        for (auto& stored : part.Entities) {
+            if (!stored.Updates.Empty()) {
+                _engine->DbStorage.UpdateFields(stored.Entity->GetTypeNamePlural(), stored.Entity->GetId(), stored.Updates);
+            }
+        }
+
+        for (const auto& [ids_prop, ids] : part.EngineLists) {
+            _engine->GetPropertiesForEdit()->SetValue(ids_prop, ids);
+        }
+
+        return true;
     }
     catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during load document {} {}", collection_name, id);
+        logging::write(logging::type::warning, "Failed to restore {} entities, {} of them registered", part.Entities.size(), registered.size());
         exceptions::report_and_continue(ex);
-        is_error = true;
-        return {};
     }
+
+    ForgetEntities(registered);
+    return false;
+}
+
+void EntityManager::RegisterStoredEntity(StoredEntity& stored)
+{
+    if (auto loc {stored.Entity.dyn_cast<Location>()}) {
+        RegisterLocation(loc);
+    }
+    else if (auto map {stored.Entity.dyn_cast<Map>()}) {
+        RegisterMap(map);
+    }
+    else if (auto cr {stored.Entity.dyn_cast<Critter>()}) {
+        // Off the map until it is placed there, while the record keeps the map
+        cr->GetPropertiesForEdit()->SetRawData(cr->GetPropertyMapId(), object_to_bytes(ident_t {}));
+
+        if (!stored.Holder) {
+            cr->SetOwnClaim();
+        }
+
+        RegisterCritter(cr);
+    }
+    else if (auto item {stored.Entity.dyn_cast<Item>()}) {
+        RegisterItem(item);
+        item->SetStatic(false);
+    }
+    else {
+        auto custom_entity {require_refcount_ptr(stored.Entity.dyn_cast<CustomEntity>())};
+
+        // Publication validates the entity against its final holder and the lock it takes from there
+        if (stored.Holder) {
+            AttachCustomEntityToHolder(custom_entity, stored.Holder);
+        }
+        else {
+            AttachCustomEntityToHolder(custom_entity, _engine);
+        }
+
+        RegisterCustomEntity(custom_entity);
+    }
+}
+
+void EntityManager::AttachStoredEntity(StoredEntity& stored)
+{
+    if (auto custom_entity {stored.Entity.dyn_cast<CustomEntity>()}) {
+        ptr<Entity> holder {stored.Holder ? ptr<Entity> {stored.Holder} : ptr<Entity> {_engine}};
+        holder->AddInnerEntity(custom_entity->GetCustomHolderEntry(), custom_entity);
+    }
+    else if (auto map {stored.Entity.dyn_cast<Map>()}) {
+        auto loc {stored.Holder.dyn_cast<Location>()};
+        FO_VERIFY_AND_THROW(loc, "Stored map has no location", map->GetId());
+        loc->RestoreMap(map);
+    }
+    else if (auto cr {stored.Entity.dyn_cast<Critter>()}) {
+        cr->SetPendingMap(stored.Holder.dyn_cast<Map>());
+        cr->SetStoredInLocation(static_cast<bool>(stored.Holder));
+    }
+    else if (auto item {stored.Entity.dyn_cast<Item>()}) {
+        if (auto holder_map {stored.Holder.dyn_cast<Map>()}) {
+            holder_map->SetItem(item);
+        }
+        else if (auto holder_cr {stored.Holder.dyn_cast<Critter>()}) {
+            holder_cr->SetItem(item);
+        }
+        else {
+            auto container {stored.Holder.dyn_cast<Item>()};
+            FO_VERIFY_AND_THROW(container, "Stored item has no holder", item->GetId());
+            container->SetItemToContainer(item);
+        }
+    }
+}
+
+// Scripts migrate, drop or refuse each critter before it stands on its map, when the rest of the location is in place
+auto EntityManager::PlaceStoredCritters(StoredPart& part) -> bool
+{
+    FO_TRACE_ZONE(Entity);
+
+    bool accepted {true};
+
+    for (auto& stored : part.Entities) {
+        auto cr {stored.Entity.dyn_cast<Critter>()};
+
+        if (!cr || cr->IsDestroyed()) {
+            continue;
+        }
+
+        try {
+            accepted = PlaceStoredCritter(cr);
+        }
+        catch (const std::exception& ex) {
+            logging::write(logging::type::warning, "Failed to place critter {} {}", cr->GetProtoId(), cr->GetId());
+            exceptions::report_and_continue(ex);
+            accepted = false;
+        }
+
+        if (!accepted) {
+            break;
+        }
+    }
+
+    if (accepted) {
+        return true;
+    }
+
+    vector<refcount_ptr<ServerEntity>> entities {};
+    AddEntityTree(part.Entities.front().Entity, entities);
+
+    for (auto& stored : part.Entities) {
+        if (auto cr {stored.Entity.dyn_cast<Critter>()}; cr && !cr->IsDestroyed() && !cr->GetParentRaw()) {
+            AddEntityTree(cr, entities);
+        }
+    }
+
+    ForgetEntities(entities);
+    return false;
+}
+
+auto EntityManager::PlaceStoredCritter(ptr<Critter> cr) -> bool
+{
+    auto map {require_refcount_ptr(cr->GetPendingMap().try_hold_ref())};
+
+    if (!PreLoadCritter(cr)) {
+        return false;
+    }
+    if (cr->IsDestroyed()) {
+        return true;
+    }
+
+    // The record names the map already, and what scripts have made of the position still has to fit it
+    ident_t map_id {map->GetId()};
+    cr->GetPropertiesForEdit()->SetRawData(cr->GetPropertyMapId(), object_to_bytes(map_id));
+
+    if (auto hex {cr->GetHex()}; !map->GetSize().is_valid_pos(hex)) {
+        cr->SetHex(map->GetSize().clamp_pos(hex));
+    }
+
+    map->AddCritter(cr);
+    cr->SetPendingMap(nullptr);
+    return true;
 }
 
 void EntityManager::CallInit(ptr<Location> loc, bool first_time)
@@ -1176,7 +1845,10 @@ void EntityManager::UnregisterPlayer(ptr<Player> player)
     auto it {_allPlayers.find(player->GetId())};
     FO_STRONG_ASSERT(it != _allPlayers.end(), "Lookup failed in all players");
     _allPlayers.erase(it);
-    UnregisterEntity(player, false);
+
+    // Every change of the player is queued by now. Under the lock nobody sees a free claim and the old player together
+    ReleasePart(player->GetId());
+    UnregisterEntity(player);
 }
 
 void EntityManager::RegisterLocation(ptr<Location> loc)
@@ -1202,7 +1874,9 @@ void EntityManager::UnregisterLocation(ptr<Location> loc)
     auto it {_allLocations.find(loc->GetId())};
     FO_STRONG_ASSERT(it != _allLocations.end(), "Lookup failed in all locations");
     _allLocations.erase(it);
-    UnregisterEntity(loc, true);
+
+    ReleasePart(loc->GetId());
+    UnregisterEntity(loc);
 }
 
 void EntityManager::RegisterMap(ptr<Map> map)
@@ -1228,7 +1902,7 @@ void EntityManager::UnregisterMap(ptr<Map> map)
     auto it {_allMaps.find(map->GetId())};
     FO_STRONG_ASSERT(it != _allMaps.end(), "Lookup failed in all maps");
     _allMaps.erase(it);
-    UnregisterEntity(map, true);
+    UnregisterEntity(map);
 }
 
 void EntityManager::RegisterCritter(ptr<Critter> cr)
@@ -1245,7 +1919,7 @@ void EntityManager::RegisterCritter(ptr<Critter> cr)
     FO_STRONG_ASSERT(inserted, "Critter id is already registered", cr->GetId(), cr->GetProtoId());
 }
 
-void EntityManager::UnregisterCritter(ptr<Critter> cr, bool delete_from_db)
+void EntityManager::UnregisterCritter(ptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1254,7 +1928,13 @@ void EntityManager::UnregisterCritter(ptr<Critter> cr, bool delete_from_db)
     auto it {_allCritters.find(cr->GetId())};
     FO_STRONG_ASSERT(it != _allCritters.end(), "Lookup failed in all critters");
     _allCritters.erase(it);
-    UnregisterEntity(cr, delete_from_db);
+
+    // Under the lock nobody sees a free claim and the critter together
+    if (cr->HasOwnClaim()) {
+        ReleasePart(cr->GetId());
+    }
+
+    UnregisterEntity(cr);
 }
 
 void EntityManager::RegisterItem(ptr<Item> item)
@@ -1271,7 +1951,7 @@ void EntityManager::RegisterItem(ptr<Item> item)
     FO_STRONG_ASSERT(inserted, "Item id is already registered", item->GetId(), item->GetProtoId());
 }
 
-void EntityManager::UnregisterItem(ptr<Item> item, bool delete_from_db)
+void EntityManager::UnregisterItem(ptr<Item> item)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1280,7 +1960,7 @@ void EntityManager::UnregisterItem(ptr<Item> item, bool delete_from_db)
     auto it {_allItems.find(item->GetId())};
     FO_STRONG_ASSERT(it != _allItems.end(), "Lookup failed in all items");
     _allItems.erase(it);
-    UnregisterEntity(item, delete_from_db);
+    UnregisterEntity(item);
 }
 
 void EntityManager::RegisterCustomEntity(ptr<CustomEntity> custom_entity)
@@ -1323,7 +2003,7 @@ void EntityManager::RegisterCustomEntity(ptr<CustomEntity> custom_entity)
     FO_STRONG_ASSERT(inserted, "Custom entity id is already registered", custom_entity->GetTypeName(), custom_entity->GetId());
 }
 
-void EntityManager::UnregisterCustomEntity(ptr<CustomEntity> custom_entity, bool delete_from_db)
+void EntityManager::UnregisterCustomEntity(ptr<CustomEntity> custom_entity)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1333,7 +2013,7 @@ void EntityManager::UnregisterCustomEntity(ptr<CustomEntity> custom_entity, bool
     auto it {custom_entities.find(custom_entity->GetId())};
     FO_STRONG_ASSERT(it != custom_entities.end(), "Lookup failed in custom entities");
     custom_entities.erase(it);
-    UnregisterEntity(custom_entity, delete_from_db);
+    UnregisterEntity(custom_entity);
 }
 
 void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bool explicitly_requested)
@@ -1350,6 +2030,16 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
     // The holder's restore index changes together with the persistence, so its cover is proved before any mutation
     ValidateEntityAccess(GetRestoreIndexHolder(entity));
     auto entity_holder {entity.hold_ref()};
+
+    if (!persistent && IsBeingLoaded(entity)) {
+        throw EntityManagerException("Entity can't become temporary while its location is being loaded", entity->GetTypeName(), entity->GetId());
+    }
+
+    // A refused claim leaves everything as it was
+    if (persistent) {
+        unordered_set<ptr<ServerEntity>> promoted {};
+        ClaimStoredBefore(entity, promoted);
+    }
 
     if (explicitly_requested) {
         entity->SetExplicitlyPersistent(persistent);
@@ -1412,7 +2102,7 @@ void EntityManager::ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> 
         }
 
         validated.emplace(entity);
-        ForEachPersistentChildEntity(entity, validate_tree);
+        ForEachChildEntity(entity, false, validate_tree);
     };
     validate_tree(cr);
 
@@ -1450,6 +2140,44 @@ void EntityManager::ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> 
     }
 }
 
+// A listing goes before its record, so an interruption leaves an unreferenced record rather than a reference to a
+// missing one. A dying entity therefore loses both before its content is destroyed
+void EntityManager::DeleteEntityRecord(ptr<ServerEntity> entity)
+{
+    FO_TRACE_ZONE(Entity);
+
+    ValidateEntityAccess(entity);
+
+    if (!entity->IsPersistent()) {
+        return;
+    }
+
+    UpdateHolderRestoreIndex(entity, false);
+    _engine->DbStorage.Delete(entity->GetTypeNamePlural(), entity->GetId());
+    entity->SetPersistent(false);
+}
+
+// Critters that had a record and get one of their own again. The storage may still have an old claim of them, so the new one is a
+// request that can be refused, while every other part is new
+void EntityManager::ClaimStoredBefore(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& promoted)
+{
+    ValidateEntityAccess(entity);
+
+    if (IsBeingDestroyed(entity)) {
+        return;
+    }
+
+    if (auto cr {entity.dyn_cast<Critter>()}) {
+        if (!cr->IsPersistent() && cr->IsStoredInLocation() && IsPartRoot(cr, promoted)) {
+            ClaimSeparateCritter(cr);
+        }
+    }
+    else if (entity.dyn_cast<Location>() || entity.dyn_cast<Map>()) {
+        promoted.emplace(entity);
+        ForEachChildEntity(entity, false, [this, &promoted](ptr<ServerEntity> child) { ClaimStoredBefore(child, promoted); });
+    }
+}
+
 void EntityManager::MakePersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed)
 {
     if (processed.contains(entity)) {
@@ -1460,14 +2188,115 @@ void EntityManager::MakePersistentRecursive(ptr<ServerEntity> entity, unordered_
 
     ValidateEntityAccess(entity);
 
+    if (IsBeingDestroyed(entity)) {
+        return;
+    }
+
+    // The owner of a part is known before anything of it can be found
+    if (!entity->IsPersistent() && IsPartRoot(entity, processed)) {
+        auto cr {entity.dyn_cast<Critter>()};
+
+        if (cr && cr->IsStoredInLocation()) {
+            // Claimed already, unless a handler of the persistence change has brought it here
+            ClaimSeparateCritter(cr);
+        }
+        else {
+            _engine->Node.RegisterPart(entity->GetId());
+
+            if (cr) {
+                cr->SetOwnClaim();
+            }
+        }
+    }
+
     // Children get their records before the holder that lists them, and a record exists before its listing,
     // so an interrupted promotion leaves unreferenced records rather than references to missing ones
-    ForEachPersistentChildEntity(entity, [this, &processed](ptr<ServerEntity> child) { MakePersistentRecursive(child, processed); });
+    ForEachChildEntity(entity, false, [this, &processed](ptr<ServerEntity> child) { MakePersistentRecursive(child, processed); });
 
     if (!entity->IsPersistent()) {
+        if (auto cr {entity.dyn_cast<Critter>()}) {
+            cr->SetStoredInLocation(!IsPartRoot(entity, processed));
+        }
+
         _engine->DbStorage.Insert(entity->GetTypeNamePlural(), entity->GetId(), StoreEntityDoc(entity));
         entity->SetPersistent(true);
         UpdateHolderRestoreIndex(entity, true);
+    }
+
+    // Critters with records of their own join the location only now, when nothing is missing any more for its return
+    if (auto loc {entity.dyn_cast<Location>()}) {
+        for (ptr<Map> map : loc->GetMaps()) {
+            SaveContentPlacement(map);
+        }
+    }
+    else if (auto map {entity.dyn_cast<Map>()}) {
+        SaveContentPlacement(map);
+    }
+}
+
+// The load can still be refused, and the records have to bring back the same location then
+auto EntityManager::IsBeingLoaded(ptr<ServerEntity> entity) -> bool
+{
+    auto cr {entity.dyn_cast<Critter>()};
+
+    if (cr && cr->GetPendingMap()) {
+        return true;
+    }
+
+    auto cr_map {cr ? cr->GetParent<Map>() : refcount_nptr<Map> {}};
+    nptr<Map> map {cr_map ? cr_map : entity.dyn_cast<Map>()};
+    nptr<Location> loc {entity.dyn_cast<Location>()};
+
+    if (map) {
+        loc = map->GetLocation();
+    }
+
+    return loc && loc->IsBeingLoaded();
+}
+
+// A destruction takes the record away, while an entity that is only being unloaded keeps it
+auto EntityManager::IsBeingDestroyed(ptr<const ServerEntity> entity) noexcept -> bool
+{
+    return entity->IsDestroying() && !entity->IsUnloading();
+}
+
+// A location with its content, or a critter that comes back without one. One node owns it as a whole
+auto EntityManager::IsPartRoot(ptr<ServerEntity> entity, const unordered_set<ptr<ServerEntity>>& promoted) -> bool
+{
+    if (entity.dyn_cast<Location>()) {
+        return true;
+    }
+    if (!entity.dyn_cast<Critter>()) {
+        return false;
+    }
+
+    auto map {GetRestoreIndexHolder(entity).dyn_cast<Map>()};
+
+    if (!map || !map->GetLocation()) {
+        return true;
+    }
+
+    auto is_stored {[&promoted](ptr<ServerEntity> holder) { return holder->IsPersistent() || promoted.contains(holder); }};
+    return !is_stored(map) || !is_stored(map->GetLocation());
+}
+
+// A map comes back with its location or not at all
+auto EntityManager::IsStoredMap(ptr<Map> map) -> bool
+{
+    auto loc {map->GetLocation()};
+    return map->IsPersistent() && loc && loc->IsPersistent();
+}
+
+void EntityManager::SaveContentPlacement(ptr<Map> map)
+{
+    if (!IsStoredMap(map)) {
+        return;
+    }
+
+    for (ptr<Critter> cr : map->GetCritters()) {
+        if (cr->IsPersistent() && !cr->GetControlledByPlayer()) {
+            SaveCritterPlacement(cr, map);
+        }
     }
 }
 
@@ -1479,17 +2308,17 @@ void EntityManager::MakeNonPersistentRecursive(ptr<ServerEntity> entity, unorder
 
     processed.emplace(entity);
 
-    ValidateEntityAccess(entity);
+    // A holder loses its record before its children lose theirs
+    DeleteEntityRecord(entity);
 
-    // A listing is removed before its record and a holder before its children, so an interrupted demotion
-    // leaves unreferenced records rather than references to missing ones
-    if (entity->IsPersistent()) {
-        UpdateHolderRestoreIndex(entity, false);
-        _engine->DbStorage.Delete(entity->GetTypeNamePlural(), entity->GetId());
-        entity->SetPersistent(false);
-    }
+    ForEachChildEntity(entity, false, [this, &processed](ptr<ServerEntity> child) {
+        // The critter of a player only visits the map, and its record belongs to nobody but itself
+        if (auto cr {child.dyn_cast<Critter>()}; cr && cr->GetControlledByPlayer() && cr->IsExplicitlyPersistent()) {
+            return;
+        }
 
-    ForEachPersistentChildEntity(entity, [this, &processed](ptr<ServerEntity> child) { MakeNonPersistentRecursive(child, processed); });
+        MakeNonPersistentRecursive(child, processed);
+    });
 }
 
 // A restore index lists exactly the children that have their own records, so every change of membership is strict
@@ -1556,7 +2385,26 @@ void EntityManager::UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool pers
     }
 }
 
-// The holder whose stored ID list restores the entity; locations, off-map and player-controlled critters have none
+auto EntityManager::IsContentList(ptr<const ServerEntity> entity, ptr<const Property> prop) const -> bool
+{
+    if (auto loc {entity.dyn_cast<const Location>()}; loc && prop == loc->GetPropertyMapIds()) {
+        return true;
+    }
+    if (auto map {entity.dyn_cast<const Map>()}; map && (prop == map->GetPropertyCritterIds() || prop == map->GetPropertyItemIds())) {
+        return true;
+    }
+    if (auto cr {entity.dyn_cast<const Critter>()}; cr && prop == cr->GetPropertyItemIds()) {
+        return true;
+    }
+    if (auto item {entity.dyn_cast<const Item>()}; item && prop == item->GetPropertyInnerItemIds()) {
+        return true;
+    }
+
+    return std::ranges::any_of(_engine->GetEntityType(entity->GetTypeName()).HolderEntries, [&](const auto& entry) { return prop == _engine->GetEntityHolderIdsProp(entity, entry.first); });
+}
+
+// The holder whose stored ID list restores the entity; locations, off-map and player-controlled critters have none. A
+// critter that waits for its place on a map is listed there already
 auto EntityManager::GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>
 {
     if (auto custom_entity {entity.dyn_cast<CustomEntity>()}) {
@@ -1575,14 +2423,19 @@ auto EntityManager::GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_
         return holder;
     }
 
-    if (auto cr {entity.dyn_cast<Critter>()}; cr && cr->GetControlledByPlayer()) {
-        return nullptr;
+    if (auto cr {entity.dyn_cast<Critter>()}) {
+        if (cr->GetControlledByPlayer()) {
+            return nullptr;
+        }
+        if (auto pending_map {cr->GetPendingMap()}) {
+            return pending_map.try_hold_ref();
+        }
     }
 
     return entity->GetParent();
 }
 
-void EntityManager::ForEachPersistentChildEntity(ptr<ServerEntity> entity, const function<void(ptr<ServerEntity> child)>& callback) const
+void EntityManager::ForEachChildEntity(ptr<ServerEntity> entity, bool with_temporary_entries, const function<void(ptr<ServerEntity> child)>& callback) const
 {
     ValidateEntityAccess(entity);
 
@@ -1621,7 +2474,7 @@ void EntityManager::ForEachPersistentChildEntity(ptr<ServerEntity> entity, const
         for (auto& [entry, inner_entities] : *entity_inner_entities) {
             FO_VERIFY_AND_THROW(entity_type.HolderEntries.count(entry), "Entity has an inner-entity holder entry that is not registered for its type", entity->GetTypeName(), entity->GetId(), entry, entity_type.HolderEntries.size());
 
-            if (!entity_type.HolderEntries.at(entry).Persistent) {
+            if (!with_temporary_entries && !entity_type.HolderEntries.at(entry).Persistent) {
                 continue;
             }
 
@@ -1629,6 +2482,96 @@ void EntityManager::ForEachPersistentChildEntity(ptr<ServerEntity> entity, const
                 auto server_entity {require_refcount_ptr(inner_entity.dyn_cast<ServerEntity>())};
                 callback(server_entity);
             }
+        }
+    }
+}
+
+// Holders come before their content
+void EntityManager::AddEntityTree(ptr<ServerEntity> root, vector<refcount_ptr<ServerEntity>>& entities) const
+{
+    size_t next {entities.size()};
+    entities.emplace_back(root.hold_ref());
+
+    for (; next < entities.size(); next++) {
+        ptr<ServerEntity> entity {entities[next]};
+        ForEachChildEntity(entity, true, [&entities](ptr<ServerEntity> child) { entities.emplace_back(child.hold_ref()); });
+    }
+}
+
+void EntityManager::ForgetEntity(ptr<ServerEntity> entity)
+{
+    ForgetEntities(GetEntityTree(entity));
+}
+
+// Holders are expected before their content, and nobody but the engine may still hold the first of them
+void EntityManager::ForgetEntities(vector<refcount_ptr<ServerEntity>> entities)
+{
+    FO_TRACE_ZONE(Entity);
+
+    // The content stays covered while the links that cover it fall away
+    ScopedSyncContext teardown_sync {};
+
+    for (auto& entity : entities) {
+        EnsureEntitySynced(entity);
+    }
+
+    for (auto& entity : entities) {
+        if (!IsBeingDestroyed(entity)) {
+            entity->MarkAsDestroying();
+        }
+
+        _engine->TimeEventMngr.CancelAllForEntity(entity);
+        entity->ClearInnerEntities();
+
+        if (auto loc {entity.dyn_cast<Location>()}) {
+            // The records stay in the database. Once a critter of the location is away, a job that asks for it has to look at the
+            // list of its map
+            if (loc->IsPersistent() && !_engine->Node.IsNetwork()) {
+                scoped_lock lock {_registryLock};
+
+                _unloadedLocations.emplace(loc->GetId());
+            }
+
+            loc->ClearAllAssociations();
+        }
+        else if (auto map {entity.dyn_cast<Map>()}; map) {
+            map->ClearAllAssociations();
+        }
+        else if (auto cr {entity.dyn_cast<Critter>()}; cr) {
+            _engine->CancelCritterMovementJob(cr);
+            cr->ClearAllAssociations();
+        }
+        else if (auto item {entity.dyn_cast<Item>()}; item) {
+            item->ClearAllAssociations();
+        }
+        else if (auto custom_entity {entity.dyn_cast<CustomEntity>()}; custom_entity && !custom_entity->GetParentRaw()) {
+            hstring entry {custom_entity->GetCustomHolderEntry()};
+            auto held_entity {ptr<Entity> {entity}.hold_ref()};
+
+            if (auto engine_entities {_engine->GetInnerEntities(entry)}; engine_entities && vec_exists(*engine_entities, held_entity)) {
+                _engine->RemoveInnerEntity(entry, custom_entity);
+            }
+        }
+    }
+
+    for (auto& entity : entities | std::views::reverse) {
+        entity->SetParent(nullptr);
+        entity->MarkAsDestroyed();
+
+        if (auto loc {entity.dyn_cast<Location>()}) {
+            UnregisterLocation(loc);
+        }
+        else if (auto map {entity.dyn_cast<Map>()}; map) {
+            UnregisterMap(map);
+        }
+        else if (auto cr {entity.dyn_cast<Critter>()}; cr) {
+            UnregisterCritter(cr);
+        }
+        else if (auto item {entity.dyn_cast<Item>()}; item) {
+            UnregisterItem(item);
+        }
+        else if (auto custom_entity {entity.dyn_cast<CustomEntity>()}; custom_entity) {
+            UnregisterCustomEntity(custom_entity);
         }
     }
 }
@@ -1641,6 +2584,11 @@ auto EntityManager::StoreEntityDoc(ptr<ServerEntity> entity) -> AnyData::Documen
         auto proto {entity_with_proto->GetProto()};
         auto doc {PropertiesSerializer::SaveToDocument(entity->GetProperties(), proto->GetProperties(), _engine->Hashes, *_engine)};
         doc.Emplace(PropertiesSerializer::PROTO_DOCUMENT_KEY, string(proto->GetName()));
+
+        if (auto cr {entity.dyn_cast<Critter>()}) {
+            doc.Emplace(string {IN_LOCATION_DOCUMENT_KEY}, cr->IsStoredInLocation());
+        }
+
         return doc;
     }
     else {
@@ -1682,21 +2630,15 @@ void EntityManager::RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id)
     FO_VERIFY_AND_THROW(inserted, "Entity id is already registered in the global entity registry", entity->GetTypeName(), entity->GetId());
 }
 
-void EntityManager::UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db)
+void EntityManager::UnregisterEntity(ptr<ServerEntity> entity)
 {
     // Caller must hold _registryLock (unique) for the erase portion
     ident_t entity_id {entity->GetId()};
-    hstring type_name_plural {entity->GetTypeNamePlural()};
-    bool is_persistent {entity->IsPersistent()};
     FO_VERIFY_AND_THROW(entity_id, "Missing required entity id");
 
     auto it {_allEntities.find(entity_id)};
     FO_STRONG_ASSERT(it != _allEntities.end(), "Lookup failed in all entities");
     _allEntities.erase(it); // This may be the last ptr to the entity, so it may be destroyed here
-
-    if (delete_from_db && is_persistent) {
-        _engine->DbStorage.Delete(type_name_plural, entity_id);
-    }
 }
 
 void EntityManager::DestroyEntity(ptr<Entity> entity)
@@ -1816,10 +2758,13 @@ auto EntityManager::CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, h
     auto server_holder {holder.dyn_cast<ServerEntity>()};
     EnsureEntitySynced(server_holder);
 
+    // The holder refuses the entity in the end, and by then the entity would be registered
+    FO_VERIFY_AND_THROW(!holder->IsDestroying(), "Cannot add an inner entity to an object that is being destroyed", holder->GetTypeName(), holder->GetId(), entry);
     FO_VERIFY_AND_THROW(_engine->GetEntityType(holder->GetTypeName()).HolderEntries.count(entry), "Holder entity type has no custom inner entry with the requested name", holder->GetTypeName(), holder->GetId(), entry);
+    _engine->ValidateHolderEntryAvailable(holder, entry);
     hstring type_name {_engine->GetEntityType(holder->GetTypeName()).HolderEntries.at(entry).TargetType};
 
-    auto entity {ConstructCustomEntity(type_name, pid)};
+    auto entity {ConstructCustomEntity(type_name, ident_t {}, pid)};
 
     // Publication makes the entity globally reachable and is validated against its final holder
     // linkage, so the parent, the nearest-holder lock and the holder entry are established first
@@ -1862,7 +2807,7 @@ auto EntityManager::CreateCustomEntity(hstring type_name, hstring pid) -> ptr<Cu
 {
     FO_TRACE_ZONE(Entity);
 
-    refcount_ptr<CustomEntity> entity {ConstructCustomEntity(type_name, pid)};
+    refcount_ptr<CustomEntity> entity {ConstructCustomEntity(type_name, ident_t {}, pid)};
 
     RegisterCustomEntity(entity);
     return entity;
@@ -1902,7 +2847,7 @@ auto EntityManager::GetCustomEntityHolder(ptr<CustomEntity> entity) -> refcount_
     return _engine.hold_ref();
 }
 
-auto EntityManager::ConstructCustomEntity(hstring type_name, hstring pid) -> refcount_ptr<CustomEntity>
+auto EntityManager::ConstructCustomEntity(hstring type_name, ident_t id, hstring pid) -> refcount_ptr<CustomEntity>
 {
     FO_VERIFY_AND_THROW(_engine->IsValidEntityType(type_name), "Invalid entity type name");
     FO_VERIFY_AND_THROW(!_engine->GetEntityType(type_name).Exported, "Exported entity type cannot be created as custom entity");
@@ -1924,127 +2869,13 @@ auto EntityManager::ConstructCustomEntity(hstring type_name, hstring pid) -> ref
 
     refcount_ptr<CustomEntity> entity {[&]() -> refcount_ptr<CustomEntity> {
         if (proto) {
-            return safe_alloc::make_refcounted<CustomEntityWithProto>(_engine, ident_t {}, registrar, proto);
+            return safe_alloc::make_refcounted<CustomEntityWithProto>(_engine, id, registrar, proto);
         }
 
-        return safe_alloc::make_refcounted<CustomEntity>(_engine, ident_t {}, registrar, nullptr);
+        return safe_alloc::make_refcounted<CustomEntity>(_engine, id, registrar, nullptr);
     }()};
 
     return entity;
-}
-
-auto EntityManager::LoadCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, bool& is_error) noexcept -> refcount_nptr<CustomEntity>
-{
-    auto entities {LoadCustomEntities(holder, type_name, {id}, is_error)};
-    return std::move(entities.front());
-}
-
-// All ids of one holder entry are read with one database request, like one nesting level of an item tree
-auto EntityManager::LoadCustomEntities(ptr<Entity> holder, hstring type_name, const vector<ident_t>& ids, bool& is_error) noexcept -> vector<refcount_nptr<CustomEntity>>
-{
-    FO_TRACE_ZONE(Entity);
-
-    vector<refcount_nptr<CustomEntity>> entities {vector<refcount_nptr<CustomEntity>>(ids.size())};
-
-    if (ids.empty()) {
-        return entities;
-    }
-
-    vector<tuple<AnyData::Document, hstring>> docs {};
-
-    try {
-        if (!_engine->IsValidEntityType(type_name)) {
-            logging::write(logging::type::warning, "Custom entity type {} not valid, {} entities not loaded", type_name, ids.size());
-            is_error = true;
-            return entities;
-        }
-
-        hstring collection_name {_engine->Hashes.to_hashed_string(strex("{}s", type_name))};
-        docs = LoadEntityDocs(type_name, collection_name, ids, false, is_error);
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during load custom entities of type {}", type_name);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return entities;
-    }
-
-    for (size_t i {0}; i < ids.size(); i++) {
-        auto& [doc, pid] {docs[i]};
-        entities[i] = RestoreCustomEntity(holder, type_name, ids[i], doc, pid, is_error);
-    }
-
-    return entities;
-}
-
-auto EntityManager::RestoreCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, const AnyData::Document& doc, hstring pid, bool& is_error) noexcept -> refcount_nptr<CustomEntity>
-{
-    FO_TRACE_ZONE(Entity);
-
-    try {
-        FO_VERIFY_AND_THROW(id.underlying_value() != 0, "Generated entity id is zero");
-
-        // Also catches an id repeated in one holder list, whose batch read hands back the same document twice
-        {
-            shared_lock lock {_registryLock};
-
-            auto type_it {_allCustomEntities.find(type_name)};
-            FO_VERIFY_AND_THROW(type_it == _allCustomEntities.end() || type_it->second.count(id) == 0, "Custom entity id is already registered for this type while loading from storage", type_name, id);
-        }
-
-        // The document loader already flagged an unreadable record, while an entity dropped by a Proto Remove migration rule skips cleanly
-        if (doc.Empty()) {
-            return nullptr;
-        }
-
-        bool has_protos {_engine->GetEntityType(type_name).HasProtos};
-        nptr<const ProtoEntity> proto {};
-
-        if (has_protos) {
-            if (pid) {
-                proto = _engine->GetProtoEntity(type_name, pid);
-            }
-            else {
-                proto = _engine->GetProtoEntity(type_name, _engine->Hashes.to_hashed_string("Default"));
-            }
-
-            if (!proto) {
-                logging::write(logging::type::warning, "Proto {} for custom entity {} with type {} not found", pid, id, type_name);
-                is_error = true;
-                return nullptr;
-            }
-        }
-
-        auto registrar {_engine->GetPropertyRegistrar(type_name)};
-        FO_VERIFY_AND_THROW(registrar, "Missing property registrar for custom entity type");
-        refcount_ptr<CustomEntity> entity {[&]() -> refcount_ptr<CustomEntity> {
-            if (proto) {
-                return safe_alloc::make_refcounted<CustomEntityWithProto>(_engine, id, registrar, proto);
-            }
-
-            return safe_alloc::make_refcounted<CustomEntity>(_engine, id, registrar, nullptr);
-        }()};
-
-        if (!PropertiesSerializer::LoadFromDocument(entity->GetPropertiesForEdit(), doc, _engine->Hashes, *_engine)) {
-            logging::write(logging::type::warning, "Failed to load properties for custom entity {} with type {}", id, type_name);
-            is_error = true;
-            return nullptr;
-        }
-
-        // The loaded document carries the holder entry, but the parent link and the nearest-holder lock
-        // still have to be in place before publication makes the entity globally reachable
-        AttachCustomEntityToHolder(entity, holder);
-
-        RegisterCustomEntity(entity);
-        entity->SetPersistent(true);
-        return entity;
-    }
-    catch (const std::exception& ex) {
-        logging::write(logging::type::warning, "Failed during load custom entity {}", id);
-        exceptions::report_and_continue(ex);
-        is_error = true;
-        return nullptr;
-    }
 }
 
 auto EntityManager::GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<CustomEntity>
@@ -2077,6 +2908,7 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
     }
 
     entity->MarkAsDestroying();
+    DeleteEntityRecord(entity);
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; entity->HasInnerEntities();) {
         DestroyInnerEntities(entity);
@@ -2097,9 +2929,8 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
     auto entry {entity->GetCustomHolderEntry()};
     holder->RemoveInnerEntity(entry, entity);
 
-    bool persistent_entry {_engine->GetEntityType(holder->GetTypeName()).HolderEntries.at(entry).Persistent};
-
-    if (!persistent_entry || entity->IsPersistent()) {
+    // A persistent entry lists only entities with records of their own, and this one has lost its record above
+    if (!_engine->GetEntityType(holder->GetTypeName()).HolderEntries.at(entry).Persistent) {
         auto holder_prop {_engine->GetEntityHolderIdsProp(holder, entry)};
         auto holder_props {holder->GetPropertiesForEdit()};
         auto inner_entity_ids {holder_props->GetValueFast<vector<ident_t>>(holder_prop)};
@@ -2110,7 +2941,7 @@ void EntityManager::DestroyCustomEntity(ptr<CustomEntity> entity)
     _engine->TimeEventMngr.CancelAllForEntity(entity);
     entity->SetParent(nullptr);
     entity->MarkAsDestroyed();
-    UnregisterCustomEntity(entity, true);
+    UnregisterCustomEntity(entity);
 }
 
 void EntityManager::ForEachCustomEntityView(ptr<CustomEntity> entity, const function<void(ptr<Player> player, bool owner)>& callback)

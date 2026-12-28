@@ -277,6 +277,11 @@ void Property::SetGetter(PropertyGetCallback getter) const
     _getter = std::move(getter);
 }
 
+void Property::ThrowUnavailable() const
+{
+    throw PropertiesException("Shared value is available only on the node that holds its role", GetName(), _scopeRole);
+}
+
 void Property::SetMigratorName(string_view name) const
 {
     FO_VERIFY_AND_THROW(IsPersistent(), "Property migrator requires a Persistent property", _registrar->GetTypeName(), GetName());
@@ -1815,6 +1820,7 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
     }};
 
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
     if (prop->IsVirtual()) {
@@ -2329,6 +2335,8 @@ void Properties::SetValueAsAnyProps(int32_t property_index, const any_t& value)
         throw PropertiesException("Can't set value to non mutable property", prop->GetName());
     }
 
+    // Text goes around the typed writes, which refuse a closed value themselves
+    prop->ValidateAvailable();
     ApplyPropertyFromText(prop, value);
 }
 
@@ -2346,6 +2354,7 @@ void Properties::SetValue(ptr<const Property> prop, PropertyRawData& prop_data)
 {
     FO_VERIFY_AND_THROW(prop.get(), "Property pointer is null");
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
+    prop->ValidateAvailable();
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
     if (prop->IsVirtual() && prop->_setters.empty()) {
@@ -2492,14 +2501,14 @@ auto PropertyRegistrar::GetPropertyGroups() const noexcept -> map<string, vector
 
 auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) -> ptr<const Property>
 {
-    FO_VERIFY_AND_THROW(tokens.size() >= 3, "Property declaration is missing scope, type or name tokens", _typeName, tokens.size());
+    FO_VERIFY_AND_THROW(tokens.size() >= 3, "Property declaration is missing side, type or name tokens", _typeName, tokens.size());
 
     auto prop {safe_alloc::make_unique<Property>(this)};
 
     prop->_isCommon = tokens[0] == "Common";
     prop->_isServerOnly = tokens[0] == "Server";
     prop->_isClientOnly = tokens[0] == "Client";
-    FO_VERIFY_AND_THROW(static_cast<int32_t>(prop->_isCommon) + static_cast<int32_t>(prop->_isServerOnly) + static_cast<int32_t>(prop->_isClientOnly) == 1, "Property declaration has an invalid scope token", _typeName, tokens[2], tokens[0]);
+    FO_VERIFY_AND_THROW(static_cast<int32_t>(prop->_isCommon) + static_cast<int32_t>(prop->_isServerOnly) + static_cast<int32_t>(prop->_isClientOnly) == 1, "Property declaration has an invalid side token", _typeName, tokens[2], tokens[0]);
 
     auto type {_nameResolver->ResolveComplexType(tokens[1])};
     FO_VERIFY_AND_THROW(!type.IsMutable, "Property declaration uses a mutable type wrapper where property mutability must be declared by a tag", _typeName, tokens[2], tokens[1]);
@@ -2668,6 +2677,17 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
 
             i += 2;
         }
+        else if (tokens[i] == "Scope") {
+            FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "Property Scope tag must be followed by '=' and Node or a role name", prop->GetName(), i, tokens.size(), i + 1 < tokens.size() ? tokens[i + 1] : string_view {});
+            FO_VERIFY_AND_THROW(!prop->_hasScope, "Property declaration contains duplicate Scope tag", _typeName, prop->GetName(), i);
+            prop->_hasScope = true;
+
+            if (tokens[i + 2] != "Node") {
+                prop->_scopeRole = tokens[i + 2];
+            }
+
+            i += 2;
+        }
         else if (tokens[i] == "Mutable") {
             FO_VERIFY_AND_THROW(!prop->_isMutable, "Property declaration contains duplicate Mutable tag", _typeName, prop->GetName(), i);
             prop->_isMutable = true;
@@ -2761,7 +2781,7 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             prop->_isNullable = true;
         }
         else if (tokens[i] == "SharedProperty") {
-            // For internal use, skip
+            prop->_isEntityProperty = true;
         }
     }
 
@@ -2791,6 +2811,9 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
     FO_VERIFY_AND_THROW(!prop->_isNullGetterForProto || prop->_isVirtual, "Null getter for proto is allowed only on virtual properties");
     FO_VERIFY_AND_THROW(!prop->_isPersistent || !prop->_isClientOnly, "Client-only property cannot be persistent");
     FO_VERIFY_AND_THROW(!prop->_isNullable || prop->IsBaseTypeProtoReference(), "Nullable property must reference a proto type");
+    FO_VERIFY_AND_THROW(!prop->_hasScope || _typeName.as_str() == "Game", "Only a property of Game has a scope", _typeName, prop->GetName());
+    FO_VERIFY_AND_THROW(!prop->_hasScope || !prop->_isClientOnly, "Client-only property cannot have a scope", _typeName, prop->GetName());
+    FO_VERIFY_AND_THROW(!prop->_hasScope || !prop->_isVirtual, "Virtual property cannot have a scope", _typeName, prop->GetName());
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeInt() || prop->_minValueInt <= prop->_maxValueInt, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueInt, prop->_maxValueInt);
     FO_VERIFY_AND_THROW(!(prop->_checkMinValue && prop->_checkMaxValue) || !prop->IsBaseTypeFloat() || prop->_minValueFloat <= prop->_maxValueFloat, "Property Min value is greater than its Max value", _typeName, prop->GetName(), prop->_minValueFloat, prop->_maxValueFloat);
 

@@ -108,6 +108,17 @@ auto AnyData::Array::Copy() const -> Array
     return arr;
 }
 
+auto AnyData::Dict::Find(string_view key, ValueType type) const noexcept -> nptr<const Value>
+{
+    auto it {_value.find(key)};
+
+    if (it == _value.end() || it->second.Type() != type) {
+        return nullptr;
+    }
+
+    return &it->second;
+}
+
 auto AnyData::Dict::Copy() const -> Dict
 {
     Dict dict {};

@@ -27,6 +27,42 @@ static auto DropDestroyingEntity(refcount_nptr<T> entity) -> refcount_nptr<T>
     return entity;
 }
 
+static constexpr std::chrono::milliseconds OWNERSHIP_RETRY_PERIOD {5};
+
+// The request runs in a server worker job and is repeated while another job works on the same part or role. The reply comes
+// once and in a job of its own, because the entity cover of the request lasts until its job ends
+static void ScheduleOwnershipRequest(ptr<ServerEngine> server, timespan delay, function<OwnershipResult()> request, function<void(OwnershipResult)> reply)
+{
+    server->ScheduleDelayedCallback(delay, [server, request = std::move(request), reply = std::move(reply)]() mutable FO_DEFERRED {
+        auto result {OwnershipResult::Rejected};
+
+        try {
+            result = request();
+        }
+        catch (const std::exception& ex) {
+            exceptions::report_and_continue(ex);
+        }
+
+        // No job runs after a stop, and that ends the repetitions
+        if (result == OwnershipResult::Busy) {
+            ScheduleOwnershipRequest(server, OWNERSHIP_RETRY_PERIOD, std::move(request), std::move(reply));
+            return;
+        }
+
+        server->ScheduleDelayedCallback(timespan::zero, [result, reply = std::move(reply)]() mutable FO_DEFERRED { reply(result); });
+    });
+}
+
+static void RequestOwnership(ptr<ServerEngine> server, function<OwnershipResult()> request, function<void(OwnershipResult)> reply)
+{
+    // The worker pool that serves the request stops before the last scripts do
+    if (server->IsShutdownInProgress()) {
+        throw ScriptException("Server is stopping, the request is not accepted");
+    }
+
+    ScheduleOwnershipRequest(server, timespan::zero, std::move(request), std::move(reply));
+}
+
 // Create a detached critter from a prototype id
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<ServerEngine> server, hstring protoId, bool forPlayer)
@@ -79,7 +115,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_CreateCritter(ptr<Serve
     return cr;
 }
 
-// Load a stored critter
+// Load a stored critter; throws when it can't be loaded, while the form with `result` tells the reason
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer)
 {
@@ -87,7 +123,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerE
     return cr;
 }
 
-// Load a stored critter onto a map
+// Load a stored critter onto a map; throws when it can't be loaded
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer, FO_REQUIRES_COVER ptr<Map> map)
 {
@@ -95,6 +131,36 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<ServerE
 
     auto cr {server->LoadCritter(crId, forPlayer, map)};
     return cr;
+}
+
+// Load a stored critter while the caller waits for the database; `result` tells why nothing is returned, and only `Granted` comes with the critter and its cover
+///@ ExportMethod
+FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Game_LoadCritter(ptr<ServerEngine> server, ident_t crId, bool forPlayer, OwnershipResult& result)
+{
+    if (!crId) {
+        throw ScriptException("Critter id arg is zero");
+    }
+
+    auto cr {server->TryLoadCritter(crId, forPlayer, result)};
+    return cr;
+}
+
+// Load a stored critter in a server worker job as soon as no other job works on it; the callback runs once without entity cover, finds the critter by id and never comes after the server has stopped
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_LoadCritterAsync(ptr<ServerEngine> server, ident_t crId, bool forPlayer, ScriptFunc<void, ident_t, OwnershipResult> callback)
+{
+    if (!crId) {
+        throw ScriptException("Critter id arg is zero");
+    }
+
+    RequestOwnership(
+        server,
+        [server, crId, forPlayer]() mutable FO_DEFERRED {
+            OwnershipResult result {};
+            (void)server->TryLoadCritter(crId, forPlayer, result);
+            return result;
+        },
+        [crId, callback = std::move(callback)](OwnershipResult result) mutable FO_DEFERRED { (void)callback.Call(crId, result); });
 }
 
 // Unload a critter from simulation
@@ -112,6 +178,110 @@ FO_SCRIPT_API void Server_Game_UnloadCritter(ptr<ServerEngine> server, ptr<Critt
 FO_SCRIPT_API void Server_Game_DestroyUnloadedCritter(ptr<ServerEngine> server, ident_t crId)
 {
     server->DestroyUnloadedCritter(crId);
+}
+
+// Load a stored location with its content while the caller waits for the database; `result` tells why nothing is returned, and only `Granted` comes with the location and its cover
+///@ ExportMethod
+FO_SCRIPT_API FO_PROVIDES_COVER nptr<Location> Server_Game_LoadLocation(ptr<ServerEngine> server, ident_t locId, OwnershipResult& result)
+{
+    if (!locId) {
+        throw ScriptException("Location id arg is zero");
+    }
+
+    auto loc {server->TryLoadLocation(locId, result)};
+    return loc;
+}
+
+// Load a stored location in a server worker job as soon as no other job works on it; the callback runs once without entity cover, finds the location by id and never comes after the server has stopped
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_LoadLocationAsync(ptr<ServerEngine> server, ident_t locId, ScriptFunc<void, ident_t, OwnershipResult> callback)
+{
+    if (!locId) {
+        throw ScriptException("Location id arg is zero");
+    }
+
+    RequestOwnership(
+        server,
+        [server, locId]() mutable FO_DEFERRED {
+            OwnershipResult result {};
+            (void)server->TryLoadLocation(locId, result);
+            return result;
+        },
+        [locId, callback = std::move(callback)](OwnershipResult result) mutable FO_DEFERRED { (void)callback.Call(locId, result); });
+}
+
+// Save a location with its content, remove it from server memory and give it back to the network; throws when it is not persistent, is not initialized yet or has the critter of a player
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_UnloadLocation(ptr<ServerEngine> server, FO_REQUIRES_COVER ptr<Location> loc)
+{
+    ValidateEntityAccess(loc);
+
+    server->UnloadLocation(loc);
+}
+
+// Claim a role for this node while the caller waits for the database; a role that gives its name to `Game` values is claimed before `OnInit` ends
+///@ ExportMethod
+FO_SCRIPT_API OwnershipResult Server_Game_ClaimRole(ptr<ServerEngine> server, string_view role)
+{
+    if (!ServerEngine::IsValidRoleName(role)) {
+        throw ScriptException("Role name arg is invalid", role);
+    }
+
+    return server->ClaimRole(role);
+}
+
+// Claim a role in a server worker job as soon as no other job works on it; the callback runs once without entity cover and never comes after the server has stopped, and a role that gives its name to `Game` values is rejected
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_ClaimRoleAsync(ptr<ServerEngine> server, string_view role, ScriptFunc<void, string, OwnershipResult> callback)
+{
+    if (!ServerEngine::IsValidRoleName(role)) {
+        throw ScriptException("Role name arg is invalid", role);
+    }
+
+    RequestOwnership(
+        server, //
+        [server, role_name = string(role)]() mutable FO_DEFERRED { return server->ClaimRole(role_name); }, //
+        [role_name = string(role), callback = std::move(callback)](OwnershipResult result) mutable FO_DEFERRED { (void)callback.Call(role_name, result); });
+}
+
+// Give a role back after the changes made so far are saved; throws when this node does not hold it, inside of its own events, and for a role that gives its name to `Game` values, which is kept until the server stops
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_ReleaseRole(ptr<ServerEngine> server, string_view role)
+{
+    server->ReleaseRole(role);
+}
+
+// Return whether this node holds the role, without a database request
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_HasRole(ptr<ServerEngine> server, string_view role)
+{
+    if (!ServerEngine::IsValidRoleName(role)) {
+        throw ScriptException("Role name arg is invalid", role);
+    }
+
+    return server->HasRole(role);
+}
+
+// Return the name of the node that holds the role, empty when nobody does and on a single server; asks the database unless this node holds it
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_GetRoleOwner(ptr<ServerEngine> server, string_view role)
+{
+    if (!ServerEngine::IsValidRoleName(role)) {
+        throw ScriptException("Role name arg is invalid", role);
+    }
+
+    return server->Node.GetOwner(DataBaseKey {string(role)});
+}
+
+// Return the name of the node that holds the critter, player or location, empty when nobody does and on a single server; asks the database unless this node holds it
+///@ ExportMethod
+FO_SCRIPT_API string Server_Game_GetPartOwner(ptr<ServerEngine> server, ident_t id)
+{
+    if (!id) {
+        throw ScriptException("Entity id arg is zero");
+    }
+
+    return server->Node.GetOwner(DataBaseKey {id});
 }
 
 // Distance and the hexes it is measured between, the first hex belongs to the first entity
@@ -1367,13 +1537,23 @@ FO_SCRIPT_API map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> serv
     return result;
 }
 
-// Try to insert a database record with an integer id
-///@ ExportMethod
-FO_SCRIPT_API bool Server_Game_DbTryInsertRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id, readonly_map<string, string> keyValues)
+// The records of the server network tell which server may write what, so only the server itself writes them
+static void ValidateWritableCollection(ptr<ServerEngine> server, hstring collectionName)
 {
     if (!collectionName) {
         throw ScriptException("Collection name arg is empty");
     }
+    if (collectionName == server->NetworkCollectionName || collectionName == server->PartsCollectionName || collectionName == server->RolesCollectionName || collectionName == server->CountersCollectionName) {
+        throw ScriptException("Collection belongs to the server network", collectionName);
+    }
+}
+
+// Try to insert a database record with an integer id
+///@ ExportMethod
+FO_SCRIPT_API bool Server_Game_DbTryInsertRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id, readonly_map<string, string> keyValues)
+{
+    ValidateWritableCollection(server, collectionName);
+
     if (!id) {
         throw ScriptException("Record id arg is zero");
     }
@@ -1404,9 +1584,8 @@ FO_SCRIPT_API bool Server_Game_DbTryInsertRecord(ptr<ServerEngine> server, hstri
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_DbTryInsertRecord(ptr<ServerEngine> server, hstring collectionName, string_view id, readonly_map<string, string> keyValues)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (id.empty()) {
         throw ScriptException("Record id arg is empty");
     }
@@ -1437,9 +1616,8 @@ FO_SCRIPT_API bool Server_Game_DbTryInsertRecord(ptr<ServerEngine> server, hstri
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_DbCompareExchangeRecordString(ptr<ServerEngine> server, hstring collectionName, ident_t id, string_view key, string_view expected, string_view desired)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (!id) {
         throw ScriptException("Record id arg is zero");
     }
@@ -1457,9 +1635,8 @@ FO_SCRIPT_API bool Server_Game_DbCompareExchangeRecordString(ptr<ServerEngine> s
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_DbCompareExchangeRecordString(ptr<ServerEngine> server, hstring collectionName, string_view id, string_view key, string_view expected, string_view desired)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (id.empty()) {
         throw ScriptException("Record id arg is empty");
     }
@@ -1477,9 +1654,8 @@ FO_SCRIPT_API bool Server_Game_DbCompareExchangeRecordString(ptr<ServerEngine> s
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_DbInsertRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id, readonly_map<string, string> keyValues)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (!id) {
         throw ScriptException("Record id arg is zero");
     }
@@ -1514,9 +1690,8 @@ FO_SCRIPT_API void Server_Game_DbInsertRecord(ptr<ServerEngine> server, hstring 
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_DbInsertRecord(ptr<ServerEngine> server, hstring collectionName, string_view id, readonly_map<string, string> keyValues)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (id.empty()) {
         throw ScriptException("Record id arg is empty");
     }
@@ -1552,9 +1727,7 @@ namespace
     template<typename T>
     static void ValidateAndUpdateRecord(ptr<ServerEngine> server_ptr, hstring collectionName, const auto& id, string_view key, const T& value)
     {
-        if (!collectionName) {
-            throw ScriptException("Collection name arg is empty");
-        }
+        ValidateWritableCollection(server_ptr, collectionName);
 
         if constexpr (std::is_same_v<std::decay_t<decltype(id)>, ident_t>) {
             if (!id) {
@@ -1657,9 +1830,8 @@ FO_SCRIPT_API void Server_Game_DbUpdateRecordBool(ptr<ServerEngine> server, hstr
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_DbRemoveRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (!id) {
         throw ScriptException("Record id arg is zero");
     }
@@ -1673,9 +1845,8 @@ FO_SCRIPT_API void Server_Game_DbRemoveRecord(ptr<ServerEngine> server, hstring 
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_DbRemoveRecord(ptr<ServerEngine> server, hstring collectionName, string_view id)
 {
-    if (!collectionName) {
-        throw ScriptException("Collection name arg is empty");
-    }
+    ValidateWritableCollection(server, collectionName);
+
     if (id.empty()) {
         throw ScriptException("Record id arg is empty");
     }

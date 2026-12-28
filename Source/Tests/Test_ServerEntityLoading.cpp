@@ -37,6 +37,7 @@ static auto MakeEntityLoadingResources() -> FileSystem
                 {"Server", "Critter", "LoadingRecord", "HeldRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "PersistentRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "TemporaryRecords"},
+                {"Server", "Game", "LoadingProtoRecord", "GameProtoRecords", "Persistent"},
                 {"Server", "LoadingRecord", "LoadingChild", "NestedRecords", "Persistent"},
             }},
         {"MigrationRule", {{"Proto", "LoadingProtoRecord", "Remove", "RetiredProtoRecord"}}},
@@ -98,15 +99,11 @@ static auto CollectCustomEntityIds(ptr<Entity> holder, hstring entry) -> vector<
 
 static void DiscardLoadedCritter(ptr<ServerEngine> server, ptr<Critter> cr)
 {
-    cr->MarkAsDestroying();
-
     if (cr->GetRawOffMapGroup()) {
         server->MapMngr.RemoveCritterFromMap(cr, nullptr);
     }
 
-    server->UnloadCritterInnerEntities(cr);
-    cr->MarkAsDestroyed();
-    server->EntityMngr.UnregisterCritter(cr, false);
+    server->EntityMngr.ForgetEntity(cr);
 }
 
 #define MAKE_ENTITY_LOADING_SERVER() \
@@ -157,10 +154,10 @@ TEST_CASE("ServerNonPersistentInventoryItemDoesNotLeaveRestoreDependency", "[ser
     server->ItemMngr.DestroyItem(temporary);
 
     server->UnloadCritter(cr);
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
     CHECK(CollectItemIds(loaded->GetInvItems()) == vector<ident_t> {kept_id});
 }
 
@@ -192,10 +189,10 @@ TEST_CASE("ServerNonPersistentContainerItemDoesNotLeaveRestoreDependency", "[ser
     CHECK(temporary->GetOwnership() == ItemOwnership::Nowhere);
     server->ItemMngr.DestroyItem(temporary);
     server->UnloadCritter(cr);
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
     auto loaded_bag {server->EntityMngr.GetItem(bag_id)};
     REQUIRE(loaded_bag);
     CHECK(CollectItemIds(loaded_bag->GetAllInnerItems()) == vector<ident_t> {kept_id});
@@ -242,10 +239,10 @@ TEST_CASE("ServerHolderDemotionAndPromotionKeepItemRestoreIndexConsistent", "[se
     CHECK_FALSE(server->DbStorage.Get(items_collection, temporary_id).Empty());
 
     server->UnloadCritter(cr);
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
     CHECK(CollectItemIds(loaded->GetInvItems()) == vector<ident_t> {kept_id, temporary_id});
 }
 
@@ -278,10 +275,10 @@ TEST_CASE("ServerNonPersistentCustomEntityDoesNotLeaveRestoreDependency", "[serv
 
     REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(temporary));
     server->UnloadCritter(cr);
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
     CHECK(CollectCustomEntityIds(loaded, record_entry) == vector<ident_t> {kept_id});
     DiscardLoadedCritter(server, loaded);
 }
@@ -430,16 +427,15 @@ TEST_CASE("ServerLoadCritterReadsInventoryTreeOneRequestPerLevel", "[server][ent
     REQUIRE_FALSE(server->EntityMngr.GetItem(third_level_ids.front()));
 
     size_t requests_before {server->DbStorage.GetDbRequestsTotal()};
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     size_t requests_after {server->DbStorage.GetDbRequestsTotal()};
 
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
 
     // The critter, then one read per nesting level; a read per item would cost 36 here
-    REQUIRE(requests_after >= requests_before);
-    CHECK(requests_after - requests_before <= 8);
+    CHECK(requests_after - requests_before == 4);
 
     CHECK(loaded->GetItemIds() == top_level_ids);
     CHECK(CollectItemIds(loaded->GetInvItems()) == top_level_ids);
@@ -465,8 +461,8 @@ TEST_CASE("ServerLoadCritterReadsInventoryTreeOneRequestPerLevel", "[server][ent
     DiscardLoadedCritter(server, loaded);
 }
 
-// A low-level partial load prunes its in-memory container, while the failed top-level load must keep durable IDs
-TEST_CASE("ServerLoadCritterPrunesMissingNestedItemAndKeepsItsSiblings", "[server][entity][database]")
+// A record that is missing deep in the inventory refuses the critter as a whole, and nothing in the database changes
+TEST_CASE("ServerLoadCritterRefusesMissingNestedItem", "[server][entity][database]")
 {
     MAKE_ENTITY_LOADING_SERVER();
 
@@ -484,23 +480,35 @@ TEST_CASE("ServerLoadCritterPrunesMissingNestedItemAndKeepsItsSiblings", "[serve
     ident_t kept_first_id {kept_first->GetId()};
     ident_t missing_id {missing->GetId()};
     ident_t kept_last_id {kept_last->GetId()};
+    hstring items_collection {server->Hashes.to_hashed_string("Items")};
 
     server->UnloadCritter(cr);
     server->DbStorage.WaitCommitChanges();
-    server->DbStorage.Delete(server->Hashes.to_hashed_string("Items"), missing_id);
+    auto outer_doc {server->DbStorage.Get(items_collection, outer_id)};
+    auto missing_doc {server->DbStorage.Get(items_collection, missing_id)};
+    server->DbStorage.Delete(items_collection, missing_id);
     server->DbStorage.WaitCommitChanges();
 
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
-    REQUIRE(loaded);
+    auto result {EntityLoadResult::Loaded};
+    CHECK_FALSE(server->EntityMngr.LoadCritter(cr_id, false, nullptr, result));
+    CHECK(result == EntityLoadResult::Rejected);
 
-    CHECK(is_error);
-    CHECK_FALSE(server->EntityMngr.GetItem(missing_id));
+    for (ident_t id : {cr_id, outer_id, kept_first_id, missing_id, kept_last_id}) {
+        CHECK_FALSE(server->EntityMngr.GetEntity(id));
+    }
+
+    server->DbStorage.WaitCommitChanges();
+    CHECK(server->DbStorage.Get(items_collection, outer_id) == outer_doc);
+
+    server->DbStorage.Insert(items_collection, missing_id, missing_doc);
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
+    REQUIRE(loaded);
+    CHECK(result == EntityLoadResult::Loaded);
 
     auto loaded_outer {server->EntityMngr.GetItem(outer_id)};
     REQUIRE(loaded_outer);
-    CHECK(loaded_outer->GetInnerItemIds() == vector<ident_t> {kept_first_id, kept_last_id});
-    CHECK(CollectItemIds(loaded_outer->GetAllInnerItems()) == vector<ident_t> {kept_first_id, kept_last_id});
+    CHECK(loaded_outer->GetInnerItemIds() == vector<ident_t> {kept_first_id, missing_id, kept_last_id});
+    CHECK(CollectItemIds(loaded_outer->GetAllInnerItems()) == vector<ident_t> {kept_first_id, missing_id, kept_last_id});
 
     DiscardLoadedCritter(server, loaded);
 }
@@ -528,16 +536,15 @@ TEST_CASE("ServerLoadCritterReadsCustomInnerEntitiesInOneRequest", "[server][ent
     REQUIRE_FALSE(server->EntityMngr.GetCustomEntity(record_type, record_ids.front()));
 
     size_t requests_before {server->DbStorage.GetDbRequestsTotal()};
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    auto result {EntityLoadResult::NotFound};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, result)};
     size_t requests_after {server->DbStorage.GetDbRequestsTotal()};
 
     REQUIRE(loaded);
-    CHECK_FALSE(is_error);
+    CHECK(result == EntityLoadResult::Loaded);
 
     // The critter and one read for the whole entry; a read per record would cost 13 here
-    REQUIRE(requests_after >= requests_before);
-    CHECK(requests_after - requests_before <= 3);
+    CHECK(requests_after - requests_before == 2);
 
     auto holder_prop {server->GetEntityHolderIdsProp(loaded, record_entry)};
     CHECK(loaded->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == record_ids);
@@ -553,8 +560,8 @@ TEST_CASE("ServerLoadCritterReadsCustomInnerEntitiesInOneRequest", "[server][ent
     DiscardLoadedCritter(server, loaded);
 }
 
-// A low-level partial load prunes its in-memory holder, while the failed top-level load must keep durable IDs
-TEST_CASE("ServerLoadCritterPrunesMissingCustomInnerEntityAndKeepsItsSiblings", "[server][entity][database]")
+// The same rule for what a holder entry lists
+TEST_CASE("ServerLoadCritterRefusesMissingCustomInnerEntity", "[server][entity][database]")
 {
     MAKE_ENTITY_LOADING_SERVER();
 
@@ -567,23 +574,23 @@ TEST_CASE("ServerLoadCritterPrunesMissingCustomInnerEntityAndKeepsItsSiblings", 
     server->DbStorage.WaitCommitChanges();
 
     ident_t cr_id {cr->GetId()};
+    hstring critters_collection {server->Hashes.to_hashed_string("Critters")};
     server->UnloadCritter(cr);
     server->DbStorage.WaitCommitChanges();
+    auto cr_doc {server->DbStorage.Get(critters_collection, cr_id)};
     server->DbStorage.Delete(server->Hashes.to_hashed_string("LoadingRecords"), missing_id);
     server->DbStorage.WaitCommitChanges();
 
-    bool is_error {false};
-    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
-    REQUIRE(loaded);
+    auto result {EntityLoadResult::Loaded};
+    CHECK_FALSE(server->EntityMngr.LoadCritter(cr_id, false, nullptr, result));
+    CHECK(result == EntityLoadResult::Rejected);
 
-    CHECK(is_error);
-    CHECK_FALSE(server->EntityMngr.GetCustomEntity(record_type, missing_id));
+    for (ident_t id : {cr_id, kept_first_id, missing_id, kept_last_id}) {
+        CHECK_FALSE(server->EntityMngr.GetEntity(id));
+    }
 
-    auto holder_prop {server->GetEntityHolderIdsProp(loaded, record_entry)};
-    CHECK(loaded->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {kept_first_id, kept_last_id});
-    CHECK(CollectCustomEntityIds(loaded, record_entry) == vector<ident_t> {kept_first_id, kept_last_id});
-
-    DiscardLoadedCritter(server, loaded);
+    server->DbStorage.WaitCommitChanges();
+    CHECK(server->DbStorage.Get(critters_collection, cr_id) == cr_doc);
 }
 
 TEST_CASE("ServerFailedCritterLoadKeepsCustomEntityReferencesForRetry", "[server][entity][database]")
@@ -771,6 +778,108 @@ TEST_CASE("ServerGameHolderPersistsDeclaredChildren", "[server][entity][database
     CHECK_FALSE(persistent_doc.Empty());
     CHECK_FALSE(nested_doc.Empty());
     CHECK(temporary_doc.Empty());
+}
+
+TEST_CASE("ServerStartRestoresEntitiesHeldByTheGame", "[server][entity][database]")
+{
+    string storage_name {strex("Memory entity_loading_{}", std::chrono::steady_clock::now().time_since_epoch().count()).str()};
+    GlobalSettings settings {MakeEntityLoadingSettings()};
+    BakerTests::OverrideSetting(settings.Server.DbStorage, storage_name);
+    hash_storage hashes {};
+    hstring children_collection {hashes.to_hashed_string("LoadingChilds")};
+    auto collection_schemas {DataBaseCollectionSchemas {{children_collection, DataBaseKeyType::IntId}}};
+    DataBase storage {ConnectToDataBase(&settings, storage_name, collection_schemas, {})}; // The records live as long as somebody holds the storage
+
+    auto run_server {[&settings](const function<void(ptr<ServerEngine>)>& action) {
+        auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeEntityLoadingResources())};
+        bool started {WaitForEntityLoadingStartup(server)};
+        auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+        if (started) {
+            REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+            auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+            server->LockForPropertyAccess();
+            auto unlock_singleton {scope_exit([&server]() noexcept { server->UnlockForPropertyAccess(); })};
+            action(server);
+            server->DbStorage.WaitCommitChanges();
+        }
+
+        return started;
+    }};
+
+    ident_t record_id {};
+    ident_t child_id {};
+    ident_t temporary_id {};
+    vector<ident_t> proto_record_ids {};
+
+    REQUIRE(run_server([&](ptr<ServerEngine> server) {
+        auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+        auto record {server->EntityMngr.CreateCustomInnerEntity(server, fn("PersistentRecords"), {})};
+        record_id = record->GetId();
+        child_id = server->EntityMngr.CreateCustomInnerEntity(record, fn("NestedRecords"), {})->GetId();
+        temporary_id = server->EntityMngr.CreateCustomInnerEntity(server, fn("TemporaryRecords"), {})->GetId();
+
+        for (int32_t i {0}; i < 3; i++) {
+            proto_record_ids.emplace_back(server->EntityMngr.CreateCustomInnerEntity(server, fn("GameProtoRecords"), fn("LoadingProtoRecordOne"))->GetId());
+        }
+
+        RetireCustomEntityProto(server, fn("LoadingProtoRecords"), proto_record_ids[1]);
+    }));
+
+    vector<ident_t> kept_ids {proto_record_ids[0], proto_record_ids[2]};
+    auto check_entities {[&](ptr<ServerEngine> server) {
+        auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+        CHECK(server->EntityMngr.GetEntitiesCount() == 4);
+        CHECK(CollectCustomEntityIds(server, fn("PersistentRecords")) == vector<ident_t> {record_id});
+        CHECK(CollectCustomEntityIds(server, fn("GameProtoRecords")) == kept_ids);
+        CHECK(CollectCustomEntityIds(server, fn("TemporaryRecords")).empty());
+
+        auto record {server->EntityMngr.GetCustomEntity(fn("LoadingRecord"), record_id)};
+        auto child {server->EntityMngr.GetCustomEntity(fn("LoadingChild"), child_id)};
+        REQUIRE(record);
+        REQUIRE(child);
+        CHECK(record->IsPersistent());
+        CHECK(child->IsPersistent());
+        CHECK(child->GetParent() == record);
+        CHECK(record->GetEntityLock() == server->GetEntityLock());
+
+        // The list has lost the entity whose prototype is gone, in memory and in the database
+        auto holder_prop {server->GetEntityHolderIdsProp(server, fn("GameProtoRecords"))};
+        CHECK(server->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop) == kept_ids);
+        CHECK(AnyData::ValueToString(server->DbStorage.Get(fn("Game"), ident_t {1})[string {holder_prop->GetName()}]) == strex("{} {}", kept_ids[0], kept_ids[1]).str());
+    }};
+
+    REQUIRE(run_server(check_entities));
+
+    REQUIRE(run_server([&](ptr<ServerEngine> server) {
+        check_entities(server);
+        auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+        auto forget {[&](string_view type_name, ident_t id) { server->EntityMngr.ForgetEntity(require_refcount_ptr(server->EntityMngr.GetCustomEntity(fn(type_name), id))); }};
+
+        for (ident_t id : kept_ids) {
+            forget("LoadingProtoRecord", id);
+        }
+
+        // An entity that is in memory cannot come up again, and those that came up before it leave the game
+        CHECK_THROWS_WITH(server->EntityMngr.LoadEntities(true), Catch::Matchers::ContainsSubstring("Load entities failed"));
+        CHECK(CollectCustomEntityIds(server, fn("GameProtoRecords")).empty());
+        CHECK(CollectCustomEntityIds(server, fn("PersistentRecords")) == vector<ident_t> {record_id});
+        CHECK(server->EntityMngr.GetEntitiesCount() == 2);
+
+        forget("LoadingRecord", record_id);
+        CHECK(server->EntityMngr.GetEntitiesCount() == 0);
+        REQUIRE_NOTHROW(server->EntityMngr.LoadEntities(true));
+        check_entities(server);
+
+        // A record that belongs elsewhere stops the start and changes nothing
+        server->DbStorage.Update(fn("LoadingChilds"), child_id, "CustomHolderId", AnyData::Value {int64_t {5}});
+    }));
+    CHECK_FALSE(run_server([](ptr<ServerEngine>) { FAIL("The start has not stopped"); }));
+
+    storage.StartCommitChanges();
+    storage.Update(children_collection, child_id, "CustomHolderId", AnyData::Value {record_id.underlying_value()});
+    REQUIRE(storage.WaitCommitChanges());
+    REQUIRE(run_server(check_entities));
 }
 
 // Unloading a persistent NPC keeps its critter and carried item records for the next load; destroy is what deletes them

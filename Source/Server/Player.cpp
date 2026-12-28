@@ -193,7 +193,7 @@ void Player::SetViewMap(ptr<Map> map, mpos hex, int32_t radius, nptr<Entity> con
     auto controlled_cr {GetControlledCritter()};
     FO_VERIFY_AND_THROW(!controlled_cr || (radius > 0 && !controlled_cr->GetMapId()), "Map view requires a detached or off-map critter");
     ValidateEntityAccess(map);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Cannot view an unavailable map", map->GetId());
+    FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying() && map->IsInitCalled(), "Cannot view an unavailable map", map->GetId());
 
     FO_VERIFY_AND_THROW(radius >= 0 && radius <= std::numeric_limits<int16_t>::max() && map->GetSize().is_valid_pos(hex), "Invalid map view area", hex, radius);
 

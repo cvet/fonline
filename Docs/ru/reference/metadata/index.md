@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"77387cbd47035de1c27753fc489a6caa7b19f011701667cc94e892b73ffcd5a0"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"36c68bd52f5f131a4e9d14fbad26f717fd6b9cd2dde96cc5876813e54e01250a"} -->
 # Сгенерированный API и метаданные
 
 Этот документ описывает потоки генерации кода и регистрации метаданных движка. Используйте его при изменении generated source, metadata annotations, определений свойств и видимых скриптам API contracts.
@@ -933,6 +933,8 @@ shapes не появится явный conversion contract.
 AngelScript связывает те же правила с `T&inout` и `const DatabaseDocument&inout`; см. [его контракт миграций](../../how-to/scripting/style-and-refactoring.md#миграции-документов).
 
 EntityHolder фильтруется по стороне до поиска типов; общий держатель на другой стороне сохраняет `Stub`-свойства. Неизвестный применимый тип отклоняется при запекании.
+
+`Scope = Node` или `Scope = <Role>` среди флагов свойства `Game` или записи `EntityHolder` держателя `Game` называет сервер, который отвечает за значение в [сети серверов](../../explanation/runtime/server-network.md#values-of-game), например `///@ Property Game Server int32 DayNumber Mutable Persistent Scope = World`. Роль — одно слово из букв, цифр и подчёркиваний; у компонента и у каждого его поля своя область действия. Запекание останавливается с `Invalid Scope flag:` и строкой исходника, если слова нет, если оно начинается с `_` (такие имена принадлежат движку) или задано дважды, а также если флаг стоит в объявлении `Client`, `Mapper` или `Virtual` либо не у `Game`. Флаг остаётся только в серверных metadata, поэтому имена ролей не попадают в клиентские и mapper-пакеты. Он входит в codegen tag, поэтому его изменение меняет metadata version всей bake.
 
 ### Версия metadata
 

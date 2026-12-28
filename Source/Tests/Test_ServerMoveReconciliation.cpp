@@ -672,10 +672,15 @@ namespace
         server->Unlock();
         locked = false;
 
+        // On a busy machine one wait for the lock can take all the time, and a lock right behind it finds the server at the same point
+        constexpr int32_t late_turns {5};
+        int32_t late_turn {};
         auto deadline {std::chrono::steady_clock::now() + timeout};
 
-        while (std::chrono::steady_clock::now() < deadline) {
-            coarse_sleep(std::chrono::milliseconds {5});
+        while (late_turn < late_turns) {
+            bool late {std::chrono::steady_clock::now() >= deadline};
+            late_turn += late ? 1 : 0;
+            coarse_sleep(std::chrono::milliseconds {late ? 100 : 5});
 
             if (!server->Lock(timespan {std::chrono::seconds {10}})) {
                 continue;

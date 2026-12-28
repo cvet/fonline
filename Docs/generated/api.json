@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2673,
-      "inventory_sha256": "1ed5bbad9012654d4825417ff21b2e99c5b1627424ae355920fa3aeb7d8f66ca",
+      "symbol_count": 2700,
+      "inventory_sha256": "b4e1b3f22750471d36b7f3a515f1b86f08c47b32e40df97b6149682f9466bea8",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,34 +68,34 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2673,
+    "symbol_count": 2700,
     "symbols_by_kind": {
       "entity": 7,
-      "enum": 60,
-      "enum-value": 713,
-      "event": 113,
-      "method": 1111,
+      "enum": 61,
+      "enum-value": 721,
+      "event": 118,
+      "method": 1122,
       "migration-rule": 26,
       "property": 127,
       "ref-field": 44,
       "ref-method": 30,
       "ref-type": 7,
-      "setting": 343,
+      "setting": 345,
       "value-field": 69,
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2672,
+      "experimental": 2699,
       "internal": 1
     },
     "explicit_contract_declaration_count": 21,
-    "explicit_contract_symbol_count": 2673,
+    "explicit_contract_symbol_count": 2700,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2672,
+      "experimental": 2699,
       "internal": 1
     },
-    "described_symbol_count": 2673,
+    "described_symbol_count": 2700,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -5943,7 +5943,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 132
+        "line": 134
       },
       "contract": {
         "explicit": true,
@@ -5979,7 +5979,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 133
+        "line": 135
       },
       "contract": {
         "explicit": true,
@@ -6015,7 +6015,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 130
+        "line": 132
       },
       "contract": {
         "explicit": true,
@@ -6051,7 +6051,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 129
+        "line": 131
       },
       "contract": {
         "explicit": true,
@@ -6087,7 +6087,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 131
+        "line": 133
       },
       "contract": {
         "explicit": true,
@@ -6123,7 +6123,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 119
+        "line": 121
       },
       "contract": {
         "explicit": true,
@@ -6159,7 +6159,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 120
+        "line": 122
       },
       "contract": {
         "explicit": true,
@@ -26177,6 +26177,294 @@
       "generated": false
     },
     {
+      "id": "script.enum-value.OwnershipResult.AlreadyLoaded",
+      "family_id": "script.enum-value.OwnershipResult.AlreadyLoaded",
+      "kind": "enum-value",
+      "name": "AlreadyLoaded",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.AlreadyLoaded = 2",
+      "description": "The entity is already in the memory of this node",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 80
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "2",
+      "evaluated_value": 2,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.Busy",
+      "family_id": "script.enum-value.OwnershipResult.Busy",
+      "kind": "enum-value",
+      "name": "Busy",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.Busy = 6",
+      "description": "Another job of this node is loading, unloading or claiming it right now",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 84
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "6",
+      "evaluated_value": 6,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.Granted",
+      "family_id": "script.enum-value.OwnershipResult.Granted",
+      "kind": "enum-value",
+      "name": "Granted",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.Granted = 1",
+      "description": "The part is loaded by this call, or the role belongs to this node",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 79
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "1",
+      "evaluated_value": 1,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.None",
+      "family_id": "script.enum-value.OwnershipResult.None",
+      "kind": "enum-value",
+      "name": "None",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.None = 0",
+      "description": "No answer yet",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 78
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "0",
+      "evaluated_value": 0,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.NotFound",
+      "family_id": "script.enum-value.OwnershipResult.NotFound",
+      "kind": "enum-value",
+      "name": "NotFound",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.NotFound = 4",
+      "description": "No such entity is stored, the id belongs to something of another kind, or scripts destroyed the entity while it was loading",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 82
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "4",
+      "evaluated_value": 4,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.OtherNode",
+      "family_id": "script.enum-value.OwnershipResult.OtherNode",
+      "kind": "enum-value",
+      "name": "OtherNode",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.OtherNode = 3",
+      "description": "Another node of the network holds the part or the role",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 81
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "3",
+      "evaluated_value": 3,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.Rejected",
+      "family_id": "script.enum-value.OwnershipResult.Rejected",
+      "kind": "enum-value",
+      "name": "Rejected",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.Rejected = 5",
+      "description": "The stored entity can't be restored, a script refused it, or it belongs to a location",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 83
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "5",
+      "evaluated_value": 5,
+      "generated": false
+    },
+    {
+      "id": "script.enum-value.OwnershipResult.Unavailable",
+      "family_id": "script.enum-value.OwnershipResult.Unavailable",
+      "kind": "enum-value",
+      "name": "Unavailable",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "OwnershipResult",
+      "signature": "OwnershipResult.Unavailable = 7",
+      "description": "The database gave no usable answer, the log has the reason; nothing has changed in memory, and a later try may succeed",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 85
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.OwnershipResult",
+      "value": "7",
+      "evaluated_value": 7,
+      "generated": false
+    },
+    {
       "id": "script.enum-value.PlayerProperty.ControlledCritterId",
       "family_id": "script.enum-value.PlayerProperty.ControlledCritterId",
       "kind": "enum-value",
@@ -27564,7 +27852,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 126
+        "line": 128
       },
       "contract": {
         "explicit": true,
@@ -27598,7 +27886,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 116
+        "line": 118
       },
       "contract": {
         "explicit": true,
@@ -28853,6 +29141,40 @@
         "notes": ""
       },
       "underlying_type": "uint8",
+      "generated": false
+    },
+    {
+      "id": "script.enum.OwnershipResult",
+      "family_id": "script.enum.OwnershipResult",
+      "kind": "enum",
+      "name": "OwnershipResult",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": null,
+      "signature": "enum OwnershipResult : int32",
+      "description": "Answer of a request to load a part of the world or to claim a role",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 75
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "underlying_type": "int32",
       "generated": false
     },
     {
@@ -32033,7 +32355,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 144
+        "line": 154
       },
       "contract": {
         "explicit": true,
@@ -32073,7 +32395,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 147
+        "line": 157
       },
       "contract": {
         "explicit": true,
@@ -32113,7 +32435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 150
+        "line": 160
       },
       "contract": {
         "explicit": true,
@@ -32160,7 +32482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 141
+        "line": 151
       },
       "contract": {
         "explicit": true,
@@ -32192,7 +32514,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 153
+        "line": 163
       },
       "contract": {
         "explicit": true,
@@ -32239,7 +32561,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 159
+        "line": 169
       },
       "contract": {
         "explicit": true,
@@ -32279,7 +32601,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Critter.h",
-        "line": 156
+        "line": 166
       },
       "contract": {
         "explicit": true,
@@ -32326,7 +32648,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 306
+        "line": 358
       },
       "contract": {
         "explicit": true,
@@ -32366,7 +32688,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 303
+        "line": 355
       },
       "contract": {
         "explicit": true,
@@ -32413,7 +32735,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 318
+        "line": 370
       },
       "contract": {
         "explicit": true,
@@ -32467,7 +32789,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 309
+        "line": 361
       },
       "contract": {
         "explicit": true,
@@ -32507,7 +32829,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 264
+        "line": 307
       },
       "contract": {
         "explicit": true,
@@ -32554,7 +32876,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 300
+        "line": 352
       },
       "contract": {
         "explicit": true,
@@ -32594,7 +32916,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 315
+        "line": 367
       },
       "contract": {
         "explicit": true,
@@ -32634,7 +32956,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 267
+        "line": 310
       },
       "contract": {
         "explicit": true,
@@ -32681,7 +33003,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 270
+        "line": 313
       },
       "contract": {
         "explicit": true,
@@ -32721,7 +33043,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 273
+        "line": 316
       },
       "contract": {
         "explicit": true,
@@ -32768,7 +33090,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 312
+        "line": 364
       },
       "contract": {
         "explicit": true,
@@ -32808,7 +33130,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 239
+        "line": 276
       },
       "contract": {
         "explicit": true,
@@ -32832,7 +33154,7 @@
       ],
       "receiver": "Game",
       "signature": "event Game.OnGenerateWorld()",
-      "description": "Runs only for an empty database to create the initial world; `StopChain` aborts server initialization",
+      "description": "Runs once per database to create the initial world, in a network on one node only; `StopChain` aborts server initialization",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -32840,7 +33162,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 233
+        "line": 270
       },
       "contract": {
         "explicit": true,
@@ -32872,7 +33194,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 230
+        "line": 267
       },
       "contract": {
         "explicit": true,
@@ -32904,7 +33226,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 324
+        "line": 376
       },
       "contract": {
         "explicit": true,
@@ -32944,7 +33266,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 321
+        "line": 373
       },
       "contract": {
         "explicit": true,
@@ -32991,7 +33313,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 285
+        "line": 331
       },
       "contract": {
         "explicit": true,
@@ -33031,7 +33353,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 282
+        "line": 328
       },
       "contract": {
         "explicit": true,
@@ -33061,6 +33383,140 @@
       ]
     },
     {
+      "id": "script.event.server.Game.OnLocationLoad",
+      "family_id": "script.event.server.Game.OnLocationLoad",
+      "kind": "event",
+      "name": "OnLocationLoad",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnLocationLoad(Location location)",
+      "description": "Runs after a location was loaded and initialized at run time; a location restored at server start reports only `OnLocationInit`",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 334
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "arguments": [
+        {
+          "name": "location",
+          "type": "Location",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.event.server.Game.OnLocationStartupLoad",
+      "family_id": "script.event.server.Game.OnLocationStartupLoad",
+      "kind": "event",
+      "name": "OnLocationStartupLoad",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnLocationStartupLoad(ident locId, hstring locPid, bool& load)",
+      "description": "Asks at server start about each stored location before it is loaded; a handler clears `load` to leave it in the database, and `StopChain` aborts server initialization",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 325
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "arguments": [
+        {
+          "name": "locId",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "locPid",
+          "type": "hstring",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "load",
+          "type": "bool&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.event.server.Game.OnLocationUnload",
+      "family_id": "script.event.server.Game.OnLocationUnload",
+      "kind": "event",
+      "name": "OnLocationUnload",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnLocationUnload(Location location)",
+      "description": "Runs before a persistent location leaves server memory without being destroyed; nothing can enter it any more, and changes made here are still saved",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 337
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "arguments": [
+        {
+          "name": "location",
+          "type": "Location",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.event.server.Game.OnMapCritterIn",
       "family_id": "script.event.server.Game.OnMapCritterIn",
       "kind": "event",
@@ -33078,7 +33534,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 294
+        "line": 346
       },
       "contract": {
         "explicit": true,
@@ -33125,7 +33581,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 297
+        "line": 349
       },
       "contract": {
         "explicit": true,
@@ -33172,7 +33628,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 291
+        "line": 343
       },
       "contract": {
         "explicit": true,
@@ -33212,7 +33668,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 288
+        "line": 340
       },
       "contract": {
         "explicit": true,
@@ -33259,7 +33715,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 276
+        "line": 319
       },
       "contract": {
         "explicit": true,
@@ -33299,7 +33755,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 279
+        "line": 322
       },
       "contract": {
         "explicit": true,
@@ -33339,7 +33795,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 252
+        "line": 295
       },
       "contract": {
         "explicit": true,
@@ -33393,7 +33849,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 261
+        "line": 304
       },
       "contract": {
         "explicit": true,
@@ -33447,7 +33903,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 246
+        "line": 289
       },
       "contract": {
         "explicit": true,
@@ -33494,7 +33950,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 249
+        "line": 292
       },
       "contract": {
         "explicit": true,
@@ -33534,7 +33990,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 258
+        "line": 301
       },
       "contract": {
         "explicit": true,
@@ -33588,7 +34044,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 255
+        "line": 298
       },
       "contract": {
         "explicit": true,
@@ -33625,6 +34081,86 @@
       ]
     },
     {
+      "id": "script.event.server.Game.OnRoleClaim",
+      "family_id": "script.event.server.Game.OnRoleClaim",
+      "kind": "event",
+      "name": "OnRoleClaim",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnRoleClaim(string role)",
+      "description": "Runs when this node starts to hold a role, so at every start again; for a role claimed during the start it runs after `OnStart`",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 279
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.event.server.Game.OnRoleRelease",
+      "family_id": "script.event.server.Game.OnRoleRelease",
+      "kind": "event",
+      "name": "OnRoleRelease",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "event Game.OnRoleRelease(string role)",
+      "description": "Runs before this node gives a role back; changes made here are still saved",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Server/Server.h",
+        "line": 282
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.event.server.Game.OnStart",
       "family_id": "script.event.server.Game.OnStart",
       "kind": "event",
@@ -33642,7 +34178,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 236
+        "line": 273
       },
       "contract": {
         "explicit": true,
@@ -33674,7 +34210,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Server.h",
-        "line": 327
+        "line": 379
       },
       "contract": {
         "explicit": true,
@@ -33821,7 +34357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Location.h",
-        "line": 46
+        "line": 48
       },
       "contract": {
         "explicit": true,
@@ -33853,7 +34389,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Location.h",
-        "line": 49
+        "line": 51
       },
       "contract": {
         "explicit": true,
@@ -33893,7 +34429,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Location.h",
-        "line": 52
+        "line": 54
       },
       "contract": {
         "explicit": true,
@@ -78517,7 +79053,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2198
+        "line": 2369
       },
       "contract": {
         "explicit": true,
@@ -78556,7 +79092,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2305
+        "line": 2476
       },
       "contract": {
         "explicit": true,
@@ -78610,7 +79146,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2281
+        "line": 2452
       },
       "contract": {
         "explicit": true,
@@ -78664,7 +79200,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2293
+        "line": 2464
       },
       "contract": {
         "explicit": true,
@@ -78718,7 +79254,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2329
+        "line": 2500
       },
       "contract": {
         "explicit": true,
@@ -78765,7 +79301,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2353
+        "line": 2524
       },
       "contract": {
         "explicit": true,
@@ -78804,7 +79340,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2317
+        "line": 2488
       },
       "contract": {
         "explicit": true,
@@ -78851,7 +79387,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2245
+        "line": 2416
       },
       "contract": {
         "explicit": true,
@@ -78905,7 +79441,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2257
+        "line": 2428
       },
       "contract": {
         "explicit": true,
@@ -78959,7 +79495,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2233
+        "line": 2404
       },
       "contract": {
         "explicit": true,
@@ -79013,7 +79549,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2210
+        "line": 2381
       },
       "contract": {
         "explicit": true,
@@ -79074,7 +79610,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2269
+        "line": 2440
       },
       "contract": {
         "explicit": true,
@@ -79135,7 +79671,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2341
+        "line": 2512
       },
       "contract": {
         "explicit": true,
@@ -79189,7 +79725,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1743
+        "line": 1914
       },
       "contract": {
         "explicit": true,
@@ -79240,6 +79776,107 @@
       ]
     },
     {
+      "id": "script.method.server.Game.ClaimRole",
+      "family_id": "script.method.server.Game.ClaimRole",
+      "kind": "method",
+      "name": "ClaimRole",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "OwnershipResult Game.ClaimRole(string role)",
+      "description": "Claim a role for this node while the caller waits for the database; a role that gives its name to `Game` values is claimed before `OnInit` ends",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 223
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "OwnershipResult",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.ClaimRoleAsync",
+      "family_id": "script.method.server.Game.ClaimRoleAsync",
+      "kind": "method",
+      "name": "ClaimRoleAsync",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.ClaimRoleAsync(string role, callback(void,string,OwnershipResult) callback)",
+      "description": "Claim a role in a server worker job as soon as no other job works on it; the callback runs once without entity cover and never comes after the server has stopped, and a role that gives its name to `Game` values is rejected",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 234
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "callback",
+          "type": "callback(void,string,OwnershipResult)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.CloneItem",
       "family_id": "script.method.server.Game.CloneItem",
       "kind": "method",
@@ -79257,7 +79894,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 523
+        "line": 693
       },
       "contract": {
         "explicit": true,
@@ -79304,7 +79941,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 47
+        "line": 83
       },
       "contract": {
         "explicit": true,
@@ -79365,7 +80002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 39
+        "line": 75
       },
       "contract": {
         "explicit": true,
@@ -79419,7 +80056,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 31
+        "line": 67
       },
       "contract": {
         "explicit": true,
@@ -79473,7 +80110,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 68
+        "line": 104
       },
       "contract": {
         "explicit": true,
@@ -79534,7 +80171,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 484
+        "line": 654
       },
       "contract": {
         "explicit": true,
@@ -79588,7 +80225,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 477
+        "line": 647
       },
       "contract": {
         "explicit": true,
@@ -79635,7 +80272,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 504
+        "line": 674
       },
       "contract": {
         "explicit": true,
@@ -79689,7 +80326,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 466
+        "line": 636
       },
       "contract": {
         "explicit": true,
@@ -79736,7 +80373,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 819
+        "line": 989
       },
       "contract": {
         "explicit": true,
@@ -79797,7 +80434,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 804
+        "line": 974
       },
       "contract": {
         "explicit": true,
@@ -79851,7 +80488,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 767
+        "line": 937
       },
       "contract": {
         "explicit": true,
@@ -79898,7 +80535,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 759
+        "line": 929
       },
       "contract": {
         "explicit": true,
@@ -79945,7 +80582,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 775
+        "line": 945
       },
       "contract": {
         "explicit": true,
@@ -79999,7 +80636,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 783
+        "line": 953
       },
       "contract": {
         "explicit": true,
@@ -80053,7 +80690,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 912
+        "line": 1082
       },
       "contract": {
         "explicit": true,
@@ -80092,7 +80729,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1437
+        "line": 1616
       },
       "contract": {
         "explicit": true,
@@ -80167,7 +80804,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1457
+        "line": 1635
       },
       "contract": {
         "explicit": true,
@@ -80242,7 +80879,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1252
+        "line": 1422
       },
       "contract": {
         "explicit": true,
@@ -80289,7 +80926,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1263
+        "line": 1433
       },
       "contract": {
         "explicit": true,
@@ -80336,7 +80973,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1283
+        "line": 1453
       },
       "contract": {
         "explicit": true,
@@ -80383,7 +81020,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1350
+        "line": 1520
       },
       "contract": {
         "explicit": true,
@@ -80437,7 +81074,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1329
+        "line": 1499
       },
       "contract": {
         "explicit": true,
@@ -80491,7 +81128,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1274
+        "line": 1444
       },
       "contract": {
         "explicit": true,
@@ -80538,7 +81175,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1315
+        "line": 1485
       },
       "contract": {
         "explicit": true,
@@ -80592,7 +81229,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1301
+        "line": 1471
       },
       "contract": {
         "explicit": true,
@@ -80646,7 +81283,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1477
+        "line": 1654
       },
       "contract": {
         "explicit": true,
@@ -80707,7 +81344,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1514
+        "line": 1690
       },
       "contract": {
         "explicit": true,
@@ -80768,7 +81405,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1657
+        "line": 1830
       },
       "contract": {
         "explicit": true,
@@ -80822,7 +81459,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1673
+        "line": 1845
       },
       "contract": {
         "explicit": true,
@@ -80876,7 +81513,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1404
+        "line": 1584
       },
       "contract": {
         "explicit": true,
@@ -80937,7 +81574,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1371
+        "line": 1552
       },
       "contract": {
         "explicit": true,
@@ -80998,7 +81635,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1643
+        "line": 1816
       },
       "contract": {
         "explicit": true,
@@ -81066,7 +81703,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1650
+        "line": 1823
       },
       "contract": {
         "explicit": true,
@@ -81134,7 +81771,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1629
+        "line": 1802
       },
       "contract": {
         "explicit": true,
@@ -81202,7 +81839,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1636
+        "line": 1809
       },
       "contract": {
         "explicit": true,
@@ -81270,7 +81907,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1622
+        "line": 1795
       },
       "contract": {
         "explicit": true,
@@ -81338,7 +81975,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1615
+        "line": 1788
       },
       "contract": {
         "explicit": true,
@@ -81406,7 +82043,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1601
+        "line": 1774
       },
       "contract": {
         "explicit": true,
@@ -81474,7 +82111,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1608
+        "line": 1781
       },
       "contract": {
         "explicit": true,
@@ -81542,7 +82179,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 727
+        "line": 897
       },
       "contract": {
         "explicit": true,
@@ -81589,7 +82226,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 742
+        "line": 912
       },
       "contract": {
         "explicit": true,
@@ -81636,7 +82273,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 687
+        "line": 857
       },
       "contract": {
         "explicit": true,
@@ -81683,7 +82320,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 675
+        "line": 845
       },
       "contract": {
         "explicit": true,
@@ -81730,7 +82367,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 701
+        "line": 871
       },
       "contract": {
         "explicit": true,
@@ -81777,7 +82414,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 713
+        "line": 883
       },
       "contract": {
         "explicit": true,
@@ -81824,7 +82461,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 840
+        "line": 1010
       },
       "contract": {
         "explicit": true,
@@ -81871,7 +82508,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 852
+        "line": 1022
       },
       "contract": {
         "explicit": true,
@@ -81918,7 +82555,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 111
+        "line": 177
       },
       "contract": {
         "explicit": true,
@@ -81967,7 +82604,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1203
+        "line": 1373
       },
       "contract": {
         "explicit": true,
@@ -82016,7 +82653,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1183
+        "line": 1353
       },
       "contract": {
         "explicit": true,
@@ -82063,7 +82700,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1697
+        "line": 1868
       },
       "contract": {
         "explicit": true,
@@ -82110,7 +82747,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1716
+        "line": 1887
       },
       "contract": {
         "explicit": true,
@@ -82157,7 +82794,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1689
+        "line": 1860
       },
       "contract": {
         "explicit": true,
@@ -82196,7 +82833,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2109
+        "line": 2280
       },
       "contract": {
         "explicit": true,
@@ -82235,7 +82872,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 311
+        "line": 481
       },
       "contract": {
         "explicit": true,
@@ -82303,7 +82940,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 214
+        "line": 384
       },
       "contract": {
         "explicit": true,
@@ -82371,7 +83008,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 283
+        "line": 453
       },
       "contract": {
         "explicit": true,
@@ -82439,7 +83076,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 237
+        "line": 407
       },
       "contract": {
         "explicit": true,
@@ -82507,7 +83144,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 189
+        "line": 359
       },
       "contract": {
         "explicit": true,
@@ -82575,7 +83212,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 341
+        "line": 511
       },
       "contract": {
         "explicit": true,
@@ -82643,7 +83280,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 334
+        "line": 504
       },
       "contract": {
         "explicit": true,
@@ -82711,7 +83348,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 260
+        "line": 430
       },
       "contract": {
         "explicit": true,
@@ -82779,7 +83416,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 318
+        "line": 488
       },
       "contract": {
         "explicit": true,
@@ -82847,7 +83484,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 357
+        "line": 527
       },
       "contract": {
         "explicit": true,
@@ -82917,7 +83554,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 864
+        "line": 1034
       },
       "contract": {
         "explicit": true,
@@ -82964,7 +83601,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2146
+        "line": 2317
       },
       "contract": {
         "explicit": true,
@@ -83005,7 +83642,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 888
+        "line": 1058
       },
       "contract": {
         "explicit": true,
@@ -83052,7 +83689,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 373
+        "line": 543
       },
       "contract": {
         "explicit": true,
@@ -83106,7 +83743,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 400
+        "line": 570
       },
       "contract": {
         "explicit": true,
@@ -83160,7 +83797,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 429
+        "line": 599
       },
       "contract": {
         "explicit": true,
@@ -83214,7 +83851,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 382
+        "line": 552
       },
       "contract": {
         "explicit": true,
@@ -83268,7 +83905,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 436
+        "line": 606
       },
       "contract": {
         "explicit": true,
@@ -83322,7 +83959,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 418
+        "line": 588
       },
       "contract": {
         "explicit": true,
@@ -83376,7 +84013,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 391
+        "line": 561
       },
       "contract": {
         "explicit": true,
@@ -83430,7 +84067,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 447
+        "line": 617
       },
       "contract": {
         "explicit": true,
@@ -83484,7 +84121,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 364
+        "line": 534
       },
       "contract": {
         "explicit": true,
@@ -83538,7 +84175,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 409
+        "line": 579
       },
       "contract": {
         "explicit": true,
@@ -83594,7 +84231,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 876
+        "line": 1046
       },
       "contract": {
         "explicit": true,
@@ -83641,7 +84278,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2118
+        "line": 2289
       },
       "contract": {
         "explicit": true,
@@ -83680,7 +84317,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2066
+        "line": 2237
       },
       "contract": {
         "explicit": true,
@@ -83721,7 +84358,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 454
+        "line": 624
       },
       "contract": {
         "explicit": true,
@@ -83768,7 +84405,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2153
+        "line": 2324
       },
       "contract": {
         "explicit": true,
@@ -83807,7 +84444,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2160
+        "line": 2331
       },
       "contract": {
         "explicit": true,
@@ -83848,7 +84485,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1062
+        "line": 1232
       },
       "contract": {
         "explicit": true,
@@ -83897,7 +84534,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1078
+        "line": 1248
       },
       "contract": {
         "explicit": true,
@@ -83953,7 +84590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1070
+        "line": 1240
       },
       "contract": {
         "explicit": true,
@@ -84009,7 +84646,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1087
+        "line": 1257
       },
       "contract": {
         "explicit": true,
@@ -84063,7 +84700,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2132
+        "line": 2303
       },
       "contract": {
         "explicit": true,
@@ -84104,7 +84741,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1103
+        "line": 1273
       },
       "contract": {
         "explicit": true,
@@ -84145,7 +84782,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1138
+        "line": 1308
       },
       "contract": {
         "explicit": true,
@@ -84194,7 +84831,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1118
+        "line": 1288
       },
       "contract": {
         "explicit": true,
@@ -84243,7 +84880,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1165
+        "line": 1335
       },
       "contract": {
         "explicit": true,
@@ -84299,7 +84936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 986
+        "line": 1156
       },
       "contract": {
         "explicit": true,
@@ -84355,7 +84992,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 978
+        "line": 1148
       },
       "contract": {
         "explicit": true,
@@ -84404,7 +85041,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 994
+        "line": 1164
       },
       "contract": {
         "explicit": true,
@@ -84458,7 +85095,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2139
+        "line": 2310
       },
       "contract": {
         "explicit": true,
@@ -84497,7 +85134,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1011
+        "line": 1181
       },
       "contract": {
         "explicit": true,
@@ -84544,7 +85181,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1003
+        "line": 1173
       },
       "contract": {
         "explicit": true,
@@ -84583,7 +85220,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1033
+        "line": 1203
       },
       "contract": {
         "explicit": true,
@@ -84632,7 +85269,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1230
+        "line": 1400
       },
       "contract": {
         "explicit": true,
@@ -84654,6 +85291,53 @@
       "arguments": []
     },
     {
+      "id": "script.method.server.Game.GetPartOwner",
+      "family_id": "script.method.server.Game.GetPartOwner",
+      "kind": "method",
+      "name": "GetPartOwner",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.GetPartOwner(ident id)",
+      "description": "Return the name of the node that holds the critter, player or location, empty when nobody does and on a single server; asks the database unless this node holds it",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 277
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "string",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "id",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.GetPlayer",
       "family_id": "script.method.server.Game.GetPlayer",
       "kind": "method",
@@ -84673,7 +85357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 966
+        "line": 1136
       },
       "contract": {
         "explicit": true,
@@ -84720,7 +85404,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2125
+        "line": 2296
       },
       "contract": {
         "explicit": true,
@@ -84759,7 +85443,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2100
+        "line": 2271
       },
       "contract": {
         "explicit": true,
@@ -84798,7 +85482,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1829
+        "line": 2000
       },
       "contract": {
         "explicit": true,
@@ -84845,7 +85529,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1245
+        "line": 1415
       },
       "contract": {
         "explicit": true,
@@ -84867,6 +85551,53 @@
       "arguments": []
     },
     {
+      "id": "script.method.server.Game.GetRoleOwner",
+      "family_id": "script.method.server.Game.GetRoleOwner",
+      "kind": "method",
+      "name": "GetRoleOwner",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "string Game.GetRoleOwner(string role)",
+      "description": "Return the name of the node that holds the role, empty when nobody does and on a single server; asks the database unless this node holds it",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 266
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "string",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.GetStaticItemsForProtoMap",
       "family_id": "script.method.server.Game.GetStaticItemsForProtoMap",
       "kind": "method",
@@ -84884,7 +85615,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1820
+        "line": 1991
       },
       "contract": {
         "explicit": true,
@@ -84931,7 +85662,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1854
+        "line": 2025
       },
       "contract": {
         "explicit": true,
@@ -84961,6 +85692,53 @@
       ]
     },
     {
+      "id": "script.method.server.Game.HasRole",
+      "family_id": "script.method.server.Game.HasRole",
+      "kind": "method",
+      "name": "HasRole",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "bool Game.HasRole(string role)",
+      "description": "Return whether this node holds the role, without a database request",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 255
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "bool",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.IsEntityLocked",
       "family_id": "script.method.server.Game.IsEntityLocked",
       "kind": "method",
@@ -84980,7 +85758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2075
+        "line": 2246
       },
       "contract": {
         "explicit": true,
@@ -85027,7 +85805,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1794
+        "line": 1965
       },
       "contract": {
         "explicit": true,
@@ -85074,7 +85852,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1847
+        "line": 2018
       },
       "contract": {
         "explicit": true,
@@ -85113,7 +85891,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter Game.LoadCritter(ident crId, bool forPlayer)",
-      "description": "Load a stored critter",
+      "description": "Load a stored critter; throws when it can't be loaded, while the form with `result` tells the reason",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -85121,7 +85899,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 83
+        "line": 119
       },
       "contract": {
         "explicit": true,
@@ -85167,7 +85945,7 @@
       ],
       "receiver": "Game",
       "signature": "Critter Game.LoadCritter(ident crId, bool forPlayer, Map map)",
-      "description": "Load a stored critter onto a map",
+      "description": "Load a stored critter onto a map; throws when it can't be loaded",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -85175,7 +85953,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 91
+        "line": 127
       },
       "contract": {
         "explicit": true,
@@ -85219,6 +85997,128 @@
       ]
     },
     {
+      "id": "script.method.server.Game.LoadCritter#f50638a95f79566e",
+      "family_id": "script.method.server.Game.LoadCritter",
+      "kind": "method",
+      "name": "LoadCritter",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "Critter? Game.LoadCritter(ident crId, bool forPlayer, OwnershipResult& result)",
+      "description": "Load a stored critter while the caller waits for the database; `result` tells why nothing is returned, and only `Granted` comes with the critter and its cover",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 137
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "Critter?",
+        "nullable": true
+      },
+      "arguments": [
+        {
+          "name": "crId",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "forPlayer",
+          "type": "bool",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "result",
+          "type": "OwnershipResult&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.LoadCritterAsync",
+      "family_id": "script.method.server.Game.LoadCritterAsync",
+      "kind": "method",
+      "name": "LoadCritterAsync",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.LoadCritterAsync(ident crId, bool forPlayer, callback(void,ident,OwnershipResult) callback)",
+      "description": "Load a stored critter in a server worker job as soon as no other job works on it; the callback runs once without entity cover, finds the critter by id and never comes after the server has stopped",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 149
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "crId",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "forPlayer",
+          "type": "bool",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "callback",
+          "type": "callback(void,ident,OwnershipResult)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.LoadImage",
       "family_id": "script.method.server.Game.LoadImage",
       "kind": "method",
@@ -85238,7 +86138,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2175
+        "line": 2346
       },
       "contract": {
         "explicit": true,
@@ -85268,6 +86168,114 @@
       ]
     },
     {
+      "id": "script.method.server.Game.LoadLocation",
+      "family_id": "script.method.server.Game.LoadLocation",
+      "kind": "method",
+      "name": "LoadLocation",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "Location? Game.LoadLocation(ident locId, OwnershipResult& result)",
+      "description": "Load a stored location with its content while the caller waits for the database; `result` tells why nothing is returned, and only `Granted` comes with the location and its cover",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 184
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "Location?",
+        "nullable": true
+      },
+      "arguments": [
+        {
+          "name": "locId",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "result",
+          "type": "OwnershipResult&",
+          "nullable": false,
+          "by_reference": true,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Game.LoadLocationAsync",
+      "family_id": "script.method.server.Game.LoadLocationAsync",
+      "kind": "method",
+      "name": "LoadLocationAsync",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.LoadLocationAsync(ident locId, callback(void,ident,OwnershipResult) callback)",
+      "description": "Load a stored location in a server worker job as soon as no other job works on it; the callback runs once without entity cover, finds the location by id and never comes after the server has stopped",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 196
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "locId",
+          "type": "ident",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "callback",
+          "type": "callback(void,ident,OwnershipResult)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.LoadStaticMap",
       "family_id": "script.method.server.Game.LoadStaticMap",
       "kind": "method",
@@ -85285,7 +86293,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1761
+        "line": 1932
       },
       "contract": {
         "explicit": true,
@@ -85339,7 +86347,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1774
+        "line": 1945
       },
       "contract": {
         "explicit": true,
@@ -85393,7 +86401,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2084
+        "line": 2255
       },
       "contract": {
         "explicit": true,
@@ -85432,7 +86440,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 949
+        "line": 1119
       },
       "contract": {
         "explicit": true,
@@ -85486,7 +86494,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 921
+        "line": 1091
       },
       "contract": {
         "explicit": true,
@@ -85533,7 +86541,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 935
+        "line": 1105
       },
       "contract": {
         "explicit": true,
@@ -85580,7 +86588,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 579
+        "line": 749
       },
       "contract": {
         "explicit": true,
@@ -85641,7 +86649,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 547
+        "line": 717
       },
       "contract": {
         "explicit": true,
@@ -85702,7 +86710,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 563
+        "line": 733
       },
       "contract": {
         "explicit": true,
@@ -85770,7 +86778,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 536
+        "line": 706
       },
       "contract": {
         "explicit": true,
@@ -85824,7 +86832,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 590
+        "line": 760
       },
       "contract": {
         "explicit": true,
@@ -85878,7 +86886,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 648
+        "line": 818
       },
       "contract": {
         "explicit": true,
@@ -85939,7 +86947,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 617
+        "line": 787
       },
       "contract": {
         "explicit": true,
@@ -85983,6 +86991,53 @@
       ]
     },
     {
+      "id": "script.method.server.Game.ReleaseRole",
+      "family_id": "script.method.server.Game.ReleaseRole",
+      "kind": "method",
+      "name": "ReleaseRole",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.ReleaseRole(string role)",
+      "description": "Give a role back after the changes made so far are saved; throws when this node does not hold it, inside of its own events, and for a role that gives its name to `Game` values, which is kept until the server stops",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 248
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "role",
+          "type": "string",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.SetSynchronizedTime",
       "family_id": "script.method.server.Game.SetSynchronizedTime",
       "kind": "method",
@@ -86000,7 +87055,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1735
+        "line": 1906
       },
       "contract": {
         "explicit": true,
@@ -86050,7 +87105,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1947
+        "line": 2118
       },
       "contract": {
         "explicit": true,
@@ -86100,7 +87155,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1979
+        "line": 2150
       },
       "contract": {
         "explicit": true,
@@ -86164,7 +87219,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2001
+        "line": 2172
       },
       "contract": {
         "explicit": true,
@@ -86214,7 +87269,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1961
+        "line": 2132
       },
       "contract": {
         "explicit": true,
@@ -86268,7 +87323,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2050
+        "line": 2221
       },
       "contract": {
         "explicit": true,
@@ -86310,7 +87365,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2026
+        "line": 2197
       },
       "contract": {
         "explicit": true,
@@ -86359,7 +87414,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2058
+        "line": 2229
       },
       "contract": {
         "explicit": true,
@@ -86398,7 +87453,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1913
+        "line": 2084
       },
       "contract": {
         "explicit": true,
@@ -86452,7 +87507,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1903
+        "line": 2074
       },
       "contract": {
         "explicit": true,
@@ -86501,7 +87556,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1930
+        "line": 2101
       },
       "contract": {
         "explicit": true,
@@ -86548,7 +87603,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 101
+        "line": 167
       },
       "contract": {
         "explicit": true,
@@ -86578,6 +87633,53 @@
       ]
     },
     {
+      "id": "script.method.server.Game.UnloadLocation",
+      "family_id": "script.method.server.Game.UnloadLocation",
+      "kind": "method",
+      "name": "UnloadLocation",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Game",
+      "signature": "void Game.UnloadLocation(Location loc)",
+      "description": "Save a location with its content, remove it from server memory and give it back to the network; throws when it is not persistent, is not initialized yet or has the critter of a player",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
+        "line": 214
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Game"
+      ],
+      "return": {
+        "type": "void",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "loc",
+          "type": "Location",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
       "id": "script.method.server.Game.UnloadStaticMap",
       "family_id": "script.method.server.Game.UnloadStaticMap",
       "kind": "method",
@@ -86595,7 +87697,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 1807
+        "line": 1978
       },
       "contract": {
         "explicit": true,
@@ -86642,7 +87744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerGlobalScriptMethods.cpp",
-        "line": 2092
+        "line": 2263
       },
       "contract": {
         "explicit": true,
@@ -94760,6 +95862,9 @@
       "signature": "timespan Game.FrameDeltaTime",
       "description": "Elapsed monotonic time between the current and previous frame advances",
       "flags": [
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -94799,6 +95904,9 @@
       "signature": "nanotime Game.FrameTime",
       "description": "Monotonic engine time captured for the current frame",
       "flags": [
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -94838,6 +95946,9 @@
       "signature": "int32 Game.FramesPerSecond",
       "description": "Frame count measured during the most recently completed one-second sampling interval",
       "flags": [
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -94876,6 +95987,9 @@
       "description": "Persistent high-water mark used to allocate server history-record identifiers",
       "flags": [
         "Persistent",
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -94914,6 +96028,9 @@
       "description": "Persistent high-water mark used to allocate durable entity identifiers",
       "flags": [
         "Persistent",
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -94954,6 +96071,9 @@
       "description": "Current synchronized game time shared by the server and clients and persisted by the server",
       "flags": [
         "Persistent",
+        "Scope",
+        "=",
+        "Node",
         "CoreProperty"
       ],
       "stability": "experimental",
@@ -117148,6 +118268,46 @@
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
+      "id": "setting.server.Server.BuildNumber",
+      "family_id": "setting.server.Server.BuildNumber",
+      "kind": "setting",
+      "name": "Server.BuildNumber",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "int64 Server.BuildNumber = 0",
+      "description": "Number of the project build, it only grows. Servers of different builds never work in one network at the same time, and a lower number does not start. Used only with NodeName",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 431
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "int64",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [
+        "0"
+      ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
       "id": "setting.server.Server.CollapseLogOnStart",
       "family_id": "setting.server.Server.CollapseLogOnStart",
       "kind": "setting",
@@ -117704,6 +118864,44 @@
       "default_values": [
         "false"
       ],
+      "command_line_redacted_by_default": false,
+      "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
+    },
+    {
+      "id": "setting.server.Server.NodeName",
+      "family_id": "setting.server.Server.NodeName",
+      "kind": "setting",
+      "name": "Server.NodeName",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": null,
+      "signature": "string Server.NodeName",
+      "description": "Name of this server in a network of servers with one database: letters, digits, '-' and '_', up to 64. Empty for a single server. Every node needs a writable directory of its own",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/Settings.inc",
+        "line": 431
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "group": "Server",
+      "type": "string",
+      "setting_kind": "read-only",
+      "mutability": "read-only",
+      "default_values": [],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },

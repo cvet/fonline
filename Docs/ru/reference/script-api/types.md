@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"036ec40f844e322436c51888d45f9181b07eb3890745715edfc6ee02821083d0"} -->
+<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"fdd0895e9caf7e1067f693d9f52cc809d7c84c58aa1fd34afa97c8f7416a7687"} -->
 
 # Типы скриптов
 
@@ -15,7 +15,7 @@ generated: true
 
 [Индекс справочника](index.md) | [Каноническая JSON-модель](../../../generated/api.json) | [Контракт генерации](../metadata/)
 
-Эта страница содержит **953** символов типов и их членов.
+Эта страница содержит **962** символов типов и их членов.
 
 ## Сущности
 
@@ -390,17 +390,17 @@ ID символа: <code>script.enum.EventPriority</code><br>
 Runtime: server, client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: -<br>
-Исходник: [Source/Common/Entity.h:126](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L126)
+Исходник: [Source/Common/Entity.h:128](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L128)
 
 Относительный порядок обработчиков, подписанных на одно событие сущности.
 
 | Значение | Объявлено | Число | ID символа | Контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>High</code> | <code>3000000</code> | 3000000 | <a id="symbol-script-enum-value-eventpriority-high-8fab900717"></a><code>script.enum-value.EventPriority.High</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:132](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L132) | Выполняется после обработчика с наивысшим приоритетом и перед обработчиками с нормальным приоритетом. |
-| <code>Highest</code> | <code>4000000</code> | 4000000 | <a id="symbol-script-enum-value-eventpriority-highest-27ce6d091e"></a><code>script.enum-value.EventPriority.Highest</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:133](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L133) | Выполняется перед обработчиками с меньшим числовым приоритетом; наивысшую полосу может занимать только один обработчик. |
-| <code>Low</code> | <code>1000000</code> | 1000000 | <a id="symbol-script-enum-value-eventpriority-low-d6541c53d4"></a><code>script.enum-value.EventPriority.Low</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:130](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L130) | Выполняется после обработчиков с нормальным приоритетом и перед обработчиком с наименьшим приоритетом. |
-| <code>Lowest</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-eventpriority-lowest-332c21403c"></a><code>script.enum-value.EventPriority.Lowest</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:129](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L129) | Выполняется после обработчиков с большим числовым приоритетом; наименьшую полосу может занимать только один обработчик. |
-| <code>Normal</code> | <code>2000000</code> | 2000000 | <a id="symbol-script-enum-value-eventpriority-normal-7dedb4329b"></a><code>script.enum-value.EventPriority.Normal</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:131](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L131) | Стандартный приоритет обработчика между низкой и высокой полосами. |
+| <code>High</code> | <code>3000000</code> | 3000000 | <a id="symbol-script-enum-value-eventpriority-high-8fab900717"></a><code>script.enum-value.EventPriority.High</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:134](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L134) | Выполняется после обработчика с наивысшим приоритетом и перед обработчиками с нормальным приоритетом. |
+| <code>Highest</code> | <code>4000000</code> | 4000000 | <a id="symbol-script-enum-value-eventpriority-highest-27ce6d091e"></a><code>script.enum-value.EventPriority.Highest</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:135](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L135) | Выполняется перед обработчиками с меньшим числовым приоритетом; наивысшую полосу может занимать только один обработчик. |
+| <code>Low</code> | <code>1000000</code> | 1000000 | <a id="symbol-script-enum-value-eventpriority-low-d6541c53d4"></a><code>script.enum-value.EventPriority.Low</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:132](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L132) | Выполняется после обработчиков с нормальным приоритетом и перед обработчиком с наименьшим приоритетом. |
+| <code>Lowest</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-eventpriority-lowest-332c21403c"></a><code>script.enum-value.EventPriority.Lowest</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:131](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L131) | Выполняется после обработчиков с большим числовым приоритетом; наименьшую полосу может занимать только один обработчик. |
+| <code>Normal</code> | <code>2000000</code> | 2000000 | <a id="symbol-script-enum-value-eventpriority-normal-7dedb4329b"></a><code>script.enum-value.EventPriority.Normal</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:133](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L133) | Стандартный приоритет обработчика между низкой и высокой полосами. |
 
 <a id="symbol-script-enum-eventresult-399e7f00ad"></a>
 ### <code>EventResult</code>
@@ -410,14 +410,14 @@ ID символа: <code>script.enum.EventResult</code><br>
 Runtime: server, client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: -<br>
-Исходник: [Source/Common/Entity.h:116](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L116)
+Исходник: [Source/Common/Entity.h:118](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L118)
 
 Определяет, разрешает ли обработчик события сущности запуск обработчиков с более низким приоритетом.
 
 | Значение | Объявлено | Число | ID символа | Контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
-| <code>ContinueChain</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-eventresult-continuechain-888de62f91"></a><code>script.enum-value.EventResult.ContinueChain</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:119](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L119) | Продолжает диспетчеризацию обработчиков с меньшим приоритетом. |
-| <code>StopChain</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-eventresult-stopchain-1c1b213146"></a><code>script.enum-value.EventResult.StopChain</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:120](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L120) | Немедленно останавливает текущую цепочку обработчиков события. |
+| <code>ContinueChain</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-eventresult-continuechain-888de62f91"></a><code>script.enum-value.EventResult.ContinueChain</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:121](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L121) | Продолжает диспетчеризацию обработчиков с меньшим приоритетом. |
+| <code>StopChain</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-eventresult-stopchain-1c1b213146"></a><code>script.enum-value.EventResult.StopChain</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Entity.h:122](https://github.com/cvet/fonline/blob/master/Source/Common/Entity.h#L122) | Немедленно останавливает текущую цепочку обработчиков события. |
 
 <a id="symbol-script-enum-fontflag-a5a7fdebc9"></a>
 ### <code>FontFlag</code>
@@ -1529,6 +1529,29 @@ Runtime: server, client, mapper<br>
 | <code>AnyUnique</code> | <code>2</code> | 2 | <a id="symbol-script-enum-value-multihexgenerationtype-anyunique-ac7b3447c3"></a><code>script.enum-value.MultihexGenerationType.AnyUnique</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1067](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1067) | Объединяет совместимые предметы одного прототипа в отдельные группы по всей карте без требования смежности. |
 | <code>None</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-multihexgenerationtype-none-e010cd8cd3"></a><code>script.enum-value.MultihexGenerationType.None</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1065](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1065) | Отключает объединение размещённых предметов Mapper в multihex mesh. |
 | <code>SameSibling</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-multihexgenerationtype-samesibling-9bf9686f19"></a><code>script.enum-value.MultihexGenerationType.SameSibling</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Common/Common.h:1066](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L1066) | Объединяет пространственно смежные совместимые sibling-предметы в одну постепенно растущую multihex mesh. |
+
+<a id="symbol-script-enum-ownershipresult-e89a253db7"></a>
+### <code>OwnershipResult</code>
+
+<code>enum OwnershipResult : int32</code><br>
+ID символа: <code>script.enum.OwnershipResult</code><br>
+Runtime: server, client, mapper<br>
+Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
+Флаги: -<br>
+Исходник: [Source/Server/Server.h:75](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L75)
+
+Ответ на запрос загрузить часть мира или захватить роль.
+
+| Значение | Объявлено | Число | ID символа | Контракт | Исходник | Описание |
+| --- | --- | --- | --- | --- | --- | --- |
+| <code>AlreadyLoaded</code> | <code>2</code> | 2 | <a id="symbol-script-enum-value-ownershipresult-alreadyloaded-4237380a83"></a><code>script.enum-value.OwnershipResult.AlreadyLoaded</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:80](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L80) | Сущность уже в памяти этого узла. |
+| <code>Busy</code> | <code>6</code> | 6 | <a id="symbol-script-enum-value-ownershipresult-busy-56221d9752"></a><code>script.enum-value.OwnershipResult.Busy</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:84](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L84) | Другое задание этого узла прямо сейчас загружает, выгружает или захватывает её. |
+| <code>Granted</code> | <code>1</code> | 1 | <a id="symbol-script-enum-value-ownershipresult-granted-5af4b4f6c8"></a><code>script.enum-value.OwnershipResult.Granted</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:79](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L79) | Часть мира загружена этим вызовом или роль принадлежит этому узлу. |
+| <code>None</code> | <code>0</code> | 0 | <a id="symbol-script-enum-value-ownershipresult-none-c2775bef07"></a><code>script.enum-value.OwnershipResult.None</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:78](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L78) | Ответа ещё нет. |
+| <code>NotFound</code> | <code>4</code> | 4 | <a id="symbol-script-enum-value-ownershipresult-notfound-598e0af597"></a><code>script.enum-value.OwnershipResult.NotFound</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:82](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L82) | Такой сущности в базе нет, идентификатор принадлежит чему-то другого вида или скрипты уничтожили сущность во время загрузки. |
+| <code>OtherNode</code> | <code>3</code> | 3 | <a id="symbol-script-enum-value-ownershipresult-othernode-50209a52d5"></a><code>script.enum-value.OwnershipResult.OtherNode</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:81](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L81) | Частью мира или ролью владеет другой узел сети. |
+| <code>Rejected</code> | <code>5</code> | 5 | <a id="symbol-script-enum-value-ownershipresult-rejected-65714ac712"></a><code>script.enum-value.OwnershipResult.Rejected</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:83](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L83) | Сохранённую сущность нельзя восстановить, её отклонил скрипт, или она принадлежит локации. |
+| <code>Unavailable</code> | <code>7</code> | 7 | <a id="symbol-script-enum-value-ownershipresult-unavailable-ba01db09a2"></a><code>script.enum-value.OwnershipResult.Unavailable</code> | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Server/Server.h:85](https://github.com/cvet/fonline/blob/master/Source/Server/Server.h#L85) | База не дала пригодного ответа, причина в журнале; в памяти ничего не изменилось, и позже попытка может удаться. |
 
 <a id="symbol-script-enum-playerproperty-96d5a536b2"></a>
 ### <code>PlayerProperty</code>

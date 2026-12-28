@@ -25,6 +25,8 @@ static constexpr uint32_t MONGO_COMMAND_SIZE_LIMIT {4 * 1024 * 1024};
 static constexpr std::chrono::milliseconds MONGO_COMMAND_TIME_LIMIT {30000};
 // Longer than a pause of the server that no ping has noticed
 static constexpr std::chrono::milliseconds MONGO_LOST_WRITE_MARGIN {6000};
+// From the first answer of the server on, it may be busy for so long with a write that nobody waits for any more
+static constexpr std::chrono::milliseconds MONGO_OLD_WRITES_TIME {MONGO_COMMAND_TIME_LIMIT + MONGO_LOST_WRITE_MARGIN};
 // A write command may run for its time limit and then wait as long again for the other servers of a replica set. A read gets
 // no longer either: while it waits for a primary that hangs, the storage cannot go over to a new one
 static constexpr std::chrono::milliseconds MONGO_ANSWER_LIMIT {MONGO_COMMAND_TIME_LIMIT * 2 + std::chrono::milliseconds {5000}};
@@ -199,6 +201,7 @@ public:
     ~DbMongo() override { StopCommitThread(); }
 
     [[nodiscard]] auto IsShared() const noexcept -> bool override { return true; }
+    [[nodiscard]] auto GetOldWritesTime() const noexcept -> timespan override { return MONGO_OLD_WRITES_TIME; }
 
 protected:
     auto GetStringKeyEscaping() const noexcept -> DataBaseStringKeyEscaping override { return DataBaseStringKeyEscaping::Raw; }
@@ -1065,7 +1068,7 @@ auto MongoConnection::CheckLostWrites() -> bool
     string server_process {FindServerProcess()};
     bool process_changed {!_lostWriteProcess.empty() && !server_process.empty() && server_process != _lostWriteProcess};
 
-    if (!process_changed && time - _serverReturnTime < MONGO_COMMAND_TIME_LIMIT + MONGO_LOST_WRITE_MARGIN) {
+    if (!process_changed && time - _serverReturnTime < MONGO_OLD_WRITES_TIME) {
         return false;
     }
 

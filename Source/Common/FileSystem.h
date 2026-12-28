@@ -176,6 +176,9 @@ public:
     [[nodiscard]] auto ReadFile(string_view path) const -> File;
     [[nodiscard]] auto ReadFileText(string_view path) const -> string;
     [[nodiscard]] auto ReadFileHeader(string_view path) const -> FileHeader;
+    // Covers the content of every source in the order that decides who wins a path. The names of the sources stay out,
+    // because they are paths of this machine
+    [[nodiscard]] auto GetContentHash() const -> uint64_t;
 
     void AddDirSource(string_view dir, bool recursive = false, bool non_cached = false, bool maybe_not_available = false);
     void AddPackSource(bool packaged, string_view dir, string_view pack, bool maybe_not_available = false);

@@ -219,12 +219,15 @@ auto WorkerPool::Cancel(JobKey key) -> bool
 
 void WorkerPool::Clear()
 {
+    // What a job owns may ask the pool for something in its destructor, so the jobs outlive the lock
+    vector<ScheduledJob> dropped_jobs {};
+    unordered_map<JobKey, ScheduledJob> dropped_reruns {};
     scoped_lock locker {_mutex};
 
-    _jobs.clear();
+    dropped_jobs.swap(_jobs);
+    dropped_reruns.swap(_pendingRerun);
     _anonymousScheduledJobs = 0;
     _queuedKeys.clear();
-    _pendingRerun.clear();
     _wakeRequests.clear();
 
     // Any in-flight run should drop its self-reschedule. We can't know its key from here, so mark

@@ -1215,6 +1215,8 @@ namespace ClientServerIntegrationClient
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
+                    // The role stands only in the metadata of the server, as the baker writes it
+                    {"Game", "Common", "int32", "UnitTestGameMark", "Mutable", "PublicSync", "ModifiableByAnyClient", "Scope", "=", "UnitTestKeeper"},
                 }},
             {"RemoteCall",
                 {
@@ -1285,6 +1287,7 @@ namespace ClientServerIntegrationClient
                     {"Player", "Common", "int32", "UnitTestPlayerMark", "Mutable", "PublicSync", "ModifiableByClient"},
                     {"Map", "Common", "int32", "UnitTestMapMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                     {"Location", "Common", "int32", "UnitTestLocationMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
+                    {"Game", "Common", "int32", "UnitTestGameMark", "Mutable", "PublicSync", "ModifiableByAnyClient"},
                 }},
             {"RemoteCall",
                 {

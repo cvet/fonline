@@ -175,6 +175,8 @@ Engine names win a collision. A property accessor takes the `Property` suffix wh
 
 A property without `Mutable` has no setter. The identifiers of a holder entry and the holder link of a custom entity stay with the engine.
 
+In a server network a property or holder entry of `Game` may belong to a role. The generated Server module names the role above each of its members: `// Shared value of the role <Role>, available only on the node that holds it`. A node that does not hold the role refuses the access, see [Values of `Game`](../../explanation/runtime/server-network.md#values-of-game).
+
 The vector types `ipos`, `ipos16`, `ipos8`, `isize`, `fpos` and `fsize` and the time types `timespan`, `nanotime` and `synctime` carry the arithmetic of the engine. `ToTimespan()` and `ToDuration()` convert to and from `std::chrono`. `std::hash` covers `HString` and entity wrappers.
 
 The Baker role has no engine and no entities. Its API holds only enums, value types, hashes and script functions.
@@ -209,6 +211,8 @@ Script functions connect the backends:
 | `FindScriptFunc<R(Args...)>(name)` | Finds a function of any backend; the result is null when none matches |
 
 A function made by `MakeScriptFunc` lives while a copy of its `ScriptFunc` exists or the engine keeps it. A function made by `MakeGlobalScriptFunc` stays registered until the engine shuts down. Register the callbacks that persistent data names in this way.
+
+The signature comes from the parameters of the callable, so they name the generated types. The callback of `LoadLocationAsync` and `LoadCritterAsync` takes `(NativeApi::ident, NativeApi::OwnershipResult)`, and the callback of `ClaimRoleAsync` takes `(std::string, NativeApi::OwnershipResult)`. It is called once, without entity cover, so it reads the entity by the id and synchronizes it. A native script has no `await`: the callback is its only form that does not block the caller, and `LoadLocation`, `LoadCritter` and `ClaimRole` wait for the database. A role that gives its name to values of `Game` needs the synchronous `ClaimRole` in a subscriber of `OnInit`. See [the answers of a request](../../explanation/runtime/server-network.md#answers).
 
 Property callbacks name the property by its generated tag `<Owner>Props::<Property>`:
 

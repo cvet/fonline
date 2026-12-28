@@ -665,7 +665,8 @@ void MetadataBaker::ParseEntityHolder(TagsParsingContext& ctx) const
         auto target_entity_name {tag_desc.Tokens[2]};
         hstring target_entity_hname {ctx.Meta.Hashes.to_hashed_string(target_entity_name)};
         auto entry_name {tag_desc.Tokens[3]};
-        auto flags {span(tag_desc.Tokens).subspan(4)};
+        vector<string_view> flags {tag_desc.Tokens.begin() + 4, tag_desc.Tokens.end()};
+        string_view scope {CutScopeFlag(tag_desc, entry_name, flags)};
         bool has_no_sync {std::ranges::any_of(flags, [](auto&& f) { return f == "NoSync"; })};
         bool has_owner_sync {std::ranges::any_of(flags, [](auto&& f) { return f == "OwnerSync"; })};
         bool has_public_sync {std::ranges::any_of(flags, [](auto&& f) { return f == "PublicSync"; })};
@@ -674,6 +675,13 @@ void MetadataBaker::ParseEntityHolder(TagsParsingContext& ctx) const
 
         if (target == "Server" && (has_no_sync || has_owner_sync || has_public_sync)) {
             throw MetadataBakerException("Invalid EntityHolder codegen tag: sync flags cannot be used with Server target", tag_desc.SourceFile, tag_desc.LineNumber);
+        }
+
+        if (!scope.empty() && holder_entity_name != "Game") {
+            throw MetadataBakerException("Invalid Scope flag: only Game properties and holder entries have a scope", tag_desc.SourceFile, tag_desc.LineNumber, entry_name);
+        }
+        if (!scope.empty() && target != "Server" && target != "Common") {
+            throw MetadataBakerException("Invalid Scope flag: client holder entry can't have a scope", tag_desc.SourceFile, tag_desc.LineNumber, entry_name);
         }
 
         if (!(ctx.Target == "Common" || target == "Common" || target == ctx.Target)) {
@@ -714,10 +722,20 @@ void MetadataBaker::ParseEntityHolder(TagsParsingContext& ctx) const
             throw MetadataBakerException("Invalid EntityHolder codegen tag: cannot hold exported entity type", tag_desc.SourceFile, tag_desc.LineNumber, target_entity_name);
         }
 
-        ctx.Meta.RegsiterEntityHolderEntry(holder_entity_name, target_entity_name, entry_name, sync, has_persistent);
+        vector<string_view> tokens {target, holder_entity_name, target_entity_name, entry_name};
+        tokens.insert(tokens.end(), flags.begin(), flags.end());
 
-        auto tokens {vec_transform(tag_desc.Tokens, [](auto&& e) -> string { return string(e); })};
-        result_tag_entity_holder.emplace_back(tokens);
+        // Names of roles go only to the server, no player reads them from a pack
+        if (ctx.Target != "Server") {
+            scope = {};
+        }
+        if (!scope.empty()) {
+            tokens.insert(tokens.end(), {"Scope", "=", scope});
+        }
+
+        ctx.Meta.RegsiterEntityHolderEntry(holder_entity_name, target_entity_name, entry_name, sync, has_persistent, scope);
+
+        result_tag_entity_holder.emplace_back(vec_transform(tokens, [](auto&& e) -> string { return string(e); }));
     }
 
     ctx.ResultTags[METADATA_ENTITY_HOLDER_SECTION] = std::move(result_tag_entity_holder);
@@ -970,7 +988,8 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             tok_index += 2;
         }
 
-        auto flags {span(tag_desc.Tokens).subspan(tok_index + 1)};
+        vector<string_view> flags {tag_desc.Tokens.begin() + numeric_cast<ptrdiff_t>(tok_index) + 1, tag_desc.Tokens.end()};
+        (void)CutScopeFlag(tag_desc, name, flags);
         bool is_component {std::ranges::any_of(flags, [](auto&& f) { return f == "Component"; })};
 
         if (name.find('.') == string::npos && is_component) {
@@ -1062,9 +1081,13 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             tok_index += 2;
         }
 
-        auto flags {span(tag_desc.Tokens).subspan(tok_index + 1)};
+        vector<string_view> flags {tag_desc.Tokens.begin() + numeric_cast<ptrdiff_t>(tok_index) + 1, tag_desc.Tokens.end()};
+        string_view scope {CutScopeFlag(tag_desc, name, flags)};
         bool is_component {std::ranges::any_of(flags, [](auto&& f) { return f == "Component"; })};
 
+        if (!scope.empty()) {
+            throw MetadataBakerException("Invalid Scope flag: only Game properties and holder entries have a scope", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
         if (type.IsMutable) {
             throw MetadataBakerException("Invalid Property codegen tag: RefType field type can't be ref", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
@@ -1211,7 +1234,8 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         }
 
         auto registrar {ctx.Meta.GetPropertyRegistrarForEdit(entity_name)};
-        auto flags {span(tag_desc.Tokens).subspan(tok_index + 1)};
+        vector<string_view> flags {tag_desc.Tokens.begin() + numeric_cast<ptrdiff_t>(tok_index) + 1, tag_desc.Tokens.end()};
+        string_view scope {CutScopeFlag(tag_desc, name, flags)};
         bool is_component {std::ranges::any_of(flags, [](auto&& f) { return f == "Component"; })};
 
         if (auto dot_pos {name.find('.')}; dot_pos != string::npos) {
@@ -1285,6 +1309,15 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
         if (is_persistent && is_client_only) {
             throw MetadataBakerException("Invalid Property codegen tag: persistent property can't be client only", tag_desc.SourceFile, tag_desc.LineNumber, name);
         }
+        if (!scope.empty() && entity_name != "Game") {
+            throw MetadataBakerException("Invalid Scope flag: only Game properties and holder entries have a scope", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
+        if (!scope.empty() && is_client_only) {
+            throw MetadataBakerException("Invalid Scope flag: client property can't have a scope", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
+        if (!scope.empty() && is_virtual) {
+            throw MetadataBakerException("Invalid Scope flag: virtual property can't have a scope", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
 
         vector<string_view> tokens {};
         tokens.emplace_back(entity_name);
@@ -1298,6 +1331,11 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             if (!has_foreign_type || flag != "Nullable") {
                 tokens.emplace_back(flag);
             }
+        }
+
+        // Names of roles go only to the server, no player reads them from a pack
+        if (!scope.empty() && ctx.Target == "Server") {
+            tokens.insert(tokens.end(), {"Scope", "=", scope});
         }
 
         auto prop {registrar->RegisterProperty(span(tokens).subspan(1))};
@@ -1910,6 +1948,38 @@ void MetadataBaker::ParseMigrationRule(TagsParsingContext& ctx) const
     }
 
     ctx.ResultTags[METADATA_MIGRATION_RULE_SECTION] = std::move(result_tag_migration_rule);
+}
+
+auto MetadataBaker::CutScopeFlag(const CodeGenTagDesc& tag_desc, string_view name, vector<string_view>& flags) -> string_view
+{
+    auto is_word {[](string_view token) { return std::ranges::all_of(token, [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_' || static_cast<unsigned char>(ch) >= 0x80; }); }};
+    string_view scope {};
+
+    for (size_t i {0}; i < flags.size();) {
+        // A word after '=' is the value of another flag
+        if (flags[i] != "Scope" || (i != 0 && flags[i - 1] == "=")) {
+            i++;
+            continue;
+        }
+
+        // A separator after the value means a role of several words, of which only the first one would be read
+        if (i + 2 >= flags.size() || flags[i + 1] != "=" || !is_word(flags[i + 2]) || (i + 3 < flags.size() && !is_word(flags[i + 3]))) {
+            throw MetadataBakerException("Invalid Scope flag: expected '=' and Node or a role name", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
+        if (flags[i + 2].starts_with('_')) {
+            throw MetadataBakerException("Invalid Scope flag: names starting with '_' belong to the engine", tag_desc.SourceFile, tag_desc.LineNumber, name, flags[i + 2]);
+        }
+        if (!scope.empty()) {
+            throw MetadataBakerException("Invalid Scope flag: duplicate scope", tag_desc.SourceFile, tag_desc.LineNumber, name);
+        }
+
+        scope = flags[i + 2];
+
+        auto scope_begin {flags.begin() + numeric_cast<ptrdiff_t>(i)};
+        flags.erase(scope_begin, scope_begin + 3);
+    }
+
+    return scope;
 }
 
 FO_END_NAMESPACE

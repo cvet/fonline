@@ -1737,6 +1737,7 @@ TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 
         vector<ptr<ServerEntity>> roots {cr, item, map, full, bounded, second};
         ctx.SyncEntities(roots);
+        map->SetInitCalled();
         cr->SetHex(mpos {10, 10});
         map->AddCritter(cr);
         map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
@@ -1802,6 +1803,7 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_map};
         sync.GetContext().SyncEntities(roots);
+        map->SetInitCalled();
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(2);
@@ -1886,6 +1888,7 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer};
         sync.GetContext().SyncEntities(roots);
+        map->SetInitCalled();
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
@@ -1964,6 +1967,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, observer};
         sync.GetContext().SyncEntities(roots);
+        map->SetInitCalled();
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);
@@ -2052,6 +2056,7 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_item};
         sync.GetContext().SyncEntities(roots);
+        map->SetInitCalled();
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
         observer->SetLookDistance(10);

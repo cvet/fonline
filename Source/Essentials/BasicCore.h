@@ -341,6 +341,8 @@ struct fixed_string
 
 // Mechanical process termination only; failure callers own any diagnostics they require
 [[noreturn]] void exit_app(bool success) noexcept;
+// For a code that the parent process reads. POSIX passes on only its low eight bits, so a portable code is 0 to 255
+[[noreturn]] void exit_app_with_code(int32_t code) noexcept;
 
 #if !FO_WEB
 // Skip exit callbacks and static teardown when cleanup itself is unsafe

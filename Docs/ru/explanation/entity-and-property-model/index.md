@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"e45d75e4f83555a1873dcd300977e4e0947c576bf974ed6aa79f90545eb24c39"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"50222fcdc4de9087b11fc91b105ed2696f2b2a73f869effafc0e307688e427ef"} -->
 # Модель сущностей
 
 Этот документ описывает переиспользуемую runtime-модель сущностей: дескрипторы типов сущностей, сгенерированные средства доступа к свойствам, сущности-прототипы, владение внутренними сущностями, события сущностей и модель хранения свойств, на которой строятся другие runtime-системы.
@@ -164,6 +164,7 @@ Post-setters выполняются от последней регистраци
 - `NoDataBase` оставляет `Persistent`-свойство вне базы данных сервера, пока текст и файлы карт его по-прежнему содержат; флаг тега `CritterPosition` у `Hex`, `HexOffset`, `Elevation` и `Dir` существа выбирает его по опции сборки `FO_PERSISTENT_CRITTER_POSITION`.
 - `NoPostSetter` запрещает post-set callback: `Property::AddPostSetter` бросает `Property does not accept post-setters`, поэтому скрипты любого backend не могут подписаться на такое свойство. Свои callback, например сохранение и синхронизацию, движок добавляет с аргументом `ignore_restriction`. Флаг стоит на списках ID, которые движок записывает посреди собственных изменений: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя.
 - `Min` и `Max` задают включительный clamp range числового scalar или plain numeric array.
+- `Scope = Node` и `Scope = <Role>` называют сервер, который отвечает за свойство `Game` в [сети серверов](../runtime/server-network.md#values-of-game): либо у каждого узла своё значение, либо значение есть только у узла, который держит роль. Объявление возвращают `Property::HasScope()` и `GetScopeRole()`; для `Node` роль пустая. Узел не запускается, пока у какого-нибудь свойства `Game` со стороной `Server` или `Common` нет области действия; одиночному серверу она не нужна. Чтение и запись значения, роль которого узел не держит, бросают `Shared value is available only on the node that holds its role` с именами свойства и роли. Свойства `Client`, `Virtual` и свойства других сущностей этот флаг не принимают.
 
 При изменении метаданных свойств одновременно обновляйте runtime- и script/nullability-документацию, если изменение затрагивает видимые скриптам сигнатуры. См. [Nullability.md](../../../Nullability.md).
 
@@ -215,7 +216,8 @@ Overlays, производные от прототипов, лениво соз�
 
 - `TargetType` - тип сущности, который может храниться в entry;
 - `Sync` - `NoSync`, `OwnerSync` или `PublicSync`;
-- `Persistent` - участвует ли членство в holder в persistence.
+- `Persistent` - участвует ли членство в holder в persistence;
+- `IdsProperty` - список `<Entry>Ids`, который движок добавляет к свойствам holder для этой записи.
 
 `Persistent`-записи сохраняют потомков постоянных держателей или Game; остальные записи временные. Проверяйте потомков и связи через unload/load. Потомки Critter восстанавливаются до `OnCritterPreLoad`; игровые callbacks восстанавливают или завершают состояние.
 
@@ -226,9 +228,11 @@ Overlays, производные от прототипов, лениво соз�
 - `GetCustomEntity()`
 - `DestroyEntity()`
 
+У записи держателя `Game` есть `Scope`, как у свойства `Game`, и её список `<Entry>Ids` получает ту же область действия. Узел, который не держит роль, не загружает сохранённые сущности записи, а обращение скриптов к ней бросает то же исключение, что и обращение к значению (`EngineMetadata::ValidateHolderEntryAvailable()`). У записей остальных держателей области действия нет: их сущности принадлежат той части мира, которая их хранит.
+
 Custom entity публикуется в глобальном registry только после полного связывания с holder. Оба пути публикации - `EntityManager::CreateCustomInnerEntity()` и путь загрузки inner entity - устанавливают parent link, `EntityLock` ближайшего holder либо lock движка для engine-held entries, а также `CustomHolderEntry` / `CustomHolderId` до вызова `RegisterCustomEntity()`. Регистрация проверяет именно эту связь и требует, чтобы текущий поток удерживал holder lock. Регистрация до связывания сделала бы сущность глобально доступной, пока у неё ещё нет lock.
 
-Holder lock предоставляет инициатор публикации. Runtime-вызов `CreateCustomInnerEntity()` выполняется под подготовленным cover вызывающей стороны; для engine-held entry это скриптовый `Game.Lock()`. World loader захватывает каждую новую location, map, critter и item перед спуском в их inner entities. Singleton движка - единственный holder, существующий до загрузки, поэтому `EntityManager::LoadEntities()` самостоятельно захватывает singleton lock движка на время прохода engine-held inner entities и освобождает его перед восстановлением locations.
+Holder lock предоставляет инициатор публикации. Runtime-вызов `CreateCustomInnerEntity()` выполняется под подготовленным cover вызывающей стороны; для engine-held entry это скриптовый `Game.Lock()`. Загрузчик регистрирует сохранённую часть начиная с holders, поэтому к моменту регистрации inner entities lock каждой новой location, map, critter и item уже захвачен. Singleton движка - единственный holder, существующий до загрузки, поэтому `EntityManager::LoadEntities()` самостоятельно захватывает singleton lock движка для сущностей, которые держит движок, и освобождает его перед восстановлением locations.
 
 При изменении holder behavior проверяйте server/client entity managers и persistence paths вместе с `Entity.*`.
 
@@ -312,6 +316,7 @@ Persistence backends хранят records `AnyData::Document`. Подробно�
 - `Source/Tests/Test_EntityProtos.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_AngelScriptEntityOps.cpp`
+- `Source/Tests/Test_ServerNetworkScopes.cpp` (области действия свойств и записей держателя `Game`)
 - тесты свойств и метаданных, например `Test_Properties.cpp` и `Test_EngineMetadata.cpp`, если они присутствуют в checkout.
 
 ## Маршрутизация изменений

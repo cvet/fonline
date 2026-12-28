@@ -96,13 +96,16 @@ class ScriptLifecycleDocumentationTests(unittest.TestCase):
         remote_call = server[server.index("void ServerEngine::Process_RemoteCall") :]
         self.assertLess(remote_call.index("ValidateInboundRemoteCallData"), remote_call.index("ctx->SyncEntity(player);"))
         self.assertLess(remote_call.index("ctx->SyncEntity(player);"), remote_call.index("HandleInboundRemoteCall"))
-        preload = entity_manager[
-            entity_manager.index("auto EntityManager::LoadCritter(") :
-            entity_manager.index("auto EntityManager::LoadItem(")
-        ]
-        self.assertLess(preload.index("LoadInnerEntities(cr"), preload.index("OnCritterPreLoad.Fire(cr)"))
+        load_critter = entity_manager[entity_manager.index("auto EntityManager::LoadCritter(") :]
+        load_critter = load_critter[: load_critter.index("\n}")]
+        self.assertLess(load_critter.index("RestoreStoredPart(part)"), load_critter.index("PreLoadCritter(cr)"))
+        self.assertLess(load_critter.index("PreLoadCritter(cr)"), load_critter.index("if (cr->IsDestroyed())"))
+        place_critter = entity_manager[entity_manager.index("auto EntityManager::PlaceStoredCritter(") :]
+        place_critter = place_critter[: place_critter.index("\n}")]
+        self.assertLess(place_critter.index("PreLoadCritter(cr)"), place_critter.index("map->AddCritter(cr)"))
+        preload = entity_manager[entity_manager.index("auto EntityManager::PreLoadCritter(") :]
+        preload = preload[: preload.index("\n}")]
         self.assertLess(preload.index("LockMapTransfers();"), preload.index("OnCritterPreLoad.Fire(cr)"))
-        self.assertLess(preload.index("OnCritterPreLoad.Fire(cr)"), preload.index("if (cr->IsDestroyed())"))
         mark_destroyed = entity[entity.index("void Entity::MarkAsDestroyed()") :]
         self.assertLess(mark_destroyed.index("UnsubscribeAllEvents();"), mark_destroyed.index("_lifecycleState.store(LifecycleState::Destroyed"))
         self.assertLess(mark_destroyed.index("ClearAllTimeEvents();"), mark_destroyed.index("_lifecycleState.store(LifecycleState::Destroyed"))

@@ -296,6 +296,33 @@ TEST_CASE("StackTrace")
 #endif
     }
 
+    SECTION("OwnModuleIdNamesTheBuildOfTheBinary")
+    {
+        std::string module_id {stack_trace::get_own_module_id()};
+
+#if (FO_LINUX || FO_WINDOWS) && !FO_MEMORY_SANITIZER && !FO_THREAD_SANITIZER
+        CHECK_FALSE(module_id.empty());
+        CHECK(module_id.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos);
+#else
+        CHECK(module_id.empty());
+#endif
+        CHECK(stack_trace::get_own_module_id() == module_id);
+
+#if FO_LINUX && !FO_MEMORY_SANITIZER && !FO_THREAD_SANITIZER
+        // The linker puts this note behind the headers of the file: sizes of name and identity, type, name, identity
+        std::string build_id_note {std::format("04000000{:02x}00000003000000474e5500{}", module_id.size() / 2, module_id)};
+        std::array<uint8_t, 4096> file_head {};
+        REQUIRE(fs::disk_read_file {platform::get_exe_path().value()}.read_at(0, file_head));
+        std::string file_head_text {};
+
+        for (uint8_t byte : file_head) {
+            file_head_text += std::format("{:02x}", byte);
+        }
+
+        CHECK(file_head_text.find(build_id_note) != std::string::npos);
+#endif
+    }
+
     SECTION("ResolveStackTracePlacesScriptBeforeNativeWhenNoBirthAnchor")
     {
         ScopedScriptStackTraceProvider scope {[](const stack_trace::data&, std::vector<stack_trace::script_layer>& layers) {
