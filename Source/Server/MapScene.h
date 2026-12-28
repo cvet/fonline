@@ -54,6 +54,8 @@ struct MapSceneOptions
     bool TracePassTimings {};
     // Called under map cover after filtering equipment. Read only public presentation data, without waiting or retaining entities
     function<MapSceneAppearance(ptr<const Critter>, const MapSceneCritter&)> SelectCritterAppearance {};
+    // Read-only under map cover. Identify entities marked for player lifecycle that can never be player characters
+    function<bool(ptr<const Critter>)> IsNonPlayerActor {};
 };
 
 struct MapSceneEquipment

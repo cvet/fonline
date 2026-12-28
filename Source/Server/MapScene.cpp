@@ -47,6 +47,12 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
 
     for (ptr<const Critter> cr : critters) {
         auto& actor {frame.Critters.emplace_back(ReadMapSceneCritter(cr))};
+        bool has_player {cr->HasPlayer()};
+
+        bool non_player_actor {actor.ControlledByPlayer && !has_player && options.IsNonPlayerActor && options.IsNonPlayerActor(cr)};
+        if (non_player_actor) {
+            actor.ControlledByPlayer = false;
+        }
 
         // Player facing is independent of travel. Only trust progress already reflected in the map
         if (actor.ControlledByPlayer && actor.MovingSpeed > 0) {
@@ -68,7 +74,7 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
         }
 
         if (frame.HasView) {
-            actor.Blocked = actor.HideSprite || cr->GetIsPlayerOffline() || actor.ControlledByPlayer != cr->HasPlayer() || !options.AllowViewCritter(cr);
+            actor.Blocked = actor.HideSprite || (!non_player_actor && cr->GetIsPlayerOffline()) || actor.ControlledByPlayer != has_player || !options.AllowViewCritter(cr);
         }
 
         if (options.IncludePublicEquipment && cr->HasItems()) {

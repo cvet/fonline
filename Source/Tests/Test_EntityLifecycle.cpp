@@ -4,6 +4,7 @@
 #include "Common.h"
 
 #include "MapScene.h"
+#include "Movement.h"
 #include "PropertiesSerializer.h"
 #include "Test_EntityLifecycleHelpers.h"
 
@@ -87,6 +88,90 @@ TEST_CASE("MapSceneRestrictsPlaybackToFullVisibilityAndOnlinePlayers")
     cr->UnmarkIsForPlayer();
     server->CrMngr.DestroyCritter(cr);
     server->MapMngr.DestroyLocation(loc);
+}
+
+TEST_CASE("MapSceneDistinguishesNonPlayerActorsFromOfflineCharacters")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto actor {server->CreateCritter(fn("TestCritter"), true)};
+    auto viewer {server->CreateCritter(fn("TestCritter"), true)};
+    server->MapMngr.TransferToMap(actor, map, mpos {20, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(viewer, map, mpos {23, 20}, mdir {}, std::nullopt);
+    REQUIRE(actor->GetIsPlayerOffline());
+    REQUIRE_FALSE(actor->HasPlayer());
+
+    // The same stored progress supplies a direction only for a player character
+    actor->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {100}, vector<mdir> {hdir::East, hdir::SouthEast}, vector<uint16_t> {1, 2}, nanotime {}, timespan::zero, actor->GetHex(), ipos16 {}, ipos16 {}));
+    auto moving {actor->GetMoving()};
+    REQUIRE(moving);
+
+    timespan elapsed {std::chrono::milliseconds {50}};
+    moving->UpdateCurrentTime(nanotime {elapsed});
+    actor->SetHexOffset(moving->EvaluateProgress().HexOffset);
+
+    MapSceneOptions options {};
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+
+    MapSceneFrame initial {CaptureMapScene(map, options)};
+    REQUIRE(initial.Critters.size() == 2);
+    REQUIRE(initial.Critters.front().Id == actor->GetId());
+    CHECK(initial.Critters.front().ControlledByPlayer);
+    CHECK(initial.Critters.front().Blocked);
+    CHECK(initial.Critters.front().MoveDir.has_value());
+
+    options.IsNonPlayerActor = [id = actor->GetId()](ptr<const Critter> cr) { return cr->GetId() == id; };
+    MapSceneFrame classified {CaptureMapScene(map, options)};
+    REQUIRE(classified.Critters.size() == 2);
+    CHECK_FALSE(classified.Critters.front().ControlledByPlayer);
+    CHECK_FALSE(classified.Critters.front().Blocked);
+    CHECK_FALSE(classified.Critters.front().MoveDir.has_value());
+    CHECK(classified.Critters.back().ControlledByPlayer);
+    CHECK(classified.Critters.back().Blocked);
+    CHECK(classified.Eyes.empty());
+    CHECK(actor->GetControlledByPlayer());
+    CHECK(actor->GetIsPlayerOffline());
+
+    actor->StopMoving(MovingState::Stopped);
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "ActorViewer")};
+    server->SwitchPlayerCritter(player, viewer);
+
+    if (!actor->AddVisibleCritter(viewer, CritterVisibilityMode::Full)) {
+        viewer->SetVisibleCritterMode(actor->GetId(), CritterVisibilityMode::Full);
+    }
+
+    // Even an overbroad predicate cannot reclassify the connected observer
+    options.IsNonPlayerActor = [](ptr<const Critter>) { return true; };
+    MapSceneFrame visible {CaptureMapScene(map, options)};
+    REQUIRE(visible.Eyes.size() == 1);
+    CHECK(visible.Eyes.front().Id == viewer->GetId());
+    CHECK(visible.Eyes.front().Critters.size() == 2);
+
+    actor->SetHideSprite(true);
+    MapSceneFrame hidden {CaptureMapScene(map, options)};
+    REQUIRE(hidden.Critters.size() == 2);
+    CHECK(hidden.Critters.front().Blocked);
+    REQUIRE(hidden.Eyes.size() == 1);
+    CHECK(hidden.Eyes.front().Critters.size() == 1);
+
+    actor->SetHideSprite(false);
+    options.AllowViewCritter = [id = actor->GetId()](ptr<const Critter> cr) { return cr->GetId() != id; };
+    MapSceneFrame denied {CaptureMapScene(map, options)};
+    REQUIRE(denied.Critters.size() == 2);
+    CHECK(denied.Critters.front().Blocked);
+    REQUIRE(denied.Eyes.size() == 1);
+    CHECK(denied.Eyes.front().Critters.size() == 1);
 }
 
 TEST_CASE("MapSceneKeepsVisibleItemsInFrameOrderForEachViewer")
