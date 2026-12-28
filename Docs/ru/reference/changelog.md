@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"88da31651ec562a8f5522e7ebf821ae35bc3ce80587fda4f655f6b30c98ec8ff"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"884e1e5c18a4528c69fc5b6be9fc0f2b16f83faba7302e3df3f0363c60a7b589"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -37,6 +37,7 @@ permalink: /Docs/ru/reference/changelog.html
 - Изменение или удаление несуществующей записи больше не останавливает очередь. Сервер сообщает о нём и продолжает.
 - Пока попытки переподключиться длятся долго, новые изменения сохраняются в журнал восстановления между ними, а не остаются в памяти.
 - JSON больше не принимает недоступный каталог за отсутствие записей и ждёт, пока на диске появится место, а не прерывает повтор.
+- Данные для клиента, подключённого по TCP, уходят сразу и тогда, когда появились в момент, в который соединению больше нечего отправлять. Раньше они ждали на сервере, пока этому клиенту не отправляли что-нибудь ещё.
 
 ### Миграция
 

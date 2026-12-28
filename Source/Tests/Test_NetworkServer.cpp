@@ -1158,6 +1158,133 @@ TEST_CASE("NetworkServerAsioWritesDispatchedBatchBeforeItsClose")
     CHECK(received == payload);
 }
 
+// Data that comes right after the transport has looked for it has no other dispatch that would send it
+TEST_CASE("NetworkServerAsioSendsDataThatComesDuringItsLastLook")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
+    auto accepted_connection_future {accepted_connection_promise.get_future()};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_connection_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    // The empty look is made by the thread that dispatches, or by the io thread after a batch
+    int32_t batches_before {GENERATE(0, 1)};
+    CAPTURE(batches_before);
+    shared_ptr<NetworkServerConnection> connection {accepted_connection_future.get()};
+    vector<uint8_t> batch(1000, uint8_t {7});
+    std::atomic_int look_count {};
+
+    connection->SetAsyncCallbacks(
+        [&]() -> vector<uint8_t> {
+            int32_t look {look_count.fetch_add(1)};
+
+            if (look == batches_before) {
+                connection->Dispatch();
+                return {};
+            }
+
+            return look <= batches_before + 1 ? batch : vector<uint8_t> {};
+        },
+        [](const_span<uint8_t>) {}, []() {});
+    connection->Dispatch();
+
+    size_t expected_size {batch.size() * numeric_cast<size_t>(batches_before + 1)};
+    size_t received_size {};
+    array<uint8_t, 4096> buf {};
+
+    while (received_size < expected_size) {
+        REQUIRE(client.can_read(std::chrono::seconds {5}));
+        int32_t received_bytes {client.receive(buf)};
+        REQUIRE(received_bytes > 0);
+        received_size += numeric_cast<size_t>(received_bytes);
+    }
+
+    CHECK(received_size == expected_size);
+    connection->Disconnect();
+}
+
+// Several engine threads dispatch the same connection; nothing may be reordered or left behind without another dispatch
+TEST_CASE("NetworkServerAsioDeliversEveryDispatchedBatchInOrder")
+{
+    static constexpr int32_t WRITER_COUNT {4};
+    static constexpr int32_t WRITES_PER_THREAD {2000};
+
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
+    auto accepted_connection_future {accepted_connection_promise.get_future()};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_connection_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    mutex output_locker {};
+    string output {};
+    int32_t next_value {};
+    shared_ptr<NetworkServerConnection> connection {accepted_connection_future.get()};
+    connection->SetAsyncCallbacks(
+        [&]() -> vector<uint8_t> {
+            scoped_lock locker {output_locker};
+            vector<uint8_t> batch {output.begin(), output.end()};
+            output.clear();
+            return batch;
+        },
+        [](const_span<uint8_t>) {}, []() {});
+
+    vector<std::thread> writers {};
+
+    for (int32_t writer {0}; writer != WRITER_COUNT; ++writer) {
+        writers.emplace_back([&] {
+            for (int32_t i {0}; i != WRITES_PER_THREAD; ++i) {
+                {
+                    scoped_lock locker {output_locker};
+                    output += std::format("{}\n", next_value++);
+                }
+
+                connection->Dispatch();
+            }
+        });
+    }
+
+    auto join_writers {scope_exit([&writers]() noexcept {
+        for (auto& writer : writers) {
+            safe_call([&writer] { writer.join(); });
+        }
+    })};
+
+    string expected {};
+
+    for (int32_t value {0}; value != WRITER_COUNT * WRITES_PER_THREAD; ++value) {
+        expected += std::format("{}\n", value);
+    }
+
+    string received {};
+    array<uint8_t, 4096> buf {};
+
+    while (received.size() < expected.size()) {
+        CAPTURE(received.size());
+        REQUIRE(client.can_read(std::chrono::seconds {5}));
+        int32_t received_bytes {client.receive(buf)};
+        REQUIRE(received_bytes > 0);
+        received.append(buf.begin(), buf.begin() + received_bytes);
+    }
+
+    CHECK((received == expected));
+}
+
 TEST_CASE("NetworkServerAsioReportsDeliveryWhileThePeerTakesABatch")
 {
     REQUIRE(net_sockets::startup());

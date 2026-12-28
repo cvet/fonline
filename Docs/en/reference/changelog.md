@@ -37,6 +37,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - An update or a delete of a record that does not exist no longer stops the queue. The server reports it and goes on.
 - While reconnection attempts last long, new changes are saved to the recovery log between them instead of staying in memory.
 - The JSON storage no longer takes an unreachable directory for absent records, and it waits for a full disk instead of failing the replay.
+- Data for a client on TCP goes out at once also when it comes just as the connection finds nothing more to send. It used to wait on the server until something else was sent to this client.
 
 ### Migration
 
