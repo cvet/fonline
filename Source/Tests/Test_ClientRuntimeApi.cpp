@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "ClientRelaunch.h"
 #include "ClientRuntimeApi.h"
 #include "ClientSessionMarker.h"
 #include "Settings.h"
@@ -289,6 +290,51 @@ TEST_CASE("ClientRuntimeApi")
         REQUIRE(fs::remove_file(MakeClientRuntimeStagingPath(runtime_path)));
         CHECK(ResolveClientRuntimeBootstrapTarget(bootstrap_path, runtime_file_name, fallback_path) == runtime_path);
         CHECK(fs::remove_dir_tree(temp_dir));
+    }
+
+    SECTION("PublishedRuntimeIsPromotedAndSelectedBeforeARestart")
+    {
+        std::filesystem::path base {std::filesystem::temp_directory_path() / std::format("lf_client_runtime_publish_{}", std::chrono::steady_clock::now().time_since_epoch().count())};
+        string root {fs::resolve_path(fs::path_to_string(base))};
+        auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+        string runtime_file_name {strex("{}{}", GetCurrentClientRuntimeLibraryName(), GetClientRuntimeLibraryExtension()).str()};
+        string runtime_path {fs::resolve_path(strex(root).combine_path(runtime_file_name).str())};
+        string staging_path {MakeClientRuntimeStagingPath(runtime_path)};
+        REQUIRE(fs::write_file(runtime_path, "old"));
+        REQUIRE(fs::write_file(staging_path, "new"));
+
+        REQUIRE(PublishStagedClientRuntime(root, runtime_path));
+        CHECK(fs::read_file(runtime_path) == optional<string> {"new"});
+        CHECK_FALSE(fs::exists(staging_path));
+
+        optional<string> selected {ReadClientRuntimeBootstrapTarget(MakeClientRuntimeBootstrapPath(root).value(), runtime_file_name)};
+        CHECK(selected == optional<string> {runtime_path});
+
+        // The host repeats the call after the runtime that started the new process has returned
+        CHECK(PublishStagedClientRuntime(root, runtime_path));
+        CHECK(fs::read_file(runtime_path) == optional<string> {"new"});
+    }
+
+    SECTION("RelaunchTicketNamesTheParentAndTheRestartInARow")
+    {
+        ClientRelaunchTicket ticket {.Parent = {.pid = 4321, .start_time = 18446744073709551615ULL}, .Generation = 2};
+        optional<ClientRelaunchTicket> restored {ParseClientRelaunchTicket(FormatClientRelaunchTicket(ticket))};
+
+        REQUIRE(restored.has_value());
+        CHECK(restored->Parent.pid == ticket.Parent.pid);
+        CHECK(restored->Parent.start_time == ticket.Parent.start_time);
+        CHECK(restored->Generation == ticket.Generation);
+
+        for (string_view broken : {"", "1", "1:2", "1:2:", "1:2:x", "1:2:3x", "0:2:1", "-5:2:1", "1:2:0", ":2:1", "1::1"}) {
+            CHECK_FALSE(ParseClientRelaunchTicket(broken).has_value());
+        }
+    }
+
+    SECTION("RelaunchStopsWhenRestartsDoNotHelp")
+    {
+        CHECK(GetClientRelaunchGeneration() == 0);
+        CHECK_FALSE(RelaunchClient(3));
+        CHECK_FALSE(RelaunchClient(100));
     }
 
     SECTION("InstalledRuntimeBootstrapRejectsUnsafeTargets")

@@ -63,6 +63,10 @@ namespace platform
     // running, so a caller acting on the answer cannot act on a stranger that reused the id
     [[nodiscard]] auto is_process_running(const process_identity& identity) noexcept -> bool;
 
+    // Starts this executable again with the same command line and environment plus one variable; returns the new
+    // process id. Windows: CreateProcessW; Linux and macOS: fork and exec; other: nullopt
+    [[nodiscard]] auto start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>;
+
     // Resident process bytes from WorkingSetSize, /proc/self/statm, or MACH_TASK_BASIC_INFO.
     // Return zero when unsupported
     [[nodiscard]] auto get_process_memory_usage() noexcept -> size_t;

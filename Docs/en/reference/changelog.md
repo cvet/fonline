@@ -32,7 +32,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.296-dev` to `2026.1.297-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+For `2026.1.300-dev` to `2026.1.301-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
 
 1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
 
@@ -57,6 +57,59 @@ For `2026.1.296-dev` to `2026.1.297-dev` on all platforms, search native extensi
 5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
 
 6. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.300-dev - 2026-12-28
+
+### Changed
+
+- After a native or engine configuration update the client starts itself again instead of waiting for the player. The runtime publishes the update, starts the same executable with the same command line and exits; the new process waits for it to finish. Three restarts in a row at most, then the update screen asks the player to restart. Headless clients still only exit.
+- `platform::start_another_instance` starts the current executable once more on Windows, Linux and macOS.
+- Every updater message can be translated. The update screen and the final message boxes read the `Updater` collection of the `Embedded` pack in `Client.Language`, as the disk space messages already did. A line that the embedded font cannot draw stays in English on the update screen; the restart request then uses a system message box.
+
+### Migration
+
+- No project, save, wire or ABI migration is required, and installed hosts need no replacement. The restart lives in the runtime library, so the update that delivers it still asks the player to restart, and later ones apply by themselves. A launcher or test that watches the client process must expect it to exit with success and leave a new process behind; the `FO_CLIENT_RELAUNCH` environment variable is reserved for this handover.
+- Without the new `Updater` keys the client shows the built-in English messages. To translate them, add the keys listed in the client updater guide to the project's `Updater` texts, put the address of the full client package there, and repackage the client. Rebuild the client host and runtime together.
+
+## 2026.1.299-dev - 2026-12-28
+
+- An item that has left the client map no longer takes clicks while it fades out. `MapView::GetItemAtScreen` and the picks built on it skip a finishing item, so the item under it is selected at once.
+- Client `map.GetItemsOnHex(hex)` no longer returns finishing items: the server has already removed them from the hex. Critter lookups are unchanged.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.298-dev`. It affects client hit testing and the client `map.GetItemsOnHex` method.
+- **Steps.** Rebuild the client. Check client scripts that looked for a fading item through `map.GetItemsOnHex`: keep the item reference from the removal event instead. Resources and settings do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `FinishingItemLetsTheClickThrough` covers a finishing wall over a floor item, then the finishing floor item, for the item pick, the entity pick and the hex lookup.
+
+## 2026.1.298-dev - 2026-12-28
+
+### Changed
+
+- A critter that another player or an NPC moves no longer jumps when its new movement plan arrives already under way. The server clock can tick between the start of a plan and its sending, and the client then placed the visible copy at the server's position at once. Now the copy starts from where it is drawn and catches up at `Client.MoveCatchUpRate`. Only a critter that has just come into sight is placed at the plan's progress, unless it stands at the plan's start.
+- A copy that joined the plan further along no longer catches up the steps it has already walked.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.297-dev`. It affects how the client plays the movement of critters other than the player's own.
+- **Steps.** Rebuild the client. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` covers copies one hex ahead of the plan, behind it and beside it, for a plan 1 ms and 300 ms under way.
+
+## 2026.1.297-dev - 2026-12-28
+
+### Changed
+
+- A corpse or loot lying on the foot of a large static picture, such as a rock, is no longer cut by it. Its ground bands sort in front of the item whose foot is under the body. A picture whose foot is no longer than one row, such as a wall, still hides what lies behind it.
+- Static standing scenery wider than two hexes, without sprite geometry and not marked as a wall, takes light from every hex of its row. Wide pictures standing side by side no longer differ in brightness at their common edge.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.296-dev`. It affects client map rendering only.
+- **Steps.** Rebuild the client. Native code that calls `MapSprite::SetGroundBand` passes the new `sort_shift` argument, equal to `row_shift` for a band that is not raised. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `MapViewGroundBandsLieOnTheFootOfAStandingPicture`, `MapViewWideSceneryIsLitAlongItsRow` and the `WidePicturesOfOneRowShareTheLightOfTheirCommonEdge` section of `MapSpriteClipDrawsOnlyItsColumns` cover the change.
 
 ## 2026.1.296-dev - 2026-12-28
 

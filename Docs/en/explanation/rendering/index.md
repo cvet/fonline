@@ -1335,7 +1335,9 @@ strip hex. That hex drives everything that is not placement:
 
 - the sort key (`GetHexScreenRow` of the strip hex, then its X);
 - the depth anchor of `GetHexMapDepth`;
-- the light colours of `SetupSpriteLight`, taken from `Field::Light` of that hex;
+- the light colours of `SetupSpriteLight`, taken from `Field::Light` of that hex
+  (a wide picture without sprite geometry is lit
+  [along its row](#light-of-wide-scenery) instead);
 - the transparent-egg eligibility of `IsCutByTransparentEgg`.
 
 All strips follow the hiding policy of the primary sprite, so a hidden item
@@ -1378,6 +1380,19 @@ sprite drawn last wins where pictures overlap. The click tolerance
 `HexView::GetVisibleMapSpriteAtHex` and `IsMapSpriteVisibleAtHex` compare the
 requested hex with the hex of each sprite, so at a strip hex they return that
 strip, and they return nothing at a footprint hex that no strip uses.
+
+### Light of wide scenery
+
+A picture lit by one hex and its neighbours gets one brightness over its whole
+width. Scenery made of several wide pictures side by side then shows vertical
+edges at night. `MapView::SetupSpriteLightRow` gives a static standing item that
+is not a wall, has no sprite geometry and is wider than two hexes the light of
+every hex of its row under the picture (`MapSprite::GetLightRow`, the column of
+the first one in `GetLightRowFirst`). `SpriteManager::DrawSprites` cuts such a
+picture at the hex centres and changes the light evenly between them. Pictures
+of one row therefore have the same colour at their common edge. Sorting, depth,
+hit testing and the transparent egg still use the item's own hex. `SetLight`
+drops the row. A picture without a usable atlas region keeps the light of its hex.
 
 ### Strips of multihex critters
 
@@ -1448,8 +1463,8 @@ map. The origin sprite becomes the band of shift `0` and every other shift gets
 an `AddExtraSprite` band; all of them are chained to the origin field and
 follow its hiding, alpha and invalidation like strips.
 
-`MapSprite::SetGroundBand(rowShift, firstShift, lastShift)` sets the vertical
-clip and the sort key of a band. The band of shift `k` covers the map rows
+`MapSprite::SetGroundBand(rowShift, firstShift, lastShift, sortShift)` sets the
+vertical clip and the sort key of a band. The band of shift `k` covers the map rows
 `[k * L + H / 2 - L, k * L + H / 2)` from the hex center, where `L` is
 `MAP_HEX_LINE_HEIGHT` and `H` is `MAP_HEX_HEIGHT`: it ends at the lower edge
 of the hexes of its row, so the feet of a standing sprite inside its own hex
@@ -1458,7 +1473,22 @@ open, so a later animation frame of another size is still drawn whole. The
 range is held relative to the hex center raised by the sprite elevation;
 `GetClipY` returns it and `GetClipMapY` resolves it to map coordinates. The key
 is the standing key of `MakeDrawOrderPos` with the row of the origin hex plus
-`k`; it is rejected for other draw orders and for a row above the map.
+`sortShift`, which is `k` unless the band is raised; it is rejected for other
+draw orders and for a row above the map.
+
+The foot of a large standing picture, such as a rock, can go several rows below
+the hex it sorts by, and those rows can hold free hexes. A body there lies on
+the foot, but its bands of the rows above that hex would go under the picture
+and cut the body. `MapView::GetGroundBandFloor` looks for a static standing item
+whose picture has opaque pixels under the middle of the body two or more rows
+in front of the item's own row, and no farther than the row of the body. Every
+band above the row next to that item then sorts by that row, so it is drawn over
+the item. The rule raises a band no higher than the origin row. A foot of one
+row does not count, so a wall still hides the part of a body that lies behind
+it. Items with sprite geometry are skipped, because their strips sort by the
+hexes they stand on, and so are movable items, because bands are not made again
+when an item moves. A critter standing beside the item on a row above the raised
+one is drawn under the raised bands.
 
 Unlike strips, every band keeps the origin hex as its map-sprite hex. The
 light colours, the depth anchor, the entity hex queries

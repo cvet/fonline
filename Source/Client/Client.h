@@ -474,7 +474,7 @@ protected:
     auto ReceiveDetachedItem() -> refcount_ptr<ItemView>;
     void ReceiveCustomEntities(nptr<Entity> holder);
     auto CreateCustomEntityView(ptr<Entity> holder, hstring entry, ident_t id, hstring pid, const vector<vector<uint8_t>>& data) -> ptr<CustomEntityView>;
-    void ReceiveCritterMoving(nptr<CritterHexView> cr);
+    void ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared);
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);

@@ -351,7 +351,9 @@ Moving 2D critters keep logical path/hex progress in `MovingContext` while `Crit
 - item hit testing over active map and indoor-mask sprites: each drawable keeps
   its `ItemHexView` owner, hidden primary sprites are skipped, and eligible
   extra/multihex sprites remain selectable. Moving or destroying an item changes
-  the active-sprite set directly, so stale padded viewport cells cannot win;
+  the active-sprite set directly, so stale padded viewport cells cannot win. An
+  item that has left the map stays drawn until its fade-out ends, but it lets the
+  hit test through, and `map.GetItemsOnHex(hex)` no longer returns it;
 - coordinate conversion, zoom, scrolling, screen-to-map and map-to-screen transformations;
 - path finding and cut-path helpers built on `PathFinding::FindPath()`;
 - line tracing for bullets and light fans; `MapView::ApplyLightFan` traces every light source out to its full `Distance` in hexes (kept at >= 1) and forwards per-light falloff metadata to primitive shaders via `PrimitivePoint::EggData` → vertex attribute slot 3 (`InTexEggCoord`): `LightFanToPrimitves` writes the traced radius (hexes) and the normalized center alpha so a shader can reconstruct each fragment's hex-distance-from-edge and fade over a fixed hex band independent of the light's total length. A critter's light fan follows the critter's sprite offset (`HexView::GetSpriteOffsetPtr()`) so the light stays exactly under the sprite — the two must never diverge. The offset is kept bounded at the source: `MovingContext::EvaluateRawProgress`'s `current_hex` can lag the smooth lerp, and client prediction reconciliation in `ReceiveCritterMoving` can fold an inter-hex delta into the offset during rapid step taps, but `CritterHexView::StopMoving` cashes any accumulated offset back into the hex (snapping to the hex the sprite actually reached and keeping only the sub-hex remainder, with `hex + offset` invariant so the sprite never jumps). Normalization refuses a different target hex when that field is movement-blocked and retains the original offset, preventing client reconciliation from reporting a hex the server cannot path to. The offset therefore cannot run away and drag the fan off the critter. Items use the same `GetSpriteOffsetPtr()`;
@@ -693,7 +695,7 @@ Observers match `CritterMoveLease` by server movement revision and shift its bou
 
 Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. Excluding lateness from `Network.MoveLateCatchUpMinMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.
 
-Plans and renewals catch up from that minimum to `Network.MoveLateCatchUpMaxMs`. The server fast-forwards; observers play up to `Client.MoveCatchUpSmoothMaxMs` at `Client.MoveCatchUpRate` and skip the excess. Observers at the plan start play server-ahead progress; newly visible copies start at current progress. Chosen input is not caught up.
+Plans and renewals catch up from that minimum to `Network.MoveLateCatchUpMaxMs`. The server fast-forwards; observers play up to `Client.MoveCatchUpSmoothMaxMs` at `Client.MoveCatchUpRate` and skip the excess. Observers play server-ahead progress from where the copy is drawn, less the steps a joined copy has already walked; a newly visible copy starts at current progress unless it stands at the plan start. Chosen input is not caught up.
 
 ### Joining a plan already under way
 

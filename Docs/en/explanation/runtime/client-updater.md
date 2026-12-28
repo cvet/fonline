@@ -143,12 +143,12 @@ No sibling DLL / it fails to load, or ForceEmbeddedRuntime is set:    ─── 
     to the restart step below.
 
 Restart step (taken on either Case after ReloadRequested) — PromoteStagedReloadForRestart:
-    The runtime already asked the user to restart on the update screen. The host runs
-    ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
+    The runtime has already published the update and started a new process, or asked the user to restart.
+    The host repeats the publication: it runs ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
     when a staged file exists (rollback through `<runtime>.fobackup`). With a writable root it then persists
     that absolute runtime path in the bootstrap selector and EXITS. The update is applied on the
     next launch, which resolves the selector before settings and loads the promoted runtime as its
-    single InitApp. The update is not applied in-process. See "Self-update applies on the next launch"
+    single InitApp. The update is not applied in-process. See "Self-update applies in a new process"
     below for why.
 ```
 
@@ -176,7 +176,7 @@ a SubConfig/config-only value does not reach this pre-init decision, so launch p
 embedded on a standalone client pass it on the command line.
 
 Because the regular client loads the `<live>` DLL into its own process, it cannot safely reload that
-same path after staging a new module. The host promotes the file and exits so the next process performs
+same path after staging a new module. The file is promoted and the process exits, so the next one performs
 the only post-update load.
 
 The implicit bundled-DLL load intentionally does **not** require the DLL's gameplay compatibility string
@@ -222,21 +222,33 @@ The DLL-backed run writes its shutdown stage to a session marker in the writable
 it and reports a previous client that did not finish its exit or is still running. See
 [Log files](../../reference/runtime/log-files.md) for the marker and the log names.
 
-### Self-update applies on the next launch (user restart)
+### Self-update applies in a new process
 
-A native self-update is **not** applied in the running process. When the updater stages the native
-binaries it prints a "please restart" line **on the update screen** (`Updater::AddText` + `_restartPrompt`
-in [Client/Updater.cpp](../../../../Source/Client/Updater.cpp)) and holds that screen until the user
-closes the client (Escape, which the updater already handles). The runtime then returns `ReloadRequested`
-and the host (`PromoteStagedReloadForRestart` in
-[Applications/ClientApp.cpp](../../../../Source/Applications/ClientApp.cpp)) promotes the staged runtime
-onto the live path (`ApplyStagedBinaryUpdate`) and **exits**. The next launch loads the promoted module
-as its single, clean `InitApp`.
+A native self-update is **not** applied in the running process. Once the updater has staged the native
+binaries, `SyncClientResources` in [Client/ClientMainLoop.cpp](../../../../Source/Client/ClientMainLoop.cpp)
+publishes them (`PublishStagedClientRuntime`: `ApplyStagedBinaryUpdate` plus the bootstrap selector of a client
+with a writable root), starts the same executable again with the same command line (`RelaunchClient` in
+[Client/ClientRelaunch.cpp](../../../../Source/Client/ClientRelaunch.cpp)) and quits. The runtime then returns
+`ReloadRequested`, and the host (`PromoteStagedReloadForRestart` in
+[Applications/ClientApp.cpp](../../../../Source/Applications/ClientApp.cpp)) repeats the idempotent publication
+and **exits**. The new process loads the promoted module as its single, clean `InitApp`. A changed engine
+configuration (`SettingsRestartRequired`) restarts the same way without a publication.
 
-The message + hold are gated by `App->IsHeadless()` (a **runtime** check, since `FO_HEADLESS_APP` is an
-app-target define that is not set when compiling `ClientLib` where the updater lives): a headless client
-has no UI and no user to dismiss the prompt, so it skips the message/hold and the host promotes + exits
-immediately.
+- **The runtime does it, not the host.** Installed hosts are frozen, so a restart that lived in the host would never
+  reach them. The first update downloaded by a runtime that has this code restarts by itself.
+- **Handover.** The new process gets the `FO_CLIENT_RELAUNCH` environment variable with the id and start time of
+  the old one, and `WaitForRelaunchingClient` waits up to 15 seconds for it to exit before opening the shared
+  files. The host waits before it opens the log. The runtime waits again before `InitApp`, for frozen hosts that do
+  not. Such a host opens its log while the old process still holds it, so the previous log may not be kept.
+- **Limit.** The variable also counts restarts in a row, and a client that reached the game resets the count.
+  After three the client stops, because the update evidently does not take.
+- **Prompt.** When the limit is reached, the publication fails or the platform cannot start the process,
+  `Updater::ShowRestartPrompt` keeps the update screen with a request to restart until the user closes the client.
+  A system message box shows the text instead when the embedded font lacks its letters.
+
+A headless client has no user waiting for it, so it neither restarts nor holds a prompt: it finishes, and the host
+promotes and exits. This is a **runtime** check of `App->IsHeadless()`, since `FO_HEADLESS_APP` is an app-target
+define that is not set when compiling `ClientLib` where the updater lives.
 
 An in-process reload is avoided because it is unsafe for two independent reasons:
 
@@ -544,7 +556,7 @@ macOS native-module self-update lane.
 
 Project-owned release tests should cover at least:
 
-- an outdated runtime reaching the restart prompt, promotion, exit, and successful next launch;
+- an outdated runtime reaching promotion, exit, and a new process that enters the game by itself;
 - resource and native-binary corruption, a missing resource pack, and a server missing the requested platform payload;
 - interrupted transfer resume, stale staging recovery, repeated outdated launches, and an invalid installed selector;
 - distinct postfix variants, and client symbols resolving a stripped client's report when the server package keeps them;
@@ -601,8 +613,9 @@ copy under the same release identity.
     │     │     │             └── else                  → binaries mode → write ClientBinaries to
     │     │     │                                          `<live>-staging`, try immediate promote, or verify `<live>`,
     │     │     │                                          finish BinariesStaged
-    │     │     ├── On BinariesStaged: set ResultKind = ReloadRequested, RequestedRuntimePath
-    │     │     ├── On SettingsRestartRequired: quit without a reload request
+    │     │     ├── On BinariesStaged: publish the runtime, start a new process (or hold the restart prompt),
+    │     │     │     set ResultKind = ReloadRequested, RequestedRuntimePath
+    │     │     ├── On SettingsRestartRequired: start a new process (or hold the prompt), no reload request
     │     │     ├── On any other non-success result: ShowUpdaterFailure(result, shortage) and quit
     │     │     └── DLL tears down its App and global data; the module stays loaded
     │     └── If ResultKind == ReloadRequested: PromoteStagedReloadForRestart
@@ -629,7 +642,15 @@ user always sees indication of what is happening. The terminal state is exposed 
 
 Before starting the first transfer, the client checks how many bytes must fit together. A local base, patch, partial download or replaceable file can change the eventual cost. The client keeps the per-write checks and uses whole packs as an upper bound only when reporting how much room to make for unplanned patches. With a reliable measurement it subtracts the available bytes first, then rounds the missing amount up to whole MiB. Without one it asks for the total required space.
 
-To translate this dialog before the normal packs are available, bake an `Updater` text collection into `Embedded` with the `Text` baker. Include `Updater` in `Baking.ClientTextCollections` and supply `FreeDiskSpace` (additional space) and `RequiredDiskSpace` (total space). Both use the literal placeholders `{mb}` and `{volume}`. The runtime reads `Embedded.Updater.<Client.Language>.fotxt-bin` from the executable. If the language or key is absent, or the host has no client settings yet, the built-in English message remains available.
+To translate the updater before the normal packs are available, bake an `Updater` text collection into `Embedded` with the `Text` baker and include `Updater` in `Baking.ClientTextCollections`. The keys are:
+
+| Where | Keys |
+|-------|------|
+| Update screen | `CheckLocalFiles`, `CheckUpdates`, `ConnectToServer`, `ConnectionEstablished`, `ConnectionFailure`, `CantConnectToServer`, `Reconnecting` (`{attempt}`, `{total}`), `WaitingForAnotherClient`, `FilesystemError`, `MegabytesUnit`, `RestartRequired` |
+| Final message box | `UpdateFailed`, `UpdaterOutdated`, `ServerMissingNativeUpdate` (`{target}`), `UpdateFromStore`, `ReloadPage` (Web), `MetadataMismatch`, `ServerUnavailable`, `NotEnoughDiskSpace` |
+| Disk space message box | `FreeDiskSpace` (additional space), `RequiredDiskSpace` (total space), both with `{mb}` and `{volume}` |
+
+The address of a full client package belongs to the project, so put it into its texts. The update screen draws with the embedded font alone: a line whose letters it lacks appears in English there, while message boxes use system fonts and always show the translation. The runtime reads `Embedded.Updater.<Client.Language>.fotxt-bin` from the executable. If the language or key is absent, or the host has no client settings yet, the built-in English message remains available.
 
 The same message covers a full volume outside the updater. `ClientFrame` catches `DiskSpaceException`, which restoring the managed runtime, the managed assemblies or the native script library throws while the client is created, and quits without a crash report. The runtime host shows it when promoting the staged runtime or writing the bootstrap file fails for lack of space.
 
@@ -653,7 +674,7 @@ server metadata version in the handshake answer.
 | Connection drops in the middle of an update | update screen `Connection lost, reconnecting (attempt N of 5)`, log `Client updater: connection lost, reconnecting in N ms`; the run continues by itself or ends with `ConnectionFailed` |
 | The volume has no room for the update or for the unpacked script runtime | message box `Not enough disk space (C:). Free up another N MB and start the game again.`, log `Client updater: not enough disk space` followed by terminal result `NotEnoughDiskSpace`, or `Client runtime: can't start, DiskSpaceException`; deliberately no crash report |
 | Updater protocol mismatch | server log `Connected client X has outdated updater version Y`; client message box `Client updater is incompatible with this server. Please install the latest full client package.` |
-| Gameplay version mismatch on a self-update platform | the connect answer is `CompatibilityOutdated`; the updater switches to native binary mode, stages the current module, shows the restart prompt, and returns `ReloadRequested`; the host promotes the staged runtime and exits |
+| Gameplay version mismatch on a self-update platform | the connect answer is `CompatibilityOutdated`; the updater switches to native binary mode, stages and publishes the current module, starts a new process, and returns `ReloadRequested`; the host exits |
 | Gameplay version mismatch on Web / iOS / Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), then quit (no in-process self-update on these platforms); a static native script library from another bake logs `Linked native script library comes from another bake than the server metadata` first |
 | Wrong file index / offset | server log `Wrong file index N, from host '...'` / `Wrong update file offset O, file index N, client host '...'` (both warnings), client gets disconnected |
 | Client data does not match server data | server log `Connected client X runs metadata version A while the server runs B`; updater log names the local version, server version, and resource directory. Find which directory came from a different bake |
@@ -662,12 +683,12 @@ server metadata version in the handshake answer.
 | Server has no native update for this target | message box `Server doesn't provide a native client update for binary target <target>` |
 | Stale staging file | `<live>-staging` survived a previous failed swap; the next client-host startup promotes it via `ApplyStagedBinaryUpdate` before loading the runtime |
 | Linux host logs `LoadModule failed for <path>` for a present, valid runtime `.so`, then `trying embedded fallback` on every launch | `dlopen` rejected the module. Two engine build rules must hold (see "Linux module isolation" above): the module is linked with `-Wl,-Bsymbolic` (`AddSharedApplication`), and no vendored code forces initial-exec TLS on Linux — an IE-model TLS relocation fails `dlopen` with `cannot allocate memory in static TLS block` (diagnose with a standalone `dlopen` of the `.so`, e.g. via `python3 -c "import ctypes; ctypes.CDLL('./<runtime>.so')"`). A silently-engaged embedded fallback makes a native self-update loop: the downloaded `.so` is promoted on disk but never executed |
-| Self-update downloads and then waits on the update screen | This is the expected native flow. Close the client after the restart prompt; the host promotes the staged runtime and exits, and the next user launch starts the updated runtime with one clean `InitApp`. A host of another runtime ABI cannot load the new module and requires the latest full client package |
+| Self-update downloads and then waits on the update screen | The client could not restart itself; `Client relaunch:` or `Client runtime: failed to ...` in its log names the reason. Close it and start it again. A runtime older than the automatic restart always waits here. A host of another runtime ABI cannot load the new module and requires the latest full client package |
 | Client stack trace shows `<module>+0x<offset>` and `Assembly!0x<token>+IL_0x<offset>` frames followed by a `Modules:` table | Expected for a stripped client: it carries no symbols, and its message box shows the error alone. Resolve the report with the server package of the same build: `python BuildTools/symbolize_stack.py <log> --symbols <server-package>/ClientSymbols`. An Engine module the tool reports without symbols belongs to another build; system libraries stay unresolved |
 
 Local validation steps:
 
-1. Build the embedding project's generated unit-test target and run it. [Tests/Test_ClientRuntimeApi.cpp](../../../../Source/Tests/Test_ClientRuntimeApi.cpp) exercises the ABI surface plus installed-runtime selector round-trip, validation, live selection, staged recovery, and fallback; [Tests/Test_ClientUpdater.cpp](../../../../Source/Tests/Test_ClientUpdater.cpp) covers splash layout, an offline or silent server, the directory lock, backup recovery, and selector publication; [Tests/Test_ClientServerIntegration.cpp](../../../../Source/Tests/Test_ClientServerIntegration.cpp) runs updates against a live server; [Tests/Test_UpdaterBackend.cpp](../../../../Source/Tests/Test_UpdaterBackend.cpp) covers the descriptor format and platform-specific packs; [Tests/Test_DiskFileSystem.cpp](../../../../Source/Tests/Test_DiskFileSystem.cpp) covers `fs::hash_file` parity with `fs::hash_data` and `fs::make_writable_path`; [Tests/Test_Platform.cpp](../../../../Source/Tests/Test_Platform.cpp) covers `platform::get_user_data_base`; [Tests/Test_Settings.cpp](../../../../Source/Tests/Test_Settings.cpp) covers `UpdateFilesInMemory` sub-config inheritance and the read-only `Common.UserWritablePath`; application-config tests cover CLI/marker resolution, early log/config placement, and fail-safe directory creation.
+1. Build the embedding project's generated unit-test target and run it. [Tests/Test_ClientRuntimeApi.cpp](../../../../Source/Tests/Test_ClientRuntimeApi.cpp) exercises the ABI surface, the restart ticket and limit, runtime publication, plus installed-runtime selector round-trip, validation, live selection, staged recovery, and fallback; [Tests/Test_ClientUpdater.cpp](../../../../Source/Tests/Test_ClientUpdater.cpp) covers splash layout, an offline or silent server, the directory lock, backup recovery, and selector publication; [Tests/Test_ClientServerIntegration.cpp](../../../../Source/Tests/Test_ClientServerIntegration.cpp) runs updates against a live server; [Tests/Test_UpdaterBackend.cpp](../../../../Source/Tests/Test_UpdaterBackend.cpp) covers the descriptor format and platform-specific packs; [Tests/Test_DiskFileSystem.cpp](../../../../Source/Tests/Test_DiskFileSystem.cpp) covers `fs::hash_file` parity with `fs::hash_data` and `fs::make_writable_path`; [Tests/Test_Platform.cpp](../../../../Source/Tests/Test_Platform.cpp) covers `platform::get_user_data_base`; [Tests/Test_Settings.cpp](../../../../Source/Tests/Test_Settings.cpp) covers `UpdateFilesInMemory` sub-config inheritance and the read-only `Common.UserWritablePath`; application-config tests cover CLI/marker resolution, early log/config placement, and fail-safe directory creation.
 2. Build the generated client-host target; on native host/runtime platforms its dependency also builds the generated client-runtime target. Confirm the client output directory contains the host plus the host-derived runtime alias (`<client-host>.exe` + `<client-host>.dll` on Windows, `<client-host>` + `<client-host>.so` on Linux). Build the runtime target explicitly when validating it in isolation.
 3. Launch `<client-host>` with the bundled runtime present → normal startup (Case 2 happy path: load DLL, resource updater finishes, game starts).
 4. Launch `<client-host> --ClientLibPath <path>` with a valid alternate runtime → host routes through the loaded library.
@@ -675,9 +696,9 @@ Local validation steps:
 6. Point `--ClientLibPath` to an invalid path, no `--ClientLibCompatibilityVersion` → host falls back to embedded client (Case 1).
 7. Build one project-owned packaged-server profile and confirm `<Common.PlatformBinariesPath>/<target>/<name><ext>` (default `PlatformBinaries/`, sibling of the resources dir in the package layout) contains the per-target runtime libraries and that `<Common.ResourcesPath>/Client/` contains the `.fores` bases.
 8. Interrupt a client mid-download (kill the network) and restore the network within the reconnect attempts — the same run connects again and the next `GetUpdateFile` resumes from the temp-file size, no full re-download.
-9. Force a Case 2 → restart: package a client against an older `FO_COMPATIBILITY_VERSION`, point it at a server with a newer one, run. The update screen should show the native download. Close the client after the restart prompt; the host renames `<live>-staging` over `<live>` and exits without loading it. The next launch must load the promoted runtime in a fresh process and reach the game.
+9. Force a Case 2 → restart: package a client against an older `FO_COMPATIBILITY_VERSION`, point it at a server with a newer one, run. The update screen should show the native download. The client renames `<live>-staging` over `<live>`, exits without loading it, and a fresh process must load the promoted runtime and reach the game without the user. With `--Network.ForceCompatibilityVersion <other>` the update never takes: the client must stop at the restart prompt after three restarts.
 10. Crash recovery: kill the host while the binary updater UI is mid-download. Restart `<client-host>`. `ApplyStagedBinaryUpdate` runs at the start of `RunClientFromLibrary`; if `<live>-staging` is fully written it gets promoted, otherwise the runtime's resume logic completes the download in a normal updater session.
-11. Installed-layout smoke: place an `INSTALLED` marker next to the client executable (or build the Windows `Wix` package) and launch without a writable-path CLI override. The resolved writable root should be the per-OS user-data directory plus `FO_NICE_NAME`; cache/log/resource-overlay writes should go there, while install-dir resources remain read-only inputs. Force both a resource-pack update and a native update, close at the restart prompt, and launch again: the host should log `selected runtime ... from bootstrap ...`, load the writable-root runtime directly, and gameplay must read the updated writable pack rather than its frozen install-dir counterpart. Delete or corrupt the selector and confirm the host safely falls back to the install-dir runtime.
+11. Installed-layout smoke: place an `INSTALLED` marker next to the client executable (or build the Windows `Wix` package) and launch without a writable-path CLI override. The resolved writable root should be the per-OS user-data directory plus `FO_NICE_NAME`; cache/log/resource-overlay writes should go there, while install-dir resources remain read-only inputs. Force both a resource-pack update and a native update and let the client restart: the host should log `selected runtime ... from bootstrap ...`, load the writable-root runtime directly, and gameplay must read the updated writable pack rather than its frozen install-dir counterpart. Delete or corrupt the selector and confirm the host safely falls back to the install-dir runtime.
 
 ## Complete configuration updates
 
@@ -698,7 +719,7 @@ cache location without preferences, the current ones stay in effect and
 
 `GlobalSettings::HasEngineSettingsChanges` compares typed Engine fields and
 resource-pack declarations. A difference returns `UpdaterResult::SettingsRestartRequired`:
-the restart screen waits for shutdown and headless clients exit. Persistent writes
+the client starts a new process or holds the restart prompt, and headless clients exit. Persistent writes
 are flushed before that exit. Native modules are not promoted and this successful
 configuration transition is not a crash.
 

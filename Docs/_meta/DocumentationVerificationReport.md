@@ -1,5 +1,17 @@
 # Documentation Verification Report
 
+## 2026-12-28 - Equipment slots on top of 2026.1.300-dev
+
+Merged the incoming range from `f3b42dc1bf77ab1bce202f1312dde71d6110a874` to
+`6d8e1876cf63265d451535d01603c92e352e76eb` and moved the release notes,
+dispositions and version of the equipment slot change to `2026.1.301-dev`. The
+range covers bodies over large scenery, moving copies, fading items and the
+client restart after an update. It does not use the removed slot API and leaves
+the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip again found 69 changes across
+17 domains and all 62 required dispositions.
+
 ## 2026-12-28 - Equipment slots on top of 2026.1.296-dev
 
 Merged the incoming range from `7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` to

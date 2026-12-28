@@ -756,6 +756,44 @@ auto winapi::run_process_capturing_output(const string& command, const function<
     return std::bit_cast<int32_t>(retval);
 }
 
+auto winapi::start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>
+{
+    FO_TRACE_ZONE(Core);
+
+    auto exe_path {get_module_file_name()};
+
+    if (!exe_path.has_value()) {
+        return std::nullopt;
+    }
+
+    wstring wexe_path {strex(exe_path.value()).to_wide_char()};
+    wstring wcommand {::GetCommandLineW()};
+    wstring wenv_name {strex(env_name).to_wide_char()};
+    wstring wenv_value {strex(env_value).to_wide_char()};
+
+    if (::SetEnvironmentVariableW(wenv_name.c_str(), wenv_value.c_str()) == 0) {
+        return std::nullopt;
+    }
+
+    // The variable is meant for the new process alone
+    auto env_guard {scope_exit([&wenv_name]() noexcept { ::SetEnvironmentVariableW(wenv_name.c_str(), nullptr); })};
+
+    STARTUPINFOW si {};
+    si.cb = sizeof(STARTUPINFOW);
+    PROCESS_INFORMATION pi {};
+
+    if (::CreateProcessW(wexe_path.c_str(), wcommand.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi) == 0) {
+        return std::nullopt;
+    }
+
+    // The new window takes over from this one, and without the permission it may open behind the others
+    ::AllowSetForegroundWindow(pi.dwProcessId);
+    ::CloseHandle(pi.hThread);
+    ::CloseHandle(pi.hProcess);
+
+    return static_cast<int64_t>(pi.dwProcessId);
+}
+
 auto winapi::registry_read_value(const string& sub_key, const string& name) noexcept -> optional<string>
 {
     FO_TRACE_ZONE(Core);

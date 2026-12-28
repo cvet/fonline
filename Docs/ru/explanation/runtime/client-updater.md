@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"9d5f53b7b79914f9bbfa7cba31d51a4794fcbd62b0884b5994b6d59d6773b469"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"f0c10060f963c5489dd3f985ef7928640d63ef15f8497669d543156d5f0e7d6f"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -161,12 +161,12 @@ No sibling DLL / it fails to load, or ForceEmbeddedRuntime is set:    ─── 
     to the restart step below.
 
 Restart step (taken on either Case after ReloadRequested) — PromoteStagedReloadForRestart:
-    The runtime already asked the user to restart on the update screen. The host runs
-    ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
+    The runtime has already published the update and started a new process, or asked the user to restart.
+    The host repeats the publication: it runs ApplyStagedBinaryUpdate(RequestedRuntimePath), renaming `<runtime>-staging` over `<runtime>`
     when a staged file exists (rollback through `<runtime>.fobackup`). With a writable root it then persists
     that absolute runtime path in the bootstrap selector and EXITS. The update is applied on the
     next launch, which resolves the selector before settings and loads the promoted runtime as its
-    single InitApp. The update is not applied in-process. See "Self-update applies on the next launch"
+    single InitApp. The update is not applied in-process. See "Self-update applies in a new process"
     below for why.
 ```
 
@@ -228,21 +228,40 @@ Runtime из DLL записывает стадию завершения в sessi
 его и сообщает о прежнем клиенте, который не закончил выход или ещё работает. Marker и имена журналов описаны
 в [Лог-файлах среды выполнения и инструментов](../../reference/runtime/log-files.md).
 
-### Self-update применяется при следующем запуске пользователя
+### Self-update применяется в новом процессе
 
-Native self-update не применяется внутри текущего процесса. После staging
-runtime updater выводит приглашение перезапустить клиент прямо на update screen
-через `Updater::AddText` и `_restartPrompt` из
-[Updater.cpp](../../../../Source/Client/Updater.cpp), затем ждёт закрытия клиента.
-Runtime возвращает `ReloadRequested`, а
-`PromoteStagedReloadForRestart` из
-[ClientApp.cpp](../../../../Source/Applications/ClientApp.cpp) продвигает файл и
-завершает host. Следующий запуск загружает обновлённый модуль как единственный
-`InitApp`.
+Native self-update не применяется внутри текущего процесса. Когда updater подготовил
+native-модули, `SyncClientResources` из
+[ClientMainLoop.cpp](../../../../Source/Client/ClientMainLoop.cpp) публикует их
+(`PublishStagedClientRuntime` выполняет `ApplyStagedBinaryUpdate` и записывает selector
+клиента с writable root), снова запускает тот же исполняемый файл с той же командной
+строкой (`RelaunchClient` из
+[ClientRelaunch.cpp](../../../../Source/Client/ClientRelaunch.cpp)) и завершается.
+Runtime возвращает `ReloadRequested`, а `PromoteStagedReloadForRestart` из
+[ClientApp.cpp](../../../../Source/Applications/ClientApp.cpp) повторяет идемпотентную
+публикацию и завершает host. Новый процесс загружает обновлённый модуль как
+единственный `InitApp`. При изменении конфигурации движка (`SettingsRestartRequired`)
+перезапуск такой же, но без публикации.
 
-Сообщение и ожидание отключены для `App->IsHeadless()`: у headless-клиента нет UI
-и пользователя, который закроет prompt, поэтому он сразу возвращает результат,
-после чего host продвигает файл и выходит. Проверка runtime необходима, так как
+- **Перезапуск выполняет runtime, а не host.** Установленные host не обновляются, и
+  перезапуск внутри host до них бы не дошёл. Первое же обновление, скачанное runtime
+  с этим кодом, применяется само.
+- **Передача.** Новый процесс получает переменную окружения `FO_CLIENT_RELAUNCH` с
+  идентификатором и временем запуска прежнего, а `WaitForRelaunchingClient` до 15 секунд
+  ждёт его выхода, прежде чем открыть общие файлы. Host ждёт до открытия журнала. Runtime
+  ждёт ещё раз перед `InitApp` ради прежних host, которые этого не умеют. Такой host
+  открывает журнал, пока его держит старый процесс, поэтому предыдущий журнал может не
+  сохраниться.
+- **Предел.** Та же переменная считает перезапуски подряд, вход в игру сбрасывает счёт.
+  После трёх клиент останавливается: обновление явно не применяется.
+- **Приглашение.** Если предел достигнут, публикация не удалась или платформа не может
+  запустить процесс, `Updater::ShowRestartPrompt` оставляет экран обновления с просьбой
+  перезапустить клиент, пока его не закроют. Если во встроенном шрифте нет нужных букв,
+  текст показывает системное окно.
+
+У headless-клиента нет ожидающего пользователя, поэтому он не перезапускается и не
+показывает приглашение, а сразу возвращает результат, после чего host продвигает файл и
+выходит. Нужна именно проверка `App->IsHeadless()` во время работы, так как
 `FO_HEADLESS_APP` относится к app-target и не задаётся при компиляции `ClientLib`.
 
 Перезагрузка внутри процесса небезопасна по двум независимым причинам:
@@ -629,7 +648,7 @@ Linux и macOS.
 
 Минимальный набор project-owned release tests:
 
-- outdated runtime доходит до restart prompt, promotion, exit и успешного следующего запуска;
+- outdated runtime доходит до promotion, exit и нового процесса, который сам входит в игру;
 - corrupt resource/native binary, missing resource pack и отсутствие target payload на server завершаются предсказуемо;
 - interrupted transfer возобновляется, stale staging восстанавливается, repeated outdated launch не зацикливается, invalid selector безопасно отклоняется;
 - postfix-варианты не конфликтуют, а client symbols из server package разрешают отчёт stripped client, если пакет их хранит;
@@ -687,8 +706,9 @@ response. Подробная граница описана в
     │     │     │             └── else                  → binaries mode → write ClientBinaries to
     │     │     │                                          `<live>-staging`, try immediate promote, or verify `<live>`,
     │     │     │                                          finish BinariesStaged
-    │     │     ├── On BinariesStaged: set ResultKind = ReloadRequested, RequestedRuntimePath
-    │     │     ├── On SettingsRestartRequired: quit without a reload request
+    │     │     ├── On BinariesStaged: publish the runtime, start a new process (or hold the restart prompt),
+    │     │     │     set ResultKind = ReloadRequested, RequestedRuntimePath
+    │     │     ├── On SettingsRestartRequired: start a new process (or hold the prompt), no reload request
     │     │     ├── On any other non-success result: ShowUpdaterFailure(result, shortage) and quit
     │     │     └── DLL tears down its App and global data; the module stays loaded
     │     └── If ResultKind == ReloadRequested: PromoteStagedReloadForRestart
@@ -713,7 +733,15 @@ constructor или headless variant нет. Splash UI общий, а terminal st
 
 До начала загрузки клиент проверяет, сколько байтов должно поместиться одновременно. Исходный пакет, патч, частичная загрузка или замена файла могут изменить итоговый объём. Сохраняются проверки перед записью. Размеры целых пакетов служат верхней границей для ещё не рассчитанных патчей только в сообщении об ошибке. Если свободный объём известен, клиент вычитает его и округляет разницу вверх до целых МиБ. Если измерения нет, он указывает весь необходимый объём.
 
-Чтобы показать перевод до загрузки обычных пакетов, включите коллекцию текстов `Updater` в пакет `Embedded` с помощью обработчика `Text`. Добавьте `Updater` в `Baking.ClientTextCollections` и задайте ключи `FreeDiskSpace` (сколько ещё освободить) и `RequiredDiskSpace` (сколько требуется всего). Оба текста содержат подстановки `{mb}` и `{volume}`. Среда выполнения читает `Embedded.Updater.<Client.Language>.fotxt-bin` из исполняемого файла. Если языка или ключа нет либо у загрузчика ещё нет настроек клиента, доступна встроенная подсказка на английском.
+Чтобы показать перевод до загрузки обычных пакетов, включите коллекцию текстов `Updater` в пакет `Embedded` с помощью обработчика `Text` и добавьте `Updater` в `Baking.ClientTextCollections`. Ключи:
+
+| Где | Ключи |
+|-----|-------|
+| Экран обновления | `CheckLocalFiles`, `CheckUpdates`, `ConnectToServer`, `ConnectionEstablished`, `ConnectionFailure`, `CantConnectToServer`, `Reconnecting` (`{attempt}`, `{total}`), `WaitingForAnotherClient`, `FilesystemError`, `MegabytesUnit`, `RestartRequired` |
+| Итоговое окно | `UpdateFailed`, `UpdaterOutdated`, `ServerMissingNativeUpdate` (`{target}`), `UpdateFromStore`, `ReloadPage` (Web), `MetadataMismatch`, `ServerUnavailable`, `NotEnoughDiskSpace` |
+| Окно о нехватке места | `FreeDiskSpace` (сколько ещё освободить), `RequiredDiskSpace` (сколько требуется всего), оба с `{mb}` и `{volume}` |
+
+Адрес полного клиента принадлежит проекту, поэтому указывайте его в текстах проекта. Экран обновления рисует только встроенным шрифтом: строка, для которой в нём нет букв, показывается там на английском. Окна используют системные шрифты и всегда показывают перевод. Среда выполнения читает `Embedded.Updater.<Client.Language>.fotxt-bin` из исполняемого файла. Если языка или ключа нет либо у загрузчика ещё нет настроек клиента, доступна встроенная подсказка на английском.
 
 То же сообщение игрок видит, когда место кончилось вне updater. `ClientFrame` перехватывает `DiskSpaceException`, которое бросает распаковка managed runtime, managed assemblies или библиотеки нативных скриптов при создании клиента, и завершает работу без crash report. Runtime host показывает его, если из-за нехватки места не удалось продвинуть подготовленный runtime или записать bootstrap-файл.
 
@@ -735,7 +763,7 @@ compatibility на этих платформах updater возвращает `P
 | Соединение оборвалось посреди обновления | экран обновления показывает `Connection lost, reconnecting (attempt N of 5)`, log — `Client updater: connection lost, reconnecting in N ms`; запуск продолжается сам или заканчивается `ConnectionFailed` |
 | На томе нет места для обновления или для распаковки script runtime | message box `Not enough disk space (C:). Free up another N MB and start the game again.`, log `Client updater: not enough disk space`, затем terminal result `NotEnoughDiskSpace` либо `Client runtime: can't start, DiskSpaceException`; crash report намеренно не создаётся |
 | Поколение updater не совпадает | server log `Connected client X has outdated updater version Y`; message box клиента `Client updater is incompatible with this server. Please install the latest full client package.` |
-| Gameplay version outdated на self-update platform | ответ на connect — `CompatibilityOutdated`; updater переходит в native binary mode, подготавливает runtime, показывает restart prompt, возвращает `ReloadRequested`; host продвигает файл и выходит |
+| Gameplay version outdated на self-update platform | ответ на connect — `CompatibilityOutdated`; updater переходит в native binary mode, подготавливает и публикует runtime, запускает новый процесс, возвращает `ReloadRequested`; host выходит |
 | Gameplay version outdated в Web/iOS/Android | message box `Client outdated, please update via your app store` (Web: `Client outdated, please reload the page`), затем exit без native self-update; статическая native script library из другой bake сначала пишет в log `Linked native script library comes from another bake than the server metadata` |
 | Неверный file index/offset | server warning `Wrong file index ...` или `Wrong update file offset ...`, затем disconnect |
 | Client data не совпадает с server data | server log `Connected client X runs metadata version A while the server runs B`; updater log называет local version, server version и resource directory. Найдите каталог из другой bake |
@@ -744,12 +772,12 @@ compatibility на этих платформах updater возвращает `P
 | Server не имеет target payload | `Server doesn't provide a native client update for binary target <target>` |
 | Остался staging | следующий startup выполняет `ApplyStagedBinaryUpdate` до load runtime |
 | Linux каждый раз пишет `LoadModule failed` | проверить `-Wl,-Bsymbolic` и отсутствие initial-exec TLS; standalone `dlopen` выявит `cannot allocate memory in static TLS block`; silent embedded fallback иначе создаёт update loop |
-| Update завершился и ждёт на screen | ожидаемое поведение: закрыть client после prompt; host продвинет runtime и выйдет, следующий процесс выполнит единственный `InitApp` |
+| Update завершился и ждёт на screen | client не смог перезапуститься сам, причину называет строка `Client relaunch:` или `Client runtime: failed to ...` в его log. Закройте его и запустите снова. Runtime старше автоматического перезапуска ждёт здесь всегда |
 | Client stack trace содержит frames `<module>+0x<offset>` и `Assembly!0x<token>+IL_0x<offset>`, за которыми идёт таблица `Modules:` | ожидаемо для stripped client: символов у него нет, а message box показывает только ошибку. Разрешите отчёт server package той же сборки: `python BuildTools/symbolize_stack.py <log> --symbols <server-package>/ClientSymbols`. Engine module без символов в выводе принадлежит другой сборке; system libraries остаются неразрешёнными |
 
 Локальная приёмка:
 
-1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, selector round-trip, validation, live selection, staging и fallback; `Test_ClientUpdater.cpp` — раскладку splash, недоступный или молчащий server, directory lock, восстановление backup и запись selector; `Test_ClientServerIntegration.cpp` выполняет обновления с живым server; `Test_UpdaterBackend.cpp` — формат descriptor и platform-specific packs; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
+1. Соберите и запустите generated unit-test target проекта. `Test_ClientRuntimeApi.cpp` проверяет ABI, exports/results, билет и предел перезапусков, публикацию runtime, selector round-trip, validation, live selection, staging и fallback; `Test_ClientUpdater.cpp` — раскладку splash, недоступный или молчащий server, directory lock, восстановление backup и запись selector; `Test_ClientServerIntegration.cpp` выполняет обновления с живым server; `Test_UpdaterBackend.cpp` — формат descriptor и platform-specific packs; `Test_DiskFileSystem.cpp` — parity hash и writable path; `Test_Platform.cpp` — user data base; `Test_Settings.cpp` — inheritance `UpdateFilesInMemory` и read-only `Common.UserWritablePath`; application-config tests покрывают CLI/marker resolution, раннее размещение log/config и fail-safe creation.
 2. Соберите generated client host. На native platform зависимость должна построить runtime alias рядом с host. Отдельно соберите runtime target для isolated validation.
 3. Запустите host с bundled runtime и подтвердите DLL happy path, resource update и вход в игру.
 4. Запустите с `--ClientLibPath <path>` и валидным alternate runtime.
@@ -757,7 +785,7 @@ compatibility на этих платформах updater возвращает `P
 6. Укажите invalid path без strict compatibility: host должен перейти на embedded client.
 7. Соберите project-owned packaged server и проверьте `PlatformBinaries/<target>/<name><ext>` и полный список `.fores` баз ресурсов.
 8. Прервите network mid-download и подключитесь снова: `GetUpdateFile` должен продолжить с temp-file size без полной загрузки.
-9. Соедините client со старой `FO_COMPATIBILITY_VERSION` и новый server. После prompt закройте client: host должен заменить `<live>-staging`, выйти без load и загрузить promoted runtime только при следующем запуске.
+9. Соедините client со старой `FO_COMPATIBILITY_VERSION` и новый server. Client должен заменить `<live>` файлом `<live>-staging` и выйти без load, а новый процесс — сам загрузить promoted runtime и войти в игру. С `--Network.ForceCompatibilityVersion <other>` обновление не применяется никогда: после трёх перезапусков client обязан остановиться на приглашении.
 10. Убейте host во время binary download. При restart полный staging продвигается, а неполный temp продолжается обычным updater session.
 11. Для installed smoke добавьте `INSTALLED`, запустите без writable-path CLI override и проверьте per-OS root плюс `FO_NICE_NAME`, cache/log/overlay, selector и повторный launch. Прогоните и обновление resource pack, и обновление native runtime: после перезапуска gameplay обязан читать обновлённый writable pack, а не замороженный аналог из install directory. Затем испортите selector и подтвердите fallback к install-dir runtime.
 
@@ -785,7 +813,7 @@ path, где preferences ещё нет, действуют текущие, а `P
 
 `GlobalSettings::HasEngineSettingsChanges` сравнивает типизированные поля движка и
 объявления resource packs. Отличие возвращает `UpdaterResult::SettingsRestartRequired`:
-экран ждёт закрытия, headless-клиент завершается. Перед выходом persistent writes
+клиент запускает новый процесс или показывает приглашение, headless-клиент завершается. Перед выходом persistent writes
 сбрасываются. Native-модули не продвигаются; этот успешный переход конфигурации
 не считается падением.
 
