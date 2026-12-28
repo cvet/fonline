@@ -22,11 +22,14 @@ public static class Invariant
     // verify(cond, message) -- the common form. Throws when the invariant is broken.
     //
     // `condition` is a predicate. Write it as if this call were stripped like an assert: work the rest of the
-    // method depends on happens first, and Verify only reads the answer
+    // method depends on happens first, and Verify only reads the answer.
+    //
+    // The throw sits in Failed: a method with its own throw is not inlined, and scripts pass this check hundreds of
+    // times a frame
     public static void Verify([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, string message)
     {
         if (!condition) {
-            throw new System.InvalidOperationException(message);
+            Failed(message);
         }
     }
 
@@ -111,7 +114,7 @@ public static class Invariant
         where T : class
     {
         if (value == null) {
-            throw new System.InvalidOperationException(message);
+            Failed(message);
         }
 
         return value;

@@ -19,6 +19,21 @@ static auto MakeTempTestDir(string_view name) -> string
 
 TEST_CASE("DiskFileSystem")
 {
+    SECTION("FileSizeReportsWhyItIsUnknown")
+    {
+        string temp_dir {MakeTempTestDir("file_size_error")};
+        auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+        string file_path {strex(temp_dir).combine_path("file").str()};
+        REQUIRE(fs::write_file(file_path, "abc"));
+
+        std::error_code error {std::make_error_code(std::errc::permission_denied)};
+        CHECK(fs::file_size(file_path, error) == optional<uint64_t> {3});
+        CHECK_FALSE(error);
+
+        CHECK_FALSE(fs::file_size(strex(temp_dir).combine_path("missing/child").str(), error).has_value());
+        CHECK(error == std::errc::no_such_file_or_directory);
+    }
+
     SECTION("DurableNewWriteAndAtomicReplacementPreserveExistingTargets")
     {
         string temp_dir {MakeTempTestDir("diskfs_atomic_replace")};

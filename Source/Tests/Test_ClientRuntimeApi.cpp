@@ -38,9 +38,10 @@ TEST_CASE("ClientRuntimeApi")
 
     SECTION("OnlyClientSideUpdaterFailuresAreReported")
     {
-        // A server that is down, restarting or unreachable is the one terminal result that says nothing
-        // about this client, so it must never reach the crash reporter - one event per player per restart
+        // An unreachable server and a full disk say nothing about this client, so neither may reach the crash
+        // reporter: that is one event per player per restart, or per launch until the player frees space
         CHECK_FALSE(IsUpdaterFailureReportable(UpdaterResult::ConnectionFailed));
+        CHECK_FALSE(IsUpdaterFailureReportable(UpdaterResult::NotEnoughDiskSpace));
 
         CHECK(IsUpdaterFailureReportable(UpdaterResult::Failed));
         CHECK(IsUpdaterFailureReportable(UpdaterResult::MetadataMismatch));

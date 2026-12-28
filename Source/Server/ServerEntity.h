@@ -49,8 +49,13 @@ public:
         return GetParentRaw().dyn_cast<const T>();
     }
 
+    // Unloading is the teardown step that keeps the database record: IsDestroying already holds, but property changes
+    // are still saved until MarkAsDestroying
+    using Entity::IsUnloading;
+    using Entity::MarkAsUnloading;
+
     // Unchecked parent accessor — for the lock machinery only
-    [[nodiscard]] auto GetParentRaw() const noexcept -> refcount_nptr<ServerEntity>;
+    [[nodiscard]] refcount_nptr<ServerEntity> GetParentRaw() const noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
 
     // Return an owning handle to the entity that should be auto-widened into the SyncContext alongside this
     // one, outside of the parent-chain. Owning, because the caller reads the link before covering its target
@@ -61,7 +66,7 @@ public:
 
     void SetInitCalled() noexcept;
     void SetEntityLock(nptr<EntityLock> lock) noexcept;
-    void SetParent(nptr<ServerEntity> parent) noexcept;
+    void SetParent(nptr<ServerEntity> parent) noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
 
 protected:
     ServerEntity(ptr<ServerEngine> engine, ident_t id, ptr<const PropertyRegistrar> registrar, nptr<const Properties> props, nptr<const Properties> base_props) noexcept;

@@ -95,8 +95,40 @@ function(DisableLibWarnings)
 			# two's-complement target the engine builds for, and the encoder reaches it on the first Ogg bake. The
 			# shift-exponent check stays on everywhere, and our own code is unaffected by this exclusion
 			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>,$<CONFIG:San_Undefined,San_Address_Undefined>>:-fno-sanitize=function$<COMMA>alignment$<COMMA>pointer-overflow$<COMMA>shift-base>
+			#
+			# Coverage reports exclude vendored sources, so they are not instrumented. Besides the cost, one unreadable mapping
+			# makes llvm-cov reject the whole binary: Clang 20 and newer write such a mapping for FreeType's ftbase.c
+			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<BOOL:${FO_CODE_COVERAGE}>,$<CXX_COMPILER_ID:Clang,AppleClang>,$<NOT:$<BOOL:${MSVC}>>>:-fno-profile-instr-generate
+				-fno-coverage-mapping>
 			$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CXX_COMPILER_ID:MSVC>>:/W0>)
 	endforeach()
+endfunction()
+
+# Every warning of an own target is an error, so a diagnostic is either fixed or not enabled. The flags are set per
+# target: vendored targets never receive them, and their headers arrive through AddSystemIncludeDirectories
+function(EnableSourceWarnings target)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+		set(warnings ${FO_CLANG_SOURCE_WARNINGS})
+	elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set(warnings ${FO_GCC_SOURCE_WARNINGS})
+	elseif(MSVC)
+		set(warnings ${FO_MSVC_SOURCE_WARNINGS})
+	else()
+		AbortMessage("No warning set for compiler ${CMAKE_CXX_COMPILER_ID}")
+	endif()
+
+	target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${warnings}>")
+endfunction()
+
+# UBSan checks outside -fsanitize=undefined. Division by zero is defined for IEEE floats, and vendored code relies on it,
+# but in own code it is a missed case; local-bounds covers the pointer arithmetic that the array check does not follow.
+# The fuzzer grows its inputs by the coverage of the same code
+function(EnableSourceSanitizers target)
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+		target_compile_options(${target} PRIVATE
+			$<$<CONFIG:San_Undefined,San_Address_Undefined>:-fsanitize=float-divide-by-zero$<COMMA>local-bounds>
+			$<$<BOOL:${FO_FUZZING}>:-fsanitize=fuzzer-no-link>)
+	endif()
 endfunction()
 
 macro(AddCompileOptionsCCXX)
@@ -178,6 +210,13 @@ endmacro()
 macro(AddIncludeDirectories)
 	foreach(dir ${ARGN})
 		include_directories("${dir}")
+	endforeach()
+endmacro()
+
+# Headers of vendored libraries: own sources include them, but their warnings are not ours to fix
+macro(AddSystemIncludeDirectories)
+	foreach(dir ${ARGN})
+		include_directories(SYSTEM "${dir}")
 	endforeach()
 endmacro()
 
@@ -550,7 +589,7 @@ macro(AddStaticThirdPartyLibrary target)
 	StatusMessage("+ ${target}")
 
 	if(STATIC_LIB_INCLUDE_DIRS)
-		AddIncludeDirectories(${STATIC_LIB_INCLUDE_DIRS})
+		AddSystemIncludeDirectories(${STATIC_LIB_INCLUDE_DIRS})
 	endif()
 
 	set(_fo_prev_folder "${CMAKE_FOLDER}")
@@ -651,6 +690,8 @@ macro(AddCoreStaticLibrary target sourceList)
 	endif()
 	AddLibrary(${target} STATIC EXCLUDE_FROM_ALL ${${sourceList}})
 	SetupUnityBuild(${target})
+	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	if(CORE_LIB_APPEND_TO_GROUP STREQUAL "FO_CORE_LIBS_GROUP")
 		set(CMAKE_FOLDER "${_fo_prev_folder}")
 		SetTargetProperty(${target} FOLDER "CoreLibs")
@@ -666,6 +707,25 @@ macro(AddCoreStaticLibrary target sourceList)
 	endif()
 endmacro()
 
+function(TrackManagedRuntimeLinkInputs target)
+	if(FO_MANAGED_SCRIPTING AND FO_MANAGED_RUNTIME_ARCHIVES)
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${FO_MANAGED_RUNTIME_ARCHIVES})
+		if(FO_DOTNET_DIR AND FO_MONO_READY_MARKER)
+			set(runtime_marker "${FO_DOTNET_DIR}/${FO_MONO_READY_MARKER}")
+			set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${runtime_marker}")
+			if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+				set(marker_source "${CMAKE_CURRENT_BINARY_DIR}/ManagedLinkMarkers/${target}/$<CONFIG>/marker.c")
+				file(GENERATE OUTPUT "${marker_source}" CONTENT "typedef int fo_managed_runtime_link_marker;\n")
+				add_custom_command(OUTPUT "${marker_source}"
+					COMMAND ${CMAKE_COMMAND} -E touch "${marker_source}"
+					DEPENDS "${runtime_marker}"
+					VERBATIM)
+				target_sources(${target} PRIVATE "${marker_source}")
+			endif()
+		endif()
+	endif()
+endfunction()
+
 macro(SetupApplicationTarget target)
 	set(options WRITE_BUILD_HASH)
 	set(oneValueArgs OUTPUT_NAME TESTING_APP HEADLESS_APP NATIVE_SCRIPT_ROLE)
@@ -674,6 +734,8 @@ macro(SetupApplicationTarget target)
 
 	StatusMessage("+ ${target}")
 	SetupUnityBuild(${target})
+	EnableSourceWarnings(${target})
+	EnableSourceSanitizers(${target})
 	AppendList(FO_APPLICATIONS_GROUP "${target}")
 	SetTargetProperty(${target} FOLDER "Applications")
 
@@ -722,6 +784,8 @@ macro(SetupApplicationTarget target)
 	if(APP_TARGET_LINK_LIBS)
 		TargetLinkLibraries(${target} ${APP_TARGET_LINK_LIBS})
 	endif()
+
+	TrackManagedRuntimeLinkInputs(${target})
 
 	if(APP_TARGET_WRITE_BUILD_HASH)
 		WriteBuildHash(${target})
@@ -820,6 +884,10 @@ macro(AddSharedApplication target sourceFile)
 		# definitions so it keeps private global data and allocator state instead of interposing
 		# on the host's copies; the host/runtime C ABI never transfers ownership across modules
 		TargetLinkOptions(${target} PRIVATE -Wl,-Bsymbolic)
+
+		# A symbol the module lacks would silently bind to the host's copy, or fail in a host without one. A sanitizer
+		# module leaves the runtime undefined on purpose: it comes from the host
+		TargetLinkOptions(${target} PRIVATE $<$<NOT:${expr_SanitizerConfigs}>:-Wl,-z,defs>)
 	endif()
 
 	if(APP_SHARED_NO_PREFIX)

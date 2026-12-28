@@ -18,7 +18,7 @@ This guide explains where to start when navigating `Source/`. It complements the
 - Changing client-side runtime or views: `Source/Client/`.
 - Changing authoritative world/server behavior: `Source/Server/`.
 - Changing scripting integration or script-visible native methods: `Source/Scripting/`.
-- Changing developer tools, baking, mapper, or editors: `Source/Tools/`.
+- Changing developer tools, baking, Mapper, or viewers: `Source/Tools/`.
 - Changing application/window/rendering abstraction: `Source/Frontend/`.
 - Looking for behavior examples or regression coverage: `Source/Tests/`.
 
@@ -131,7 +131,7 @@ script checks and described in
 
 ## `Source/Applications/`
 
-Contains app and library entry points. Examples include client, server variants, mapper, editor, baker, AngelScript compiler, Managed script baker, and testing app wrappers. Build target wiring is in `BuildTools/cmake/stages/Applications.cmake`.
+Contains app and library entry points. Examples include client, server variants, Mapper, animation/particle/geometry viewers, baker, AngelScript compiler, Managed script baker, and testing app wrappers. `NativeScriptLinkedLibrary.cpp` is the entry of a statically linked native script library. Build target wiring is in `BuildTools/cmake/stages/Applications.cmake`.
 
 See [Applications](../../reference/applications.md).
 
@@ -148,7 +148,9 @@ Shared runtime code used by client/server/tools/scripts. Key areas include:
 - Engine base and shared setup: `EngineBase.*`, `Common.*`.
 - Entities/properties/prototypes: `Entity.*`, `EntityProperties.*`, `EntityProtos.*`, `Properties.*`, `ProtoManager.*`.
 - Maps and movement: `MapLoader.*`, `Geometry.*`, `Movement.*`, `PathFinding.*`, `LineTracer.*`.
-- Networking primitives: `NetBuffer.*`, `NetworkUdp.*`, and the shared updater file-list parser `UpdateDescriptor.*`.
+- Networking primitives: `NetBuffer.*`, `NetworkUdp.*`, `RemoteCall.*`, and the shared updater file-list parser `UpdateDescriptor.*`.
+- Channel security: `SecureChannel.*` over `NoiseProtocol.*`; see [Authority and Networking](../../explanation/authority-and-networking/).
+- Agent interface host shared by applications: `AgentHost.*`; see [Agent Protocol](../../how-to/agent-protocol.md).
 - Config/data access: `ConfigFile.*`, `DataSource.*`, `ResourcePack.*`, `ResourceIndex.*`, `FileSystem.*`, `CacheStorage.*`.
 - Shared presentation metadata and resources: `AnimationInfo.*`, `ModelBounds.*`, `ResourceDefaults.*`, `SpriteResource.*`.
 - Script bridge: `ScriptSystem.*`.
@@ -165,20 +167,20 @@ Keep authoritative game-state decisions out of the client unless the server cont
 
 ## `Source/Server/`
 
-Authoritative runtime. It includes server startup/composition, players, critters, items, maps, locations, entity managers, data validation, database backends, network-server transport variants, server connections, and updater backend support.
+Authoritative runtime. It includes server startup/composition, players, critters, items, maps, locations, entity managers, data validation, database backends, network-server transport variants, server connections, the worker pool (`WorkerPool.*`), entity locking (`EntitySync.*`), visibility hooks (`ServerHooks.*`), and updater backend support.
 
 Server behavior is usually where persistence, validation, and authoritative entity lifecycle questions start.
 
 ## `Source/Scripting/`
 
-Script integration and script-visible native method registration. `AngelScript/` and `Managed/` are implemented backends; `Managed/` also owns C# CoreScripts, analyzers, runtime hosting, and backend tests. `Native/` is only a reserved source-root placeholder in the current tree, and the obsolete `Mono/` prototype no longer exists. Registration files are grouped by runtime side and entity type, such as common/client/server global methods and critter/item/map/player methods. Start with [Scripting](../../explanation/scripting-runtime/) and use [Managed C# Scripting](../../how-to/scripting/managed-csharp.md) or [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md) for the selected backend.
+Script integration and script-visible native method registration. `AngelScript/`, `Managed/`, and `Native/` hold the three backends. `Managed/` also owns C# CoreScripts, analyzers, runtime hosting, and backend tests. `Native/` owns the C boundary, the module SDK, the role manifest, and the library host of the optional C++20-module backend. Registration files are grouped by runtime side and entity type, such as common/client/server global methods and critter/item/map/player methods. Start with [Scripting](../../explanation/scripting-runtime/) and use [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), [Native C++ Scripting](../../how-to/scripting/native-cpp.md), or [AngelScript Style and Refactoring](../../how-to/scripting/style-and-refactoring.md) for the selected backend.
 
 Use [Nullability](../../../Nullability.md) when changing nullable script/native signatures.
 
 ## `Source/Tools/`
 
 Developer and build-time tools. Current tool files include baker classes,
-config/effect/image/map/model/proto/text bakers, Mapper, AnimationViewer,
+audio/config/effect/image/map/metadata/model/particle/proto/script/text bakers, Mapper, AnimationViewer,
 ParticleViewer, GeometryViewer, and the Mapper-hosted SPARK particle editor. The current tree
 has no generic Editor or AssetExplorer implementation.
 
@@ -195,13 +197,13 @@ TrueType faces likewise have no dedicated baker: route raw-copy settings through
 
 ## `Source/Frontend/`
 
-Application and rendering abstraction. It contains `Application*.cpp` variants and rendering backends such as Direct3D, OpenGL, null rendering, and shared rendering interfaces.
+Application and rendering abstraction. It contains `Application*.cpp` variants and the Direct3D, OpenGL, Vulkan, SDL_GPU, and null rendering backends, and shared rendering interfaces.
 
 This layer is relevant for native client startup, headless modes, testing, Web, and Android platform notes.
 
 ## `Source/Tests/`
 
-The tests are the executable knowledge base for many engine subsystems. File names are grouped by subsystem (`Test_Geometry.cpp`, `Test_NetBuffer.cpp`, `Test_DataBase.cpp`, `Test_AngelScript*.cpp`, `Test_ManagedScriptBaker.cpp`, etc.). Expand the [Source/Tests README](../../../../Source/Tests/README.md) when adding new test categories, and reconcile [Testing](../../../Testing.md) against the current runner and generated targets.
+The tests are the executable knowledge base for many engine subsystems. File names are grouped by subsystem (`Test_Geometry.cpp`, `Test_NetBuffer.cpp`, `Test_DataBase.cpp`, `Test_AngelScript*.cpp`, `Test_ManagedScript*.cpp`, `Test_NativeScripting.cpp`, etc.). Expand the [Source/Tests README](../../../../Source/Tests/README.md) when adding new test categories, and reconcile [Testing](../../../Testing.md) against the current runner and generated targets.
 
 ## Navigation anti-patterns
 

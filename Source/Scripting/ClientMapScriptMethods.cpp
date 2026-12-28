@@ -100,6 +100,7 @@ FO_SCRIPT_API void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHold
 
     if (!no_light) {
         self->SetupSpriteLight(mspr, corner);
+        mspr->SetLitParticle(mapSpr->LitParticle);
     }
 
     if (!is_flat && !disable_egg) {
@@ -645,7 +646,7 @@ FO_SCRIPT_API int32_t Client_Map_GetPathLength(ptr<MapView> self, mpos fromHex, 
     }
 
     if (GeometryHelper::GetDistance(fromHex, toHex) <= 1) {
-        return cut > 0 ? 0 : 1;
+        return fromHex == toHex || cut > 0 ? 0 : 1;
     }
 
     mpos to_hex {toHex};
@@ -1046,7 +1047,7 @@ FO_SCRIPT_API nptr<SpritePattern> Client_Map_RunSpritePattern(ptr<MapView> self,
         throw ScriptException("Invalid sprite count");
     }
 
-    auto sprite_pattern {self->RunSpritePattern(spriteName, spriteCount)};
+    auto sprite_pattern {self->RunSpritePattern(spriteName, numeric_cast<size_t>(spriteCount))};
     return sprite_pattern;
 }
 

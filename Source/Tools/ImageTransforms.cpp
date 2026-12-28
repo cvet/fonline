@@ -180,16 +180,16 @@ auto SelectImageSequence(const ImageImport::FrameCollection& source, optional<in
 
 static auto CropImageFrame(const ImageImport::FrameShot& source, array<int32_t, 4> crop, string_view fname) -> ImageImport::FrameShot
 {
-    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * source.Size.height * 4, "FOFRM source RGBA payload does not match dimensions", fname);
+    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * numeric_cast<size_t>(source.Size.height) * 4, "FOFRM source RGBA payload does not match dimensions", fname);
     FO_VERIFY_AND_THROW(crop[0] >= 0 && crop[1] >= 0 && crop[2] > 0 && crop[3] > 0 && numeric_cast<int64_t>(crop[0]) + crop[2] <= source.Size.width && numeric_cast<int64_t>(crop[1]) + crop[3] <= source.Size.height, "FOFRM Crop lies outside its input frame", fname);
 
     auto result {source};
     result.Size = {crop[2], crop[3]};
-    result.Data.resize(numeric_cast<size_t>(result.Size.width) * result.Size.height * 4);
+    result.Data.resize(numeric_cast<size_t>(result.Size.width) * numeric_cast<size_t>(result.Size.height) * 4);
 
     for (int32_t y {0}; y < result.Size.height; y++) {
-        size_t start {(numeric_cast<size_t>(y + crop[1]) * source.Size.width + crop[0]) * 4};
-        std::copy_n(source.Data.begin() + start, numeric_cast<size_t>(result.Size.width) * 4, result.Data.begin() + numeric_cast<size_t>(y) * result.Size.width * 4);
+        size_t start {(numeric_cast<size_t>(y + crop[1]) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(crop[0])) * 4};
+        std::copy_n(source.Data.begin() + numeric_cast<ptrdiff_t>(start), numeric_cast<size_t>(result.Size.width) * 4, result.Data.begin() + numeric_cast<ptrdiff_t>(numeric_cast<size_t>(y) * numeric_cast<size_t>(result.Size.width) * 4));
     }
 
     return result;
@@ -197,7 +197,7 @@ static auto CropImageFrame(const ImageImport::FrameShot& source, array<int32_t, 
 
 static auto ResizeEncodedColorFrame(const ImageImport::FrameShot& source, isize32 size, string_view fname) -> ImageImport::FrameShot
 {
-    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * source.Size.height * 4, "FOFRM resize source RGBA payload does not match dimensions", fname, source.Size, source.Data.size());
+    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * numeric_cast<size_t>(source.Size.height) * 4, "FOFRM resize source RGBA payload does not match dimensions", fname, source.Size, source.Data.size());
 
     if (source.Size == size) {
         return source;
@@ -211,7 +211,7 @@ static auto ResizeEncodedColorFrame(const ImageImport::FrameShot& source, isize3
         .PreserveHiddenColor = source.PreserveHiddenColor,
     };
 
-    resized.Data.resize(numeric_cast<size_t>(size.width) * size.height * 4);
+    resized.Data.resize(numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height) * 4);
 
     if (source.Size.width == 0 || source.Size.height == 0) {
         return resized;
@@ -233,10 +233,10 @@ static auto ResizeEncodedColorFrame(const ImageImport::FrameShot& source, isize3
             int32_t x1 {std::min(x0 + 1, source.Size.width - 1)};
             uint64_t fx {numeric_cast<uint64_t>(source_x % pixel_unit)};
             array<size_t, 4> positions {
-                (numeric_cast<size_t>(y0) * source.Size.width + x0) * 4,
-                (numeric_cast<size_t>(y0) * source.Size.width + x1) * 4,
-                (numeric_cast<size_t>(y1) * source.Size.width + x0) * 4,
-                (numeric_cast<size_t>(y1) * source.Size.width + x1) * 4,
+                (numeric_cast<size_t>(y0) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(x0)) * 4,
+                (numeric_cast<size_t>(y0) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(x1)) * 4,
+                (numeric_cast<size_t>(y1) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(x0)) * 4,
+                (numeric_cast<size_t>(y1) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(x1)) * 4,
             };
 
             array<uint64_t, 4> weights {
@@ -257,7 +257,7 @@ static auto ResizeEncodedColorFrame(const ImageImport::FrameShot& source, isize3
                 }
             }
 
-            size_t destination {(numeric_cast<size_t>(y) * size.width + x) * 4};
+            size_t destination {(numeric_cast<size_t>(y) * numeric_cast<size_t>(size.width) + numeric_cast<size_t>(x)) * 4};
             uint8_t alpha {numeric_cast<uint8_t>((sums[3] + weight_unit / 2) / weight_unit)};
             resized.Data[destination + 3] = alpha;
 
@@ -584,7 +584,7 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
         return ResizeEncodedColorFrame(source, size, fname);
     }
 
-    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * source.Size.height * 4, "FOFRM resize source RGBA payload does not match dimensions", fname, source.Size, source.Data.size());
+    FO_VERIFY_AND_THROW(source.Data.size() == numeric_cast<size_t>(source.Size.width) * numeric_cast<size_t>(source.Size.height) * 4, "FOFRM resize source RGBA payload does not match dimensions", fname, source.Size, source.Data.size());
 
     if (source.Size == size) {
         return source;
@@ -592,7 +592,7 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
 
     auto result {source};
     result.Size = size;
-    result.Data.assign(numeric_cast<size_t>(result.Size.width) * result.Size.height * 4, 0);
+    result.Data.assign(numeric_cast<size_t>(result.Size.width) * numeric_cast<size_t>(result.Size.height) * 4, 0);
 
     if (source.Size.width == 0 || source.Size.height == 0) {
         return result;
@@ -609,13 +609,13 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
 
     for (int32_t y {0}; y < size.height; y++) {
         for (int32_t x {0}; x < size.width; x++) {
-            size_t destination {(numeric_cast<size_t>(y) * result.Size.width + x) * 4};
+            size_t destination {(numeric_cast<size_t>(y) * numeric_cast<size_t>(result.Size.width) + numeric_cast<size_t>(x)) * 4};
 
             if (transform.Resample == ImageResample::Nearest) {
                 int32_t sx {numeric_cast<int32_t>((2 * numeric_cast<int64_t>(x) + 1) * source.Size.width / (2 * size.width))};
                 int32_t sy {numeric_cast<int32_t>((2 * numeric_cast<int64_t>(y) + 1) * source.Size.height / (2 * size.height))};
-                size_t position {(numeric_cast<size_t>(sy) * source.Size.width + sx) * 4};
-                std::copy_n(source.Data.begin() + position, 4, result.Data.begin() + destination);
+                size_t position {(numeric_cast<size_t>(sy) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(sx)) * 4};
+                std::copy_n(source.Data.begin() + numeric_cast<ptrdiff_t>(position), 4, result.Data.begin() + numeric_cast<ptrdiff_t>(destination));
                 continue;
             }
 
@@ -624,7 +624,7 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
             uint64_t total {0};
 
             auto sample {[&](int32_t sx, int32_t sy, uint64_t weight) {
-                size_t position {(numeric_cast<size_t>(sy) * source.Size.width + sx) * 4};
+                size_t position {(numeric_cast<size_t>(sy) * numeric_cast<size_t>(source.Size.width) + numeric_cast<size_t>(sx)) * 4};
                 uint64_t alpha {source.Data[position + 3]};
                 total += weight;
                 sums[3] += weight * alpha;
@@ -647,10 +647,10 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
             if (transform.Resample == ImageResample::Bilinear) {
                 auto ax {axis(x, source.Size.width, size.width)};
                 auto ay {axis(y, source.Size.height, size.height)};
-                sample(ax[0], ay[0], numeric_cast<uint64_t>(unit - ax[2]) * (unit - ay[2]));
-                sample(ax[1], ay[0], numeric_cast<uint64_t>(ax[2]) * (unit - ay[2]));
-                sample(ax[0], ay[1], numeric_cast<uint64_t>(unit - ax[2]) * ay[2]);
-                sample(ax[1], ay[1], numeric_cast<uint64_t>(ax[2]) * ay[2]);
+                sample(ax[0], ay[0], numeric_cast<uint64_t>(unit - ax[2]) * numeric_cast<uint64_t>(unit - ay[2]));
+                sample(ax[1], ay[0], numeric_cast<uint64_t>(ax[2]) * numeric_cast<uint64_t>(unit - ay[2]));
+                sample(ax[0], ay[1], numeric_cast<uint64_t>(unit - ax[2]) * numeric_cast<uint64_t>(ay[2]));
+                sample(ax[1], ay[1], numeric_cast<uint64_t>(ax[2]) * numeric_cast<uint64_t>(ay[2]));
             }
             else {
                 int64_t left {numeric_cast<int64_t>(x) * source.Size.width};
@@ -707,7 +707,7 @@ static auto ResizeImageFrame(const ImageImport::FrameShot& source, isize32 size,
 static auto TransformImagePixels(ImageImport::FrameShot frame, const ImageTransform& transform, string_view fname) -> ImageImport::FrameShot
 {
     frame.PreserveHiddenColor = frame.PreserveHiddenColor || transform.PixelUsage != ImagePixelUsage::Color;
-    FO_VERIFY_AND_THROW(frame.Data.size() == numeric_cast<size_t>(frame.Size.width) * frame.Size.height * 4, "FOFRM source RGBA payload does not match dimensions", fname);
+    FO_VERIFY_AND_THROW(frame.Data.size() == numeric_cast<size_t>(frame.Size.width) * numeric_cast<size_t>(frame.Size.height) * 4, "FOFRM source RGBA payload does not match dimensions", fname);
 
     if (transform.Flip != 0 || transform.Rotate != 0) {
         auto result {frame};
@@ -720,9 +720,9 @@ static auto TransformImagePixels(ImageImport::FrameShot frame, const ImageTransf
                 int32_t fy {(transform.Flip & 2) != 0 ? frame.Size.height - 1 - y : y};
                 int32_t dx {transform.Rotate == 90 ? frame.Size.height - 1 - fy : transform.Rotate == 180 ? frame.Size.width - 1 - fx : transform.Rotate == 270 ? fy : fx};
                 int32_t dy {transform.Rotate == 90 ? fx : transform.Rotate == 180 ? frame.Size.height - 1 - fy : transform.Rotate == 270 ? frame.Size.width - 1 - fx : fy};
-                size_t src {(numeric_cast<size_t>(y) * frame.Size.width + x) * 4};
-                size_t dst {(numeric_cast<size_t>(dy) * result.Size.width + dx) * 4};
-                std::copy_n(frame.Data.begin() + src, 4, result.Data.begin() + dst);
+                size_t src {(numeric_cast<size_t>(y) * numeric_cast<size_t>(frame.Size.width) + numeric_cast<size_t>(x)) * 4};
+                size_t dst {(numeric_cast<size_t>(dy) * numeric_cast<size_t>(result.Size.width) + numeric_cast<size_t>(dx)) * 4};
+                std::copy_n(frame.Data.begin() + numeric_cast<ptrdiff_t>(src), 4, result.Data.begin() + numeric_cast<ptrdiff_t>(dst));
             }
         }
 
@@ -739,11 +739,11 @@ static auto TransformImagePixels(ImageImport::FrameShot frame, const ImageTransf
         FO_VERIFY_AND_THROW(offset.x >= 0 && offset.y >= 0 && numeric_cast<int64_t>(offset.x) + frame.Size.width <= canvas.width && numeric_cast<int64_t>(offset.y) + frame.Size.height <= canvas.height, "FOFRM Canvas would clip its image", fname);
         auto result {frame};
         result.Size = canvas;
-        result.Data.assign(numeric_cast<size_t>(result.Size.width) * result.Size.height * 4, 0);
+        result.Data.assign(numeric_cast<size_t>(result.Size.width) * numeric_cast<size_t>(result.Size.height) * 4, 0);
 
         for (int32_t y {0}; y < frame.Size.height; y++) {
-            size_t destination {(numeric_cast<size_t>(y + offset.y) * result.Size.width + offset.x) * 4};
-            std::copy_n(frame.Data.begin() + numeric_cast<size_t>(y) * frame.Size.width * 4, numeric_cast<size_t>(frame.Size.width) * 4, result.Data.begin() + destination);
+            size_t destination {(numeric_cast<size_t>(y + offset.y) * numeric_cast<size_t>(result.Size.width) + numeric_cast<size_t>(offset.x)) * 4};
+            std::copy_n(frame.Data.begin() + numeric_cast<ptrdiff_t>(numeric_cast<size_t>(y) * numeric_cast<size_t>(frame.Size.width) * 4), numeric_cast<size_t>(frame.Size.width) * 4, result.Data.begin() + numeric_cast<ptrdiff_t>(destination));
         }
 
         frame = std::move(result);
@@ -799,7 +799,7 @@ auto SelectImageFrames(vector<ImageImport::FrameShot> frames, const ConfigFile& 
 
     for (int32_t index : indices) {
         FO_VERIFY_AND_THROW(index >= 0 && numeric_cast<size_t>(index) < frames.size(), "FOFRM FrameIndices index is out of range", fname, section, index, frames.size());
-        selected.emplace_back(frames[index]);
+        selected.emplace_back(frames[numeric_cast<size_t>(index)]);
     }
 
     return selected;

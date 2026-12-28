@@ -23,6 +23,7 @@ Regenerate from authoritative sources after Engine/game changes; review outputs 
 - `Source/Tools/MetadataBaker.cpp`
 - `Examples/MinimalProject/CMakeLists.txt`
 - `Examples/MinimalMultiplayer/CMakeLists.txt`
+- `Source/Tools/NativeScriptBaker.cpp`
 
 ## Classify the output first
 
@@ -31,7 +32,7 @@ FOnline has three distinct generated layers:
 | Layer | Typical output | Owning input |
 |---|---|---|
 | Configure/code generation | build-tree `GeneratedSource/`, generated native bindings and internal config | CMake project interface, C++ tags/templates, project options |
-| Resource baking | `Baking/`, `Resources/`, `ServerResources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
+| Resource baking | `Baking/`, `Resources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
 | Documentation generation | `Docs/generated/`, `Docs/Site/Data/docs-site.json`, search/AI artifacts | source-backed interface models and `Docs/documentation-manifest.json` |
 
 Generated output is evidence, not an editing surface. Fix the source annotation, interface model, project config, generator, or authored asset, then regenerate.
@@ -47,7 +48,8 @@ Generated output is evidence, not an editing surface. Fix the source annotation,
 ## Configure and generate native sources
 
 The complete example configurations in `Examples/MinimalMultiplayer`,
-`Examples/ContentShowcase` and `Examples/PackagingMatrix` are generated from
+`Examples/MechanicsSandbox`, `Examples/ContentShowcase` and
+`Examples/PackagingMatrix` are generated from
 `Source/Common/Settings.inc`. After changing Engine settings, run
 `python generate_config.py` in each directory and include the resulting
 `.fomain` changes. Verify each with `python generate_config.py --check` and run
@@ -103,6 +105,8 @@ cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 
 `ManagedScriptBaker` follows `ForceCodeGeneration`, generates target API/`.gen.csproj`/`.gen.sln` and compiles assemblies without full baking. Delivery still requires `BakeResources`/`ForceBakeResources`: the `Managed` baker packs target assemblies and `ManagedRuntime/`. Fix generated C# at its native metadata, config, CoreScripts, analyzer or baker owner, then regenerate; see [Managed C#](../scripting/managed-csharp.md).
 
+For Native C++ projects there is no separate compile target. The `NativeScript` baker runs during `BakeResources`, writes a CMake project into `NativeScript.GeneratedDir`, and builds one library per role. An executable that links such a library statically must be rebuilt after the bake; see [Native C++ Scripting](../scripting/native-cpp.md).
+
 ## Bake resources
 
 Run the normal incremental route first:
@@ -136,9 +140,10 @@ Do not routinely delete the whole workspace. Preserve logs and failed outputs lo
 ```text
 Baking/Metadata/Metadata.fometa-server
 Baking/Metadata/Metadata.fometa-client
+Baking/Metadata/Metadata.fometa-mapper
 ```
 
-The pair is consumed by runtime dynamic metadata registration and can also generate a project-owned remote-call catalog:
+The server and client pair is consumed by runtime dynamic metadata registration and can also generate a project-owned remote-call catalog:
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \

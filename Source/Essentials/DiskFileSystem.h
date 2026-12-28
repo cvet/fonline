@@ -56,6 +56,7 @@ namespace fs
     [[nodiscard]] auto create_directories(string_view dir) noexcept -> bool;
     [[nodiscard]] auto last_write_time(string_view path) noexcept -> uint64_t;
     [[nodiscard]] auto file_size(string_view path) noexcept -> optional<uint64_t>;
+    [[nodiscard]] auto file_size(string_view path, std::error_code& error) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto available_space(string_view path) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto hash_file(string_view path) noexcept -> optional<uint64_t>;
     [[nodiscard]] auto sha256_file(string_view path) noexcept -> optional<Sha256Digest>;
@@ -161,6 +162,8 @@ namespace fs
         ~disk_write_file();
 
         [[nodiscard]] explicit operator bool() const noexcept { return _descriptor >= 0; }
+        // Whether a failed open or operation was refused for lack of room on the volume; closing keeps the answer
+        [[nodiscard]] auto is_out_of_space() const noexcept -> bool { return _outOfSpace; }
 
         [[nodiscard]] auto write(const_span<uint8_t> buf) noexcept -> bool;
         // Rewinds to patch a header the writer could not fill in until everything after it was known
@@ -172,7 +175,10 @@ namespace fs
         void close() noexcept;
 
     private:
+        auto check_operation(bool succeeded) noexcept -> bool;
+
         int32_t _descriptor {-1};
+        bool _outOfSpace {};
     };
 }
 

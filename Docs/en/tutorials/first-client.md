@@ -91,14 +91,15 @@ is generated from current Engine setting declarations because distribution
 config baking requires a complete server/client setting set. Project choices
 remain explicit in `generate_config.py`; edit its `OVERRIDES` or
 `PROJECT_SECTIONS`, regenerate the `.fomain`, and keep `--check` green.
-Ordinary runtime startup applies settings in this order:
+Ordinary runtime startup does not apply the Engine defaults: every setting
+starts from zero, so the config must list the complete set. Settings are applied
+in this order:
 
-1. Engine defaults;
-2. project config or packaged internal config;
-3. selected sub-configs;
-4. the writable local-config cache;
-5. command-line overrides;
-6. derived auto settings.
+1. project config or packaged internal config;
+2. selected sub-configs, in an unpackaged run;
+3. the writable local-config cache;
+4. command-line overrides;
+5. derived auto settings.
 
 The desktop target stages `FOMM_BakerLib` beside the host so an unpackaged
 launch can prebake changed sources. The stricter distribution `Config` baker
@@ -116,8 +117,9 @@ keeps an existing secret, so the manual launches above reuse the identity that
 ## Recovery
 
 - `Connection refused`: start the server first and confirm port `4010` is free.
-- `Config file not found`: run from the example root or pass the full path to
-  `-ApplyConfig`.
+- `Config not found`: the path after `-ApplyConfig` does not exist; run from the
+  example root or pass the full path. `Config file not found` is the same problem
+  in a launch without `-ApplyConfig`.
 - Missing `FOMM_ClientLib.dll` or `FOMM_BakerLib.dll`: rebuild the
   `windows-check` preset; do not copy a DLL from another project.
 - A map or script change is ignored: run `cmake --build --preset windows-check`

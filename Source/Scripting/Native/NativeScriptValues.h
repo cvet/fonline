@@ -46,7 +46,7 @@ private:
     };
 
     mutable mutex _locker {};
-    unordered_map<ptr<const ScriptFuncDesc>, Entry> _funcs {};
+    unordered_map<ptr<const ScriptFuncDesc>, Entry> _funcs FO_TSA_GUARDED_BY(_locker) {};
 };
 
 struct NativeScriptArrayData

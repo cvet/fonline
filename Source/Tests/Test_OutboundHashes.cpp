@@ -280,9 +280,16 @@ TEST_CASE("NetHashDelivery")
 
     SECTION("ForgetsStringsOfAnAbortedMessage")
     {
+        bool reset_buffer {GENERATE(false, true)};
         out_buf.StartMsg(NetMessage::Ping);
         out_buf.Write(fresh);
-        out_buf.AbortMsg();
+
+        if (reset_buffer) {
+            out_buf.ResetBuf();
+        }
+        else {
+            out_buf.AbortMsg();
+        }
 
         CHECK_FALSE(out_buf.GetHashDelivery()->IsKnownByPeer(fresh.as_hash()));
         CHECK(out_buf.IsEmpty());
@@ -394,9 +401,17 @@ TEST_CASE("NetTextDelivery")
 
     SECTION("ForgetsEntriesOfAnAbortedMessage")
     {
+        bool reset_buffer {GENERATE(false, true)};
         out_buf.StartMsg(NetMessage::Ping);
-        out_buf.NoteText(greeting);
-        out_buf.AbortMsg();
+        out_buf.NoteText(farewell);
+
+        if (reset_buffer) {
+            out_buf.ResetBuf();
+        }
+        else {
+            out_buf.AbortMsg();
+        }
+
         CHECK(out_buf.IsEmpty());
 
         send_ping({greeting});
@@ -404,6 +419,7 @@ TEST_CASE("NetTextDelivery")
         auto [messages, replaces] {read_messages()};
         CHECK(messages == vector<NetMessage> {NetMessage::HashList, NetMessage::TextList, NetMessage::Ping});
         CHECK(client_texts.GetText(client_greeting, 0) == "Halt");
+        CHECK(client_texts.GetTextCount(client_farewell) == 0);
     }
 
     SECTION("LanguageChangeReplacesEveryDeliveredEntry")

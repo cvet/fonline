@@ -125,7 +125,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             "blocking read at request time",
             "Outside frame recording",
             "FO_ENABLE_3D",
-            "executes with either scripting backend",
+            "does not depend on a scripting backend",
             "not a server-authoritative hit",
         ):
             self.assertIn(boundary, guide)

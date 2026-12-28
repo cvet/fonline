@@ -1,17 +1,18 @@
 ---
 layout: default
-title: Аудит покрытия сущностей и безопасности исключений в игровом проекте
+title: Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте
 locale: ru
 document_id: project-native-safety-audits
 permalink: /Docs/ru/how-to/project/native-safety-audits.html
 ---
 
-# Аудит покрытия сущностей и безопасности исключений в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-safety-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-safety-audits.md","source_sha256":"e7bdb10811a7bb012287234bb278c36a1e570f6ddce330fdd52e4760b24f7127"} -->
+# Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте
+<!-- docs-translation: {"document_id":"project-native-safety-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-safety-audits.md","source_sha256":"243d7d7b6a52ad4ddacd167387ca9ef001d277a022f2ba469209b4890a9aa0f0"} -->
 `BuildTools/native_safety_audit.py` проверяет нативные исходники C++ на
-соответствие двум контрактам движка: нативный код, достижимый из серверного
+соответствие трём контрактам движка: нативный код, достижимый из серверного
 скриптового экспорта, не должен получать, заменять или освобождать покрытие
-сущностей, а каждая классифицированная функция сохраняет проверенный уровень
+сущностей, каждая блокировка участвует в анализе потокобезопасности, а каждая
+классифицированная функция сохраняет проверенный уровень
 безопасности исключений с письменной причиной. Движок проверяет этими командами
 собственный `Source/` в CI; игровой проект запускает те же команды, добавив
 каталоги своих нативных расширений, поэтому к коду проекта применяются те же
@@ -24,11 +25,13 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 - `BuildTools/native_safety_audit.py`
 - `BuildTools/native_safety_audit/scope.py`
 - `BuildTools/native_safety_audit/sync_scope.py`
+- `BuildTools/native_safety_audit/lock_annotations.py`
 - `BuildTools/native_safety_audit/exception_safety.py`
 - `BuildTools/native_safety_audit/cpp_parser.py`
 - `BuildTools/audit_baselines/sync-scope.tsv`
 - `BuildTools/audit_baselines/exception-safety.tsv`
 - `BuildTools/tests/test_native_safety_audit_sync_scope.py`
+- `BuildTools/tests/test_native_safety_audit_lock_annotations.py`
 - `BuildTools/tests/test_native_safety_audit_exception_safety.py`
 - `BuildTools/HelperCliInterface.json`
 - `Source/Server/EntitySync.cpp`
@@ -44,9 +47,10 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 | Команда | Правило движка | Владеющий контракт | Ошибка возникает при |
 |---|---|---|---|
 | `sync-scope` | Обычные серверные скриптовые вызовы поставляют полное покрытие сущностей; нативные вызываемые функции могут вызывать `ValidateEntityAccess` и `EnsureEntitySynced`, но не должны восполнять недостающее покрытие через `SyncEntity`/`SyncEntities`, `ScopedSyncContext::Sync`, прямое использование `EntityLock`, зондирование покрытия, а также блокировку, сон и повторы при получении покрытия. Сами терминалы удержания покрытия остаются неблокирующими. | `AGENTS.md` (раздел об инвариантах, синхронизации и времени жизни), [нативное удержание покрытых сущностей](../scripting/lifecycle-and-concurrency.md#нативное-удержание-покрытых-сущностей), [серверная синхронизация сущностей](../scripting/managed-csharp.md#серверная-синхронизация-сущностей) | Скриптовом экспорте или зарегистрированном callback `FO_SCRIPT_GENERIC`, граф вызовов которого достигает запрещенного стока |
+| `lock-annotations` | Каждый `mutex`, `recursive_mutex`, `shared_mutex` и `atomic_mutex` назван хотя бы одним атрибутом `FO_TSA_*` в своём файле либо в парном заголовке или исходнике, а нативный код использует блокировки движка вместо блокировок `std::`. Essentials, заголовок SDK нативных скриптов и тесты могут использовать типы `std::`. | [Анализ потокобезопасности](../../contributing/coding-contracts/thread-safety-analysis.md) | Mutex, который не назван ни одним атрибутом; `std::` mutex, `lock_guard`, `scoped_lock`, `unique_lock` или `shared_lock` в остальных местах |
 | `exception-safety` | Уровень безопасности исключений каждой функции (`NoThrow`, `Strong`, `Basic`, `None`) выводится из ее тела и выводится заново при изменении тела. | [Безопасность исключений, раздел 8](../../contributing/coding-contracts/exception-safety.md#8-классификация-безопасности-исключений-по-функциям-уровни-es) | Новой функции с зоной или экспортом, измененной или удаленной функции без соответствующей строки, строке без причины, неклассифицированной строке, некорректной строке; с `--require-classified` также функции без зоны, способной бросить исключение, но без строки |
 
-Оба аудита написаны на Python 3.12 и используют только стандартную библиотеку.
+Все три аудита написаны на Python 3.12 и используют только стандартную библиотеку.
 Они читают только текст исходников: компилятор, `clang`,
 `compile_commands.json`, bake и сборка не нужны, и аудиты работают на любом
 хосте с Python. Парсер лексический. Он находит функции по форме фигурных скобок
@@ -72,6 +76,7 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 
 ```powershell
 py -3 BuildTools/native_safety_audit.py sync-scope
+py -3 BuildTools/native_safety_audit.py lock-annotations
 py -3 BuildTools/native_safety_audit.py exception-safety
 ```
 
@@ -79,6 +84,7 @@ py -3 BuildTools/native_safety_audit.py exception-safety
 
 ```bash
 python3 BuildTools/native_safety_audit.py sync-scope
+python3 BuildTools/native_safety_audit.py lock-annotations
 python3 BuildTools/native_safety_audit.py exception-safety
 ```
 
@@ -86,6 +92,7 @@ python3 BuildTools/native_safety_audit.py exception-safety
 
 ```text
 sync-scope audit: 4062 functions, 410 script-native roots, 0 violation(s), 0 baselined, 0 error(s)
+lock-annotations audit: 545 files, 81 mutexes, 0 violation(s), 0 error(s)
 exception-safety audit: 7701 functions checked, 0 error(s), 0 warning(s)
 ```
 
@@ -230,7 +237,7 @@ SourceExt/LegacyDoor.cpp	Server_Door_Open	SyncContext::SyncEntity	Locks the door
 
 | Ключ | Действие |
 |---|---|
-| `exclude` | Каталог, файл или шаблон `fnmatch` относительно корня, исключаемый из scope проекта, для vendored-кода. Действует на оба аудита. |
+| `exclude` | Каталог, файл или шаблон `fnmatch` относительно корня, исключаемый из scope проекта, для vendored-кода. Действует на все три аудита. |
 | `independent_job_schedulers` | Точная функция проекта, callbacks которой, переданные в отложенный вызов, стартуют в новом задании верхнего уровня. Из графа вызовов вызывающего скрываются только лямбды, переданные в отложенный вызов внутри этой функции. |
 | `typed_factories` | Вспомогательная функция проекта, тип результата которой парсер должен принять для `auto x = Helper(...)`, чтобы вызовы на `x` оставались видимыми в графе вызовов. |
 | `deferred_callback_calls` | Дополнительные имена вызовов, кроме `add_job`, `run_thread`, `Submit` и `SetDataArrivedCallback` движка, которые откладывают лямбду внутри проверенного планировщика. |
@@ -241,13 +248,14 @@ SourceExt/LegacyDoor.cpp	Server_Door_Open	SyncContext::SyncEntity	Locks the door
 
 ## Подключение аудитов к локальной задаче и CI
 
-Запускайте оба аудита после форматирования и до bake, рядом с другими
+Запускайте все три аудита после форматирования и до bake, рядом с другими
 статическими проверками, в порядке из
 [поддержания здоровья игрового проекта](quality-gates.md#порядок-агрегирующего-маршрута).
 В CI достаточно одного шага Python на аудит; настройка toolchain не нужна:
 
 ```bash
 python3 Engine/BuildTools/native_safety_audit.py sync-scope --scope SourceExt --config Validation/NativeSafety/config.json --baseline Validation/NativeSafety/sync-scope.tsv
+python3 Engine/BuildTools/native_safety_audit.py lock-annotations --scope SourceExt --config Validation/NativeSafety/config.json
 python3 Engine/BuildTools/native_safety_audit.py exception-safety --require-classified --scope SourceExt --config Validation/NativeSafety/config.json --baseline Validation/NativeSafety/exception-safety.tsv
 ```
 
@@ -276,8 +284,9 @@ PROJECT = ["--root", str(ROOT), "--scope", "SourceExt", "--config", "Validation/
 
 def main() -> int:
     sync = subprocess.call([sys.executable, str(AUDIT), "sync-scope", *PROJECT, "--baseline", "Validation/NativeSafety/sync-scope.tsv"])
+    locks = subprocess.call([sys.executable, str(AUDIT), "lock-annotations", *PROJECT])
     exceptions = subprocess.call([sys.executable, str(AUDIT), "exception-safety", *PROJECT, "--baseline", "Validation/NativeSafety/exception-safety.tsv"])
-    return max(sync, exceptions)
+    return max(sync, locks, exceptions)
 
 if __name__ == "__main__":
     raise SystemExit(main())
@@ -312,13 +321,13 @@ if __name__ == "__main__":
 4. Перенесите имена вспомогательных функций проекта и идентичности
    планировщиков проекта, которые в старом скрипте были константами, в файл
    конфигурации, а исключения vendored-каталогов — в `exclude`.
-5. Запустите оба аудита. Исправьте или объясните каждую новую находку: рекурсивный
+5. Запустите все три аудита. Исправьте или объясните каждую новую находку: рекурсивный
    scope проекта может включить файлы, которые прежний нерекурсивный проход
    пропускал.
 
 ## Контрольный список проверки
 
-- `sync-scope` и `exception-safety` завершаются с кодом `0` локально и в CI с
+- `sync-scope`, `lock-annotations` и `exception-safety` завершаются с кодом `0` локально и в CI с
   аргументами проекта.
 - У каждого исключения, правила конфигурации и строки baseline есть письменная
   причина, и ни одно из них не устарело.

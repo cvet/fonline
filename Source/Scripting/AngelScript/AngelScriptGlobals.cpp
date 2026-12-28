@@ -696,7 +696,6 @@ void RegisterAngelScriptEnums(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
 
-    int32_t as_result {0};
     auto meta {GetEngineMetadata(as_engine)};
 
     for (auto&& [enum_name, enum_pairs] : meta->GetAllEnums()) {
@@ -713,7 +712,6 @@ void RegisterAngelScriptGlobals(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
 
-    int32_t as_result {0};
     auto backend {GetScriptBackend(as_engine)};
     auto meta {backend->GetMetadata()};
     FO_VERIFY_AND_THROW(meta, "Missing engine metadata");

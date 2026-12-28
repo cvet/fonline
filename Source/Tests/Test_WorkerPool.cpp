@@ -1109,6 +1109,109 @@ TEST_CASE("WorkerPoolSchedulingTimeFreezePreservesDelays")
 }
 
 // ============================================================================
+// WorkerPool — player input ahead of a backlog
+// ============================================================================
+
+TEST_CASE("WorkerPoolInputPriority")
+{
+    // One paused worker: the whole queue is due before the first job is taken, so the order is deterministic
+    std::atomic<bool> shutdown_flag {false};
+    mutex order_locker {};
+    vector<string> order {};
+    WorkerPool pool {"test", 1, &shutdown_flag, /*start_paused*/ true};
+
+    auto record {[&](string_view name) {
+        return [&order_locker, &order, name = string {name}]() -> std::optional<timespan> {
+            scoped_lock locker {order_locker};
+            order.emplace_back(name);
+            return std::nullopt;
+        };
+    }};
+
+    SECTION("InputOvertakesOlderDueJobsEveryOtherTime")
+    {
+        for (size_t i {1}; i <= 3; i++) {
+            pool.Submit(WorkerJobKey {WorkerJobType::TimeEvent, i}, record(strex("world{}", i)));
+        }
+
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, record("player1"));
+        pool.Submit(WorkerJobKey {WorkerJobType::NotLoggedInPlayer, 2}, record("player2"));
+
+        pool.Resume();
+        pool.WaitIdle();
+
+        CHECK(order == vector<string> {"player1", "world1", "player2", "world2", "world3"});
+    }
+
+    SECTION("InputKeepsItsOwnOrder")
+    {
+        for (size_t i {1}; i <= 3; i++) {
+            pool.Submit(WorkerJobKey {WorkerJobType::Player, i}, record(strex("player{}", i)));
+        }
+
+        pool.Submit(record("world"));
+
+        pool.Resume();
+        pool.WaitIdle();
+
+        CHECK(order == vector<string> {"player1", "player2", "player3", "world"});
+    }
+
+    SECTION("InputThatIsNotDueDoesNotOvertake")
+    {
+        pool.Submit(record("world"));
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, std::chrono::milliseconds {100}, record("player"));
+
+        pool.Resume();
+        REQUIRE(WaitFor([&] { return pool.GetDiagnostics().CompletedJobs == 2; }, std::chrono::milliseconds {2000}));
+
+        CHECK(order == vector<string> {"world", "player"});
+    }
+
+    SECTION("HeldInputDoesNotOvertake")
+    {
+        array<WorkerJobType, 1> held_types {WorkerJobType::Player};
+
+        pool.HoldJobTypes(held_types);
+        pool.Submit(WorkerJobKey {WorkerJobType::TimeEvent, 1}, record("world1"));
+        pool.Submit(WorkerJobKey {WorkerJobType::TimeEvent, 2}, record("world2"));
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, record("player"));
+
+        pool.Resume();
+        REQUIRE(WaitFor([&] { return pool.GetDiagnostics().CompletedJobs == 2; }, std::chrono::milliseconds {2000}));
+
+        pool.ReleaseHeldJobTypes();
+        REQUIRE(WaitFor([&] { return pool.GetDiagnostics().CompletedJobs == 3; }, std::chrono::milliseconds {2000}));
+
+        CHECK(order == vector<string> {"world1", "world2", "player"});
+    }
+
+    SECTION("InputFloodDoesNotStopWorldJobs")
+    {
+        std::atomic<int32_t> input_runs {0};
+        std::atomic<int32_t> input_runs_before_world {-1};
+
+        for (size_t i {1}; i <= 4; i++) {
+            pool.Submit(WorkerJobKey {WorkerJobType::Player, i}, [&]() -> std::optional<timespan> {
+                input_runs++;
+                return input_runs_before_world.load() < 0 ? std::optional<timespan> {timespan::zero} : std::nullopt;
+            });
+        }
+
+        pool.Submit([&]() -> std::optional<timespan> {
+            input_runs_before_world.store(input_runs.load());
+            return std::nullopt;
+        });
+
+        pool.Resume();
+        REQUIRE(WaitFor([&] { return input_runs_before_world.load() >= 0; }, std::chrono::milliseconds {2000}));
+        pool.WaitIdle();
+
+        CHECK(input_runs_before_world.load() <= 8);
+    }
+}
+
+// ============================================================================
 // WorkerPool — diagnostics
 // ============================================================================
 
@@ -1152,6 +1255,35 @@ TEST_CASE("WorkerPoolDiagnostics")
         REQUIRE(WaitFor([&] { return runs.load() == 3; }));
         pool.WaitIdle();
         CHECK(pool.GetDiagnostics().CompletedJobs == 3);
+    }
+
+    SECTION("OverdueJobsCountOnlyWaitingDueJobs")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        array<WorkerJobType, 1> held_types {WorkerJobType::CritterMovement};
+        WorkerPool pool {"test", 1, &shutdown_flag, /*start_paused*/ true};
+
+        auto finish {[]() -> std::optional<timespan> { return std::nullopt; }};
+
+        CHECK(pool.GetDiagnostics().OverdueJobs == 0);
+        CHECK(pool.GetDiagnostics().LongestOverdue == timespan::zero);
+
+        pool.HoldJobTypes(held_types);
+        pool.Submit(finish);
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, finish);
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 2}, std::chrono::milliseconds {60000}, finish);
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, finish);
+        std::this_thread::sleep_for(std::chrono::milliseconds {20});
+
+        WorkerPool::Diagnostics waiting {pool.GetDiagnostics()};
+        CHECK(waiting.OverdueJobs == 2);
+        CHECK(waiting.LongestOverdue >= std::chrono::milliseconds {20});
+
+        pool.Resume();
+        pool.WaitIdle();
+
+        CHECK(pool.GetDiagnostics().OverdueJobs == 0);
+        CHECK(pool.GetDiagnostics().LongestOverdue == timespan::zero);
     }
 }
 

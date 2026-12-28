@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-22
+## Current - 2026-12-26
 
 ### Added
 
@@ -23,7 +23,560 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 101` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 103` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+
+## 2026.1.280-dev - 2026-12-26
+
+### Fixed
+
+- Pathfinding keeps shorter routes through costly obstacles when a cheaper detour would exceed the step limit. Critter placement stays within the requested search radius. A distant observer no longer sees a path because of integer overflow.
+- Removing a map item clears visibility for every observer even when the first disappearance handler destroys the item. A walk handler can remove another trigger, static or not, before its turn in the same step. A trigger item destroyed or taken off the map by an earlier handler no longer receives `OnCritterWalk`. One moved from under the critter or no longer marked as a trigger does not receive the entry.
+- Text layout counts the gaps between lines and applies bottom skips before clipping. Tiled drawing uses the active frame of an animated sprite. Axial selection in Mapper includes the starting row.
+- The frame rate includes the frame that ends the measurement interval and accounts for elapsed time. The time event manager releases an owner when its last event leaves the registry.
+
+### Migration
+
+- No project migration is required. Script signatures, settings, saved data, resource formats and network messages are unchanged.
+
+## 2026.1.279-dev - 2026-12-26
+
+### Added
+
+- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+- `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.
+
+### Changed
+
+- When a few map sprites are added, moved to another hex or removed, the client puts only those sprites into their places in the draw order. It used to sort all sprites of the map again in every such frame, so any moving picture or short particle effect cost as much as a full sort. The draw order itself does not change.
+
+### Migration
+
+- Rebuild the client, Mapper and Particle Viewer, regenerate the script bindings and rebake client scripts. Items that do not call `Item.CompleteFade` fade as before, and `LitParticle` is `false` by default, so existing effects look as before. Resources and saved data are unaffected.
+- A custom particle backend must implement `ParticleRuntimeSystem::SetTint(ucolor)`: multiply the color of every live and future particle by the tint, where white leaves the authored colors. A class derived from `Sprite` that overrides `DrawInScene` takes the tint as its third argument.
+
+## 2026.1.278-dev - 2026-12-26
+
+### Fixed
+
+- `Game.GetLocation` and `Game.GetMap` by prototype no longer return a location or map that is being destroyed. The lookup by identifier already skipped such entities. The occurrence index now counts only live entities.
+- The client login tests read server script globals only while the server is stopped, so ThreadSanitizer no longer reports a race with a worker.
+- The geometry viewer tests also clear the saved figure offset, so a value left by an earlier run no longer reaches the next one.
+- Builds without native scripting compile again with Visual C++ 19.51. The metadata check for a native script library was a loop that always threw on its first record, which C4702 reports as unreachable code. The error itself is unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.277-dev - 2026-12-25
+
+### Fixed
+
+- Unit test builds with Managed C# compile again with Clang. The property callback test indexed its lists with a signed slot, which `-Wconversion` rejects.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.276-dev - 2026-12-25
+
+### Fixed
+
+- The client no longer crashes when a sprite update starts other sprites, for example when a footstep event of a model plays a particle effect. `SpriteManager::BeginScene` walked its update registry while such a start inserted into it. Started sprites still update in the same pass, a sprite restarted during its final update stays registered, and a sprite created at the address of a released one is no longer skipped.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.275-dev - 2026-12-25
+
+### Added
+
+- [Native C++ Scripting](../how-to/scripting/native-cpp.md) is a guide to gameplay modules in C++20: enabling the backend, modules and roles, the generated `NativeApi`, game hooks, prebuilt libraries, packaging, debugging and limits. The backend existed, but several pages still called it a reserved placeholder.
+
+### Changed
+
+- The guides were checked against the current sources. The scripting overview and the backend choice now compare AngelScript, Managed C# and native C++. Pages on the server, the client, persistence, networking, rendering, baking, updates, releases and coding contracts no longer describe renamed or removed interfaces.
+- The effect format reference lists `dxbc` as a baked shader flavor. It used to list `hlsl`, which the baker only uses as an intermediate step.
+- The native extension reference lists the geometry viewer among the applications that link the common, client and baker roles.
+- A `Transform` migration rule whose function exists in no enabled script backend stops the server at startup. A build without a language backend used to report it only when a document needed the rule. See [data migrations](../how-to/project/data-migrations.md).
+- The `validate` workflow builds the Linux server and client with `FO_NATIVE_SCRIPTING` in the new `native-scripting` job.
+
+### Fixed
+
+- A server build with both AngelScript and Managed C# loads `Transform` migration rules. Each backend required every function in its own scripts, so such a server didn't start. Now either language can define a function, but not both.
+- The Content Showcase package check accepts the `Resources-<index>.data` bundles that the packager writes. It still expected one `Resources.data`.
+
+### Migration
+
+- Define each `Transform` function in exactly one language. No other project migration is required.
+
+## 2026.1.274-dev - 2026-12-25
+
+### Added
+
+- `RunUnitTests` can run its shards at the same time. `FO_TEST_SHARD_JOBS` sets how many Catch2 shards of `FO_TEST_SHARD_COUNT` run in parallel, and each shard keeps its user data in a directory of its own. See [running unit tests](../contributing/testing/index.md).
+
+### Migration
+
+- No project migration is required. Without `FO_TEST_SHARD_JOBS` the shards still run one after another.
+
+## 2026.1.273-dev - 2026-12-25
+
+### Fixed
+
+- The engine unit tests compile as a unity build again. Helpers with one name in several test namespaces are called by their full name in `ClientEngine`, `ClientServerIntegration` and `EntityLifecycle`.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.272-dev - 2026-12-25
+
+### Fixed
+
+- The engine unit tests build again with Visual C++ 19.51. This compiler sees that `FAIL` never returns and reported the fallback `return` after it in a `GeometryViewer` test as unreachable code.
+- The documentation checks pass again: they expect the current number of API descriptions and the lifecycle state that replaced the two destruction flags of an entity. The managed shutdown test no longer declares its wrapper cache stub twice.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.271-dev - 2026-12-25
+
+### Added
+
+- `Critter.ReleaseExplicitPersistence(map)` withdraws only the critter's own persistence request. On a persistent map the critter stays saved together with the map; on a temporary map it becomes temporary with everything it holds. The caller covers the critter, its current map and its persistent descendants in advance. Another map, or a descendant with a request of its own, is rejected before anything changes. The method is experimental. See [releasing explicit persistence](../explanation/entity-and-property-model/index.md#releasing-explicit-critter-persistence).
+- `DataBase::UpdateFields` saves several fields of a record as one change. The server saves this way the fields that a property migration changed in an entity, a player or the global data, so an interruption no longer leaves a half-migrated record.
+- The property flag `NoPostSetter` refuses post-set callbacks. `Property::AddPostSetter` has a new argument `ignore_restriction`, with which the engine adds its own callbacks to such a property. See [property flags](../explanation/entity-and-property-model/index.md#property-runtime).
+- `ServerEntity::MarkAsUnloading` and `ServerEntity::IsUnloading` describe a server entity that leaves memory and keeps its database record. It already reports `IsDestroying`, but the changes of its persistent properties are saved until `MarkAsDestroying`. `Game.UnloadCritter` uses this state. See [critter unload](../how-to/scripting/lifecycle-and-concurrency.md#persistence-during-critter-unload).
+- An exported method can return `vector<refcount_ptr<T>>` of entities, so they stay alive until the script has its array.
+- `TextPack::GetFallbackLanguage` returns the language that a baked language falls back to, and `BakeLanguages.fallback_chain` in `fo_formats.py` returns the whole chain.
+
+### Changed
+
+- A prototype text in a language comes from the nearest prototype that defines it in that language or in one the language falls back to. A child that overrides a description only in the base language no longer shows the parent's wording in a dependent language, such as an adult edition. The rule is the same for `$Text` fields and for bound `.fotxt` entries. See [prototype text](../how-to/content/text-and-localization.md#prototype-text-fields).
+- `Game.GetCritters(CritterFindType.Any)` returns every registered critter without reading its properties and needs no cover. See [registry scans](../how-to/scripting/lifecycle-and-concurrency.md#registry-handles-and-filtered-critter-scans).
+- `Map.GetPathLength(fromHex, toHex, cut)` returns 0 when both hexes are the same. It used to return 1 unless `cut` was positive.
+- `Game.SetUserConfig` writes to the directory that the client loaded its settings from and raises an exception when the write fails.
+- An application stops at startup with an error when its local configuration can't be read, the cache path is not a directory, or the configured writable cache directory can't be created. It used to go on without the saved settings and without a word about it. See [configuration](settings/configuration-and-data-sources.md).
+- `CacheStorage::GetDataBounded` reports an entry whose path can't be checked as `Failed`, not `Missing`.
+- Scripts can no longer subscribe to the ID lists that the engine maintains: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry. A subscription throws `Property does not accept post-setters`. An error in such a callback used to leave the saved lists and the saved entities out of step. See [post-set reactions](../how-to/scripting/lifecycle-and-concurrency.md#property-transformation-versus-post-set-reactions).
+
+### Fixed
+
+- Recovery stops when MongoDB fails to read a record for the replay of the journal. The error used to pass for a missing record.
+- The JSON storage reports a collection directory that it can't open, instead of treating it as empty.
+- A key listing of a failed database raises an exception, as a read does, and both also raise it when the failure happens while they run. They could miss a change that the failed write had moved to the recovery journal.
+- A failed read wakes an idle commit thread, so the database reconnects at once. It used to reject every other read until the next write. Without the operation log, a write that follows a failed read is carried out as usual instead of stopping the server.
+- A database panic releases the threads that wait in `WaitCommitChanges()` and `CreateSnapshot()`. Stopping the commit thread no longer retries a change that can't be saved after the panic until the process is terminated.
+- Changes queued after `DataBase::ClearChanges()` are kept when the backend is still writing an earlier one. The first of them used to be dropped.
+- `MakePersistent` raises an exception when a callback of `ExplicitlyPersistent` destroys the entity or its map. It used to go on and recreate the deleted records. See [persistence callbacks](../how-to/scripting/lifecycle-and-concurrency.md#persistence-property-callbacks).
+- The changes that a `Game.OnCritterUnload` handler makes to the critter's own persistent properties before it returns are saved. They used to be lost. See [critter unload](../how-to/scripting/lifecycle-and-concurrency.md#persistence-during-critter-unload).
+- A filtered `Game.GetCritters` and any `Game.GetAllNpc` raise a script exception when a registered critter is not covered. The process used to end.
+- A handler of `Game.OnCritterAnimationPlaybackInit` or `Game.OnCritterAnimationProcess` can stop or replace the animation, change the model or take a rider off. The interrupted step ends there. It used to go on with a freed model or with an outdated choice.
+- A critter that gets another model ends its current action and starts the next queued one. The action was chosen for the previous model, and the new one may have no frames for it.
+- The pathfinding gag callback can move, remove and add items: the search asks about a snapshot of the cell and takes the result from its current state. It used to walk the list that the callback was changing. A gag item that appears in the cell during the check raises an error.
+- An item on a map keeps its previous sprite when a new one can't be set up, and `Item.SetAnimPhase` rejects a phase that is not finite.
+- A remote call that fails while the client writes it no longer blocks the messages after it: the complete messages stay and only the unfinished one is dropped. `NetOutBuffer::ResetBuf` and a failed start of a message drop the unfinished message too.
+- The client keeps the current settings when an update moves the cache to another directory, and copies them there.
+- A leading `+` of a setting only selects appending: `+$ENV{NAME}` no longer adds the plus to the value. A value that a built-in setting rejects leaves the previous one in place.
+- A `shared_ptr` can be reset or reassigned from the destructor of the object it releases.
+- An application is linked again when the archives of the managed runtime or its ready marker change. Building the browser runtime on a Windows host no longer passes options that the MSVC compiler and assembler reject.
+- A run split with `FO_TEST_SHARD_COUNT` executes every unit test. Catch2 shuffles the tests with a new seed in each process, so the shards overlapped, and four shards left out about a third of the tests. All shards now get one `--rng-seed`.
+
+### Migration
+
+- Rebuild the server, the client, the mapper and the tools together and rebake all resources: the compatibility marker is `0.0.102`. Roll back the binaries together with their resources.
+- Check the prototypes that override a text only in a base language. Every language that falls back to it now shows the child's own text; where the parent's wording was intended, add it to the child.
+- Native code that calls `Server_Game_GetCritters`, `Server_Game_GetMaps`, `Server_Game_GetLocations`, `Server_Game_GetAllItems` or `Server_Game_GetOnlinePlayers` gets `vector<refcount_ptr<T>>` instead of `vector<ptr<T>>`. Script signatures stay the same.
+- Review the `Game.OnCritterUnload` handlers: what they change in the critter's persistent properties now stays in its record. Changes made after a suspension are still not saved.
+- Replace the script callbacks of the engine ID lists, such as `Map.CritterIds` or `Critter.ItemIds`, with events: `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` or `Game.OnItemFinish`.
+- Handle the exception of `Game.SetUserConfig` where a failed write must not interrupt the script, and check the scripts that expect `Map.GetPathLength` to return 1 for one and the same hex.
+- A prepared browser runtime is rebuilt once, because its ready marker changed.
+- Stored data needs no conversion.
+
+## 2026.1.270-dev - 2026-12-25
+
+### Fixed
+
+- A `Debug` build of the managed scripting backend compiles with Clang 21 and newer. A helper that only the overrun report of other configurations uses is now marked as such, so `-Wunneeded-internal-declaration` no longer stops the build.
+- The coverage report works with Clang 20 and newer. Vendored libraries are no longer instrumented: these compilers write a coverage mapping for FreeType that `llvm-cov` cannot read, and it rejected the whole binary with `truncated coverage data`. Reports already excluded vendored sources, so their contents do not change.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.269-dev - 2026-12-24
+
+### Fixed
+
+- A stack overflow on Linux writes its crash report again. Since 2026.1.263-dev the compiler probes the stack in every large prologue, so an overflow faults on the first instruction of a new unwind row. The crash handler took the row before it, read the guard page and died without a report.
+- The test of an updater whose server never comes back waits for the whole series of reconnects. It counted loop steps, which gave about twelve seconds on Linux, while the client gives up later. The test now checks that the client makes exactly five attempts.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.268-dev - 2026-12-24
+
+### Added
+
+- `UpdaterResult::NotEnoughDiskSpace` and `Updater::GetDiskShortage()`. `DiskSpace.h` owns `DiskSpaceShortage`, `DiskSpaceException`, the space checks and the player message.
+- `fs::disk_write_file::is_out_of_space()` tells a full volume or an exhausted quota from any other failed operation.
+
+### Fixed
+
+- A client whose disk is full says how much space the game needs and how much is available. The updater used to answer with `Client update failed. Please install the latest full client package.`, and a client that could not unpack its script runtime ended with a crash report.
+- A self-update that a full disk stops after the download, while the runtime is put in place, shows the same message instead of closing silently.
+- `fs::disk_write_file::preallocate` fails on Linux and Android when the volume is full. It used to fall back to a sparse file and report success.
+
+### Migration
+
+- `ShowUpdaterFailure` takes the disk shortage as its second argument; pass `Updater::GetDiskShortage()`, read before the updater is destroyed. Code that switches over `UpdaterResult` handles `NotEnoughDiskSpace`, which was `Failed` before.
+- Restoring script runtimes to a full volume throws `DiskSpaceException` instead of `ScriptSystemException`. No script signature, setting, save, network or package format changed.
+
+## 2026.1.267-dev - 2026-12-24
+
+### Changed
+
+- The client updater survives a lost connection. It connects again and continues from the bytes on disk, and ends with `ConnectionFailed` only after five attempts in a row that saved nothing new. Before, every drop ended the run and the player had to start the client again. A first connection that fails still ends the run at once.
+
+### Fixed
+
+- The server no longer drops an updater client that still receives data. While the peer takes an updater response, the ping and inactivity watchdogs wait for it; ordered UDP reports that progress from acknowledgements and TCP from the parts of a batch that the system accepted. Before, a response that took longer than `ServerNetwork.ClientPingTime` ended in a ping timeout.
+- One small updater response that arrived within a round trip no longer raises the response size straight to `Network.UpdateFileMaxPortionSize`. Each response is at most twice the size of the last one that arrived.
+
+### Migration
+
+- No project migration is required: the wire protocol, settings and persisted data are unchanged. The server-side fixes also help installed clients; the reconnect works once the client runs this version. A project that lowered `Network.UpdateFileMaxPortionSize` only against ping timeouts may restore its value.
+
+## 2026.1.266-dev - 2026-12-24
+
+### Fixed
+
+- Projects with AngelScript build with Xcode again. The SDK exported its headers as ordinary ones, so a warning inside `angelscript.h` stopped the macOS and iOS builds. The Engine now exports them only as system headers on every platform.
+- The exception safety audit passes again. Its baseline did not match two functions of the TCP server transport that now name `asio::async_read` and `asio::async_write` in full. Their guarantees are unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.265-dev - 2026-12-24
+
+### Fixed
+
+- The TCP server transport writes to a socket and closes it only on its network thread. A worker thread could start a write while the network thread closed the same socket after the client had disconnected, which was a data race. Data sent right before a disconnect still leaves first.
+- The `Debug` web client builds again. Its standard library rejected an implicit conversion in the lock order check, and the conversion warning is now an error.
+- `Debug` builds with Xcode no longer define `_LIBCPP_HARDENING_MODE` a second time. Xcode sets the stricter debug mode there itself, so the macOS build stopped with `macro redefined`.
+- Unit tests build with `FO_UNITY_BUILD` again. Two test files defined the macro `MAKE_SERVER` differently, and the warning about it is now an error.
+- The code coverage build compiles with GCC again. Two test loops copied a pair on every step, and the warning about it is now an error.
+- `validate_project_interface.cmake` expects the 68 options and 10 helpers that the project interface has had since `FO_FUZZING` and `AddSystemIncludeDirectories`.
+- Unit tests listen on ports 22000–29999 instead of 42000–49999. The old ports belong to the range from which Linux takes ports for outgoing connections, so a foreign connection could own one, and the test failed after 30 seconds with `Address already in use`.
+- `test_runtime_compiler_isolation.py` keeps the logs of the compiler server and of the build apart. In one shared log the two processes sometimes overwrote the line that the test looks for.
+- `test_connection_and_line_limits_close_the_connection` sends the long line to a host of its own. The first host sometimes had not yet released the place of the closed client and answered `Too many agent connections`.
+- `ModelAnimationUsesProjectLocomotionAndFrozenPose` limits the time of the short frames between the compared poses. A delay of about a third of a second before the first pose made two poses coincide and failed the test, as the ThreadSanitizer job did.
+- The sanitizer jobs of `validate.yml` no longer fail after all tests have passed. The step stopped its memory report loop with a command that returned an error when the loop had already ended.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. The TCP transport keeps the order of data and disconnects.
+
+## 2026.1.264-dev - 2026-12-24
+
+### Fixed
+
+- `native_source_audit.py explicit-local-types` and `local-variables` skip a local that is brace-initialized from a lambda, as they already skipped `auto name = [] ...`. `clang-query` 20 crashes when it dumps such a lambda with a `catch (...)` handler, so one local ended the whole audit without a result. The body of the lambda is still audited.
+- 28 locals in Engine sources and tests that the audit did not reach before name their type or drop a redundant `const`.
+- Two test files no longer move the same local in several Catch2 sections or name a local after moving it, which `use-after-move` reported. Test behavior is unchanged.
+
+### Migration
+
+- No project migration is required: no script signature, setting, save, network or package format changed. A project that runs these audits over its own sources may see findings in files where the tool used to crash.
+
+## 2026.1.263-dev - 2026-12-24
+
+### Added
+
+- `FO_FUZZING` generates `<dev-name>_Fuzzing`, a libFuzzer application for the parsers of external data: network message framing and typed reads, UDP packets, the secure channel, configuration files and the text form of property values. The `RunFuzzing` target and `BuildTools/run_fuzzing.py` run every target and keep the corpus; `validate.sh fuzzing` and the `fuzzing` job of `validate.yml` do it under AddressSanitizer and UBSan. The option needs Clang on a non-Windows host.
+- `native_safety_audit.py lock-annotations` rejects a mutex that no `FO_TSA_*` attribute names and every `std::` mutex or lock outside Essentials and the native script SDK.
+- `Debug*` and sanitizer builds, except `San_Thread`, check the order of `fo::` locks at run time (`FO_LOCK_ORDER_CHECK`). The first acquisition that closes a cycle stops the process with the stack of the opposite acquisition, and so does a repeated lock of a non-recursive mutex.
+- `fo::recursive_mutex`, `FO_TSA_REENTRANT_CAPABILITY`, `FO_LIFETIME_BOUND` and `FO_LIFETIME_POINTER`. The lifetime attributes mark the `unique_*` pointers, `string` and `strex`. Every supported Clang rejects an assigned or returned view that outlives its owner; Clang 23 also rejects one that brace initialization takes from a temporary (`-Wlifetime-safety-permissive`).
+- The `newest-clang` CI job and the `linux-newest-clang` validator build every application and the unit tests with Clang 23 and run the tests. `prepare-workspace.sh newest-clang-packages` installs that compiler. Shipped Linux binaries keep Clang 20.
+- `full-unit-tests` is a build target of `buildtools.py`: every application of `full` together with the unit tests.
+- `AddSystemIncludeDirectories` adds the include directories of vendored libraries, whose warnings are not reported.
+
+### Changed
+
+- Every compiler warning in an Engine target is an error: `/W4 /WX` on MSVC, `-Wall -Wextra -Wconversion -Wshadow` and further groups with `-Werror` on GCC and Clang. The flags also cover project sources added through `AddEngineSources`. Vendored targets do not receive them.
+- The native script baker compiles modules with `-Wall -Wextra -Wconversion -Wno-sign-conversion -Wshadow` on GCC and Clang. Until now only MSVC had a warning level.
+- Clang builds also treat the `beta`, `reference-return` and, where the compiler knows it, `pointer` groups of Thread Safety Analysis as errors. Locks that the analysis could not see, among them the time event manager, the thread pool and the managed runtime, now carry annotations.
+- `Debug*`, sanitizer and coverage builds check the preconditions of the standard library. `San_Undefined` and `San_Address_Undefined` also check Engine and project sources with `float-divide-by-zero` and `local-bounds`.
+- Linux binaries link with full RELRO and immediate binding (`-z relro -z now`) and compile with `-fstack-clash-protection`; optimized configurations without a sanitizer also use `_FORTIFY_SOURCE=3`. Benchmarks of properties, configuration files, path finding and client map access show no measurable cost. The stack protector stays off: it slowed the same benchmarks by about 6%.
+
+### Fixed
+
+- `strex` conversions of a floating-point text to an integer no longer overflow when the value lies at the upper bound of a 64-bit type; the result is the bound.
+- `NetInBuffer::Read<bool>` rejects a byte other than 0 and 1. Such a byte from a peer used to produce an invalid `bool`.
+- `type.getMethodDeclaration` in AngelScript returns an empty string for a negative index instead of dereferencing null.
+- The particle editor keeps the capacity of a SPARK group at 1 or more; a negative number used to become a huge unsigned capacity.
+- A run split with `FO_TEST_SHARD_COUNT` executes every unit test. Catch2 shuffles the tests with a new seed in each process, so the shards overlapped: the four shards of the ThreadSanitizer job left out about a third of the tests. All shards now get one `--rng-seed`.
+- The Direct3D renderer unbinds the extra model textures after a draw. The call passed a view count of 0, so they stayed bound.
+- The Linux baker library contains `RenderDrawBuffer::CheckAllocBuf`. The symbol was missing, so the library called the copy in the host executable, and a host without one would crash on that call. Runtime modules now link with `-z defs`, which rejects a missing symbol.
+
+### Migration
+
+- Project sources added through `AddEngineSources` now fail to build on a warning. Fix the warnings; most of them are implicit narrowings, which take `numeric_cast`. Add the headers of vendored libraries with `AddSystemIncludeDirectories` instead of `AddIncludeDirectories`.
+- Native script modules get the new warning level on GCC and Clang, and a warning fails the bake, as it already did on MSVC.
+- Clang may report a view or pointer that outlives a temporary smart pointer or string, and Clang 23 reports more of them. Keep the owner in a variable, or use `strvex` for a view into the source text.
+- A `Debug` or sanitizer build may stop on a lock order that production tolerates. Choose one order and declare it with `FO_TSA_ACQUIRED_BEFORE`.
+- Pass the project native directories to the new audit: `native_safety_audit.py lock-annotations --scope <dir>`. Replace `std::` mutexes with the `fo::` ones and annotate the state they guard.
+- No script signature, save, network or package format changed.
+
+## 2026.1.262-dev - 2026-12-24
+
+### Changed
+
+- `format-content` needs about a quarter of the former processor time for prototypes that are already formatted. A file whose text does not change is no longer parsed twice more to compare its meaning, and the configuration reader in `BuildTools/fo_formats.py` walks a line character by character only when the line holds a `#`. Every tool that reads configuration files through that reader gets faster too.
+
+### Migration
+
+- No project migration is required. The formatting result, the meaning check of a rewritten file and the exit codes stay the same.
+
+## 2026.1.261-dev - 2026-12-23
+
+### Changed
+
+- `Application` begins and ends every frame itself. `RunMainLoop(frame)` calls the frame function between the two, directly and without wrappers. The function must be `noexcept`, which the compiler checks, also in `WebRelated::StartMainLoop()`. A failed begin or end of a frame now ends the process in Mapper and the viewers too; they used to report it and go on.
+- After a quit request `Application` stops the loop on iOS and Web too, and `RunMainLoop(frame, finish)` calls the optional `finish` once on every platform. Only the Web client used to stop its loop and clean up; now the iOS client cleans up as well, and Mapper and the viewers stop their frames.
+- The server window and the headless server with embedded clients run through `RunMainLoop(frame)` too, so `Render.FixedFPS`, `Render.Sleep` and `Game.SetFrameRateCap(fps)` pace them. Both loops used to run without any pacing of their own.
+- The Web client creates its application in `main`, like every other Web application, and no longer waits for the persistent data in a startup frame of its own. The `preRun` hook that every Web target links loads that data before `main`. See [Web debugging](../how-to/platforms/web-debugging.md#persistent-data).
+- The embedded client and the loadable client runtime library share one frame and one cleanup, `ClientFrame()` and `CleanupClient()` in `Source/Client/ClientMainLoop.cpp`, instead of keeping a copy each. An exception of a client that shuts down no longer ends the process of the library runtime. The update messages of both now start with `Client runtime:` in the log, instead of `Client runtime embedded:` and `Client runtime DLL:`.
+
+### Removed
+
+- Public `Application::BeginFrame()` and `Application::EndFrame()`. They are private now.
+- `ClientRuntimeHostResult::LoadedBuildHash`, which nothing read.
+
+### Migration
+
+- Only native code with its own main loop or frame function changes; look for `BeginFrame(`, `EndFrame(`, `RunMainLoop(` and `StartMainLoop(`. The compiler reports every affected use: a call of a private member, or a frame function that cannot be converted to `void (*)() noexcept`. Declare the frame function `noexcept`, handle its exceptions inside and remove its `BeginFrame()`/`EndFrame()` calls. A loop of its own becomes a frame function for `GetApp()->RunMainLoop(frame)`. Cleanup that has to follow a quit on iOS and Web goes into the second argument, which is `noexcept` too.
+- A project that relied on an unpaced server window or headless server with embedded clients sets `Render.FixedFPS = 0`, `Render.VSync = False` and `Render.Sleep = -1` for it. A tool that searches the client log for the update messages looks for the new prefix.
+- A page that does not link `BuildTools/web/persistent-data.js` through `SetupApplicationTarget` loads the browser files before `main` itself.
+- Rebuild the native targets. No script signature, setting, save, network, client runtime ABI or package format changed.
+
+## 2026.1.260-dev - 2026-12-23
+
+### Fixed
+
+- The comment above `WebExitImpl` is one line, so the native comment check accepts it next to the formatter marker. The blank line that separated them did not reach `2026.1.259-dev`, and the check still counted three lines.
+
+### Migration
+
+- No project migration is required. Only a comment changes.
+
+## 2026.1.259-dev - 2026-12-23
+
+### Added
+
+- `ManagedScript.InterpreterOnly` runs managed scripts through the Mono interpreter on a desktop, so the cost an interpreter-only target such as Web pays can be profiled with the native tools. It is off by default and does not change the Web client, which always interprets. See [Diagnostics and debugging](../how-to/scripting/managed-csharp.md#diagnostics-and-debugging).
+
+### Changed
+
+- The Web target builds and links with native WebAssembly exceptions instead of the JavaScript exception model. Native code and calls between C# and the Engine no longer pass through JavaScript trampolines, and the client module is smaller. The browser minimum becomes Chrome 95, Firefox 100 and Safari 15.4.
+- `WebRelated::StartMainLoop()` returns to its caller, and `exit_app()` stops a page with a WebAssembly trap. Neither leaves native code through a JavaScript exception anymore. See [Main loop, audio, and input](../how-to/platforms/web-debugging.md#main-loop-audio-and-input).
+- Repeated access to an entity from client scripts reuses a cached wrapper, component access no longer creates its wrapper through reflection, and entity `==` compares pointers in place. This matters most where scripts are interpreted.
+- Client and mapper scripts read a virtual property of a scalar, `hstring` or value type by calling its registered getter directly, without two crossings into native code. An exception of the getter reaches the reading script unchanged. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- A list of one concrete entity, prototype or fixed type crosses between native code and scripts as one block of pointers, and a collection returned by an Engine method is no longer copied item by item a second time.
+- An Engine method that takes up to two strings or returns one no longer boxes its other arguments, and reading an empty list or dictionary property no longer calls back into scripts to create it.
+- Reading a property that is a list of `string` or `any`, or a dictionary of fixed-size values or lists, enters scripts once instead of once per key and element. See [Managed C# scripting](../how-to/scripting/managed-csharp.md).
+- An ordinary entry from native code into scripts takes no lock and makes no `dynamic_cast`, and `ManagedScript.OverrunReportTime = 0` also spares the clock reads around every entry.
+- `Invariant.Verify` and the `==` of entities and generated value types can be inlined by Mono, which the interpreter needs most.
+- Rounding a floating-point value to an integer (`iround`) no longer calls the C library, and the browser build reads its clock without 64-bit conversions. Vector map drawing takes less processor time in the browser.
+- The Web client gives every draw a small uniform buffer of its own instead of one shared 4 MB buffer, and no longer waits for the GPU process on every frame to query GL errors. Chrome on Windows copied the whole shared buffer for each draw, which limited the frame rate even on a fast GPU. See [Rendering](../explanation/rendering/index.md).
+- The null renderer postpones a render-target clear until the pixels are needed and accepts textures of up to 4096 pixels per side, like common GPU backends.
+- The agent instructions in `AGENTS.md` name the signatures they forbid: `Co-Authored-By` trailers and tool attribution such as "Generated with ..." stay out of commit messages, pull request descriptions and tags, whatever the tool or harness adds by default.
+
+### Fixed
+
+- C# scripts can read and write a property of type `any[]`. Its elements were treated as plain strings, so a read failed and a write stored damaged text.
+- The process termination test compiles again. It checks the ordinary exit through the Android branch, because the Web client no longer exits through the C library.
+- The formatter marker of `WebExitImpl` stands apart from the comment above it. Together they made a three-line comment, which the native comment check rejects.
+- UndefinedBehaviorSanitizer builds leave out the two tests that take every descriptor from the process. The sanitizer opens a pipe to check a pointer, so it ended the whole test run there.
+- MemorySanitizer builds leave out the test that renews the certificate of a running listener. LibreSSL takes random bytes from libc and hashes in assembler, so the sanitizer reported its buffers as uninitialized.
+- The oversized request test in `test_agent_protocol.py` sends the shortest rejected line. A longer one left unread bytes in the socket, so the close could break the send, and the test failed now and then on a loaded machine.
+
+### Migration
+
+Rebuild matching native components and rebake every managed role with ABI generator identity `10`; scripts need no changes.
+
+Rebuild the complete Web target. An embedding project that links its own prebuilt Web library must build it with `-fwasm-exceptions`; the link rejects a library built for the JavaScript model. A Web application that calls `WebRelated::StartMainLoop()` must return from `main` right after it, and a custom page shell should ignore the uncaught error that arrives after `window.foClientExited` is set.
+
+## 2026.1.258-dev - 2026-12-23
+
+### Fixed
+
+- The managed callback, dynamic assembly and stack trace tests build again: their `Entity` stand-in has the wrapper members that `Native.cs` calls.
+- The source formatter leaves the JavaScript of `WebExitImpl` alone. It used to split `===` there, which would have broken the Web build after a format run.
+- The contract change ledger explains the API inventory change made by `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)`.
+
+### Migration
+
+- No project migration is required. Only tests, a formatter marker and contract records change.
+
+## 2026.1.257-dev - 2026-12-23
+
+### Changed
+
+- The WebSocket listener accepts only the RFC 6455 handshake (`Sec-WebSocket-Version: 13`) and answers any other version with `426 Upgrade Required`. An HTTP request body is refused with `413` before it is read. See [Output pacing and listener recovery](../explanation/authority-and-networking/index.md#output-pacing-and-listener-recovery).
+- The vendored websocketpp lists its local changes in `FONLINE_PRUNED_FILES.md` and marks them in the sources. Its version stays 0.8.2: the `0.9.0` section of its changelog described the local Asio port, not an upstream release.
+
+### Fixed
+
+- A WebSocket client that stops reading no longer makes the server take, seal and queue everything prepared for it, and its pings no longer queue a reply each. The next batch is taken after the previous one is written, as on TCP.
+- Concurrent dispatches of one WebSocket connection can no longer reorder its sealed data.
+- A certificate or key that fails to load no longer stops the secure WebSocket listener until a restart: new connections keep the last pair that loaded, and a renewed pair is picked up without a restart.
+- An accept error, such as running out of descriptors, no longer stops the TCP listener until a restart. The WebSocket listener waits 500 ms before the next attempt instead of retrying in a busy loop.
+
+### Migration
+
+No project change is needed: the Engine clients and current browsers already send version 13. Rebuild the server. A custom WebSocket client that speaks an older draft must move to RFC 6455.
+
+## 2026.1.256-dev - 2026-12-23
+
+### Changed
+
+- `Application` owns the `FrameBalancer` and runs the main loop of the client, Mapper and viewers through `Application::RunMainLoop(frame)` on every platform. `SetFrameRateCap` changes the cap in the balancer, so the loop no longer asks for it on every frame, and the frame that changes the cap already ends with it.
+- `RunMainLoop` returns `false` on iOS and Web, where the platform keeps calling the frame. The applications then leave `main` without teardown. On iOS they used to shut down right after the first frame.
+- The Web client still starts through `WebRelated::StartMainLoop`, because it creates the application in a frame, after the persistent data is loaded.
+- `Game.GetFrameRateCap()` returns the refresh rate of the display where the display paces the frames: in iOS, Android and Web builds, and elsewhere while `Render.VSync` is on. It used to return the configured number, which had no effect there. Browsers do not report the rate, so Web builds return zero.
+
+### Removed
+
+- `Application::SetMainLoopCallback`. `RunMainLoop` registers the iOS animation callback itself.
+
+### Migration
+
+- An application with its own main loop calls `GetApp()->RunMainLoop(frame)` instead of keeping a `FrameBalancer` or calling `SetMainLoopCallback`, and returns from `main` when the call returns `false`. The frame function takes no parameters there and in `WebRelated::StartMainLoop`, which no longer accepts a data pointer. A project that saves the result of `Game.GetFrameRateCap()` as the choice of the player saves it only where the cap can be changed: in desktop builds without `Render.VSync`. Other projects need no migration. No script signature, save, network or package format changed.
+
+## 2026.1.254-dev - 2026-12-23
+
+### Added
+
+- The server logs `Player job lock wait` when player input waits 200 ms or longer for the lock of its player, and the health file reports worker pool threads, running jobs, overdue jobs and the longest overdue. The two tell lock contention from a shortage of workers.
+
+### Migration
+
+- No project migration is required. A reader of the health file must skip lines it does not know. No script signature, save, network or package format changed.
+
+## 2026.1.253-dev - 2026-12-23
+
+### Fixed
+
+- The client stays connected when a setter or post-setter of a property received from the server throws. The exception is reported, the received value is stored and the remaining callbacks run. It used to close the connection, so one faulty script handler ended the session.
+
+### Added
+
+- `Properties::SetValueFromData` and `Entity::SetValueFromData` take a `report_callback_errors` flag, `false` by default. `ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails` and `PropertyReceivedValueSurvivesFailedCallbacks` cover both values.
+
+### Migration
+
+- No project migration is required. Script assignments still receive the exception of their own callbacks. No script signature, save, network or package format changed.
+
+## 2026.1.252-dev - 2026-12-23
+
+### Fixed
+
+- The socket client connection reads everything the socket holds in one pass, up to 1 MiB. It used to read again only after a completely filled buffer, but a browser hands over one WebSocket message per read. A web client that rendered fewer frames than the server sent messages fell further behind with every frame, answered pings too late and was disconnected.
+- Data that arrived together with a closure or a socket error is delivered before the connection reports it.
+
+### Migration
+
+- No project migration is required. No script signature, save, network or package format changed.
+
+## 2026.1.251-dev - 2026-12-22
+
+### Fixed
+
+- `MapManager::Transfer` to another map or off the map announces travelling riders as detached only after their master has left the view. Riders used to be announced first, so every viewer dismounted them from a master that was still standing on the hex, and the rider was drawn on foot while the scene faded out.
+- `CritterHexView` keeps a rider in the seat of a master that is fading out of the map, unless the rider moves.
+
+### Added
+
+- `Critter::DetachFromCritter(publish)` can leave the announcement to its caller. `RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached` checks the order on the rider's client and on an observer.
+
+### Migration
+
+- No project migration is required. A transfer inside one map keeps its order. No script signature, save, network or package format changed.
+
+## 2026.1.250-dev - 2026-12-22
+
+### Fixed
+
+- Managed scripts of a 32-bit process accept native objects above 2 GB. A generated wrapper converted the 64-bit handle slot with a checked cast to the signed `IntPtr`, so an entity or a native reference allocated in the upper half of a large-address-aware x86 process failed with `OverflowException` in event adapters, script callbacks, method arguments and return values. Generated code now goes through `Native.ReadHandleSlot` and `Native.MakeHandleSlot`, which keep the address bits unsigned. The packed frame layout is the same on every pointer width.
+
+### Migration
+
+- Rebake Managed resources so that the generated API uses the new helpers. No script signature, save, network or package format changed.
+
+## 2026.1.249-dev - 2026-12-22
+
+### Added
+
+- `WorkerPool::Diagnostics` reports the backlog of due jobs: `OverdueJobs` counts the ones still waiting for a worker and `LongestOverdue` is how late the oldest of them is. The server window shows both under `Performance details`.
+- Script methods `Game.GetFrameRateCap()` and `Game.SetFrameRateCap(fps)` read and change the frame rate cap of the running desktop client or Mapper, so a project can offer the cap in its options without a restart. Zero removes the cap and a negative value is rejected. `Render.FixedFPS` stays the startup value.
+- `FrameBalancer::SetFixedFps` and `Application::GetFrameRateCap`/`SetFrameRateCap` carry the live cap in native code. A changed cap starts without the time debt of the previous one.
+
+### Changed
+
+- `WorkerPool` takes a due `Player` or `NotLoggedInPlayer` job ahead of older due world jobs, every other time. A woken player job becomes due at the moment of the wake, so in strict deadline order it waited behind every world job that was already late: on a busy server input could wait for more than a second while the workers were partly idle. The job after an overtaking one is always the oldest due job, so a flood of input cannot stop movement and time events.
+
+### Migration
+
+- No project migration is required. Jobs of one kind keep their order; code that relied on a player job running after older due jobs of another kind must synchronize through entity cover instead. No script signature, save, network or package format changed.
+- No project migration is required. An application with its own main loop passes `GetApp()->GetFrameRateCap()` to its balancer before each loop to follow the live cap. No save, network or package format changed.
+
+## 2026.1.248-dev - 2026-12-22
+
+### Added
+
+- Map character sprites can use four geometry levels, adaptive update rates and supersampling. Compatible repeated poses can reuse a rendered frame. The server combines overlapping visibility lists using the existing membership index.
+- `Render.ModelDisableShadows` turns off projected model shadows for debugging and performance measurements.
+
+### Changed
+
+- Compatible meshes using the default model effect can share a skin binding when the pose matrix comes from the same joint and the inverse bind matrices match byte for byte. This preserves vertex weights and leaves more room in the bone palette.
+- Model textures now share 4096 × 4096 atlas pages instead of 1024 × 2048 ones, so parts of a character no longer split between pages and different models can use one page. A page takes 64 MiB of video memory. Particle textures moved to their own 1024 × 2048 pages.
+- Body and movement tracks now reuse their joint masks between binding changes. Inactive tracks skip joint-name lookups.
+- Walking and running actors in large crowds share a refresh budget. In quality modes 1 through 4, moving a sprite without attached particles preserves its scheduled refresh. Characters off screen refresh 24 times per second during a one-shot action, 12 while moving and 4 when idle, while the player keeps the full rate. Linked rest poses reuse a single hierarchy traversal.
+
+### Fixed
+
+- Meshes with different culling modes or occupied texture slots draw separately. A cut no longer exposes the back faces of intact attachments, and an empty texture slot stays empty.
+
+### Migration
+
+- Initialize `Render.ModelQuality = 0` and `Render.ModelDisableShadows = False` in the main profile for fixed rendering. Without a key, the config baker reports, for example, `Uninitialized server setting Render.ModelQuality` and stops. Use quality 1 for adaptive rendering. Rebuild tools, server and clients for compatibility 0.0.101 and force a model mesh and metadata rebake. Older readers reject LFMODMSH flag 1. Save files and network message layouts are unchanged.
+- With `Render.ModelQuality` 1 through 3, a file named `Name_Lod0.fbx` next to `Name.fbx` is reserved for close-up geometry and is loaded automatically. Rename unrelated files that carry this suffix, or make them meet the [detail file requirements](../how-to/content/model-format.md#map-character-quality). A mismatch keeps the base model from loading.
+
+## 2026.1.247-dev - 2026-12-22
+
+### Changed
+
+- `BuildTools/cmake/RunTestExecutable.cmake` reads a positive `FO_TEST_SHARD_COUNT` environment variable and runs that many Catch2 shards (`--shard-count`/`--shard-index`), each in a process of its own with a `<target>-<config>-shard<index>.log`; every shard must exit with 0 and print a Catch2 summary. Without the variable the runner behaves as before.
+- CI: the thread-sanitizer leg of `validate.yml` runs the unit tests in four such shards and drops `memory_limit_mb` from `TSAN_OPTIONS`. With the limit set to 10 GB the single unit-test process still grew to 14.9 GB of the hosted runner's 15.7 GB, so the limit did not bound it and the runner was lost again; each shard now starts a fresh process, and no test is dropped.
+- The client map takes every whole `Hex.ScrollFixedDt` step a frame covers, up to ten, instead of one step per frame. Below 100 FPS manual scrolling, automatic scrolling and zoom used to run slower than their configured speeds: at 60 FPS they reached 60% of them, at 25 FPS a quarter. Steps of automatic scrolling and zoom compound, so one long frame eases exactly as far as the same time split into short ones. A non-positive `Hex.ScrollFixedDt` is now an error.
+
+### Fixed
+
+- `Map.MoveScreenToHex` puts the visual center of the hex in the middle of the view at every speed, window size and zoom. The view origin used to be rounded to a whole hex and the half-hex bias was missing, so the view stopped up to two hexes away, at a distance that depended on the window size.
+- Zero-speed `Map.MoveScreenToHex` (`MapView::InstantScrollTo`) no longer keeps the previous offset inside a hex, and an unfinished automatic scroll no longer moves the view after the jump. An extra scroll offset, such as a screen shake, is still preserved for its owner to remove.
+- `MapView::ScrollToHex` adds the critter `HexOffset` instead of subtracting it, so the view stops at the critter rather than on the opposite side of its hex. The unused `MapView::GetCenterRawHex` is removed.
+- Two new comments in `MapView.cpp` and `Rendering-OpenGL.cpp` drop the final period of their concluding sentence, so `check_native_source_layout.py --comments` and its baseline test pass again.
+
+### Migration
+
+- A project that wants sharded unit-test runs sets `FO_TEST_SHARD_COUNT` in the environment of the `RunUnitTests` build.
+- Scroll and zoom speeds tuned on a client that runs below 100 FPS now feel faster, because the configured values apply in full. Lower `Hex.ScrollSpeed`, `Hex.ZoomSpeed` or the speeds passed from scripts if the old pace was intended. No script signature, save, network or package format changed.
 
 ## 2026.1.246-dev - 2026-12-22
 
@@ -545,7 +1098,6 @@ The records below apply to every project that used anything introduced with the 
   - Detection: `git grep -nE "ai_control_client|ai_control_mcp|AiControlProtocol\.json|docs_ai_control_protocol|ai-control-protocol|AiControlSample"` over project tools, tasks and CI. Python fails with `No such file or directory` or `ModuleNotFoundError: No module named 'ai_control_mcp'`.
 - **8. Order and acceptance.** Update the CMake value (record 1), regenerate and rebuild every role, port native code (record 2) and scripts (record 3), declare the `Agent` group (record 5), rebake configs and resources, then move tooling (records 4 and 7). Accept when: a configure with `FO_AI_CONTROL` fails with the message above; the grep patterns find nothing; every role compiles and bakes; a development build answers `python BuildTools/agent_client.py --endpoint-dir <dir> call app.status` for each enabled role and each project tool; and a shipping client configuration without `Client` reports `Game.AgentAvailable == false`. Rollback is a full return to the previous Engine revision with its own configs and builds; mixed resource sets are not supported.
 - No project, content or saved data change is required. A custom WebSocket client must list `binary` among its requested subprotocols.
-
 
 ## 2026.1.217-dev - 2026-12-12
 
@@ -1132,7 +1684,6 @@ The records below apply to every project that used anything introduced with the 
 
 - The Engine API, formats and resources are unchanged: the change is limited to the `AnimationViewer` tool and its settings file gains one optional key that older files simply lack, so the project needs no migration.
 
-
 ## 2026.1.185-dev - 2026-12-04
 
 ### Fixed
@@ -1271,7 +1822,6 @@ The records below apply to every project that used anything introduced with the 
 ### Migration
 
 - Projects require no migration: only the shutdown grace of the database committer and the link names of the auxiliary Effekseer editor build changed.
-
 
 ## 2026.1.176-dev - 2026-11-30
 
@@ -2552,9 +3102,6 @@ These notes were published as the `Current` entry of the side branch `fix/forks-
 - Native code: replace `mspr->SetLight(corner, map->GetLightData(), map->GetSize())` with `map->SetupSpriteLight(mspr, corner)`; `MapView::GetLightData()` is removed and its old dense-buffer call no longer compiles. Detect callers with `rg -n "GetLightData|SetLight\(" SourceExt` (or the project's native source roots). A custom `TwoDimensionalGrid` subclass must implement `ClearArea`; the pure virtual reports a missing override at compile time.
 - Acceptance owners are the `TwoDimensionalGrid` cases (continent-sized index, area release, bounded load/unload cycles, dynamic/static `ClearArea`), `ClientMaximumSizeMapLoadsWithoutMapSizedWork`, `PathFinding::RoutesMatchOnContinentSizedMaps`, `MapLoadsAndUnloadsContentOfOtherMaps`, `ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps`, and the existing static map, removal, roof, light, scroll and hit-test cases.
 
-
-
-
 ## 2026.1.101-dev - 2026-11-03
 
 ### Fixed
@@ -3149,7 +3696,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `57424cb5d2ac132b1fa8ba83e353d07cb6ca75e0` (`2026.1.60-dev`) to `2026.1.61-dev`. The published master API is unchanged; the withdrawal affects only users of earlier PR #227 heads `9c8237b0520041e3de78d878829c25c59ed5e030` and `6f31a6404207310332a39703ef784f26b054e644`. Remove client/mapper calls to `Map.BlockHex` and `Map.UnblockHex` in AngelScript/managed sources, and native uses of `MapView::SetHexManualBlock` or its `Field::ManualBlock` / `ManualBlockFull` flags. No replacement client API is provided: a future server-driven mechanism must synchronize initial state and updates before it can be exposed. The existing server methods retain their behavior and are not substitutes for client calls.
 - Detect affected sources with `rg -n 'BlockHex|UnblockHex|SetHexManualBlock|ManualBlockFull' <project-source-dirs>` and review each side: client/mapper script calls fail compilation against regenerated bindings; native uses fail compilation because the declarations are absent. Regenerate metadata, rebuild affected binaries and rebake matching client/mapper resources together. Ordinary item/map obstacles and their property synchronization are unchanged. No persisted-data or resource-format conversion is required; the runtime marker remains `0.0.77`, Managed ABI `9` and sprite container v2 are unchanged. Roll back binaries and baked resources together; earlier PR builds reintroduce the unsynchronized API.
 
-
 ## 2026.1.60-dev - 2026-10-23
 
 ### Added
@@ -3285,7 +3831,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `d74075954cbf3742f0f717ff2b23ff309aa735a4` (`2026.1.53-dev`); update `2026.1.54-dev`. Regenerate affected API models/references with `python BuildTools/docs_api.py --write`, `python BuildTools/docs_reference.py --write` and `python BuildTools/docs_public_api.py --write`, then run `python BuildTools/docs_prepare.py`, validate with `python BuildTools/docs_validate.py`, then build the site with `python BuildTools/docs_site_build.py`. Read the delivery budget from `ai_delivery.full_context.max_bytes` in `Docs/documentation-manifest.json`. `BuildTools/tests/test_docs_ai_delivery.py` retains independent overflow and byte-determinism checks; do not truncate documents or disable the size guard. Generated delivery files remain ignored build outputs and require no follow-up commit.
 - The central network compatibility marker advances from `0.0.73` to `0.0.74` for the WebSocket lifecycle fix. Regenerate metadata, rebuild matching native client/server applications, Baker and tests, and rebake scripts/resources; deploy the matching set together. Mixed old/new artifacts must be rejected by the compatibility check. Native/script APIs, configuration, saved data, resource schema and Managed ABI `9` retain their meanings; no saved-data conversion is required. The Python packaging fix takes effect on its next invocation; retry after resolving the underlying storage or installer error. Rollback restores the entire matching previous artifact set, delivery policy and failed-ZIP retention without data conversion.
 
-
 ## 2026.1.53-dev - 2026-10-19
 
 ### Fixed
@@ -3314,7 +3859,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - Base `219fbd7568f2388f4a3b47e5a22fb38b8e259a0d` (`2026.1.51-dev`); update `2026.1.52-dev`. Rebuild native consumers and rebake scripts/resources together to regenerate metadata and Managed method bindings. Existing script calls and input meanings remain valid; persisted data, resource formats, network migration version `0.0.73` and Managed ABI `9` are unchanged. No saved-data conversion is required. The new export changes generated client/server compatibility and Managed method-manifest hashes even though their schema versions are unchanged. Rebuild and deploy matching server/client binaries and rebaked scripts; do not mix baseline and updated artifacts. Rollback restores the matching baseline artifacts without data conversion.
 - Read the property under live critter cover immediately before the transfer, with no yield or cover release between the check and call. A true value is transient: release cover before waiting and revalidate the operation after reacquiring it. The getter does not reserve a future transfer. Validate nested lock reads through `EntityManagerCppApi/MapTransfersLockedExportObservesNestedLocks` and the embedding project's transfer continuation path.
 - Increase the reviewed full-context documentation capacity by 16 KiB to 2,342,912 bytes so the complete accumulated migration notes remain available. The generator still fails on overflow; no document is truncated or excluded by this capacity update. Runtime and saved data are unaffected.
-
 
 ## 2026.1.51-dev - 2026-10-18
 
@@ -3575,7 +4119,6 @@ Base `6cff188c9b644732ab4e330c47a6cbdf739fcbcc` (`2026.1.68-dev`) to `2026.1.69-
 - `$r3`/`$R3` remains palette 3: replace donor `Alias = Actor$r3.art` with `Alias = Actor$r=3.art`. Ordinary `frm` accepts the selector; `Alias` retains the whole sheet and rejects another FOFRM. Follow the [ART guide](../how-to/content/image-format.md#art) for selector validation, palette fallback, limits, timing and category-dependent placement; preserve its source-directory categories.
 - Detect inputs with `rg --files -g '*.art' -g '*.dat' -g '*.fofrm'` and `rg -n 'Alias|\$[rR]=?[0-7]' <source-roots>`. Reconfigure/rebuild baker, runtime and metadata; force-rebake affected packs with `BakeResources`. Restart and visually check palettes, anchors, deltas, aliases and both map geometries.
 - Handle cached short reads as `DataSourceException`; repair named archives and refresh directory indices. Missing lookups/log ownership remain unchanged. Sprite container v2, runtime `0.0.72`, ABI identity 9, updater/package schemas and persisted data stay unchanged from the base. Deploy resources/binaries together; rollback restores both. No save/database conversion or proprietary assets are required.
-
 
 ## 2026.1.32-dev - 2026-10-12
 

@@ -34,6 +34,7 @@ payload branch is capability, not "full support."
 - `.github/workflows/validate.yml`
 - `Examples/MinimalProject/`
 - `Examples/MinimalMultiplayer/`
+- `Examples/MechanicsSandbox/`
 - `Docs/generated/support-matrix.json`
 - `Docs/en/reference/platforms/generated-matrix.md`
 
@@ -52,10 +53,13 @@ These labels are deliberately narrower than "works on my machine." A successful 
 The strongest required reusable route is native Windows x64 and Ubuntu 24.04 x64:
 
 1. The required workflow builds the desktop client, server, mapper/viewers, AngelScript compiler, and baker.
-2. Engine-owned examples provide opt-in local validators for a minimal headless project, tutorial multiplayer flow, native extensions, packaging, and Content Showcase; they are not registered as required workflow lanes.
-3. Visible rendering, audio, signing/installers, persistence backends, public networking, and long-running service operation remain project-owned acceptance concerns.
+2. The required workflow runs the validators of `Examples/MinimalMultiplayer` and `Examples/MechanicsSandbox` on both hosts. Each validator configures, builds, bakes, and runs process-level smoke scenarios with AngelScript scripts.
+3. The other Engine-owned examples provide opt-in local validators for a minimal headless project, native extensions, packaging, and Content Showcase. They are not required workflow lanes.
+4. Visible rendering, audio, signing/installers, persistence backends, public networking, and long-running service operation remain project-owned acceptance concerns.
 
 Windows x86, Linux GCC, macOS, iOS, Android ARM, and Web are build-gated at the narrower scope recorded in the generated matrix. Android x86 and Windows ClangCL are source-capable profiles, not release support claims.
+
+Script backends have their own evidence. The required workflow builds its validation targets and examples with AngelScript as the only backend. It also runs the Managed analyzer self-tests and tooling regression tests, but no required lane builds an Engine application with Managed C# scripts. The `native-scripting` job builds the Linux server and client with `FO_NATIVE_SCRIPTING`. It compiles the backend and neither compiles nor runs a project script module. The `managed-mac-client` and `managed-ios-*` targets run only when the workflow is started manually. A project that ships Managed C# or Native C++ scripts must qualify that backend on every platform it ships.
 
 ## Application boundaries
 
@@ -69,7 +73,7 @@ The generic Editor target has been removed. Interactive map authoring is provide
 
 Backend availability is a compile-time capability, not visual qualification:
 
-- Windows, Linux, and macOS compile their platform OpenGL path and can include Vulkan and SDL_GPU unless disabled.
+- Windows, Linux, and macOS compile their platform OpenGL path and can include Vulkan and SDL_GPU unless disabled. Windows also compiles the Direct3D backend.
 - Android and iOS compile mobile platform capabilities; device acceptance remains mandatory.
 - Web uses WebGL 2. The platform stage excludes Vulkan and SDL_GPU.
 - Headless smoke tests deliberately prove no pixels and no audible output.

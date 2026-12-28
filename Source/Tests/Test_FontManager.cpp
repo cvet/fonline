@@ -210,6 +210,24 @@ TEST_CASE("FontManagerTrueTypeKerningAndFallback")
     }
 }
 
+TEST_CASE("FontManagerCountsSpacingOnlyBetweenCompleteLines")
+{
+    TrueTypeFontRig rig {};
+    FontManager& fonts {rig.GetFonts()};
+    FontOptions options {MakeUnhintedOptions()};
+    options.LineSpacing = GENERATE(-3, 0, 3);
+    CAPTURE(options.LineSpacing);
+    rig.Bind({string(MainFontPath)}, 20, options);
+
+    int32_t two_lines {40 + options.LineSpacing};
+    CHECK(fonts.GetLinesCount({200, 19}, "", FontType::Default) == 0);
+    CHECK(fonts.GetLinesCount({200, 20}, "", FontType::Default) == 1);
+    CHECK(fonts.GetLinesCount({200, two_lines - 1}, "", FontType::Default) == 1);
+    CHECK(fonts.GetLinesCount({200, two_lines}, "", FontType::Default) == 2);
+    CHECK(fonts.GetLinesHeight({200, two_lines}, "", FontType::Default) == two_lines);
+    CHECK(fonts.GetLinesHeight({200, two_lines}, "A\nA", FontType::Default) == two_lines);
+}
+
 TEST_CASE("FontManagerBindsAColoredFace")
 {
     TrueTypeFontRig rig;

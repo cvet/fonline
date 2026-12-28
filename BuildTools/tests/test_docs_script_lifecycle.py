@@ -104,8 +104,8 @@ class ScriptLifecycleDocumentationTests(unittest.TestCase):
         self.assertLess(preload.index("LockMapTransfers();"), preload.index("OnCritterPreLoad.Fire(cr)"))
         self.assertLess(preload.index("OnCritterPreLoad.Fire(cr)"), preload.index("if (cr->IsDestroyed())"))
         mark_destroyed = entity[entity.index("void Entity::MarkAsDestroyed()") :]
-        self.assertLess(mark_destroyed.index("UnsubscribeAllEvents();"), mark_destroyed.index("_isDestroyed.store"))
-        self.assertLess(mark_destroyed.index("ClearAllTimeEvents();"), mark_destroyed.index("_isDestroyed.store"))
+        self.assertLess(mark_destroyed.index("UnsubscribeAllEvents();"), mark_destroyed.index("_lifecycleState.store(LifecycleState::Destroyed"))
+        self.assertLess(mark_destroyed.index("ClearAllTimeEvents();"), mark_destroyed.index("_lifecycleState.store(LifecycleState::Destroyed"))
 
     def test_client_destruction_between_script_calls_matches_runtime_markers(self) -> None:
         client = self._read("Source/Client/Client.cpp")

@@ -12,10 +12,11 @@
 #include "FileSystem.h"
 #if FO_ENABLE_3D
 #include "ModelManager.h"
-#include "Test_ClientEngineHelpers.h"
 #endif
+#include "ParticleSprites.h"
 #include "Rendering.h"
 #include "Test_BakerHelpers.h"
+#include "Test_ClientEngineHelpers.h"
 #include "Test_ParticleFixtures.h"
 #include "VisualParticles.h"
 
@@ -859,6 +860,101 @@ TEST_CASE("Effekseer particle runtime repeats draw and seeded respawn packets", 
     system->Draw();
     vector<CapturedEffekseerDraw> respawned_draws {rig.GetDraws()};
     CheckEffekseerDrawsEqual(first_draws, respawned_draws);
+}
+
+TEST_CASE("Particle facade tints every particle and survives a respawn", "[particle][effekseer-runtime]")
+{
+    constexpr string_view project {R"EFK(<EffekseerProject>
+  <Root><Name>Root</Name><Children><Node>
+    <Name>Tinted</Name>
+    <CommonValues>
+      <MaxGeneration><Value>1</Value><Infinite>False</Infinite></MaxGeneration>
+      <Life><Min>60</Min><Max>60</Max></Life>
+      <Generation><GenerationTime><Min>0</Min><Max>0</Max></GenerationTime></Generation>
+    </CommonValues>
+    <DrawingValues>
+      <ColorAll><Fixed><R>240</R><G>160</G><B>40</B><A>128</A></Fixed></ColorAll>
+      <Sprite><Billboard>0</Billboard></Sprite>
+    </DrawingValues>
+    <Children />
+  </Node></Children></Root>
+  <ToolVersion>1.80.5</ToolVersion><Version>3</Version><StartFrame>0</StartFrame><EndFrame>60</EndFrame><IsLoop>False</IsLoop>
+</EffekseerProject>)EFK"};
+    EffekseerCompilerOutput compiled {CompileEffekseerProject("Particles/Tint.efkproj", {reinterpret_cast<const uint8_t*>(project.data()), project.size()})};
+    EffekseerRuntimeTestRig rig {"Particles/Tint.efk", std::move(compiled.Binary)};
+    optional<ParticleSystem> created_system {rig.CreateManagedSystem()};
+    REQUIRE(created_system);
+
+    ParticleSystem& system {*created_system};
+    ParticleRuntimeSetup setup {MakeEffekseerIdentitySetup()};
+    system.Setup(setup.Projection, setup.World, setup.PositionOffset, setup.LookDirectionAngle, setup.ViewOffset, setup.TiltInProjection);
+
+    auto draw_first_color {[&rig, &system] {
+        rig.ClearDraws();
+        system.Draw();
+        vector<CapturedEffekseerDraw> draws {rig.GetDraws()};
+        REQUIRE_FALSE(draws.empty());
+        REQUIRE_FALSE(draws.front().Vertices.empty());
+        return draws.front().Vertices.front().Color;
+    }};
+
+    REQUIRE(system.Respawn(977));
+    system.Update();
+    constexpr ucolor authored {240, 160, 40, 128};
+    CHECK(draw_first_color() == authored);
+
+    system.SetTint(ucolor {128, 64, 255, 128});
+    constexpr ucolor tinted {120, 40, 40, 64};
+    CHECK(draw_first_color() == tinted);
+
+    REQUIRE(system.Respawn(977));
+    system.Update();
+    CHECK(draw_first_color() == tinted);
+
+    system.SetTint(ucolor {255, 255, 255});
+    CHECK(draw_first_color() == authored);
+}
+
+TEST_CASE("A particle sprite drops scene lighting when switched to the atlas", "[particle][effekseer-runtime][particle-sprites]")
+{
+    auto settings {ClientEngineTests::MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ParticleSpriteFactory)).dyn_cast<ParticleSpriteFactory>()};
+    REQUIRE(factory);
+
+    // Keep the particle on the recording renderer so both paths expose the color before the atlas copy
+    EffekseerRuntimeTestRig rig {};
+    optional<ParticleSystem> system {rig.CreateManagedSystem()};
+    REQUIRE(system);
+    system->Setup(mat44 {1.0f}, mat44 {1.0f}, {}, 0.0f, {}, true);
+    REQUIRE(system->Respawn(977));
+    system->Update();
+
+    ParticleSpriteFrame frame {system->ComputeSpriteFrame(settings)};
+    auto [atlas, allocation, pos] {client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::MapSprites, frame.DrawSize)};
+    float32_t width {numeric_cast<float32_t>(atlas->GetSize().width)};
+    float32_t height {numeric_cast<float32_t>(atlas->GetSize().height)};
+    frect32 rect {numeric_cast<float32_t>(pos.x) / width, numeric_cast<float32_t>(pos.y) / height, numeric_cast<float32_t>(frame.DrawSize.width) / width, numeric_cast<float32_t>(frame.DrawSize.height) / height};
+    ParticleSprite sprite {&client->SprMngr, frame.DrawSize, frame.Offset, atlas, std::move(allocation), rect, factory, safe_alloc::make_unique<ParticleSystem>(std::move(*system)), true};
+
+    auto first_color {[&rig] {
+        REQUIRE_FALSE(rig.GetDraws().empty());
+        REQUIRE_FALSE(rig.GetDraws().front().Vertices.empty());
+        return rig.GetDraws().front().Vertices.front().Color;
+    }};
+
+    sprite.DrawInScene({}, 0.0f, ucolor {255, 255, 255});
+    ucolor authored {first_color()};
+
+    rig.ClearDraws();
+    sprite.DrawInScene({}, 0.0f, ucolor {0, 0, 0});
+    REQUIRE(first_color() != authored);
+
+    rig.ClearDraws();
+    sprite.SetDrawInScene(false);
+    sprite.DrawToAtlas();
+    CHECK(first_color() == authored);
 }
 
 TEST_CASE("Particle facade reapplies scale to an active Effekseer runtime", "[particle][effekseer-runtime]")
@@ -3562,7 +3658,8 @@ TEST_CASE("NestedModelParticleUsesRootAtlasProjection", "[model-child-pose-parti
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
     auto model {manager.CreateModel(parent_path)};
     REQUIRE(model);
     ptr<ModelInstance> model_view {model};
@@ -3639,7 +3736,8 @@ TEST_CASE("LinkedChildNozzleFollowsParentJoint", "[model-child-pose-particles]")
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
     auto model {manager.CreateModel(parent_path)};
     REQUIRE(model);
     ptr<ModelInstance> model_view {model};
@@ -3709,7 +3807,8 @@ TEST_CASE("ModelPrewarmPlacesWorldParticlesAtTheirAttachmentBone", "[model-child
     EffectManager effects {&settings, &client->Resources, &render};
     effects.LoadDefaultEffects();
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     array<int32_t, MODEL_LAYERS_COUNT> layers {};
     layers[3] = 1;
@@ -3787,7 +3886,8 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     REQUIRE(effects.Effects.SkinnedModel->IsNeedModelAnimBuf());
 
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     hstring parent_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleMeshPath)};
     hstring child_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleChildMeshPath)};
@@ -4042,7 +4142,8 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     REQUIRE(effects.Effects.SkinnedModel->IsNeedModelAnimBuf());
 
     auto texture {render.CreateTexture({8, 8}, true, false)};
-    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), [&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }, []() { return false; }};
+    auto load_texture {[&texture](string_view) -> pair<nptr<RenderTexture>, frect32> { return {texture.as_nptr(), EffekseerFixtureAtlasRect}; }};
+    ModelManager manager {&settings, &client->Resources, client.get(), &effects, &render, &client->GameTime, client.get(), load_texture, load_texture, []() { return false; }};
 
     hstring parent_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleMeshPath)};
     hstring child_bone {client->Hashes.to_hashed_string(ModelChildPoseParticleChildMeshPath)};

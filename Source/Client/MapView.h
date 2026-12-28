@@ -14,6 +14,7 @@
 #include "Geometry.h"
 #include "ItemHexView.h"
 #include "MapSprite.h"
+#include "ModelSpriteLayout.h"
 #include "PathFinding.h"
 #include "ScriptSystem.h"
 #include "SpriteManager.h"
@@ -227,7 +228,6 @@ public:
     void SetScreenSize(isize32 size);
     auto ScreenToMapPos(ipos32 screen_pos) const -> ipos32;
     auto MapToScreenPos(ipos32 map_pos) const -> ipos32;
-    auto GetCenterRawHex() const -> ipos32;
     auto ConvertToScreenRawHex(ipos32 center_raw_hex) const -> ipos32;
     auto GetHexMapPos(mpos hex) const -> ipos32;
     auto GetMapDepthOriginY() const -> int32_t;
@@ -329,9 +329,12 @@ private:
         bool Valid {};
     };
 
-    void ProcessScroll(timespan elapsed);
-    void ProcessZoom(timespan elapsed);
+    void ProcessScroll(timespan step_dt, int32_t steps);
+    void ProcessZoom(timespan step_dt, int32_t steps);
     void RefreshMinZoom();
+#if FO_ENABLE_3D
+    void ScheduleCritterSprites();
+#endif
 
     auto AddCritterInternal(ptr<CritterHexView> cr) -> ptr<CritterHexView>;
     void AddCritterToField(ptr<CritterHexView> cr);
@@ -359,6 +362,7 @@ private:
     void HideHex(const ViewField& vf);
 
     auto GetViewSize() const -> isize32;
+    auto GetScrollToHexCenter(mpos hex, ipos32 hex_offset) const -> fpos32;
     auto CalculateMapRenderTargetSize() const noexcept -> isize32;
     void InitView();
 
@@ -409,6 +413,10 @@ private:
 
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
+#if FO_ENABLE_3D
+    ModelSpriteBudget _spriteBudget {};
+    array<ModelSpriteRotation, 7> _spriteRotations {};
+#endif
     vector<refcount_ptr<ItemHexView>> _items {};
     vector<ptr<ItemHexView>> _staticItems {};
     unordered_set<ident_t> _runtimeStaticItems {};

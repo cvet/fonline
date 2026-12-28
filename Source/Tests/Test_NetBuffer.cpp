@@ -69,6 +69,31 @@ TEST_CASE("NetBuffer")
         CHECK(in_buf.GetReadPos() == out_buf.GetDataSize());
     }
 
+    SECTION("BoolAcceptsOnlyZeroAndOne")
+    {
+        NetOutBuffer out_buf {8};
+        out_buf.Write<bool>(true);
+        out_buf.Write<bool>(false);
+
+        NetInBuffer in_buf {8};
+        in_buf.AddData(out_buf.GetData());
+
+        CHECK(in_buf.Read<bool>());
+        CHECK_FALSE(in_buf.Read<bool>());
+
+        for (uint8_t value : {uint8_t {2}, uint8_t {121}, uint8_t {255}}) {
+            NetOutBuffer invalid_out_buf {8};
+            invalid_out_buf.Write<uint8_t>(value);
+            invalid_out_buf.Write<uint32_t>(1);
+
+            NetInBuffer invalid_in_buf {8};
+            invalid_in_buf.AddData(invalid_out_buf.GetData());
+
+            CHECK_THROWS_AS(invalid_in_buf.Read<bool>(), NetBufferException);
+            CHECK(invalid_in_buf.GetUnreadSize() == 0);
+        }
+    }
+
     SECTION("DiscardWriteBufDropsPrefix")
     {
         NetOutBuffer out_buf {8};
@@ -90,6 +115,70 @@ TEST_CASE("NetBuffer")
 
         CHECK_THROWS_AS(out_buf.DiscardWriteBuf(sizeof(uint32_t) + 1), NetBufferException);
         CHECK(out_buf.GetDataSize() == 0);
+    }
+
+    SECTION("ResetOutgoingBufferCancelsTheActiveFrame")
+    {
+        NetOutBuffer out_buf {8};
+        out_buf.StartMsg(NetMessage::Ping);
+        out_buf.Write<uint32_t>(123);
+        out_buf.EndMsg();
+        out_buf.StartMsg(NetMessage::RemoteCall);
+        out_buf.Write<uint32_t>(456);
+
+        static_cast<NetBuffer&>(out_buf).ResetBuf();
+        CHECK(out_buf.IsEmpty());
+        REQUIRE_FALSE(out_buf.IsMsgStarted());
+        REQUIRE_NOTHROW(out_buf.StartMsg(NetMessage::Ping));
+        out_buf.Write<uint32_t>(789);
+        out_buf.EndMsg();
+
+        NetInBuffer input {8};
+        input.AddData(out_buf.GetData());
+        REQUIRE(input.NeedProcess());
+        CHECK(input.ReadMsg() == NetMessage::Ping);
+        CHECK(input.Read<uint32_t>() == 789);
+    }
+
+    SECTION("RejectedMessageStartKeepsEarlierFrames")
+    {
+        // The limit rejects the first, the second or the third field of the message header
+        size_t header_space {GENERATE(size_t {0}, size_t {4}, size_t {8})};
+        NetOutBuffer out_buf {8};
+        out_buf.StartMsg(NetMessage::Ping);
+        out_buf.Write<uint32_t>(123);
+        out_buf.EndMsg();
+        size_t sent_size {out_buf.GetDataSize()};
+
+        out_buf.SetMaxBufLen(sent_size + header_space);
+        CHECK_THROWS_AS(out_buf.StartMsg(NetMessage::Ping), NetBufferException);
+        CHECK(out_buf.GetDataSize() == sent_size);
+        REQUIRE_FALSE(out_buf.IsMsgStarted());
+
+        out_buf.SetMaxBufLen(0);
+        out_buf.StartMsg(NetMessage::Ping);
+        out_buf.Write<uint32_t>(456);
+        out_buf.EndMsg();
+
+        NetInBuffer input {8};
+        input.AddData(out_buf.GetData());
+
+        for (uint32_t expected : {123u, 456u}) {
+            REQUIRE(input.NeedProcess());
+            CHECK(input.ReadMsg() == NetMessage::Ping);
+            CHECK(input.Read<uint32_t>() == expected);
+        }
+    }
+
+    SECTION("InvalidDiscardResetsTheActiveFrame")
+    {
+        NetOutBuffer out_buf {8};
+        out_buf.StartMsg(NetMessage::Ping);
+        CHECK_THROWS_AS(out_buf.DiscardWriteBuf(out_buf.GetDataSize() + 1), NetBufferException);
+        CHECK(out_buf.IsEmpty());
+        REQUIRE_FALSE(out_buf.IsMsgStarted());
+        REQUIRE_NOTHROW(out_buf.StartMsg(NetMessage::Ping));
+        out_buf.EndMsg();
     }
 
     SECTION("MessageFramingHandlesPartialInput")

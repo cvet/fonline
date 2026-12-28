@@ -406,12 +406,26 @@ variant swap is still a good project practice when variants use different
 paths or buffer declarations, but it is not a reset guarantee from
 `SetEffect`. SetEffect does not reset cached values.
 
-The engine-internal `ModelShadow_Blur` effect is the one Engine producer of
-`ScriptValueBuf`: before each draw the model sprite factory writes the first five
+The Engine itself writes `ScriptValueBuf` in two cases. The first is the
+engine-internal `ModelShadow_Blur` effect: before each draw the model sprite factory writes the first five
 values — the near and far pair offsets in mask texels, then the centre, near-pair and
 far-pair weights of the blur kernel. A project that loads the same path into a script
 slot shares the cached effect, and those five values are rewritten before every blur
 draw.
+
+The second is the flush effect of a map fog layer. When that effect declares
+`ScriptValueBuf`, the map view writes values 0 through 13 before drawing the layer:
+
+| Values | Meaning |
+|---|---|
+| 0-1 | Fog centre in texture coordinates |
+| 2-3 | Fog semi-axes in texture coordinates |
+| 4-7 | `OvalRoundness`, `EdgeNoise`, `Depth`, `ClearRadius` |
+| 8-10 | Tint colour as RGB from 0 to 1 |
+| 11 | Reserved, always 0 |
+| 12-13 | World position of the fog origin in texture units, which keeps noise still while the camera scrolls |
+
+Do not use these slots for project values in such an effect.
 
 ## Runtime loading and cache identity
 
@@ -492,8 +506,7 @@ For each pass and stage, EffectBaker emits:
 | `spv_sdl` | SDL_GPU Vulkan path |
 | `glsl` | OpenGL desktop (`330`) |
 | `glsl_es` | OpenGL ES/WebGL (`300 es`) |
-| `hlsl` | Intermediate HLSL Shader Model `4.0`, compiled at bake time |
-| `dxbc` | Direct3D 11 bytecode, compiled from HLSL by vendored vkd3d-shader |
+| `dxbc` | Direct3D 11 bytecode, compiled from intermediate Shader Model `4.0` HLSL by vendored vkd3d-shader |
 | `msl_mac` | SDL_GPU Metal on macOS |
 | `msl_ios` | SDL_GPU Metal on iOS |
 

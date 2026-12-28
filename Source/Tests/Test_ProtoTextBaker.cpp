@@ -128,6 +128,152 @@ $Text engl Name = Custom gizmo name
         CHECK(protos_russ.GetStr(MakeTextKey(hashes, "Protos", "TextGizmo", "Name"), 0) == "Custom gizmo name");
     }
 
+    SECTION("NearestLevelWithTextAlongFallbackChainSuppliesValue")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Critters/Raiders.fopro", R"([ProtoCritter]
+$Name = Gunner
+$Text russ = Gunner ru
+$Text engl = Gunner en
+$Text ru18 = Gunner ru18
+$Text russ Desc = Gunner desc ru
+$Text engl Desc = Gunner desc en
+$Text ru18 Desc = Gunner desc ru18
+$Text en18 Desc = Gunner desc en18
+
+[ProtoCritter]
+$Name = Sapper
+$Parent = Gunner
+$Text russ Desc = Sapper desc ru
+$Text engl Desc = Sapper desc en
+
+[ProtoCritter]
+$Name = GunnerClone
+$Parent = Gunner
+
+[ProtoCritter]
+$Name = SapperRecruit
+$Parent = Sapper
+
+[ProtoCritter]
+$Name = Veteran
+$Parent = Gunner
+$Text russ Desc = Veteran desc ru
+$Text ru18 Desc = Veteran desc ru18
+
+[ProtoCritter]
+$Name = VeteranRecruit
+$Parent = Veteran
+
+[ProtoCritter]
+$Name = Scout
+$Parent = Gunner
+$Text russ Desc = Scout desc ru
+)");
+
+        ProtoTextBaker baker {local_rig.MakeContext("ProtoTextFallbackChain")};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        hash_storage hashes {};
+        map<string, TextPack> packs {};
+
+        for (string_view lang : {"russ", "engl", "ru18", "en18"}) {
+            packs.emplace(lang, LoadOutputTextPack(local_rig, strex("ProtoTextFallbackChain.Critters.{}.fotxt-bin", lang).str(), hashes));
+        }
+
+        auto text {[&](string_view lang, string_view proto_name, string_view key2 = {}) { return string(packs.at(string(lang)).GetStr(MakeTextKey(hashes, "Critters", proto_name, key2), 0)); }};
+
+        // Own base text without an overlay hides the parent's overlay of the same key only
+        CHECK(text("ru18", "Sapper", "Desc") == "Sapper desc ru");
+        CHECK(text("en18", "Sapper", "Desc") == "Sapper desc en");
+        CHECK(text("ru18", "Sapper") == "Gunner ru18");
+        CHECK(text("en18", "Sapper") == "Gunner en");
+
+        // A child without own text still inherits the parent's overlay
+        CHECK(text("ru18", "GunnerClone", "Desc") == "Gunner desc ru18");
+        CHECK(text("en18", "GunnerClone", "Desc") == "Gunner desc en18");
+
+        // Across three levels the middle level's base text is the nearest one
+        CHECK(text("ru18", "SapperRecruit", "Desc") == "Sapper desc ru");
+        CHECK(text("en18", "SapperRecruit", "Desc") == "Sapper desc en");
+        CHECK(text("russ", "SapperRecruit", "Desc") == "Sapper desc ru");
+
+        // An own overlay wins over its own base text on the same level and is inherited below it
+        CHECK(text("ru18", "Veteran", "Desc") == "Veteran desc ru18");
+        CHECK(text("ru18", "VeteranRecruit", "Desc") == "Veteran desc ru18");
+
+        // The bare second language falls back to the base language, so its inherited value is hidden as well
+        CHECK(text("engl", "Veteran", "Desc") == "Veteran desc ru");
+        CHECK(text("en18", "Veteran", "Desc") == "Veteran desc ru");
+        CHECK(text("engl", "Scout", "Desc") == "Scout desc ru");
+        CHECK(text("ru18", "Scout", "Desc") == "Scout desc ru");
+        CHECK(text("en18", "Scout", "Desc") == "Scout desc ru");
+    }
+
+    SECTION("NearestLevelAlongFallbackChainCoversRawTextEntries")
+    {
+        TestRig local_rig {};
+        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
+        local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+        local_rig.AddSourceFile("Items/Fallback.fopro", R"([ProtoItem]
+$Name = FallbackBase
+
+[ProtoItem]
+$Name = FallbackClone
+$Parent = FallbackBase
+
+[ProtoItem]
+$Name = FallbackRawChild
+$Parent = FallbackBase
+
+[ProtoItem]
+$Name = FallbackProtoChild
+$Parent = FallbackBase
+$Text russ Desc = Proto child desc ru
+
+[ProtoItem]
+$Name = FallbackOverlayParent
+$Text russ Desc = Overlay parent desc ru
+$Text ru18 Desc = Overlay parent desc ru18
+
+[ProtoItem]
+$Name = FallbackOverlayChild
+$Parent = FallbackOverlayParent
+)");
+        local_rig.AddSourceFile("Texts/Items.russ.fotxt", "Item FallbackBase Desc = \"Base desc ru\"\nItem FallbackRawChild Desc = \"Raw child desc ru\"\nItem FallbackOverlayChild Desc = \"Overlay child desc ru\"\n");
+        local_rig.AddSourceFile("Texts/Items.ru18.fotxt", "Item FallbackBase Desc = \"Base desc ru18\"\n");
+
+        auto ctx {local_rig.MakeContext("ProtoTextRawFallbackChain")};
+        SetTypedProtoTextBinder(*ctx);
+        ProtoTextBaker baker {ctx};
+        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+
+        hash_storage hashes {};
+        map<string, TextPack> packs {};
+
+        for (string_view lang : {"russ", "engl", "ru18", "en18"}) {
+            packs.emplace(lang, LoadOutputTextPack(local_rig, strex("ProtoTextRawFallbackChain.Items.{}.fotxt-bin", lang).str(), hashes));
+        }
+
+        auto text {[&](string_view lang, string_view proto_name) { return string(packs.at(string(lang)).GetStr(MakeTextKey(hashes, "Items", proto_name, "Desc"), 0)); }};
+
+        // The parent's own overlay entry stays, and a child without own text inherits it
+        CHECK(text("ru18", "FallbackBase") == "Base desc ru18");
+        CHECK(text("ru18", "FallbackClone") == "Base desc ru18");
+
+        // A child's base-language entry or $Text hides the parent's overlay entry of the same key
+        CHECK(text("ru18", "FallbackRawChild") == "Raw child desc ru");
+        CHECK(text("en18", "FallbackRawChild") == "Raw child desc ru");
+        CHECK(text("ru18", "FallbackProtoChild") == "Proto child desc ru");
+        CHECK(text("engl", "FallbackProtoChild") == "Proto child desc ru");
+
+        // A child's base-language entry hides the parent's overlay $Text as well
+        CHECK(text("ru18", "FallbackOverlayParent") == "Overlay parent desc ru18");
+        CHECK(text("ru18", "FallbackOverlayChild") == "Overlay child desc ru");
+    }
+
     // The text baker walks parents through its own implementation, so it is pinned separately: otherwise
     // a display name can silently disagree with the properties beside it
     auto bake_text_diamond {[](string_view child_parents, bool allow_repeated) {

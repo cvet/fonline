@@ -190,7 +190,7 @@ public:
 
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
-    void AddPostSetter(PropertyPostSetCallback setter) const;
+    void AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction = false) const;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
@@ -241,6 +241,7 @@ private:
     bool _isMutable {};
     bool _isPersistent {};
     bool _isNoDataBase {};
+    bool _isNoPostSetter {};
     bool _isSynced {};
     bool _isOwnerSync {};
     bool _isPublicSync {};
@@ -360,10 +361,7 @@ public:
     void CopyRawData(ptr<const Property> prop, PropertyRawData& prop_data) const noexcept;
     void VerifyRestoredPropertyData(ptr<const Property> prop, size_t data_size) const;
     void SetRawData(ptr<const Property> prop, span<const uint8_t> raw_data) noexcept;
-
-    // Applies a value received over the network even when it equals the stored one; script writes go through
-    // SetValue instead, which ignores an unchanged value so no setter, persistence or client sync runs for it
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data);
+    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
     void SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value);
     void SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& value);
     void SetValueAsInt(int32_t property_index, int32_t value);

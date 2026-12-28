@@ -9,6 +9,31 @@ FO_BEGIN_NAMESPACE
 
 using namespace LocationAndEntityMgmtTests;
 
+TEST_CASE("EngineOwnedIdListsRefusePostSetters", "[entity][scripting]")
+{
+    MAKE_LEM_SERVER();
+
+    array<pair<string_view, string_view>, 8> lists {{
+        {"Location", "MapIds"},
+        {"Location", "CoverageLocItemsIds"},
+        {"Map", "CritterIds"},
+        {"Map", "ItemIds"},
+        {"Map", "RemovedStaticItemIds"},
+        {"Critter", "ItemIds"},
+        {"Critter", "CoverageItemsIds"},
+        {"Item", "InnerItemIds"},
+    }};
+
+    for (const auto& [type_name, prop_name] : lists) {
+        CAPTURE(type_name, prop_name);
+        auto registrar {server->GetPropertyRegistrar(type_name)};
+        REQUIRE(registrar);
+        auto prop {registrar->FindProperty(prop_name)};
+        REQUIRE(prop);
+        CHECK_THROWS_WITH(prop->AddPostSetter([](nptr<Entity>, ptr<const Property>) { }), Catch::Matchers::ContainsSubstring("does not accept post-setters"));
+    }
+}
+
 TEST_CASE("LoadUnloadCritter")
 {
     MAKE_LEM_SERVER();
@@ -711,6 +736,55 @@ TEST_CASE("LocationCppApiTests")
         server->MapMngr.DestroyLocation(loc);
     }
 
+    SECTION("DestroyingLocationIsNotFoundByProtoId")
+    {
+        vector<hstring> map_pids {get_func("TestMap")};
+        auto dying {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+        auto survivor {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+        nptr<Map> dying_map {dying->GetMapByPid(get_func("TestMap"))};
+        nptr<Map> survivor_map {survivor->GetMapByPid(get_func("TestMap"))};
+        REQUIRE(dying_map);
+        REQUIRE(survivor_map);
+
+        bool finish_called {false};
+        size_t live_locations {0};
+        size_t live_maps {0};
+        bool dying_location_found {false};
+        bool dying_map_found {false};
+
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&](FuncCallData&) {
+            finish_called = dying->IsDestroying() && !dying->IsDestroyed();
+
+            while (auto found = server->MapMngr.GetLocationByPid(get_func("TestLocation"), numeric_cast<int32_t>(live_locations))) {
+                dying_location_found |= found == dying;
+                live_locations++;
+            }
+
+            while (auto found = server->MapMngr.GetMapByPid(get_func("TestMap"), numeric_cast<int32_t>(live_maps))) {
+                dying_map_found |= found == dying_map;
+                live_maps++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&finish_called);
+
+        {
+            server->OnLocationFinish.Subscribe(std::move(callback));
+            auto unsubscribe {scope_exit([&server, &finish_called]() noexcept { server->OnLocationFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&finish_called)); })};
+            server->MapMngr.DestroyLocation(dying);
+        }
+
+        CHECK(finish_called);
+        CHECK_FALSE(dying_location_found);
+        CHECK_FALSE(dying_map_found);
+        CHECK(live_locations == server->EntityMngr.GetLocationsCount());
+        CHECK(live_maps == server->EntityMngr.GetMapsCount());
+
+        server->MapMngr.DestroyLocation(survivor);
+    }
+
     SECTION("LocationProtoId")
     {
         auto loc {server->MapMngr.CreateLocation(get_func("TestLocation"))};
@@ -749,7 +823,8 @@ TEST_CASE("CritterCppApiAdvanced")
         auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), true)};
 
         auto inv_items {cr->GetInvItems()};
-        CHECK_FALSE(inv_items.empty());
+        REQUIRE(inv_items.size() == 1);
+        CHECK(inv_items.front() == item);
 
         server->CrMngr.DestroyCritter(cr);
     }
@@ -822,10 +897,10 @@ TEST_CASE("EntityManagerCountsCpp")
 
     SECTION("InitialState")
     {
-        CHECK(server->EntityMngr.GetCrittersCount() >= 0);
-        CHECK(server->EntityMngr.GetItemsCount() >= 0);
-        CHECK(server->EntityMngr.GetLocationsCount() >= 0);
-        CHECK(server->EntityMngr.GetMapsCount() >= 0);
+        CHECK(server->EntityMngr.GetCrittersCount() == server->EntityMngr.GetCritters().size());
+        CHECK(server->EntityMngr.GetItemsCount() == server->EntityMngr.GetItems().size());
+        CHECK(server->EntityMngr.GetLocationsCount() == server->EntityMngr.GetLocations().size());
+        CHECK(server->EntityMngr.GetMapsCount() == server->EntityMngr.GetMaps().size());
     }
 
     SECTION("CountsAfterCreation")

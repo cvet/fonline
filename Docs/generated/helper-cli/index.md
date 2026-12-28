@@ -53,6 +53,9 @@ Continue with the [canonical reference](../../en/reference/helper-cli/index.md).
 <a id="entry-helper-cli-native-safety-audit-2f4598f1d2"></a>
 - [`entry-helper-cli-native-safety-audit-2f4598f1d2`](../../en/reference/helper-cli/index.md#entry-helper-cli-native-safety-audit-2f4598f1d2)
 
+<a id="entry-helper-cli-run-fuzzing-f70b3348f6"></a>
+- [`entry-helper-cli-run-fuzzing-f70b3348f6`](../../en/reference/helper-cli/index.md#entry-helper-cli-run-fuzzing-f70b3348f6)
+
 <a id="entry-helper-cli-android-device-ab99179ae9"></a>
 - [`entry-helper-cli-android-device-ab99179ae9`](../../en/reference/helper-cli/index.md#entry-helper-cli-android-device-ab99179ae9)
 

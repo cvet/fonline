@@ -301,6 +301,15 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     unordered_map<hstring, unordered_map<hstring, map<string, TextPack>>> all_proto_texts {};
     bool allow_repeated_parents {_context->GetSettings()->Baking.AllowRepeatedProtoParents};
 
+    // For each language, those whose configured fallback chain passes through it
+    map<string, vector<string>> dependent_languages {};
+
+    for (const string& language : bake_languages.Languages) {
+        for (string_view fallback {TextPack::GetFallbackLanguage(bake_languages, language)}; !fallback.empty(); fallback = TextPack::GetFallbackLanguage(bake_languages, fallback)) {
+            dependent_languages[string(fallback)].emplace_back(language);
+        }
+    }
+
     for (const auto& file_protos : all_file_protos) {
         const auto& type_name {file_protos.first};
         const auto& file_proto_pids {file_protos.second};
@@ -315,7 +324,23 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
             vector<hstring> parent_path {};
 
             auto insert_own_texts {[&](hstring from_pid) {
-                for (auto&& [text_key, own_text] : type_own_texts.at(from_pid)) {
+                const auto& own_texts {type_own_texts.at(from_pid)};
+
+                // The nearest level that authors a key in a language or along its fallback chain supplies the value,
+                // so own text hides what the languages falling back to it inherited from farther ancestors
+                for (const auto& [language, key2, key3] : own_texts | std::views::keys) {
+                    auto dependents {dependent_languages.find(language)};
+
+                    if (dependents == dependent_languages.end()) {
+                        continue;
+                    }
+
+                    for (const string& dependent : dependents->second) {
+                        proto_texts.erase(ProtoTextKey {dependent, key2, key3});
+                    }
+                }
+
+                for (auto&& [text_key, own_text] : own_texts) {
                     proto_texts[text_key] = own_text.Values;
                 }
             }};

@@ -12,9 +12,9 @@ permalink: /Docs/en/how-to/runtime/gui.html
 
 ## Current status
 
-The former Engine-owned AngelScript `CoreScripts/Gui.fos` and `Input.fos` library was removed when high-level script libraries moved to the embedding project during the Managed C# integration. The old generated GUI runtime reference was retired with it because its source contract no longer exists in Engine.
+Engine has no GUI library in any script backend and no generated GUI reference. The embedding project writes and owns that library.
 
-This is an ownership route, not a compatibility specification for that removed library. Do not restore the deleted `.fos` files merely to keep an Engine documentation generator alive, and do not infer a Managed C# GUI API from the old AngelScript types.
+This page shows which side owns what. It does not define a GUI API.
 
 ## What Engine provides
 
@@ -22,9 +22,9 @@ This is an ownership route, not a compatibility specification for that removed l
 - renderer, sprites, atlases, render targets, fonts, text, effects, video, and drawing exports;
 - backend-neutral metadata and generated script bindings for native APIs;
 - client lifecycle hooks on which a project GUI can subscribe;
-- AngelScript and Managed C# backends through which a project implements its GUI library.
+- the AngelScript, Managed C# and optional Native C++ backends through which a project implements its GUI library.
 
-Use [Frontend and Rendering](../../explanation/rendering/) for the native presentation contract, [Scripting](../../explanation/scripting-runtime/) for backend-neutral bindings, and [Managed C# Scripting](../scripting/managed-csharp.md) for C# authoring and runtime behavior.
+Use [Frontend and Rendering](../../explanation/rendering/) for the native presentation contract, [Scripting](../../explanation/scripting-runtime/) for backend-neutral bindings, [Managed C# Scripting](../scripting/managed-csharp.md) for C# authoring and runtime behavior, and [Native C++ Scripting](../scripting/native-cpp.md) for C++ modules.
 
 ## What the project must document
 
@@ -47,5 +47,6 @@ Update this route when Engine adds or removes native presentation/input primitiv
 - `Source/Scripting/*ScriptMethods.cpp`
 - `Source/Scripting/AngelScript/`
 - `Source/Scripting/Managed/`
+- `Source/Scripting/Native/`
 - `Docs/en/explanation/rendering/`
 - `Docs/en/explanation/scripting-runtime/index.md`

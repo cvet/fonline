@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"a08ac6816def0be91af3ac2d4fc4715a53da61075dd7f46bec701388f52b0fda"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"6047e4cfcd66da3a8e321ba4e52aa007ee975ec85b7873c9477f48f69f87c2e7"} -->
 
 # Форматы изображений и спрайтов
 
@@ -321,9 +321,12 @@ FrameDurations — положительную длительность кажд�
 
 Предмет карты выбирает эффект в таком порядке: свойство `Item.SpriteEffect` (читается
 при создании и при каждом изменении), затем `Effect` картинки, затем эффект её прохода
-отрисовки (тайл, крыша, плоский предмет, предмет, криттер). Baker
-проверяет только форму пути; отсутствующий файл эффекта даёт ошибку, когда клиент
-загружает спрайт.
+отрисовки (тайл, крыша, плоский предмет, предмет, существо).
+
+`ImageBaker` проверяет форму пути. Когда запечены все паки, master baker проверяет
+сам эффект: он должен быть среди запечённых ресурсов, а каждый его проход должен
+читать только те входы вершин, которые дают спрайты. Иначе запекание завершается
+ошибкой. Значения `Item.SpriteEffect` в прототипах и картах проходят ту же проверку.
 
 ```ini
 Frame = OpenWater_00.png
@@ -426,7 +429,7 @@ geometry, footer и trailing data. Затем factory проверяет инв�
 
 Конкретные RGBA-кадры размещаются в запрошенном `AtlasType`. Factory требует
 положительные размеры, загружает изображение, дублирует однопиксельные края для
-linear filtering и создаёт hit mask из alpha через `Settings.SpriteHitValue`.
+linear filtering и создаёт hit mask из alpha через `Render.SpriteHitValue`.
 Тип атласа также входит в ключ cache копируемых спрайтов, поэтому один путь
 может иметь отдельные экземпляры interface/map/one-image.
 
@@ -524,7 +527,7 @@ Handle удаляется до Stop. Исключение остановки н�
 7. Проверяйте визуально размеры, прозрачные поля, filtering, hit masks, направления,
    частоту и поведение при старте/остановке.
 8. После изменения кода контейнера/mesh policy пересоберите baker; отпечатки
-   зависимостей учитывают настройки SpriteMesh. Изучите BakingReport.json и Game.DumpAtlases() при изменении
+   зависимостей учитывают настройки SpriteMesh. Изучите Baking.report.json и Game.DumpAtlases() при изменении
    triangle cost, padding, crop или fallback.
 
 ## Диагностика

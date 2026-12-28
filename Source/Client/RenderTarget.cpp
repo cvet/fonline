@@ -163,7 +163,7 @@ void RenderTargetManager::DumpTextures(string_view writable_root) const
 
     for (size_t i {0}; i < _rtAll.size(); i++) {
         auto rt {_rtAll[i].as_ptr()};
-        atlases_memory_size += numeric_cast<size_t>(rt->_texture->Size.width) * rt->_texture->Size.height * 4;
+        atlases_memory_size += numeric_cast<size_t>(rt->_texture->Size.width) * numeric_cast<size_t>(rt->_texture->Size.height) * 4;
     }
 
     time_desc_t time {nanotime::now().desc(true)};

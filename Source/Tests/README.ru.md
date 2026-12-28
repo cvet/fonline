@@ -5,7 +5,7 @@ permalink: /Source/Tests/README.ru.html
 locale: ru
 document_id: unit-tests-readme
 ---
-<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"b940deb6fcdf7672b6bc8978e48b747bb4a2b58c1f51bda5ef2456d00e53cfe8"} -->
+<!-- docs-translation: {"document_id":"unit-tests-readme","locale":"ru","source_path":"Source/Tests/README.md","source_sha256":"b1e21ac82c848f026d19c58861e4d3ff11092d3b32827531a5de919e843ef006"} -->
 # Модульные тесты
 
 Детерминированные тесты движка; карта, проверки и покрытие ведутся в разделе [Тестирование](../../Docs/ru/contributing/testing/).
@@ -30,6 +30,10 @@ document_id: unit-tests-readme
 
 Генерируемые имена и количество файлов: [source-inventory.json](https://fonline.ru/Docs/generated/source-inventory.json); владение и проверки: [Тестирование](../../Docs/ru/contributing/testing/).
 
+`Test_ClientEntityLifetime.cpp` выполняется с любым скриптовым бэкендом. Набор проверяет, что поиск в реестре
+сохраняет результат при последнем освобождении в другом потоке и что старая сущность не может снять с учёта
+преемника с тем же id.
+
 `Test_RpcRuntimeTracker.cpp` — детерминированный набор без сети для учёта RPC.
 Он фиксирует включительные границы warning/disconnect, ограничение предупреждений,
 учёт вызовов и предел pending, ограниченное объединение истории прихода,
@@ -43,9 +47,11 @@ python BuildTools/docs_inventory.py --write
 python BuildTools/docs_inventory.py --check
 ```
 
-`FO_TESTS_SOURCE` безусловный. Translation units конкретного бэкенда содержат полные guards, общие native-наборы выполняются в обоих бэкендах. Header-фикстуры защищают AS-компиляцию; полный [контракт владения](../../Docs/ru/contributing/testing/) ведёт карта тестирования.
+`FO_TESTS_SOURCE` безусловный. Translation units конкретного бэкенда содержат полные guards, общие native-наборы выполняются с любым бэкендом. Header-фикстуры защищают AS-компиляцию; полный [контракт владения](../../Docs/ru/contributing/testing/) ведёт карта тестирования.
 
 `Test_ManagedScriptRuntime.cpp` компилирует `Fixtures/ManagedRuntimeProbe.cs` настоящим baker/SDK и проверяет server/client/mapper bridge и изоляцию двух серверов. Требуются настроенные SDK/runtime; покрытие и пределы описывает [карта тестирования](../../Docs/ru/contributing/testing/).
+
+`Test_NativeScripting.cpp` проверяет бэкенд нативных скриптов C++ и требует `FO_NATIVE_SCRIPTING`.
 
 Регрессии отсоединения при уничтожении выполняются при любом scripting backend: `CritterAttachmentTeardown`
 проверяет связи сервера, native-отчёты и доставку оставшемуся игроку; `ClientCritterFinalizationDropsAttachmentIds`
@@ -64,6 +70,8 @@ python BuildTools/docs_inventory.py --check
 ```bash
 cmake --build . --config RelWithDebInfo --target RunUnitTests
 ```
+
+`RunUnitTests` запускает набор по умолчанию. Сценарии со скрытым тегом Catch2 `[.]`, например проверки прерывания консоли и неинтерактивных ошибок в `Test_ApplicationHeadless.cpp`, выполняются, только если передать исполняемому файлу их имя или тег.
 
 Передавайте аргументы Catch2 напрямую исполняемому файлу в `Binaries/Tests-*`:
 

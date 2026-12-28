@@ -3,11 +3,14 @@
 
 #include "Common.h"
 
+#include "CacheStorage.h"
 #include "Test_ClientServerIntegrationHelpers.h"
 
 FO_BEGIN_NAMESPACE
 
 using namespace TestClientServerIntegration;
+
+void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues);
 
 TEST_CASE("ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport")
 {
@@ -908,6 +911,41 @@ TEST_CASE("ClientShutdownDisconnectsActiveConnection")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ClientReconnectsAfterDisconnectWithAnUnfinishedFrame")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { client->Shutdown(); });
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    REQUIRE(TestClientServerIntegration::WaitForServerStart(server).empty());
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+    auto out {client->GetConnection()->OutBuf};
+    out->StartMsg(NetMessage::Ping);
+    out->Write<uint32_t>(123);
+    REQUIRE(out->IsMsgStarted());
+
+    client->Disconnect();
+    CHECK_FALSE(client->IsConnected());
+    CHECK(out->IsEmpty());
+    REQUIRE_FALSE(out->IsMsgStarted());
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+    CHECK(client->IsConnected());
+}
+
 TEST_CASE("ClientEndsAnEstablishedUdpSessionInsteadOfReconnectingOverTcp")
 {
     using namespace TestClientServerIntegration;
@@ -1095,6 +1133,8 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
 
         // A lost UDP disconnect packet must time out inside this fixture's processing window
         BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+        // The client gives up only after its whole series of reconnects, and each one first waits for UDP
+        BakerTests::OverrideSetting(client_settings.Network.UdpConnectTimeout, 1000);
 
         auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
         client_settings.ApplyConfigFile(client_pack_config, "");
@@ -1106,8 +1146,9 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
         Updater updater {&client_settings, &GetApp()->MainWindow};
         bool server_stopped {false};
         bool finished {false};
+        nanotime deadline {nanotime::now() + std::chrono::seconds {60}};
 
-        for (int32_t i {0}; i < 6000 && !finished; i++) {
+        while (!finished && nanotime::now() < deadline) {
             finished = updater.Process();
 
             if (!finished && interrupt_transfer && !server_stopped) {
@@ -1131,6 +1172,7 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
 
     // The server goes away in the middle of the pack: the player sees a lost connection, not a broken client
     CHECK(synchronize(true) == UpdaterResult::ConnectionFailed);
+    CHECK(count_log_lines("connection lost, reconnecting") == 5);
     CHECK(count_log_lines("Update file list was already received") == 0);
     CHECK_FALSE(fs::exists(final_pack));
 
@@ -1198,7 +1240,7 @@ TEST_CASE("ClientUpdaterSurvivesALostConnectionDuringAnOffConnectionTransfer")
     string temp_extra {strex(writable_resources).combine_path("~Extra.fores").str()};
     bool stop_server {false};
     int32_t steps_before_drop {0};
-    ptrdiff_t expected_unanswered_requests {0};
+    ptrdiff_t expected_losses_in_transfer {1};
     ptrdiff_t expected_reconnects {0};
     UpdaterResult expected_result {UpdaterResult::ResourcesReady};
 
@@ -1216,13 +1258,14 @@ TEST_CASE("ClientUpdaterSurvivesALostConnectionDuringAnOffConnectionTransfer")
         // The next file needs the connection in the same frame that completes the mirrored one, before the drop is seen
         REQUIRE(fs::write_file(temp_extra, string_view(*published_extra).substr(0, 32 * 1024)));
         steps_before_drop = 2;
-        expected_unanswered_requests = 1;
+        expected_losses_in_transfer = 0;
         expected_reconnects = 1;
     }
     SECTION("AStoppedServerIsAConnectionFailure")
     {
+        // Every attempt in a row finds no server
         stop_server = true;
-        expected_reconnects = 1;
+        expected_reconnects = 5;
         expected_result = UpdaterResult::ConnectionFailed;
     }
     SECTION("AnErrorAfterTheMirrorFinishedFailsTheUpdate")
@@ -1293,7 +1336,8 @@ TEST_CASE("ClientUpdaterSurvivesALostConnectionDuringAnOffConnectionTransfer")
     bool connection_dropped {false};
     bool finished {false};
 
-    for (int32_t i {0}; i < 10000 && !finished; i++) {
+    // The delays before the attempts add up to 15 seconds when the server never returns
+    for (int32_t i {0}; i < 60000 && !finished; i++) {
         finished = updater.Process();
 
         // The client stands still in the middle of the mirror transfer until the server has given up on its connection
@@ -1322,9 +1366,8 @@ TEST_CASE("ClientUpdaterSurvivesALostConnectionDuringAnOffConnectionTransfer")
     REQUIRE(finished);
     REQUIRE(connection_dropped);
     CHECK(updater.GetResult() == expected_result);
-    CHECK(count_log_lines("connection was lost while 'Art.fores' is delivered without it") == 1 - expected_unanswered_requests);
-    CHECK(count_log_lines("connection was lost before the server answered for 'Extra.fores'") == expected_unanswered_requests);
-    CHECK(count_log_lines("Client updater: reconnecting to continue") == expected_reconnects);
+    CHECK(count_log_lines("connection was lost while 'Art.fores' is delivered without it") == expected_losses_in_transfer);
+    CHECK(count_log_lines("Client updater: connection lost, reconnecting") == expected_reconnects);
 
     CHECK(updater.IsAborted() == (expected_result != UpdaterResult::ResourcesReady));
 
@@ -1460,6 +1503,118 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
     CHECK(count_log_lines("ping timeout") == 0);
     CHECK(fs::read_file(final_pack) == published_bytes);
+}
+
+TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
+{
+    using namespace TestClientServerIntegration;
+
+    UpdaterTransferFixture fixture {96 * 1024, 13};
+    UpdaterLogProbe log_probe {"updater-late-response"};
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {fixture.MakeServerSettings(port)};
+
+    // One packet travels per client frame, so the client's pace is the link speed
+    BakerTests::OverrideSetting(server_settings.Network.UdpPacketSize, 1024);
+    BakerTests::OverrideSetting(server_settings.Network.UdpWindowSize, 1024);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityDisconnectTime, 1000);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {fixture.MakeClientSettings(port)};
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    bool finished {false};
+    nanotime deadline {nanotime::now() + std::chrono::seconds {40}};
+
+    // The link collapses in the middle of the pack: even the smallest response now outlasts both watchdogs
+    while (!finished && nanotime::now() < deadline) {
+        finished = updater.Process();
+
+        if (!finished) {
+            bool link_collapsed {fs::file_size(fixture.GetTempPackPath()).value_or(0) >= 48 * 1024};
+            precise_sleep(std::chrono::milliseconds {link_collapsed ? 100 : 4});
+        }
+    }
+
+    REQUIRE(finished);
+    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+    CHECK(log_probe.CountLines("timeout from host") == 0);
+    CHECK(log_probe.CountLines("connection lost, reconnecting") == 0);
+    CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
+}
+
+TEST_CASE("ClientUpdaterReconnectsAndResumesWhenTheServerComesBack")
+{
+    using namespace TestClientServerIntegration;
+
+    UpdaterTransferFixture fixture {512 * 1024, 17};
+    UpdaterLogProbe log_probe {"updater-reconnect"};
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    GlobalSettings server_settings {fixture.MakeServerSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.UpdateFileMaxPortionSize, 8192);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    GlobalSettings client_settings {fixture.MakeClientSettings(port)};
+
+    // A lost UDP disconnect packet must time out inside this fixture's processing window
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    bool finished {false};
+    bool server_restarted {false};
+    nanotime deadline {nanotime::now() + std::chrono::seconds {40}};
+
+    while (!finished && nanotime::now() < deadline) {
+        finished = updater.Process();
+
+        if (!finished && !server_restarted) {
+            uint64_t confirmed_size {fs::file_size(fixture.GetTempPackPath()).value_or(0)};
+
+            if (confirmed_size > 0 && confirmed_size < fixture.GetPublishedBytes().size()) {
+                server->Shutdown();
+                server = TestClientServerIntegration::MakeServerEngine(server_settings);
+                error = TestClientServerIntegration::WaitForServerStart(server);
+                INFO(error);
+                REQUIRE(error.empty());
+                server_restarted = true;
+            }
+        }
+
+        if (!finished) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+    }
+
+    // One launch finishes the download over two server sessions and keeps the bytes of the first
+    REQUIRE(finished);
+    CHECK(server_restarted);
+    CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
+    CHECK(log_probe.CountLines("connection lost, reconnecting") >= 1);
+    CHECK(log_probe.CountLines("Client updater: resuming temp file") == 1);
+    CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
+    CHECK_FALSE(fs::exists(fixture.GetTempPackPath()));
 }
 
 TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
@@ -2054,6 +2209,174 @@ TEST_CASE("ClientUpdaterRepairsAStalePartialNativeDownload")
     }
 }
 
+TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[client][updater][settings]")
+{
+    enum class LocalConfigCase
+    {
+        MissingDestination,
+        ExistingDestination,
+        EmptyDestination,
+        InvalidSource,
+        EngineSettingsChange,
+        AbsoluteSource,
+    };
+
+    auto config_case {GENERATE(LocalConfigCase::MissingDestination, LocalConfigCase::ExistingDestination, LocalConfigCase::EmptyDestination, LocalConfigCase::InvalidSource, LocalConfigCase::EngineSettingsChange, LocalConfigCase::AbsoluteSource)};
+    CAPTURE(config_case);
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    string install {PrepareClientUpdaterBakeOutput()};
+    string published_root {MakeTempClientUpdaterBakeDir("settings-published")};
+    string published {strex(published_root).combine_path("Client").str()};
+    string writable {MakeTempClientUpdaterBakeDir("settings-writable")};
+    string old_cache_path {config_case == LocalConfigCase::AbsoluteSource ? MakeTempClientUpdaterBakeDir("settings-external-source") : string {"CacheA"}};
+    auto cleanup {scope_exit([&]() noexcept {
+        (void)fs::remove_dir_tree(install);
+        (void)fs::remove_dir_tree(published_root);
+        (void)fs::remove_dir_tree(writable);
+
+        if (config_case == LocalConfigCase::AbsoluteSource) {
+            (void)fs::remove_dir_tree(old_cache_path);
+        }
+    })};
+    REQUIRE(fs::create_directories(published));
+    REQUIRE(fs::create_directories(writable));
+
+    GlobalSettings client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.Common.CachePath, old_cache_path);
+    BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
+    auto pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n")};
+    client_settings.ApplyConfigFile(pack_config, "");
+    client_settings.ApplyWritableRoot(writable);
+    CacheStorage old_cache {fs::make_writable_path(writable, old_cache_path)};
+    CacheStorage new_cache {fs::make_writable_path(writable, "CacheB")};
+    string old_config {"Common.CachePath = CacheB\nClient.Language = ru18\nGame.Preference = kept\nGame.CliMode = local\n"};
+    old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
+    vector<string> profile_tokens {client_settings.Common.SecretSettingTokens};
+    char program[] {"settings_test"};
+    char cli_option[] {"--Game.CliMode"};
+    char cli_value[] {"command"};
+    char append_option[] {"--Common.SecretSettingTokens"};
+    char append_value[] {"+cli-probe"};
+    vector<CommandLineArg> args {program, cli_option, cli_value, append_option, append_value};
+    ApplyAppSettingsOverrides(client_settings, CommandLineArgs {args});
+    BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
+    REQUIRE(client_settings.GetCustomSetting("Game.Preference") == "kept");
+    REQUIRE(client_settings.GetCustomSetting("Game.CliMode") == "command");
+    REQUIRE(std::ranges::count(client_settings.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+    REQUIRE(client_settings.Common.CachePath == "CacheB");
+    GlobalSettings old_client_settings {false};
+    old_client_settings.CopyFrom(client_settings);
+    string preference {"kept"};
+
+    if (config_case == LocalConfigCase::ExistingDestination) {
+        new_cache.SetString(LOCAL_CONFIG_NAME, "Game.Preference = destination\n");
+        preference = "destination";
+    }
+    else if (config_case == LocalConfigCase::EmptyDestination) {
+        new_cache.SetString(LOCAL_CONFIG_NAME, "");
+        preference = "";
+    }
+
+    string next_profile {};
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#define SETTING(type, group, name, ...) \
+    if (SettingNames::group##_##name == SettingNames::Common_SecretSettingTokens) { \
+        BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, profile_tokens); \
+    } \
+    else if (config_case == LocalConfigCase::EngineSettingsChange && SettingNames::group##_##name == SettingNames::SpriteMesh_MaxTriangles) { \
+        next_profile += strex("SpriteMesh.MaxTriangles = {}\n", client_settings.SpriteMesh.MaxTriangles == 1 ? 2 : 1).str(); \
+    } \
+    else if (SettingNames::group##_##name != SettingNames::Common_UserWritablePath) { \
+        BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, client_settings.group.name); \
+    }
+#include "Settings.inc"
+    next_profile += "Game.Profile = updated\n[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n";
+
+    if (config_case == LocalConfigCase::InvalidSource) {
+        old_config = "Common.CachePath = CacheB\nSpriteMesh.MaxTriangles = not-a-number\n";
+        old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
+    }
+
+    auto metadata {BakerTests::MakeMetadataBlob({})};
+
+    for (const string& directory : {install, published}) {
+        ResourcePackWriter writer {strex(directory).combine_path("Metadata.fores").str()};
+        writer.AddFile("Metadata.fometa-client", metadata);
+        writer.AddFile("(Root).fomain-client", {reinterpret_cast<const uint8_t*>(next_profile.data()), next_profile.size()});
+        writer.Finish();
+    }
+
+    GlobalSettings server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Common.Packaged, true);
+    BakerTests::OverrideSetting(server_settings.Common.ResourcesPath, published_root);
+    auto server_pack_config {ConfigFile("[ResourcePack]\nName = Metadata\nClientOnly = True\n")};
+    server_settings.ApplyConfigFile(server_pack_config, "");
+    BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&]() noexcept { safe_call([&] { server->Shutdown(); }); })};
+    string error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(error);
+    REQUIRE(error.empty());
+
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    REQUIRE(WaitForUpdaterResult(updater));
+    REQUIRE(client_settings.GetLocalConfigCachePath().has_value());
+    CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+
+    if (config_case == LocalConfigCase::InvalidSource) {
+        CHECK(updater.GetResult() == UpdaterResult::Failed);
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == "kept");
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, old_cache_path));
+        CHECK_FALSE(new_cache.HasEntry(LOCAL_CONFIG_NAME));
+        return;
+    }
+
+    if (config_case == LocalConfigCase::EngineSettingsChange) {
+        CHECK(updater.GetResult() == UpdaterResult::SettingsRestartRequired);
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == "kept");
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, old_cache_path));
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+    }
+    else {
+        REQUIRE(updater.GetResult() == UpdaterResult::ResourcesReady);
+        CHECK(client_settings.GetCustomSetting("Game.Profile") == "updated");
+        CHECK(client_settings.GetCustomSetting("Game.Preference") == preference);
+        CHECK(client_settings.GetCustomSetting("Game.CliMode") == "command");
+        CHECK(std::ranges::count(client_settings.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+        CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, "CacheB"));
+    }
+
+    auto save_preference {[](GlobalSettings& settings, string_view value) {
+        auto client {TestClientServerIntegration::MakeClientEngine(settings)};
+        auto shutdown_client {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        vector<string> options {"Game.Preference", string(value)};
+        Client_Game_SetUserConfig(client, options);
+    }};
+
+    if (config_case == LocalConfigCase::MissingDestination) {
+        save_preference(client_settings, "edited");
+        CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == "Game.Preference = edited\n");
+        preference = "edited";
+    }
+    if (config_case == LocalConfigCase::MissingDestination || config_case == LocalConfigCase::AbsoluteSource) {
+        string new_config {new_cache.GetString(LOCAL_CONFIG_NAME)};
+        save_preference(old_client_settings, "late");
+        CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == "Game.Preference = late\n");
+        CHECK(new_cache.GetString(LOCAL_CONFIG_NAME) == new_config);
+    }
+
+    GlobalSettings restarted {false};
+    restarted.SetupResourceConfig(next_profile);
+    restarted.ApplyWritableRoot(writable);
+    ApplyAppSettingsOverrides(restarted, CommandLineArgs {args});
+    CHECK(restarted.GetCustomSetting("Game.Preference") == preference);
+    CHECK(restarted.GetCustomSetting("Game.CliMode") == "command");
+    CHECK(std::ranges::count(restarted.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
+    CHECK((restarted.SpriteMesh.MaxTriangles == client_settings.SpriteMesh.MaxTriangles) == (config_case != LocalConfigCase::EngineSettingsChange));
+}
+
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")
 {
     using namespace TestClientServerIntegration;
@@ -2289,6 +2612,169 @@ TEST_CASE("ObserverSeesPlayerCritterGoOfflineAndComeBack", "[network][player]")
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails", "[network][property]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto writer_settings {MakeClientTestSettings(port)};
+    auto reader_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto writer {TestClientServerIntegration::MakeClientEngine(writer_settings)};
+    auto reader {TestClientServerIntegration::MakeClientEngine(reader_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { reader->Shutdown(); });
+        safe_call([&] { writer->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+    REQUIRE(LogInSharedMapSession(writer, reader, server, 1));
+    REQUIRE(LogInSharedMapSession(reader, writer, server, 2));
+
+    ident_t writer_id {writer->GetChosen()->GetId()};
+    auto find_mark {[](ptr<ClientEngine> client) { return client->GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME)->FindProperty("UnitTestClientMark"); }};
+    auto writer_mark {find_mark(writer)};
+    auto reader_mark {find_mark(reader)};
+    REQUIRE(writer_mark);
+    REQUIRE(reader_mark);
+    REQUIRE(PumpClientsUntil(writer, reader, [&]() { return static_cast<bool>(FindMapCritter(reader, writer_id)); }));
+
+    int32_t failed_callbacks {};
+    int32_t next_callbacks {};
+    reader_mark->AddPostSetter([&next_callbacks](nptr<Entity>, ptr<const Property>) { next_callbacks++; });
+    reader_mark->AddPostSetter([&failed_callbacks](nptr<Entity>, ptr<const Property>) {
+        failed_callbacks++;
+        throw GenericException("Property callback failed");
+    });
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    std::atomic_int exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports.fetch_add(1); });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    // The second value proves that the connection still carries messages after the first failure
+    for (int32_t value : {7, 8}) {
+        writer->GetChosen()->SetValueAsInt(writer_mark, value);
+
+        REQUIRE(PumpClientsUntil(writer, reader, [&]() {
+            auto view {FindMapCritter(reader, writer_id)};
+            return view && view->GetValueAsInt(reader_mark) == value;
+        }));
+    }
+
+    CHECK(failed_callbacks == 2);
+    CHECK(next_callbacks == 2);
+    CHECK(exception_reports.load() == 2);
+    CHECK(reader->IsConnected());
+    CHECK(reader->GetChosen());
+
+    writer->Disconnect();
+    reader->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ServerReportsPlayerInputWaitingForALock", "[network][server][locks]")
+{
+    struct Probe
+    {
+        std::atomic_int Reports {};
+        std::atomic_bool LoggedIn {};
+    };
+
+    auto probe {safe_alloc::make_shared<Probe>()};
+    logging::set_callback("player-lock-wait", [probe](logging::type, string_view message, nptr<const stack_trace::catched_data>) mutable {
+        if (message.find("Player job lock wait:") != string_view::npos) {
+            probe->Reports.fetch_add(1);
+        }
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("player-lock-wait", {}); })};
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    auto client_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { client->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestLogin"),
+            [&server, probe](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                server->LoginPlayerToTempSession(player);
+                probe->LoggedIn.store(true);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server, 1));
+    client->SendRemoteCall(client->Hashes.to_hashed_string("UnitTestLogin"), client->GetCurPlayer(), {}, RemoteCallAudience::Owner);
+
+    auto pump_until {[&client](auto&& condition) {
+        for (int32_t i {0}; i < 2000 && !condition(); i++) {
+            client->MainLoop();
+            std::this_thread::sleep_for(std::chrono::milliseconds {2});
+        }
+
+        return condition();
+    }};
+
+    REQUIRE(pump_until([&]() { return probe->LoggedIn.load(); }));
+    auto players {server->EntityMngr.GetPlayers()};
+    REQUIRE(players.size() == 1);
+
+    // A short hold is ordinary contention and stays out of the log
+    for (int32_t hold_ms : {50, 500}) {
+        CHECK(probe->Reports.load() == 0);
+
+        ScopedSyncContext holder {};
+        holder.Sync(players.front());
+
+        auto player_lock {players.front()->GetEntityLock()};
+        REQUIRE(player_lock);
+        REQUIRE(pump_until([&]() { return player_lock->WaiterCount() != 0; }));
+
+        std::this_thread::sleep_for(std::chrono::milliseconds {hold_ms});
+    }
+
+    REQUIRE(pump_until([&]() { return probe->Reports.load() != 0; }));
+    CHECK(probe->Reports.load() == 1);
+    CHECK(client->IsConnected());
+
+    client->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "[network][map][attachments]")
 {
     uint16_t port {IntegrationTestPort.fetch_add(1)};
@@ -2434,6 +2920,121 @@ TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "
 
     first->Disconnect();
     second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached", "[network][map]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto rider_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(rider_settings.View.FadingDuration, 1000);
+    BakerTests::OverrideSetting(observer_settings.View.FadingDuration, 1000);
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto rider_client {TestClientServerIntegration::MakeClientEngine(rider_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { rider_client->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        // The first call seats the rider, the second one carries its master to another map
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto rider {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(rider, "Travel requires a controlled critter");
+
+                if (!rider->GetIsAttached()) {
+                    auto map {server->EntityMngr.GetMap(rider->GetMapId())};
+                    FO_VERIFY_AND_THROW(map, "Attachment requires a local map");
+                    auto master {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+                    server->MapMngr.TransferToMap(master, map, rider->GetHex(), mdir {}, std::nullopt);
+                    rider->AttachToCritter(master);
+                    return;
+                }
+
+                auto master {server->EntityMngr.GetCritter(rider->GetAttachMaster())};
+                FO_VERIFY_AND_THROW(master, "Attachment master is missing");
+                auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+                server->MapMngr.TransferToMap(master, loc->GetMapByIndex(0), mpos {20, 20}, mdir {}, std::nullopt);
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    auto world_step {[&]() {
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(0);
+        rider_client->SendRemoteCall(rider_client->Hashes.to_hashed_string("UnitTestWorldStep"), rider_client->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+    }};
+
+    REQUIRE(LogInSharedMapSession(rider_client, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, rider_client, server, 2));
+    ident_t rider_id {rider_client->GetChosen()->GetId()};
+    ident_t left_map_id {rider_client->GetCurMap()->GetId()};
+
+    world_step();
+    REQUIRE(PumpClientsUntil(rider_client, observer, [&]() {
+        auto rider {FindMapCritter(observer, rider_id)};
+        return rider && rider->GetIsAttached() && rider_client->GetChosen() && rider_client->GetChosen()->GetIsAttached();
+    }));
+
+    ident_t master_id {rider_client->GetChosen()->GetAttachMaster()};
+    REQUIRE(master_id);
+
+    // Both clients must already see the master leaving at the moment the rider stops being attached to it
+    vector<bool> master_was_leaving {};
+
+    for (ptr<ClientEngine> client : {rider_client.as_ptr(), observer.as_ptr()}) {
+        auto rider {FindMapCritter(client, rider_id)};
+        REQUIRE(rider);
+
+        rider->GetPropertyIsAttached()->AddPostSetter([&master_was_leaving, client, rider_id, master_id, left_map_id](nptr<Entity> entity, ptr<const Property>) FO_DEFERRED {
+            auto changed {entity.dyn_cast<CritterView>()};
+            auto map {client->GetCurMap()};
+
+            if (changed && changed->GetId() == rider_id && !changed->GetIsAttached() && map && map->GetId() == left_map_id) {
+                auto master {FindMapCritter(client, master_id)};
+                master_was_leaving.emplace_back(!master || master->IsFinishing());
+            }
+        });
+    }
+
+    world_step();
+    REQUIRE(PumpClientsUntil(rider_client, observer, [&]() {
+        auto map {rider_client->GetCurMap()};
+        auto rider {rider_client->GetMapChosen()};
+        auto left_rider {FindMapCritter(observer, rider_id)};
+        return map && map->GetId() != left_map_id && rider && rider->GetIsAttached() && rider->GetAttachMaster() == master_id && (!left_rider || left_rider->IsFinishing());
+    }));
+
+    REQUIRE(master_was_leaving.size() == 2);
+    CHECK(master_was_leaving[0]);
+    CHECK(master_was_leaving[1]);
+
+    rider_client->Disconnect();
+    observer->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 

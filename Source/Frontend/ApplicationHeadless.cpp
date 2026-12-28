@@ -26,7 +26,8 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Render {make_ptr(this)},
     Input {make_ptr(this)},
     Audio {make_ptr(this)},
-    _ctx {safe_alloc::make_unique<Context>()}
+    _ctx {safe_alloc::make_unique<Context>()},
+    _frameBalancer {true, Settings.Render.Sleep, Settings.Render.FixedFPS}
 {
     FO_TRACE_ZONE(App);
 
@@ -40,6 +41,9 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     ignore_unused(_imguiDrawBuf);
     ignore_unused(_imguiEffect);
     ignore_unused(MainWindow._grabbed);
+#if FO_IOS
+    ignore_unused(_mainLoopFrame);
+#endif
 
     ScreenState.Size = {Settings.View.ScreenWidth, Settings.View.ScreenHeight};
     ScreenState.Fullscreen = Settings.Render.Fullscreen;
@@ -84,6 +88,26 @@ void Application::OpenLink(string_view link)
 void Application::LoadImGuiEffect(const FileSystem& resources)
 {
     ignore_unused(resources);
+}
+
+auto Application::GetChildWindow(size_t index) noexcept -> nptr<AppWindow>
+{
+    if (index < _childWindows.size()) {
+        return _childWindows[index];
+    }
+
+    return nullptr;
+}
+
+auto Application::FindChildWindow(ptr<const IAppWindow> window) noexcept -> nptr<AppWindow>
+{
+    for (unique_ptr<AppWindow>& child : _childWindows) {
+        if (window == child.get()) {
+            return child;
+        }
+    }
+
+    return nullptr;
 }
 
 auto Application::CreateChildWindow(isize32 size, string_view title) -> ptr<AppWindow>
@@ -357,12 +381,6 @@ void Application::FlushPendingTouchTap()
 {
 }
 
-#if FO_IOS
-void Application::SetMainLoopCallback(void (*callback)(void*))
-{
-}
-#endif
-
 void Application::BeginFrame()
 {
     FO_TRACE_ZONE(App);
@@ -389,12 +407,42 @@ void Application::EndFrame()
 #endif
 }
 
+auto Application::GetFrameRateCap() const -> int32_t
+{
+    return _frameBalancer.GetFixedFps();
+}
+
+auto Application::RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept) -> bool
+{
+    try {
+        while (!IsQuitRequested()) {
+            _frameBalancer.StartLoop();
+            BeginFrame();
+            frame();
+            EndFrame();
+            _frameBalancer.EndLoop();
+        }
+    }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
+    if (finish != nullptr) {
+        finish();
+    }
+
+    return true;
+}
+
 auto Application::IsHeadless() const noexcept -> bool
 {
     return true;
 }
 
-auto Application::IsQuitRequested() const -> bool
+auto Application::IsQuitRequested() const noexcept -> bool
 {
     return _quit || IsQuitSignalReceived();
 }

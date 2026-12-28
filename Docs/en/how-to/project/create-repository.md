@@ -40,7 +40,7 @@ Some choices are cheap on day one and expensive after content exists.
 | Decision | Why it comes first | Where it lives |
 |---|---|---|
 | Project identity: `FO_DEV_NAME`, `FO_NICE_NAME`, main `.fomain` file name | `FO_DEV_NAME` prefixes every generated target and binary (for example `<DEV>_ServerHeadless`). Presets, CI and package declarations reference these names, so change them together or not at all. | `CMakeLists.txt`, `.fomain` file name |
-| Script backend | AngelScript and Managed C# have different build prerequisites, baker names and analyzers. Both can be enabled, but each enabled backend must be baked, compiled and tested. | `FO_ANGELSCRIPT_SCRIPTING`, `FO_MANAGED_SCRIPTING`; see [Managed C# Scripting](../scripting/managed-csharp.md) |
+| Script backend | AngelScript, Managed C# and Native C++ have different build prerequisites, baker names and analyzers. Any combination can be enabled, but each enabled backend must be baked, compiled and tested. | `FO_ANGELSCRIPT_SCRIPTING`, `FO_MANAGED_SCRIPTING`, `FO_NATIVE_SCRIPTING`; see [Choose a Script Backend](../../explanation/scripting-runtime/choosing-a-backend.md) |
 | World shape | `FO_GEOMETRY`, hex width and height and camera angle are required options. They are part of the baking fingerprint, so changing them invalidates every baked map and sprite. | `CMakeLists.txt`; see [Baking configuration fingerprint](../build/project-configuration.md#baking-configuration-fingerprint) |
 | Application roles | `FO_BUILD_CLIENT`, `FO_BUILD_SERVER`, `FO_BUILD_MAPPER`, `FO_BUILD_BAKER` and `FO_BUILD_ASCOMPILER` are OFF unless something turns them on. | Presets |
 | Engine location and pin | Every clone and CI runner must be able to fetch the pinned revision. | `.gitmodules`, gitlink |
@@ -49,7 +49,7 @@ Some choices are cheap on day one and expensive after content exists.
 
 ## Prepare the workstation
 
-Install Git, CMake 3.22 or newer, a real Python 3 interpreter and a C++20 toolchain. The detailed per-OS list is in [Prerequisites](../build/index.md#prerequisites); [workstation-setup.md](workstation-setup.md) covers the full workstation route.
+Install Git, CMake 3.22 or newer, a real Python 3.12 or newer interpreter and a C++20 toolchain. The detailed per-OS list is in [Prerequisites](../build/index.md#prerequisites); [workstation-setup.md](workstation-setup.md) covers the full workstation route.
 
 Check the interpreter before you rely on it. `python` can be Python 2 and `python3` can be absent, and the Windows launcher `py -3` selects Python 3:
 
@@ -130,7 +130,7 @@ If the Engine mirror is not a sibling of the game repository, use an absolute UR
 | `CMakePresets.json` | Per-toolchain configure and build entry points | Project-owned; Engine does not publish a preset list. See [Presets](#presets). |
 | `<Name>.fomain` | Runtime and baking settings, resource packs, sub-configs | Selected by `FO_MAIN_CONFIG`. Authoring rules: [Configure a Game Project](../build/project-configuration.md). |
 | `VERSION` | The project version that `Common.GameVersion` reads | Project-owned and distinct from `Engine/VERSION`. Create it with a seed value now and hand ownership to a generator; see [versioning-and-releases.md](versioning-and-releases.md). |
-| `Scripts/` | AngelScript `.fos` or Managed C# `.cs` sources | Directory names are chosen by the `InputDirs` of your resource packs. |
+| `Scripts/` | AngelScript `.fos`, Managed C# `.cs` or Native C++ `.cppm` sources | Directory names are chosen by the `InputDirs` of your resource packs. |
 | `SourceExt/` | Optional project-native C++ | Registered per role with `AddEngineSources`; see [Native Extensions](../native-extensions.md). |
 | `Content/`, `Maps/` | Prototypes, maps and text | Names are a project convention; `MinimalMultiplayer` uses `Content`, `Maps`, `Particles`. |
 | `.gitmodules`, `Engine` | Engine location and pinned gitlink | Written by `git submodule add`. |
@@ -400,6 +400,8 @@ Byte-sensitive steps (hash-based checks, provenance records, generated-file `--c
 *.fotxt  text
 *.fos    text
 *.cs     text
+*.cppm   text
+*.ixx    text
 *.spark  text
 *.efkproj text
 

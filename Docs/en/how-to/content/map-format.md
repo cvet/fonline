@@ -103,7 +103,7 @@ Section properties use the receiver selected by the section:
 | --- | --- | --- |
 | `[ProtoMap]` | `Map` | `Size`, `WorkHex`, `ScrollAxialArea` |
 | `[$Name/Critter]` or `[MapId/Critter]` | `Critter` | `Hex`, `Dir`, `PathfindingObstacle`, `InitScript` |
-| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Dir`, `Ownership`, `Static`, `Hidden`, `Count`, `PicMap` |
+| `[$Name/Item]` or `[MapId/Item]` | `Item` | `Hex`, `Dir`, `Ownership`, `Static`, `Hidden`, `Offset`, `PicMap` |
 
 The generated [property catalog](../../reference/map-format/properties.md) is authoritative for built-in metadata at the pinned revision. It records type, runtime sides, flags, source, and whether text authoring is accepted. Project metadata can add more properties; document those in the project repository instead of extending this engine guide with one game's declarations.
 

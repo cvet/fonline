@@ -15,6 +15,14 @@ static constexpr int32_t SEARCH_BLOCK_SIDE {1 << SEARCH_BLOCK_SHIFT};
 static constexpr int32_t SEARCH_BLOCK_CELLS {SEARCH_BLOCK_SIDE * SEARCH_BLOCK_SIDE};
 static_assert(1 + GAG_DETOUR_STEPS + 1 < OPEN_BUCKETS);
 
+// Which routes a pass over the map keeps where several of them meet in one hex
+enum class PathSearchPass : uint8_t
+{
+    Cheapest, // One route, by cost
+    Shortest, // One route, by steps: every entry costs one
+    Limited, // Every route that is cheaper or shorter than each of the others
+};
+
 // One hex of a search, zeroed when its block is first touched
 struct PathSearchCell
 {
@@ -22,8 +30,14 @@ struct PathSearchCell
     int32_t Steps {};
     uint8_t Answer {}; // CheckHex answer plus two, zero until asked
     bool Reached {};
-    bool Closed {};
+    bool HasShortcuts {};
     bool Probed {};
+};
+
+struct PathShortcut
+{
+    int64_t Cost {};
+    int32_t Steps {};
 };
 
 struct PathSearchNode
@@ -31,6 +45,7 @@ struct PathSearchNode
     int64_t Estimate {};
     uint32_t Order {};
     mpos Hex {};
+    int32_t Steps {};
 };
 
 // Open list of a search whose estimate never falls below the one taken last: estimates within a ring of buckets pop in push
@@ -40,7 +55,7 @@ class PathOpenList
 public:
     [[nodiscard]] auto IsEmpty() const -> bool { return _bucketed == 0 && _later.empty(); }
 
-    void Push(int64_t estimate, mpos hex);
+    void Push(int64_t estimate, mpos hex, int32_t steps);
     auto Pop() -> PathSearchNode;
 
 private:
@@ -64,8 +79,10 @@ public:
     [[nodiscard]] auto IsInside(mpos hex) const -> bool { return hex.x >= _left && hex.y >= _top && hex.x - _left < _width && hex.y - _top < _height; }
     [[nodiscard]] auto FindCell(mpos hex) const -> nptr<const PathSearchCell>;
     [[nodiscard]] auto GetCellIndex(mpos hex) -> int32_t;
-    [[nodiscard]] auto GetCell(int32_t index) -> PathSearchCell& { return _cells[index]; }
-    [[nodiscard]] auto GetCell(mpos hex) -> PathSearchCell& { return _cells[GetCellIndex(hex)]; }
+    [[nodiscard]] auto GetCell(int32_t index) -> PathSearchCell& { return _cells[numeric_cast<size_t>(index)]; }
+    [[nodiscard]] auto GetCell(mpos hex) -> PathSearchCell& { return _cells[numeric_cast<size_t>(GetCellIndex(hex))]; }
+
+    void ForgetRoutes();
 
 private:
     auto GetBlockSlot(mpos hex) const -> size_t { return numeric_cast<size_t>(((hex.y - _top) >> SEARCH_BLOCK_SHIFT) * _blocksPerRow + ((hex.x - _left) >> SEARCH_BLOCK_SHIFT)); }
@@ -94,6 +111,7 @@ public:
     auto Backtrack(vector<mdir>& raw_steps) -> bool;
 
 private:
+    auto RunPass(PathSearchPass pass) -> FindPathOutput::ResultType;
     auto GetDeviation(mpos hex) const -> int64_t;
     auto IsGoal(mpos hex) -> bool;
     auto CheckEntry(mpos hex, mdir dir) -> HexBlockResult;
@@ -102,17 +120,25 @@ private:
     auto IsTargetWalledOff() -> bool;
     auto VisitProbeHex(mpos hex, vector<mpos>& region) -> bool;
     void Expand(mpos hex, int64_t cost, int32_t steps);
+    auto IsRouteCovered(const PathSearchCell& cell, int64_t cost, int32_t steps) const -> bool;
+    auto RecordRoute(mpos hex, PathSearchCell& cell, int64_t cost, int32_t steps) -> bool;
+    auto FindRouteCost(mpos hex, int32_t steps) const -> optional<int64_t>;
 
     ptr<const FindPathInput> _input;
     PathSearchGrid _grid;
+    unordered_map<mpos, vector<PathShortcut>> _shortcuts {};
     unordered_set<mpos> _probedOutside {};
     function<HexBlockResult(mpos)> _checkHexOnce;
     PathOpenList _open {};
     ipos32 _lineStart {};
     ipos32 _line {};
     size_t _reached {};
-    bool _cutByLength {};
+    int64_t _cheapestCut {}; // The lowest estimate among the routes MaxLength cut, the maximum while it cut none
+    int64_t _goalCost {}; // The maximum until a goal is found
+    PathSearchPass _pass {};
+    bool _obstaclePriced {}; // Some step cost more than one, so the cheapest route may not be the shortest
     bool _critterGoalAllowed {};
+    bool _enclosureProbed {}; // Once per search: a second flood would meet its own marks and report a closed target side
     mpos _goal {};
 };
 
@@ -353,7 +379,7 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
 
                 if (failed) {
                     FO_VERIFY_AND_THROW(i > 0, "I must be positive", i);
-                    GeometryHelper::MoveHexByDir(trace_hex2, raw_steps[i].reverse(), map_size);
+                    GeometryHelper::MoveHexByDir(trace_hex2, raw_steps[numeric_cast<size_t>(i)].reverse(), map_size);
                     continue;
                 }
 
@@ -648,35 +674,62 @@ auto PathSearch::Run() -> FindPathOutput::ResultType
     // A route stops in a crowd only when the goal ring holds nothing else, which its own few hexes tell before the
     // first step; a multi-target search has no ring to look at and takes its targets as they are
     _critterGoalAllowed = _input->CheckTarget || DoesEveryGoalHoldCritter();
+    _enclosureProbed = _input->CheckTarget || _input->EnclosureProbeLimit <= 0;
+
+    auto result {RunPass(PathSearchPass::Cheapest)};
+
+    // One route per hex is enough unless obstacles made a longer route cheaper and the length limit cut it before it
+    // could end cheaper than the route found
+    if (result == FindPathOutput::ResultType::NoWay || !_obstaclePriced || _cheapestCut >= _goalCost) {
+        return result;
+    }
+
+    // Keeping every useful route can cost many times more, so the fewest steps tell first whether any fits the limit
+    if (result != FindPathOutput::ResultType::Ok) {
+        result = RunPass(PathSearchPass::Shortest);
+
+        if (result != FindPathOutput::ResultType::Ok) {
+            return result;
+        }
+    }
+
+    return RunPass(PathSearchPass::Limited);
+}
+
+auto PathSearch::RunPass(PathSearchPass pass) -> FindPathOutput::ResultType
+{
+    _pass = pass;
+    _grid.ForgetRoutes();
+    _shortcuts.clear();
+    _open = {};
+    _cheapestCut = std::numeric_limits<int64_t>::max();
+    _goalCost = std::numeric_limits<int64_t>::max();
 
     PathSearchCell& start {_grid.GetCell(_input->FromHex)};
     start.Reached = true;
     _reached = 1;
-    _open.Push(GetStepsToGoal(*_input, _input->FromHex), _input->FromHex);
+    _open.Push(GetStepsToGoal(*_input, _input->FromHex), _input->FromHex, 0);
 
-    bool enclosure_probed {_input->CheckTarget || _input->EnclosureProbeLimit <= 0};
     bool goal_found {false};
-    int64_t goal_cost {0};
     int64_t goal_deviation {0};
 
     while (!_open.IsEmpty()) {
         PathSearchNode node {_open.Pop()};
-        PathSearchCell& cell {_grid.GetCell(node.Hex)};
-
-        // A cheaper entry for the same hex always comes out first, so a hex already closed means a stale entry
-        if (cell.Closed) {
-            continue;
-        }
 
         // Past the cheapest goal the search still settles every hex as cheap, so the route traced back chooses
         // among all the cheapest routes and not only among the ones reached first
-        if (goal_found && node.Estimate > goal_cost) {
+        if (node.Estimate > _goalCost) {
             break;
         }
 
-        cell.Closed = true;
-        int64_t cost {cell.Cost};
-        int32_t steps {cell.Steps};
+        // A later route can have replaced this one in the grid while its queue entry was waiting
+        auto route_cost {FindRouteCost(node.Hex, node.Steps)};
+
+        if (!route_cost || *route_cost + GetStepsToGoal(*_input, node.Hex) != node.Estimate) {
+            continue;
+        }
+
+        int64_t cost {*route_cost};
 
         if (IsGoal(node.Hex)) {
             // Of the cheapest goals, the one nearest the straight line to the target
@@ -684,7 +737,7 @@ auto PathSearch::Run() -> FindPathOutput::ResultType
 
             if (!goal_found || deviation < goal_deviation) {
                 _goal = node.Hex;
-                goal_cost = cost;
+                _goalCost = cost;
                 goal_deviation = deviation;
                 goal_found = true;
             }
@@ -692,11 +745,11 @@ auto PathSearch::Run() -> FindPathOutput::ResultType
             continue;
         }
 
-        Expand(node.Hex, cost, steps);
+        Expand(node.Hex, cost, node.Steps);
 
         // Only a search that has already outgrown the budget pays for flooding back from the target
-        if (!goal_found && !enclosure_probed && _reached > numeric_cast<size_t>(_input->EnclosureProbeLimit)) {
-            enclosure_probed = true;
+        if (!goal_found && !_enclosureProbed && _pass != PathSearchPass::Limited && _reached > numeric_cast<size_t>(_input->EnclosureProbeLimit)) {
+            _enclosureProbed = true;
 
             if (IsTargetWalledOff()) {
                 return FindPathOutput::ResultType::NoWay;
@@ -708,7 +761,7 @@ auto PathSearch::Run() -> FindPathOutput::ResultType
         return FindPathOutput::ResultType::Ok;
     }
 
-    return _cutByLength ? FindPathOutput::ResultType::TooFar : FindPathOutput::ResultType::NoWay;
+    return _cheapestCut != std::numeric_limits<int64_t>::max() ? FindPathOutput::ResultType::TooFar : FindPathOutput::ResultType::NoWay;
 }
 
 // Walks back from the goal over reached hexes whose cost leads exactly to the next one, preferring at every step
@@ -739,13 +792,13 @@ auto PathSearch::Backtrack(vector<mdir>& raw_steps) -> bool
             }
 
             mpos step_hex {map_size.from_raw_pos(step_raw_hex)};
-            nptr<const PathSearchCell> step_cell {_grid.FindCell(step_hex)};
+            auto route_cost {FindRouteCost(step_hex, cur_steps - 1)};
 
-            if (!step_cell || !step_cell->Reached || step_cell->Steps != cur_steps - 1) {
+            if (!route_cost) {
                 continue;
             }
 
-            int64_t step_cost {step_cell->Cost};
+            int64_t step_cost {*route_cost};
             HexBlockResult block {CheckEntry(cur_hex, dir)};
 
             if (block == HexBlockResult::Blocked || step_cost + GetEntryCost(*_input, block) != cur_cost) {
@@ -846,7 +899,7 @@ void PathSearch::Expand(mpos hex, int64_t cost, int32_t steps)
         mpos next_hex {map_size.from_raw_pos(raw_next_hex)};
         int32_t next_index {_grid.GetCellIndex(next_hex)};
 
-        if (_grid.GetCell(next_index).Closed) {
+        if (IsRouteCovered(_grid.GetCell(next_index), cost + 1, steps + 1)) {
             continue;
         }
 
@@ -856,29 +909,97 @@ void PathSearch::Expand(mpos hex, int64_t cost, int32_t steps)
             continue;
         }
 
-        int64_t next_cost {cost + GetEntryCost(*_input, block)};
+        int64_t entry_cost {GetEntryCost(*_input, block)};
+        int64_t next_cost {cost + (_pass == PathSearchPass::Shortest ? 1 : entry_cost)};
+        _obstaclePriced |= entry_cost != 1;
+
         PathSearchCell& next_cell {_grid.GetCell(next_index)};
 
-        if (next_cell.Reached && next_cell.Cost <= next_cost) {
+        if (IsRouteCovered(next_cell, next_cost, steps + 1)) {
             continue;
         }
 
         int32_t remaining {GetStepsToGoal(*_input, next_hex)};
 
         if (int64_t {steps} + 1 + remaining > _input->MaxLength) {
-            _cutByLength = true;
+            _cheapestCut = std::min(_cheapestCut, next_cost + remaining);
             continue;
         }
 
-        if (!next_cell.Reached) {
-            next_cell.Reached = true;
-            _reached++;
+        if (RecordRoute(next_hex, next_cell, next_cost, steps + 1)) {
+            _open.Push(next_cost + remaining, next_hex, steps + 1);
+        }
+    }
+}
+
+// True when the route the grid keeps for the hex leaves the pass no use for this one
+auto PathSearch::IsRouteCovered(const PathSearchCell& cell, int64_t cost, int32_t steps) const -> bool
+{
+    return cell.Reached && cell.Cost <= cost && (_pass != PathSearchPass::Limited || cell.Steps <= steps);
+}
+
+// Keep the cheapest route in the grid. Only hexes where a dearer route saves steps need extra storage
+auto PathSearch::RecordRoute(mpos hex, PathSearchCell& cell, int64_t cost, int32_t steps) -> bool
+{
+    if (!cell.Reached) {
+        cell.Reached = true;
+        cell.Cost = cost;
+        cell.Steps = steps;
+        _reached++;
+        return true;
+    }
+    if (_pass != PathSearchPass::Limited) {
+        cell.Cost = cost;
+        cell.Steps = steps;
+        return true;
+    }
+
+    if (cell.HasShortcuts) {
+        auto& routes {_shortcuts.at(hex)};
+
+        if (std::ranges::any_of(routes, [cost, steps](const PathShortcut& route) { return route.Cost <= cost && route.Steps <= steps; })) {
+            return false;
         }
 
-        next_cell.Cost = next_cost;
-        next_cell.Steps = steps + 1;
-        _open.Push(next_cost + remaining, next_hex);
+        std::erase_if(routes, [cost, steps](const PathShortcut& route) { return cost <= route.Cost && steps <= route.Steps; });
     }
+
+    if (cost <= cell.Cost) {
+        if (steps > cell.Steps) {
+            _shortcuts[hex].push_back({cell.Cost, cell.Steps});
+            cell.HasShortcuts = true;
+        }
+
+        cell.Cost = cost;
+        cell.Steps = steps;
+    }
+    else {
+        _shortcuts[hex].push_back({cost, steps});
+        cell.HasShortcuts = true;
+    }
+
+    return true;
+}
+
+auto PathSearch::FindRouteCost(mpos hex, int32_t steps) const -> optional<int64_t>
+{
+    auto cell {_grid.FindCell(hex)};
+
+    if (!cell || !cell->Reached) {
+        return std::nullopt;
+    }
+    if (cell->Steps == steps) {
+        return cell->Cost;
+    }
+    if (cell->HasShortcuts) {
+        for (const auto& route : _shortcuts.at(hex)) {
+            if (route.Steps == steps) {
+                return route.Cost;
+            }
+        }
+    }
+
+    return std::nullopt;
 }
 
 // True when no goal can be stood on without a critter there: each is blocked or holds one, and at least one holds
@@ -983,7 +1104,7 @@ auto PathSearch::VisitProbeHex(mpos hex, vector<mpos>& region) -> bool
     return true;
 }
 
-void PathOpenList::Push(int64_t estimate, mpos hex)
+void PathOpenList::Push(int64_t estimate, mpos hex, int32_t steps)
 {
     if (_order == 0) {
         _front = estimate;
@@ -991,7 +1112,7 @@ void PathOpenList::Push(int64_t estimate, mpos hex)
 
     FO_VERIFY_AND_THROW(estimate >= _front, "Path search estimate fell below the one taken last", estimate, _front);
 
-    PathSearchNode node {.Estimate = estimate, .Order = _order++, .Hex = hex};
+    PathSearchNode node {.Estimate = estimate, .Order = _order++, .Hex = hex, .Steps = steps};
 
     if (estimate < _front + OPEN_BUCKETS) {
         _buckets[GetBucket(estimate)].emplace_back(node);
@@ -1058,6 +1179,17 @@ PathSearchGrid::PathSearchGrid(msize map_size, mpos start, int64_t reach)
     _blockIndex.assign(numeric_cast<size_t>(checked_mul(numeric_cast<int64_t>(_blocksPerRow), numeric_cast<int64_t>(block_rows))), -1);
 }
 
+// The answers of CheckHex outlive a pass, so the next one asks only about the hexes the previous passes left alone
+void PathSearchGrid::ForgetRoutes()
+{
+    for (auto& cell : _cells) {
+        cell.Cost = 0;
+        cell.Steps = 0;
+        cell.Reached = false;
+        cell.HasShortcuts = false;
+    }
+}
+
 auto PathSearchGrid::FindCell(mpos hex) const -> nptr<const PathSearchCell>
 {
     if (!IsInside(hex)) {
@@ -1070,7 +1202,7 @@ auto PathSearchGrid::FindCell(mpos hex) const -> nptr<const PathSearchCell>
         return nullptr;
     }
 
-    return &_cells[GetCellSlot(block, hex)];
+    return &_cells[numeric_cast<size_t>(GetCellSlot(block, hex))];
 }
 
 auto PathSearchGrid::GetCellIndex(mpos hex) -> int32_t

@@ -675,8 +675,8 @@ auto Direct3D_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool w
     auto d3d_tex {safe_alloc::make_unique<Direct3D_Texture>(size, linear_filtered, with_depth, _ctx)};
 
     D3D11_TEXTURE2D_DESC tex_desc {};
-    tex_desc.Width = size.width;
-    tex_desc.Height = size.height;
+    tex_desc.Width = numeric_cast<UINT>(size.width);
+    tex_desc.Height = numeric_cast<UINT>(size.height);
     tex_desc.MipLevels = 1;
     tex_desc.ArraySize = 1;
     tex_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -692,8 +692,8 @@ auto Direct3D_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool w
 
     if (with_depth) {
         D3D11_TEXTURE2D_DESC depth_tex_desc {};
-        depth_tex_desc.Width = size.width;
-        depth_tex_desc.Height = size.height;
+        depth_tex_desc.Width = numeric_cast<UINT>(size.width);
+        depth_tex_desc.Height = numeric_cast<UINT>(size.height);
         depth_tex_desc.MipLevels = 1;
         depth_tex_desc.ArraySize = 1;
         depth_tex_desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
@@ -727,7 +727,7 @@ auto Direct3D_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool w
     auto d3d_create_shader_res_view {_ctx->D3DDevice->CreateShaderResourceView(d3d_tex->TexHandle.get(), &tex_view_desc, d3d_tex->ShaderTexView.get_pp())};
     FO_VERIFY_AND_THROW(SUCCEEDED(d3d_create_shader_res_view), "Direct3D CreateShaderResourceView failed for a render texture", d3d_create_shader_res_view, size, linear_filtered, with_depth);
 
-    return std::move(d3d_tex);
+    return d3d_tex;
 }
 
 auto Direct3D_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawBuffer>
@@ -737,7 +737,7 @@ auto Direct3D_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDra
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto d3d_dbuf {safe_alloc::make_unique<Direct3D_DrawBuffer>(is_static, _ctx)};
 
-    return std::move(d3d_dbuf);
+    return d3d_dbuf;
 }
 
 auto Direct3D_Renderer::CreateEffect(EffectUsage usage, string_view name, const RenderEffectLoader& loader) -> unique_ptr<RenderEffect>
@@ -886,7 +886,7 @@ auto Direct3D_Renderer::CreateEffect(EffectUsage usage, string_view name, const 
         }
     }
 
-    return std::move(d3d_effect);
+    return d3d_effect;
 }
 
 auto Direct3D_Renderer::CreateOrthoMatrix(float32_t left, float32_t right, float32_t bottom, float32_t top, float32_t nearp, float32_t farp) const -> mat44
@@ -1080,7 +1080,7 @@ void Direct3D_Renderer::OnResizeWindow(isize32 size)
 
     ReleaseComObjectSlot(_ctx->MainRenderTarget);
 
-    auto d3d_resize_buffers {_ctx->SwapChain->ResizeBuffers(0, size.width, size.height, DXGI_FORMAT_UNKNOWN, 0)};
+    auto d3d_resize_buffers {_ctx->SwapChain->ResizeBuffers(0, numeric_cast<UINT>(size.width), numeric_cast<UINT>(size.height), DXGI_FORMAT_UNKNOWN, 0)};
     FO_VERIFY_AND_THROW(SUCCEEDED(d3d_resize_buffers), "Direct3D ResizeBuffers failed while resizing the main swap chain", d3d_resize_buffers, size, _ctx->BackBufSize);
 
     nptr<ID3D11Texture2D> back_buf {};
@@ -1164,8 +1164,8 @@ static auto CopyTextureRegionToStaging(ptr<Direct3D_Renderer::Context> ctx, nptr
     FO_VERIFY_AND_THROW(d3d_device_context, "Direct3D device context is null");
 
     D3D11_TEXTURE2D_DESC staging_desc {};
-    staging_desc.Width = size.width;
-    staging_desc.Height = size.height;
+    staging_desc.Width = numeric_cast<UINT>(size.width);
+    staging_desc.Height = numeric_cast<UINT>(size.height);
     staging_desc.MipLevels = 1;
     staging_desc.ArraySize = 1;
     staging_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -1183,10 +1183,10 @@ static auto CopyTextureRegionToStaging(ptr<Direct3D_Renderer::Context> ctx, nptr
     auto staging_tex_holder {MakeComObjectHolder(staging_tex)};
 
     D3D11_BOX src_box {};
-    src_box.left = pos.x;
-    src_box.top = pos.y;
-    src_box.right = pos.x + size.width;
-    src_box.bottom = pos.y + size.height;
+    src_box.left = numeric_cast<UINT>(pos.x);
+    src_box.top = numeric_cast<UINT>(pos.y);
+    src_box.right = numeric_cast<UINT>(pos.x + size.width);
+    src_box.bottom = numeric_cast<UINT>(pos.y + size.height);
     src_box.front = 0;
     src_box.back = 1;
 
@@ -1215,12 +1215,14 @@ static auto ReadStagingTexturePixels(ptr<Direct3D_Renderer::Context> ctx, ptr<ID
     FO_VERIFY_AND_THROW(mapped_data, "Mapped texture data pointer is null");
     auto mapped_bytes {mapped_data.reinterpret_as<uint8_t>()};
 
+    size_t row_size {numeric_cast<size_t>(size.width)};
+    size_t row_count {numeric_cast<size_t>(size.height)};
     vector<ucolor> result {};
-    result.resize(numeric_cast<size_t>(size.width) * size.height);
+    result.resize(row_size * row_count);
 
-    for (int32_t i {0}; i < size.height; i++) {
+    for (size_t i {0}; i < row_count; i++) {
         auto src {mapped_bytes.offset(numeric_cast<size_t>(tex_resource.RowPitch) * i)};
-        memory::copy(&result[numeric_cast<size_t>(i) * size.width], src, numeric_cast<size_t>(size.width) * 4);
+        memory::copy(&result[i * row_size], src, row_size * 4);
     }
 
     return result;
@@ -1239,10 +1241,10 @@ void Direct3D_Texture::UpdateTextureRegion(ipos32 pos, isize32 size, const_span<
     FO_VERIFY_AND_THROW(data.size() >= required_size, "Texture update source data is smaller than the required region size", data.size(), required_size, size, use_dest_pitch);
 
     D3D11_BOX dest_box {};
-    dest_box.left = pos.x;
-    dest_box.top = pos.y;
-    dest_box.right = pos.x + size.width;
-    dest_box.bottom = pos.y + size.height;
+    dest_box.left = numeric_cast<UINT>(pos.x);
+    dest_box.top = numeric_cast<UINT>(pos.y);
+    dest_box.right = numeric_cast<UINT>(pos.x + size.width);
+    dest_box.bottom = numeric_cast<UINT>(pos.y + size.height);
     dest_box.front = 0;
     dest_box.back = 1;
 
@@ -1554,8 +1556,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
 
         auto set_cbuffer {[ctx = _ctx](int32_t pos, auto& cbuf) mutable {
             if (pos != -1 && cbuf) {
-                ctx->D3DDeviceContext->VSSetConstantBuffers(pos, 1, cbuf.get_pp());
-                ctx->D3DDeviceContext->PSSetConstantBuffers(pos, 1, cbuf.get_pp());
+                UINT slot {numeric_cast<UINT>(pos)};
+                ctx->D3DDeviceContext->VSSetConstantBuffers(slot, 1, cbuf.get_pp());
+                ctx->D3DDeviceContext->PSSetConstantBuffers(slot, 1, cbuf.get_pp());
             }
         }};
 
@@ -1584,8 +1587,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
         }};
 
         if (_posMainTex[pass] != -1) {
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posMainTex[pass], 1, main_tex->ShaderTexView.get_pp());
-            _ctx->D3DDeviceContext->PSSetSamplers(_posMainTex[pass], 1, find_tex_sampler(main_tex));
+            UINT slot {numeric_cast<UINT>(_posMainTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, main_tex->ShaderTexView.get_pp());
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, find_tex_sampler(main_tex));
         }
 
         if (_posIndoorMaskTex[pass] != -1) {
@@ -1593,8 +1597,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
             FO_VERIFY_AND_THROW(indoor_tex_source, "Direct3D dummy texture is not created");
             auto indoor_tex {indoor_tex_source.dyn_cast<const Direct3D_Texture>()};
             FO_VERIFY_AND_THROW(indoor_tex, "Direct3D indoor mask texture is not of the expected backend type");
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posIndoorMaskTex[pass], 1, indoor_tex->ShaderTexView.get_pp());
-            _ctx->D3DDeviceContext->PSSetSamplers(_posIndoorMaskTex[pass], 1, find_tex_sampler(indoor_tex));
+            UINT slot {numeric_cast<UINT>(_posIndoorMaskTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, indoor_tex->ShaderTexView.get_pp());
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, find_tex_sampler(indoor_tex));
         }
 
         if (_posBackgroundTex[pass] != -1) {
@@ -1602,8 +1607,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
             FO_VERIFY_AND_THROW(background_tex_source, "Direct3D dummy texture is not created");
             auto background_tex {background_tex_source.dyn_cast<const Direct3D_Texture>()};
             FO_VERIFY_AND_THROW(background_tex, "Direct3D background texture is not of the expected backend type");
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posBackgroundTex[pass], 1, background_tex->ShaderTexView.get_pp());
-            _ctx->D3DDeviceContext->PSSetSamplers(_posBackgroundTex[pass], 1, find_tex_sampler(background_tex));
+            UINT slot {numeric_cast<UINT>(_posBackgroundTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, background_tex->ShaderTexView.get_pp());
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, find_tex_sampler(background_tex));
         }
 
 #if FO_ENABLE_3D
@@ -1614,8 +1620,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
                     FO_VERIFY_AND_THROW(model_tex_source, "Direct3D dummy texture is not created");
                     auto model_tex {model_tex_source.dyn_cast<Direct3D_Texture>()};
                     FO_VERIFY_AND_THROW(model_tex, "Direct3D model texture is not of the expected backend type");
-                    _ctx->D3DDeviceContext->PSSetShaderResources(_posModelTex[pass][i], 1, model_tex->ShaderTexView.get_pp());
-                    _ctx->D3DDeviceContext->PSSetSamplers(_posModelTex[pass][i], 1, find_tex_sampler(model_tex));
+                    UINT slot {numeric_cast<UINT>(_posModelTex[pass][i])};
+                    _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, model_tex->ShaderTexView.get_pp());
+                    _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, find_tex_sampler(model_tex));
                 }
             }
         }
@@ -1643,8 +1650,9 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
 
         auto unset_cbuffer {[ctx = _ctx, &null_buf](int32_t pos, auto& cbuf) mutable {
             if (pos != -1 && cbuf) {
-                ctx->D3DDeviceContext->VSSetConstantBuffers(pos, 1, &null_buf);
-                ctx->D3DDeviceContext->PSSetConstantBuffers(pos, 1, &null_buf);
+                UINT slot {numeric_cast<UINT>(pos)};
+                ctx->D3DDeviceContext->VSSetConstantBuffers(slot, 1, &null_buf);
+                ctx->D3DDeviceContext->PSSetConstantBuffers(slot, 1, &null_buf);
             }
         }};
 
@@ -1664,25 +1672,29 @@ void Direct3D_Effect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_index,
 #endif
 
         if (_posMainTex[pass] != -1) {
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posMainTex[pass], 1, &null_res);
-            _ctx->D3DDeviceContext->PSSetSamplers(_posMainTex[pass], 1, &null_sampler);
+            UINT slot {numeric_cast<UINT>(_posMainTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, &null_res);
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, &null_sampler);
         }
 
         if (_posIndoorMaskTex[pass] != -1) {
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posIndoorMaskTex[pass], 1, &null_res);
-            _ctx->D3DDeviceContext->PSSetSamplers(_posIndoorMaskTex[pass], 1, &null_sampler);
+            UINT slot {numeric_cast<UINT>(_posIndoorMaskTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, &null_res);
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, &null_sampler);
         }
         if (_posBackgroundTex[pass] != -1) {
-            _ctx->D3DDeviceContext->PSSetShaderResources(_posBackgroundTex[pass], 1, &null_res);
-            _ctx->D3DDeviceContext->PSSetSamplers(_posBackgroundTex[pass], 1, &null_sampler);
+            UINT slot {numeric_cast<UINT>(_posBackgroundTex[pass])};
+            _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, &null_res);
+            _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, &null_sampler);
         }
 
 #if FO_ENABLE_3D
         if (_needModelTex[pass]) {
             for (size_t i {0}; i < MODEL_MAX_TEXTURES; i++) {
                 if (_posModelTex[pass][i] != -1) {
-                    _ctx->D3DDeviceContext->PSSetShaderResources(_posModelTex[pass][i], 0, &null_res);
-                    _ctx->D3DDeviceContext->PSSetSamplers(_posModelTex[pass][i], 1, &null_sampler);
+                    UINT slot {numeric_cast<UINT>(_posModelTex[pass][i])};
+                    _ctx->D3DDeviceContext->PSSetShaderResources(slot, 1, &null_res);
+                    _ctx->D3DDeviceContext->PSSetSamplers(slot, 1, &null_sampler);
                 }
             }
         }

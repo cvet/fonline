@@ -1,5 +1,76 @@
 # Documentation Verification Report
 
+## 2026-12-26 - Map, rendering and timer corrections
+
+Reviewed `9f307d025f40d069057fd6911b5996eae843201b` through
+`ae21f7fb625ad916a0708e4082bab3d0a1e78c91`. The client gained
+`Item.CompleteFade()` and `MapSpriteHolder.LitParticle`. The generated API
+and both script references match the source. The contract check found four
+changes across 17 domains and both required dispositions. The rendering guide
+in both languages now includes the tint argument of `Sprite::DrawInScene`.
+
+The 2026.1.280-dev corrections add no further changes to those contracts.
+The map, server, scripting and Mapper guides describe the step limit, map
+callbacks, text layout, animated sprite tiling and selection bounds. Only the
+changelogs cover the frame rate and timer accounting. The version check, API and reference
+generators, documentation preparation and translation checks passed.
+
+## 2026-12-25 - Audit of the guides against the sources
+
+Reviewed the guides, explanations, tutorials and reference introductions at
+`936e0a45700f6e881db1bf939bea87013ef92a6d` (2026.1.272-dev). Several pages still
+called native C++ scripting a reserved placeholder. The new page
+`Docs/en/how-to/scripting/native-cpp.md` owns the backend, and the scripting
+overview and the backend choice compare all three backends.
+
+The other corrections replace names and behavior that the sources no longer
+have: the exception, allocation and logging interfaces, runtime library loading
+and updates, resource packs, baked model schemas, particle and roof rendering,
+persistence helpers and Android and Web packages. Statements about one Engine
+version and past incidents were removed from the corrected passages. The
+sections after the link lists of the updater and packaging guides now precede
+them.
+
+Three interface models changed with their references: the effect format lists
+`dxbc` instead of `hlsl`, the native extension roles name the geometry viewer, and
+the package payloads describe `.fores` packs and numbered Web bundles. The
+contract check found nine changes across 17 domains and the six dispositions
+they require.
+
+The audit found three defects outside the documentation, and the same change fixes
+them. A server with both AngelScript and Managed C# binds each `Transform`
+migrator in the language that defines it, and startup stops when no language does.
+The Content Showcase check accepts numbered Web bundles. The `validate` workflow
+builds the native scripting backend.
+
+The English pages were read in full. The Russian exception safety, nullability,
+smart pointer, testing and packaging pages were condensed and are now complete
+translations. Several other Russian mirrors were compared only in the corrected
+passages. The native unit tests of an embedding project with Managed C# alone
+passed on Windows. The new workflow job and a build with both languages had not
+run when this entry was written. No package was built, and the rendered site was
+not built.
+
+## 2026-12-24 - Persistence, settings and client callback review
+
+Reviewed `cf15431547b0f1bfcc660722277edd1fd99096fe..89b6ddc0f32dec32851d2bfe076735d8eccfb696` together with
+the corrections made during the review.
+
+The persistence guide keeps the journal and recovery contract of 248-dev. It
+adds the behavior of reads during a backend failure, the wake-up of an idle
+commit thread and the release of waiters by a panic. The entity model and
+lifecycle guides describe that a change of persistence finishes before the
+callbacks of the changed child lists run. The settings and updater guides
+describe one local-configuration path for every platform. The client and
+animation guides cover callbacks that replace or stop the running step.
+
+Both changelogs have one dated entry with a migration section. The marker
+advances to 0.0.102: client, server, tools and resources must be rebuilt
+together. Stored data needs no conversion. The API, text-format and reference
+pages were regenerated. The contract check found seven changes across 17
+domains and the four dispositions they require. Documentation preparation and
+validation passed for 482 Markdown entries. The rendered site was not built.
+
 ## 2026-12-22 - Test and CI updates under the local renderer
 
 Reviewed `95cfa473944d320e878c67a5b12aafdfd37be3ea..62e81a67bc6f34c2df67f7e488e17bcdf99c5486`.

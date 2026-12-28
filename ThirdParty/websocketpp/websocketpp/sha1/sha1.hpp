@@ -173,6 +173,7 @@ inline void calc(void const * src, size_t bytelength, unsigned char * hash) {
         innerHash(result, w);
         clearWBuffert(w);
     }
+    // (FOnline Patch) Explicit narrowing for warning-free builds
     w[15] = static_cast<unsigned int>(bytelength << 3);
     innerHash(result, w);
 

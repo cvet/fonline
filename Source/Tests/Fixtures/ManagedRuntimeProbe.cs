@@ -20,6 +20,20 @@ public static class ManagedRuntimeProbe
 #if SERVER
     [CallableFromNative]
     internal static long ReadPackagedSetting() => Settings.PackagedProbe.Value;
+
+    [PropertyMigrator]
+    internal static bool RewriteStoredText(ref string value, DatabaseDocument document)
+    {
+        value = "managed " + value;
+        return true;
+    }
+
+    [ProtoMigrator]
+    internal static bool RewriteStoredProto(ref hstring value, DatabaseDocument document)
+    {
+        value = new hstring("UnitTestRat");
+        return true;
+    }
 #endif
 
     [CallableFromNative]
@@ -246,6 +260,15 @@ public static class ManagedRuntimeProbe
             _ = InteropProbe.Counters.Read(false);
         }
     }
+
+    private const int PropertyCallbackSlots = 22;
+    private static readonly int[] PropertyCalls = new int[PropertyCallbackSlots];
+    private static readonly int[] PropertyValues = new int[PropertyCallbackSlots];
+    private static readonly int[] PropertyCompletions = new int[PropertyCallbackSlots];
+    private static readonly int[] PropertyReverseIndices = new int[PropertyCallbackSlots];
+    private static readonly int[] PropertyReverseIdentities = new int[PropertyCallbackSlots];
+    private static readonly long[] PropertyOwners = new long[PropertyCallbackSlots];
+    private static readonly string?[] PropertyFailures = new string?[PropertyCallbackSlots];
 #endif
 
     [ModuleInit]
@@ -333,6 +356,67 @@ public static class ManagedRuntimeProbe
     }
 
     [CallableFromNative]
+    internal static int RegistryAnyUncovered(long playerId, long npcId, long otherNpcId)
+    {
+        Critter? player = Game.GetCritter(new ident(playerId));
+        Critter? npc = Game.GetCritter(new ident(npcId));
+        Critter? otherNpc = Game.GetCritter(new ident(otherNpcId));
+        if (player == null || npc == null || otherNpc == null) {
+            return -1;
+        }
+        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(otherNpc)) {
+            return -2;
+        }
+
+        List<Critter> values = Game.GetCritters(CritterFindType.Any);
+        if (values.Count != 3 || !values.Contains(player) || !values.Contains(npc) || !values.Contains(otherNpc)) {
+            return -3;
+        }
+        if (Game.IsEntityLocked(player) || Game.IsEntityLocked(npc) || Game.IsEntityLocked(otherNpc)) {
+            return -4;
+        }
+        return 0;
+    }
+
+    [CallableFromNative]
+    internal static string RegistryUncoveredFailure(int query, long npcId)
+    {
+        Critter? npc = Game.GetCritter(new ident(npcId));
+        if (npc == null || Game.IsEntityLocked(npc)) {
+            return "INVALID_FIXTURE_COVER";
+        }
+        try {
+            if (query == 10) {
+                return "NO_EXCEPTION:" + npc.ControlledByPlayer;
+            }
+            return "NO_EXCEPTION:" + RegistrySelectedCritters(query).Count;
+        }
+        catch (InvalidOperationException exception) {
+            return exception.GetType().Name + "|" + exception.Message;
+        }
+    }
+
+    [CallableFromNative]
+    internal static List<long> RegistryCoveredIds(int query)
+    {
+        List<long> result = new List<long>();
+        foreach (Critter critter in RegistrySelectedCritters(query)) {
+            result.Add(critter.Id.value);
+        }
+        return result;
+    }
+
+    private static List<Critter> RegistrySelectedCritters(int query) => query switch {
+        0 => Game.GetCritters(CritterFindType.Any),
+        1 => Game.GetCritters(CritterFindType.Players),
+        2 => Game.GetCritters(CritterFindType.NonPlayers),
+        3 => Game.GetAllNpc(),
+        4 => Game.GetAllNpc("UnitTestRat".hstr()),
+        5 => Game.GetAllNpc(Game.GetProtoCritter("UnitTestRat".hstr())),
+        _ => throw new InvalidOperationException("Unknown registry fixture query"),
+    };
+
+    [CallableFromNative]
     internal static int TestConditionalDatabaseRecords()
     {
         hstring collection = "test_collection".hstr();
@@ -411,6 +495,160 @@ public static class ManagedRuntimeProbe
     {
         value = first.Id == second.Id ? "same:" + value : "different:" + value;
     }
+
+    [CallableFromNative]
+    internal static List<int> GetCallbackPropertyIndices() => new List<int> {
+        (int)CritterProperty.Callback_Probe_Getter_Value,
+        (int)CritterProperty.Callback_Probe_Deferred_Action,
+        (int)CritterProperty.Callback_Probe_Alias_Action,
+        (int)CritterProperty.Callback_Probe_Deferred_Task,
+        (int)CritterProperty.Callback_Probe_Alias_Task,
+        (int)CritterProperty.Callback_Probe_Transform_Value,
+        (int)CritterProperty.Callback_Probe_With_Property,
+        (int)CritterProperty.RuntimeGetter,
+        (int)CritterProperty.RuntimeDeferredAction,
+        (int)CritterProperty.RuntimeAliasAction,
+        (int)CritterProperty.RuntimeDeferredTask,
+        (int)CritterProperty.RuntimeAliasTask,
+        (int)CritterProperty.RuntimeTransform,
+        (int)CritterProperty.RuntimeWithProperty,
+        (int)CritterProperty.RuntimeRecoveryGetter,
+        (int)CritterProperty.RuntimeRecoveryDeferredAction,
+        (int)CritterProperty.RuntimeRecoveryAliasAction,
+        (int)CritterProperty.RuntimeRecoveryDeferredTask,
+        (int)CritterProperty.RuntimeRecoveryAliasTask,
+        (int)CritterProperty.RuntimeRecoveryTransform,
+        (int)CritterProperty.RuntimeRecoveryWithProperty,
+        (int)CritterProperty.Runtime_Plain_Underscore,
+    };
+
+    [CallableFromNative]
+    internal static bool HasCallbackComponent(Critter critter) => critter.HasCallback_Probe
+                                                               && critter.Callback_Probe.Deferred_Action == 0;
+
+    [CallableFromNative]
+    internal static List<int> GetPropertyCallbackState(int slot) => new List<int> {
+        PropertyCalls[slot],
+        PropertyValues[slot],
+        PropertyCompletions[slot],
+        PropertyReverseIndices[slot],
+        PropertyReverseIdentities[slot],
+    };
+
+    [CallableFromNative]
+    internal static long GetPropertyCallbackOwner(int slot) => PropertyOwners[slot];
+
+    [CallableFromNative]
+    internal static string GetPropertyCallbackFailure(int slot) => PropertyFailures[slot] ?? string.Empty;
+
+    [CallableFromNative]
+    internal static string RegisterPropertyCallback(int slot, int form, int propertyIndex)
+    {
+        CritterProperty property = (CritterProperty)propertyIndex;
+
+        try {
+            switch (form) {
+            case 0:
+                Game.SetPropertyGetter<int>(property,
+                                            critter =>
+                                            {
+                                                int value = 731 + slot;
+                                                RecordPropertyCallback(critter, slot, value);
+                                                return value;
+                                            });
+                break;
+            case 1:
+                Action<Critter> deferredAction = critter =>
+                    RecordPropertyCallback(critter, slot, ReadCallbackProperty(critter, property));
+                Game.AddPropertyDeferredSetter(property, deferredAction);
+                break;
+            case 2:
+                Action<Critter> aliasAction = critter =>
+                    RecordPropertyCallback(critter, slot, ReadCallbackProperty(critter, property));
+                Game.AddPropertySetter(property, aliasAction);
+                break;
+            case 3:
+                Func<Critter, Task> deferredTask = critter => RunAsyncPropertyCallback(critter, slot, property);
+                Game.AddPropertyDeferredSetter(property, deferredTask);
+                break;
+            case 4:
+                Func<Critter, Task> aliasTask = critter => RunAsyncPropertyCallback(critter, slot, property);
+                Game.AddPropertySetter(property, aliasTask);
+                break;
+            case 5:
+                PropertySetter<Critter, int> valueSetter = (Critter critter, ref int value) =>
+                {
+                    value += 10;
+                    RecordPropertyCallback(critter, slot, value);
+                };
+                Game.AddPropertySetter(property, valueSetter);
+                break;
+            case 6:
+                PropertySetterWithProperty<Critter, CritterProperty, int> propertySetter =
+                    (Critter critter, CritterProperty actualProperty, ref int value) =>
+                {
+                    value += 20;
+                    PropertyReverseIndices[slot] = (int)actualProperty;
+                    PropertyReverseIdentities[slot] = actualProperty == property ? 1 : 0;
+                    RecordPropertyCallback(critter, slot, value);
+                };
+                Game.AddPropertySetter(property, propertySetter);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(form));
+            }
+
+            return string.Empty;
+        }
+        catch (Exception exception) {
+            // The test distinguishes the published native rejection from acceptance or a different failure
+            return exception.GetType().Name + "|" + exception.Message;
+        }
+    }
+
+    private static void RecordPropertyCallback(Critter critter, int slot, int value)
+    {
+        PropertyCalls[slot]++;
+        PropertyValues[slot] = value;
+        PropertyOwners[slot] = critter.Id.value;
+        PropertyCompletions[slot]++;
+    }
+
+    private static async Task RunAsyncPropertyCallback(Critter critter, int slot, CritterProperty property)
+    {
+        try {
+            PropertyCalls[slot]++;
+            PropertyOwners[slot] = critter.Id.value;
+            await ScriptTask.Delay(20);
+
+            if (!await Sync.Lock(critter)) {
+                PropertyFailures[slot] = "Callback entity became unavailable";
+                return;
+            }
+
+            PropertyValues[slot] = ReadCallbackProperty(critter, property);
+            PropertyCompletions[slot]++;
+        }
+        catch (Exception exception) {
+            PropertyFailures[slot] = exception.ToString();
+        }
+    }
+
+    private static int ReadCallbackProperty(Critter critter, CritterProperty property) => property switch {
+        CritterProperty.Callback_Probe_Deferred_Action => critter.Callback_Probe.Deferred_Action,
+        CritterProperty.Callback_Probe_Alias_Action => critter.Callback_Probe.Alias_Action,
+        CritterProperty.Callback_Probe_Deferred_Task => critter.Callback_Probe.Deferred_Task,
+        CritterProperty.Callback_Probe_Alias_Task => critter.Callback_Probe.Alias_Task,
+        CritterProperty.RuntimeDeferredAction => critter.RuntimeDeferredAction,
+        CritterProperty.RuntimeAliasAction => critter.RuntimeAliasAction,
+        CritterProperty.RuntimeDeferredTask => critter.RuntimeDeferredTask,
+        CritterProperty.RuntimeAliasTask => critter.RuntimeAliasTask,
+        CritterProperty.RuntimeRecoveryDeferredAction => critter.RuntimeRecoveryDeferredAction,
+        CritterProperty.RuntimeRecoveryAliasAction => critter.RuntimeRecoveryAliasAction,
+        CritterProperty.RuntimeRecoveryDeferredTask => critter.RuntimeRecoveryDeferredTask,
+        CritterProperty.RuntimeRecoveryAliasTask => critter.RuntimeRecoveryAliasTask,
+        _ => throw new InvalidOperationException("Property has no entity-only callback fixture"),
+    };
 #endif
 
     [CallableFromNative]
@@ -466,6 +704,117 @@ public static class ManagedRuntimeProbe
 
     [CallableFromNative]
     internal static string EchoString(string value) => value;
+
+    // Engine methods with strings beside their packed frame: a string argument with a by-ref number, a string result
+    [CallableFromNative]
+    internal static string ProbeTextCalls(string text)
+    {
+        string result = "";
+
+        while (text.Length != 0) {
+            int length = 0;
+            uint symbol = Game.DecodeUtf8(text, ref length);
+            result += Game.EncodeUtf8(symbol) + ":" + length + " ";
+            text = text.Substring(symbol > 0xFFFF ? 2 : 1);
+        }
+
+        return result;
+    }
+
+#if SERVER
+    private static T ReadCounted<T>(Func<T> read, List<long> crossings)
+    {
+        Native.GetAndResetListItemCrossings();
+        T value = read();
+        crossings.Add(Native.GetAndResetListItemCrossings());
+        return value;
+    }
+
+    // Every collection property of text or fixed-size values keeps its contents and comes back in one crossing
+    [CallableFromNative]
+    internal static string ProbePropertyCollections(Critter owner)
+    {
+        hstring first = "RuntimeFirst".hstr();
+        hstring second = "RuntimeSecond".hstr();
+
+        owner.RuntimeTexts = new List<string> { "one", "", "\u20AC \U0001F600" };
+        owner.RuntimeAnyValues = new List<any> { "text", 42, first, "" };
+        owner.RuntimeAnyGroups = new Dictionary<int, List<any>> {
+            { 7, new List<any> { "a", 1 } },
+            { -3, new List<any>() },
+            { 0, new List<any> { "last" } },
+        };
+        owner.RuntimeTextGroups = new Dictionary<hstring, List<string>> {
+            { second, new List<string> { "x", "", "z" } },
+            { first, new List<string>() },
+        };
+        owner.RuntimeHashGroups = new Dictionary<hstring, List<hstring>> {
+            { first, new List<hstring> { second, first } },
+            { second, new List<hstring>() },
+        };
+        owner.RuntimeNumbers = new Dictionary<sbyte, long> { { -1, long.MinValue }, { 5, long.MaxValue }, { 6, 0 } };
+        owner.RuntimeHashes = new Dictionary<ident, hstring> { { owner.Id, second }, { new ident(1), first } };
+        owner.RuntimeEnumGroups = new Dictionary<CritterProperty, List<any>> {
+            { CritterProperty.RuntimeTexts, new List<any> { first, 5 } },
+            { CritterProperty.RuntimeHashes, new List<any> { "end" } },
+        };
+
+        List<long> crossings = new List<long>();
+        List<string> texts = ReadCounted(() => owner.RuntimeTexts, crossings);
+        List<any> anyValues = ReadCounted(() => owner.RuntimeAnyValues, crossings);
+        Dictionary<int, List<any>> anyGroups = ReadCounted(() => owner.RuntimeAnyGroups, crossings);
+        Dictionary<hstring, List<string>> textGroups = ReadCounted(() => owner.RuntimeTextGroups, crossings);
+        Dictionary<hstring, List<hstring>> hashGroups = ReadCounted(() => owner.RuntimeHashGroups, crossings);
+        Dictionary<sbyte, long> numbers = ReadCounted(() => owner.RuntimeNumbers, crossings);
+        Dictionary<ident, hstring> hashes = ReadCounted(() => owner.RuntimeHashes, crossings);
+        Dictionary<CritterProperty, List<any>> enumGroups = ReadCounted(() => owner.RuntimeEnumGroups, crossings);
+
+        if (string.Join("|", texts) != "one||\u20AC \U0001F600") {
+            return "texts: " + string.Join("|", texts);
+        }
+        if (anyValues.Count != 4 || (string)anyValues[0] != "text" || (int)anyValues[1] != 42 ||
+            (hstring)anyValues[2] != first || !anyValues[3].IsEmpty) {
+            return "any values: " + string.Join("|", anyValues);
+        }
+        if (anyGroups.Count != 3 || string.Join("|", anyGroups[7]) != "a|1" || anyGroups[-3].Count != 0 ||
+            string.Join("|", anyGroups[0]) != "last") {
+            return "any groups";
+        }
+        if (textGroups.Count != 2 || string.Join("|", textGroups[second]) != "x||z" || textGroups[first].Count != 0) {
+            return "text groups";
+        }
+        if (hashGroups.Count != 2 || hashGroups[first].Count != 2 || hashGroups[first][0] != second ||
+            hashGroups[first][1] != first || hashGroups[second].Count != 0) {
+            return "hash groups";
+        }
+        if (numbers.Count != 3 || numbers[-1] != long.MinValue || numbers[5] != long.MaxValue || numbers[6] != 0) {
+            return "numbers";
+        }
+        if (hashes.Count != 2 || hashes[owner.Id] != second || hashes[new ident(1)] != first) {
+            return "hashes";
+        }
+        if (enumGroups.Count != 2 || (hstring)enumGroups[CritterProperty.RuntimeTexts][0] != first ||
+            (int)enumGroups[CritterProperty.RuntimeTexts][1] != 5 ||
+            string.Join("|", enumGroups[CritterProperty.RuntimeHashes]) != "end") {
+            return "enum groups";
+        }
+        if (string.Join("|", crossings) != "1|1|1|1|1|1|1|1") {
+            return "crossings: " + string.Join("|", crossings);
+        }
+
+        // A read collection is detached: changing it never reaches the property
+        anyGroups[7].Add("more");
+        texts.Clear();
+
+        if (owner.RuntimeAnyGroups[7].Count != 2 || owner.RuntimeTexts.Count != 3) {
+            return "detached";
+        }
+
+        owner.RuntimeAnyGroups = new Dictionary<int, List<any>>();
+        owner.RuntimeTexts = new List<string>();
+        return owner.RuntimeAnyGroups.Count == 0 && owner.RuntimeTexts.Count == 0 ? "ok" : "empty";
+    }
+#endif
 
     [CallableFromNative]
     internal static hstring EchoHash(hstring value) => value;

@@ -126,7 +126,7 @@ static void DiscardLoadedCritter(ptr<ServerEngine> server, ptr<Critter> cr)
     hstring item_pid {server->Hashes.to_hashed_string("LoadingItem")}; \
     hstring record_type {server->Hashes.to_hashed_string("LoadingRecord")}; \
     hstring record_entry {server->Hashes.to_hashed_string("HeldRecords")}; \
-    ignore_unused(item_pid, record_type, record_entry)
+    ignore_unused(critter_pid, item_pid, record_type, record_entry)
 
 TEST_CASE("ServerNonPersistentInventoryItemDoesNotLeaveRestoreDependency", "[server][entity][database]")
 {

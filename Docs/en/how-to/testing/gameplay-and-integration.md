@@ -30,7 +30,7 @@ The Engine owns this runner contract. The embedding project owns its script test
 registration API, fixture catalog, gameplay assertions, acceptance thresholds,
 accounts, databases, scenes, and release lanes; the
 [Script Test Harness Pattern](../project/script-test-harness.md) gives it a
-copyable harness for both script backends that reports through this runner.
+copyable harness for AngelScript and Managed C# that reports through this runner.
 
 ## Select the narrowest owning boundary
 

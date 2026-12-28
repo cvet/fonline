@@ -15,6 +15,9 @@ FO_BEGIN_NAMESPACE
 
 using namespace ClientEngineTests;
 
+void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues);
+void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_map<string, string> keyValues);
+
 void Client_Map_DrawMapSprite(ptr<MapView> self, ptr<MapSpriteHolder> mapSpr);
 uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash);
 uint32_t Client_Game_LoadMapSprite(ptr<ClientEngine> client, hstring nameHash, mdir dir);
@@ -128,9 +131,14 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override { Calls.emplace_back(position, depth); }
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
+        {
+            Calls.emplace_back(position, depth);
+            Tints.emplace_back(tint);
+        }
 
         mutable vector<pair<fpos32, float32_t>> Calls {};
+        mutable vector<ucolor> Tints {};
     };
 
     auto settings {MakeClientTestSettings()};
@@ -158,6 +166,31 @@ TEST_CASE("MapSpriteDepthOffsetReachesBothRenderPaths")
         }
 
         REQUIRE(visual.Calls.size() == 3);
+    }
+
+    SECTION("DirectSceneTakesTheMapLightOnlyOnRequest")
+    {
+        RecordingSceneSprite visual {&client->SprMngr};
+        MapSpriteList list {};
+        auto sprite {list.AddSprite(DrawOrderType::Particles, mpos {3, 3}, ipos32 {12, -17}, &field_offset, &visual, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        ucolor light {10, 20, 200};
+        ucolor night {40, 40, 60};
+        auto draw {[&] {
+            visual.Tints.clear();
+            client->SprMngr.DrawSprites(list, irect32 {0, 0, 320, 200}, 0, false, DrawOrderType::Particles, DrawOrderType::Particles, night, &effect);
+            REQUIRE(visual.Tints.size() == 1);
+            return visual.Tints.front();
+        }};
+
+        sprite->SetLight(&light, nullptr, nullptr);
+        CHECK(draw() == ucolor {255, 255, 255});
+
+        // Twice the night color plus the light, as the sprite shaders show an ordinary picture on the same hex
+        sprite->SetLitParticle(true);
+        CHECK(draw() == ucolor {100, 120, 255});
+
+        sprite->SetLight(nullptr, nullptr, nullptr);
+        CHECK(draw() == ucolor {80, 80, 120});
     }
 
     SECTION("StandingSpriteVerticesReceiveTheSameDepthAdjustment")
@@ -278,9 +311,9 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(depth);
+            ignore_unused(depth, tint);
             Calls.emplace_back(position);
         }
 
@@ -513,9 +546,9 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
             return 0;
         }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(position, depth);
+            ignore_unused(position, depth, tint);
             Calls++;
         }
 
@@ -533,9 +566,9 @@ TEST_CASE("MapSpriteGroundBandsDrawOnlyTheirRows")
 
         auto IsDirectDraw() const -> bool override { return true; }
 
-        void DrawInScene(fpos32 position, float32_t depth) const override
+        void DrawInScene(fpos32 position, float32_t depth, ucolor tint) const override
         {
-            ignore_unused(position, depth);
+            ignore_unused(position, depth, tint);
             Calls++;
         }
 
@@ -876,6 +909,7 @@ void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effec
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, ipos32 pos, isize32 size, float32_t scriptValue0, float32_t scriptValue1, float32_t scriptValue2, float32_t scriptValue3);
 void Client_Game_PresentOffscreenSurface(ptr<ClientEngine> client, int32_t effectSubtype, int32_t fromX, int32_t fromY, int32_t fromW, int32_t fromH, int32_t toX, int32_t toY, int32_t toW, int32_t toH);
 void Client_Game_SetEffect(ptr<ClientEngine> client, EffectType effectType, int64_t effectSubtype, string_view effectPath);
+void Client_Game_SetSpritePhase(ptr<ClientEngine> client, uint32_t sprId, float32_t normalizedPhase);
 void Client_Game_SetMouseGrab(ptr<ClientEngine> client, bool enable);
 
 TEST_CASE("ClientScriptTextRejectsArithmeticOverflow")
@@ -1248,6 +1282,47 @@ TEST_CASE("ParticleSpriteInitialSimulationUsesSceneSpace", "[particles][effeksee
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("ClientEngineLoadsModelTexturesOntoTheMeshPage")
+{
+    constexpr string_view model_path {"Models/Atlas.fo3d"};
+    constexpr string_view mesh_path {"Models/Atlas.fbx"};
+    auto mesh {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {{"Models/Large.png", BakerTests::MakeMinimalBakedSprite(512, 512)}};
+    auto description {MakeRuntimeModelDescription(model_path, mesh_path, mesh, "Texture 0 Large.png\n", {}, nullptr, false, resources)};
+    resources.emplace_back(string {mesh_path}, std::move(mesh));
+    resources.emplace_back(string {model_path}, std::move(description));
+    resources.emplace_back("ModelAnimationInfo.foinfo", MakeUnitTestModelAnimationInfo(model_path));
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    // A one-pixel probe exposes the live page before the first model load. Each image owns a one-pixel border
+    auto [atlas, probe, pos] {client->SprMngr.GetAtlasMngr()->FindAtlasPlace(AtlasType::MeshTextures, {1, 1})};
+    ignore_unused(pos);
+    REQUIRE(probe->GetSize() == isize32 {3, 3});
+    constexpr size_t probe_area {3 * 3};
+    constexpr size_t large_area {514 * 514};
+    CHECK(atlas->GetLayout()->GetUsedArea() == probe_area);
+
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+
+    // The second model reuses the placement of the first one
+    for (int32_t i {0}; i < 2; i++) {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        REQUIRE(model);
+        model->StartMeshGeneration();
+
+        auto texture {model->GetMeshTexture(0, 0)};
+        REQUIRE(texture);
+        CHECK(texture->MainTex == atlas->GetTexture());
+        CHECK(is_float_equal(texture->AtlasOffsetData.width, 512.0f / numeric_cast<float32_t>(atlas->GetSize().width)));
+        CHECK(is_float_equal(texture->AtlasOffsetData.height, 512.0f / numeric_cast<float32_t>(atlas->GetSize().height)));
+        CHECK(atlas->GetLayout()->GetUsedArea() == probe_area + large_area);
+    }
+}
+
 TEST_CASE("ClientEngineRejectsMultiFrameModelTextures")
 {
     constexpr string_view model_path {"Models/MultiFrameTexture.fo3d"};
@@ -1601,12 +1676,11 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     auto make_model {[&model_mngr, model_path]() {
         auto model {model_mngr->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Skinned test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        owned->PrepareFrameLayout();
-        owned->SetupFrame(owned->GetDrawSize(), owned->GetFramePivot());
-        return owned;
+        model->StartMeshGeneration();
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        return model;
     }};
 
     auto measure {[](ptr<ModelInstance> model) -> optional<ModelSpriteBounds> {
@@ -1694,11 +1768,10 @@ TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
     auto make_model {[&factory, model_path]() {
         auto model {factory->GetModelMngr()->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Preview test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        (void)owned->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze);
-        return owned;
+        model->StartMeshGeneration();
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), nullptr, 0.0f, ModelAnimFlags::Freeze);
+        return model;
     }};
 
     auto measure_view {[](ptr<ModelInstance> model) -> irect32 {
@@ -1756,15 +1829,14 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     auto settings {MakeClientTestSettings()};
 
     // model_path is a constexpr string_view, but a verification message binds it by reference, so it is captured
-    auto make_model {[model_path](ptr<ModelSpriteFactory> factory) -> unique_ptr<ModelInstance> {
+    auto make_model {[model_path](ptr<ModelSpriteFactory> factory) -> shared_ptr<ModelInstance> {
         auto model {factory->GetModelMngr()->CreateModel(model_path)};
         FO_VERIFY_AND_THROW(model, "Skinned test model was not created", model_path);
-        auto owned {model.take_not_null()};
 
-        owned->StartMeshGeneration();
-        owned->PrepareFrameLayout();
-        owned->SetupFrame(owned->GetDrawSize(), owned->GetFramePivot());
-        return owned;
+        model->StartMeshGeneration();
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        return model;
     }};
 
     auto measure {[](ptr<ModelInstance> model) -> optional<ModelSpriteBounds> {
@@ -1801,6 +1873,26 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
 
     constexpr float32_t blur {6.0f};
     BakerTests::OverrideSetting(settings.Render.ModelShadowBlur, blur);
+
+    // The project-wide switch reserves nothing for the shadow either, blur margin included
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
+        auto client {MakeClientEngine(settings, MakeClientTestResources(model_resources))};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+        REQUIRE(factory);
+        auto model {make_model(factory)};
+
+        CHECK(model->GetShadowBlur() == 0.0f);
+        optional<ModelSpriteBounds> disabled_bounds {measure(model.as_ptr())};
+        REQUIRE(disabled_bounds);
+        CHECK_FALSE(disabled_bounds->EnvelopeId.ShadowEnabled);
+        CHECK(disabled_bounds->Rect == shadowless_bounds->Rect);
+        CHECK(disabled_bounds->RequiredFrameSize == shadowless_bounds->RequiredFrameSize);
+        CHECK(disabled_bounds->Pivot == shadowless_bounds->Pivot);
+    }
+
+    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, false);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -1837,6 +1929,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     CHECK(blurred_shadowless_bounds->Rect == shadowless_bounds->Rect);
     CHECK(blurred_shadowless_bounds->RequiredFrameSize == shadowless_bounds->RequiredFrameSize);
     CHECK(blurred_shadowless_bounds->Pivot == shadowless_bounds->Pivot);
+    CHECK(shadowless_bounds->Rect.width < blurred_bounds->Rect.width);
     model->EnableShadow(true);
 
     // The sprite path runs the whole soft pipeline: a downscaled mask, the blurred composite and the body
@@ -2706,6 +2799,11 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
         CHECK(point.y < control->Rect.y + control->Rect.height);
         CHECK(control->RequiredFrameSize.width <= 512);
         CHECK(control->RequiredFrameSize.height <= 512);
+
+        model->ScheduleSprite(MODEL_SPRITE_LEVEL_MEDIUM, false);
+        REQUIRE_FALSE(model->NeedForceDraw());
+        model->AddMoveOffset(ipos32 {4, 2});
+        CHECK(model->NeedForceDraw());
     }
 
     SECTION("UnposedRequestWaitsForTheFirstPoseAndThenExpires")
@@ -3531,6 +3629,457 @@ TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
     CHECK_FALSE(model_spr->IsHitTest({-1, 0}));
     CHECK_FALSE(model_spr->IsHitTest({model_spr->GetSize().width, 0}));
 }
+
+TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
+{
+    // Counts the indices of each combined mesh the model effect draws, which is the only public trace of the geometry
+    class RecordingModelEffect final : public RenderEffect
+    {
+    public:
+        RecordingModelEffect() :
+            RenderEffect(EffectUsage::Model, "Effects/Test_RecordingModel.fofx", [](string_view name) -> string { return name.ends_with("-info") ? "[EffectInfo]\n" : "[Effect]\nPasses = 1\n"; })
+        {
+        }
+
+        void DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t, optional<size_t>, nptr<const RenderTexture>) override { IndexCounts.emplace_back(dbuf->IndCount); }
+
+        vector<size_t> IndexCounts {};
+    };
+
+    struct GeometryCase
+    {
+        size_t Medium {};
+        size_t Low {};
+        array<size_t, 4> Drawn {}; // Indices drawn at levels 0-3
+    };
+
+    constexpr size_t detail_indices {36};
+    constexpr size_t base_indices {24};
+    // An empty reduced stream falls back to the next finer level
+    GeometryCase geometry {GENERATE(GeometryCase {12, 6, {36, 24, 12, 6}}, GeometryCase {12, 0, {36, 24, 12, 12}}, GeometryCase {0, 0, {36, 24, 24, 24}})};
+    CAPTURE(geometry.Medium, geometry.Low);
+
+    auto make_mesh {[](size_t indices, size_t medium, size_t low) -> vector<uint8_t> {
+        auto source_blob {MakeSkinnedRuntimeModelMesh()};
+        data_reader reader {source_blob};
+        ModelMeshData data {ReadModelMeshData(reader, "Adaptive")};
+        auto& mesh {*data.RootBone->AttachedMesh};
+        REQUIRE(mesh.Indices.size() >= indices);
+        mesh.Indices.resize(indices);
+        mesh.ReducedIndices[0] = mesh.Indices;
+        mesh.ReducedIndices[0].resize(medium);
+        mesh.ReducedIndices[1] = mesh.Indices;
+        mesh.ReducedIndices[1].resize(low);
+
+        vector<uint8_t> blob {};
+        data_writer writer {blob};
+        WriteModelMeshData(writer, data, "Adaptive");
+        return blob;
+    }};
+
+    constexpr string_view mesh_path {"Models/Adaptive.fbx"};
+    constexpr string_view model_path {"Models/Adaptive.fo3d"};
+    auto mesh_blob {make_mesh(base_indices, geometry.Medium, geometry.Low)};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {"Models/Adaptive_Lod0.fbx"}, make_mesh(detail_indices, 0, 0));
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
+    RecordingModelEffect effect {};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    client->EffectMngr.Effects.SkinnedModel = &effect;
+    client->EffectMngr.Effects.SkinnedModelDefault = &effect;
+
+    hstring name {client->Hashes.to_hashed_string(model_path)};
+    auto preview {client->ResMngr.LoadSprite(name, AtlasType::IfaceSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(preview);
+    CHECK(preview->GetModel()->GetSpriteQuality() == MODEL_SPRITE_LEVEL_DETAIL);
+
+    auto sprite {client->ResMngr.LoadSprite(name, AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+    sprite->DrawToAtlas();
+    isize32 size {sprite->GetSize()};
+    ipos32 pivot {model->GetFramePivot()};
+
+    for (int32_t level : {MODEL_SPRITE_LEVEL_LOW, MODEL_SPRITE_LEVEL_MEDIUM, MODEL_SPRITE_LEVEL_DETAIL, MODEL_SPRITE_LEVEL_FULL}) {
+        int32_t previous_quality {model->GetSpriteQuality()};
+        model->ScheduleSprite(level, false);
+        CHECK_FALSE(model->NeedDraw());
+        model->AddMoveOffset(ipos32 {4, 2});
+        CHECK_FALSE(model->NeedForceDraw());
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == previous_quality);
+
+        model->RequestRedraw();
+        model->AddMoveOffset(ipos32 {-4, -2});
+        REQUIRE(model->NeedForceDraw());
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == level);
+        REQUIRE_FALSE(effect.IndexCounts.empty());
+        CHECK(effect.IndexCounts.back() == geometry.Drawn[numeric_cast<size_t>(level)]);
+        CHECK(sprite->GetSize() == size);
+        CHECK(model->GetFramePivot() == pivot);
+    }
+}
+
+TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
+{
+    // The lighting frame grows with the clips a configuration has played. Only the drawn geometry depends on the level,
+    // so switching it while a compact clip plays must not shrink that frame and shift the light across the picture
+    constexpr string_view mesh_path {"Models/Envelope.fbx"};
+    constexpr string_view model_path {"Models/Envelope.fo3d"};
+    constexpr string_view description {"Model Envelope.fbx\nAnim 1 1 Envelope.fbx Base\nAnim 1 3 Envelope.fbx Second\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto default_info {MakeUnitTestModelAnimationInfo(model_path)};
+    string animation_info {default_info.begin(), default_info.end()};
+
+    for (auto [from, to] : {pair<string_view, string_view> {"BoundsMinX = -1 -1 -1 -1", "BoundsMinX = -1 -3 -1 -1"}, {"BoundsMaxX = 1 1 1 1", "BoundsMaxX = 1 3 1 1"}}) {
+        size_t pos {animation_info.find(from)};
+        REQUIRE(pos != string::npos);
+        animation_info.replace(pos, from.size(), to);
+    }
+
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, vector<uint8_t> {animation_info.begin(), animation_info.end()});
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+
+    auto play {[&](int32_t action) {
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(action), nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+        sprite->DrawToAtlas();
+    }};
+
+    play(1);
+    isize32 compact_lighting {model->GetLightingSize()};
+    play(3);
+    isize32 wide_lighting {model->GetLightingSize()};
+    REQUIRE(wide_lighting.width > compact_lighting.width);
+
+    play(1);
+    REQUIRE(model->GetLightingSize() == wide_lighting);
+    isize32 size {sprite->GetSize()};
+
+    for (int32_t level : {MODEL_SPRITE_LEVEL_MEDIUM, MODEL_SPRITE_LEVEL_DETAIL, MODEL_SPRITE_LEVEL_LOW, MODEL_SPRITE_LEVEL_FULL}) {
+        model->ScheduleSprite(level, true);
+        REQUIRE_NOTHROW(sprite->Update());
+        CHECK(model->GetSpriteQuality() == level);
+        CHECK(model->GetLightingSize() == wide_lighting);
+        CHECK(sprite->GetSize() == size);
+    }
+}
+
+TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
+{
+    // Neither the fixed nor the performance mode ever draws the detail level, so an unreadable detail file cannot affect them
+    int32_t mode {GENERATE(MODEL_QUALITY_FIXED, MODEL_QUALITY_PERFORMANCE)};
+    CAPTURE(mode);
+
+    constexpr string_view mesh_path {"Models/NoDetail.fbx"};
+    constexpr string_view model_path {"Models/NoDetail.fo3d"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {"Models/NoDetail_Lod0.fbx"}, vector<uint8_t> {1, 2, 3});
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelQuality, mode);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
+    REQUIRE(sprite);
+    auto model {sprite->GetModel()};
+    model->StartMeshGeneration();
+    REQUIRE(sprite->Update());
+    REQUIRE_FALSE(model->NeedForceDraw());
+
+    // The fixed mode has no scheduler, so every movement step still brings a new pose
+    model->AddMoveOffset(ipos32 {4, 2});
+    CHECK(model->NeedForceDraw() == (mode == MODEL_QUALITY_FIXED));
+}
+
+TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
+{
+    constexpr string_view mesh_path {"Models/Scheduled.fbx"};
+    constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
+    constexpr string_view description {"Model Scheduled.fbx\nSeat Limb\nAnim 1 1 Scheduled.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.View.MapZoomEnabled, true);
+
+    auto make_map {[](ptr<ClientEngine> client, ptr<const ProtoMap> proto) -> refcount_ptr<MapView> {
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, proto, isize32 {640, 480}, nullptr)};
+        map->EnableMapperMode();
+        map->InstantScrollTo(mpos {50, 50});
+        return map;
+    }};
+
+    auto add_critter {[](ptr<MapView> map, mpos hex) -> ptr<CritterHexView> { //
+        return map->AddMapperCritter(map->GetEngine()->Hashes.to_hashed_string("UnitTestModelCritter"), hex, mdir {int16_t {180}}, nullptr);
+    }};
+
+    auto walk {[](ptr<MapView> map, ptr<CritterHexView> cr) {
+        cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {1}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, map->GetEngine()->GameTime.GetFrameTime(), timespan {}, cr->GetHex(), ipos16 {}, ipos16 {}));
+        cr->RefreshView();
+    }};
+
+    // Draws every pending sprite, which applies the scheduled level
+    auto draw {[](ptr<ClientEngine> client) {
+        client->SprMngr.BeginScene();
+        client->SprMngr.EndScene();
+    }};
+
+    auto make_client {[&] { return MakeClientEngine(settings, MakeClientTestResources(std::move(resources))); }};
+
+    SECTION("EachGroupHasItsOwnLevelAndRate")
+    {
+        // The performance mode fixes the level and target rate of every group whatever the population is.
+        // Walkers on screen share both with actors, and walkers off screen with idle critters on screen
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_PERFORMANCE);
+        // A capped step advances the game by 40 ms and a fraction, so 25 of them cover one second on a machine of any speed
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
+        constexpr int32_t steps {25};
+
+        auto client {make_client()};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        auto map {make_map(client, &proto)};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+
+        struct Actor
+        {
+            string_view Name {};
+            ptr<CritterHexView> Cr;
+            int32_t Level {};
+            int32_t Rate {};
+            int32_t Refreshes {};
+        };
+
+        auto act {[](ptr<CritterHexView> cr) { cr->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1)); }};
+
+        auto board {[&](ptr<CritterHexView> vehicle) -> ptr<CritterHexView> {
+            auto rider {add_critter(map, vehicle->GetHex())};
+            rider->SetIsAttached(true);
+            rider->SetAttachMaster(vehicle->GetId());
+            vehicle->SetAttachedCritters({rider->GetId()});
+            vehicle->MountCritter(rider, client->Hashes.to_hashed_string("Limb"));
+            REQUIRE(rider->IsMounted());
+            return rider;
+        }};
+
+        vector<Actor> actors {
+            {.Name = "chosen", .Cr = add_critter(map, mpos {44, 44}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "hovered", .Cr = add_critter(map, mpos {48, 44}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "acting", .Cr = add_critter(map, mpos {52, 44}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "walking", .Cr = add_critter(map, mpos {56, 44}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "idle", .Cr = add_critter(map, mpos {44, 56}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 12},
+            {.Name = "vehicle of the chosen critter", .Cr = add_critter(map, mpos {48, 56}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "vehicle of an acting rider", .Cr = add_critter(map, mpos {52, 56}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "chosen off screen", .Cr = add_critter(map, mpos {90, 90}), .Level = MODEL_SPRITE_LEVEL_FULL, .Rate = 25},
+            {.Name = "acting off screen", .Cr = add_critter(map, mpos {10, 90}), .Level = MODEL_SPRITE_LEVEL_MEDIUM, .Rate = 24},
+            {.Name = "walking off screen", .Cr = add_critter(map, mpos {90, 10}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 12},
+            {.Name = "idle off screen", .Cr = add_critter(map, mpos {10, 10}), .Level = MODEL_SPRITE_LEVEL_LOW, .Rate = 4},
+        };
+
+        actors[0].Cr->SetIsChosen(true);
+        act(actors[2].Cr);
+        walk(map, actors[3].Cr);
+        board(actors[5].Cr)->SetIsChosen(true);
+        act(board(actors[6].Cr));
+        actors[7].Cr->SetIsChosen(true);
+        act(actors[8].Cr);
+        walk(map, actors[9].Cr);
+
+        // The view rectangle under the mouse is known after the first picture
+        client->GameTime.FrameAdvance(true);
+        draw(client);
+        irect32 hovered_rect {actors[1].Cr->GetMapSprite()->GetViewRect()};
+        REQUIRE(hovered_rect.width > 0);
+        client->MousePos = map->MapToScreenPos({hovered_rect.x + hovered_rect.width / 2, hovered_rect.y + hovered_rect.height / 2});
+
+        for (size_t i {0}; i < actors.size(); i++) {
+            INFO(actors[i].Name);
+            REQUIRE(actors[i].Cr->IsMapSpriteVisible() == (i < 7));
+        }
+
+        for (int32_t step {0}; step < steps; step++) {
+            coarse_sleep(std::chrono::milliseconds {42});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+
+            for (Actor& actor : actors) {
+                actor.Refreshes += actor.Cr->GetModel()->NeedDraw() ? 1 : 0;
+            }
+        }
+
+        for (Actor& actor : actors) {
+            actor.Cr->GetModel()->RequestRedraw();
+        }
+
+        draw(client);
+
+        for (const Actor& actor : actors) {
+            INFO(actor.Name);
+            CHECK(actor.Cr->GetModel()->GetSpriteQuality() == actor.Level);
+            // Actors of one group take turns, and a step runs a fraction of a millisecond long
+            CHECK(actor.Refreshes >= actor.Rate);
+            CHECK(actor.Refreshes <= actor.Rate + 1);
+        }
+    }
+
+    SECTION("OnlyVisibleCrittersCountAndACloseViewGainsALevel")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+
+        auto client {make_client()};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+
+        for (auto [zoom, expected_level] : {pair<float32_t, int32_t> {1.0f, MODEL_SPRITE_LEVEL_FULL}, {2.0f, MODEL_SPRITE_LEVEL_DETAIL}}) {
+            INFO("zoom " << zoom);
+            auto map {make_map(client, &proto)};
+            auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+            map->InstantZoom(zoom, {0.5f, 0.5f});
+            map->InstantScrollTo(mpos {50, 50});
+            vector<ptr<CritterHexView>> visible {};
+
+            for (int16_t i {0}; i < 9; i++) {
+                visible.emplace_back(add_critter(map, mpos {numeric_cast<int16_t>(48 + i % 3 * 2), numeric_cast<int16_t>(48 + i / 3 * 2)}));
+            }
+
+            // Counted together with the nine on screen, these would lower everyone to the medium level
+            for (int16_t i {0}; i < 20; i++) {
+                (void)add_critter(map, mpos {numeric_cast<int16_t>(5 + i), 90});
+            }
+
+            visible.front()->SetIsChosen(true);
+            coarse_sleep(std::chrono::milliseconds {12});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+            draw(client);
+
+            for (size_t i {0}; i < visible.size(); i++) {
+                INFO("critter " << i);
+                REQUIRE(visible[i]->IsMapSpriteVisible());
+                CHECK(visible[i]->GetModel()->GetSpriteQuality() == (i == 0 ? MODEL_SPRITE_LEVEL_DETAIL : expected_level));
+            }
+        }
+    }
+
+    SECTION("OffScreenCrittersDoNotFollowTheRateOfAQuietView")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+
+        auto client {make_client()};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+        auto map {make_map(client, &proto)};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        auto on_screen {add_critter(map, mpos {50, 50})};
+        auto off_screen {add_critter(map, mpos {10, 90})};
+        auto off_screen_walker {add_critter(map, mpos {90, 10})};
+        on_screen->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1));
+        off_screen->AppendAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1));
+        walk(map, off_screen_walker);
+        client->GameTime.FrameAdvance(true);
+        draw(client);
+        REQUIRE(on_screen->IsMapSpriteVisible());
+        REQUIRE_FALSE(off_screen->IsMapSpriteVisible());
+        REQUIRE_FALSE(off_screen_walker->IsMapSpriteVisible());
+        int32_t on_screen_refreshes {0};
+        int32_t off_screen_refreshes {0};
+        int32_t off_screen_walker_refreshes {0};
+
+        // The cap drops whole milliseconds only, so a hundred steps of 10 ms cover from 1 to 1.1 seconds
+        for (int32_t step {0}; step < 100; step++) {
+            coarse_sleep(std::chrono::milliseconds {12});
+            client->GameTime.FrameAdvance(true);
+            map->Process();
+            on_screen_refreshes += on_screen->GetModel()->NeedDraw() ? 1 : 0;
+            off_screen_refreshes += off_screen->GetModel()->NeedDraw() ? 1 : 0;
+            off_screen_walker_refreshes += off_screen_walker->GetModel()->NeedDraw() ? 1 : 0;
+        }
+
+        CHECK(on_screen_refreshes >= 60);
+        CHECK(off_screen_refreshes >= 24);
+        CHECK(off_screen_refreshes <= 27);
+        CHECK(off_screen_walker_refreshes >= 12);
+        CHECK(off_screen_walker_refreshes <= 14);
+    }
+
+    SECTION("AKnownFrameCapIsNotLoad")
+    {
+        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
+        BakerTests::OverrideSetting(settings.Render.FixedFPS, 30);
+
+        auto client {make_client()};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        ProtoMap proto {client->Hashes.to_hashed_string("ScheduleMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+        proto.SetSize(msize {100, 100});
+        client->MousePos = {-1000, -1000};
+
+        // Vertical sync turns the loop's own pacing off, so the same slow frames mean load again
+        for (auto [vsync, expected_level] : {pair<bool, int32_t> {false, MODEL_SPRITE_LEVEL_FULL}, {true, MODEL_SPRITE_LEVEL_LOW}}) {
+            INFO("vsync " << vsync);
+            BakerTests::OverrideSetting(client->Settings->Render.VSync, vsync);
+            auto map {make_map(client, &proto)};
+            auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+            vector<ptr<CritterHexView>> visible {};
+
+            for (int16_t i {0}; i < 9; i++) {
+                visible.emplace_back(add_critter(map, mpos {numeric_cast<int16_t>(48 + i % 3 * 2), numeric_cast<int16_t>(48 + i / 3 * 2)}));
+            }
+
+            for (int32_t step {0}; step < 40; step++) {
+                coarse_sleep(std::chrono::milliseconds {42});
+                client->GameTime.FrameAdvance(true);
+                map->Process();
+            }
+
+            for (ptr<CritterHexView> cr : visible) {
+                cr->GetModel()->RequestRedraw();
+            }
+
+            draw(client);
+
+            for (ptr<CritterHexView> cr : visible) {
+                REQUIRE(cr->IsMapSpriteVisible());
+                CHECK(cr->GetModel()->GetSpriteQuality() == expected_level);
+            }
+        }
+    }
+}
 #endif
 
 TEST_CASE("ClientEngineStartsAndRegistersEntities")
@@ -3686,6 +4235,39 @@ TEST_CASE("FontManagerMeasuresAndSplitsText")
 
         vector<string> empty {client->FontMngr.SplitLines(irect32 {0, 0, 200, 100}, "", FontType::Default)};
         CHECK(empty.empty());
+    }
+
+    SECTION("TrailingSkipsPrecedeVerticalClipping")
+    {
+        RecordingQuadEffect effect {};
+        client->FontMngr.BindTrueTypeFont(FontType::Default, {"UnitTestFont.ttf"}, 20, FontOptions {}, {}, AtlasType::IfaceSprites);
+        client->FontMngr.SetFontEffect(FontType::Default, make_nptr(&effect));
+        auto restore_effect {scope_exit([&client]() noexcept { safe_call([&client] { client->FontMngr.SetFontEffect(FontType::Default, nullptr); }); })};
+
+        TextFormat format {};
+        format.Flags = FontFlag::AlignBottom;
+        format.SkipLines = 1;
+        auto check_line {[&](string_view text, int32_t height, size_t glyphs) {
+            isize32 size {};
+            int32_t lines {};
+            REQUIRE(client->FontMngr.GetTextInfo({200, height}, text, format, size, lines));
+            CHECK(lines == 1);
+            CHECK(size.height == 20);
+
+            client->FontMngr.DrawText({0, 0, 200, height}, text, ucolor {255, 255, 255, 255}, format);
+            client->SprMngr.Flush();
+            REQUIRE(effect.Draws.size() == 1);
+            CHECK(effect.Draws.front().Vertices.size() == glyphs * 4);
+            effect.Draws.clear();
+        }};
+
+        check_line("A\nAA", 20, 1);
+        check_line("A\nAA\nAAA", 20, 1);
+        format.Flags = combine_enum(FontFlag::AlignBottom, FontFlag::KeepTail);
+        check_line("A\nAA\nAAA", 20, 2);
+        format.SkipLines = 2;
+        check_line("A\nAA\nAAA", 40, 1);
+        CHECK_THROWS(client->FontMngr.DrawText({0, 0, 200, 20}, "A\nAA", ucolor {255, 255, 255, 255}, format));
     }
 
     SECTION("RebindingASlotReplacesItsFont")
@@ -4433,6 +5015,40 @@ TEST_CASE("DefaultSpriteFactoryValidatesBakedMeshPayload")
     CHECK_THROWS(load("TruncatedPayload.png"));
 }
 
+TEST_CASE("SpriteManagerTilesTheCurrentSheetFrameWithTheSheetEffect")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources({{"Pattern.png", BakerTests::MakeMultiFrameBakedSprite(2, 4, 3)}}))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    RecordingQuadEffect effect {};
+    auto sprite {client->ResMngr.LoadSprite("Pattern.png", AtlasType::IfaceSprites)};
+    REQUIRE(sprite);
+    auto sheet {sprite.dyn_cast<SpriteSheet>()};
+    REQUIRE(sheet);
+    sheet->SetDrawEffect(make_nptr(&effect));
+
+    for (float32_t phase : {0.0f, 1.0f}) {
+        CAPTURE(phase);
+        sheet->SetPhase(phase);
+        auto frame {sheet->GetCurrentSprite().dyn_cast<const AtlasSprite>()};
+        REQUIRE(frame);
+        frect32 uv {frame->GetAtlasRect()};
+
+        client->SprMngr.DrawSpritePattern(sprite, {10, 20}, {7, 5}, {4, 3}, ucolor {255, 255, 255, 255});
+        client->SprMngr.Flush();
+        REQUIRE(effect.Draws.size() == 1);
+        const auto& draw {effect.Draws.front()};
+        REQUIRE(draw.Vertices.size() == 16);
+        CHECK(draw.Indices.size() == 24);
+        CHECK(draw.CustomTexture == frame->GetBatchTexture());
+        CHECK(draw.Vertices[1].TexU == Catch::Approx(uv.x));
+        CHECK(draw.Vertices[1].TexV == Catch::Approx(uv.y));
+        CHECK(draw.Vertices[15].TexU == Catch::Approx(uv.x + uv.width * 0.75f));
+        CHECK(draw.Vertices[15].TexV == Catch::Approx(uv.y + uv.height * 2.0f / 3.0f));
+        effect.Draws.clear();
+    }
+}
+
 TEST_CASE("SpriteManagerMapsPolygonAtlasPatternsAndPaddedEffects")
 {
     SpriteMeshData mesh {};
@@ -4791,7 +5407,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     vector<uint8_t> animation_info {};
     vector<pair<string, vector<uint8_t>>> resources {};
     resources.emplace_back(string(mesh_path), mesh);
-    resources.emplace_back(string(model_path), MakeRuntimeModelDescription(model_path, mesh_path, mesh, "RotationBone Limb\nAnim 401 509 ModelFile Base\n", {}, nullptr, true, {}, 2.0f, &animation_info));
+    resources.emplace_back(string(model_path), MakeRuntimeModelDescription(model_path, mesh_path, mesh, "RotationBone Limb\nSeat Limb\nAnim 401 509 ModelFile Base\n", {}, nullptr, true, {}, 2.0f, &animation_info));
     resources.emplace_back("ModelAnimationInfo.foinfo", std::move(animation_info));
     auto proto_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PolicyMapMetadata")};
     proto_source->AddFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
@@ -4803,7 +5419,8 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     resources.emplace_back("PolicyMap.fopro-bin-client", BakerTests::MakeMultiProtoResourceBlob<ProtoMap>(proto_engine, proto_engine.Hashes.to_hashed_string("Map"), maps));
     auto settings {MakeClientTestSettings()};
     BakerTests::OverrideSetting(settings.Render.LegBones, vector<string> {"Limb"});
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 650);
+    constexpr int32_t frame_cap {650};
+    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -4816,9 +5433,16 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     auto action {static_cast<CritterActionAnim>(509)};
     REQUIRE(model->HasAnimation(state, action));
     hstring root {client->Hashes.to_hashed_string("Limb")};
+
+    // A stalled machine must not move the animations past the compared poses
+    auto advance_short_frame {[&](int32_t max_frame_ms) {
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, max_frame_ms);
+        client->GameTime.FrameAdvance(true);
+        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    }};
     auto pose {[&] {
         coarse_sleep(std::chrono::milliseconds {5});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(10);
         model->PoseSpriteFrame(true);
     }};
 
@@ -4866,6 +5490,315 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(context_proto->GetRefCount() == initial_refs);
     }
 
+    SECTION("CancelQueuedActionDuringPlaybackSelection")
+    {
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("CanceledSelectionContext"), client->GetPropertyRegistrar("Item"))};
+        int32_t initial_refs {context_proto->GetRefCount()};
+        int32_t refs_after_cancel {0};
+        int32_t selection_count {0};
+        int32_t action_process_count {0};
+
+        Entity::EventCallbackData selection {};
+        selection.Callback = [&](FuncCallData& call) {
+            if (*cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Action) {
+                selection_count++;
+                critter->StopAnim();
+                refs_after_cancel = context_proto->GetRefCount();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+
+        Entity::EventCallbackData processing {};
+        processing.Callback = [&](FuncCallData& call) {
+            if (!*cast_from_void<bool*>(call.ArgsData[4])) {
+                action_process_count++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+
+        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        auto unsubscribe {scope_exit([&client]() noexcept {
+            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
+            client->OnCritterAnimationProcess.UnsubscribeAll();
+        })};
+
+        critter->AppendAnim(state, action, context_proto);
+
+        CHECK(selection_count == 1);
+        CHECK(refs_after_cancel > initial_refs);
+        CHECK(context_proto->GetRefCount() == initial_refs);
+        CHECK_FALSE(critter->IsAnimPlaying());
+        CHECK(action_process_count == 0);
+    }
+
+    SECTION("CancelQueuedActionDuringProcess")
+    {
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+        auto actor_model {critter->GetModel()};
+        REQUIRE(actor_model);
+        auto context_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("CanceledProcessContext"), client->GetPropertyRegistrar("Item"))};
+        int32_t initial_refs {context_proto->GetRefCount()};
+        int32_t refs_after_cancel {0};
+        int32_t action_process_count {0};
+        CritterStateAnim stopped_state {};
+        CritterActionAnim stopped_action {};
+
+        Entity::EventCallbackData processing {};
+        processing.Callback = [&](FuncCallData& call) {
+            if (!*cast_from_void<bool*>(call.ArgsData[4])) {
+                action_process_count++;
+                critter->StopAnim();
+                refs_after_cancel = context_proto->GetRefCount();
+                stopped_state = actor_model->GetStateAnim();
+                stopped_action = actor_model->GetActionAnim();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        auto unsubscribe {scope_exit([&client]() noexcept { client->OnCritterAnimationProcess.UnsubscribeAll(); })};
+
+        critter->AppendAnim(state, action, context_proto);
+
+        CHECK(action_process_count == 1);
+        CHECK(refs_after_cancel > initial_refs);
+        CHECK(context_proto->GetRefCount() == initial_refs);
+        CHECK_FALSE(critter->IsAnimPlaying());
+        CHECK(actor_model->GetStateAnim() == stopped_state);
+        CHECK(actor_model->GetActionAnim() == stopped_action);
+    }
+
+    SECTION("ReplacementActionSurvivesOuterSelection")
+    {
+        bool invalidate_outer {GENERATE(false, true)};
+        CAPTURE(invalidate_outer);
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+        int32_t selection_count {0};
+        int32_t action_process_count {0};
+
+        Entity::EventCallbackData selection {};
+        selection.Callback = [&](FuncCallData& call) {
+            if (*cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Action) {
+                selection_count++;
+
+                if (selection_count == 1) {
+                    critter->StopAnim();
+                    critter->AppendAnim(state, action);
+
+                    if (invalidate_outer) {
+                        *cast_from_void<float32_t*>(call.ArgsData[8]) = 0.0f;
+                    }
+                }
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        Entity::EventCallbackData processing {};
+        processing.Callback = [&](FuncCallData& call) {
+            if (!*cast_from_void<bool*>(call.ArgsData[4])) {
+                action_process_count++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        auto unsubscribe {scope_exit([&client]() noexcept {
+            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
+            client->OnCritterAnimationProcess.UnsubscribeAll();
+        })};
+
+        if (invalidate_outer) {
+            CHECK_THROWS_AS(critter->AppendAnim(state, action), VerificationException);
+        }
+        else {
+            CHECK_NOTHROW(critter->AppendAnim(state, action));
+        }
+
+        CHECK(selection_count == 2);
+        CHECK(action_process_count == 1);
+        CHECK(critter->IsAnimPlaying());
+        REQUIRE(critter->GetModel());
+        CHECK(critter->GetModel()->GetStateAnim() == state);
+        CHECK(critter->GetModel()->GetActionAnim() == action);
+    }
+
+    SECTION("ModelOutlivesItsOwnMovementSelection")
+    {
+        bool look_dir {GENERATE(false, true)};
+        string_view change {GENERATE(as<string_view> {}, "model change", "leaving the seat", "model change of the vehicle")};
+        CAPTURE(look_dir, change);
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        hstring critter_proto {client->Hashes.to_hashed_string("UnitTestModelCritter")};
+        auto vehicle {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
+        auto critter {map->AddMapperCritter(critter_proto, mpos {6, 6}, mdir {0}, nullptr)};
+        bool mounted {change == "leaving the seat" || change == "model change of the vehicle"};
+
+        if (mounted) {
+            critter->SetIsAttached(true);
+            critter->SetAttachMaster(vehicle->GetId());
+            vehicle->SetAttachedCritters({critter->GetId()});
+            vehicle->MountCritter(critter, root);
+            REQUIRE(critter->IsMounted());
+        }
+
+        critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
+        bool change_on_selection {false};
+        int32_t change_count {0};
+        bool alive_in_its_call {false};
+        weak_ptr<ModelInstance> calling_model {};
+
+        Entity::EventCallbackData selection {};
+        selection.Callback = [&](FuncCallData& call) {
+            if (*cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Moving) {
+                *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
+                *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = action;
+
+                if (change_on_selection) {
+                    change_on_selection = false;
+                    change_count++;
+
+                    if (change == "model change") {
+                        critter->SetModelName(client->Hashes.to_hashed_string("UnitTestSpriteCritter"));
+                    }
+                    else if (change == "leaving the seat") {
+                        vehicle->UnmountCritter(critter);
+                    }
+                    else {
+                        vehicle->RefreshModel();
+                    }
+
+                    alive_in_its_call = !!calling_model.lock();
+                }
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+        auto unsubscribe {scope_exit([&client]() noexcept { client->OnCritterAnimationPlaybackInit.UnsubscribeAll(); })};
+
+        critter->RefreshView();
+        REQUIRE(critter->IsModel());
+        calling_model = critter->GetModel()->shared_from_this();
+        change_on_selection = true;
+
+        if (look_dir) {
+            CHECK_NOTHROW(critter->ChangeLookDir(mdir {1}));
+        }
+        else {
+            CHECK_NOTHROW(critter->ChangeMoveDir(mdir {1}));
+        }
+
+        CHECK(change_count == 1);
+        CHECK(alive_in_its_call);
+        CHECK_FALSE(calling_model.lock());
+        CHECK(critter->IsModel() == mounted);
+        CHECK(critter->IsMounted() == (change == "model change of the vehicle"));
+    }
+
+    SECTION("ModelChangeEndsTheCurrentAction")
+    {
+        string_view moment {GENERATE(as<string_view> {}, "selection", "process", "playback")};
+        CAPTURE(moment);
+        auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("PolicyMap")), isize32 {320, 200})};
+        auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+        map->EnableMapperMode();
+        auto critter {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {6, 6}, mdir {0}, nullptr)};
+
+        // A sprite critter without frames of its own shows the dummy ones
+        auto change_model {[&] { critter->SetModelName(client->Hashes.to_hashed_string("UnitTestSpriteCritter")); }};
+
+        Entity::EventCallbackData selection {};
+        selection.Callback = [&](FuncCallData& call) {
+            if (moment == "selection" && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Action) {
+                change_model();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        Entity::EventCallbackData processing {};
+        processing.Callback = [&](FuncCallData& call) {
+            if (moment == "process" && !*cast_from_void<bool*>(call.ArgsData[4])) {
+                change_model();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+        client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+        auto unsubscribe {scope_exit([&client]() noexcept {
+            client->OnCritterAnimationPlaybackInit.UnsubscribeAll();
+            client->OnCritterAnimationProcess.UnsubscribeAll();
+        })};
+
+        CHECK_NOTHROW(critter->AppendAnim(state, action));
+
+        if (moment == "playback") {
+            REQUIRE(critter->IsAnimPlaying());
+            CHECK_NOTHROW(change_model());
+        }
+
+        CHECK_FALSE(critter->IsModel());
+        CHECK_FALSE(critter->IsAnimPlaying());
+        CHECK_NOTHROW(critter->Process());
+    }
+
+    SECTION("NestedMovementDisableWinsOverOuterSelection")
+    {
+        int32_t moving_selections {0};
+        model->SetAnimInitCallback([&](CritterAnimationContext context, int32_t, CritterStateAnim& selected_state, CritterActionAnim& selected_action, CritterAnimationFlags&, float32_t&, float32_t&) {
+            if (context == CritterAnimationContext::Moving) {
+                moving_selections++;
+                model->SetMovementState(false, false, 0);
+                selected_state = state;
+                selected_action = action;
+            }
+        });
+
+        model->SetMovementState(true, true, 137);
+
+        CHECK(moving_selections == 1);
+        CHECK(model->GetMovingContext() == CritterAnimationContext::Default);
+    }
+
+    SECTION("MovementCallbackSurvivesReplacementAndDiscardsOldSelection")
+    {
+        auto token {safe_alloc::make_shared<int32_t>(1)};
+        weak_ptr<int32_t> weak_token {token};
+        bool callback_called {false};
+        bool alive_after_replacement {false};
+        model->SetAnimInitCallback([&, retained = token](CritterAnimationContext context, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t& normalized_time, float32_t&) {
+            ignore_unused(retained);
+            if (context == CritterAnimationContext::Moving) {
+                callback_called = true;
+                model->SetAnimInitCallback({});
+                alive_after_replacement = !!weak_token.lock();
+                normalized_time = std::numeric_limits<float32_t>::quiet_NaN();
+            }
+        });
+        token.reset();
+
+        CHECK_NOTHROW(model->SetMovementState(true, true, 137));
+        CHECK(callback_called);
+        CHECK(alive_after_replacement);
+        CHECK_FALSE(weak_token.lock());
+    }
+
     SECTION("SamePairCanChangeItsFrozenTime")
     {
         (void)model->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::Freeze);
@@ -4881,6 +5814,43 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         CHECK(model->GetBonePos(root) == middle);
         CHECK(model->GetStateAnim() == state);
         CHECK(model->GetActionAnim() == action);
+    }
+
+    SECTION("MovementMaskDoesNotLeakAcrossStopsAndTrackReuse")
+    {
+        auto reference {factory->GetModelMngr()->CreateModel(model_path)};
+        REQUIRE(reference);
+        reference->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
+        (void)reference->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+
+        float32_t time {0.0f};
+        model->SetAnimInitCallback([&](CritterAnimationContext, int32_t, CritterStateAnim& selected_state, CritterActionAnim& selected_action, CritterAnimationFlags& flags, float32_t& normalized_time, float32_t&) {
+            selected_state = state;
+            selected_action = action;
+            flags = CritterAnimationFlags::Freeze;
+            normalized_time = time;
+        });
+
+        (void)model->PlayAnim(state, action, nullptr, 0.0f, ModelAnimFlags::NoSmooth);
+        pose();
+        auto standing {model->GetBonePos(root)};
+        REQUIRE(standing);
+        time = 0.5f;
+
+        for (int32_t pass {0}; pass < 3; pass++) {
+            model->SetMovementState(true, true, 137);
+            pose();
+            auto moving {model->GetBonePos(root)};
+            REQUIRE(moving);
+            CHECK(*moving != *standing);
+            pose();
+            CHECK(model->GetBonePos(root) == moving);
+
+            model->SetMovementState(false, false, 0);
+            pose();
+            reference->PoseSpriteFrame(true);
+            CHECK(model->GetBonePos(root) == reference->GetBonePos(root));
+        }
     }
 
     SECTION("FrozenMovementEndpointDoesNotWrap")
@@ -5159,7 +6129,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         nanotime recovery_start {client->GameTime.GetFrameTime()};
         client->GameTime.Resume();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         client->GameTime.Pause();
         timespan recovery_elapsed {client->GameTime.GetFrameTime() - recovery_start};
         INFO("RETIMING_RECOVERY_ELAPSED_NS=" << recovery_elapsed.nanoseconds());
@@ -5193,7 +6163,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         nanotime reset_start {client->GameTime.GetFrameTime()};
         client->GameTime.Resume();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         client->GameTime.Pause();
         timespan reset_elapsed {client->GameTime.GetFrameTime() - reset_start};
         INFO("RETIMING_RESET_ELAPSED_NS=" << reset_elapsed.nanoseconds());
@@ -5692,13 +6662,13 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
         critter->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {137}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan {}, critter->GetHex(), ipos16 {}, ipos16 {}));
         critter->RefreshView();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         actor_model->PoseSpriteFrame(true);
         CHECK(actor_model->GetBonePos(root) == frozen);
         CHECK(critter->IsAnimPlaying());
         critter->StopAnim();
         coarse_sleep(std::chrono::milliseconds {20});
-        client->GameTime.FrameAdvance(false);
+        advance_short_frame(40);
         actor_model->PoseSpriteFrame(true);
         CHECK_FALSE(critter->IsAnimPlaying());
         CHECK(actor_model->GetBonePos(root) != frozen);
@@ -5742,5 +6712,174 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 }
 
 #endif
+
+TEST_CASE("ClientUserConfigUsesTheLoadedLocalSettingsSource", "[client][settings]")
+{
+    bool map_options {GENERATE(false, true)};
+    string root {MakeTempClientResourceDir("local_settings_source")};
+    auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+    string config_path {strex(root).combine_path("Startup.fomain").str()};
+    // The saved languages must be baked, or the saved-language fallback replaces them
+    REQUIRE(fs::write_file(config_path, "Common.CachePath = CacheA\nClient.Language = russ\nBaking.BakeLanguages = russ engl ru18:russ en18:engl\n"));
+    CacheStorage original_cache {fs::make_writable_path(root, "CacheA")};
+    original_cache.SetString(LOCAL_CONFIG_NAME, "Common.CachePath = CacheB\nClient.Language = ru18\n");
+
+    auto settings {MakeClientTestSettings()};
+    settings.ApplyWritableRoot(root);
+    settings.SetSettingValue(SettingNames::Common_CachePath, "CacheA");
+    settings.SetSettingValue(SettingNames::Baking_BakeLanguages, "russ engl ru18:russ en18:engl");
+    char program[] {"client_settings_test"};
+    vector<CommandLineArg> local_args {program};
+    ApplyAppSettingsOverrides(settings, CommandLineArgs {local_args});
+    REQUIRE(settings.Client.Language == "ru18");
+    REQUIRE(settings.Common.CachePath == "CacheB");
+
+    {
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        client->Cache.SetString("other-entry", "kept-in-cache-b");
+        if (map_options) {
+            map<string, string> options {{"Client.Language", "en18"}};
+            Client_Game_SetUserConfig(client, options);
+        }
+        else {
+            vector<string> options {"Client.Language", "en18"};
+            Client_Game_SetUserConfig(client, options);
+        }
+    }
+
+    CacheStorage other_cache {fs::make_writable_path(root, "CacheB")};
+    CHECK(other_cache.GetString("other-entry") == "kept-in-cache-b");
+    char apply_config[] {"--ApplyConfig"};
+    char writable_root[] {"--Common.UserWritablePath"};
+    vector<CommandLineArg> restart_args {program, apply_config, config_path.data(), writable_root, root.data()};
+    auto restarted {LoadAppSettings(CommandLineArgs {restart_args})};
+    CHECK(restarted.Client.Language == "en18");
+}
+
+TEST_CASE("ClientUserConfigKeepsExistingCachePaths", "[client][settings]")
+{
+    int32_t mode {GENERATE(0, 1, 2)};
+    string root {MakeTempClientResourceDir("user_config_cache")};
+    auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+    auto settings {MakeClientTestSettings()};
+    settings.ApplyWritableRoot(root);
+    settings.SetSettingValue(SettingNames::Common_CachePath, "CacheA");
+    char program[] {"client_settings_test"};
+    char cache_option[] {"--Common.CachePath"};
+    char cache_value[] {"CacheA"};
+    vector<CommandLineArg> args {program};
+
+    if (mode == 1) {
+        args.emplace_back(cache_option);
+        args.emplace_back(cache_value);
+    }
+    if (mode != 2) {
+        ApplyAppSettingsOverrides(settings, CommandLineArgs {args});
+        REQUIRE(settings.GetLocalConfigCachePath().has_value());
+    }
+    else {
+        REQUIRE_FALSE(settings.GetLocalConfigCachePath().has_value());
+    }
+
+    {
+        auto client {ClientEngineTests::MakeClientEngine(settings)};
+        auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+        vector<string> options {"Client.Language", "en18"};
+        Client_Game_SetUserConfig(client, options);
+    }
+
+    CacheStorage cache {fs::make_writable_path(root, "CacheA")};
+    CHECK(cache.GetString(LOCAL_CONFIG_NAME) == "Client.Language = en18\n");
+}
+
+TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
+{
+    int32_t mode {GENERATE(0, 1, 2, 3)};
+    bool map_options {mode % 2 != 0};
+    string root {MakeTempClientResourceDir("user_config_write_failure")};
+    auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+    string cache_path {fs::make_writable_path(root, "CacheA")};
+    REQUIRE(fs::create_directories(strex(cache_path).combine_path(LOCAL_CONFIG_NAME).str()));
+
+    auto settings {MakeClientTestSettings()};
+    settings.ApplyWritableRoot(root);
+    settings.SetSettingValue(SettingNames::Common_CachePath, "CacheA");
+
+    if (mode < 2) {
+        settings.SetLocalConfigCachePath(cache_path);
+    }
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    if (map_options) {
+        map<string, string> options {{"Client.Language", "en18"}};
+        CHECK_THROWS_AS(Client_Game_SetUserConfig(client, options), SettingsException);
+    }
+    else {
+        vector<string> options {"Client.Language", "en18"};
+        CHECK_THROWS_AS(Client_Game_SetUserConfig(client, options), SettingsException);
+    }
+
+    CHECK(fs::is_dir(strex(cache_path).combine_path(LOCAL_CONFIG_NAME).str()));
+}
+
+TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {ClientEngineTests::MakeClientEngine(settings, MakeClientTestResources({{"Action.fofrm", BakerTests::MakeMultiFrameBakedSprite(2, 2, 2, 120)}}))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto sprite {client->ResMngr.LoadSprite("Action.fofrm", AtlasType::MapSprites)};
+    REQUIRE(sprite);
+    nptr<CritterHexView> target {};
+    int32_t canceled_resolutions {0};
+    int32_t canceled_process_events {0};
+    auto canceled_action {static_cast<CritterActionAnim>(509)};
+
+    Entity::EventCallbackData resolver {};
+    resolver.Callback = [&](FuncCallData& call) {
+        auto action {*cast_from_void<CritterActionAnim*>(call.ArgsData[2])};
+
+        if (target && action == canceled_action) {
+            canceled_resolutions++;
+            target->StopAnim();
+        }
+
+        *cast_from_void<uint32_t*>(call.ArgsData[3]) = client->AnimAdd(sprite);
+        return Entity::EventResult::ContinueChain;
+    };
+    Entity::EventCallbackData processing {};
+    processing.Callback = [&](FuncCallData& call) {
+        auto action {*cast_from_void<CritterActionAnim*>(call.ArgsData[2])};
+
+        if (!*cast_from_void<bool*>(call.ArgsData[4]) && action == canceled_action) {
+            canceled_process_events++;
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("TwoDAnimationMap"), client->GetPropertyRegistrar("Map"))};
+    proto->SetSize(msize {20, 20});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, proto, isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    client->OnCritterAnimationSprite.Subscribe(std::move(resolver));
+    client->OnCritterAnimationProcess.Subscribe(std::move(processing));
+    auto unsubscribe {scope_exit([&client]() noexcept {
+        client->OnCritterAnimationSprite.UnsubscribeAll();
+        client->OnCritterAnimationProcess.UnsubscribeAll();
+    })};
+
+    target = map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestClientCritter"), mpos {6, 6}, mdir {0}, nullptr);
+
+    target->AppendAnim(static_cast<CritterStateAnim>(401), canceled_action);
+
+    CHECK(canceled_resolutions == 1);
+    CHECK(canceled_process_events == 0);
+    CHECK_FALSE(target->IsAnimPlaying());
+    CHECK_NOTHROW(target->AppendAnim(static_cast<CritterStateAnim>(401), static_cast<CritterActionAnim>(510)));
+    CHECK(target->IsAnimPlaying());
+}
 
 FO_END_NAMESPACE

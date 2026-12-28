@@ -165,14 +165,14 @@ public:
     constexpr ~strex() = default;
 
     operator string&&() noexcept;
-    constexpr operator string_view() const noexcept { return _sv; }
+    constexpr operator string_view() const noexcept FO_LIFETIME_BOUND { return _sv; }
 
     constexpr auto operator==(const strex& other) const noexcept -> bool { return _sv == other._sv; }
     constexpr auto operator==(string_view other) const noexcept -> bool { return _sv == other; }
 
-    [[nodiscard]] auto c_str() noexcept -> const char*;
+    [[nodiscard]] auto c_str() noexcept FO_LIFETIME_BOUND -> const char*;
     [[nodiscard]] auto str() noexcept -> string&&;
-    [[nodiscard]] auto strv() const noexcept -> string_view { return strvex::strv(); }
+    [[nodiscard]] auto strv() const noexcept FO_LIFETIME_BOUND -> string_view { return strvex::strv(); }
 
     [[nodiscard]] auto length() const noexcept -> size_t { return strvex::length(); }
     [[nodiscard]] auto empty() const noexcept -> bool { return strvex::empty(); }
@@ -199,41 +199,41 @@ public:
     [[nodiscard]] auto split_to_int32(char delimiter) const noexcept -> vector<int32_t> { return strvex::split_to_int32(delimiter); }
     [[nodiscard]] auto tokenize() const noexcept -> vector<string>;
 
-    auto substring_until(char separator) noexcept -> strex&;
-    auto substring_until(string_view separator) noexcept -> strex&;
-    auto substring_after(char separator) noexcept -> strex&;
-    auto substring_after(string_view separator) noexcept -> strex&;
-    auto trim() noexcept -> strex&;
-    auto trim(string_view chars) noexcept -> strex&;
-    auto ltrim(string_view chars) noexcept -> strex&;
-    auto rtrim(string_view chars) noexcept -> strex&;
+    auto substring_until(char separator) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto substring_until(string_view separator) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto substring_after(char separator) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto substring_after(string_view separator) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto trim() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto trim(string_view chars) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto ltrim(string_view chars) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto rtrim(string_view chars) noexcept FO_LIFETIME_BOUND -> strex&;
 
-    auto erase(char what) noexcept -> strex&;
-    auto erase(char begin, char end) noexcept -> strex&;
-    auto replace(char from, char to) noexcept -> strex&;
-    auto replace(char from1, char from2, char to) noexcept -> strex&;
-    auto replace(string_view from, string_view to) noexcept -> strex&;
-    auto lower() noexcept -> strex&;
-    auto lower_utf8() noexcept -> strex&;
-    auto upper() noexcept -> strex&;
-    auto upper_utf8() noexcept -> strex&;
-    auto assignVolatile(const volatile char* str, size_t len) noexcept -> strex&;
-    auto join(const_span<string_view> parts) noexcept -> strex&;
-    auto join(const_span<string> parts) noexcept -> strex&;
+    auto erase(char what) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto erase(char begin, char end) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto replace(char from, char to) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto replace(char from1, char from2, char to) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto replace(string_view from, string_view to) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto lower() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto lower_utf8() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto upper() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto upper_utf8() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto assignVolatile(const volatile char* str, size_t len) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto join(const_span<string_view> parts) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto join(const_span<string> parts) noexcept FO_LIFETIME_BOUND -> strex&;
 
-    auto format_path() noexcept -> strex&;
-    auto extract_dir() noexcept -> strex&;
-    auto extract_file_name() noexcept -> strex&;
-    auto get_file_extension() noexcept -> strex&; // Extension without dot and lowered
-    auto erase_file_extension() noexcept -> strex&; // Erase extension with dot
+    auto format_path() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto extract_dir() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto extract_file_name() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto get_file_extension() noexcept FO_LIFETIME_BOUND -> strex&; // Extension without dot and lowered
+    auto erase_file_extension() noexcept FO_LIFETIME_BOUND -> strex&; // Erase extension with dot
     auto change_file_name(string_view new_name) -> strex&;
-    auto change_file_extension(string_view new_ext) noexcept -> strex&;
-    auto combine_path(string_view path) noexcept -> strex&;
-    auto normalize_path_slashes() noexcept -> strex&;
-    auto normalize_line_endings() noexcept -> strex&;
+    auto change_file_extension(string_view new_ext) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto combine_path(string_view path) noexcept FO_LIFETIME_BOUND -> strex&;
+    auto normalize_path_slashes() noexcept FO_LIFETIME_BOUND -> strex&;
+    auto normalize_line_endings() noexcept FO_LIFETIME_BOUND -> strex&;
 
 #if FO_WINDOWS
-    auto parse_wide_char(ptr<const wchar_t> str) noexcept -> strex&;
+    auto parse_wide_char(ptr<const wchar_t> str) noexcept FO_LIFETIME_BOUND -> strex&;
     [[nodiscard]] auto to_wide_char() const noexcept -> wstring;
 #endif
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/entity-and-property-model/choosing-a-representat
 ---
 
 # Выбор представления игровых данных
-<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"0066e6c9a6892b59fa95f669f536a2b47d082587533bb395e62ecc4ee5bc8ed8"} -->
+<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"99f168e12c351d6d0aed8756107a4684172a77803c73e727f0380ba489cffbea"} -->
 Engine предлагает несколько способов придать игровому понятию форму: стартовая
 настройка (setting), строка каталога FixedType, свойство или компонент
 прототипа, запись RefType, раскладка ValueType или полноценная сущность. Они
@@ -69,7 +69,8 @@ baker, прежде чем полагаться на сочетание флаг
 - **Изменяемость:** встроенные настройки доступны только для чтения после
   стартового снимка. Управляемые свойства `Settings.Group.Name` имеют только
   getter; пользовательские настройки AngelScript сохраняют getter и setter, а
-  `SetRuntimeSetting` по-прежнему принимает объявленные проектом настройки.
+  `SetRuntimeSetting` принимает объявленные проектом настройки. Native backend
+  только читает настройки, через `ctx.GetSettings()`.
   Всё равно считайте каждую объявленную настройку конфигурацией; живое состояние
   принадлежит сущности, свойству или владеющему сервису среды выполнения.
 - **Идентичность:** ключ с точкой `Group.Name`. Baker отклоняет объявление без
@@ -97,7 +98,8 @@ baker, прежде чем полагаться на сочетание флаг
 - **Миграция:** ссылки разрешаются через правила `MigrationRule Proto ...`,
   поэтому переименование или удаление ID строки — это изменение совместимости, а
   не перемещение файла.
-- **Доступ:** оба backend генерируют `Game.Get<Name>(id)` и `Game.Check<Name>(id)`
+- **Доступ:** каждый backend генерирует `Game.Get<Name>(id)` и `Game.Check<Name>(id)`
+  (в [нативном модуле](../../how-to/scripting/native-cpp.md#сгенерированный-api) — методы `ctx.GetGame()`)
   для каждого FixedType; getter выбрасывает исключение для неизвестного ID,
   поэтому проверяйте через check только тогда, когда отсутствие законно.
 - **Авторский файл:** расширение контейнера берётся из `Baking.ProtoFileExtensions`
@@ -259,7 +261,8 @@ if (Settings.Starter.ExitAfterStart)
 ```
 
 `Examples/MinimalProject/Scripts/Starter.fos` показывает чтение той же настройки
-из AngelScript. Управляемого стартового примера в Engine пока нет, поэтому этот
+из AngelScript. Собираемого управляемого игрового проекта в Engine нет
+(`Examples/MechanicsSandbox/Managed/Recipes` содержит образцы рецептов на C#), поэтому этот
 фрагмент C# — образец использования сгенерированного класса `Settings`, а не
 проект для сборки.
 

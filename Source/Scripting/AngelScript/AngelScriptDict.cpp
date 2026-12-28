@@ -174,7 +174,7 @@ static auto ScriptDict_TemplateCallbackExt(AngelScript::asITypeInfo* ti, int32_t
 {
     FO_VERIFY_AND_THROW(ti, "Dictionary type info is null");
     ptr<AngelScript::asIScriptEngine> engine {ti->GetEngine()};
-    int32_t type_id {ti->GetSubTypeId(sub_type_index)};
+    int32_t type_id {ti->GetSubTypeId(numeric_cast<AngelScript::asUINT>(sub_type_index))};
 
     if (type_id == AngelScript::asTYPEID_VOID) {
         return false;
@@ -740,8 +740,8 @@ void ScriptDict::ReleaseAllHandles()
 
 static auto CreateObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_index) -> ptr<void>
 {
-    int32_t sub_type_id {obj_type->GetSubTypeId(sub_type_index)};
-    nptr<AngelScript::asITypeInfo> sub_type {obj_type->GetSubType(sub_type_index)};
+    int32_t sub_type_id {obj_type->GetSubTypeId(numeric_cast<AngelScript::asUINT>(sub_type_index))};
+    nptr<AngelScript::asITypeInfo> sub_type {obj_type->GetSubType(numeric_cast<AngelScript::asUINT>(sub_type_index))};
     ptr<AngelScript::asIScriptEngine> engine {obj_type->GetEngine()};
 
     if ((sub_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0 && (sub_type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
@@ -760,15 +760,15 @@ static auto CreateObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_typ
         element_size = engine->GetSizeOfPrimitiveType(sub_type_id);
     }
 
-    ptr<void> obj {safe_alloc::make_raw_arr<uint8_t>(element_size)};
-    memory::fill(obj, 0, element_size);
+    ptr<void> obj {safe_alloc::make_raw_arr<uint8_t>(numeric_cast<size_t>(element_size))};
+    memory::fill(obj, 0, numeric_cast<size_t>(element_size));
     return obj;
 }
 
 static auto CopyObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_index, ptr<void> value) -> ptr<void>
 {
-    int32_t sub_type_id {obj_type->GetSubTypeId(sub_type_index)};
-    nptr<AngelScript::asITypeInfo> sub_type {obj_type->GetSubType(sub_type_index)};
+    int32_t sub_type_id {obj_type->GetSubTypeId(numeric_cast<AngelScript::asUINT>(sub_type_index))};
+    nptr<AngelScript::asITypeInfo> sub_type {obj_type->GetSubType(numeric_cast<AngelScript::asUINT>(sub_type_index))};
     ptr<AngelScript::asIScriptEngine> engine {obj_type->GetEngine()};
 
     if ((sub_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0 && (sub_type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
@@ -787,8 +787,8 @@ static auto CopyObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_
         element_size = engine->GetSizeOfPrimitiveType(sub_type_id);
     }
 
-    ptr<void> copied {safe_alloc::make_raw_arr<uint8_t>(element_size)};
-    memory::fill(copied, 0, element_size);
+    ptr<void> copied {safe_alloc::make_raw_arr<uint8_t>(numeric_cast<size_t>(element_size))};
+    memory::fill(copied, 0, numeric_cast<size_t>(element_size));
 
     if ((sub_type_id & AngelScript::asTYPEID_OBJHANDLE) != 0) {
         auto copied_obj {NativeDataProvider::ReadHandleSlot(value)};
@@ -812,7 +812,7 @@ static auto CopyObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_
         *cast_from_void<int64_t*>(copied.get()) = *cast_from_void<const int64_t*>(value.get());
     }
     else if (sub_type_id > AngelScript::asTYPEID_DOUBLE) { // Enums - copy actual size
-        memory::copy(copied, value, element_size);
+        memory::copy(copied, value, numeric_cast<size_t>(element_size));
     }
 
     return copied;
@@ -826,7 +826,7 @@ static void CleanupScriptDictValueBytes(ptr<uint8_t> value_bytes) noexcept
 
 static void DestroyObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_index, ptr<void> value)
 {
-    int32_t sub_type_id {obj_type->GetSubTypeId(sub_type_index)};
+    int32_t sub_type_id {obj_type->GetSubTypeId(numeric_cast<AngelScript::asUINT>(sub_type_index))};
     ptr<AngelScript::asIScriptEngine> engine {obj_type->GetEngine()};
 
     if ((sub_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0 && (sub_type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
@@ -1007,7 +1007,6 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
         FO_VERIFY_AND_THROW(ctx, "Missing script execution context");
         FO_VERIFY_AND_THROW(ctx->GetEngine() == engine, "AngelScript dictionary context belongs to a different engine");
 
-        int32_t as_result {0};
         FO_AS_VERIFY(ctx->PushState());
 
         auto release_ctx {scope_exit([&]() noexcept {
@@ -1033,9 +1032,10 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            FO_AS_VERIFY(ctx->Execute());
+            int32_t exec_result {ctx->Execute()};
+            FO_AS_VERIFY(exec_result);
 
-            if (as_result == AngelScript::asEXECUTION_FINISHED) {
+            if (exec_result == AngelScript::asEXECUTION_FINISHED) {
                 return ctx->GetReturnByte() != 0;
             }
 
@@ -1054,9 +1054,10 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            FO_AS_VERIFY(ctx->Execute());
+            int32_t exec_result {ctx->Execute()};
+            FO_AS_VERIFY(exec_result);
 
-            if (as_result == AngelScript::asEXECUTION_FINISHED) {
+            if (exec_result == AngelScript::asEXECUTION_FINISHED) {
                 if (check_less) {
                     return static_cast<int32_t>(ctx->GetReturnDWord()) < 0;
                 }
@@ -1238,7 +1239,6 @@ void RegisterAngelScriptDict(ptr<AngelScript::asIScriptEngine> as_engine)
 
     as_engine->SetTypeInfoUserDataCleanupCallback(CleanupTypeInfoDictCache, AS_TYPE_DICT_CACHE);
 
-    int32_t as_result {0};
     FO_AS_VERIFY(as_engine->RegisterObjectType("dict<class T1, class T2>", 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_GC | AngelScript::asOBJ_TEMPLATE));
 
     FO_AS_VERIFY(as_engine->RegisterObjectBehaviour("dict<T1,T2>", AngelScript::asBEHAVE_TEMPLATE_CALLBACK, "bool f(int&in, bool&out)", FO_SCRIPT_FUNC(ScriptDict_TemplateCallback), FO_SCRIPT_FUNC_CONV));

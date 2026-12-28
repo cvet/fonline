@@ -108,6 +108,7 @@ FLAG_NAMES = [
 	'FO_BUILD_BAKER',
 	'FO_UNIT_TESTS',
 	'FO_CODE_COVERAGE',
+	'FO_FUZZING',
 ]
 
 COMMON_VALIDATION_TARGET_NAMES = ('client', 'server', 'mapper', 'ascompiler', 'baker')
@@ -121,6 +122,7 @@ SINGLE_FLAG_BUILD_TARGETS = {
 	'baker': 'FO_BUILD_BAKER',
 	'unit-tests': 'FO_UNIT_TESTS',
 	'code-coverage': 'FO_CODE_COVERAGE',
+	'fuzzing': 'FO_FUZZING',
 }
 
 SINGLE_CLIENT_VALIDATION_PLATFORMS = {
@@ -143,7 +145,18 @@ BUILD_TARGETS: dict[str, FlagMap] = {
 		'FO_BUILD_ASCOMPILER',
 		'FO_BUILD_BAKER',
 	),
+	'full-unit-tests': make_flag_map(
+		'FO_BUILD_CLIENT',
+		'FO_BUILD_SERVER',
+		'FO_BUILD_MAPPER',
+		'FO_BUILD_ASCOMPILER',
+		'FO_BUILD_BAKER',
+		'FO_UNIT_TESTS',
+	),
 }
+
+# Aggregate builds leave the AngelScript compiler to the embedding project's scripting backend selection
+AGGREGATE_BUILD_TARGETS = ('full', 'full-unit-tests', 'toolset')
 
 AUXILIARY_BUILD_TARGETS = ('effekseer-editor',)
 # Platforms that load native script libraries from resources; Web, Android and iOS link the client library statically
@@ -162,6 +175,7 @@ NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS = ('-DFO_NATIVE_SCRIPTING=ON',)
 VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	**make_validation_target_set('linux', 'linux', COMMON_VALIDATION_TARGET_NAMES),
 	**make_validation_target_set('linux-gcc', 'linux', COMMON_VALIDATION_TARGET_NAMES, compiler_name='gcc'),
+	'linux-newest-clang': make_validation_target('linux', 'full-unit-tests', 'Release', compiler_name='newest-clang', run_target_name='RunUnitTests'),
 	**{
 		f'{name_prefix}-client': make_validation_target(platform_name, 'client', 'Debug')
 		for name_prefix, platform_name in SINGLE_CLIENT_VALIDATION_PLATFORMS.items()
@@ -176,6 +190,7 @@ VALIDATION_TARGETS: dict[str, ValidationTarget] = {
 	'unit-tests-san-thread': make_validation_target('linux', 'unit-tests', 'San_Thread', run_target_name='RunUnitTests'),
 	'win64-unit-tests-san-address': make_validation_target('win64', 'unit-tests', 'San_Address', run_target_name='RunUnitTests'),
 	'code-coverage': make_validation_target('linux', 'code-coverage', 'Debug', compiler_name='gcc', run_target_name='RunCodeCoverage'),
+	'fuzzing': make_validation_target('linux', 'fuzzing', 'San_Address_Undefined', run_target_name='RunFuzzing'),
 	'native-scripting-server': make_validation_target('linux', 'server', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'native-scripting-client': make_validation_target('linux', 'client', 'Debug', cmake_args=NATIVE_SCRIPTING_VALIDATION_CMAKE_ARGS),
 	'managed-mac-client': make_validation_target('mac', 'client', 'Release', cmake_args=MANAGED_VALIDATION_CMAKE_ARGS),
@@ -285,15 +300,20 @@ def _fos_collapse_nullable_angle(match: 're.Match[str]', suffix: str) -> str:
 	return match.group(1) + '<' + re.sub(r'\s+', '', match.group(2)) + '?>' + suffix
 
 
+# Shipped Linux binaries are built with the first one. The second only checks the sources: its diagnostics show what the
+# next compiler update would bring
+CLANG_MAJOR = 20
+NEWEST_CLANG_MAJOR = 23
+
 LINUX_PACKAGE_GROUPS = {
 	'common-packages': (
 		'14',
 		[
-			'clang-20',
-			'clang-format-20',
-			'clang-tools-20',
-			'clang-tidy-20',
-			'llvm-20',
+			f'clang-{CLANG_MAJOR}',
+			f'clang-format-{CLANG_MAJOR}',
+			f'clang-tools-{CLANG_MAJOR}',
+			f'clang-tidy-{CLANG_MAJOR}',
+			f'llvm-{CLANG_MAJOR}',
 			'build-essential',
 			'git',
 			'cmake',
@@ -320,7 +340,7 @@ LINUX_PACKAGE_GROUPS = {
 	),
 	'windows-cross-packages': (
 		'3',
-		['lld-20', 'llvm-20', 'clang-tools-20', 'cabextract'],
+		[f'lld-{CLANG_MAJOR}', f'llvm-{CLANG_MAJOR}', f'clang-tools-{CLANG_MAJOR}', 'cabextract'],
 	),
 	'msi-packages': (
 		'1',
@@ -328,6 +348,10 @@ LINUX_PACKAGE_GROUPS = {
 		# Debian/Ubuntu it ships in its own "wixl" package — the "msitools" package only carries
 		# msiinfo/msibuild/msidiff/msiextract and does NOT include wixl
 		['wixl'],
+	),
+	'newest-clang-packages': (
+		f'{NEWEST_CLANG_MAJOR}-1',
+		[f'clang-{NEWEST_CLANG_MAJOR}', f'clang-tools-{NEWEST_CLANG_MAJOR}'],
 	),
 }
 
@@ -750,8 +774,7 @@ def build_flag_args(target_name: str, config: str | None = None) -> list[str]:
 		raise SystemExit(f'Unknown build target: {target_name}')
 	flags = {name: 0 for name in FLAG_NAMES}
 	flags.update(BUILD_TARGETS[target_name])
-	# Aggregate builds follow the embedding project's scripting backend selection
-	if target_name in ('full', 'toolset'):
+	if target_name in AGGREGATE_BUILD_TARGETS:
 		flags.pop('FO_BUILD_ASCOMPILER')
 	args = [f'-D{name}={value}' for name, value in flags.items()]
 	if config:
@@ -1437,12 +1460,12 @@ def build_wix_download_spec(env: Mapping[str, str]) -> tuple[str, str]:
 	return archive_name, f'https://github.com/wixtoolset/wix3/releases/download/{tag}/{archive_name}'
 
 
-def discover_clang_version(executable: str = 'clang++-20') -> str:
+def discover_clang_version(executable: str = f'clang++-{CLANG_MAJOR}') -> str:
 	clang = shutil.which(executable) or f'/usr/bin/{executable}'
 	try:
 		output = run_capture_text([clang, '--version'])
 	except (FileNotFoundError, subprocess.CalledProcessError) as ex:
-		raise SystemExit(f'{executable} not found; install clang-20 before preparing MSan libc++') from ex
+		raise SystemExit(f'{executable} not found; install clang-{CLANG_MAJOR} before preparing MSan libc++') from ex
 
 	match = CLANG_VERSION_RE.search(output)
 	if not match:
@@ -1516,25 +1539,26 @@ def upload_codecov(build_dir: Path, token: str) -> None:
 	run([str(codecov_path), '-t', token, '--gcov'], cwd=build_dir)
 
 
-def ensure_llvm_apt_source(workspace: Path, check_only: bool) -> None:
-	# Pin the LLVM apt.llvm.org repository to the same major as the project's
-	# minimum-required Clang (currently 20). Idempotent — llvm.sh detects an
+def ensure_llvm_apt_source(workspace: Path, major: int, check_only: bool) -> None:
+	# apt.llvm.org keeps one repository per Clang major. Idempotent — llvm.sh detects an
 	# existing sources.list entry and reuses it
-	marker_version = '20-1'
-	if is_workspace_part_ready(workspace, 'llvm-apt-source', marker_version):
+	part_name = f'llvm-apt-source-{major}'
+	marker_version = '1'
+	if is_workspace_part_ready(workspace, part_name, marker_version):
 		return
 	if check_only:
-		raise SystemExit(f'Workspace part llvm-apt-source is not ready ({marker_version})')
+		raise SystemExit(f'Workspace part {part_name} is not ready ({marker_version})')
 
 	ensure_dir(workspace)
-	llvm_sh = workspace / 'llvm-installer.sh'
+	# The installer lists the majors it knows, so a copy kept from an earlier major may reject a later one
+	llvm_sh = workspace / f'llvm-installer-{major}.sh'
 	if not llvm_sh.exists():
 		download_file('https://apt.llvm.org/llvm.sh', llvm_sh, 'LLVM installer')
 		llvm_sh.chmod(llvm_sh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 	sudo_prefix = [] if is_running_as_root() else ['sudo']
-	run([*sudo_prefix, 'bash', str(llvm_sh), '20'])
-	mark_workspace_part_ready(workspace, 'llvm-apt-source', marker_version)
+	run([*sudo_prefix, 'bash', str(llvm_sh), str(major)])
+	mark_workspace_part_ready(workspace, part_name, marker_version)
 
 
 def install_linux_packages(group_name: str, workspace: Path, check_only: bool) -> None:
@@ -1551,8 +1575,8 @@ def install_linux_packages(group_name: str, workspace: Path, check_only: bool) -
 	if not is_running_as_root() and not shutil.which('sudo'):
 		raise SystemExit('Please install sudo or run the preparation script as root')
 
-	if any(_pkg_needs_llvm_apt_source(name) for name in packages):
-		ensure_llvm_apt_source(workspace, check_only)
+	for major in sorted({major for major in map(resolve_llvm_apt_source_major, packages) if major is not None}):
+		ensure_llvm_apt_source(workspace, major, check_only)
 
 	package_manager = ['apt-get', '-qq', '-y', '-o', 'DPkg::Lock::Timeout=-1']
 	if not is_running_as_root():
@@ -1568,14 +1592,16 @@ def install_linux_packages(group_name: str, workspace: Path, check_only: bool) -
 _LLVM_VERSIONED_RE = re.compile(r'-(\d+)$')
 
 
-def _pkg_needs_llvm_apt_source(package_name: str) -> bool:
+def resolve_llvm_apt_source_major(package_name: str) -> int | None:
 	# Any package ending in -<digits> coming from LLVM-versioned apt set
 	# (clang-20, llvm-20, lld-20, clang-tools-20, ...) needs apt.llvm.org
 	match = _LLVM_VERSIONED_RE.search(package_name)
 	if not match:
-		return False
+		return None
 	major = int(match.group(1))
-	return major >= 19 and package_name.split('-')[0] in {'clang', 'clang-format', 'clang-tools', 'clang-tidy', 'lld', 'lldb', 'llvm'}
+	if major < 19 or package_name[:match.start()] not in {'clang', 'clang-format', 'clang-tools', 'clang-tidy', 'lld', 'lldb', 'llvm'}:
+		return None
+	return major
 
 
 def reset_build_dir(build_dir: Path) -> None:
@@ -1899,8 +1925,8 @@ def prepare_msan_libcxx_workspace(env: Mapping[str, str]) -> None:
 		'-G', 'Unix Makefiles',
 		'-S', to_cmake_path(source_dir / 'runtimes'),
 		'-B', to_cmake_path(build_dir),
-		'-DCMAKE_C_COMPILER=/usr/bin/clang-20',
-		'-DCMAKE_CXX_COMPILER=/usr/bin/clang++-20',
+		f'-DCMAKE_C_COMPILER=/usr/bin/clang-{CLANG_MAJOR}',
+		f'-DCMAKE_CXX_COMPILER=/usr/bin/clang++-{CLANG_MAJOR}',
 		'-DCMAKE_BUILD_TYPE=Release',
 		f'-DCMAKE_C_FLAGS=-fsanitize-ignorelist={to_cmake_path(runtime_ignorelist)}',
 		f'-DCMAKE_CXX_FLAGS=-fsanitize-ignorelist={to_cmake_path(runtime_ignorelist)}',
@@ -1973,6 +1999,7 @@ LINUX_FEATURE_PACKAGE_GROUPS = {
 	'android-packages': ['android-packages'],
 	'windows-cross-packages': ['windows-cross-packages'],
 	'msi-packages': ['msi-packages'],
+	'newest-clang-packages': ['newest-clang-packages'],
 	'all-packages': ['linux-packages', 'web-packages', 'android-packages', 'windows-cross-packages', 'msi-packages'],
 }
 
@@ -2336,8 +2363,9 @@ def make_linux_build_env(compiler_name: str = 'clang') -> EnvMap:
 		build_env['CC'] = '/usr/bin/gcc'
 		build_env['CXX'] = '/usr/bin/g++'
 	else:
-		build_env['CC'] = '/usr/bin/clang-20'
-		build_env['CXX'] = '/usr/bin/clang++-20'
+		clang_major = NEWEST_CLANG_MAJOR if compiler_name == 'newest-clang' else CLANG_MAJOR
+		build_env['CC'] = f'/usr/bin/clang-{clang_major}'
+		build_env['CXX'] = f'/usr/bin/clang++-{clang_major}'
 	# Debug builds of the engine peak at ~3-4 GB resident per cc1plus/clang++ instance plus a
 	# multi-GB link step; on the GitHub-hosted Linux runner (4 vCPU, 16 GB RAM) the full-parallel
 	# value trips the cgroup OOM killer for the heavier targets (all linux-gcc-*
@@ -2681,7 +2709,7 @@ MONO_MARKER_NAME = re.compile(r'CLONED_.+|(?:BUILT|READY)_.+\.[^.]+\.[^.]+_.+')
 # Keep in sync with FO_MONO_READY_MARKER in cmake/stages/ThirdParty.cmake, and change both whenever the
 # subset, cmake args, or source patches change: an unchanged marker leaves a prepared host on the old runtime
 MONO_SUBSET_MARKER_SUFFIX = '_mono_runtime_corelib_libs_native_sfx_nogl_overridable_allocators'
-MONO_BROWSER_SUBSET_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_wasmglue_asm_id_zlib_dispatch_o0'
+MONO_BROWSER_SUBSET_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_wasmglue_asm_id_host_flags_zlib_dispatch_o0'
 MONO_ANDROID_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_android_sources_isa_fallback_versioned_offsets_tool_shim_warnings'
 MONO_APPLE_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_apple_sources_v2'
 MONO_LINUX_SOURCE_MARKER_SUFFIX = f'{MONO_SUBSET_MARKER_SUFFIX}_linux_signal_actions'
@@ -3234,19 +3262,51 @@ def patch_runtime_browser_asm_compiler(runtime_root: Path) -> None:
 	log('Patched', path, '- inherited the Emscripten C compiler ID for ASM')
 
 
+def patch_runtime_browser_host_compile_options(runtime_root: Path) -> None:
+	path = runtime_root / 'src' / 'mono' / 'CMakeLists.txt'
+	text = path.read_text(encoding='utf-8')
+	marker = '(FOnline Patch) Keep browser target options compatible with the host compiler'
+
+	optimization = (
+		'elseif(TARGET_SYSTEM_NAME STREQUAL "emscripten")\n'
+		'  set(TARGET_BROWSER 1)\n'
+		'  if (CMAKE_BUILD_TYPE STREQUAL "Release")\n'
+		'    add_compile_options(-Os)\n'
+		'  endif()\n'
+	)
+	optimized = optimization.replace('    add_compile_options(-Os)\n', f'    # {marker}\n    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Os>)\n')
+	browser_flags = (
+		'  if (HOST_BROWSER)\n'
+		'    set(llvm_cxxflags "-I${LLVM_PREFIX}/include ${MONO_cxx_include} ${MONO_cxx_std_version} ${MONO_stdlib} -fno-rtti -D__STDC_CONSTANT_MACROS -D__STD_FORMAT_MACROS -D__STDC_LIMIT_MACROS")\n'
+		'  else()\n'
+	)
+	windows_flags = browser_flags.replace(
+		'  else()\n',
+		'  elseif(HOST_WIN32)\n'
+		'    set(llvm_cxxflags "-I${LLVM_PREFIX}/include ${MONO_cxx_include} ${MONO_cxx_std_version} ${MONO_stdlib} -D__STDC_CONSTANT_MACROS -D__STD_FORMAT_MACROS -D__STDC_LIMIT_MACROS")\n'
+		'  else()\n',
+	)
+
+	if marker in text:
+		if text.count(optimized) != 1 or text.count(windows_flags) != 1:
+			raise SystemExit(f'Cannot verify browser runtime host options, patched anchors not found in {path}')
+		log('Already patched', path)
+		return
+
+	if text.count(optimization) != 1 or text.count(browser_flags) != 1:
+		raise SystemExit(f'Cannot patch browser runtime host options, unique anchors not found in {path}')
+
+	text = text.replace(optimization, optimized, 1).replace(browser_flags, windows_flags, 1)
+	path.write_text(text, encoding='utf-8')
+	log('Patched', path, '- corrected browser runtime host compiler options')
+
+
 def patch_runtime_browser_zlib_dispatch(runtime_root: Path) -> None:
 	path = runtime_root / 'src' / 'native' / 'external' / 'zlib-ng.cmake'
 	text = path.read_text(encoding='utf-8')
 	marker = '(FOnline Patch) Browser zlib dispatch avoids LLVM PIC call miscompilation'
 
-	if marker in text:
-		log('Already patched', path)
-		return
-
 	anchor = 'FetchContent_MakeAvailable(fetchzlibng)\n'
-	if text.count(anchor) != 1:
-		raise SystemExit(f'Cannot patch browser zlib dispatch optimization, unique anchor not found in {path}')
-
 	# TemporaryCompat: review BrowserMonoZlibPicDispatch by 2027-01-20.
 	# Only initial-dispatch stubs lose optimization; selected compression implementations stay optimized
 	patch = (
@@ -3256,6 +3316,19 @@ def patch_runtime_browser_zlib_dispatch(runtime_root: Path) -> None:
 		'    TARGET_DIRECTORY zlib APPEND PROPERTY COMPILE_OPTIONS -O0)\n'
 		'endif()\n'
 	)
+
+	if marker in text:
+		if text.count(marker) != 1 or text.count(anchor) != 1 or text.count(anchor + patch) != 1:
+			raise SystemExit(f'Cannot verify browser zlib dispatch optimization, patched block is incomplete or ambiguous in {path}')
+		log('Already patched', path)
+		return
+
+	if 'set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/zlib-ng/functable.c"' in text:
+		raise SystemExit(f'Cannot verify browser zlib dispatch optimization, unmarked patch block found in {path}')
+
+	if text.count(anchor) != 1:
+		raise SystemExit(f'Cannot patch browser zlib dispatch optimization, unique anchor not found in {path}')
+
 	path.write_text(text.replace(anchor, anchor + patch, 1), encoding='utf-8')
 	log('Patched', path, '- disabled optimization only for browser zlib dispatch')
 
@@ -3815,6 +3888,7 @@ def build_mono(os_name: str, arch: str, config: str, env: Mapping[str, str]) -> 
 
 		if os_name == 'browser':
 			patch_runtime_browser_asm_compiler(runtime_root)
+			patch_runtime_browser_host_compile_options(runtime_root)
 			patch_runtime_browser_zlib_dispatch(runtime_root)
 
 		if os_name == 'linux':
@@ -4115,7 +4189,7 @@ def missing_mono_runtime_files(tree: Path, os_name: str) -> list[str]:
 		if os_name == 'linux':
 			archives.append('System.Security.Cryptography.Native.OpenSsl')
 		if os_name == 'browser':
-			archives.extend(('mono-ee-interp', 'mono-icall-table', 'mono-wasm-eh-js', 'mono-wasm-simd'))
+			archives.extend(('mono-ee-interp', 'mono-icall-table', 'mono-wasm-simd'))
 	prefix, suffix = ('', '.lib') if os_name == 'windows' else ('lib', '.a')
 	required = [f'include/mono-2.0/mono/{header}' for header in headers]
 	required.extend(f'lib/{prefix}{archive}{suffix}' for archive in archives)

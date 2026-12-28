@@ -3,7 +3,7 @@ permalink: /Examples/MinimalProject/README.ru.html
 locale: ru
 document_id: minimal-project-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"f5d4c16d7dba6eb36a839dceffa13dc93368811bedc19f8b6829a214bdd95ede"} -->
+<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"88e5a06515a412c8292bc84c08957b872e6f291fd9ac8ecef2e1a6d2ac416834"} -->
 # Минимальный проект FOnline
 
 Это принадлежащий движку исполняемый starter и opt-in проект проверки. Он
@@ -63,9 +63,10 @@ starter_smoke_passed
 AngelScript вызвал сгенерированную привязку `Game.NativeStarterValue()` во
 время выполнения. Та же единица трансляции требует
 `FO_STARTER_PROJECT_DEPENDENCY=1`, поэтому компиляция также доказывает передачу
-server target `INTERFACE` через `FO_SERVER_LIBS`. Visibility hook
-подтверждает обнаружение необязательного hook и подавление fallback при
-генерации кода. Самодостаточный runner отклоняет процесс, который работает
+server target `INTERFACE` через `FO_SERVER_LIBS`. Определение `ServerInitHook`
+подтверждает, что генерация кода находит необязательный hook движка и не
+создаёт для него пустую заглушку; этот hook регистрирует правило видимости
+существ. Самодостаточный runner отклоняет процесс, который работает
 дольше 60 секунд, завершается без любого маркера или создаёт несовместимые
 контракты `Metadata.fometa-server` и `Metadata.fometa-client`. Запечённые
 результаты должны содержать `script.remote-call.server.StarterPing` и

@@ -196,7 +196,7 @@ private:
     vector<shared_ptr<NativeScriptHook>> _hooks {};
     bool _libraryInitializing {};
     mutex _lastErrorsLocker {};
-    unordered_map<std::thread::id, string> _lastErrors {};
+    unordered_map<std::thread::id, string> _lastErrors FO_TSA_GUARDED_BY(_lastErrorsLocker) {};
 };
 
 FO_END_NAMESPACE

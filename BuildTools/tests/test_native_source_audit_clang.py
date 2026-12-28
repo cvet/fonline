@@ -506,6 +506,21 @@ def test_explicit_local_types_cli_check_and_clean_control(tmp_path: Path, clang_
     assert cli.run([*common, '--scope', 'Native/good.cpp']) == 0
 
 
+@pytest.mark.parametrize('initializer', [' = LAMBDA', ' {LAMBDA}'])
+def test_a_lambda_with_a_catch_all_handler_is_skipped_but_its_body_is_audited(tmp_path: Path, clang_query: Path, compiler: Path, initializer: str,
+                                                                              capsys: pytest.CaptureFixture[str]) -> None:
+    # clang-query 20 crashes when it dumps such a closure, and a local of a closure type is never a finding
+    closure = '[]() { auto value = 1; try { throw value; } catch (...) { return value; } return 0; }'
+    source = f'int F()\n{{\n    const auto probe{initializer.replace("LAMBDA", closure)};\n    return probe();\n}}\n'
+    context = make_project(tmp_path, compiler, {'Native/closure.cpp': source}, ['Native'])
+
+    assert cli.run(['explicit-local-types', '--root', str(context.root), '--scope', 'Native', '--compilation-database', '.', '--jobs', '1', '--batch-size', '1',
+                    '--also-redundant-local-const']) == 1
+    output = capsys.readouterr().out
+    assert output.count('Native/closure.cpp:3:') == 1
+    assert 'ExplicitSimpleLocalType: auto -> int32_t' in output
+
+
 def test_smart_pointer_ast_reports_raw_declarations_and_honours_markers(tmp_path: Path, clang_query: Path, compiler: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = 'int* Raw(int* input);\n// FO_RAW_POINTER_ALLOWLIST: C callback signature\nvoid Callback(void* user_data);\nint Clean(int value);\n'
     context = make_project(tmp_path, compiler, {'Native/raw.cpp': source}, ['Native'])

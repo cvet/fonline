@@ -22,7 +22,8 @@ namespace WebRelated
     void InitializePersistentData();
     void FlushPersistentData();
     auto IsPersistentDataReady() noexcept -> bool;
-    void StartMainLoop(void (*entry)(void*), void* data) noexcept;
+    // Returns at once: the browser calls the entry on every frame, and the caller leaves main without any teardown
+    void StartMainLoop(void (*entry)() noexcept) noexcept;
     void StopMainLoop() noexcept;
     void SetWebSocketScheme(bool secure) noexcept;
     auto GetUserAgent() -> string;

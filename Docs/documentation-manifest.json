@@ -180,6 +180,7 @@
         "engine-upgrade-guide",
         "scripting-runtime",
         "managed-csharp-scripting",
+        "native-cpp-scripting",
         "angelscript-style",
         "script-lifecycle-concurrency",
         "testing",
@@ -363,6 +364,7 @@
         "document_ids": [
           "scripting-runtime",
           "managed-csharp-scripting",
+          "native-cpp-scripting",
           "angelscript-style",
           "script-lifecycle-concurrency",
           "remote-calls",
@@ -3884,6 +3886,8 @@
       "sources": [
         "Source/Applications/ClientApp.cpp",
         "Source/Applications/ClientLib.cpp",
+        "Source/Client/ClientMainLoop.h",
+        "Source/Client/ClientMainLoop.cpp",
         "Source/Client/ClientRuntimeApi.h",
         "Source/Client/ClientRuntimeApi.cpp",
         "Source/Client/Updater.h",
@@ -3897,6 +3901,8 @@
         "Source/Server/ServerConnection.h",
         "Source/Server/ServerConnection.cpp",
         "Source/Common/Common.h",
+        "Source/Common/DiskSpace.h",
+        "Source/Common/DiskSpace.cpp",
         "Source/Common/Settings.inc",
         "Source/Essentials/DiskFileSystem.h",
         "Source/Essentials/DiskFileSystem.cpp",
@@ -4158,6 +4164,41 @@
         "Source/Tests/Test_ManagedScriptBaker.cpp",
         "BuildTools/tests/test_docs_managed_csharp.py",
         "BuildTools/tests/test_managed_event_collections.py"
+      ]
+    },
+    "Docs/en/how-to/scripting/native-cpp.md": {
+      "id": "native-cpp-scripting",
+      "title": "Native C++ Scripting",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "native-extension-developer",
+        "ai-agent",
+        "release-operator"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "scripting",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/scripting/native-cpp.md",
+      "sources": [
+        "Source/Scripting/Native",
+        "Source/Tools/NativeScriptBaker.cpp",
+        "Source/Tools/MetadataBaker.cpp",
+        "Source/Applications/NativeScriptLinkedLibrary.cpp",
+        "Source/Server/ServerHooks.h",
+        "Source/Common/Settings.inc",
+        "BuildTools/cmake/stages/Init.cmake",
+        "BuildTools/cmake/helpers/Build.cmake",
+        "BuildTools/native_script_libraries.py",
+        "BuildTools/package.py",
+        "Source/Tests/Test_NativeScripting.cpp",
+        "BuildTools/tests/test_docs_scripting_foundations.py"
       ]
     },
     "Docs/en/how-to/scripting/style-and-refactoring.md": {
@@ -12138,12 +12179,14 @@
         "Docs/generated/source-inventory.json",
         ".github/workflows/validate.yml",
         "Source/Applications/TestingApp.cpp",
+        "Source/Applications/FuzzingApp.cpp",
         "Source/Tests/README.md",
         "BuildTools/cmake/stages/EngineSources.cmake",
         "BuildTools/cmake/stages/Applications.cmake",
         "BuildTools/cmake/stages/Init.cmake",
         "BuildTools/cmake/RunTestExecutable.cmake",
         "BuildTools/codecoverage.py",
+        "BuildTools/run_fuzzing.py",
         "BuildTools/validate.cmd"
       ]
     },
@@ -15015,7 +15058,7 @@
     },
     "Docs/en/how-to/project/native-safety-audits.md": {
       "id": "project-native-safety-audits",
-      "title": "Audit Entity Cover and Exception Safety in a Game Project",
+      "title": "Audit Entity Cover, Locks and Exception Safety in a Game Project",
       "audiences": [
         "game-developer",
         "engine-contributor",
@@ -15036,11 +15079,13 @@
         "BuildTools/native_safety_audit.py",
         "BuildTools/native_safety_audit/scope.py",
         "BuildTools/native_safety_audit/sync_scope.py",
+        "BuildTools/native_safety_audit/lock_annotations.py",
         "BuildTools/native_safety_audit/exception_safety.py",
         "BuildTools/native_safety_audit/cpp_parser.py",
         "BuildTools/audit_baselines/sync-scope.tsv",
         "BuildTools/audit_baselines/exception-safety.tsv",
         "BuildTools/tests/test_native_safety_audit_sync_scope.py",
+        "BuildTools/tests/test_native_safety_audit_lock_annotations.py",
         "BuildTools/tests/test_native_safety_audit_exception_safety.py",
         "BuildTools/HelperCliInterface.json",
         "Source/Server/EntitySync.cpp",

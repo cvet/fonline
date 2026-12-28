@@ -538,7 +538,7 @@ TEST_CASE("TextPack")
 
     SECTION("MalformedLoadFromFotxtThrowsWithoutAddingEntries")
     {
-        const vector<string> malformed_inputs {
+        vector<string> malformed_inputs {
             "Valid = \"Text\"\nNoSeparator \"Text\"",
             "= \"Empty key\"",
             "One Two Three Four = \"Too many key parts\"",
@@ -688,6 +688,17 @@ TEST_CASE("TextPack")
 
         CHECK(bake_languages.Languages == vector<string> {"russ", "engl", "ru18", "en18"});
         CHECK(bake_languages.Fallbacks == map<string, string> {{"en18", "engl"}, {"ru18", "russ"}});
+    }
+
+    SECTION("GetFallbackLanguageFollowsDeclaredParentThenBaseLanguage")
+    {
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(vector<string> {"russ", "engl", "ru18:russ", "en18:engl"})};
+
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "russ").empty());
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "engl") == "russ");
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "ru18") == "russ");
+        CHECK(TextPack::GetFallbackLanguage(bake_languages, "en18") == "engl");
+        CHECK_THROWS(TextPack::GetFallbackLanguage(bake_languages, "span"));
     }
 
     SECTION("ParseBakeLanguagesRejectsInvalidDeclarations")

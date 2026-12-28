@@ -186,8 +186,8 @@ public:
     auto Serialize() const -> string;
 
 private:
-    auto GetPackBaker(string_view pack_name, string_view baker_name) -> BakingReportBakerStats&;
-    auto GetAggregateBaker(string_view baker_name) -> BakingReportBakerStats&;
+    BakingReportBakerStats& GetPackBaker(string_view pack_name, string_view baker_name) FO_TSA_REQUIRES(_locker);
+    BakingReportBakerStats& GetAggregateBaker(string_view baker_name) FO_TSA_REQUIRES(_locker);
 
     mutable mutex _locker {};
     string _bakeOutput {};

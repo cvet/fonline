@@ -896,6 +896,7 @@
       "persistent": true,
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -1992,6 +1993,7 @@
       "persistent": true,
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -2932,6 +2934,7 @@
       "persistent": true,
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -2960,6 +2963,7 @@
       "persistent": true,
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -3158,6 +3162,7 @@
       "persistent": true,
       "flags": [
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -3352,6 +3357,7 @@
       "flags": [
         "PublicSync",
         "Persistent",
+        "NoPostSetter",
         "CoreProperty"
       ],
       "stability": "internal",
@@ -3545,5 +3551,5 @@
       "Map": 12
     }
   },
-  "contract_digest": "11bf7763e34a80f97bdae824419c0056d63c6b82c5f0703599873d0788f82c03"
+  "contract_digest": "438b20aca7d7ebb6f2ff81214075c7f9f4cd57946a7754de4daefc2c1783821c"
 }

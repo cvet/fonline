@@ -25,7 +25,6 @@ namespace ImageBakerSpr
 
         FrameCollection collection {};
         collection.Dirs.resize(ImageImport::MAX_DIRS_MINUS_ONE);
-        int32_t sequence_size {};
         uint32_t duration_ms {};
         bool have_dirs {};
 
@@ -330,7 +329,6 @@ namespace ImageBakerSpr
             FO_VERIFY_AND_THROW(anim_frames.size() <= numeric_cast<size_t>(std::numeric_limits<uint16_t>::max()), "SPR animation frame count exceeds the serialized range", fname, anim_frames.size());
 
             if (dir == 0) {
-                sequence_size = numeric_cast<int32_t>(anim_frames.size());
                 duration_ms = numeric_cast<uint32_t>(checked_mul(int64_t {100}, numeric_cast<int64_t>(anim_frames.size())));
             }
 

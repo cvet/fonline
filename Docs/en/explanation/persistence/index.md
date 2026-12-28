@@ -12,7 +12,7 @@ This document explains the server-side database abstraction, collection/key mode
 
 Use it when changing `Source/Server/DataBase.*`, database settings, entity save/load code, or persistence tests.
 
-`DataBase-Json.cpp` publishes complete inserted and updated JSON records through `fs::write_file`; unique sibling staging replaces the former fixed `<record>.tmp` sequence. Record keys, JSON content and commit-queue semantics remain unchanged. SQLite snapshot restore uses the same atomic helper for its unpublished scratch database before opening it for restore.
+`DataBase-Json.cpp` publishes complete inserted and updated JSON records through `fs::write_file`, which stages each record in a unique sibling file. SQLite snapshot restore uses the same atomic helper for its unpublished scratch database before opening it for restore.
 
 ## Ownership model
 
@@ -28,10 +28,10 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 
 `Source/Server/DataBase.h` defines the public facade `DataBase`. It wraps a `DataBaseImpl` backend and exposes collection/document operations:
 
-- state/metrics: `InValidState()`, `GetDbRequestsPerMinute()`;
+- state/metrics: `InValidState()`, `GetDbRequestsPerMinute()`, `GetDbRequestsTotal()`;
 - enumeration: `GetAllIds()`, `GetAllIntIds()`, `GetAllStringIds()`;
 - reads: `Get()`, `GetMany()`, `Valid()`;
-- writes: `Insert()`, `TryInsert()`, `Update()`, `CompareExchange()`, `Delete()`;
+- writes: `Insert()`, `TryInsert()`, `Update()`, `UpdateFields()` (several fields of one record as one change), `CompareExchange()`, `Delete()`;
 - commit control: `StartCommitChanges()`, `WaitCommitChanges()`, `ClearChanges()`;
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
@@ -39,6 +39,8 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 `ConnectToDataBase()` constructs the facade from settings, connection info, collection schemas, and a panic callback. JSON and `SQLite` use the trimmed entire remainder after the provider name as their storage directory, so `JSON C:/Game Data/world` and `SQLite C:/Game Data/world` preserve internal spaces. Do not put literal quote characters around that remainder. Empty directories fail; Memory and Mongo retain their token grammar.
 
 `GetMany(collection, ids)` reads several records of one collection through one backend `GetRecords()` request and returns documents aligned with the requested ids: a missing record produces an empty document and a repeated id repeats the same result. Each document follows the `Get()` contract, with pending commit operations overlaid; only a record committed during the batch read is fetched again. A commit stops being overlaid when its backend write completes and it leaves the pending queue. If that occurs after a read fetched the old record but before it checked the queue, the affected record is fetched again; unaffected records are not. `Get()` itself uses the same path for one id.
+
+A failed write moves its change from the queue to the pending log, where a read or a listing does not see it. Both therefore throw while the backend is failed, including when the failure happens after they started.
 
 Active readers share a record generation, with each backend request capturing its own expected generation. Commit advances it under the same lock that removes the pending operation. Another reader cannot replace an invalidated read's evidence of that commit. The tracking entry is removed only when its last reader leaves, so completed historical records do not accumulate. `DataBaseConditionalReadCannotBorrowAnotherReadersCommitMarker` pins the two-reader/commit ordering as well as CAS refusal of the old value.
 
@@ -109,8 +111,8 @@ Writes are represented as commit operations:
 `DataBaseImpl` queues pending commit operations and processes them through commit-thread machinery:
 
 - `StartCommitChanges()` schedules/starts commit processing;
-- `WaitCommitChanges()` waits for the commit thread to drain;
-- `ClearChanges()` clears pending state;
+- `WaitCommitChanges()` waits for the queue to drain, or returns early with an error in the log when the backend fails;
+- `ClearChanges()` clears pending state, except that the backend may still finish the change it is already writing;
 - `CommitNextChange()` applies one operation;
 - `CommitThreadEntry()` runs the background loop.
 
@@ -122,11 +124,11 @@ The public `DataBase` facade forwards write calls into this machinery. Backend w
 
 A backend without a byte representation throws `DataBaseException` in both directions, so an unsupported backend fails loudly instead of returning an empty snapshot. These operations do not select slot names, publish packages, write manifests, capture Engine/runtime state, or authorize a save; those policies belong to the embedding session controller. The caller must first stop gameplay/runtime producers and materialize any exact state that needs to enter the commit queue.
 
-`DbSQLite::CreateSnapshotData()` serializes the database with `sqlite3_serialize()` while holding the source storage lock, so the bytes are the exact page image the database would have on disk with WAL content folded in. `RestoreSnapshotData()` loads those bytes into a private in-memory database with `sqlite3_deserialize()` and copies it into the live storage with the online-backup API: deserializing straight into the live handle would detach it from its file. The buffer handed to `sqlite3_deserialize()` is allocated with `sqlite3_malloc64()` and freed on close.
+`DbSQLite::CreateSnapshotData()` serializes the database with `sqlite3_serialize()` while holding the source storage lock, so the bytes are the exact page image the database would have on disk with WAL content folded in. `RestoreSnapshotData()` writes those bytes to a scratch file `Storage.snapshot-restore` in the storage directory, opens it read-only and copies it into the live storage with the online-backup API. The scratch file is removed afterwards. A deserialized in-memory source would not work, because copying into a WAL destination needs the file of the source.
 
 `ServerEngine::CreateSnapshot()` composes these bytes with format-4 runtime state under whole-world quiescence. Named time events, their issued-id boundary and restorable movements (including leases) are serialized; delegate callbacks, unfinished script work and unsupported owners block capture. Native projects can add eligibility diagnostics for their own state. See [server pause and snapshots](../runtime/server.md#initialization-and-server-jobs) for ownership, restore ordering and strict format validation. This remains separate from atomic slot publication and does not serialize transport or arbitrary project memory.
 
-`DataBaseSnapshotDrainsAndBlocksNewProducers` pins the shared commit/producer barrier. `SQLiteDataBaseCreatesReopenableSnapshotWithoutOverwriting` pins pending-write inclusion, later-source-mutation exclusion, live-source independent reopen, no-overwrite behavior, and a failed destination that leaves no database file.
+`DataBaseSnapshotDrainsAndBlocksNewProducers` pins the shared commit/producer barrier. `SQLiteDataBaseSnapshotRoundTripsThroughBytes` pins pending-write inclusion, later-source-mutation exclusion, a restore that survives a reconnect, loading the same bytes into another storage, and rejection of empty or damaged bytes.
 
 ## Recovery logs and panic policy
 
@@ -164,13 +166,15 @@ Relevant methods:
 - `StartPanic()`;
 - `TryReconnect()`.
 
+While commits are active, a failed read wakes the commit thread, so an idle database reconnects without waiting for the next write. `DataBase.ReconnectRetryPeriod` spaces out failed attempts. A panic releases the callers of `WaitCommitChanges()` and `CreateSnapshot()`. The changes still queued at that moment are not saved, and stopping the commit thread does not retry them.
+
 When changing commit durability, validate failed-write recovery and pending-log restoration, not only successful writes.
 
 ## Backend-specific notes
 
-- JSON backend: file/directory-oriented storage and string-key escaping suitable for filesystem paths.
+- JSON backend: file/directory-oriented storage and string-key escaping suitable for filesystem paths. A listing throws when it cannot open the directory of the collection.
 - SQLite backend: enabled only when the build has `FO_DATABASE_SQLITE`, which is server-only — clients link no embedded database. Every collection is a table inside one `Storage.sqlite` file, journalled in WAL mode, SQLite allocates through the engine memory system via `SQLITE_CONFIG_MALLOC`, and `CreateSnapshot()` returns the serialized page image rather than copying the live files.
-- Mongo backend: enabled only when the build has `FO_DATABASE_MONGO`; only this provider owns the BSON conversion and allocator setup, in `DataBase-Mongo.cpp`.
+- Mongo backend: enabled only when the build has `FO_DATABASE_MONGO`; only this provider owns the BSON conversion and allocator setup, in `DataBase-Mongo.cpp`. A server error while a record is read for replay fails the recovery; it does not pass for a missing record.
 - Memory backend: useful for tests and non-durable runtime paths.
 
 `DocumentToBson()` and `BsonToDocument()` are private Mongo helpers. JSON uses ordinary JSON text and SQLite uses CBOR BLOBs through `DataBaseSerialization`. `GetDbKeyType()` reports whether a runtime key is integer- or string-backed.
@@ -233,6 +237,6 @@ The hidden `MongoDataBaseRecoversAfterIsolatedServerRestart` test requires `FO_T
 4. Validate commit queue drain with `StartCommitChanges()` / `WaitCommitChanges()`.
 5. Validate operation-log restore after a simulated failed commit when durability/recovery behavior changes.
 6. Validate that an enabled `DataBase.OpLogPath` is non-empty and that replacing `.oplog` with `-committed.oplog` produces a distinct committed-log path.
-7. For snapshot changes, prove pending changes are included, later source mutations are excluded, the destination reopens while the source remains live, completed destinations are not overwritten, and failed destinations leave no database artifact.
+7. For snapshot changes, prove pending changes are included, later source mutations are excluded, a restore survives a reconnect, the same bytes load into another storage, and empty or damaged bytes are rejected.
 8. Validate entity save/load paths when persistent property semantics change.
 9. Never put production credentials or live connection strings into repository docs or tests.

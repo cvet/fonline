@@ -434,6 +434,45 @@ TEST_CASE("ModelAnimationRuntimePoseBlendsPartialBodyAndMaskedMovement")
     }
 }
 
+TEST_CASE("ModelAnimationRuntimePoseDropsInactiveLayersAndKeepsMaskedJoints")
+{
+    unique_ptr<ModelAnimationRuntimeRig> rig {BuildModelAnimationRuntimeEvaluationTestRig(false)};
+    ModelAnimationRuntimePose pose {rig.get()};
+    size_t root {GetModelAnimationRuntimeEvaluationJoint(*rig, "Root")};
+    size_t arm {GetModelAnimationRuntimeEvaluationJoint(*rig, "Arm")};
+    size_t leg {GetModelAnimationRuntimeEvaluationJoint(*rig, "Leg")};
+    size_t helper {GetModelAnimationRuntimeEvaluationJoint(*rig, "Helper")};
+    vector<uint8_t> mask {vector<uint8_t>(pose.GetJointCount(), uint8_t {0})};
+    mask[leg] = uint8_t {1};
+
+    array<ModelAnimationRuntimePose::TrackInput, 2> body {};
+    array<ModelAnimationRuntimePose::TrackInput, 2> movement {};
+    body[1] = {.ClipIndex = GetModelAnimationRuntimeEvaluationClip(*rig, 2), .Enabled = true, .Position = 0.5f, .Weight = 0.25f};
+    movement[0] = {.ClipIndex = GetModelAnimationRuntimeEvaluationClip(*rig, 3), .Enabled = true, .Position = 0.5f, .Weight = 0.1f, .JointMask = mask};
+    pose.Evaluate(body, movement, mat44 {1.0f});
+
+    auto check_x {[&pose](size_t joint, float32_t expected) { CHECK(pose.GetFinalLocalTransform(joint).Translation.x == Catch::Approx(expected).margin(2.0e-2f)); }};
+    check_x(root, 30.0f);
+    check_x(arm, 2.0f);
+    check_x(leg, 300.0f);
+    CHECK(pose.GetBodyLocalTransform(leg).Translation.x == Catch::Approx(40.0f).margin(2.0e-2f));
+
+    movement[0].Weight = 0.0f;
+    body[1].JointMask = mask;
+    pose.Evaluate(body, movement, mat44 {1.0f});
+    check_x(root, 1.0f);
+    check_x(leg, 40.0f);
+    check_x(helper, 0.0f);
+
+    body[1].Enabled = false;
+    pose.Evaluate(body, movement, mat44 {1.0f});
+    check_x(leg, 4.0f);
+
+    mask[leg] = uint8_t {2};
+    CHECK_THROWS_WITH(pose.Evaluate(body, movement, mat44 {1.0f}), Catch::Matchers::ContainsSubstring("joint mask"));
+    check_x(leg, 4.0f);
+}
+
 TEST_CASE("ModelAnimationRuntimePoseUsesLegacySlerpForLargeAngleCrossfades")
 {
     unique_ptr<ModelAnimationRuntimeRig> rig {BuildModelAnimationRuntimeEvaluationTestRig(false)};

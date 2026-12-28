@@ -12,7 +12,6 @@
 #include "Baker.h"
 #include "Client.h"
 #include "Settings.h"
-#include "WebRelated.h"
 
 #if !FO_TESTING_APP
 #include "SDL3/SDL_main.h"
@@ -69,17 +68,11 @@ static void DrawViewerFrame()
     GetViewer()->Draw();
 }
 
-static void AnimationViewerEntry([[maybe_unused]] void* data)
+static void AnimationViewerEntry() noexcept
 {
     FO_TRACE_ZONE(App);
 
-    if (!WebRelated::IsPersistentDataReady()) {
-        return;
-    }
-
     try {
-        GetApp()->BeginFrame();
-
         if (!Data->Engine) {
             try {
                 auto settings {make_ptr(&GetApp()->Settings)};
@@ -108,19 +101,11 @@ static void AnimationViewerEntry([[maybe_unused]] void* data)
             catch (const std::exception& ex) {
                 exceptions::report_and_continue(ex);
                 GetApp()->RequestQuit();
-                GetApp()->EndFrame();
                 return;
             }
         }
 
-        try {
-            DrawViewerFrame();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-
-        GetApp()->EndFrame();
+        DrawViewerFrame();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
@@ -143,28 +128,9 @@ int main(int argc, char** argv) // Handled by SDL
     try {
         InitApp(args, AppInitFlags::ShowMessageOnException);
 
-#if FO_IOS
-        AnimationViewerEntry(nullptr);
-        GetApp()->SetMainLoopCallback(AnimationViewerEntry);
-
-#elif FO_WEB
-        WebRelated::InitializePersistentData();
-        WebRelated::StartMainLoop(AnimationViewerEntry, nullptr);
-
-#elif FO_ANDROID
-        while (!GetApp()->IsQuitRequested()) {
-            AnimationViewerEntry(nullptr);
+        if (!GetApp()->RunMainLoop(AnimationViewerEntry)) {
+            return EXIT_SUCCESS;
         }
-
-#else
-        auto balancer {FrameBalancer(!GetApp()->Settings.Render.VSync, GetApp()->Settings.Render.Sleep, GetApp()->Settings.Render.FixedFPS)};
-
-        while (!GetApp()->IsQuitRequested()) {
-            balancer.StartLoop();
-            AnimationViewerEntry(nullptr);
-            balancer.EndLoop();
-        }
-#endif
 
         if (Data->Engine) {
             if (Data->Viewer) {

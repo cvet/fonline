@@ -31,7 +31,7 @@ TEST_CASE("TimeRelated")
 
             CHECK(half_ms.to_ms<double>() == sign * 0.5);
             CHECK(half_ms.to_sec<double>() == sign * 0.0005);
-            CHECK(one_and_half_sec.to_sec<float>() == sign * 1.5f);
+            CHECK(one_and_half_sec.to_sec<float>() == numeric_cast<float32_t>(sign) * 1.5f);
             CHECK(half_ms.to_ms<int64_t>() == 0);
             CHECK(one_and_half_sec.to_sec<int64_t>() == sign);
         }

@@ -14,10 +14,10 @@ This is the first supported milestone, not a playable game. The starter delibera
 
 ## Prerequisites
 
-Use a standalone FOnline checkout with submodules initialized. The validation wrapper requires:
+Use a standalone FOnline checkout. The validation wrapper requires:
 
 - Git;
-- Python 3;
+- Python 3.12 or newer;
 - CMake 3.22 or newer;
 - a C++20 toolchain supported by the host platform;
 - the platform prerequisites described in [Build Workflow](../how-to/build/).

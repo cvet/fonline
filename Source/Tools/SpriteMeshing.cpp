@@ -101,7 +101,7 @@ auto BuildSpriteMesh(const vector<uint8_t>& rgba, isize32 size, const SpriteMesh
 
     int32_t width {size.width};
     int32_t height {size.height};
-    size_t pixel_count {numeric_cast<size_t>(size.width) * size.height};
+    size_t pixel_count {numeric_cast<size_t>(size.width) * numeric_cast<size_t>(size.height)};
     FO_VERIFY_AND_THROW(rgba.size() == pixel_count * 4, "Sprite mesh RGBA payload size does not match dimensions", rgba.size(), size);
     BakedSpriteMesh result {};
     result.DoubleArea = numeric_cast<uint64_t>(reference_quad_double_area);
@@ -217,7 +217,7 @@ auto SpriteMeshQuadReasonName(SpriteMeshQuadReason reason) -> string_view
 static auto CountSpriteMaskComponents(const_span<uint8_t> mask, int32_t width, int32_t height) -> uint32_t
 {
     FO_VERIFY_AND_THROW(width >= 0 && height >= 0, "Sprite mask dimensions must be non-negative", width, height);
-    FO_VERIFY_AND_THROW(mask.size() == numeric_cast<size_t>(width) * height, "Sprite mask size does not match dimensions", mask.size(), width, height);
+    FO_VERIFY_AND_THROW(mask.size() == numeric_cast<size_t>(width) * numeric_cast<size_t>(height), "Sprite mask size does not match dimensions", mask.size(), width, height);
 
     if (mask.empty()) {
         return 0;
@@ -283,20 +283,20 @@ static auto DilateSpriteMask(const vector<uint8_t>& source, int32_t width, int32
         int32_t initial_right {std::min(width - 1, radius)};
 
         for (int32_t x {0}; x <= initial_right; x++) {
-            visible_count += source[numeric_cast<size_t>(y) * width + x] != 0 ? 1u : 0u;
+            visible_count += source[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] != 0 ? 1u : 0u;
         }
 
         for (int32_t x {0}; x < width; x++) {
-            horizontal[numeric_cast<size_t>(y) * width + x] = visible_count != 0 ? uint8_t {1} : uint8_t {0};
+            horizontal[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] = visible_count != 0 ? uint8_t {1} : uint8_t {0};
 
             int32_t remove_x {x - radius};
             int32_t add_x {x + radius + 1};
 
             if (remove_x >= 0) {
-                visible_count -= source[numeric_cast<size_t>(y) * width + remove_x] != 0 ? 1u : 0u;
+                visible_count -= source[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(remove_x)] != 0 ? 1u : 0u;
             }
             if (add_x < width) {
-                visible_count += source[numeric_cast<size_t>(y) * width + add_x] != 0 ? 1u : 0u;
+                visible_count += source[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(add_x)] != 0 ? 1u : 0u;
             }
         }
     }
@@ -306,20 +306,20 @@ static auto DilateSpriteMask(const vector<uint8_t>& source, int32_t width, int32
         int32_t initial_bottom {std::min(height - 1, radius)};
 
         for (int32_t y {0}; y <= initial_bottom; y++) {
-            visible_count += horizontal[numeric_cast<size_t>(y) * width + x] != 0 ? 1u : 0u;
+            visible_count += horizontal[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] != 0 ? 1u : 0u;
         }
 
         for (int32_t y {0}; y < height; y++) {
-            result[numeric_cast<size_t>(y) * width + x] = visible_count != 0 ? uint8_t {1} : uint8_t {0};
+            result[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] = visible_count != 0 ? uint8_t {1} : uint8_t {0};
 
             int32_t remove_y {y - radius};
             int32_t add_y {y + radius + 1};
 
             if (remove_y >= 0) {
-                visible_count -= horizontal[numeric_cast<size_t>(remove_y) * width + x] != 0 ? 1u : 0u;
+                visible_count -= horizontal[numeric_cast<size_t>(remove_y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] != 0 ? 1u : 0u;
             }
             if (add_y < height) {
-                visible_count += horizontal[numeric_cast<size_t>(add_y) * width + x] != 0 ? 1u : 0u;
+                visible_count += horizontal[numeric_cast<size_t>(add_y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] != 0 ? 1u : 0u;
             }
         }
     }
@@ -823,7 +823,7 @@ static auto ExtractSpriteContours(const vector<uint8_t>& mask, int32_t width, in
         outgoing_edges[SpriteGridPointKey(start)] |= numeric_cast<uint8_t>(1u << direction);
     }};
 
-    auto is_visible {[&mask, width, height](int32_t x, int32_t y) -> bool { return x >= 0 && x < width && y >= 0 && y < height && mask[numeric_cast<size_t>(y) * width + x] != 0; }};
+    auto is_visible {[&mask, width, height](int32_t x, int32_t y) -> bool { return x >= 0 && x < width && y >= 0 && y < height && mask[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] != 0; }};
 
     for (int32_t y {0}; y < height; y++) {
         for (int32_t x {0}; x < width; x++) {
@@ -1406,7 +1406,7 @@ static auto ValidateSpriteMesh(const SpriteMeshData& mesh, const vector<SpriteCo
     for (const TriangleBounds& triangle : triangles) {
         for (int32_t y {triangle.MinY}; y <= triangle.MaxY; y++) {
             for (int32_t x {triangle.MinX}; x <= triangle.MaxX; x++) {
-                covered_double_area[numeric_cast<size_t>(y) * width + x] += SpriteTrianglePixelCoveredDoubleArea(triangle.A, triangle.B, triangle.C, x, y);
+                covered_double_area[numeric_cast<size_t>(y) * numeric_cast<size_t>(width) + numeric_cast<size_t>(x)] += SpriteTrianglePixelCoveredDoubleArea(triangle.A, triangle.B, triangle.C, x, y);
             }
         }
     }

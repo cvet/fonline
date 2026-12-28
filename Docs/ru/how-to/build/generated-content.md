@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 ---
 
 # Работа с генерируемым содержимым
-<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"b3561db37d867d068bcb0ab089439eeb976794bcaa8cadb4af2321bdcc0a6e46"} -->
+<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"9847c8d2e3805406739a19e9d38e0e47fe55d6a971d94f8434d5124ab4a365ed"} -->
 После изменений Engine/игры перегенерируйте результаты из авторитетных источников; проверяйте их без ручного редактирования.
 
 ## Проверенные исходные пути
@@ -23,6 +23,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 - `Source/Tools/MetadataBaker.cpp`
 - `Examples/MinimalProject/CMakeLists.txt`
 - `Examples/MinimalMultiplayer/CMakeLists.txt`
+- `Source/Tools/NativeScriptBaker.cpp`
 
 ## Сначала классифицируйте результат
 
@@ -31,7 +32,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 | Слой | Типичный результат | Владеющий источник |
 |---|---|---|
 | Configure/code generation | build-tree `GeneratedSource/`, generated native bindings и internal config | CMake project interface, C++ tags/templates, project options |
-| Resource baking | `Baking/`, `Resources/`, `ServerResources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
+| Resource baking | `Baking/`, `Resources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
 | Documentation generation | `Docs/generated/`, `Docs/Site/Data/docs-site.json`, search/AI artifacts | source-backed interface models и `Docs/documentation-manifest.json` |
 
 Generated output является evidence, а не editing surface. Исправьте source
@@ -49,7 +50,8 @@ annotation, interface model, project config, generator или authored asset,
 ## Configure и генерация native-исходников
 
 Полные конфигурации примеров в `Examples/MinimalMultiplayer`,
-`Examples/ContentShowcase` и `Examples/PackagingMatrix` создаются из
+`Examples/MechanicsSandbox`, `Examples/ContentShowcase` и
+`Examples/PackagingMatrix` создаются из
 `Source/Common/Settings.inc`. После изменения настроек Engine выполните
 `python generate_config.py` в каждом каталоге и включите полученные изменения
 `.fomain`. Проверьте каждый результат через `python generate_config.py --check`
@@ -112,6 +114,8 @@ cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 
 `ManagedScriptBaker` следует за `ForceCodeGeneration`, генерирует target API/`.gen.csproj`/`.gen.sln` и компилирует assemblies без полного bake. Поставка всё равно требует `BakeResources`/`ForceBakeResources`: baker `Managed` упаковывает target assemblies и `ManagedRuntime/`. Исправляйте generated C# во владеющих native metadata, config, CoreScripts, analyzer или baker и повторяйте генерацию; см. [Managed C#](../scripting/managed-csharp.md).
 
+Для проектов Native C++ отдельного target компиляции нет. Baker `NativeScript` выполняется во время `BakeResources`, записывает CMake-проект в `NativeScript.GeneratedDir` и собирает по одной библиотеке на роль. Executable, к которому такая библиотека прилинкована статически, нужно пересобрать после bake; см. [Скрипты на Native C++](../scripting/native-cpp.md).
+
 ## Baking ресурсов
 
 Сначала выполните обычный incremental route:
@@ -150,10 +154,11 @@ Forced bake нужен после изменения:
 ```text
 Baking/Metadata/Metadata.fometa-server
 Baking/Metadata/Metadata.fometa-client
+Baking/Metadata/Metadata.fometa-mapper
 ```
 
-Эта пара используется runtime dynamic metadata registration и также может
-создать project-owned каталог remote calls:
+Пару для server и client читает runtime dynamic metadata registration. По ней
+также можно создать project-owned каталог remote calls:
 
 ```bash
 python Engine/BuildTools/docs_metadata.py \

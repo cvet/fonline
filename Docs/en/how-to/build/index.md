@@ -24,6 +24,8 @@ This document explains how to approach FOnline builds without hard-coding assump
 - `en/reference/packages/index.md`
 - `../Examples/MinimalProject/`
 - `../Examples/MinimalMultiplayer/`
+- `../Examples/MechanicsSandbox/`
+- `../.github/workflows/validate.yml`
 - `../BuildTools/cmake/stages/Init.cmake`
 - `../BuildTools/cmake/stages/ProjectOptions.cmake`
 - `../BuildTools/cmake/stages/EngineSources.cmake`
@@ -76,7 +78,8 @@ python3 validate.py
 Both routes configure and build the baker plus headless server, bake the
 minimal AngelScript project, run the server with networking disabled and an
 in-memory database, and require the lifecycle markers documented in
-[First FOnline Headless Project](../../tutorials/first-project.md). Pinned Windows and Linux CI lanes are verified.
+[First FOnline Headless Project](../../tutorials/first-project.md). This
+validator is a local check. The required workflow does not run it.
 
 The next Engine-owned route builds the desktop client, headless client,
 headless server, and baker, then tests metadata, content, login, map loading,
@@ -94,7 +97,10 @@ python3 validate.py
 
 The source and manual launch path are documented in
 [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.md) and
-[First Playable Client](../../tutorials/first-client.md).
+[First Playable Client](../../tutorials/first-client.md). The required workflow
+runs this validator and the one of
+[Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.md) on Windows
+and Ubuntu.
 
 ## Prerequisites
 
@@ -130,6 +136,8 @@ The check parses PE imports and rejects the curated Windows 8+ exports, absent l
 `AddExecutableApplication` in `BuildTools/cmake/helpers/Build.cmake` links every 32-bit Windows engine executable with `/LARGEADDRESSAWARE`, including client hosts, headless applications, servers and tools. The decision follows platform and pointer size, not a project target name or binary postfix; shared libraries do not set the process limit.
 
 On 64-bit Windows, this permits an x86 user address space of up to 4 GB rather than 2 GB. On 32-bit Windows 7 the default remains 2 GB; the flag adds no physical RAM. `check_windows7_imports.py --require-large-address-aware` checks the finished EXE's PE flag alongside import compatibility and does not impose that flag on DLLs. Neither gate proves representative map loading, sustained memory behavior or acceptance on an actual Windows 7 host.
+
+With this flag a native address may have its top bit set. Code that crosses the Managed boundary must keep it unsigned; see [handle slots](../../contributing/coding-contracts/nullability.md#runtime-enforcement).
 
 ## Unity builds
 
@@ -216,6 +224,7 @@ When package declarations or payload behavior change, update `BuildTools/Package
 - **Mapper/tooling:** follow [Tools](../../../Tools.md) and [Mapper Tools](../tools/mapper.md).
 - **AngelScript source/refactor:** follow [AngelScript Style and Refactoring](../scripting/style-and-refactoring.md), run the Engine or project formatter wrapper, compile every affected side warning-free, and execute the narrowest behavior or contract test.
 - **Managed C# source/refactor:** follow [Managed C# Scripting](../scripting/managed-csharp.md), run the configured formatter and Roslyn analyzer, build `CompileManagedScripts`, then bake and execute the narrowest affected callback, async, synchronization, or packaging test.
+- **Native C++ script source:** follow [Native C++ Scripting](../scripting/native-cpp.md), bake to build the libraries, and rebuild every executable that links one.
 - **Nullability/script boundary:** follow [Scripting](../../explanation/scripting-runtime/), [Script Methods Map](../../reference/script-api/method-ownership.md), and [Nullability](../../contributing/coding-contracts/nullability.md).
 - **Configuration/resources:** follow [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md) and [Baking Pipeline](../../explanation/content-pipeline/baking.md).
 - **Essentials/low-level utilities:** follow [Essentials](../../reference/native/essentials.md) and run the matching essentials tests from [Testing](../../contributing/testing/).

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-cmake-options","locale":"ru","source_path":"Docs/en/reference/cmake/options.md","source_sha256":"ebc9cb66977750d0a4c8f72a6141815b17e6c8b9e3a5ffe44bee5be1150b3fbd"} -->
+<!-- docs-translation: {"document_id":"generated-cmake-options","locale":"ru","source_path":"Docs/en/reference/cmake/options.md","source_sha256":"13614cc5f3d2e2ecc7cca185360bb5669b3e792017bb93541a54b2ebca8dc25c"} -->
 
 # Параметры проекта CMake
 
@@ -86,3 +86,4 @@ generated: true
 | <a id="entry-cmake-option-fo-build-baker-bd941dc509"></a><code>cmake.option.FO_BUILD_BAKER</code> | <code>FO_BUILD_BAKER</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>target</code> | Создаёт цели приложений baker. |
 | <a id="entry-cmake-option-fo-unit-tests-d9ccad8a5d"></a><code>cmake.option.FO_UNIT_TESTS</code> | <code>FO_UNIT_TESTS</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>quality</code> | Создаёт цели модульных тестов движка. |
 | <a id="entry-cmake-option-fo-code-coverage-30381a9ffe"></a><code>cmake.option.FO_CODE_COVERAGE</code> | <code>FO_CODE_COVERAGE</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>quality</code> | Создаёт конфигурацию покрытия кода; этот режим нельзя сочетать с режимами сборки приложений или модульных тестов. |
+| <a id="entry-cmake-option-fo-fuzzing-bc3a9ec5a7"></a><code>cmake.option.FO_FUZZING</code> | <code>FO_FUZZING</code> | <code>BOOL</code> / <code>boolean</code> | Нет | No | <code>OFF</code> | - | <code>quality</code> | Создаёт приложение libFuzzer, которое подаёт мутированные данные в парсеры внешних данных; требует Clang на хосте, отличном от Windows. |

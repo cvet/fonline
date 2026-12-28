@@ -72,6 +72,7 @@ public:
     /// Type of a shared pointer to the ASIO socket being used
     typedef lib::shared_ptr<socket_type> socket_ptr;
     /// Type of a pointer to the ASIO io_context being used
+    // (FOnline Patch) Asio has no io_service, strand.wrap() and io_service.post() anymore; every use below is ported
     typedef lib::asio::io_context * io_context_ptr;
     /// Type of a pointer to the ASIO io_context strand being used
     typedef lib::shared_ptr<lib::asio::io_context::strand> strand_ptr;

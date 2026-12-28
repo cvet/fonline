@@ -303,7 +303,7 @@ Supported labels and fields follow ADR 0002:
 
 Generation rejects unknown selectors, stale scope pins, multiple scope declarations, overlapping exact/family declarations, missing replacements, self-replacements, invalid examples, duplicate fields, and incomplete lifecycle metadata. An exact declaration may deliberately override the one scope declaration. Contract provenance is stored separately from declaration provenance, so readers can distinguish `experimental (scope)`, exact classifications, and an unclassified default.
 
-The current checked classification applies revision-pinned `experimental` status to all 2,527 native-codegen symbols since `2022.1.0.wip`, with the development-only `Game.BreakIntoDebugger` exact override remaining `internal`. The scope's count and inventory digest force owner review for every future symbol-set change. Broad `stable` and lifecycle-specific `deprecated` promises remain release-policy and owner review work.
+The current checked classification applies revision-pinned `experimental` status to every native-codegen symbol since `2022.1.0.wip`, with the development-only `Game.BreakIntoDebugger` exact override remaining `internal`. The scope's count and inventory digest force owner review for every future symbol-set change. Broad `stable` and lifecycle-specific `deprecated` promises remain release-policy and owner review work.
 
 Adding or editing `ApiContract` tags must not change the runtime compatibility hash. The focused API tests compare hashes with and without valid contract metadata.
 
@@ -843,11 +843,11 @@ npx --prefix BuildTools/docs-browser playwright install chromium
 npm --prefix BuildTools/docs-browser run audit
 ```
 
-These artifacts describe the current documentation revision and presentation routes. They do not participate in the eighteen-domain engine compatibility diff and do not promote a page, symbol, or helper to a stable public API. Navigation/search ownership is recorded in [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets, and durable route migration are recorded in [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
+These artifacts describe the current documentation revision and presentation routes. They do not participate in the seventeen-domain engine compatibility diff and do not promote a page, symbol, or helper to a stable public API. Navigation/search ownership is recorded in [ADR-0004](../../contributing/decisions/0004-manifest-backed-site-navigation-search.md); rolling/release versioning, locale targets, and durable route migration are recorded in [ADR-0006](../../contributing/decisions/0006-documentation-version-locale-routing.md).
 
 ## Multi-domain diff and change disposition
 
-`BuildTools/docs_contract_diff.py` compares all eighteen canonical generated models with the same paths at a base revision. It delegates native symbols to `BuildTools/docs_api_diff.py`, preserving overload-family and source-owned stability behavior, and compares CMake/CLI/package/helper-CLI/native-extension/prototype-format/map-format/model-format/text-format/effect-format/image-format/particle-format/font-format/audio/video/agent-protocol entries by their stable IDs.
+`BuildTools/docs_contract_diff.py` compares all seventeen canonical generated models with the same paths at a base revision. It delegates native symbols to `BuildTools/docs_api_diff.py`, preserving overload-family and source-owned stability behavior, and compares CMake/CLI/package/helper-CLI/native-extension/prototype-format/map-format/model-format/text-format/effect-format/image-format/particle-format/font-format/audio/video/agent-protocol entries by their stable IDs.
 
 Breaking changes use baseline stability. A removed or modified `stable`, `experimental`, or `deprecated` entry cannot pass `--enforce` without an exact domain-bound entry in `Docs/contract-change-dispositions.json`; changing the current label to `internal` does not bypass the gate. Model-source, model-scope, and model-level contract changes always require disposition. Internal declaration changes remain visible without becoming accidental compatibility promises.
 
@@ -867,7 +867,7 @@ python Engine/BuildTools/docs_metadata.py \
   --write
 ```
 
-Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-argument limits keyed by selector such as `MaxCount` or `Item.MaxBytes`, input hashes, and paired direction evidence. Every baked argument record must end with the count of its declared limits and a selector/value pair for each. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only a source file hint because the baked format does not retain a repository-relative path or line. For Managed C# it also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
+Use the same arguments with `--check` after baking in project CI. The default outputs are `Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`. They carry stable `script.remote-call.<target>.<name>` IDs, normalized signatures, backend-correct handler attribute syntax, caller/handler surfaces, per-argument limits keyed by selector such as `MaxCount` or `Item.MaxBytes`, input hashes, and paired direction evidence. Every baked argument record must end with the count of its declared limits and a selector/value pair for each. The decoder version is kept equal to `Source/Common/MetadataRegistration.h`; a metadata layout bump must update and test both together. The catalog deliberately exposes only the baked subsystem hint: the source file name of an AngelScript declaration or the bare `cs` of a Managed C# one, because the baked format does not retain a repository-relative path or line. A Managed C# hint that names a file is rejected as an outdated input. For Managed C# the catalog also keeps the handler lookup signature unqualified because metadata does not preserve the declaring type or the actual `void`/`Task` return.
 
 For declarations in `.cppm` and `.ixx` modules, `script_backend` is `native-cpp`. Both handler attribute fields are empty strings. The receiving library registers its callback with `NativeApi::ModuleContext::Bind_<Name>(fn)`. The callback receives the nullable caller entity followed by the declared arguments. The catalog lists `Send_<Name>` for either direction and `SendToObservers_<Name>` for client targets. The source hint identifies the declaration, which can live in a different module from the binding.
 
@@ -1035,7 +1035,7 @@ When property metadata changes, inspect both the property runtime and the genera
 ## Public API relationship
 
 [Public Contract Index](../../reference/public-contract/index.md) is the canonical
-human map of all eighteen modeled contract domains. `BuildTools/docs_public_api.py`
+human map of all seventeen modeled contract domains. `BuildTools/docs_public_api.py`
 reads the checked generated models and renders matching English and Russian
 indexes; root [PUBLIC_API.md](../public-contract/index.md) is now only a durable legacy
 route. The index reports each domain's current stability and points to its human

@@ -41,6 +41,12 @@ protected:
     virtual auto ReceiveDataImpl(vector<uint8_t>& buf) -> size_t = 0;
     virtual void DisconnectImpl() noexcept = 0;
 
+    // Calls the reader until it returns zero, so a stream that yields one message per read is emptied in one pass
+    static auto CollectStream(vector<uint8_t>& buf, function<size_t(span<uint8_t>)> read_next) -> size_t;
+
+    // A pass over this size leaves the rest for the next one, so an endless stream cannot hold the frame
+    static constexpr size_t STREAM_PASS_LIMIT {1024 * 1024};
+
     ptr<ClientNetworkSettings> _settings;
     bool _isConnecting {};
     bool _isConnected {};

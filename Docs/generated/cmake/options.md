@@ -206,3 +206,6 @@ The canonical generated reference moved to locale-specific paths.
 
 <a id="entry-cmake-option-fo-code-coverage-30381a9ffe"></a>
 - [`entry-cmake-option-fo-code-coverage-30381a9ffe`](../../en/reference/cmake/options.md#entry-cmake-option-fo-code-coverage-30381a9ffe)
+
+<a id="entry-cmake-option-fo-fuzzing-bc3a9ec5a7"></a>
+- [`entry-cmake-option-fo-fuzzing-bc3a9ec5a7`](../../en/reference/cmake/options.md#entry-cmake-option-fo-fuzzing-bc3a9ec5a7)

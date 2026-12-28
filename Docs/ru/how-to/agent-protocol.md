@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/agent-protocol.html
 ---
 
 # Agent Protocol
-<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"b8f1001778487f7c6d618ec9af9e7876f09d114966ab5332fc709df01d9fb434"} -->
+<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"25cc86a5f760b81b4dd3efcfe9832bae960cd2f8aa5c1bc2e154cf9d1ee497c5"} -->
 FOnline Agent Protocol позволяет инструментам разработки, автоматизированному QA,
 ИИ-агентам и средствам эксплуатации наблюдать за работающим приложением и
 управлять им. Каждая роль приложения, включённая сборкой, несёт принадлежащий
@@ -110,7 +110,7 @@ python BuildTools\agent_client.py --endpoint-dir <Agent.EndpointDir> call app.st
 | `ping`, `status` | Живость, готовность, очереди и номер новейшего события |
 | `tools/list`, `tools/call` | Найти tools, доступные сессии, и вызвать один из них |
 | `operations/get`, `operations/cancel` | Следить за вызовом, ждать его или отменить |
-| `resources/list`, `resources/read` | Читать опубликованные JSON-документы |
+| `resources/list`, `resources/read` | Читать опубликованные JSON-документы; `resources/read` с `afterSeq` и `waitMs` ждёт более новую версию |
 | `events/read` | Читать журнал событий после курсора с фильтрами тем и long polling |
 
 Точные параметры, результаты и структуры приведены в сгенерированном

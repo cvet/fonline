@@ -199,6 +199,74 @@ TEST_CASE("GeometryHelper")
     CHECK(GeometryHelper::HexesInRadius(2) == 1 + GameSettings::MAP_DIR_COUNT * 3);
 }
 
+TEST_CASE("GetAxialHexes includes the whole drag rectangle in either direction")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        vector<mpos> row {{10, 10}, {11, 10}, {12, 9}, {13, 9}, {14, 8}};
+        CHECK(GeometryHelper::GetAxialHexes(row.front(), row.back(), {100, 100}) == row);
+        std::ranges::reverse(row);
+        CHECK(GeometryHelper::GetAxialHexes(row.front(), row.back(), {100, 100}) == row);
+    }
+
+    // Filter all map cells by projected position, independently of axial inversion and row parity
+    constexpr msize map_size {5, 4};
+    vector<mpos> cells {};
+
+    for (int32_t x {0}; x < map_size.width; x++) {
+        for (int32_t y {0}; y < map_size.height; y++) {
+            cells.emplace_back(map_size.from_raw_pos(x, y));
+        }
+    }
+
+    for (mpos from : cells) {
+        for (mpos to : cells) {
+            CAPTURE(from, to);
+            ipos32 a {GeometryHelper::GetHexPos(from)};
+            ipos32 b {GeometryHelper::GetHexPos(to)};
+            vector<mpos> expected {};
+
+            for (mpos hex : cells) {
+                ipos32 pos {GeometryHelper::GetHexPos(hex)};
+
+                if (pos.x >= std::min(a.x, b.x) && pos.x <= std::max(a.x, b.x) && pos.y >= std::min(a.y, b.y) && pos.y <= std::max(a.y, b.y)) {
+                    expected.emplace_back(hex);
+                }
+            }
+
+            auto selected {GeometryHelper::GetAxialHexes(from, to, map_size)};
+            REQUIRE_FALSE(selected.empty());
+            CHECK(selected.front() == from);
+            CHECK(selected.back() == to);
+            CHECK(std::ranges::is_permutation(selected, expected));
+        }
+    }
+}
+
+TEST_CASE("IntersectCircleLine tests the open disk against a finite path")
+{
+    for (bool reverse : {false, true}) {
+        int32_t x1 {reverse ? 110 : 10};
+        int32_t x2 {reverse ? 10 : 110};
+        CHECK(GeometryHelper::IntersectCircleLine(60, 39, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 40, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 41, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 260, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 10, 0, x1, 10, x2, 10));
+        CHECK(GeometryHelper::IntersectCircleLine(139, 10, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(140, 10, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(141, 10, 30, x1, 10, x2, 10));
+    }
+
+    CHECK(GeometryHelper::IntersectCircleLine(13, 14, 6, 10, 10, 10, 10));
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 5, 10, 10, 10, 10));
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 4, 10, 10, 10, 10));
+
+    // On wide maps the squared products may exceed 64 bits or differ by less than one float64 unit
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(2000000, 3000000, 3000000, 0, 0, 4000000, 0));
+    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 1600, 0, 4000, 3));
+    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 4000, 3, 1600, 0));
+}
+
 TEST_CASE("GetLineDirAngle far out on a large map")
 {
     // A short vector between pixel positions millions away from the origin keeps the angle it has near the origin,
@@ -250,11 +318,11 @@ TEST_CASE("GetHexPos and GetHexPosCoord")
     {
         // Pixels millions away from the origin resolve to the same cell, relative to its centre, as the same pixels
         // around a cell near the origin; an even column shift keeps the hex lattice aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_hex {2, 2};
+            ipos32 near_hex {2, 2};
             const ipos32 far_hexes[] {{100000, 120000}, {127000, 3000}, {64000, 127998}};
 
             for (ipos32 far_hex : far_hexes) {
@@ -743,12 +811,12 @@ TEST_CASE("GetHexMapDepth")
     {
         // The depth of a hex relative to its view's top row is the same anywhere on the map, so far views keep the
         // sub-unit layer bias that absolute depths of millions would round away; an even shift keeps hex columns aligned
-        if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+        if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
             SKIP("Map coordinates are 16-bit in this build");
         }
         else {
-            const ipos32 near_view {10, 10};
-            const ipos32 far_view {110000, 120000};
+            ipos32 near_view {10, 10};
+            ipos32 far_view {110000, 120000};
             int32_t near_origin {GeometryHelper::GetHexPos(near_view).y};
             int32_t far_origin {GeometryHelper::GetHexPos(far_view).y};
 

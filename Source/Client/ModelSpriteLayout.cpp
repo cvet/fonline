@@ -24,6 +24,100 @@ static void IncludeProjectedRange(ProjectedLayoutBounds& bounds, const pair<floa
 static auto IncludeProjectedCorner(const vec3& point, const mat44& post_direction_transform, float32_t projection_factor, bool include_shadow, float32_t shadow_margin, const vec3& ground_pos, ProjectedLayoutBounds& body_bounds, ProjectedLayoutBounds& draw_bounds) -> bool;
 static auto RoundFrameDimension(uint64_t value, bool clamp_to_max, uint64_t max_value) -> optional<int32_t>;
 
+auto UsesModelDetail(int32_t mode) noexcept -> bool
+{
+    return mode == MODEL_QUALITY_AUTOMATIC || mode == MODEL_QUALITY_MAXIMUM || mode == MODEL_QUALITY_BALANCED;
+}
+
+auto ResolveModelSpriteLevel(ModelSpriteBudget& budget, int32_t mode, int32_t count, bool close_zoom, float32_t frame_ms, float32_t cap_ms) -> int32_t
+{
+    if (mode == MODEL_QUALITY_MAXIMUM) {
+        return MODEL_SPRITE_LEVEL_DETAIL;
+    }
+    if (mode == MODEL_QUALITY_PERFORMANCE) {
+        return MODEL_SPRITE_LEVEL_LOW;
+    }
+
+    int32_t base {count <= 8 ? MODEL_SPRITE_LEVEL_DETAIL : (count <= 25 ? MODEL_SPRITE_LEVEL_FULL : (count <= 60 ? MODEL_SPRITE_LEVEL_MEDIUM : MODEL_SPRITE_LEVEL_LOW))};
+    // Ignore loading stalls and require sustained pressure before rebuilding a different mesh
+    float32_t sample {std::clamp(frame_ms, 0.0f, 80.0f)};
+
+    if (mode == MODEL_QUALITY_BALANCED) {
+        base = std::max(base, MODEL_SPRITE_LEVEL_FULL);
+    }
+    else {
+        // The thresholds fit a 60 FPS frame. A slower known cap stretches them, because its waiting is not load
+        float32_t pace {std::max(cap_ms * 60.0f / 1000.0f, 1.0f)};
+        budget.FrameMs += (sample - budget.FrameMs) * 0.08f;
+
+        if (count > 1 && budget.FrameMs > (budget.BaseLevel >= MODEL_SPRITE_LEVEL_MEDIUM ? 19.0f : 24.0f) * pace) {
+            base = std::max(base, MODEL_SPRITE_LEVEL_MEDIUM);
+        }
+        if (count > 8 && budget.FrameMs > (budget.BaseLevel == MODEL_SPRITE_LEVEL_LOW ? 26.0f : 33.0f) * pace) {
+            base = MODEL_SPRITE_LEVEL_LOW;
+        }
+    }
+
+    // A close view shows few characters large, so a small population can afford one more level of detail
+    bool discounted {mode == MODEL_QUALITY_AUTOMATIC && close_zoom && count <= 25 && base > MODEL_SPRITE_LEVEL_DETAIL};
+    int32_t target {discounted ? base - 1 : base};
+
+    if (!budget.Initialized || target == budget.Level) {
+        budget.Initialized = true;
+        budget.Level = target;
+        budget.BaseLevel = base;
+        budget.PendingLevel = target;
+        budget.PendingMs = 0.0f;
+        return budget.Level;
+    }
+
+    // Targets on one side of the level share a timer, or a population crossing a band edge would restart it forever
+    bool rising {target > budget.Level};
+
+    if ((budget.PendingLevel > budget.Level) != rising) {
+        budget.PendingMs = 0.0f;
+    }
+
+    budget.PendingLevel = target;
+    budget.PendingMs += sample;
+
+    if (budget.PendingMs >= (rising ? 300.0f : 900.0f)) {
+        budget.Level = target;
+        budget.BaseLevel = base;
+        budget.PendingMs = 0.0f;
+    }
+
+    return budget.Level;
+}
+
+auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int32_t rate, float32_t frame_ms, ModelSpriteBatch policy) -> pair<size_t, size_t>
+{
+    if (count == 0) {
+        rotation = {};
+        return {};
+    }
+
+    // Preserve fractional updates on fast frames. A slow frame never incurs a queue of obsolete poses
+    float64_t fraction {std::clamp(numeric_cast<float64_t>(frame_ms) * numeric_cast<float64_t>(rate) / 1000.0, 0.0, 1.0)};
+    rotation.Credit += numeric_cast<float64_t>(count) * fraction;
+    size_t due {iround<size_t>(std::floor(rotation.Credit))};
+    rotation.Credit -= numeric_cast<float64_t>(due);
+
+    size_t limit {count};
+
+    if (policy == ModelSpriteBatch::Moving) {
+        limit = std::min(count, std::max(size_t {32}, (count + 1) / 2));
+    }
+    else if (policy == ModelSpriteBatch::Background) {
+        limit = std::min(count, std::max(size_t {16}, (count + 3) / 4));
+    }
+
+    size_t batch {std::min(due, limit)};
+    size_t first {rotation.Offset % count};
+    rotation.Offset = (first + batch) % count;
+    return {first, batch};
+}
+
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame, isize32 max_logical_frame) -> optional<isize32>
 {
     if (!std::isfinite(min_x) || !std::isfinite(min_y) || !std::isfinite(max_x) || !std::isfinite(max_y) || min_x > max_x || min_y > max_y) {

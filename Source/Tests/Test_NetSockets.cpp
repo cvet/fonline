@@ -19,7 +19,7 @@ namespace
 
     auto AcquireTestPort() -> uint16_t
     {
-        static std::atomic<uint16_t> next_port {42000};
+        static std::atomic<uint16_t> next_port {22000};
 
         return next_port.fetch_add(1, std::memory_order_relaxed);
     }

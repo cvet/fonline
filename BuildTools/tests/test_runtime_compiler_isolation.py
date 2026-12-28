@@ -71,6 +71,7 @@ def test_runtime_generator_dependencies_survive_another_build_tree_cleanup(tmp_p
 
     pipe = "fo_runtime_test_" + uuid.uuid4().hex
     server_log = tmp_path / "compiler-server.log"
+    build_log = tmp_path / "compiler-build.log"
     monkeypatch.setenv("RoslynCommandLineLogFile", str(server_log))
     # A private server and pipe keep this regression independent of every other build on the host
     with (tmp_path / "compiler-server-output.log").open("w") as output:
@@ -81,13 +82,15 @@ def test_runtime_generator_dependencies_survive_another_build_tree_cleanup(tmp_p
                 assert server.poll() is None, "the private compiler server exited before becoming ready"
                 assert time.monotonic() < deadline, "the private compiler server did not become ready"
                 time.sleep(0.02)
+            # Two processes that append to one log can overwrite each other's lines, so the builds write their own
+            monkeypatch.setenv("RoslynCommandLineLogFile", str(build_log))
             result = subprocess.run(
                 [dotnet, "build", "Consumer.csproj", "--nologo", "-v:minimal", "-p:UseSharedCompilation=true", "-p:SharedCompilationId=" + pipe],
                 cwd=roots[0], capture_output=True, text=True, timeout=90,
             )
             (tmp_path / "first-build.log").write_text(result.stdout + result.stderr)
             assert result.returncode == 0, result.stdout + result.stderr
-            assert "CompilerServer: server - server processed compilation" in server_log.read_text()
+            assert "CompilerServer: server - server processed compilation" in build_log.read_text()
             assert len(list((roots[0] / "generated").rglob("LibraryImports.g.cs"))) == 1
             shutil.rmtree(roots[0])
 

@@ -125,6 +125,7 @@ def check_native_readback(baker: Path, work: Path, baked: Path, archive: Path,
     output = work / label
     config = work / "Reader.fomain"
     write(config, "View.ScreenWidth = 1024\nView.ScreenHeight = 768\nCommon.CachePath = Cache\n"
+          "SpriteMesh.MaxTriangles = 4096\nSpriteMesh.AreaSavingsWeight = 32\n"
           f"Baking.BakeOutput = {output.as_posix()}\n"
           "Baking.SingleThreadBaking = True\n"
           "Baking.RawCopyFileExtensions = json ttf foinfo fofrm tga\n"

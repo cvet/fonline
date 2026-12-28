@@ -47,20 +47,39 @@ public:
     void Start();
 
 private:
+    // Busy covers one batch from the moment it is taken until it is written; Requested also remembers a dispatch
+    // that came meanwhile, so data appended after the last take is not left behind
+    enum class OutputState : uint8_t
+    {
+        Idle,
+        Busy,
+        Requested,
+    };
+
     void LogSocketOperationError(string_view operation, const std::error_code& error);
 
     void OnMessage(const message_ptr& msg);
+    auto OnPing(string_view payload) -> bool;
+    void OnOutputWritten();
     void OnFail(const websocketpp::connection_hdl& hdl);
     void OnClose(const websocketpp::connection_hdl& hdl);
     void OnHttp(const websocketpp::connection_hdl& hdl);
 
     void DispatchImpl() override;
     void DisconnectImpl() override;
+    void SendNextBatch();
+    void EnqueueBatch(vector<uint8_t> batch);
     void EnqueueClose();
 
     // Weak because backend timers belong to the endpoint io_context; a wrapper retained past the endpoint must
     // not keep the backend connection alive
     connection_weak_ptr _connection {};
+    std::atomic<OutputState> _outputState {};
+
+    // Only the io thread touches these
+    bool _writePending {};
+    bool _batchInFlight {};
+    optional<string> _delayedPong {};
 };
 
 template<bool Secured>
@@ -83,10 +102,13 @@ private:
     void OnOpen(const websocketpp::connection_hdl& hdl);
     void OnFail(const websocketpp::connection_hdl& hdl);
     auto OnValidate(const websocketpp::connection_hdl& hdl) -> bool;
-    auto OnTlsInit(const websocketpp::connection_hdl& hdl) const -> websocketpp::lib::shared_ptr<ssl_context>;
+    auto OnTlsInit(const websocketpp::connection_hdl& hdl) -> websocketpp::lib::shared_ptr<ssl_context>;
+    auto LoadTlsContext() const -> websocketpp::lib::shared_ptr<ssl_context>;
 
     ptr<ServerNetworkSettings> _settings;
     NewConnectionCallback _connectionCallback {};
+    websocketpp::lib::shared_ptr<ssl_context> _tlsContext {};
+    bool _tlsReloadFailed {};
     web_server_t _server {};
     thread _runThread {};
 };
@@ -156,6 +178,19 @@ void NetworkServerConnection_WebSockets<Secured>::Start()
         }
     });
 
+    connection->set_ping_handler([weak_self, this](auto&&, auto&& payload) FO_DEFERRED {
+        auto self {weak_self.lock()};
+        return self && OnPing(string_view(payload));
+    });
+
+    connection->set_output_drained_handler([weak_self, this](auto&&) FO_DEFERRED {
+        auto self {weak_self.lock()};
+
+        if (self) {
+            OnOutputWritten();
+        }
+    });
+
     connection->set_fail_handler([weak_self, this](auto&& hdl) FO_DEFERRED {
         auto self {weak_self.lock()};
 
@@ -220,6 +255,43 @@ void NetworkServerConnection_WebSockets<Secured>::OnMessage(const message_ptr& m
 }
 
 template<bool Secured>
+auto NetworkServerConnection_WebSockets<Secured>::OnPing(string_view payload) -> bool
+{
+    // The backend queues replies without a limit, while RFC 6455 lets an endpoint answer only the latest ping
+    if (_writePending) {
+        _delayedPong = string(payload);
+        return false;
+    }
+
+    _writePending = true;
+    return true;
+}
+
+template<bool Secured>
+void NetworkServerConnection_WebSockets<Secured>::OnOutputWritten()
+{
+    FO_TRACE_ZONE(Network);
+
+    _writePending = false;
+
+    if (_delayedPong) {
+        string payload {std::move(*_delayedPong)};
+        _delayedPong.reset();
+
+        if (auto connection {_connection.lock()}) {
+            std::error_code pong_error {};
+            connection->pong(std::string(payload), pong_error);
+            _writePending = !pong_error;
+        }
+    }
+
+    if (_batchInFlight) {
+        _batchInFlight = false;
+        SendNextBatch();
+    }
+}
+
+template<bool Secured>
 void NetworkServerConnection_WebSockets<Secured>::OnFail(const websocketpp::connection_hdl& hdl)
 {
     ignore_unused(hdl);
@@ -247,24 +319,8 @@ void NetworkServerConnection_WebSockets<Secured>::OnHttp(const websocketpp::conn
 template<bool Secured>
 void NetworkServerConnection_WebSockets<Secured>::DispatchImpl()
 {
-    auto connection {_connection.lock()};
-
-    if (!connection) {
-        return;
-    }
-
-    auto buf {SendCallback()};
-
-    if (!buf.empty()) {
-        auto error {connection->send(buf.data(), buf.size(), websocketpp::frame::opcode::binary)};
-
-        if (!error) {
-            DispatchImpl();
-        }
-        else {
-            logging::write(logging::type::warning, "WebSocket send failed to {}:{}: {}", _host, _port, GetAsioErrorText(error));
-            Disconnect();
-        }
+    if (_outputState.exchange(OutputState::Requested) == OutputState::Idle) {
+        SendNextBatch();
     }
 }
 
@@ -272,6 +328,61 @@ template<bool Secured>
 void NetworkServerConnection_WebSockets<Secured>::DisconnectImpl()
 {
     EnqueueClose();
+}
+
+template<bool Secured>
+void NetworkServerConnection_WebSockets<Secured>::SendNextBatch()
+{
+    auto output_guard {scope_fail([this]() noexcept { _outputState = OutputState::Idle; })};
+
+    while (true) {
+        _outputState = OutputState::Busy;
+        vector<uint8_t> batch {SendCallback()};
+
+        if (!batch.empty()) {
+            EnqueueBatch(std::move(batch));
+            return;
+        }
+
+        OutputState expected {OutputState::Busy};
+
+        if (_outputState.compare_exchange_strong(expected, OutputState::Idle)) {
+            return;
+        }
+    }
+}
+
+template<bool Secured>
+void NetworkServerConnection_WebSockets<Secured>::EnqueueBatch(vector<uint8_t> batch)
+{
+    auto connection {_connection.lock()};
+
+    if (!connection) {
+        return;
+    }
+
+    // The batch is sent even when the wrapper is already gone: a close queued after it must not overtake the last message
+    asio::post(connection->get_raw_socket().get_executor(), [weak_connection = _connection, weak_self = weak_from_this(), this, batch = std::move(batch)]() FO_DEFERRED {
+        auto live_connection {weak_connection.lock()};
+
+        if (!live_connection) {
+            return;
+        }
+
+        auto self {weak_self.lock()};
+
+        if (self) {
+            _writePending = true;
+            _batchInFlight = true;
+        }
+
+        auto error {live_connection->send(batch.data(), batch.size(), websocketpp::frame::opcode::binary)};
+
+        if (error && self && !IsDisconnected()) {
+            logging::write(logging::type::warning, "WebSocket send failed to {}:{}: {}", _host, _port, GetAsioErrorText(error));
+            Disconnect();
+        }
+    });
 }
 
 template<bool Secured>
@@ -313,6 +424,8 @@ NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSet
     _server.clear_access_channels(websocketpp::log::alevel::all);
     _server.clear_error_channels(websocketpp::log::elevel::all);
     _server.set_access_channels(websocketpp::log::alevel::access_core);
+    // The library otherwise keeps up to 32 MB of a request body that no handshake has
+    _server.set_max_http_body_size(0);
     _server.set_open_handler([this](auto&& hdl) FO_DEFERRED { OnOpen(hdl); });
     _server.set_fail_handler([this](auto&& hdl) FO_DEFERRED { OnFail(hdl); });
     _server.set_validate_handler([this](auto&& hdl) FO_DEFERRED { return OnValidate(hdl); });
@@ -404,6 +517,16 @@ auto NetworkServer_WebSockets<Secured>::OnValidate(const websocketpp::connection
 {
     auto&& connection {_server.get_con_from_hdl(hdl)};
 
+    // The library also speaks the drafts that preceded RFC 6455, the oldest of which ignores the message size limit
+    if (connection->get_request_header("Sec-WebSocket-Version") != "13") {
+        connection->set_status(websocketpp::http::status_code::upgrade_required);
+        connection->replace_header("Sec-WebSocket-Version", "13");
+
+        auto remote_endpoint {connection->get_remote_endpoint()};
+        logging::write(logging::type::warning, "WebSocket handshake rejected from {}: unsupported protocol version", string_view(remote_endpoint));
+        return false;
+    }
+
     if (_settings->ServerNetwork.MaxBufferedInputSize > 0) {
         connection->set_max_message_size(numeric_cast<size_t>(_settings->ServerNetwork.MaxBufferedInputSize));
     }
@@ -422,17 +545,50 @@ auto NetworkServer_WebSockets<Secured>::OnValidate(const websocketpp::connection
 }
 
 template<bool Secured>
-auto NetworkServer_WebSockets<Secured>::OnTlsInit(const websocketpp::connection_hdl& hdl) const -> websocketpp::lib::shared_ptr<ssl_context>
+auto NetworkServer_WebSockets<Secured>::OnTlsInit(const websocketpp::connection_hdl& hdl) -> websocketpp::lib::shared_ptr<ssl_context>
 {
     FO_TRACE_ZONE(Network);
 
     ignore_unused(hdl);
 
+    // The files are read for every connection, so a renewed certificate needs no restart. A renewal replaces them one
+    // after the other, and a throw from here would end the listener, so a pair that fails to load keeps the previous one
+    try {
+        _tlsContext = LoadTlsContext();
+
+        if (_tlsReloadFailed) {
+            _tlsReloadFailed = false;
+            logging::write("WebSocket certificate is loaded again");
+        }
+    }
+    catch (const std::system_error& ex) {
+        if (!_tlsContext) {
+            throw;
+        }
+
+        if (!_tlsReloadFailed) {
+            _tlsReloadFailed = true;
+            logging::write(logging::type::warning, "WebSocket certificate can't be loaded, the previous one stays in use: {}", GetAsioErrorText(ex.code()));
+        }
+    }
+
+    return _tlsContext;
+}
+
+template<bool Secured>
+auto NetworkServer_WebSockets<Secured>::LoadTlsContext() const -> websocketpp::lib::shared_ptr<ssl_context>
+{
     websocketpp::lib::shared_ptr<ssl_context> ctx {websocketpp::lib::make_shared<ssl_context>(ssl_context::tls_server)};
     ctx->set_options(ssl_context::default_workarounds | ssl_context::no_sslv2 | ssl_context::no_sslv3 | ssl_context::no_tlsv1 | ssl_context::no_tlsv1_1 | ssl_context::single_dh_use);
     SSL_CTX_set_ecdh_auto(ctx->native_handle(), 1);
     ctx->use_certificate_chain_file(std::string(_settings->ServerNetwork.WssCertificate));
     ctx->use_private_key_file(std::string(_settings->ServerNetwork.WssPrivateKey), ssl_context::pem);
+
+    // A key of another type is stored beside the certificate instead of being compared with it
+    if (SSL_CTX_check_private_key(ctx->native_handle()) != 1) {
+        throw std::system_error(numeric_cast<int32_t>(ERR_get_error()), asio::error::get_ssl_category());
+    }
+
     return ctx;
 }
 

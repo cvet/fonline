@@ -611,13 +611,13 @@
     {
       "name": "Windows",
       "status": "implemented",
-      "description": "Patched PE executable or DLL, companion runtime files, PDBs when present, and resource ZIP directories unless NoRes is selected. Managed builds carry target-specific managed assemblies and the prepared runtime inside the selected resource pack. win32-win7 and win64-win7 read the canonical win32/win64 binary entry selected by the same per-binary POSTFIX.",
+      "description": "Patched PE executable or DLL, companion runtime files, PDBs when present, and .fores resource packs unless NoRes is selected. Managed builds carry target-specific managed assemblies and the prepared runtime inside the selected resource pack. win32-win7 and win64-win7 read the canonical win32/win64 binary entry selected by the same per-binary POSTFIX.",
       "id": "package.payload.Windows"
     },
     {
       "name": "Linux",
       "status": "implemented",
-      "description": "Patched executable or shared runtime, companion files, and resource ZIP directories unless NoRes is selected. Managed builds carry target-specific managed assemblies and the prepared runtime inside the selected resource pack.",
+      "description": "Patched executable or shared runtime, companion files, and .fores resource packs unless NoRes is selected. Managed builds carry target-specific managed assemblies and the prepared runtime inside the selected resource pack.",
       "id": "package.payload.Linux"
     },
     {
@@ -629,7 +629,7 @@
     {
       "name": "Web",
       "status": "implemented",
-      "description": "JavaScript, patched Wasm, HTML shell, Resources.data/Resources.js preload files, target-specific managed assemblies and runtime resources when enabled, and an optional local server helper.",
+      "description": "JavaScript, patched Wasm, HTML shell, Resources-<index>.data preload bundles with one Resources.js loader, target-specific managed assemblies and runtime resources when enabled, and an optional local server helper.",
       "id": "package.payload.Web"
     },
     {
@@ -995,5 +995,5 @@
     "artifact_pack_count": 9,
     "cli_argument_count": 21
   },
-  "contract_digest": "90f7c8382f43ab087f3970652380b0d3e54931d6c5052ad22a94d1f089cbbdb4"
+  "contract_digest": "7d907f484569057bec221f2a581d12e7ac0dcf241fdcb9b7808c2ae512e4a0f9"
 }

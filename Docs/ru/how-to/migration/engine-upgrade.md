@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/migration/engine-upgrade.html
 ---
 
 # Обновление Engine во встраивающем проекте
-<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"4e792cfd8bae55220be90f5771681f814247e2472de2d34a547c5aa536be19be"} -->
+<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"615f4af7e0295f9be634c10c532202cb2e06a99c53adac36d1d3a398bcf2a03d"} -->
 Это руководство задаёт повторяемую процедуру обновления Engine в игровом
 репозитории. Она охватывает интеграцию исходников, сгенерированные контракты,
 контент, сохранения, сеть, client runtime и документацию. Кроме того, оно
@@ -613,7 +613,7 @@ deployment, readiness, graceful stop и rollback по
 
 - Engine unit tests для изменённых native domains;
 - configure и compile каждым поддерживаемым host compiler;
-- `CompileAngelScript` и/или `CompileManagedScripts` для каждого включённого проектом scripting backend;
+- `CompileAngelScript` и/или `CompileManagedScripts` для включённых проектом backend AngelScript и Managed; скрипты Native C++ компилирует bake ресурсов;
 - `ForceBakeResources` при изменении data graph;
 - focused content/gameplay tests;
 - starter/tutorial smoke при изменении integration mechanics;

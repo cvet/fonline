@@ -135,7 +135,12 @@ void NetworkServerConnection_UdpSockets::HandlePacket(const UdpPacketInfo& packe
         return;
     }
 
+    size_t unconfirmed_bytes {_channel.GetPendingBytes()};
     _channel.HandleIncomingPayload(packet, now);
+
+    if (_channel.GetPendingBytes() < unconfirmed_bytes) {
+        RegisterDelivery(now);
+    }
 
     if (_channel.HasReadyData()) {
         _channel.ExtractReadyData(_readyData);

@@ -163,7 +163,7 @@ auto ParticleManager::CreateParticle(string_view name) -> optional<ParticleSyste
     }
 
     ParticleSystem particles {this, runtime_system.take_not_null(), GetWindResponse(name)};
-    return std::move(particles);
+    return particles;
 }
 
 ParticleSystem::ParticleSystem(ptr<ParticleManager> particle_mngr, unique_ptr<ParticleRuntimeSystem>&& runtime_system, float32_t wind_response) :
@@ -401,6 +401,11 @@ void ParticleSystem::Draw()
     _forceDraw = false;
     _renderPending = false;
     _runtimeSystem->Draw();
+}
+
+void ParticleSystem::SetTint(ucolor tint)
+{
+    _runtimeSystem->SetTint(tint);
 }
 
 void ParticleSystem::SetScale(float32_t scale)

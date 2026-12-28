@@ -122,6 +122,7 @@ balance, quests, dialog content, visual policy, and localization policy.
   the process and presentation layers.
 - [Scripting Runtime](explanation/scripting-runtime/index.md),
   [Managed C# Scripting](how-to/scripting/managed-csharp.md),
+  [Native C++ Scripting](how-to/scripting/native-cpp.md),
   [Script Lifecycle and Concurrency](how-to/scripting/lifecycle-and-concurrency.md),
   [AngelScript Style and Refactoring](how-to/scripting/style-and-refactoring.md),
   and [Remote Calls](reference/scripting/remote-calls.md) define the reusable

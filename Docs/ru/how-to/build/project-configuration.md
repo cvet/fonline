@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/project-configuration.html
 ---
 
 # Конфигурация игрового проекта
-<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"41ef8bcec279c0bb8c6ded2e5d0d8f51ce9656989495b71713163fcbe22d96bd"} -->
+<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"0249b84af4964e559bd39c2588289b3c38697383f110c6a10d0146e8898858a1"} -->
 Руководство показывает, как embedding project должен создавать `.fomain`,
 resource packs и именованные sub-configs. Точная runtime model описана в
 [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md), а
@@ -161,7 +161,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки assemblies, analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md).
+Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки assemblies, analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md). Pack с baker `NativeScript` собирает модули `.cppm` и `.ixx` из своих входных каталогов в одну библиотеку на роль; ему нужен `FO_NATIVE_SCRIPTING`, а конфигурация показана в [руководстве по скриптам на Native C++](../scripting/native-cpp.md). В одной сборке можно включить несколько backends.
 
 Допустимые fields:
 
@@ -247,7 +247,7 @@ parents применяются слева направо: поздние parents
 (cd Examples/MinimalMultiplayer && python3 validate.py)
 ```
 
-В Windows используйте варианты с `win64-`.
+В Windows запускайте тот же `validate.py` командой `python`.
 
 ## Частые ошибки
 

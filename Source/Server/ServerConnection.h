@@ -141,6 +141,7 @@ public:
     [[nodiscard]] auto NeedPing(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto NeedsPingWatchdog() const noexcept -> bool;
     [[nodiscard]] auto HasPendingPing() const noexcept -> bool;
+    [[nodiscard]] auto IsUpdateDelivering(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
     [[nodiscard]] auto GetContentUpdateFeedbackSessionId() const noexcept -> uint64_t { return _contentUpdateSourceReportReplayGuard.GetSessionId(); }

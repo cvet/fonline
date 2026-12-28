@@ -7,14 +7,14 @@ permalink: /Docs/ru/how-to/runtime/gui.html
 ---
 
 # Граница интеграции GUI
-<!-- docs-translation: {"document_id":"gui-runtime-guide","locale":"ru","source_path":"Docs/en/how-to/runtime/gui.md","source_sha256":"3653ca03d660b95b397878634d01c7e483835c84113363b06266eb7554794996"} -->
+<!-- docs-translation: {"document_id":"gui-runtime-guide","locale":"ru","source_path":"Docs/en/how-to/runtime/gui.md","source_sha256":"ffc6d8a1918250d9c1f8422c6f8f7e1c3ce192ac8ef406bc8b489136752b07d4"} -->
 > Документация движка. Переиспользуемый Engine владеет примитивами rendering, input, window, resources и script exports. Высокоуровневая GUI object model, screen stack, layout library, generated screens и авторские GUI-форматы принадлежат подключающему проекту.
 
 ## Текущее состояние
 
-Прежняя Engine library AngelScript `CoreScripts/Gui.fos` и `Input.fos` удалена, когда high-level script libraries во время интеграции Managed C# перешли во владение подключающего проекта. Старый generated GUI runtime reference выведен из эксплуатации вместе с ней, поскольку его source contract больше не существует в Engine.
+В Engine нет GUI library ни для одного script backend и нет generated GUI reference. Эту library пишет подключающий проект, и он же ею владеет.
 
-Это маршрут владения, а не compatibility specification удалённой library. Не восстанавливайте удалённые `.fos` только ради сохранения генератора документации Engine и не выводите Managed C# GUI API из старых AngelScript types.
+Эта страница показывает, кто чем владеет. GUI API она не определяет.
 
 ## Что предоставляет Engine
 
@@ -22,9 +22,9 @@ permalink: /Docs/ru/how-to/runtime/gui.html
 - renderer, sprites, atlases, render targets, fonts, text, effects, video и drawing exports;
 - независимые от backend metadata и generated script bindings нативных API;
 - client lifecycle hooks, на которые может подписаться GUI проекта;
-- backend AngelScript и Managed C#, через которые проект реализует GUI library.
+- backend AngelScript, Managed C# и необязательный Native C++, через которые проект реализует GUI library.
 
-Нативный presentation contract описан во [Frontend и рендеринге](../../explanation/rendering/), backend-neutral bindings — в [Скриптовом runtime](../../explanation/scripting-runtime/), а authoring/runtime C# — в [Скриптах Managed C#](../scripting/managed-csharp.md).
+Нативный presentation contract описан во [Frontend и рендеринге](../../explanation/rendering/), backend-neutral bindings — в [Скриптовом runtime](../../explanation/scripting-runtime/), authoring/runtime C# — в [Скриптах Managed C#](../scripting/managed-csharp.md), а модули C++ — в [Нативных скриптах C++](../scripting/native-cpp.md).
 
 ## Что должен документировать проект
 
@@ -47,5 +47,6 @@ permalink: /Docs/ru/how-to/runtime/gui.html
 - `Source/Scripting/*ScriptMethods.cpp`
 - `Source/Scripting/AngelScript/`
 - `Source/Scripting/Managed/`
+- `Source/Scripting/Native/`
 - `Docs/en/explanation/rendering/`
 - `Docs/en/explanation/scripting-runtime/index.md`

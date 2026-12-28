@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/migration-guard.html
 ---
 
 # Защита миграций идентичностей
-<!-- docs-translation: {"document_id":"project-migration-guard","locale":"ru","source_path":"Docs/en/how-to/project/migration-guard.md","source_sha256":"a38fa02c5e999e72cc17cca3c6baecf1a4f2fca2d44599fb55cd7aeebbfdb36c"} -->
+<!-- docs-translation: {"document_id":"project-migration-guard","locale":"ru","source_path":"Docs/en/how-to/project/migration-guard.md","source_sha256":"434cbdba3a1b2013e8d2da3b12619d66c983c4dd749148595e9b34b6e058e16b"} -->
 Сохранённые сущности и авторский контент ссылаются на прототипы, имена свойств и
 значения enum по имени. Переименование или удаление без `///@ MigrationRule`
 оставляет сохранённые данные указывающими в пустоту, а повторное объявление
@@ -42,9 +42,9 @@ permalink: /Docs/ru/how-to/project/migration-guard.html
 | `property <Owner> <Name>` | `///@ Property` в скриптовых или нативных исходниках, `FO_ENTITY_PROPERTY` в нативных исходниках | `MigrationRule Property <Owner> Rename` или `Remove` | имя выведено из употребления или является источником `Rename`/`Remove` |
 | `enum <Enum> <Value>` | `///@ Enum` в скриптовых или нативных исходниках, классы `///@ ExportEnum` в нативных исходниках | `MigrationRule Enum <Enum> <Old> <New>` | значение выведено из употребления или является источником правила `Enum` |
 
-Правила читаются так же, как их читает `MetadataBaker`: из любого файла `.fos`
-или `.cs` пакета со сборщиком ресурсов `Metadata`, поэтому проекты на
-AngelScript и Managed проверяются одинаково. Поддерживаются источники в кавычках
+Правила читаются так же, как их читает `MetadataBaker`: из любого файла `.fos`,
+`.cs`, `.cppm` или `.ixx` пакета со сборщиком ресурсов `Metadata`, поэтому
+исходники AngelScript, Managed C# и Native C++ проверяются одинаково. Поддерживаются источники в кавычках
 (`"Local knowledge"`), имена компонентов через точку (`Grid.ToMap`) и мигратор
 вида `Namespace::Function` или `Class.Function`. Правило, записанное для
 регистратора полей RefType (`<RefType>RefType`), засчитывается этому RefType.

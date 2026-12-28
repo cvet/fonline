@@ -172,8 +172,8 @@ public:
     [[nodiscard]] auto GetTypeNamePlural() const noexcept -> hstring { return _props.GetRegistrar()->GetTypeNamePlural(); }
     [[nodiscard]] auto GetProperties() const noexcept -> ptr<const Properties> { return &_props; }
     [[nodiscard]] auto GetPropertiesForEdit() noexcept -> ptr<Properties> { return &_props; }
-    [[nodiscard]] auto IsDestroying() const noexcept -> bool { return _isDestroying.load(std::memory_order_acquire); }
-    [[nodiscard]] auto IsDestroyed() const noexcept -> bool { return _isDestroyed.load(std::memory_order_acquire); }
+    [[nodiscard]] auto IsDestroying() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) != LifecycleState::Alive; }
+    [[nodiscard]] auto IsDestroyed() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) == LifecycleState::Destroyed; }
     [[nodiscard]] auto GetValueAsInt(ptr<const Property> prop) const -> int32_t;
     [[nodiscard]] auto GetValueAsInt(int32_t prop_index) const -> int32_t;
     [[nodiscard]] auto GetValueAsAny(ptr<const Property> prop) const -> any_t;
@@ -196,7 +196,7 @@ public:
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data);
+    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
     void SetValueAsInt(ptr<const Property> prop, int32_t value);
     void SetValueAsInt(int32_t prop_index, int32_t value);
     void SetValueAsAny(ptr<const Property> prop, const any_t& value);
@@ -239,11 +239,22 @@ protected:
     virtual ~Entity();
 
     auto GetInitRef() noexcept -> ptr<Properties> { return &_props; }
+    auto IsUnloading() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) == LifecycleState::Unloading; }
+    void MarkAsUnloading() noexcept;
 
 protected:
     virtual auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult;
 
 private:
+    // An entity only moves forward here and reports IsDestroying from the first step after Alive
+    enum class LifecycleState : uint8_t
+    {
+        Alive,
+        Unloading,
+        Destroying,
+        Destroyed,
+    };
+
     auto FindEventCallbacks(string_view event_name) noexcept -> nptr<vector<EventCallbackData>>;
     auto EnsureEventCallbacks(string_view event_name) -> ptr<vector<EventCallbackData>>;
     void SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallbackData&& callback, string_view event_name);
@@ -253,8 +264,7 @@ private:
     optional<map<string, vector<EventCallbackData>>> _events {};
     optional<TimeEventList> _timeEvents {};
     optional<InnerEntityMap> _innerEntities {};
-    std::atomic_bool _isDestroying {};
-    std::atomic_bool _isDestroyed {};
+    std::atomic<LifecycleState> _lifecycleState {};
     mutable std::atomic_int _refCounter {1};
 #if FO_MANAGED_SCRIPTING
     mutable std::atomic_int _scriptRefCounter {};
@@ -313,8 +323,8 @@ private:
         FO_TRACE_ZONE_NAMED(Script, Name.c_str());
 
         if (_entity->IsGlobal()) {
-            array<NativeDataProvider::StorageEntryType, sizeof...(Args)> temp_storage {};
-            size_t storage_index {0};
+            [[maybe_unused]] array<NativeDataProvider::StorageEntryType, sizeof...(Args)> temp_storage {};
+            [[maybe_unused]] size_t storage_index {0};
             array<ptr<void>, sizeof...(Args)> args_data {([&] { return NativeDataProvider::NormalizeArg(args, temp_storage[storage_index++]); }())...};
 
             auto accessor {make_ptr(&NativeDataProvider::NATIVE_DATA_ACCESSOR)};
@@ -323,8 +333,8 @@ private:
             return FireEvent(call);
         }
         else {
-            array<NativeDataProvider::StorageEntryType, sizeof...(Args) + 1> temp_storage {};
-            size_t storage_index {0};
+            [[maybe_unused]] array<NativeDataProvider::StorageEntryType, sizeof...(Args) + 1> temp_storage {};
+            [[maybe_unused]] size_t storage_index {0};
             nptr<Entity> first_arg {_entity};
             array<ptr<void>, sizeof...(Args) + 1> args_data {make_ptr(first_arg.get_pp()).void_cast(), ([&] { return NativeDataProvider::NormalizeArg(args, temp_storage[storage_index++]); }())...};
 

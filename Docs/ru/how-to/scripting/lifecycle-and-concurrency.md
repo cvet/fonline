@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"6ee615ed7fa4f7b58f8c090e5b4ab609a24d09662f0168d4484a7b1102bbb366"} -->
-> Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для AngelScript и Managed C#, а затем явно называет правила каждого языка. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"9f77a26d1f920703dea7dc2c7f9de548764afe8e391d1a7a010548b02865cbe7"} -->
+> Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для всех скриптовых backend, а затем явно называет правила каждого: AngelScript — в основном тексте, Managed C# и Native C++ — в отдельных разделах. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
 
@@ -55,13 +55,14 @@ dispatchers в другой форме. Указывайте только док
 
 - [Скриптовый runtime](../../explanation/scripting-runtime/) — полная скриптовая подсистема и путь нативной привязки.
 - [Скрипты Managed C#](managed-csharp.md) — managed-конфигурация, generated assemblies, attributes, async scheduling, analyzers, runtime loading, packaging и поддержка платформ.
+- [Нативные скрипты C++](native-cpp.md) — модули скриптов C++20, их сгенерированный API и сборка библиотек.
 - [Модель сущностей](../../explanation/entity-and-property-model/) — владение сущностями, свойствами, holder и destruction.
 - [Серверный runtime](../../explanation/runtime/server.md) и [клиентский runtime](../../explanation/runtime/client.md) — side-specific loops и managers.
 - [Удалённые вызовы](../../reference/scripting/remote-calls.md) — сетевые entry points и границы авторитетности.
 - [Nullability.md](../../../Nullability.md) — handles, которые могут исчезнуть до возобновления continuation.
 - [сгенерированный справочник API](../../../generated/api/index.md) — текущие сигнатуры методов, атрибуты, настройки и ссылки на исходный код.
 
-Миграции документов — синхронные callbacks своего dispatcher, выполняемые до загрузки свойств сущности. Оба backend передают отделённые значения и исходный документ только для чтения; `false` сохраняет сериализованное значение. Нельзя приостанавливать выполнение, сохранять контекст документа или изменять сущности. AngelScript блокирует прямые вызовы `[[PropertyMigrator]]` и `[[ProtoMigrator]]`. Точные сигнатуры и связывание описаны в [AngelScript](style-and-refactoring.md#миграции-документов) и [Managed C#](managed-csharp.md#миграция-свойств-документа).
+Миграции документов — синхронные callbacks своего dispatcher, выполняемые до загрузки свойств сущности. Оба языковых backend передают отделённые значения и исходный документ только для чтения; `false` сохраняет сериализованное значение. Нельзя приостанавливать выполнение, сохранять контекст документа или изменять сущности. AngelScript блокирует прямые вызовы `[[PropertyMigrator]]` и `[[ProtoMigrator]]`. Точные сигнатуры и связывание описаны в [AngelScript](style-and-refactoring.md#миграции-документов) и [Managed C#](managed-csharp.md#миграция-свойств-документа).
 
 ## Проверенные пути исходного кода
 
@@ -102,6 +103,9 @@ dispatchers в другой форме. Указывайте только док
 - `Source/Scripting/Managed/CoreScripts/Sync.cs`
 - `Source/Scripting/Managed/ManagedScriptBackend.cpp`
 - `Source/Scripting/Managed/ManagedRuntime.cpp`
+- `Source/Scripting/Native/NativeScriptHost.cpp`
+- `Source/Scripting/Native/NativeScriptBackend.cpp`
+- `Source/Scripting/Native/Sdk/NativeScriptSdk.h`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_compiler.cpp`
 - `ThirdParty/AngelScript/sdk/angelscript/source/as_scriptengine.cpp`
 - `Source/Tests/Test_AngelScriptCall.cpp`
@@ -122,7 +126,7 @@ dispatchers в другой форме. Указывайте только док
 
 | Фаза | Владелец | Важная граница |
 |---|---|---|
-| Компиляция и bake | Компилятор AngelScript и Managed C# baker/Roslyn | Атрибуты, использование callbacks, nullable values, generated bindings и synchronization contracts проверяются до runtime. |
+| Компиляция и bake | Компилятор AngelScript, Managed C# baker/Roslyn и сборка нативных модулей | Атрибуты, использование callbacks, nullable values, generated bindings и synchronization contracts проверяются до runtime. |
 | Инициализация модуля | `ScriptSystem::InitModules()` | Init functions выполняются по возрастанию приоритета, пока присваивание globals временно разрешено. |
 | Инициализация сущности | `EntityManager::CallInit()` | Сущность отмечается инициализированной, срабатывает её событие `On*Init`, затем выполняется необязательный сохранённый callback `InitScript`. |
 | Dispatch callback | Client loop или server worker job | Events, time events, remote calls и native re-entry вызывают атрибутированные функции через принадлежащий им API. |
@@ -206,13 +210,64 @@ Time event остаётся зарегистрированным, пока вы�
 
 Свойства движка принимают только реакции после записи. Движок записывает их вместе с производным состоянием движка, например клетку существа вместе с полем карты, поэтому регистрация преобразующего setter для такого свойства бросает `Engine property accepts post-setters only`. Реакция, которой нужен переход, читает новое значение в post-set handler; свойства, объявленные проектом, сохраняют преобразующие setters.
 
+Списки ID, которые ведёт сам движок, не принимают скриптовых callback вовсе: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя. Движок записывает их посреди перемещения, смены персистентности или уничтожения, где callback мог бы переместить или уничтожить те же сущности. Подписка бросает `Property does not accept post-setters`. Реагируйте на событие самого изменения, например `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` или `Game.OnItemFinish`.
+
 Managed callbacks разрешают enum-идентификаторы компонентов в точные имена с точкой: `ItemProperty.Component_Value` выбирает `Component.Value`. Правило общее для getters, преобразующих setters и sync/async post-set callbacks. Подчёркивания плоских имён сохраняются.
+
+### Callback свойств персистентности
+
+`MakePersistent` изменяет `ExplicitlyPersistent` через обычный setter свойства
+перед рекурсивным обновлением персистентности графа сущностей. Реакция после записи
+может уничтожить корневую сущность или её текущую карту. Нативный владелец удерживает
+корень на время callback, затем проверяет его lifetime и текущий доступ к сущности
+до входа в любую из двух рекурсивных веток persistence. Завершение lifetime корня
+вызывает lifecycle-исключение вместо продолжения прохода по БД и повторного создания
+удалённых записей.
+
+Явный запрос для сущности, которая уже уничтожается или выгружается, например из
+`Game.OnCritterFinish` или `Game.OnCritterUnload`, вызывает исключение до изменения
+`ExplicitlyPersistent`. Меняйте персистентность до уничтожения или выгрузки сущности.
+
+Перемещение с сохранением живой сущности само по себе не является отказом. Операция
+может продолжиться для живой сущности под корректным текущим cover вызывающего;
+пропущенный lock она не получает. Это гарантия исключений `Basic`: отказ не
+откатывает изменение свойства или валидные эффекты callback, включая перемещение
+и уничтожение. Перед продолжением или повтором заново проверьте lifetime, текущие
+parent links и необходимый cover; удерживаемый handle не доказывает, что исходный
+граф сущности сохранился.
 
 ### Граница preload персистентности
 
 `Game.OnCritterPreLoad` является серверным migration hook для существующего сохранённого существа. Он срабатывает один раз после восстановления свойств существа, инвентаря и вложенных сущностей и после регистрации существа, но до входа на карту или в группу вне карты, обработки видимости, `OnCritterInit(critter, false)` и `OnCritterLoad`. Новые существа это событие не получают.
 
 Callback выполняется при заблокированных map transfers. Ограничьте его нормализацией собственных сохранённых свойств и инвентаря существа: остальной мир может быть восстановлен лишь частично, а разрешение, загрузка или перемещение других сохранённых сущностей на этой фазе не поддерживаются. Handler может явно уничтожить существо, чтобы отбросить устаревший сохранённый граф. Исключение или остановка цепочки событий вместо этого помечает загрузку неуспешной и оставляет сохранённую запись для диагностики. Полный порядок загрузки и поведение player-bound описаны в [серверном runtime](../../explanation/runtime/server.md).
+
+### Персистентность при выгрузке криттера
+
+`ServerEngine::UnloadCritter` требует отсоединить криттера от его игрока
+и вызывает `ServerEntity::MarkAsUnloading()` перед `Game.OnCritterUnload`.
+Выгрузка — это состояние жизненного цикла любой серверной сущности, которая
+покидает память и сохраняет свою запись: `IsDestroying` уже равен `true`,
+поэтому действуют все проверки, запрещающие начинать с ней новую работу, но
+изменения её собственных persistent properties по-прежнему записываются в БД
+и переживают последующую загрузку. `MarkAsDestroying()` завершает это
+состояние сразу после возврата из события, поэтому продолжение после
+приостановки ничего не сохраняет.
+
+Нативное удаление с карты и остальные этапы выгрузки не сохраняют свои
+временные изменения свойств: поля карты и гекса в БД остаются такими,
+какими были до разборки тела. Обычная загрузка по-прежнему очищает `MapId`
+перед preload и начинает через вход на глобальную карту; сохранение полей
+в БД не меняет эту политику. Обычное уничтожение и запись после
+`IsDestroyed` не обновляют и не создают запись заново. Выход из учётной
+записи и фактическая выгрузка криттера остаются разными событиями;
+момент выгрузки оставшегося в мире тела определяет игра.
+
+Engine-owned проверки `ServerCritterUnloadPersistsCallbackChanges` и
+`ServerCritterFinishDoesNotPersistChangesOrRecreateRecords` в
+`Source/Tests/Test_ServerEntityLifetime.cpp` проверяют границу callback
+и разборки тела, возврат свойства к значению по умолчанию, настоящую
+загрузку и обычное завершение сущности.
 
 ### Time events после перезагрузки из базы данных
 
@@ -307,9 +362,38 @@ Server callbacks могут выполняться конкурентно. Дв�
 
 `Game.Sync(...)` несёт `[[Async]]`, поэтому marker распространяется на непосредственных script callers даже тогда, когда получение завершается без suspension AngelScript context.
 
+### Handles реестра и фильтрованные scans криттеров
+
+`Game.GetCritters(CritterFindType.Any)` получает snapshot handles зарегистрированных
+криттеров, не читая их mutable properties и не получая entity cover. Возвращённый
+handle не разрешает последующее чтение или изменение. Получите полный необходимый
+cover, затем повторно проверьте lifetime, membership и используемые операцией
+свойства после каждого acquisition, который может приостановиться.
+
+Native export возвращает `vector<refcount_ptr<Critter>>`. Владельцы snapshot
+остаются в native call frame до вставки всех результатов в массив backend;
+исключение при вставке освобождает оставшихся native-владельцев при раскрутке
+стека. Это сохраняет native storage, допуская логическое уничтожение: к началу
+acquisition возвращённый handle уже может относиться к уничтоженному криттеру.
+Ссылки backend и entity cover вызывающего имеют отдельные сроки жизни.
+
+Та же native-граница владения действует для всех перегрузок, читающих реестр:
+`Game.GetMaps`, `Game.GetLocations`, `Game.GetAllItems` и
+`Game.GetOnlinePlayers`. Их результаты `vector<refcount_ptr<T>>` удерживают каждую
+сущность до вставки в массив backend. Это владение не добавляет entity cover
+и не меняет существующих требований доступа у фильтров.
+
+Другие фильтры `Game.GetCritters` и все перегрузки `Game.GetAllNpc` читают mutable
+состояние кандидатов. Вызывающий должен заранее покрыть каждого криттера в snapshot
+реестра, включая исключённых фильтром принадлежности игроку или prototype кандидатов.
+Отсутствие cover вызывает обычное script exception до защищённого native property
+read; scan не получает отсутствующий lock. Для выборочной работы начните с `Any`,
+явно получите cover нужных сущностей и фильтруйте только при удержании необходимого
+им cover.
+
 ### Cover нативного входа
 
-Каждое server-side AngelScript execution входит через `ServerEngine::RunScriptContext()` и получает собственный вложенный `SyncContext`; event, setter или remote-call dispatcher не создаёт ещё одну script scope вокруг handler. Native entry points могут установить начальный cover внутри активного context до dispatch.
+Каждое серверное выполнение скрипта в любом backend входит через `ServerEngine::RunScriptContext()` и получает собственный вложенный `SyncContext`; event, setter или remote-call dispatcher не создаёт ещё одну script scope вокруг handler. Native entry points могут установить начальный cover внутри активного context до dispatch.
 
 Для входящего server remote call `Process_RemoteCall()` синхронизирует аргумент `Player` непосредственно перед вызовом script handler. Entity widening включает контролируемого игроком `Critter` и обратную связь critter-to-player, поэтому handler может читать эту связанную пару без дополнительного `Game.Sync(...)`. Независимо разрешённые сущности всё ещё требуют явного полного cover. Последующий `Game.Sync(...)` заменяет entry cover, поэтому снова включите player или controlled critter, если они нужны следующей операции.
 
@@ -387,7 +471,7 @@ logic worker. Контракт общий для backends, а не проект�
 script export, native call graph которого восстанавливает недостающее покрытие
 через `SyncEntity` / `SyncEntities` или другое запрещённое получение, для движка
 и для native-каталогов проекта; см.
-[Аудит покрытия сущностей и безопасности исключений в игровом проекте](../project/native-safety-audits.md).
+[Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте](../project/native-safety-audits.md).
 
 ## Владение изменяемым состоянием
 
@@ -416,9 +500,22 @@ Managed C# входит в те же независимые от backend кон�
 - Server cover объявляется и проверяется через `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]` и `CoverReach`. Roslyn-диагностики `FOSYNC001`–`FOSYNC005` и `FOSYNC009`–`FOSYNC011` находят неверные targets, пропущенное распространение, entry declarations, probe вместо захвата cover, покрытые collections и cover, не подтверждённый заново после `await`; `FOSYNC006` и `FOSYNC007` выведены из употребления, потому что область lock — ref struct, и компилятор запрещает удерживать её через `await`.
 - Cover обычно не переживает `await`. Сохраняйте его только через явный `[PreservesCover]` contract поддерживаемой операции; иначе после resumption заново разрешите mutable state и получите полный cover.
 - Named invocation требует `[CallableByName]`. Allowlist административных и внутренних named calls — разные границы; не расширяйте одну ради другой.
-- Delegates, сохраняемые после вызова, являются GC roots managed backend. Для отписки timer нужна та же identity delegate. Native reference objects, удерживаемые managed-кодом, следуют generated-контракту владения `__AddRef` / `__Release`.
+- Delegates, сохраняемые после вызова, являются GC roots managed backend. Для отписки timer нужна та же identity delegate. Обёртки native objects с подсчётом ссылок автоматически получают или принимают lease на generated-границе. Сохраняйте обёртку между вызовами и используйте `using` / `Dispose()` для детерминированного освобождения; `__AddRef` / `__Release` — закрытые детали реализации, а не script-вызовы управления владением.
 
 Полные детали generated project, marshalling значений, runtime isolation, packaging, платформ и миграции находятся в [Скриптах Managed C#](managed-csharp.md). Этот раздел является lifecycle crosswalk, а не вторым конкурирующим руководством C#.
+
+## Эквиваленты Native C++
+
+Нативные модули входят в те же контракты через сгенерированный модуль `NativeApi`:
+
+- `<Stem>Init(NativeApi::ModuleContext&)` выполняется, пока библиотека инициализируется, до инициализаторов модулей движка. `ModuleContext::AddInitFunc(name, priority, fn)` добавляет работу к этим инициализаторам по тому же возрастанию приоритета.
+- Место атрибутов занимают вызовы регистрации: `Subscribe` для событий, `Bind_<Name>` для remote calls, `SetPropertyGetter` и родственные методы для свойств, `MakeScriptFunc` для callback, который передаётся в API движка, например в time event.
+- Callback не может приостановиться. Работу, которую нужно продолжить позже, запускают как time event; там она заново разрешает сущности и получает cover.
+- Каждый callback входит через `RunScriptContext()` с собственным вложенным synchronization context. Cover нативного кода не доказывает ни один анализатор, поэтому единственная защита — проверка доступа во время выполнения.
+- Обёртка сущности удерживает объект в памяти, но не сохраняет его живым в игре. Проверяйте `IsDestroyed()` после любого вызова, который может уничтожить сущность, и не храните обёртки в статических переменных.
+- Состояние принадлежит `ModuleContext::GetModuleState<T>()`: по одному объекту на движок.
+
+Полный контракт описывает руководство [Нативные скрипты C++](native-cpp.md).
 
 ## Уничтожение и завершение
 
@@ -429,6 +526,7 @@ Managed C# входит в те же независимые от backend кон�
 - Client и server shutdown очищают global events/time events и по порядку освобождают owned runtime entities. Server teardown сохраняет постоянные документы custom entities и свойства ID держателей; явное игровое уничтожение остаётся отдельной удаляющей операцией.
 - `AngelScriptBackend` уничтожает context manager, затем вызывает `asIScriptEngine::ShutDownAndRelease()`, пока modules, types, behaviours и backend links ещё доступны. Исправленный shutdown AngelScript вызывает exits модулей, освобождает globals, выполняет полные проходы garbage collection до опустошения или стабилизации live set, удаляет modules, повторяет collection и сообщает о неосвобождаемых survivors до сброса backend links.
 - `ManagedScriptBackend` прекращает приём работы, в порядке владельца опустошает или отклоняет ожидающие scheduler entries, освобождает managed handles и свой backend load scope, оставляя shutdown общего Mono runtime владельцу `ManagedRuntime`. Backend assemblies изолированы `ManagedLoadContextHost`; не используйте process-global static state вместо владельца экземпляра движка.
+- `NativeScriptBackend` вызывает точку завершения своей библиотеки, которая освобождает состояние модулей и захваченные ссылки этого движка. Сама библиотека остаётся загруженной до выхода из процесса.
 
 Условие остановки garbage collection — **опустошение или стабилизация**, а не обязательное опустошение. Стабильный live set может содержать неосвобождаемых survivors; shutdown сообщает о них для диагностики и продолжает упорядоченный teardown.
 
@@ -456,7 +554,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 - Перепроверяйте то, что скрипты ещё могут изменить: принадлежность инвентарю и карте, владельца, слоты и другие свойства. Нативный клиентский код, продолжающий работу после script callback, перепроверяет принадлежность, а не уничтожение, как это делает `CritterView::ApplyAuthoritativeItemSlotMove`.
 - Граница времени жизни — кадр. `Yield`, `await`, time events, delayed callbacks и сущности, хранимые между кадрами в полях, статиках или кешах, по-прежнему требуют обработки уничтоженного handle.
 - Движок может вызвать property callback для сущности, которую он уже разбирает. Такая сущность сообщает `IsDestroying`, другие сущности того же разбора могут быть уже уничтожены, и callback, которому нельзя действовать при разборе, проверяет это.
-- Редактирующий API Mapper, например `Game.DeleteEntity` и `Game.UnloadMap`, уничтожает синхронно. Скрипты Mapper и нативный код, достижимый из callbacks Mapper, продолжают перепроверку после этих вызовов.
+- Редактирующий API Mapper, например `Game.DeleteEntity` и `Game.UnloadMap`, уничтожает синхронно. Скрипты Mapper после этих вызовов перепроверяют удерживаемые сущности. Клиентский код отображения, общий с Mapper, уничтожение не проверяет, поэтому не удаляйте существо и не выгружайте его карту изнутри callback анимации или поиска пути этого существа или карты: сделайте это после возврата из callback.
 
 Новый клиентский script API, удаляющий сущности, следует тому же контракту: синхронно отсоединяет и уничтожает через `DeferTeardown`.
 
@@ -480,6 +578,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 |---|---|
 | Callback attribute или правило прямого вызова AngelScript | `Test_AngelScriptAttributes` и project `CompileAngelScript`/bake. |
 | Managed callback, named call или async signature | `Test_ManagedScriptBaker`, managed core tests и project `CompileManagedScripts`/bake. |
+| Callback, привязка или состояние нативного модуля | `Test_NativeScripting`, bake модулей проекта и запуск каждой затронутой роли. |
 | Политика mutable global/static | `Test_AngelScriptBaker` для AngelScript; managed owner/isolation tests и project compile для C#. |
 | `Yield` / `ScriptTask.Delay` или планирование context | Затронутый AngelScript context test или managed async/callback-context tests плюс затронутый client/server runtime test. |
 | Server cover, singleton lock или access validation | `Test_EntitySync`, затронутые script-method/entity tests и runtime-путь проекта. |

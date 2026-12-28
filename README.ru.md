@@ -5,7 +5,7 @@ locale: ru
 document_id: repository-home
 permalink: /README.ru.html
 ---
-<!-- docs-translation: {"document_id":"repository-home","locale":"ru","source_path":"README.md","source_sha256":"a216ebc02872baa02bf62293c263dc21301dbf187ccdd7c61e47a5002c183feb"} -->
+<!-- docs-translation: {"document_id":"repository-home","locale":"ru","source_path":"README.md","source_sha256":"068781ed4f19863da1f1c0328a143d201b7629e04759f1d49577dc5022f5fa02"} -->
 # FOnline Engine
 
 [Правила версий движка](Docs/ru/how-to/release/versioning.md) · [История изменений](Docs/ru/reference/changelog.md)
@@ -26,15 +26,15 @@ RPG сообщества. Актуальный пример — [Last Frontier](
 - **Многопользовательская архитектура прежде всего.** Это не одиночный движок с
   добавленной впоследствии сетью: авторитетный сервер, реплицируемое состояние
   сущностей и разделение клиента и сервера заложены в основу модели сущностей.
-- **Полный вертикальный стек.** Сервер, клиент, mapper, редактор, resource baker,
-  компилятор скриптов, runner тестов и автообновление собираются из одних
+- **Полный вертикальный стек.** Сервер, клиент, редактор карт, viewer ресурсов,
+  resource baker, компилятор скриптов, runner тестов и автообновление собираются из одних
   исходников единым конвейером CMake.
 - **Чистое разделение движка и игры.** Движок остаётся переиспользуемым
   подмодулем; игра владеет контентом, скриптами, конфигурацией, брендом и
   политикой выпуска. Обновления движка не переносят в игру его продуктовую
   политику.
-- **Контент на основе данных.** Прототипы, карты, локализация и GUI
-  создаются как текстовые ресурсы и запекаются в runtime-пакеты, удобные для
+- **Контент на основе данных.** Прототипы, карты, локализация, эффекты и
+  описания моделей создаются как текстовые ресурсы и запекаются в runtime-пакеты, удобные для
   diff, review и инструментов.
 - **Работает там, где находятся игроки.** Нативные Windows, Linux и macOS,
   Android и iOS, а также WebAssembly-клиент, работающий в браузере через
@@ -59,7 +59,10 @@ RPG сообщества. Актуальный пример — [Last Frontier](
 
 ### Скрипты
 
-- Игровые скрипты AngelScript и Managed C# поверх независимой от backend скриптовой системы; Native scripting остаётся зарезервированным placeholder.
+- Игровые скрипты на AngelScript или Managed C# поверх независимой от backend
+  скриптовой системы и опциональные модули скриптов на C++20 для подсистем,
+  которым нужна скорость нативного кода. Все backend используют общие сущности,
+  события и remote call и могут работать вместе.
 - Нативный API экспортируется в скрипты генератором кода из аннотаций `///@`:
   методы, свойства, события, remote call и enum автоматически остаются
   согласованными с исходниками C++.
@@ -94,7 +97,11 @@ RPG сообщества. Актуальный пример — [Last Frontier](
 - Импорт классических 2D-форматов Fallout FRM, Arcanum ART и других устаревших
   форматов рядом с PNG/TGA.
 - Интерактивные инструменты на самом движке: Mapper с окнами карт и контента и
-  редактированием SPARK, а также отдельные viewer анимаций и запечённых частиц.
+  редактированием SPARK, а также отдельные viewer анимаций, частиц и геометрии
+  спрайтов.
+- Опциональный агентский интерфейс, через который автоматизация и AI-клиенты
+  наблюдают за работающим сервером, клиентом или Mapper и управляют ими в
+  пределах выданных прав.
 
 ### Инженерное качество
 
@@ -114,11 +121,11 @@ Your game repository                      FOnline engine (this repo, embedded as
 ────────────────────                      ────────────────────────────────────────────────
 content: protos, maps,            ┌──►    Applications — client/server/tool entry points
 dialogs, texts, GUI               │       Client & Server runtimes — views vs. authority
-AngelScript / C# game logic embeds │      Common model — entities, properties, protos,
+game scripts (AS, C#, C++) embeds │       Common model — entities, properties, protos,
 .fomain configuration      ───────┤                      maps, networking, config
 native extensions                 │       Frontend — windows, input, audio, renderers
-CMake presets, CI,                │       Scripting — AngelScript + Managed C# bridges + generated API
-release policy                    └──►    Tools & BuildTools — bakers, mapper, editor,
+CMake presets, CI,                │       Scripting — AngelScript, Managed C#, Native C++ + generated API
+release policy                    └──►    Tools & BuildTools — bakers, mapper, viewers,
                                                      CMake stages, codegen, packaging
 ```
 
@@ -135,7 +142,7 @@ GameProject/
 ├── CMakeLists.txt          # project entry point that includes engine build logic
 ├── CMakePresets.json       # project presets and platform variants
 ├── GameName.fomain         # master project configuration
-├── Scripts/                # game AngelScript or Managed C# modules
+├── Scripts/                # game AngelScript, Managed C#, or Native C++ modules
 ├── SourceExt/              # optional project-native C++ extensions
 ├── Critters/ Items/ Maps/  # game content and prototypes
 └── Dialogs/ Texts/         # dialogs and localization
@@ -159,7 +166,8 @@ GameProject/
 - **Создавайте частицы:** [Формат и исполнение частиц](Docs/ru/how-to/content/particle-format.md) и [сгенерированный справочник](Docs/ru/reference/particle-format/index.md) — выбор SPARK/Effekseer, авторинг `.spark`/`.efkproj`, запекание `.spk`/`.efk`, инструменты Mapper, runtime route и интеграция с моделями и скриптами.
 - **Привязывайте TrueType-шрифты и раскладывайте текст:** [форматы шрифтов и компоновка текста](Docs/ru/how-to/content/font-format.md) и [сгенерированный справочник](Docs/ru/reference/font-format/index.md) - шрифт по умолчанию, привязка лиц, цветные лица, конвертер bitmap-шрифтов, измерение, перенос, флаги отрисовки, цвета и проверка.
 - **Изучайте контракты интеграции проекта:** [справочник CMake](Docs/ru/reference/cmake/index.md), [справочник BuildTools CLI](Docs/ru/reference/buildtools/index.md), [справочник helper CLI](Docs/ru/reference/helper-cli/index.md), [справочник нативных расширений](Docs/ru/reference/native-extension/index.md), [справочник пакетов](Docs/ru/reference/packages/index.md) и [реестр публичных примеров](Docs/ru/reference/public-examples/index.md) — точные поверхности CMake, основного и вспомогательного BuildTools, нативных расширений, упаковки и программы примеров.
-- **Безопасно добавляйте нативный C++ проекта:** [Нативные расширения](Docs/ru/how-to/native-extensions.md) — роли исходников, хуки, экспорт в скрипты, владение состоянием, совместимость и исполняемая проверка.
+- **Пишите игровую логику на C++:** [Нативные скрипты C++](Docs/ru/how-to/scripting/native-cpp.md) — модули скриптов C++20 поверх сгенерированного API, сборка библиотек, статическая линковка и упаковка.
+- **Расширяйте движок кодом C++ проекта:** [Нативные расширения](Docs/ru/how-to/native-extensions.md) — роли исходников, хуки, экспорт в скрипты, владение состоянием, совместимость и исполняемая проверка.
 - **Просматривайте сгенерированный интерфейс CMake:** [Docs/ru/reference/cmake/index.md](Docs/ru/reference/cmake/index.md) — опции проекта, строгие стадии и hook, выбранные helper, значения по умолчанию и ссылки на исходники.
 - **Измеряйте производительность клиента и сервера:** [Профилирование](Docs/ru/how-to/quality/profiling.md) — режимы сборки Tracy, изолированные границы capture, воспроизводимые нагрузки и сопоставимый анализ результатов.
 - **Публикуйте документацию:** [руководство по публикации сайта](Docs/ru/contributing/documentation/site-publication.md) — сгенерированные navigation/search/route, rolling version и locale policy, локальный Jekyll preview, проверка rendered route и доступности, артефакты CI и существующий GitHub Pages маршрут `fonline.ru`.
@@ -178,7 +186,7 @@ WebAssembly, но поддержка ограничена доказательс
 
 - [`Source/`](Source/) — исходники движка: точки входа `Applications/`, runtime
   клиента и сервера, общая модель `Common/`, платформенный и render-слой
-  `Frontend/`, bridge скриптов, baker и редакторы `Tools/`, низкоуровневое ядро
+  `Frontend/`, backend скриптов и bridge `Scripting/`, baker, Mapper и viewer `Tools/`, низкоуровневое ядро
   `Essentials/`, unit-тесты `Tests/`.
 - [`BuildTools/`](BuildTools/) — стадийный конвейер CMake, генерация кода,
   платформенные toolchain, подготовка workspace и пакетов.
@@ -198,7 +206,7 @@ WebAssembly, но поддержка ограничена доказательс
 | Архитектура и навигация | [Архитектура](Docs/ru/explanation/architecture/) · [Дерево исходного кода](Docs/ru/contributing/source-tree/) · [Приложения](Docs/ru/reference/applications.md) · [Essentials](Docs/ru/reference/native/essentials.md) |
 | Модель среды выполнения | [Модель сущностей](Docs/ru/explanation/entity-and-property-model/) · [Карты и движение](Docs/ru/explanation/maps-and-movement.md) · [Сеть](Docs/ru/explanation/authority-and-networking/) · [Сохранение данных](Docs/ru/explanation/persistence/) |
 | Клиент и сервер | [Клиентская среда выполнения](Docs/ru/explanation/runtime/client.md) · [Серверная среда выполнения](Docs/ru/explanation/runtime/server.md) · [Frontend и рендеринг](Docs/ru/explanation/rendering/) · [Client Updater](Docs/ru/explanation/runtime/client-updater.md) |
-| Скрипты | [Scripting](Docs/ru/explanation/scripting-runtime/) · [Managed C#](Docs/ru/how-to/scripting/managed-csharp.md) · [LifecycleAndConcurrency](Docs/ru/how-to/scripting/lifecycle-and-concurrency.md) · [AngelScriptStyle](Docs/ru/how-to/scripting/style-and-refactoring.md) · [RemoteCalls](Docs/ru/reference/scripting/remote-calls.md) · [ScriptMethodsMap](Docs/ru/reference/script-api/method-ownership.md) · [Nullability](Docs/ru/contributing/coding-contracts/nullability.md) · [GeneratedApiAndMetadata](Docs/ru/reference/metadata/index.md) · [Управление изменениями контрактов](Docs/ru/contributing/contract-change-management.md) |
+| Скрипты | [Scripting](Docs/ru/explanation/scripting-runtime/) · [Выбор backend](Docs/ru/explanation/scripting-runtime/choosing-a-backend.md) · [Managed C#](Docs/ru/how-to/scripting/managed-csharp.md) · [Нативный C++](Docs/ru/how-to/scripting/native-cpp.md) · [LifecycleAndConcurrency](Docs/ru/how-to/scripting/lifecycle-and-concurrency.md) · [AngelScriptStyle](Docs/ru/how-to/scripting/style-and-refactoring.md) · [RemoteCalls](Docs/ru/reference/scripting/remote-calls.md) · [ScriptMethodsMap](Docs/ru/reference/script-api/method-ownership.md) · [Nullability](Docs/ru/contributing/coding-contracts/nullability.md) · [GeneratedApiAndMetadata](Docs/ru/reference/metadata/index.md) · [Управление изменениями контрактов](Docs/ru/contributing/contract-change-management.md) |
 | Сборка и конвейер контента | [BuildWorkflow](Docs/ru/how-to/build/) · [ProjectConfiguration](Docs/ru/how-to/build/project-configuration.md) · [GeneratedContentWorkflow](Docs/ru/how-to/build/generated-content.md) · [EngineUpgradeGuide](Docs/ru/how-to/migration/engine-upgrade.md) · [SupportMatrix](Docs/ru/reference/platforms/support-matrix.md) · [BuildToolsPipeline](Docs/ru/reference/cmake-and-buildtools/pipeline.md) · [BakingPipeline](Docs/ru/explanation/content-pipeline/baking.md) · [ConfigurationAndDataSources](Docs/ru/reference/settings/configuration-and-data-sources.md) |
 | Инструменты | [Tools](Docs/ru/reference/tools/) · [Инструменты Mapper](Docs/ru/how-to/tools/mapper.md) · [Интерактивное руководство по Mapper](Docs/ru/how-to/tools/mapper-interactive.md) · [Просмотр анимации и частиц](Docs/ru/how-to/tools/animation-particle-viewers.md) |
 | Качество и соглашения | [Тестирование](Docs/ru/contributing/testing/index.md) · [Профилирование](Docs/ru/how-to/quality/profiling.md) · [ExceptionSafety](Docs/ru/contributing/coding-contracts/exception-safety.md) · [SmartPointers](Docs/ru/contributing/coding-contracts/smart-pointers.md) · [ThreadSafetyAnalysis](Docs/ru/contributing/coding-contracts/thread-safety-analysis.md) |

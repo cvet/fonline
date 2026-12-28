@@ -342,7 +342,7 @@ static auto ScriptString_SubString(const string& str, int32_t start, int32_t cou
         IndexUtf8ToRaw(str, count, nullptr, start);
     }
 
-    return str.substr(start, count >= 0 ? count : string::npos);
+    return str.substr(numeric_cast<size_t>(start), count >= 0 ? numeric_cast<size_t>(count) : string::npos);
 }
 
 static int32_t ScriptString_FindFirst(const string& str, const string& sub, int32_t start)
@@ -351,7 +351,7 @@ static int32_t ScriptString_FindFirst(const string& str, const string& sub, int3
         return -1;
     }
 
-    auto pos {str.find(sub, start)};
+    auto pos {str.find(sub, numeric_cast<size_t>(start))};
     return pos != string::npos ? IndexRawToUtf8(str, numeric_cast<int32_t>(pos)) : -1;
 }
 
@@ -373,7 +373,7 @@ static auto ScriptString_FindFirstOf(const string& str, const string& chars, int
         return -1;
     }
 
-    auto pos {str.find_first_of(chars, start)};
+    auto pos {str.find_first_of(chars, numeric_cast<size_t>(start))};
     return pos != string::npos ? IndexRawToUtf8(str, numeric_cast<int32_t>(pos)) : -1;
 }
 
@@ -383,7 +383,7 @@ static auto ScriptString_FindFirstNotOf(const string& str, const string& chars, 
         return -1;
     }
 
-    auto pos {str.find_first_not_of(chars, start)};
+    auto pos {str.find_first_not_of(chars, numeric_cast<size_t>(start))};
     return pos != string::npos ? IndexRawToUtf8(str, numeric_cast<int32_t>(pos)) : -1;
 }
 
@@ -416,7 +416,7 @@ static auto ScriptString_GetAt(const string& str, int32_t i) -> string
     }
 
     auto str_pos {ScriptStringCStrAt(str, numeric_cast<size_t>(i))};
-    return string(str_pos.get(), length);
+    return string(str_pos.get(), numeric_cast<size_t>(length));
 }
 
 static void ScriptString_SetAt(string& str, int32_t i, string& value)
@@ -428,11 +428,11 @@ static void ScriptString_SetAt(string& str, int32_t i, string& value)
     }
 
     if (length != 0) {
-        str.erase(i, length);
+        str.erase(numeric_cast<size_t>(i), numeric_cast<size_t>(length));
     }
 
     if (!value.empty()) {
-        str.insert(i, value);
+        str.insert(numeric_cast<size_t>(i), value);
     }
 }
 
@@ -464,13 +464,13 @@ static void ScriptString_RawResize(string& str, int32_t length)
 
 static auto ScriptString_RawGet(const string& str, int32_t index) -> uint8_t
 {
-    return index >= 0 && index < numeric_cast<int32_t>(str.length()) ? str[index] : 0;
+    return index >= 0 && index < numeric_cast<int32_t>(str.length()) ? std::bit_cast<uint8_t>(str[numeric_cast<size_t>(index)]) : uint8_t {};
 }
 
 static void ScriptString_RawSet(string& str, int32_t index, uint8_t value)
 {
     if (index >= 0 && index < numeric_cast<int32_t>(str.length())) {
-        str[index] = std::bit_cast<char>(value);
+        str[numeric_cast<size_t>(index)] = std::bit_cast<char>(value);
     }
 }
 
@@ -700,7 +700,7 @@ static auto ScriptString_Join(const string& str, const ScriptArray* raw_array) -
 
     if (array->GetSize() != 0) {
         int32_t size {numeric_cast<int32_t>(array->GetSize())};
-        size_t capacity {size * str.size()};
+        size_t capacity {numeric_cast<size_t>(size) * str.size()};
         size_t max_capacity {numeric_cast<size_t>(std::numeric_limits<int32_t>::max())};
 
         for (int32_t i {0}; i < size; i++) {
@@ -752,8 +752,6 @@ void RegisterAngelScriptString(ptr<AngelScript::asIScriptEngine> as_engine)
 
     auto backend {GetScriptBackend(as_engine)};
     auto string_factory {safe_alloc::make_unique<ScriptStringFactory>()};
-
-    int32_t as_result {0};
 
     FO_AS_VERIFY(as_engine->RegisterObjectType("string", sizeof(string), AngelScript::asOBJ_VALUE | AngelScript::asGetTypeTraits<string>()));
     FO_AS_VERIFY(as_engine->RegisterStringFactory("string", string_factory.get()));
@@ -847,8 +845,6 @@ void RegisterAngelScriptString(ptr<AngelScript::asIScriptEngine> as_engine)
 
 void RegisterAngelScriptStringAnyExtensions(ptr<AngelScript::asIScriptEngine> as_engine)
 {
-    int32_t as_result {0};
-
     FO_AS_VERIFY(as_engine->RegisterObjectMethod("string", "string& opAssign(const any &in)", FO_SCRIPT_FUNC_THIS(ScriptString_AssignAny), FO_SCRIPT_FUNC_THIS_CONV));
     FO_AS_VERIFY(as_engine->RegisterObjectMethod("string", "string& opAddAssign(const any &in)", FO_SCRIPT_FUNC_THIS(ScriptString_AddAssignAny), FO_SCRIPT_FUNC_THIS_CONV));
     FO_AS_VERIFY(as_engine->RegisterObjectMethod("string", "string opAdd(const any &in) const", FO_SCRIPT_FUNC_THIS(ScriptString_AddAny), FO_SCRIPT_FUNC_THIS_CONV));

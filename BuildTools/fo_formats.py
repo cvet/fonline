@@ -238,23 +238,11 @@ def parse_config_key_value(line: str) -> ConfigKeyValue | None:
 
     An unescaped `#` outside double quotes starts a comment, the first `=` separates key and value, a `+` right
     before it marks an append, and key and value are trimmed with `TrimConfigRange` (`CONFIG_SPACE`)."""
-    inside_quotes = False
-    backslash_run = 0
-    separator = -1
-    content_end = len(line)
+    separator = line.find('=')
+    content_end = _find_comment(line)
 
-    for index, char in enumerate(line):
-        escaped = (backslash_run & 1) != 0
-
-        if char == '"' and not escaped:
-            inside_quotes = not inside_quotes
-        elif char == '#' and not inside_quotes and not escaped:
-            content_end = index
-            break
-        elif char == '=' and separator == -1:
-            separator = index
-
-        backslash_run = backslash_run + 1 if char == '\\' else 0
+    if separator >= content_end:
+        separator = -1
 
     begin, end = _trim_range(line, 0, content_end)
 
@@ -275,6 +263,27 @@ def parse_config_key_value_line(line: str) -> tuple[str, str, bool] | None:
     """`parse_config_key_value` as a `(key, value, append)` tuple."""
     entry = parse_config_key_value(line)
     return (entry.key, entry.value, entry.append) if entry is not None else None
+
+
+def _find_comment(line: str) -> int:
+    # Quotes and escapes matter only to a `#`, so a line without one is not walked
+    if '#' not in line:
+        return len(line)
+
+    inside_quotes = False
+    backslash_run = 0
+
+    for index, char in enumerate(line):
+        escaped = (backslash_run & 1) != 0
+
+        if char == '"' and not escaped:
+            inside_quotes = not inside_quotes
+        elif char == '#' and not inside_quotes and not escaped:
+            return index
+
+        backslash_run = backslash_run + 1 if char == '\\' else 0
+
+    return len(line)
 
 
 def _trim_range(line: str, begin: int, end: int) -> tuple[int, int]:
@@ -1427,7 +1436,10 @@ def prototype_text_entries(prototype: ResolvedPrototype, texts: PrototypeTexts, 
     """Text entries a resolved prototype contributes per language, as ProtoTextBaker builds them.
 
     Own texts of the ancestors apply in `ancestors` order and the prototype's own texts last, each replacing every
-    variant of the same `(language, Key2, Key3)`. The prototype id is Key1 and the type's mapped pack the collection.
+    variant of the same `(language, Key2, Key3)`. A level's own text also drops the same Key2 Key3 applied earlier
+    in any language whose fallback chain in `languages` passes through the own text's language, so the nearest
+    level authoring the key in a language or along its fallback chain supplies the value and normalization fills
+    the dropped languages. The prototype id is Key1 and the type's mapped pack the collection.
     A language outside `languages` is reported as UNSUPPORTED_LANGUAGE and dropped, as the Engine warns and drops it.
     A FixedType prototype contributes nothing; an entity prototype whose type has no `Baking.ProtoTextPacks` mapping
     contributes nothing and, when it has any own or inherited text, is MISSING_TEXT_PACK, which fails the bake."""
@@ -1437,8 +1449,17 @@ def prototype_text_entries(prototype: ResolvedPrototype, texts: PrototypeTexts, 
     if source.fixed_type:
         return {}, []
 
+    chains = {language: languages.fallback_chain(language) for language in languages.languages}
+
     for name in (*prototype.ancestors, source.name):
-        for text_key, own_text in texts.own.get((source.type_name, name), {}).items():
+        own_texts = texts.own.get((source.type_name, name), {})
+
+        for language, key2, key3 in own_texts:
+            for dependent, chain in chains.items():
+                if language in chain:
+                    merged.pop((dependent, key2, key3), None)
+
+        for text_key, own_text in own_texts.items():
             merged[text_key] = own_text.entries
 
     collection = proto_text_pack(source, texts.text_packs)
@@ -1570,6 +1591,18 @@ class BakeLanguages:
 
     def fallback_of(self, language: str) -> str:
         return self.fallbacks.get(language, self.default)
+
+    def fallback_chain(self, language: str) -> list[str]:
+        """Port of walking `TextPack::GetFallbackLanguage`: the languages `language` falls back through, nearest
+        first; empty for the base language."""
+        if language not in self.languages:
+            raise FormatError(f'Fallback is requested for a language absent from BakeLanguages: {language}')
+
+        chain: list[str] = []
+        while language != self.default:
+            language = self.fallback_of(language)
+            chain.append(language)
+        return chain
 
 
 def parse_bake_languages(declarations: Sequence[str]) -> BakeLanguages:

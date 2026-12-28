@@ -48,6 +48,32 @@ static auto MakeModelMeshTestData(const array<uint8_t, 8>& magic, uint16_t schem
     return data;
 }
 
+TEST_CASE("ModelMeshReducedIndices")
+{
+    ModelMeshData data {MakeModelMeshRoundTripData()};
+    auto& mesh {*data.RootBone->AttachedMesh};
+    mesh.Indices = {0, 0, 0, 0, 0, 0};
+    mesh.ReducedIndices[0] = {0, 0, 0};
+    vector<uint8_t> bytes {};
+    data_writer writer {bytes};
+    WriteModelMeshData(writer, data, "reduced");
+
+    data_reader reader {bytes};
+    ModelMeshData result {ReadModelMeshData(reader, "reduced")};
+    CHECK(result.RootBone->AttachedMesh->ReducedIndices == mesh.ReducedIndices);
+    CHECK_NOTHROW(reader.verify_end());
+
+    bytes.pop_back();
+    data_reader truncated {bytes};
+    CHECK_THROWS_AS(ReadModelMeshData(truncated, "truncated"), ModelMeshDataException);
+    CHECK(truncated.get_unread_size() == bytes.size());
+
+    mesh.ReducedIndices[1] = {0, 0, 1};
+    CHECK_THROWS_AS(ValidateModelMeshData(data, "bad vertex"), ModelMeshDataException);
+    mesh.ReducedIndices[1] = {0, 0};
+    CHECK_THROWS_AS(ValidateModelMeshData(data, "partial triangle"), ModelMeshDataException);
+}
+
 TEST_CASE("ModelMeshDataWireHeader")
 {
     SECTION("Round-trips and leaves the reader at the mesh payload")
@@ -85,7 +111,7 @@ TEST_CASE("ModelMeshDataWireHeader")
 
     SECTION("Rejects unsupported flags")
     {
-        vector<uint8_t> data {MakeModelMeshTestData(MODEL_MESH_MAGIC, MODEL_MESH_SCHEMA_VERSION, uint16_t {1})};
+        vector<uint8_t> data {MakeModelMeshTestData(MODEL_MESH_MAGIC, MODEL_MESH_SCHEMA_VERSION, uint16_t {2})};
         data_reader reader {{data.data(), data.size()}};
         CHECK_THROWS_AS(ReadModelMeshHeader(reader, "Models/WrongFlags.fbx"), ModelMeshDataException);
     }

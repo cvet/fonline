@@ -20,7 +20,9 @@ static constexpr string_view StrConnectToServer {"Connect to the server"};
 static constexpr string_view StrCantConnectToServer {"Can't connect to the server!"};
 static constexpr string_view StrConnectionEstablished {"Connection established"};
 static constexpr string_view StrConnectionFailure {"Connection failure!"};
+static constexpr string_view StrReconnecting {"Connection lost, reconnecting (attempt {} of {})"};
 static constexpr string_view StrFilesystemError {"File system error!"};
+static constexpr string_view StrNotEnoughDiskSpace {"Not enough disk space!"};
 static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
 static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
 #if FO_WEB
@@ -47,6 +49,9 @@ static constexpr string_view ClientRuntimeBootstrapExtension {".path"};
 static constexpr uint64_t ClientRuntimeBootstrapMaxSize {4096};
 // Retried rather than blocked on, so the screen keeps drawing while another client finishes its update
 static constexpr int32_t DirectoryRetryPeriodMs {250};
+// Attempts in a row that saved nothing new; each one waits a step longer, so a restarting server has time to return
+static constexpr int32_t MaxReconnectAttempts {5};
+static constexpr int32_t ReconnectDelayStepMs {1000};
 // A frame reads packs for at most this long, so a first check over gigabytes still draws its progress
 static constexpr int32_t VerificationFrameBudgetMs {20};
 static constexpr uint64_t VerificationStepBytes {4 * 1024 * 1024};
@@ -335,17 +340,23 @@ auto Updater::Process() -> bool
         else if (_stage == Stage::VerifyingResources) {
             ProcessResourceVerification();
         }
-        else if (_reconnectPending) {
-            Reconnect();
+        else if (_stage == Stage::Reconnecting && nanotime::now() >= _nextConnectAttempt) {
+            StartSynchronization();
         }
 
         _conn.Process();
+
+        // Handled only after a clean pass: a handler's failure also disconnects, and that one ends the update
+        // An external source and the UDP mirror deliver without this connection, so their transfer ends first
+        if (_connectionLost && !_externalUpdate && !_fastUpdateClient && !_aborted && !IsFinished()) {
+            HandleConnectionLoss();
+        }
+    }
+    catch (const DiskSpaceException& ex) {
+        AbortDiskShortage(ex.GetShortage());
     }
     catch (const std::exception& ex) {
         logging::write(logging::type::warning, "Client updater: update failed, {}", ex.what());
-        // The connection disconnects before it rethrows a handler's failure, and that disconnect already recorded
-        // a lost server: the throw is the cause, so a full disk or a broken pack is not blamed on the server
-        _result = UpdaterResult::Failed;
         Abort(UpdaterResult::Failed, StrUpdateFailed);
     }
 
@@ -394,12 +405,50 @@ void Updater::Abort(UpdaterResult result, string_view text)
     _directoryLock.reset();
 }
 
+void Updater::AbortDiskShortage(DiskSpaceShortage shortage)
+{
+    logging::write(logging::type::warning, "Client updater: not enough disk space, {}", DiskSpaceException(shortage).what());
+
+    // The player frees space once, so the amount covers every file still to come and not just the one that failed
+    shortage.RequiredBytes = std::max(shortage.RequiredBytes, GetRemainingUpdateSize());
+    _diskShortage = std::move(shortage);
+
+    Abort(UpdaterResult::NotEnoughDiskSpace, StrNotEnoughDiskSpace);
+}
+
+void Updater::AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space)
+{
+    if (auto shortage {DiagnoseFailedDiskWrite(dir, required_bytes, out_of_space)}) {
+        AbortDiskShortage(std::move(*shortage));
+        return;
+    }
+
+    Abort(UpdaterResult::Failed, StrFilesystemError);
+}
+
+auto Updater::GetRemainingUpdateSize() const -> uint64_t
+{
+    uint64_t total {0};
+
+    // A patch never outgrows its pack, so whole packs bound the files whose patches are not planned yet
+    for (size_t i {0}; i < _filesToUpdate.size(); i++) {
+        total = checked_add(total, i == 0 && _patchWriter ? _patchWriter->GetAppendSize() : _filesToUpdate[i].RemaningSize);
+    }
+
+    return total;
+}
+
 void Updater::TryStart()
 {
     FO_TRACE_ZONE(Network);
 
     string directory {GetClientWritableResourceDir(*_settings)};
     bool directory_created {fs::create_directories(directory)};
+
+    if (!directory_created) {
+        ThrowIfDiskWriteLackedSpace(directory, 0);
+    }
+
     FO_VERIFY_AND_THROW(directory_created, "Can't create writable resource directory", directory);
     unique_ptr<fs::disk_directory_lock> lock {safe_alloc::make_unique<fs::disk_directory_lock>(directory)};
 
@@ -442,41 +491,37 @@ void Updater::StartSynchronization()
     _conn.Connect();
 }
 
-void Updater::RequestReconnect()
+void Updater::HandleConnectionLoss()
 {
     FO_TRACE_ZONE(Network);
 
-    FO_VERIFY_AND_THROW(_connectionLost && !_filesToUpdate.empty(), "Reconnect is requested without a lost connection or a pending file");
+    _connectionLost = false;
 
-    // Each connection must bring a file or rule out one more off-connection route, so a server that keeps dropping this
-    // client ends the run
-    if (_reconnectedWithoutProgress) {
-        logging::write(logging::type::warning, "Client updater: connection was lost again before any file was completed");
+    if (_reconnectAttempts >= MaxReconnectAttempts) {
+        logging::write(logging::type::warning, "Client updater: connection lost, {} reconnect attempts in a row brought nothing", _reconnectAttempts);
         Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
         return;
     }
 
-    _reconnectPending = true;
-}
-
-void Updater::Reconnect()
-{
-    FO_TRACE_ZONE(Network);
-
-    logging::write("Client updater: reconnecting to continue with {} files", _filesToUpdate.size());
-
-    _reconnectPending = false;
-    _connectionLost = false;
-    _connectionIdle = false;
-    _reconnectedWithoutProgress = true;
-
-    // The new update list replaces the plan: completed files are skipped there and partial ones resume
-    _fileListReceived = false;
-    _hasMatchingEntries = false;
+    // The next session sends its own list, and the saved bytes are picked up from disk as after a restart
+    _tempFile.close();
+    _patchWriter.reset();
+    _patchDownloadIndex = 0;
+    _resourceRange = ResourceRange::None;
+    _rangeData.clear();
     _filesToUpdate.clear();
     _resourceTargets.clear();
+    _hasMatchingEntries = false;
+    _fileListReceived = false;
 
-    StartSynchronization();
+    _reconnectAttempts++;
+    int32_t delay_ms {ReconnectDelayStepMs * _reconnectAttempts};
+    _nextConnectAttempt = nanotime::now() + std::chrono::milliseconds {delay_ms};
+    _stage = Stage::Reconnecting;
+
+    logging::write(logging::type::warning, "Client updater: connection lost, reconnecting in {} ms, attempt {} of {}", delay_ms, _reconnectAttempts, MaxReconnectAttempts);
+    _messages.clear();
+    AddText(strex(StrReconnecting, _reconnectAttempts, MaxReconnectAttempts));
 }
 
 void Updater::PlanResourceVerification()
@@ -653,8 +698,12 @@ void Updater::ProcessExternalUpdate()
 
     const FinalizeResult finalize_result = FinalizeCurrentFile();
 
+    if (finalize_result == FinalizeResult::FileSystemFailure) {
+        AbortFailedWrite(MakeFileOutputDir(update_file), 0);
+        return;
+    }
     if (finalize_result != FinalizeResult::Succeeded) {
-        Abort(UpdaterResult::Failed, finalize_result == FinalizeResult::FileSystemFailure ? StrFilesystemError : StrUpdaterDescriptorError);
+        Abort(UpdaterResult::Failed, StrUpdaterDescriptorError);
         return;
     }
 
@@ -691,7 +740,7 @@ auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
         const string candidate_dir = strex(candidate_path).extract_dir().str();
 
         if (!candidate_dir.empty() && !fs::create_directories(candidate_dir)) {
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(candidate_dir, update_file.Size);
             return false;
         }
 
@@ -703,7 +752,7 @@ auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
         }
         catch (const std::exception&) {
             logging::write(logging::type::warning, "External updater transport '{}' failed to create for provider '{}' source '{}'", source.Transport, source.Provider, source.SourceKey);
-            ExcludeExternalProvider(source.Provider);
+            _failedExternalProviders.emplace(source.Provider);
             (void)fs::remove_file(candidate_path);
             continue;
         }
@@ -720,7 +769,6 @@ auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
         _externalCandidatePath = candidate_path;
         _activeExternalSourceIndex = source_index;
         _externalUpdate = std::move(download);
-        _connectionIdle = true;
         AddText(StrExternalUpdateStarted);
         logging::write("External updater started for '{}' from provider '{}' source '{}' using '{}'", update_file.Name, source.Provider, source.SourceKey, source.Transport);
         _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
@@ -739,7 +787,7 @@ void Updater::FallbackFromExternalUpdate(UpdateFile& update_file, ContentUpdateS
     const auto& source = _updateManifest.Files[update_file.ManifestIndex].Sources[*_activeExternalSourceIndex];
     logging::write(logging::type::warning, "External updater failed for '{}' from provider '{}' source '{}': {}", update_file.Name, source.Provider, source.SourceKey, reason);
     AddText(StrExternalUpdateFallback);
-    ExcludeExternalProvider(source.Provider);
+    _failedExternalProviders.emplace(source.Provider);
     ReportExternalSourceResult(update_file, source, result);
 
     _externalUpdate->Cancel();
@@ -805,7 +853,7 @@ void Updater::ProcessFastUpdate()
         }
 
         if (finalize_result != FinalizeResult::Succeeded) {
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(MakeFileOutputDir(update_file), 0);
             return;
         }
 
@@ -836,14 +884,14 @@ void Updater::FallbackFromFastUpdate(UpdateFile& update_file, string_view reason
     (void)fs::remove_file(temp_path);
 
     if (!dir.empty() && !fs::create_directories(dir)) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        AbortFailedWrite(dir, update_file.Size);
         return;
     }
 
     _tempFile = fs::disk_write_file {temp_path, fs::disk_write_mode::create};
 
     if (!_tempFile || !_fastUpdateClient->WriteContiguousData(_tempFile, resumed_bytes)) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        AbortFailedWrite(dir, update_file.Size, _tempFile.is_out_of_space());
         return;
     }
 
@@ -851,16 +899,8 @@ void Updater::FallbackFromFastUpdate(UpdateFile& update_file, string_view reason
     ExcludeFastUpdate(update_file);
     update_file.RemaningSize = update_file.Size - resumed_bytes;
 
+    // The next session resumes from the prefix that was just written
     if (_connectionLost) {
-        const bool prefix_kept = _tempFile.flush();
-        _tempFile.close();
-
-        if (!prefix_kept) {
-            Abort(UpdaterResult::Failed, StrFilesystemError);
-            return;
-        }
-
-        RequestReconnect();
         return;
     }
 
@@ -868,24 +908,11 @@ void Updater::FallbackFromFastUpdate(UpdateFile& update_file, string_view reason
     _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
 }
 
-void Updater::ExcludeExternalProvider(string_view provider)
-{
-    FO_TRACE_ZONE(Core);
-
-    // A route is ruled out only once in a run, so counting it as progress keeps the number of reconnects bounded
-    if (_failedExternalProviders.emplace(provider).second) {
-        _reconnectedWithoutProgress = false;
-    }
-}
-
 void Updater::ExcludeFastUpdate(UpdateFile& update_file)
 {
     FO_TRACE_ZONE(Core);
 
-    if (_failedFastUpdateFiles.emplace(update_file.Name).second) {
-        _reconnectedWithoutProgress = false;
-    }
-
+    _failedFastUpdateFiles.emplace(update_file.Name);
     update_file.UseFastUpdate = false;
 }
 
@@ -944,11 +971,11 @@ void Updater::FinishResourcesUpdate()
             auto checked {GlobalSettings(false)};
             checked.SetupResourceConfig(*content);
             checked.ApplyWritableRoot(_settings->Common.UserWritablePath);
-            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs());
+            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs(), _settings);
             checked.ApplyStartupOverrides(*_settings);
+            PreserveLocalConfig(*_settings, checked);
 
             if (_settings->HasEngineSettingsChanges(checked)) {
-                PreserveLocalConfig(*_settings, checked);
                 WebRelated::FlushPersistentData();
                 logging::write("Client updater: engine configuration changed, restart required before gameplay");
                 _result = UpdaterResult::SettingsRestartRequired;
@@ -962,6 +989,7 @@ void Updater::FinishResourcesUpdate()
             }
 
             _settings->ApplyGameSettings(checked);
+            _settings->SetLocalConfigCachePath(checked.GetLocalConfigCachePath().value());
             WebRelated::FlushPersistentData();
             logging::write("Client updater: game configuration refreshed before gameplay");
         }
@@ -1055,14 +1083,14 @@ void Updater::GetNextFile()
             (void)fs::remove_file(temp_path);
 
             if (!dir.empty() && !fs::create_directories(dir)) {
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+                AbortFailedWrite(dir, update_file.Size);
                 return;
             }
 
             _tempFile = fs::disk_write_file {temp_path, fs::disk_write_mode::create};
 
             if (!_tempFile) {
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+                AbortFailedWrite(dir, update_file.Size, _tempFile.is_out_of_space());
                 return;
             }
 
@@ -1073,8 +1101,12 @@ void Updater::GetNextFile()
             return;
         }
 
+        if (finalize_result == FinalizeResult::FileSystemFailure) {
+            AbortFailedWrite(MakeFileOutputDir(_filesToUpdate.front()), 0, _tempFile.is_out_of_space());
+            return;
+        }
         if (finalize_result != FinalizeResult::Succeeded) {
-            Abort(UpdaterResult::Failed, finalize_result == FinalizeResult::FileSystemFailure ? StrFilesystemError : StrUpdaterDescriptorError);
+            Abort(UpdaterResult::Failed, StrUpdaterDescriptorError);
             return;
         }
     }
@@ -1106,7 +1138,7 @@ void Updater::GetNextFile()
                 else {
                     if (!ReplaceFileSafely(temp_path, final_path)) {
                         logging::write("Client updater: failed to promote existing temp file from {} to {}", temp_path, final_path);
-                        Abort(UpdaterResult::Failed, StrFilesystemError);
+                        AbortFailedWrite(MakeFileOutputDir(next_update_file), 0);
                         return;
                     }
 
@@ -1158,7 +1190,6 @@ void Updater::GetNextFile()
             _fastUpdateClient.emplace(*_settings, _updateManifest, _updateManifest.Files[next_update_file.ManifestIndex], temp_path);
 
             if (!_fastUpdateClient->IsFailed()) {
-                _connectionIdle = true;
                 _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
                 return;
             }
@@ -1170,8 +1201,8 @@ void Updater::GetNextFile()
             _fastUpdateClient.reset();
         }
 
+        // Everything below needs the server
         if (_connectionLost) {
-            RequestReconnect();
             return;
         }
 
@@ -1194,17 +1225,14 @@ void Updater::GetNextFile()
 
         if (!dir.empty()) {
             if (!fs::create_directories(dir)) {
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+                AbortFailedWrite(dir, next_update_file.RemaningSize);
                 return;
             }
 
             // Refusing a pack that will not fit leaves the installed one alone, where running the volume dry
             // mid-transfer leaves a temp file and a download to repeat
-            auto available {fs::available_space(dir)};
-
-            if (available.has_value() && *available < next_update_file.RemaningSize) {
-                logging::write(logging::type::warning, "Client updater: not enough free space for {}, need {}, available {}", next_update_file.Name, next_update_file.RemaningSize, *available);
-                Abort(UpdaterResult::Failed, StrFilesystemError);
+            if (auto shortage {FindDiskSpaceShortage(dir, next_update_file.RemaningSize)}) {
+                AbortDiskShortage(std::move(*shortage));
                 return;
             }
         }
@@ -1214,7 +1242,7 @@ void Updater::GetNextFile()
 
         if (!_tempFile) {
             logging::write(logging::type::warning, "Client updater: failed to open temp file {}", temp_path);
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            AbortFailedWrite(dir, next_update_file.RemaningSize, _tempFile.is_out_of_space());
             return;
         }
 
@@ -1249,7 +1277,10 @@ void Updater::CompleteCurrentFile()
 
     const auto& update_file = _filesToUpdate.front();
     _completedFiles.insert_or_assign(update_file.Name, update_file.Sha256);
-    _reconnectedWithoutProgress = false;
+    _reconnectAttempts = 0;
+
+    // A list received again after a reconnect must not replace a repaired pack once more
+    _damagedPacks.erase(strex(update_file.Name).erase_file_extension().str());
     _filesToUpdate.erase(_filesToUpdate.begin());
 }
 
@@ -1307,7 +1338,13 @@ void Updater::FinishResourceRange()
         string pack_name {strex(file.Name).erase_file_extension().str()};
         string base {GetClientResourcePackPath(*_settings, pack_name)};
         string patch {GetClientResourcePatchPath(*_settings, pack_name)};
-        bool patch_directory_created {fs::create_directories(strex(patch).extract_dir().str())};
+        string patch_dir {strex(patch).extract_dir().str()};
+        bool patch_directory_created {fs::create_directories(patch_dir)};
+
+        if (!patch_directory_created) {
+            ThrowIfDiskWriteLackedSpace(patch_dir, 0);
+        }
+
         FO_VERIFY_AND_THROW(patch_directory_created, "Can't create patch directory", patch);
 
         try {
@@ -1332,8 +1369,7 @@ void Updater::FinishResourceRange()
             return;
         }
 
-        auto available {fs::available_space(strex(patch).extract_dir().str())};
-        FO_VERIFY_AND_THROW(!available || *available >= _patchWriter->GetAppendSize(), "Not enough space for resource patch", patch, _patchWriter->GetAppendSize());
+        VerifyDiskSpace(patch_dir, _patchWriter->GetAppendSize());
         size_t resumed {_patchWriter->GetResumedDownloads()};
         logging::write("Client updater: appending {} missing resources to {}, bytes {}", _patchWriter->GetDownloads().size() - resumed, patch, _patchWriter->GetAppendSize());
 
@@ -1348,6 +1384,7 @@ void Updater::FinishResourceRange()
         FO_VERIFY_AND_THROW(_patchWriter, "No active resource patch writer");
         _patchWriter->AddEncodedFile(_rangeData);
         ++_patchDownloadIndex;
+        _reconnectAttempts = 0;
     }
 
     AdvanceResourcePatch();
@@ -1441,7 +1478,13 @@ void Updater::Net_OnConnect(ClientConnection::ConnectResult result)
     }
     else {
         logging::write(logging::type::warning, "Client updater: connection failed");
-        Abort(UpdaterResult::ConnectionFailed, StrCantConnectToServer);
+
+        if (_reconnectAttempts != 0) {
+            _connectionLost = true;
+        }
+        else {
+            Abort(UpdaterResult::ConnectionFailed, StrCantConnectToServer);
+        }
     }
 }
 
@@ -1449,42 +1492,14 @@ void Updater::Net_OnDisconnect()
 {
     FO_TRACE_ZONE(Network);
 
-    if (_aborted || (_fileListReceived && _filesToUpdate.empty())) {
-        return;
-    }
-
-    // An external source and the UDP mirror deliver without this connection, and the server closes one that carries no
-    // update bytes for its login timeout. Only the next step that needs the server has to connect again
-    if (_externalUpdate || _fastUpdateClient) {
-        logging::write("Client updater: connection was lost while '{}' is delivered without it, continuing", _filesToUpdate.front().Name);
+    if (!_aborted && (!_fileListReceived || !_filesToUpdate.empty())) {
+        // A drop while the transfer was still in flight is the link or the server going away, not this client failing
         _connectionLost = true;
-        return;
-    }
 
-    // Checking a delivered file takes seconds, and the server may close the idle connection meanwhile. The request sent
-    // after the check gets no answer then, and it has to be repeated over a new connection
-    if (_connectionIdle) {
-        logging::write("Client updater: connection was lost before the server answered for '{}'", _filesToUpdate.front().Name);
-        _connectionLost = true;
-        _resourceRange = ResourceRange::None;
-        _rangeData.clear();
-
-        if (_tempFile) {
-            bool prefix_kept {_tempFile.flush()};
-            _tempFile.close();
-
-            if (!prefix_kept) {
-                Abort(UpdaterResult::Failed, StrFilesystemError);
-                return;
-            }
+        if (_externalUpdate || _fastUpdateClient) {
+            logging::write("Client updater: connection was lost while '{}' is delivered without it, continuing", _filesToUpdate.front().Name);
         }
-
-        RequestReconnect();
-        return;
     }
-
-    // A drop while the transfer was still in flight is the server going away, not this client failing
-    Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
 }
 
 void Updater::Net_OnInitData()
@@ -1738,7 +1753,6 @@ void Updater::Net_OnUpdateFileData()
     FO_TRACE_ZONE(Network);
 
     int32_t data_size_raw {_conn.InBuf->Read<int32_t>()};
-    _connectionIdle = false;
 
     if (data_size_raw < 0) {
         Abort(UpdaterResult::Failed, StrFilesystemError);
@@ -1790,11 +1804,15 @@ void Updater::Net_OnUpdateFileData()
     size_t write_size {GetUpdateWriteSize(update_file.RemaningSize, _updateFileBuf.size())};
 
     if (!_tempFile.write({_updateFileBuf.data(), write_size})) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        AbortFailedWrite(update_file.IsClientBinary ? _binaryDir : GetClientWritableResourceDir(*_settings), update_file.RemaningSize, _tempFile.is_out_of_space());
         return;
     }
 
     update_file.RemaningSize -= data_size;
+
+    if (data_size != 0) {
+        _reconnectAttempts = 0;
+    }
 
     if (update_file.RemaningSize > 0) {
         if (data_size == 0) {
@@ -2548,6 +2566,8 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view
         return "MetadataMismatch";
     case UpdaterResult::ConnectionFailed:
         return "ConnectionFailed";
+    case UpdaterResult::NotEnoughDiskSpace:
+        return "NotEnoughDiskSpace";
     default:
         return "Unknown";
     }
@@ -2556,8 +2576,8 @@ static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view
 auto IsUpdaterFailureReportable(UpdaterResult result) noexcept -> bool
 {
     // Client-local updater failures are reportable; transient server downtime would otherwise emit one crash
-    // per player for every restart
-    return result != UpdaterResult::ConnectionFailed && result != UpdaterResult::SettingsRestartRequired;
+    // per player for every restart, and a full disk one for every launch until the player frees space
+    return result != UpdaterResult::ConnectionFailed && result != UpdaterResult::SettingsRestartRequired && result != UpdaterResult::NotEnoughDiskSpace;
 }
 
 // Reported, not thrown: the caller still owns the dialog and the quit that follows. Constructing the
@@ -2570,7 +2590,7 @@ static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) 
     });
 }
 
-void ShowUpdaterFailure(UpdaterResult result)
+void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage)
 {
     string_view target_name {GetCurrentBinaryUpdateTargetName()};
 
@@ -2600,6 +2620,9 @@ void ShowUpdaterFailure(UpdaterResult result)
         break;
     case UpdaterResult::ConnectionFailed:
         Application::ShowErrorMessage(StrServerUnavailable, StrErrorMessageCaption, true);
+        break;
+    case UpdaterResult::NotEnoughDiskSpace:
+        Application::ShowErrorMessage(disk_shortage.has_value() ? MakeDiskSpaceMessage(*disk_shortage) : string(StrNotEnoughDiskSpace), StrErrorMessageCaption, true);
         break;
     case UpdaterResult::ResourcesReady:
     case UpdaterResult::BinariesStaged:

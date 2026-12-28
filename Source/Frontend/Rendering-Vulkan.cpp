@@ -1965,7 +1965,7 @@ auto Vulkan_Renderer::CreateTexture(isize32 size, bool linear_filtered, bool wit
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto tex {safe_alloc::make_unique<Vulkan_Texture>(size, linear_filtered, with_depth, _ctx)};
 
-    return std::move(tex);
+    return tex;
 }
 
 auto Vulkan_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawBuffer>
@@ -1975,7 +1975,7 @@ auto Vulkan_Renderer::CreateDrawBuffer(bool is_static) -> unique_ptr<RenderDrawB
     FO_VERIFY_AND_THROW(_ctx, "Context is null");
     auto dbuf {safe_alloc::make_unique<Vulkan_DrawBuffer>(is_static, _ctx)};
 
-    return std::move(dbuf);
+    return dbuf;
 }
 
 auto Vulkan_Renderer::CreateEffect(EffectUsage usage, string_view name, const RenderEffectLoader& loader) -> unique_ptr<RenderEffect>
@@ -2457,10 +2457,10 @@ void Vulkan_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
 
     // Require a graphics+present queue family and swapchain support; prefer a discrete GPU
     auto has_swapchain_ext {[](VkPhysicalDevice dev) -> bool {
-        uint32_t ext_count {0};
-        vkEnumerateDeviceExtensionProperties(dev, nullptr, &ext_count, nullptr);
-        vector<VkExtensionProperties> exts {vector<VkExtensionProperties>(ext_count)};
-        vkEnumerateDeviceExtensionProperties(dev, nullptr, &ext_count, exts.data());
+        uint32_t dev_ext_count {0};
+        vkEnumerateDeviceExtensionProperties(dev, nullptr, &dev_ext_count, nullptr);
+        vector<VkExtensionProperties> exts {vector<VkExtensionProperties>(dev_ext_count)};
+        vkEnumerateDeviceExtensionProperties(dev, nullptr, &dev_ext_count, exts.data());
 
         for (const auto& e : exts) {
             if (strcmp(e.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0) {

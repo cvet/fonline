@@ -533,7 +533,7 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     cr->SendAndBroadcast_Attachments();
 }
 
-void Critter::DetachFromCritter()
+void Critter::DetachFromCritter(bool publish)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -549,12 +549,14 @@ void Critter::DetachFromCritter()
     SetIsAttached(false);
     SetAttachMaster({});
 
-    // A destroying endpoint is removed normally and cannot publish attachment snapshots
-    if (!IsDestroying()) {
-        SendAndBroadcast_Attachments();
-    }
-    if (!cr->IsDestroying()) {
-        cr->SendAndBroadcast_Attachments();
+    if (publish) {
+        // A destroying endpoint is removed normally and cannot publish attachment snapshots
+        if (!IsDestroying()) {
+            SendAndBroadcast_Attachments();
+        }
+        if (!cr->IsDestroying()) {
+            cr->SendAndBroadcast_Attachments();
+        }
     }
 }
 
@@ -762,10 +764,12 @@ auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) ->
             }
         }
     }
+
     if (see_type == CritterSeeType::WhoISee || see_type == CritterSeeType::Any) {
         for (ptr<Critter> cr : _visibleCr) {
             if (cr->CheckFind(find_type)) {
-                if (see_type == CritterSeeType::Any && std::ranges::find(critters, cr) != critters.end()) {
+                // Both passes use the same filter. A mutual observer already occupies its reverse-list position
+                if (see_type == CritterSeeType::Any && _visibleCrWhoSeeMeMap.count(cr->GetId()) != 0) {
                     continue;
                 }
 
@@ -801,67 +805,6 @@ auto Critter::GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>
     }
 
     return _offMapGroup->GetMemberIds(revision);
-}
-
-auto OffMapGroup::GetMembers() const -> vector<ptr<Critter>>
-{
-    shared_lock lock {_lock};
-
-    return _members;
-}
-
-auto OffMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
-{
-    shared_lock lock {_lock};
-
-    vector<ident_t> ids {};
-    ids.reserve(_members.size());
-
-    for (ptr<const Critter> member : _members) {
-        ids.emplace_back(member->GetId());
-    }
-
-    revision = _revision;
-
-    return ids;
-}
-
-void OffMapGroup::AddMember(ptr<Critter> cr, uint64_t revision)
-{
-    scoped_lock lock {_lock};
-
-    vec_add_unique_value(_members, cr);
-    _revision = revision;
-}
-
-void OffMapGroup::RemoveMember(ptr<Critter> cr, uint64_t revision)
-{
-    scoped_lock lock {_lock};
-
-    vec_remove_unique_value(_members, cr);
-    _revision = revision;
-}
-
-void OffMapGroup::BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Player> ignore_player) const
-{
-    // Keep membership stable until enqueue, before a departing member can send its next map load
-    shared_lock lock {_lock};
-
-    small_vector<refcount_ptr<Player>, 8> recipients {};
-
-    for (ptr<Critter> member : _members) {
-        auto player {member->GetPlayerForSend()};
-
-        if (!player || player == ignore_player) {
-            continue;
-        }
-        if (std::ranges::any_of(recipients, [&player](const auto& recipient) { return recipient == player; })) {
-            continue;
-        }
-
-        player->Send_Attachments(from_cr, member);
-        recipients.emplace_back(std::move(player).take_not_null());
-    }
 }
 
 auto Critter::GetVisibleCritterMode(ident_t cr_id) const noexcept -> CritterVisibilityMode
@@ -1414,6 +1357,67 @@ void Critter::Send_Attachments(ptr<const Critter> from_cr)
 
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Attachments(from_cr);
+    }
+}
+
+auto OffMapGroup::GetMembers() const -> vector<ptr<Critter>>
+{
+    shared_lock lock {_lock};
+
+    return _members;
+}
+
+auto OffMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
+{
+    shared_lock lock {_lock};
+
+    vector<ident_t> ids {};
+    ids.reserve(_members.size());
+
+    for (ptr<const Critter> member : _members) {
+        ids.emplace_back(member->GetId());
+    }
+
+    revision = _revision;
+
+    return ids;
+}
+
+void OffMapGroup::AddMember(ptr<Critter> cr, uint64_t revision)
+{
+    scoped_lock lock {_lock};
+
+    vec_add_unique_value(_members, cr);
+    _revision = revision;
+}
+
+void OffMapGroup::RemoveMember(ptr<Critter> cr, uint64_t revision)
+{
+    scoped_lock lock {_lock};
+
+    vec_remove_unique_value(_members, cr);
+    _revision = revision;
+}
+
+void OffMapGroup::BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Player> ignore_player) const
+{
+    // Keep membership stable until enqueue, before a departing member can send its next map load
+    shared_lock lock {_lock};
+
+    small_vector<refcount_ptr<Player>, 8> recipients {};
+
+    for (ptr<Critter> member : _members) {
+        auto player {member->GetPlayerForSend()};
+
+        if (!player || player == ignore_player) {
+            continue;
+        }
+        if (std::ranges::any_of(recipients, [&player](const auto& recipient) { return recipient == player; })) {
+            continue;
+        }
+
+        player->Send_Attachments(from_cr, member);
+        recipients.emplace_back(std::move(player).take_not_null());
     }
 }
 

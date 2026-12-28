@@ -1463,7 +1463,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     MetadataBaker missing_baker {missing_rig.MakeContext()};
     REQUIRE_THROWS_WITH(missing_baker.BakeFiles(missing_rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("setting has no configured value"));
 
-    const vector<vector<string_view>> invalid_settings {
+    vector<vector<string_view>> invalid_settings {
         {},
         {"Probe.Value"},
         {"Probe.Value", "int32", "540"},
@@ -1483,7 +1483,7 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     STATIC_REQUIRE(METADATA_FILE_VERSION > value_carrying_layout);
 
     vector<uint8_t> outdated_metadata {};
-    auto writer {data_writer(outdated_metadata)};
+    data_writer writer {outdated_metadata};
     writer.write<uint32_t>(METADATA_FILE_MAGIC);
     writer.write<uint16_t>(value_carrying_layout);
     writer.write<uint16_t>(numeric_cast<uint16_t>(TEST_METADATA_VERSION.length()));
@@ -1504,6 +1504,27 @@ TEST_CASE("MetadataBakerSettingRecordsCarryOnlyNameAndType")
     EngineMetadata outdated_meta {[] { }};
     outdated_meta.RegisterSide(EngineSideKind::ClientSide);
     CHECK_THROWS_AS(RegisterDynamicMetadata(&outdated_meta, outdated_metadata), MetadataOutdatedException);
+}
+
+TEST_CASE("NativeScriptMetadataNeedsABuildThatRunsIt")
+{
+    auto register_records {[](const vector<vector<string_view>>& records) {
+        vector<pair<string_view, vector<vector<string_view>>>> sections {};
+        sections.emplace_back(METADATA_NATIVE_SCRIPT_SECTION, records);
+
+        EngineMetadata meta {[] { }};
+        meta.RegisterSide(EngineSideKind::ClientSide);
+        RegisterDynamicMetadata(&meta, BakerTests::MakeMetadataBlob(sections));
+    }};
+
+    CHECK_NOTHROW(register_records({}));
+    CHECK_THROWS_WITH(register_records({{"Client", "extra"}}), Catch::Matchers::ContainsSubstring("must contain one role"));
+
+#if FO_NATIVE_SCRIPTING
+    CHECK_NOTHROW(register_records({{"Client"}}));
+#else
+    CHECK_THROWS_AS(register_records({{"Client"}}), MetadataOutdatedException);
+#endif
 }
 
 TEST_CASE("MetadataBakerCarriesPropertyRenameRules")

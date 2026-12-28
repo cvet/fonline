@@ -227,6 +227,16 @@ TEST_CASE("StringUtils")
         CHECK(strex("184467440737095516546734734716").to_int64() == std::bit_cast<int64_t>(std::numeric_limits<uint64_t>::max()));
         CHECK(strex(string(strex::MAX_NUMBER_STRING_LENGTH, '5')).to_int64() == std::bit_cast<int64_t>(std::numeric_limits<uint64_t>::max()));
         CHECK(strex(string(strex::MAX_NUMBER_STRING_LENGTH + 1, '5')).to_int64() == 0);
+        CHECK(strex("9223372036854775807.0").to_int64() == std::numeric_limits<int64_t>::max()); // Rounds up to 2^63 in float64
+        CHECK(strex("9223372036854775808.0").to_int64() == std::numeric_limits<int64_t>::max());
+        CHECK(strex("1e19").to_int64() == std::numeric_limits<int64_t>::max());
+        CHECK(strex("1e300").to_int64() == std::numeric_limits<int64_t>::max());
+        CHECK(strex("9223372036854774784.0").to_int64() == 9223372036854774784ll); // Largest float64 below 2^63
+        CHECK(strex("-9223372036854775808.0").to_int64() == std::numeric_limits<int64_t>::min());
+        CHECK(strex("-1e19").to_int64() == std::numeric_limits<int64_t>::min());
+        CHECK(strex("1e19").to_int32() == std::numeric_limits<int32_t>::max());
+        CHECK(strex("-1e19").to_int32() == std::numeric_limits<int32_t>::min());
+        CHECK(strex("1e19").to_uint32() == std::numeric_limits<uint32_t>::max());
 
         CHECK(is_float_equal(strex("455.6573").to_float32(), 455.6573f));
         CHECK(is_float_equal(strex("0xFFFF").to_float32(), numeric_cast<float32_t>(0xFFFF)));

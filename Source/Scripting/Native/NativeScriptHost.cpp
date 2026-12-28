@@ -269,14 +269,14 @@ NativeScriptHost::~NativeScriptHost()
 
 void NativeScriptHost::SetLastError(string message)
 {
-    std::scoped_lock locker {_lastErrorsLocker};
+    scoped_lock locker {_lastErrorsLocker};
 
     _lastErrors[std::this_thread::get_id()] = std::move(message);
 }
 
 auto NativeScriptHost::TakeLastError() -> string
 {
-    std::scoped_lock locker {_lastErrorsLocker};
+    scoped_lock locker {_lastErrorsLocker};
 
     auto it {_lastErrors.find(std::this_thread::get_id())};
 

@@ -958,119 +958,25 @@ auto GeometryHelper::GetAxialHexes(mpos from_hex, mpos to_hex, msize map_size) -
 
     vector<mpos> hexes {};
 
-    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
-        auto [x, y] {GetHexOffset(from_hex, to_hex)};
-        x = -x;
+    ipos32 from {GetHexAxialCoord(from_hex)};
+    ipos32 to {GetHexAxialCoord(to_hex)};
+    int32_t width {std::abs(to.x - from.x)};
+    int32_t height {std::abs(to.y - from.y)};
+    int32_t step_x {to.x >= from.x ? 1 : -1};
+    int32_t step_y {to.y >= from.y ? 1 : -1};
 
-        int32_t dx {x / GameSettings::MAP_HEX_WIDTH};
-        int32_t dy {y / GameSettings::MAP_HEX_LINE_HEIGHT};
-        int32_t adx {std::abs(dx)};
-        int32_t ady {std::abs(dy)};
+    // Both grids have centres only where the axial column and row have the same parity.
+    // Walk from the drag origin so the first selected cell stays the selection anchor
+    for (int32_t i {0}; i <= height; i++) {
+        int32_t row {from.y + step_y * i};
 
-        int32_t hx {};
-        int32_t hy {};
+        for (int32_t j {i % 2}; j <= width; j += 2) {
+            int32_t column {from.x + step_x * j};
+            int32_t x {(row - column) / 2};
+            int32_t y {row - (GameSettings::HEXAGONAL_GEOMETRY ? x / 2 : x)};
 
-        for (int32_t j {1}; j <= ady; j++) {
-            if (dy >= 0) {
-                hx = from_hex.x + j / 2 + ((j % 2) != 0 ? 1 : 0);
-                hy = from_hex.y + (j - (hx - from_hex.x - ((from_hex.x % 2) != 0 ? 1 : 0)) / 2);
-            }
-            else {
-                hx = from_hex.x - j / 2 - ((j % 2) != 0 ? 1 : 0);
-                hy = from_hex.y - (j - (from_hex.x - hx - ((from_hex.x % 2) != 0 ? 0 : 1)) / 2);
-            }
-
-            for (int32_t i {0}; i <= adx; i++) {
-                if (map_size.is_valid_pos(hx, hy)) {
-                    hexes.emplace_back(map_size.from_raw_pos(hx, hy));
-                }
-
-                if (dx >= 0) {
-                    if ((hx % 2) != 0) {
-                        hy--;
-                    }
-
-                    hx++;
-                }
-                else {
-                    hx--;
-
-                    if ((hx % 2) != 0) {
-                        hy++;
-                    }
-                }
-            }
-        }
-    }
-    else {
-        auto [rw, rh] {GetHexOffset(from_hex, to_hex)};
-
-        if (rw == 0) {
-            rw = 1;
-        }
-        if (rh == 0) {
-            rh = 1;
-        }
-
-        int32_t hw {std::abs(rw / (GameSettings::MAP_HEX_WIDTH / 2)) + ((rw % (GameSettings::MAP_HEX_WIDTH / 2)) != 0 ? 1 : 0) + (std::abs(rw) >= GameSettings::MAP_HEX_WIDTH / 2 ? 1 : 0)}; // Hexes width
-        int32_t hh {std::abs(rh / GameSettings::MAP_HEX_LINE_HEIGHT) + ((rh % GameSettings::MAP_HEX_LINE_HEIGHT) != 0 ? 1 : 0) + (std::abs(rh) >= GameSettings::MAP_HEX_LINE_HEIGHT ? 1 : 0)}; // Hexes height
-        int32_t shx {numeric_cast<int32_t>(from_hex.x)};
-        int32_t shy {numeric_cast<int32_t>(from_hex.y)};
-
-        for (int32_t i {0}; i < hh; i++) {
-            int32_t hx {shx};
-            int32_t hy {shy};
-
-            if (rh > 0) {
-                if (rw > 0) {
-                    if ((i % 2) != 0) {
-                        shx++;
-                    }
-                    else {
-                        shy++;
-                    }
-                }
-                else {
-                    if ((i % 2) != 0) {
-                        shy++;
-                    }
-                    else {
-                        shx++;
-                    }
-                }
-            }
-            else {
-                if (rw > 0) {
-                    if ((i % 2) != 0) {
-                        shy--;
-                    }
-                    else {
-                        shx--;
-                    }
-                }
-                else {
-                    if ((i % 2) != 0) {
-                        shx--;
-                    }
-                    else {
-                        shy--;
-                    }
-                }
-            }
-
-            for (int32_t j {(i % 2) != 0 ? 1 : 0}; j < hw; j += 2) {
-                if (map_size.is_valid_pos(hx, hy)) {
-                    hexes.emplace_back(map_size.from_raw_pos(hx, hy));
-                }
-
-                if (rw > 0) {
-                    hx--;
-                    hy++;
-                }
-                else {
-                    hx++;
-                    hy--;
-                }
+            if (map_size.is_valid_pos(x, y)) {
+                hexes.emplace_back(map_size.from_raw_pos(x, y));
             }
         }
     }
@@ -1102,24 +1008,38 @@ void GeometryHelper::ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex
 
 auto GeometryHelper::IntersectCircleLine(int32_t cx, int32_t cy, int32_t radius, int32_t x1, int32_t y1, int32_t x2, int32_t y2) noexcept -> bool
 {
-    int32_t x01 {x1 - cx};
-    int32_t y01 {y1 - cy};
-    int32_t x02 {x2 - cx};
-    int32_t y02 {y2 - cy};
-    int32_t dx {x02 - x01};
-    int32_t dy {y02 - y01};
-    int32_t a {dx * dx + dy * dy};
-    int32_t b {2 * (x01 * dx + y01 * dy)};
-    int32_t c {x01 * x01 + y01 * y01 - radius * radius};
+    float64_t px {numeric_cast<float64_t>(cx) - numeric_cast<float64_t>(x1)};
+    float64_t py {numeric_cast<float64_t>(cy) - numeric_cast<float64_t>(y1)};
+    float64_t dx {numeric_cast<float64_t>(x2) - numeric_cast<float64_t>(x1)};
+    float64_t dy {numeric_cast<float64_t>(y2) - numeric_cast<float64_t>(y1)};
+    float64_t radius_sq {numeric_cast<float64_t>(radius) * numeric_cast<float64_t>(radius)};
+    float64_t projection {px * dx + py * dy};
+    float64_t length_sq {dx * dx + dy * dy};
 
-    if (-b < 0) {
-        return c < 0;
+    // Clamp to the nearer endpoint outside the segment, including a zero-length path
+    if (projection <= 0.0) {
+        return px * px + py * py < radius_sq;
     }
-    if (-b < 2 * a) {
-        return 4 * a * c - b * b < 0;
+    if (projection >= length_sq) {
+        float64_t qx {px - dx};
+        float64_t qy {py - dy};
+        return qx * qx + qy * qy < radius_sq;
     }
 
-    return a + b + c < 0;
+    // Map coordinates give exact dot and cross products, but their squares can exceed even int64.
+    // On a rounded tie compare the multiplication remainders to keep tangency outside
+    float64_t cross {px * dy - py * dx};
+    float64_t distance_product {cross * cross};
+    float64_t radius_product {radius_sq * length_sq};
+
+    if (distance_product < radius_product) {
+        return true;
+    }
+    if (distance_product > radius_product) {
+        return false;
+    }
+
+    return std::fma(cross, cross, -distance_product) < std::fma(radius_sq, length_sq, -radius_product);
 }
 
 auto GeometryHelper::GetStepsCoords(ipos32 from_pos, ipos32 to_pos) noexcept -> fpos32

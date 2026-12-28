@@ -334,7 +334,7 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
         .ResourcePath = output_path,
         .Info =
             {
-                .Directions = vector<SpriteDirInfo>(dirs),
+                .Directions = vector<SpriteDirInfo>(numeric_cast<size_t>(dirs)),
             },
     };
     bool report_enabled {IsBakingReportEnabled()};
@@ -354,7 +354,7 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
 
     for (int32_t dir {0}; dir < dirs; dir++) {
         const auto& sequence {dir == 0 ? collection.Main : collection.Dirs[numeric_cast<size_t>(dir - 1)]};
-        SpriteDirInfo& direction_info {sprite_info_entry.Info.Directions[dir]};
+        SpriteDirInfo& direction_info {sprite_info_entry.Info.Directions[numeric_cast<size_t>(dir)]};
         uint32_t duration {GetSpriteDurationMilliseconds(ImageImport::GetDuration(sequence))};
         writer.write<uint16_t>(numeric_cast<uint16_t>(sequence.Frames.size()));
         writer.write<uint32_t>(duration);
@@ -579,11 +579,11 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
         return sprite_info_entry;
     }
 
-    AddBakingReportCounter("collections", stats.Collections);
-    AddBakingReportCounter("directions", stats.Directions);
-    AddBakingReportCounter("frameSlots", stats.FrameSlots);
-    AddBakingReportCounter("uniqueFrames", stats.UniqueFrames);
-    AddBakingReportCounter("sharedFrameReferences", stats.SharedFrameReferences);
+    AddBakingReportCounter("collections", numeric_cast<uint64_t>(stats.Collections));
+    AddBakingReportCounter("directions", numeric_cast<uint64_t>(stats.Directions));
+    AddBakingReportCounter("frameSlots", numeric_cast<uint64_t>(stats.FrameSlots));
+    AddBakingReportCounter("uniqueFrames", numeric_cast<uint64_t>(stats.UniqueFrames));
+    AddBakingReportCounter("sharedFrameReferences", numeric_cast<uint64_t>(stats.SharedFrameReferences));
     AddBakingReportHistogramValue("sourceFormats", strex(fname).get_file_extension());
 
     for (const SpriteMeshBakingFrameReport& frame_report : frame_reports) {
@@ -591,7 +591,7 @@ auto ImageBaker::BakeCollection(string_view fname, const ImageImport::FrameColle
     }
 
     if (stats.SharedFrameReferences != 0) {
-        RecordSharedSpriteMeshBakingFrames(stats.SharedFrameReferences);
+        RecordSharedSpriteMeshBakingFrames(numeric_cast<uint64_t>(stats.SharedFrameReferences));
     }
 
     return sprite_info_entry;

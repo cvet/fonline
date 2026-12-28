@@ -150,6 +150,14 @@ typedef lib::function<bool(connection_hdl)> validate_handler;
  */
 typedef lib::function<void(connection_hdl)> http_handler;
 
+// (FOnline Patch) Reports an empty write queue, which upstream exposes only as a byte count to be polled
+/// The type and function signature of an output drained handler
+/**
+ * The output drained handler is called after a transport write completes with no
+ * further message waiting in the write queue.
+ */
+typedef lib::function<void(connection_hdl)> output_drained_handler;
+
 //
 typedef lib::function<void(lib::error_code const & ec, size_t bytes_transferred)> read_handler;
 typedef lib::function<void(lib::error_code const & ec)> write_frame_handler;
@@ -462,6 +470,15 @@ public:
      */
     void set_validate_handler(validate_handler h) {
         m_validate_handler = h;
+    }
+
+    // (FOnline Patch) See output_drained_handler
+    /// Set output drained handler
+    /**
+     * @param h The new output_drained_handler
+     */
+    void set_output_drained_handler(output_drained_handler h) {
+        m_output_drained_handler = h;
     }
 
     /// Set message handler
@@ -1509,6 +1526,8 @@ private:
     interrupt_handler       m_interrupt_handler;
     http_handler            m_http_handler;
     validate_handler        m_validate_handler;
+    // (FOnline Patch) See output_drained_handler
+    output_drained_handler  m_output_drained_handler;
     message_handler         m_message_handler;
 
     /// constant values

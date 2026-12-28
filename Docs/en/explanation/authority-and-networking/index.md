@@ -8,7 +8,7 @@ permalink: /Docs/en/explanation/authority-and-networking/
 
 # Networking
 
-This document explains the reusable engine networking layers: the secure channel, message buffers, debug/hash handling, client/server connection abstractions, and the ordered UDP transport.
+This document explains the reusable engine networking layers: the secure channel, message buffers, hash handling, client/server connection abstractions, and the ordered UDP transport.
 
 Use it when changing `Source/Common/SecureChannel.*`, `NoiseProtocol.*`, `NetBuffer.*`, `NetworkUdp.*`, client/server connections, or network tests.
 
@@ -93,7 +93,8 @@ Important constant: `NETMSG_SIGNATURE = 0x011E9422`, the marker at the start of 
 - write arithmetic/enums/plain property types through typed `Write()`;
 - write strings and hashed strings;
 - write property data blocks with `WritePropsData()`;
-- frame messages with `StartMsg()`/`EndMsg()`; `AbortMsg()` discards only the unfinished tail.
+- frame messages with `StartMsg()`/`EndMsg()`; `AbortMsg()` discards only the unfinished tail. A failed header write aborts the new frame without changing earlier frames; a rejected second start leaves the active frame intact.
+- reset the output with `ResetBuf()`, clearing the bytes and cancelling an unfinished frame.
 
 `ServerConnection::WriteMsg()` owns one message under the output lock. Serialization or finalization failure aborts it before unlocking; completed queued messages survive, and the next message can be written. Dispatch remains after unlocking.
 
@@ -118,22 +119,22 @@ Property synchronization and entity state transfer should go through these helpe
 
 The server treats all inbound bytes as hostile. Several complementary layers guard against resource-exhaustion and malformed input:
 
-- **Length-before-allocation rule.** Any peer-declared length/count must be validated against the bytes actually remaining in the *current frame* before allocation or iteration. `NetInBuffer::Read<string>()` and `NetInBuffer::ReadPropsData()` reject (`NetBufferException`) when the declared length exceeds `GetUnreadSize()`, so a tiny message cannot borrow bytes from the next coalesced frame or amplify into a multi-GB allocation. Inbound remote-call decoding uses a read-only `DataReader`: string bytes are bounds-checked as a borrowed view before constructing the owned string, while array, dict, and dict-of-array counts are charged against the remaining payload using each value type's minimum wire size before `Reserve()`, container creation, or a count-driven loop. The server-side content validator performs the same count preflight.
+- **Length-before-allocation rule.** Any peer-declared length/count must be validated against the bytes actually remaining in the *current frame* before allocation or iteration. `NetInBuffer::Read<string>()` and `NetInBuffer::ReadPropsData()` reject (`NetBufferException`) when the declared length exceeds `GetUnreadSize()`, so a tiny message cannot borrow bytes from the next coalesced frame or amplify into a multi-GB allocation. Inbound remote-call decoding uses a read-only `data_reader`: string bytes are bounds-checked as a borrowed view before constructing the owned string, while array, dict, and dict-of-array counts are charged against the remaining payload using each value type's minimum wire size before `Reserve()`, container creation, or a count-driven loop. The server-side content validator performs the same count preflight.
 - **Maximum message size.** `NetInBuffer::SetMaxMsgLen(len)` sets an upper bound on a single framed message; `NeedProcess()` throws `UnknownMessageException` (→ hard disconnect) at the header when `msg_len` exceeds it, before the receive buffer accumulates the payload. The server sets this from `ServerNetwork.MaxMessageSize` (0 = unlimited); the client leaves it unset so large server→client sync still works. All server-inbound messages are small control messages, so the default cap is well above any legitimate value.
 - **Maximum retained input.** `NetInBuffer::SetMaxBufLen(len)` caps total unread bytes retained across coalesced or partial frames, so a peer cannot grow the receive buffer by never completing a message. The server applies `ServerNetwork.MaxBufferedInputSize` (default 4 MiB) to TCP, UDP, interthread, and WebSocket input; the value must be `0` (unlimited) or at least `MaxMessageSize`, otherwise server startup fails. `AddData()` reports overflow on the network thread, while `ServerConnection` latches it once and the owning worker hard-disconnects the peer without recursively taking the transport lock.
-- **Remote-call structural limits.** Each argument of a `///@ RemoteCall` declares its own limits in brackets: `MaxCount` for a collection and `MaxBytes` for a string or ref-type value, addressed to the argument itself or, with `Key.`, `Value.`, `Item.` or `Value.Item.`, to each of its keys, values or items. The bake requires a limit on every level of a `Server` call, and metadata carries each argument's declared limits. The server resolves the call name before allocating its body; the native validator and each enabled scripting decoder enforce every count before reserve or container creation and every size after reading its value. AngelScript covers arrays, dictionaries, and nested dictionary arrays; the current Managed C# bridge uses the same wire reader but supports scalar and array arguments only. Unknown calls are rejected before body allocation. See [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar) for the grammar and the complete backend matrix.
+- **Remote-call structural limits.** Each argument of a `///@ RemoteCall` declares its own limits in brackets: `MaxCount` for a collection and `MaxBytes` for a string or ref-type value, addressed to the argument itself or, with `Key.`, `Value.`, `Item.` or `Value.Item.`, to each of its keys, values or items. The bake requires a limit on every level of a `Server` call, and metadata carries each argument's declared limits. The server resolves the call name before allocating its body; the native validator and each enabled scripting decoder enforce every count before reserve or container creation and every size after reading its value. AngelScript covers arrays, dictionaries, and nested dictionary arrays; the Managed C# bridge uses the same wire reader but supports scalar and array arguments only; the Native backend supports scalars, arrays and dictionaries, but not dictionaries of arrays. Unknown calls are rejected before body allocation. See [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar) for the grammar and the complete backend matrix.
 - **Remote-call runtime ceiling.** `ServerNetwork.MaxRemoteCallPayloadSize` (default 1 MiB) is the server-wide decoded-RPC ceiling. The effective payload ceiling is the smaller of this nonzero setting and the bound the call's arguments add up to through their own `MaxBytes` / `MaxCount` limits; that structural bound is the semantic protocol boundary, not a replacement for the global hostile-input limit.
 - **Property write ceiling.** `ServerNetwork.MaxPropertyDataSize` (default 8 bytes, the largest scalar; `0` leaves only `MaxMessageSize`) caps the data of one client property write. `Process_Property()` checks it before it reads the rest of the message and refuses a larger size as a malformed frame; a negative value fails the server start.
 - **Per-pass message budget.** The server drains at most `ServerNetwork.MaxMessagesPerProcessPass` messages per connection per worker-job pass, then yields; the periodic player job reschedules, so leftover buffered messages drain on the next pass and one flooding connection cannot monopolize a worker thread shared with world jobs.
 - **UDP reorder window.** `UdpTransportOptions.MaxReorderAhead` (server: `ServerNetwork.MaxUdpReorderAhead`) bounds how far ahead of the next expected sequence the out-of-order reassembly map (`_receivedPackets`) buffers; payloads beyond the window are dropped (the sender retransmits), so a peer that never sends the in-order packet cannot grow the map without limit.
-- **Malformed peer frames stay operational noise at every stage of a session.** A `NetBufferException` (including `UnknownMessageException` and `ClientDataValidationException`) raised while `NotLoggedInPlayerJob()` or `PlayerJob()` reads its connection's input means the peer broke the framing, whether that happens before the handshake, after it, or after login. The job logs one warning with the remote host/port plus the exception's message and context values, hard-disconnects that connection with `ProtocolError`, and does not invoke the global exception reporter. In non-interactive mode the reporter ends the application on any report, and the public handshake is enough to reach these jobs, so a reported frame fault would let one peer end a headless server for every other connection. `ClientDataValidationException` derives from `NetBufferException`: a remote call naming a call the server does not declare, carrying a negative or oversized length or failing `ValidateInboundRemoteCallData()`, and a property write failing `ValidateInboundPropertyData()`, end that connection the same way. A first application message other than `Handshake` is also rejected as a protocol error: the incomplete input is discarded before the peer is disconnected. Other exception types, including internal verification failures, still reach the reporter. A `Ping` is exactly the answer flag and the sender clock; a shorter or longer frame is rejected this way, so the same-length rule for every fixed-layout message is enforced by `NetInBuffer` and not by the handler. The `NetBufferException` context values are captured before the buffer is reset, so the warning shows the real read position, frame end and buffered end. `ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport`, `ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport` and `ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` and `PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport` in `Source/Tests/Test_EntityLifecycle.cpp` pin the rule, and `ServerRejectsForgedRemoteCallWithoutExceptionReport` pins it for forged remote calls.
-- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data over 64 KiB; a write naming an entity that no longer exists stays a logged, ignored stale update. Before it writes, `Process_Property()` syncs the player with the target and the map and location the target belongs to, then rechecks the relationship the message claims: a `MapItem` must be a visible item on a map hex, a `CritterItem` or `ChosenItem` a visible item in that critter's inventory, and `Chosen`, `ChosenItem`, `Map` and `Location` follow the critter the player controls. A target that fails these checks after the sync is also a logged, ignored stale update, so a write never reaches an entity the worker does not cover. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
+- **Malformed peer frames stay operational noise at every stage of a session.** A `NetBufferException` (including `UnknownMessageException` and `ClientDataValidationException`) raised while `NotLoggedInPlayerJob()` or `PlayerJob()` reads its connection's input means the peer broke the framing, whether that happens before the handshake, after it, or after login. The job logs one warning with the remote host/port plus the exception's message and context values, hard-disconnects that connection with `ProtocolError`, and does not invoke the global exception reporter. Before login, an `UnknownMessageException` logs only the host and port. In non-interactive mode the reporter ends the application on any report, and the public handshake is enough to reach these jobs, so a reported frame fault would let one peer end a headless server for every other connection. `ClientDataValidationException` derives from `NetBufferException`: a remote call naming a call the server does not declare, carrying a negative or oversized length or failing `ValidateInboundRemoteCallData()`, and a property write failing `ValidateInboundPropertyData()`, end that connection the same way. A first application message other than `Handshake` is also rejected as a protocol error: the incomplete input is discarded before the peer is disconnected. Other exception types, including internal verification failures, still reach the reporter. A `Ping` is exactly the answer flag and the sender clock; a shorter or longer frame is rejected this way, so the same-length rule for every fixed-layout message is enforced by `NetInBuffer` and not by the handler. The `NetBufferException` context values are captured before the buffer is reset, so the warning shows the real read position, frame end and buffered end. `ServerRejectsMalformedPreHandshakePayloadWithoutExceptionReport`, `ServerRejectsNonHandshakeFirstMessageWithoutExceptionReport` and `ServerRejectsMalformedPingAfterHandshakeWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` and `PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport` in `Source/Tests/Test_EntityLifecycle.cpp` pin the rule, and `ServerRejectsForgedRemoteCallWithoutExceptionReport` pins it for forged remote calls.
+- **Values in gameplay messages are checked as frames too.** A handler that reads a value a peer chose and hands it to code that treats it as an invariant refuses it first as a malformed frame: the same warning, the same `ProtocolError` disconnect, no exception report. `ProcessPlayer()` and `ProcessNotLoggedInPlayer()` raise `UnknownMessageException` for a well-framed message the session may not send: a server-to-client message, `Handshake` after the handshake, or any gameplay message before login. `Process_Property()` raises `ClientDataValidationException` for an unknown property index or entity kind, a disabled or virtual property, a property the client may not write (not synced, not public-sync, not `ModifiableByClient` or `ModifiableByAnyClient`) and data larger than `ServerNetwork.MaxPropertyDataSize`; a write naming an entity that no longer exists stays a logged, ignored stale update. Before it writes, `Process_Property()` syncs the player with the target and the map and location the target belongs to, then rechecks the relationship the message claims: a `MapItem` must be a visible item on a map hex, a `CritterItem` or `ChosenItem` a visible item in that critter's inventory, and `Chosen`, `ChosenItem`, `Map` and `Location` follow the critter the player controls. A target that fails these checks after the sync is also a logged, ignored stale update, so a write never reaches an entity the worker does not cover. The movement handlers call `ValidateInboundSenderStamp()` (the sender clock must fit the native clock range; `ServerConnection::RegisterSenderTime()` checks it for `Ping`, `Move`, `MoveLease` and `StopMove`), `ValidateInboundMoveLease()` (finite, within the range a plan can have, positive for a renewal), `ValidateInboundMovePlan()` (control steps ordered and ending with the plan, and every step staying on the map from the start hex) and `ValidateInboundDir()` (an angle normalized to 0 through 359), all before the value is used. Requests that only name an unknown map or critter, a critter the player does not control, a blocked or unreachable path or a position off the plan are not malformed: they are logged and ignored or corrected as before. A condition no peer value can cause, such as a missing property registrar, stays an internal verification failure and is reported. `ServerRejectsForgedGameplayMessagesWithoutExceptionReport` in `Source/Tests/Test_ClientServerIntegration.cpp` sends one forged message per handler class next to an independent live session.
 
 The per-type *content* validator (`ClientDataValidation.*`, invoked for client property writes and inbound remote-call payloads) is the complementary layer: it enforces finite floats, valid UTF-8, rejection of embedded NUL bytes in strings (a NUL is valid UTF-8 but never legitimate client text and is dangerous for C-string/log/DB consumers), non-negative sizes, count-to-payload consistency, enum/hash/proto resolution, and the declared remote-call collection ceiling. Absolute input and flood ceilings still live in the buffer/transport layer above.
 
 ## Hashes
 
-Network buffers can serialize `hstring` values: `NetOutBuffer` writes the 64-bit hash, and `NetInBuffer` resolves it back to a string through a `HashResolver`.
+Network buffers can serialize `hstring` values: `NetOutBuffer` writes the 64-bit hash, and `NetInBuffer` resolves it back to a string through a `hash_resolver`.
 
 When changing hash serialization, inspect both generated metadata/hash registration and runtime network consumers.
 
@@ -155,10 +156,10 @@ directly. Every server connection owns a `NetHashDelivery` seeded with the hashe
 When a message ends, `NetOutBuffer::EndMsg` places a `NetMessage::HashList` with the strings this connection
 has not received yet in front of it, so the client learns them before it reads the message. An aborted message
 discards its pending strings. A string is sent to a connection once. `HashList` is a count followed by
-length-prefixed strings; `ClientEngine` and `Updater` register each one through `HashResolver::ToHashedString`.
+length-prefixed strings; `ClientEngine` and `Updater` register each one through `hash_resolver::to_hashed_string`.
 
 A hash in data the collector does not see still fails on the client. `NetInBuffer::ReadHashedString` resolves
-the raw hash through the supplied `HashResolver`; when that fails, the resolver's failure handler sees the raw
+the raw hash through the supplied `hash_resolver`; when that fails, the resolver's failure handler sees the raw
 `hstring::hash_t`, the input buffer is reset, and `ReadHashedString` throws a regular `NetBufferException`. The
 same handler covers lazy resolves, such as converting raw replicated property data into script values. The
 client then writes `NetMessage::UnresolvedHash` and performs one immediate pending-output flush, and
@@ -192,7 +193,7 @@ contract; `OutboundHashCollectorFindsServerTextKeys` and `NetTextDelivery` pin t
 
 `Source/Client/NetworkClient.h` defines `NetworkClientConnection`.
 
-Compressed client/server traffic is one continuous zlib stream flushed with `Z_SYNC_FLUSH`; transport reads may split or coalesce its bytes and are not independent compressed packets. Malformed input cannot be skipped or resynchronized inside the same connection. `StreamDecompressor` reports peer-stream failures as `DecompressException`, and `ClientConnection` treats that as a protocol failure: it logs the error, disconnects, and resets its buffers and decompressor so a later reconnect starts from a clean stream. It does not retry the same bytes, continue on the poisoned stream, or reinterpret decompression failure as a UDP-to-TCP fallback condition.
+Compressed client/server traffic is one continuous zlib stream flushed with `Z_SYNC_FLUSH`; transport reads may split or coalesce its bytes and are not independent compressed packets. Malformed input cannot be skipped or resynchronized inside the same connection. `stream_decompressor` reports peer-stream failures as `DecompressException`, and `ClientConnection` treats that as a protocol failure: it logs the error, disconnects, and resets its buffers and decompressor so a later reconnect starts from a clean stream. It does not retry the same bytes, continue on the poisoned stream, or reinterpret decompression failure as a UDP-to-TCP fallback condition.
 
 The public surface is transport-neutral:
 
@@ -202,6 +203,8 @@ The public surface is transport-neutral:
 - `SendData()`;
 - `ReceiveData()`;
 - `Disconnect()`.
+
+One `ReceiveData()` call takes everything the transport holds. The socket transport reads until the socket is empty or a pass has collected 1 MiB: a browser yields one WebSocket message per read, so stopping at a partly filled buffer would tie the receive rate to the frame rate. Bytes that arrived before a closure or an error are returned first, and the next call reports the failure.
 
 Factory methods choose transport implementation:
 
@@ -270,7 +273,7 @@ The server runtime bounds admission and lifetime before login:
 
 The defaults are 15000 milliseconds for the absolute handshake, 300000 milliseconds between login progress, 60000 milliseconds for inbound silence, 100 pre-login sessions, 900 logged-in players, 1000 total connections, and 20 new connections per source each second. The separate pre-login ceiling preserves the remaining total capacity for established players. Zero retains the explicit unlimited configuration for each setting.
 
-A connection that completed its handshake, including a pre-login updater connection, is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy. A ping waits behind whatever the connection queued before it, so the server sizes updater responses to the link, see [resumable file transfer](../runtime/client-updater.md#resumable-file-transfer).
+A connection that completed its handshake, including a pre-login updater connection, is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy. A ping waits behind whatever the connection queued before it, so the server sizes updater responses to the link and does not apply this watchdog or the inactivity limit while the peer still takes such a response, see [resumable file transfer](../runtime/client-updater.md#resumable-file-transfer).
 
 The server pairs `RegisterPingRequest` with `RegisterPingAnswer` and smooths the measured round trip in `GetRoundTrip()`. Unpaired answers are ignored. Because the client answers from its frame loop, this is an upper bound including client scheduling, not pure wire latency. It is zero before the first answer and is never chosen by the client.
 
@@ -302,9 +305,7 @@ connection it reads, so a connection displaced by reconnect is never read again.
 Movement and direction policies also preserve a replacement plan created by a
 callback by checking its movement revision before applying the original request.
 
-Rebuild matching endpoints and rebake metadata/scripts together: this advances
-the runtime compatibility gate to `0.0.85`. Packet fields and persisted data do
-not change. `ServerMovementAuthority` exercises encrypted packets, owner and
+`ServerMovementAuthority` exercises encrypted packets, owner and
 passenger controls, processing barriers and revocation.
 `ServerMovementSessionIdentity` logs out and restores the same persistent player
 record, and verifies that the new session gets another control revision and cannot
@@ -385,13 +386,13 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 The first recorded reason wins, preventing the transport's later generic `ClientClosed` callback from overwriting the specific cause. The reason appears in the closed-connection log and is available to `OnPlayerLogout` handlers through `Player.GetDisconnectReason()`. `ServerConnectionRecordsWhyItWasDisconnected` pins this contract.
 
 `ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout`, and `ServerEngineConnectionAcceptPredicates` cover the admission deadlines and population boundaries, while
-`NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `NetworkServerInterthreadOptsOutOfPingWatchdog`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
-
-`NetworkServer` starts transport-specific servers through factories:
+`NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
 
 On the client side, `ClientConnection` also bounds silence. During secure-channel handshaking, or while a ping is outstanding, receiving no bytes for `ClientNetwork.PingTimeout` milliseconds (default 30000; zero disables the timeout) takes the ordinary disconnect path. Any incoming bytes count as progress, avoiding a false timeout during a large update portion; debugger sessions suppress this watchdog. A reconnect clears the pending ping. `Source/Tests/Test_ClientUpdater.cpp` covers a silent updater server.
 
 Server-side connection owners must call `DropAsyncCallbacks()` before destruction. It clears send, receive, and disconnect callbacks under their locks and waits for a callback already in progress, including a disconnect notification racing transport teardown (`Source/Server/ServerConnection.cpp`).
+
+`NetworkServer` starts transport-specific servers through factories:
 
 - `StartInterthreadServer()`;
 - `StartUdpSocketsServer()`;
@@ -442,11 +443,43 @@ connection wrapper's lifetime must be disciplined:
   cannot overlap its read/termination handlers. Direct `close()` on an engine thread is unsafe: its state
   lock does not protect against the unlocked close-state writes in `terminate()`. The queued handler
   captures only the weak backend connection and locks it when executed; it never captures the wrapper
-  or a strong backend owner.
+  or a strong backend owner. The Asio transport owns its socket directly, and a socket is not safe for
+  concurrent use, so every write and close goes through `asio::dispatch(_socket.get_executor(), ...)`: it
+  runs at once on the I/O thread and is queued from any other thread. The queue keeps the order, so a batch
+  dispatched before a disconnect reaches the socket before the close, and `Shutdown()` queues the stop of the
+  I/O loop behind the closes of its connections.
 - **The wrapper must not extend the underlying connection's lifetime past its owning io_context.** The
   backend connection has Asio timers and pending operations bound to the endpoint's io_context. The
   wrapper therefore holds the connection **weak** and locks per use. A retained strong owner could destroy
   the backend after that context is gone, causing use-after-free during shutdown.
+
+### Output pacing and listener recovery
+
+`Asio` and `WebSockets` keep at most one batch of a connection in flight. The next `SendCallback()` runs only
+after the previous batch is written, so a peer that stops reading also stops the server from taking, sealing and
+copying more data for it, and sealed chunks leave in the order they were produced. Untaken data stays in the
+output buffer of `ServerConnection`, where the output limit of the updater counts it.
+
+- **A dispatch during a write is remembered.** The WebSockets transport takes the data appended meanwhile once the
+  write completes, without waiting for another dispatch. The backend reports the completion through
+  `set_output_drained_handler()`, a local addition to the vendored websocketpp.
+- **Ping replies do not accumulate.** While a write is pending, only the latest ping waits for its reply, which
+  RFC 6455 section 5.5.3 allows. An idle connection answers at once.
+- **A failed accept does not end the listener.** Running out of descriptors, for example, fails every accept until
+  some are released. Both transports try again after 500 ms; the TCP one logs the first failure of a series and the
+  recovery.
+- **A certificate that cannot be loaded does not end the listener.** `ServerNetwork.WssCertificate` and
+  `ServerNetwork.WssPrivateKey` are read again for each connection, so a renewed pair needs no restart. When the
+  pair is missing, damaged or does not match, which happens while a renewal replaces the two files one after the
+  other, new connections use the last pair that loaded. The failure and the recovery are logged once each. A pair
+  that cannot be loaded at startup still prevents the server from starting.
+- **Only the RFC 6455 handshake is accepted.** A request with another `Sec-WebSocket-Version`, or without one, gets
+  `426 Upgrade Required` with `Sec-WebSocket-Version: 13`: `ServerNetwork.MaxBufferedInputSize` does not limit
+  messages of the oldest draft. An HTTP request body is refused with `413` before it is read.
+
+`NetworkServerAsioWritesDispatchedBatchBeforeItsClose` checks that order, and
+`NetworkServerAsioPeerHangupDuringDispatchIsSafe` closes the peer while a worker keeps sending; run it under
+ThreadSanitizer.
 
 `Test_NetworkServer.cpp` covers each transport end-to-end (interthread, Asio accept-rearm and shutdown with an
 accepted TCP connection, and a real websocketpp client that sends a frame then relies on server shutdown to
@@ -458,6 +491,13 @@ then starts the real WebSocket server on that port; `NetworkServerWebSocketsRefu
 keeps a live listener with and without `SO_REUSEADDR` as the owner that must still refuse it. The probe
 precondition is POSIX-only because Windows never reserves the port, so on Windows the first case guards the
 unchanged policy.
+`NetworkServerWebSocketsHoldsNextBatchUntilPreviousIsWritten`, `NetworkServerWebSocketsDeliversEveryDispatchedBatchInOrder`
+and `NetworkServerWebSocketsAnswersOnlyLatestPingWhileWriteIsPending` cover pacing with a peer that does not read.
+`NetworkServerWebSocketsKeepsListeningWhileCertificateIsUnreadable` replaces the certificate files of a running
+listener, and the two `...ResumesAcceptAfterDescriptorExhaustion` cases, which need Linux, take the last free
+descriptor away from the process. UndefinedBehaviorSanitizer builds leave these two out: the sanitizer opens a pipe
+to check a pointer and ends the process when no descriptor is free. MemorySanitizer builds leave the certificate case
+out: LibreSSL takes random bytes from libc and hashes in assembler, and the sanitizer sees neither of them write.
 Run these tests and the unchanged `SecureChannelRunsOverWebSockets` under ThreadSanitizer and
 AddressSanitizer to check state serialization and lifetime separately.
 
@@ -551,9 +591,9 @@ Build availability is controlled by compile-time feature toggles and platform de
 
 ### A listener that cannot bind is retried before the startup gives up
 
-A restart races the process it replaces for its ports, and the loser used to take the whole startup
-down on its first attempt: the world loaded, a socket that frees itself within seconds was still
-held, and every bit of that work was thrown away. Each remote listener is therefore started through
+A restart races the process it replaces for its ports, and a socket that frees itself within seconds
+can still be held when the new server has already loaded its world. Failing on the first attempt would
+throw that work away. Each remote listener is therefore started through
 `ServerEngine::StartConnectionServer`, which retries until `ServerNetwork.ListenRetryTime` runs out,
 waiting `ServerNetwork.ListenRetryDelay` between attempts.
 
@@ -600,7 +640,8 @@ through the production `CritterView` helper with either scripting backend.
 The AngelScript integration case `AngelScriptClientLogsInThroughARemoteCall` additionally
 exercises server-initiated swaps and predicted echoes over the real connection.
 
-- Binary framing/encryption/hash serialization: `Source/Common/NetBuffer.*`.
+- Binary framing and hash serialization: `Source/Common/NetBuffer.*`.
+- Encryption and peer authentication: `Source/Common/SecureChannel.*` and `Source/Common/NoiseProtocol.*`.
 - Ordered UDP behavior: `Source/Common/NetworkUdp.*`.
 - Client transport abstraction and implementations: `Source/Client/NetworkClient*`.
 - Server transport abstraction and implementations: `Source/Server/NetworkServer*`.
@@ -612,13 +653,15 @@ exercises server-initiated swaps and predicted echoes over the real connection.
 1. Run UDP, client, and server network tests relevant to the changed transport.
 2. Validate both connect/accept and disconnect paths.
 3. Validate partial receives and message framing when changing `NetInBuffer` / `NetOutBuffer`.
-4. Validate hash resolution/debug-hash behavior across client and server builds.
+4. Validate hash resolution and hashed string delivery across client and server builds.
 5. Validate property synchronization when message layout or property-data serialization changes.
 6. Validate platform-specific transport availability when touching ASIO/WebSocket/socket code.
 
 ## Off-map attachment delivery
 
-`AddCritter` and `CritterAttachments` both carry the attached flag, the master ID and the full list of attached IDs, in that order. The client sets `AttachMaster` before `IsAttached` so attachment callbacks can resolve the master when an already attached rider enters view. The master may enter view later. Map transfer temporarily detaches riders, sends initial world data and restores the links. The restored master's snapshot must then reach the receiving clients.
+`AddCritter` and `CritterAttachments` both carry the attached flag, the master ID and the full list of attached IDs, in that order. The client sets `AttachMaster` before `IsAttached` so attachment callbacks can resolve the master when an already attached rider enters view. A player who logs in or reconnects while attached, for example seated in a vehicle, therefore resolves the master for movement control without a later update; `AddCritterCarriesAttachmentState` in `Source/Tests/Test_ServerEntityLifetime.cpp` checks the snapshot. The master may enter view later. Map transfer temporarily detaches riders, sends initial world data and restores the links. The restored master's snapshot must then reach the receiving clients.
+
+When the transfer leaves the current map, `MapManager::Transfer` detaches the riders silently, removes the master from the view and only then announces the riders. A client therefore sees the master finishing before `IsAttached` drops and can tell a departing seat from a dismount: `CritterHexView` keeps the rider mounted on a fading master. If the transfer is interrupted after the detach, the announcement still goes out on exit, together with the master's own snapshot when it stayed in place. A transfer inside one map announces the detach at once.
 
 Local-map recipients follow critter visibility and spectators. Off the map, `Critter.SendAndBroadcast_Attachments` sends to the source's current `OffMapGroup`. Its own player receives one copy; the group path pins player handles and excludes that player and duplicates. The membership shared lock stays held through enqueue, ordering these snapshots before a member's removal and next map load.
 
@@ -626,4 +669,4 @@ The off-map path uses `Player.Send_Attachments` with its internal recipient guar
 
 A bounded map viewer receives no off-map attachment updates. `ReturnFromViewMap` restores the controlled critter; the project then covers its group and calls `SendOffMapGroupInfo`. That call adds the other members before sending everyone's current attachment state, restoring changes made during the view without another mutation. Generic initial info retains its existing cover and leaves group fan-out to scripts. Managed `Sync.LockPlayerCritterInitialInfoGraph` prepares the complete return graph.
 
-Wire and save formats are unchanged. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.
+Off-map delivery changes no wire or save format. See [client snapshots](../entity-and-property-model/index.md#client-attachment-snapshots). `CritterGlobalAttachmentSnapshotsReachOnlyTheirGroupOnce` checks encrypted packets, identities, privacy, deduplication and view return in `Source/Tests/Test_ServerMoveReconciliation.cpp`. The getter test checks independent copies with unloaded IDs.

@@ -2739,6 +2739,11 @@ namespace ScriptMethodsTest
         Game.AddPropertySetter(CritterProperty::LookDistance, OnLookDistanceTransformSetter);
     }
 
+    void TestPropertySetterOfEngineIdListThrows()
+    {
+        Game.AddPropertySetter(CritterProperty::ItemIds, OnLookDistanceSetter);
+    }
+
     [[Async]]
     int TestRunContextSyncScopeIsolatesPropertySetter()
     {
@@ -3869,6 +3874,7 @@ TEST_CASE("ServerMiscScriptOperations")
         run_throwing_func("ScriptMethodsTest::TestPropertySetterNoneThrows", "'None' is not valid property entry in this context");
         run_throwing_func("ScriptMethodsTest::TestPropertySetterInvalidFunctionThrows", "Invalid setter function");
         run_throwing_func("ScriptMethodsTest::TestPropertySetterTransformEnginePropertyThrows", "Engine property accepts post-setters only");
+        run_throwing_func("ScriptMethodsTest::TestPropertySetterOfEngineIdListThrows", "Property does not accept post-setters");
     }
 
     SECTION("PropertySetterCallback")

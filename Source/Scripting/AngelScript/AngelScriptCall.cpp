@@ -209,7 +209,6 @@ auto IndexScriptFunc(ptr<AngelScript::asIScriptFunction> func) -> ptr<ScriptFunc
     func_desc->DelegateObj = std::bit_cast<uintptr_t>(func->GetDelegateObject());
 
     for (AngelScript::asUINT p {0}; p < func->GetParamCount(); p++) {
-        int32_t as_result {0};
         int32_t param_type_id {0};
         AngelScript::asDWORD param_flags {0};
         nptr<const char> param_name {};
@@ -272,7 +271,6 @@ void ScriptGenericCall(ptr<AngelScript::asIScriptGeneric> gen, bool add_obj, con
 {
     FO_VERIFY_AND_THROW(numeric_cast<size_t>(gen->GetArgCount()) == args_desc.size(), "Generic call argument count does not match descriptor", gen->GetArgCount(), args_desc.size());
 
-    int32_t as_result {0};
     auto accessor {make_ptr(&SCRIPT_DATA_ACCESSOR)};
     FuncCallData call {.Accessor = accessor};
     size_t args_count {numeric_cast<size_t>(gen->GetArgCount() + (add_obj ? 1 : 0))};
@@ -332,7 +330,7 @@ void ScriptGenericCall(ptr<AngelScript::asIScriptGeneric> gen, bool add_obj, con
             }
         }
         else {
-            memory::fill(call.RetData, 0, as_engine->GetSizeOfPrimitiveType(ret_type_id));
+            memory::fill(call.RetData, 0, numeric_cast<size_t>(as_engine->GetSizeOfPrimitiveType(ret_type_id)));
         }
     }
 
@@ -367,7 +365,6 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
     FO_VERIFY_AND_THROW(call.ArgsData.size() == func->GetParamCount(), "Script function call argument storage does not match function signature", func->GetDeclaration(), call.ArgsData.size(), func->GetParamCount());
     FO_VERIFY_AND_THROW(!!call.RetData == (func->GetReturnTypeId() != AngelScript::asTYPEID_VOID), "Script call return storage does not match function return type", !!call.RetData, func->GetReturnTypeId());
 
-    int32_t as_result {0};
     ptr<AngelScript::asIScriptEngine> as_engine {func->GetEngine()};
     auto backend {GetScriptBackend(as_engine)};
     auto context_mngr {backend->GetContextMngr()};

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"cb54d64dfaccf83e550190a359c27cdd128776793bc1a9076e4955142311d1f8"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"e4c6a464a3ae957becb440bad166e8b9313b039a3f08f44ffdcc82bf9dd12fe9"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -58,9 +58,9 @@ Engine предоставляет согласованные байтовые с
 
 JSON/SQLite сохраняют внутренние пробелы каталога. См. [грамматику подключения](../../explanation/persistence/).
 
-Записи JSON теперь используют обычный JSON, записи SQLite — CBOR. Для обоих провайдеров нужно новое хранилище; reader и автоматической миграции исторических BSON-хранилищ нет. Перед выбором или восстановлением backup смотрите [форматы хранения и границу обновления](../../explanation/persistence/#storage-formats-and-upgrade-boundary).
+Записи JSON используют обычный JSON, записи SQLite — CBOR. Для обоих провайдеров нужно новое хранилище; reader и автоматической миграции исторических BSON-хранилищ нет. Перед выбором или восстановлением backup смотрите [форматы хранения и границу обновления](../../explanation/persistence/#storage-formats-and-upgrade-boundary).
 
-Engine также открывает `DataBase.OpLogPath` и получает путь файла подтверждённого прогресса заменой `.oplog` на `-committed.oplog`. Имена по умолчанию: `DbPendingChanges.oplog` и `DbPendingChanges-committed.oplog`. Пути относительны рабочего каталога сервера, если проект не сделал их абсолютными. При запуске отклоняется только пустой настроенный путь; суффикс `.oplog` не проверяется. Сохраняйте обычный суффикс и до deployment убеждайтесь, что два разрешённых пути различны.
+Engine также открывает `DataBase.OpLogPath` и получает путь файла подтверждённого прогресса заменой `.oplog` на `-committed.oplog`. Имена по умолчанию: `DbPendingChanges.oplog` и `DbPendingChanges-committed.oplog`. Относительный путь отсчитывается от `Common.UserWritablePath`, если эта настройка не пуста, а иначе от рабочего каталога сервера. При запуске отклоняется только пустой настроенный путь; суффикс `.oplog` не проверяется. Сохраняйте обычный суффикс и до deployment убеждайтесь, что два разрешённых пути различны.
 
 Оба oplog входят в backup и evidence инцидента. Сохраняйте их вместе со snapshot backend, даже если они пусты. Никогда не редактируйте, не объединяйте, не меняйте порядок, не копируйте частично и не обрезайте их вручную.
 

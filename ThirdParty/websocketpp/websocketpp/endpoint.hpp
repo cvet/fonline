@@ -109,6 +109,7 @@ public:
 
 
     /// Destructor
+    // (FOnline Patch) C++20 rejects a template-id as the name of a constructor or destructor
     ~endpoint() {}
 
     #ifdef _WEBSOCKETPP_DEFAULT_DELETE_FUNCTIONS_

@@ -45,6 +45,7 @@ Every game needs the base set. The rest depends on the script backend and the ta
 | --- | --- |
 | Any project | Git, Python 3.12 or newer, CMake, a native C++ toolchain |
 | Managed C# scripts | The base set plus a .NET SDK and, on Windows, an `llvm-nm` provider |
+| Native C++ scripts | The base set with CMake 3.28 or newer, Ninja unless a Visual Studio generator is used, and a compiler with C++ module scanning (GCC needs version 14); see [the toolchain table](../scripting/native-cpp.md#toolchain) |
 | Web client | The base set plus the pinned Emscripten SDK, Node.js and a JDK |
 | Android client | The base set plus the pinned Android SDK and NDK, and a JDK 17 |
 | Windows binaries from a Linux host | The base set plus the pinned MSVC SDK tree (`xwin`) |
@@ -133,6 +134,7 @@ Prepared parts record a marker file named `<part>-version.txt` in the workspace.
 | Host | Feature | Prepares |
 | --- | --- | --- |
 | Linux | `common-packages`, `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages`, `msi-packages` | Debian or Ubuntu packages through `apt-get`; `common-packages` is installed first whenever any package group is selected |
+| Linux | `newest-clang-packages` | The newest Clang release from `apt.llvm.org` for the `linux-newest-clang` validator; no build of shipped binaries uses it, so `all-packages` leaves it out |
 | Linux | `all-packages` | `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages` and `msi-packages` |
 | Linux | `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` | Workspace parts: host tools tree, Emscripten, Android SDK and NDK, the .NET runtime source, the `xwin` MSVC SDK, the MemorySanitizer libc++ |
 | Linux | `all` | The workspace parts `toolset`, `emscripten`, `android-sdk`, `android-ndk`, `dotnet` and `xwin`; package groups and `msan-libcxx` are not included |

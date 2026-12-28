@@ -48,10 +48,12 @@ auto IsCutByTransparentEgg(TransparentEggTarget target, mpos egg_hex, EggAppeare
 
 class Sprite : public enable_shared_from_this<Sprite>
 {
+    friend class SpriteManager;
+
 public:
     explicit Sprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset);
     Sprite(const Sprite&) = delete;
-    Sprite(Sprite&&) noexcept = default;
+    Sprite(Sprite&& other) noexcept;
     auto operator=(const Sprite&) = delete;
     auto operator=(Sprite&&) noexcept -> Sprite& = delete;
     virtual ~Sprite() = default;
@@ -83,7 +85,7 @@ public:
     virtual void Play(hstring anim_name, bool looped, bool reversed) { ignore_unused(anim_name, looped, reversed); }
     virtual void Stop() { }
     virtual auto Update() -> bool { return false; }
-    virtual void DrawInScene(fpos32 scene_pos, float32_t depth) const { ignore_unused(scene_pos, depth); }
+    virtual void DrawInScene(fpos32 scene_pos, float32_t depth, ucolor tint) const { ignore_unused(scene_pos, depth, tint); }
 
 protected:
     void StartUpdate();
@@ -92,6 +94,10 @@ protected:
     isize32 _size {};
     ipos32 _offset {};
     mutable nptr<RenderEffect> _drawEffect {};
+
+private:
+    bool _updateRegistered {};
+    bool _updateRequested {};
 };
 
 struct PrimitivePoint
@@ -120,6 +126,7 @@ struct DirectDrawSprite
     nptr<const Sprite> Spr {};
     fpos32 ScenePos {};
     float32_t Depth {};
+    ucolor Tint {};
 };
 
 class SpriteManager final
@@ -222,6 +229,7 @@ private:
     auto MakeAspectFitRect(isize32 source_size, isize32 target_size) const -> irect32;
 
     void FlushBatch();
+    void UpdateSprites();
     void RefreshScissor();
     void EnableScissor();
     void DisableScissor();
@@ -238,7 +246,7 @@ private:
     ptr<EffectManager> _effectMngr;
     ptr<hash_resolver> _hashResolver;
     random_generator _randomGenerator {};
-    unordered_map<ptr<const Sprite>, weak_ptr<Sprite>> _updateSprites {};
+    vector<weak_ptr<Sprite>> _updateSprites {};
 
     nptr<RenderTarget> _rtMain {};
     nptr<RenderTarget> _rtSceneBackground {};

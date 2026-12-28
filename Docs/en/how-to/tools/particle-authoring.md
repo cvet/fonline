@@ -28,7 +28,7 @@ standalone Particle Viewer.
 3. Re-bake, then pin the backend, resource, seed, prewarm, direction, and replay
    state before comparing the focused preview and runtime routes.
 4. For review evidence, capture the visible Mapper application window with a
-   platform screenshot tool. Keep that UI proof separate from the map-only TGA
+   platform screenshot tool. Keep that UI proof separate from the map-only PNG
    produced by `Game.SaveMapperScreenshot`.
 
 ## Choose the backend before authoring
@@ -253,8 +253,8 @@ FOnline does not embed the Effekseer editor. Use the Engine-pinned Effekseer
 4. Run `BakeResources`; `EffekseerCompiler` emits `.efk` plus mandatory Engine
    bounds metadata.
 5. Open the baked `.efk` in Mapper Particle Preview.
-6. Open it in Particle Viewer for isolated playback, camera, background,
-   wireframe, and viewport checks.
+6. Open it in Particle Viewer for isolated playback, zoom, direction,
+   draw-frame, and wireframe checks.
 7. Validate it in a representative runtime map and on every supported backend.
 
 Do not substitute a newer editor/compiler merely because it opens the file.
@@ -268,9 +268,9 @@ inside Mapper; restore the project source.
 ## Particle Viewer
 
 Particle Viewer can run standalone or inside Mapper. It provides a focused
-resource list, playback/restart, deterministic seed, prewarm, scale, offset,
-direction, viewport/background controls, and wireframe inspection without map
-content.
+resource list, replay and loop, deterministic seed, prewarm, zoom, pan,
+direction, in-scene drawing, root and draw-frame overlays, and wireframe
+inspection without map content.
 
 Use it for:
 

@@ -15,10 +15,12 @@ static auto fs_make_io_path(string_view path, std::error_code& ec, bool force_ex
 static auto fs_make_native_path(string_view path, std::error_code& ec) noexcept -> std::filesystem::path;
 static auto fs_native_path_to_string(const std::filesystem::path& path, std::error_code& ec) noexcept -> string;
 static auto fs_parent_path(const std::filesystem::path& path, std::error_code& ec) noexcept -> std::filesystem::path;
-static auto fs_make_io_string(string_view path, std::error_code& ec) noexcept -> string;
 static auto fs_open_read_stream(const std::filesystem::path& path) noexcept -> optional<std::ifstream>;
 static auto fs_read_stream_chunk(std::ifstream& stream, span<char> buffer) noexcept -> optional<size_t>;
 static auto fs_combine_native_paths(const std::filesystem::path& parent, string_view name, std::error_code& ec) noexcept -> std::filesystem::path;
+#if FO_WINDOWS
+static auto fs_make_io_string(string_view path, std::error_code& ec) noexcept -> string;
+#endif
 
 fs::exclusive_file_lock::exclusive_file_lock(exclusive_file_lock&& other) noexcept :
     _descriptor {std::exchange(other._descriptor, -1)}
@@ -238,22 +240,29 @@ auto fs::last_write_time(string_view path) noexcept -> uint64_t
     }
 
     auto wt {std::filesystem::last_write_time(fs_path, ec)};
-    return !ec ? wt.time_since_epoch().count() : 0;
+    // Some standard libraries place the epoch in the future; wrapping keeps the order of the negative times
+    return !ec ? static_cast<uint64_t>(wt.time_since_epoch().count()) : 0;
 }
 
 auto fs::file_size(string_view path) noexcept -> optional<uint64_t>
 {
+    std::error_code ec {};
+    return fs::file_size(path, ec);
+}
+
+auto fs::file_size(string_view path, std::error_code& error) noexcept -> optional<uint64_t>
+{
     FO_TRACE_ZONE(FileSystem);
 
-    std::error_code ec {};
-    auto fs_path {fs_make_io_path(path, ec)};
+    error.clear();
+    auto fs_path {fs_make_io_path(path, error)};
 
-    if (ec) {
+    if (error) {
         return std::nullopt;
     }
 
-    uintmax_t size {std::filesystem::file_size(fs_path, ec)};
-    return !ec ? optional<uint64_t> {size} : std::nullopt;
+    uintmax_t size {std::filesystem::file_size(fs_path, error)};
+    return !error ? optional<uint64_t> {size} : std::nullopt;
 }
 
 auto fs::available_space(string_view path) noexcept -> optional<uint64_t>
@@ -813,7 +822,7 @@ static void recursive_dir_look(string_view base_dir, string_view cur_dir, bool r
             else {
                 uintmax_t file_size {dir_entry.file_size()};
                 FO_VERIFY_AND_THROW(std::cmp_less_equal(file_size, std::numeric_limits<size_t>::max()), "Disk file is too large to fit into memory buffer");
-                visitor(fs::path_to_string(std::filesystem::path {fs::make_path(cur_dir)} / dir_entry.path().filename()), static_cast<size_t>(file_size), dir_entry.last_write_time().time_since_epoch().count());
+                visitor(fs::path_to_string(std::filesystem::path {fs::make_path(cur_dir)} / dir_entry.path().filename()), static_cast<size_t>(file_size), static_cast<uint64_t>(dir_entry.last_write_time().time_since_epoch().count()));
             }
         }
     }
@@ -1174,10 +1183,13 @@ fs::disk_write_file::disk_write_file(string_view path, fs::disk_write_mode mode)
 #else
     _descriptor = posix::open_new_write_file(string(path), mode == fs::disk_write_mode::append, mode == fs::disk_write_mode::create_new);
 #endif
+
+    (void)check_operation(_descriptor >= 0);
 }
 
 fs::disk_write_file::disk_write_file(fs::disk_write_file&& other) noexcept :
-    _descriptor {other._descriptor}
+    _descriptor {other._descriptor},
+    _outOfSpace {other._outOfSpace}
 {
     other._descriptor = -1;
 }
@@ -1187,6 +1199,7 @@ auto fs::disk_write_file::operator=(fs::disk_write_file&& other) noexcept -> fs:
     if (this != &other) {
         close();
         _descriptor = other._descriptor;
+        _outOfSpace = other._outOfSpace;
         other._descriptor = -1;
     }
 
@@ -1218,7 +1231,7 @@ auto fs::disk_write_file::write(const_span<uint8_t> buf) noexcept -> bool
 #endif
 
         if (written <= 0) {
-            return false;
+            return written < 0 ? check_operation(false) : false;
         }
 
         done += static_cast<size_t>(written);
@@ -1247,9 +1260,9 @@ auto fs::disk_write_file::truncate_to(uint64_t size) noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::resize_file(_descriptor, size);
+    return check_operation(winapi::resize_file(_descriptor, size));
 #else
-    return posix::resize_file(_descriptor, size);
+    return check_operation(posix::resize_file(_descriptor, size));
 #endif
 }
 
@@ -1262,9 +1275,9 @@ auto fs::disk_write_file::preallocate(uint64_t size) noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::preallocate_file(_descriptor, size);
+    return check_operation(winapi::preallocate_file(_descriptor, size));
 #else
-    return posix::preallocate_file(_descriptor, size);
+    return check_operation(posix::preallocate_file(_descriptor, size));
 #endif
 }
 
@@ -1277,9 +1290,9 @@ auto fs::disk_write_file::flush() noexcept -> bool
     }
 
 #if FO_WINDOWS
-    return winapi::sync_file(_descriptor);
+    return check_operation(winapi::sync_file(_descriptor));
 #else
-    return posix::sync_file(_descriptor);
+    return check_operation(posix::sync_file(_descriptor));
 #endif
 }
 
@@ -1293,6 +1306,19 @@ void fs::disk_write_file::close() noexcept
 #endif
         _descriptor = -1;
     }
+}
+
+auto fs::disk_write_file::check_operation(bool succeeded) noexcept -> bool
+{
+    if (!succeeded) {
+#if FO_WINDOWS
+        _outOfSpace = winapi::is_last_file_error_no_space();
+#else
+        _outOfSpace = posix::is_last_file_error_no_space();
+#endif
+    }
+
+    return succeeded;
 }
 
 static auto fs_path_error(string_view path) noexcept -> std::error_code
@@ -1464,11 +1490,13 @@ static auto fs_parent_path(const std::filesystem::path& path, std::error_code& e
     return {};
 }
 
+#if FO_WINDOWS
 static auto fs_make_io_string(string_view path, std::error_code& ec) noexcept -> string
 {
     auto native_path {fs_make_io_path(path, ec)};
     return !ec ? fs_native_path_to_string(native_path, ec) : string {};
 }
+#endif
 
 static auto fs_make_io_path(string_view path, std::error_code& ec, bool force_extended) noexcept -> std::filesystem::path
 {

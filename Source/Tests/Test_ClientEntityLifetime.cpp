@@ -107,12 +107,56 @@ static auto MakeClientLifetimeEngine(GlobalSettings& settings, vector<pair<strin
     return safe_alloc::make_refcounted<ClientEngine>(&settings, std::move(resources), &GetApp()->MainWindow);
 }
 
+TEST_CASE("ClientRemoteCallFramingPreservesCompletedAndActiveMessages")
+{
+    auto settings {MakeClientLifetimeSettings()};
+    ClientConnection connection {&settings, ClientConnection::ResourceMode::Platform};
+    hash_storage hashes {};
+    hstring call {hashes.to_hashed_string("FrameProbe")};
+    auto out {connection.OutBuf};
+    out->StartMsg(NetMessage::Ping);
+    out->Write<uint32_t>(123);
+    out->EndMsg();
+    vector<uint8_t> completed {out->GetData().begin(), out->GetData().end()};
+
+    CHECK_THROWS_AS(connection.QueueRemoteCall(call, nullptr, 1), VerificationException);
+    CHECK_FALSE(out->IsMsgStarted());
+    CHECK(std::ranges::equal(out->GetData(), completed));
+
+    size_t oversized {numeric_cast<size_t>(std::numeric_limits<int32_t>::max()) + 1};
+    CHECK_THROWS_AS(connection.QueueRemoteCall(call, nullptr, oversized), OverflowException);
+    CHECK_FALSE(out->IsMsgStarted());
+    CHECK(std::ranges::equal(out->GetData(), completed));
+
+    out->StartMsg(NetMessage::Ping);
+    vector<uint8_t> active {out->GetData().begin(), out->GetData().end()};
+    CHECK_THROWS_AS(connection.QueueRemoteCall(call, nullptr, 0), VerificationException);
+    CHECK(out->IsMsgStarted());
+    CHECK(std::ranges::equal(out->GetData(), active));
+    out->AbortMsg();
+
+    array<uint8_t, 2> payload {17, 29};
+    REQUIRE_NOTHROW(connection.QueueRemoteCall(call, payload.data(), payload.size()));
+    CHECK_FALSE(out->IsMsgStarted());
+    NetInBuffer input {16};
+    input.AddData(out->GetData());
+    REQUIRE(input.NeedProcess());
+    CHECK(input.ReadMsg() == NetMessage::Ping);
+    CHECK(input.Read<uint32_t>() == 123);
+    REQUIRE(input.NeedProcess());
+    CHECK(input.ReadMsg() == NetMessage::RemoteCall);
+    CHECK(input.Read<hstring>(hashes) == call);
+    CHECK(input.Read<int32_t>() == 2);
+    CHECK(input.Read<uint8_t>() == payload[0]);
+    CHECK(input.Read<uint8_t>() == payload[1]);
+}
+
 TEST_CASE("ClientRemoteCallsRequireConnectedSession")
 {
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
+    hstring call {client->Hashes.to_hashed_string("DisconnectedProbe")};
 
     CHECK_FALSE(client->IsConnected());
     CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
@@ -123,7 +167,7 @@ TEST_CASE("ClientBinaryCompatibilityPrecedesPlayerSession")
 {
     bool compatible {GENERATE(true, false)};
     CAPTURE(compatible);
-    static std::atomic_uint16_t next_port {48200};
+    static std::atomic_uint16_t next_port {28200};
     auto port {next_port.fetch_add(1)};
     GlobalSettings server_settings {false};
     server_settings.SetupDefaultSettings();
@@ -186,7 +230,7 @@ TEST_CASE("ClientBinaryCompatibilityPrecedesPlayerSession")
     client->Disconnect();
 
     if (compatible) {
-        auto call {client->Hashes.to_hashed_string("DisconnectedProbe")};
+        hstring call {client->Hashes.to_hashed_string("DisconnectedProbe")};
         CHECK_THROWS_AS(client->SendRemoteCall(call, client, {}, RemoteCallAudience::Owner), VerificationException);
         CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
@@ -606,7 +650,7 @@ TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
     CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
 
     // Authored multi-item equipment slots have the same peer-preservation rule
-    const auto multi_slot {static_cast<CritterItemSlot>(2)};
+    auto multi_slot {static_cast<CritterItemSlot>(2)};
     first->SetCritterSlot(multi_slot);
     critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, multi_slot);
     CHECK(first->GetCritterSlot() == multi_slot);
@@ -728,6 +772,39 @@ TEST_CASE("ClientShutdownCompletesDeferredTeardown")
     client->Shutdown();
 
     CHECK(item->IsDestroyed());
+}
+
+TEST_CASE("ClientAuthoritativeInventorySlotMovePreservesCommittedPeerOnCallbackFailure")
+{
+    auto settings {MakeClientLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false});
+    auto client {MakeClientLifetimeEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("FailingSlotCritter"), client->GetPropertyRegistrar("Critter"))};
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("FailingSlotItem"), client->GetPropertyRegistrar("Item"))};
+    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1201}, critter_proto)};
+    auto displaced {critter->AddMapperInvItem(ident_t {1202}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
+    auto moved {critter->AddMapperInvItem(ident_t {1203}, item_proto, CritterItemSlot::Inventory, nullptr)};
+    auto callback_active {safe_alloc::make_shared<bool>(true)};
+    auto cleanup {scope_exit([&critter, callback_active]() mutable noexcept {
+        *callback_active = false;
+        safe_call([&critter] { critter->DestroySelf(); });
+    })};
+    int32_t callback_count {0};
+    displaced->GetPropertyCritterSlot()->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
+        if (*callback_active && entity == displaced) {
+            callback_count++;
+            throw ScriptException("Simulated slot callback failure");
+        }
+    });
+
+    CHECK_THROWS_AS(critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT), ScriptException);
+    CHECK(callback_count == 1);
+    CHECK_FALSE(critter->IsDestroyed());
+    CHECK(critter->GetInvItem(displaced->GetId()) == displaced);
+    CHECK(critter->GetInvItem(moved->GetId()) == moved);
+    CHECK(displaced->GetCritterSlot() == CritterItemSlot::Inventory);
+    CHECK(moved->GetCritterSlot() == CritterItemSlot::Inventory);
 }
 
 TEST_CASE("ClientEntityFinalReleasePreservesSuccessorRegistration")
@@ -894,13 +971,13 @@ TEST_CASE("ClientMaximumSizeMapLoadsWithoutMapSizedWork")
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("MaximumSizeMap"), client->GetPropertyRegistrar("Map"))};
-    auto side {numeric_cast<mcoord_t>(std::min<int32_t>(GameSettings::MAX_MAP_SIZE, 128000))};
-    auto far_coord {numeric_cast<mcoord_t>(side - 200)};
+    mcoord_t side {numeric_cast<mcoord_t>(std::min<int32_t>(GameSettings::MAX_MAP_SIZE, 128000))};
+    mcoord_t far_coord {numeric_cast<mcoord_t>(side - 200)};
     proto->SetSize(msize {side, side});
     proto->SetWorkHex(mpos {far_coord, far_coord});
 
     size_t initial_memory {platform::get_process_private_memory_usage()};
-    auto start_time {nanotime::now()};
+    nanotime start_time {nanotime::now()};
     auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, proto, isize32 {320, 200})};
     auto destroy_map {scope_exit([&map]() noexcept {
         safe_call([&map] {
@@ -956,7 +1033,7 @@ TEST_CASE("ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps")
     REQUIRE(static_cast<bool>(item_registrar));
     vector<uint8_t> content_map {};
     {
-        auto writer {data_writer(content_map)};
+        data_writer writer {content_map};
         writer.write<uint32_t>(BAKED_MAP_FILE_MAGIC);
         writer.write<uint32_t>(BAKED_MAP_FILE_VERSION);
         writer.write<uint32_t>(uint32_t {1});
@@ -1003,7 +1080,7 @@ TEST_CASE("ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps")
     auto id_offset {[](mpos dest_hex) -> int64_t { return (int64_t {1} << 50) + int64_t {dest_hex.x} * 1000000 + int64_t {dest_hex.y} * 1000; }};
 
     hstring content_pid {client->Hashes.to_hashed_string("ClientContentMap")};
-    const mpos dest_hex {320, 256};
+    mpos dest_hex {320, 256};
     ident_t blocker_id {ident_t {(int64_t {1} << 50) + 320256031}};
     ident_t far_id {ident_t {(int64_t {1} << 50) + 320256032}};
 
@@ -1085,6 +1162,128 @@ TEST_CASE("ClientMapConstructionFailureReleasesRenderTargets")
     CHECK_THROWS_AS(safe_alloc::make_refcounted<MapView>(client, ident_t {9001}, proto.as_ptr(), isize32 {320, 200}), VerificationException);
     CHECK_FALSE(client->GetEntity(ident_t {9001}));
     CHECK(client->SprMngr.GetRtMngr().GetRenderTargetCount() == initial_targets);
+}
+
+TEST_CASE("ClientItemRefreshKeepsAnimationWhenNewSpriteSetupFails")
+{
+    int32_t scenario {GENERATE(0, 1, 2, 3, 4)};
+    bool mapper_mode {scenario >= 3};
+    int32_t stage {scenario == 3 ? 4 : scenario == 4 ? 1 : scenario + 1};
+    CAPTURE(scenario, stage, mapper_mode);
+    class FaultSprite final : public Sprite
+    {
+    public:
+        FaultSprite(ptr<SpriteManager> manager, ptr<int32_t> fail) :
+            Sprite(manager, {2, 2}, {}),
+            Fail {fail}
+        {
+        }
+
+        auto FillData(ptr<RenderDrawBuffer> dbuf, const frect32& pos, const tuple<ucolor, ucolor>& colors) const -> size_t override
+        {
+            ignore_unused(dbuf, pos, colors);
+            return 0;
+        }
+
+        void SetPhase(float32_t phase) override
+        {
+            ignore_unused(phase);
+            if (*Fail == 1) {
+                throw InvalidCallException("Sprite phase setup failed");
+            }
+        }
+
+        void SetDirection(mdir dir) override
+        {
+            ignore_unused(dir);
+            if (*Fail == 2) {
+                throw InvalidCallException("Sprite direction setup failed");
+            }
+        }
+
+        void Play(hstring anim_name, bool looped, bool reversed) override
+        {
+            ignore_unused(anim_name, looped, reversed);
+            if (*Fail == 3) {
+                throw InvalidCallException("Sprite playback setup failed");
+            }
+        }
+
+        void Stop() override
+        {
+            if (*Fail == 4) {
+                throw InvalidCallException("Sprite stop setup failed");
+            }
+        }
+
+        ptr<int32_t> Fail;
+    };
+
+    class FaultSpriteFactory final : public SpriteFactory
+    {
+    public:
+        FaultSpriteFactory(ptr<SpriteManager> manager, ptr<int32_t> fail) :
+            Manager {manager},
+            Fail {fail}
+        {
+        }
+        auto GetExtensions() const -> vector<string> override { return {"phasefault"}; }
+        auto LoadSprite(hstring path, AtlasType atlas_type) -> shared_ptr<Sprite> override
+        {
+            ignore_unused(path, atlas_type);
+            return safe_alloc::make_shared<FaultSprite>(Manager, Fail);
+        }
+
+        ptr<SpriteManager> Manager;
+        ptr<int32_t> Fail;
+    };
+
+    auto settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    int32_t fail {};
+    client->ResMngr.RegisterSpriteFactory(safe_alloc::make_unique<FaultSpriteFactory>(&client->SprMngr, &fail));
+    auto map_proto {safe_alloc::make_refcounted<ProtoMap>(client->Hashes.to_hashed_string("RefreshFailureMap"), client->GetPropertyRegistrar("Map").as_ptr())};
+    map_proto->SetSize(msize {32, 32});
+    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("RefreshFailureItem"), client->GetPropertyRegistrar("Item").as_ptr())};
+    item_proto->SetPicMap(client->Hashes.to_hashed_string("Test.phasefault"));
+    auto map {safe_alloc::make_refcounted<MapView>(client.as_ptr(), ident_t {9001}, map_proto.as_ptr(), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    if (mapper_mode) {
+        map->EnableMapperMode();
+    }
+
+    auto item {safe_alloc::make_refcounted<ItemHexView>(map.as_ptr(), ident_t {}, item_proto.as_ptr())};
+    auto destroy_item {scope_exit([&item]() noexcept { safe_call([&item] { item->DestroySelf(); }); })};
+    item->Init();
+    item->PlayAnim({}, true, false);
+    auto original_weak {item->GetAnim()->weak_from_this()};
+
+    if (stage == 3) {
+        fail = 3;
+        CHECK_THROWS_AS(item->PlayAnim({}, true, false), InvalidCallException);
+        auto retained {original_weak.lock()};
+        REQUIRE(retained);
+        CHECK(item->GetAnim() == retained.as_ptr());
+        CHECK(item->GetSprite() == retained.as_nptr());
+
+        fail = 0;
+        CHECK_NOTHROW(item->PlayAnim({}, true, false));
+    }
+
+    fail = stage;
+    CHECK_THROWS_AS(item->RefreshAnim(), InvalidCallException);
+    auto original {original_weak.lock()};
+    REQUIRE(original);
+    auto original_view {original.as_ptr()};
+    auto original_nullable {original.as_nptr()};
+    CHECK(item->GetAnim() == original_view);
+    CHECK(item->GetSprite() == original_nullable);
+
+    fail = 0;
+    CHECK_NOTHROW(item->RefreshAnim());
+    CHECK(item->GetAnim() != original_view);
+    CHECK(item->GetSprite() == nptr<const Sprite> {item->GetAnim()});
 }
 
 TEST_CASE("ClientMapUnloadDropsPendingItemOwners")
@@ -1886,7 +2085,7 @@ TEST_CASE("ClientStaticItemKeepsAuthoredDir")
     REQUIRE(static_cast<bool>(item_registrar));
     vector<uint8_t> content_map {};
     {
-        auto writer {data_writer(content_map)};
+        data_writer writer {content_map};
         writer.write<uint32_t>(BAKED_MAP_FILE_MAGIC);
         writer.write<uint32_t>(BAKED_MAP_FILE_VERSION);
         writer.write<uint32_t>(uint32_t {1});

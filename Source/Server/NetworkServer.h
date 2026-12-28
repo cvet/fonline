@@ -33,6 +33,7 @@ public:
     [[nodiscard]] virtual auto GetPort() const noexcept -> uint16_t { return _port; }
     [[nodiscard]] virtual auto NeedsPingWatchdog() const noexcept -> bool { return true; }
     [[nodiscard]] auto GetConnectionTime() const noexcept -> nanotime { return _connectionTime; }
+    [[nodiscard]] auto GetLastDeliveryTime() const noexcept -> nanotime { return _lastDeliveryTime; }
     [[nodiscard]] auto IsDisconnected() const noexcept -> bool { return _isDisconnected; }
 
     void SetAsyncCallbacks(AsyncSendCallback send, AsyncReceiveCallback receive, DisconnectCallback disconnect);
@@ -50,6 +51,7 @@ protected:
 
     auto SendCallback() -> vector<uint8_t>;
     void ReceiveCallback(const_span<uint8_t> buf);
+    void RegisterDelivery(nanotime time) noexcept;
 
     ptr<ServerNetworkSettings> _settings;
     string _host {};
@@ -57,6 +59,7 @@ protected:
 
 private:
     nanotime _connectionTime {nanotime::now()};
+    std::atomic<nanotime> _lastDeliveryTime {};
     mutex _sendLocker {};
     AsyncSendCallback _sendCallback FO_TSA_GUARDED_BY(_sendLocker) {};
     mutex _receiveLocker {};

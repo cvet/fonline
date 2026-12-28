@@ -273,8 +273,8 @@ void EngineMetadata::RegsiterEntityHolderEntry(string_view holder_type, string_v
 
     auto registrar {GetPropertyRegistrarForEdit(holder_type)};
     ptr<const Property> prop {persistent ? //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "CoreProperty"}) : //
-            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "CoreProperty"})};
+            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "Persistent", "NoPostSetter", "CoreProperty"}) : //
+            registrar->RegisterProperty({"Server", "ident[]", strex("{}Ids", entry), "NoPostSetter", "CoreProperty"})};
     RegisterEnumEntry(strex("{}Property", holder_type), strex("{}Ids", entry), numeric_cast<int32_t>(prop->GetRegIndex()));
 
     it->second->HolderEntries.emplace(Hashes.to_hashed_string(entry), EntityTypeDesc::HolderEntryDesc {.TargetType = Hashes.to_hashed_string(target_type), .Sync = sync, .Persistent = persistent});
@@ -698,6 +698,27 @@ auto EngineMetadata::ResolveDocumentProto(hstring owner, hstring target, const A
     }
 
     return target;
+}
+
+void EngineMetadata::VerifyDocumentMigrators() const
+{
+    FO_TRACE_ZONE(Engine);
+
+    for (const auto& [owner, entity] : _entityTypes) {
+        for (size_t index {1}; index < entity.PropRegistrar->GetPropertiesCount(); index++) {
+            auto prop {entity.PropRegistrar->GetPropertyByIndexUnsafe(index)};
+
+            if (!prop->GetMigratorName().empty() && !prop->IsDisabled()) {
+                FO_VERIFY_AND_THROW(prop->GetMigrator(), "Property migrator function is missing in every script backend", owner, prop->GetName(), prop->GetMigratorName());
+            }
+        }
+    }
+
+    for (const auto& [owner, functions] : _protoMigrators) {
+        for (const auto& [source, migrator] : functions) {
+            FO_VERIFY_AND_THROW(migrator.Callback, "Proto migrator function is missing in every script backend", owner, source, migrator.Name);
+        }
+    }
 }
 
 auto EngineMetadata::RegisterBaseType(string_view type_str) -> ptr<BaseTypeDesc>

@@ -3,7 +3,7 @@ permalink: /Examples/ContentShowcase/README.ru.html
 locale: ru
 document_id: content-showcase-readme
 ---
-<!-- docs-translation: {"document_id":"content-showcase-readme","locale":"ru","source_path":"Examples/ContentShowcase/README.md","source_sha256":"b754b6ecf6eca7293012ddb6885bf9e5c4881bb0d49987b34d8d38b39fd1ad58"} -->
+<!-- docs-translation: {"document_id":"content-showcase-readme","locale":"ru","source_path":"Examples/ContentShowcase/README.md","source_sha256":"6d4f1386de676fe19487c0faa972981b759d662ac91954b2567ec4185a207244"} -->
 # Демонстрация контента FOnline
 
 Автономный презентационный проект FOnline, который показывает конвейер
@@ -127,10 +127,10 @@ CI-доказательством из run `30937990249` репозитория
 Запись Web доказывает, что упакованный клиент
 загрузил все обязательные ответы, подключился к native-серверу, достиг
 `resources_loaded` и `world_ready`, создал буфер WebGL 2 размером 1280 x 800 и
-прошёл те же проверки областей изображения, что и native-снимки. Обязательная
-job `linux-showcase-capture` отвечает за воспроизводимый маршрут на программном
-Mesa и неизменяемый workflow-артефакт; запускайте её заново при каждом изменении,
-которое требует пересъёмки сохранённых доказательств.
+прошёл те же проверки областей изображения, что и native-снимки.
+Воспроизводимый маршрут на программном Mesa задаёт пресет `linux-capture`,
+показанный выше; CI движка его не запускает. Повторяйте его при каждом
+изменении, которое требует пересъёмки сохранённых доказательств.
 
 ## Проверка Web-сборки
 
@@ -152,8 +152,8 @@ python3 validate.py --web-package
 ```
 
 Этот маршрут выполняет force-bake через native Baker Windows/Linux, собирает
-Web-клиент, создаёт raw- и ZIP-payload и проверяет точный состав из шести файлов,
-сигнатуру WebAssembly, `Resources.data`, загрузчик LZ4, сгенерированную Web-страницу,
+Web-клиент, создаёт raw- и ZIP-payload и проверяет шесть обязательных файлов,
+сигнатуру WebAssembly, наборы `Resources-<index>.data`, загрузчик LZ4, сгенерированную Web-страницу,
 равенство архива и CRC. Явная переменная окружения `FO_EMSDK` имеет приоритет над
 SDK, найденным в workspace движка.
 

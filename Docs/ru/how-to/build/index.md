@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/
 ---
 
 # Процесс сборки
-<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"569baef3d669ef87f925533ee85139d5638c3eb64bb13c6356ddac5077ec8a72"} -->
+<!-- docs-translation: {"document_id":"build-workflow","locale":"ru","source_path":"Docs/en/how-to/build/index.md","source_sha256":"b6434f7f5ca6739629279da0f9bc85c98c41e11b38410cdea4da5fa194bf4077"} -->
 Этот документ объясняет, как работать со сборками FOnline, не перенося
 предположения одного проекта в другой.
 
@@ -25,6 +25,8 @@ permalink: /Docs/ru/how-to/build/
 - `ru/reference/packages/index.md`
 - `../Examples/MinimalProject/`
 - `../Examples/MinimalMultiplayer/`
+- `../Examples/MechanicsSandbox/`
+- `../.github/workflows/validate.yml`
 - `../BuildTools/cmake/stages/Init.cmake`
 - `../BuildTools/cmake/stages/ProjectOptions.cmake`
 - `../BuildTools/cmake/stages/EngineSources.cmake`
@@ -82,8 +84,8 @@ python3 validate.py
 Оба маршрута настраивают и собирают baker и headless server, выполняют baking
 минимального AngelScript-проекта, запускают сервер без networking с in-memory
 database и требуют lifecycle markers из руководства
-[Первый headless-проект FOnline](../../tutorials/first-project.md). Закрепленные
-Windows- и Linux-lanes проверены в CI.
+[Первый headless-проект FOnline](../../tutorials/first-project.md). Этот
+validator служит локальной проверкой. Обязательный workflow его не запускает.
 
 Следующий маршрут движка собирает desktop client, headless client, headless
 server и baker, затем проверяет metadata, content, login, загрузку карты,
@@ -101,7 +103,10 @@ python3 validate.py
 
 Исходники и ручной запуск описаны в
 [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.ru.md) и
-[Первом игровом клиенте](../../tutorials/first-client.md).
+[Первом игровом клиенте](../../tutorials/first-client.md). Обязательный workflow
+запускает этот validator и validator из
+[Mechanics Sandbox](../../../../Examples/MechanicsSandbox/README.ru.md) в Windows
+и Ubuntu.
 
 ## Предварительные требования
 
@@ -152,6 +157,8 @@ CI gate и приёмка на живом хосте принадлежат иг
 `AddExecutableApplication` в `BuildTools/cmake/helpers/Build.cmake` добавляет `/LARGEADDRESSAWARE` всем 32-битным Windows executables движка: client hosts, headless applications, servers и tools. Решение зависит от платформы и размера указателя, а не имени project target или binary postfix; shared libraries не задают предел процесса.
 
 На 64-битной Windows флаг позволяет x86-процессу использовать до 4 GB пользовательского адресного пространства вместо 2 GB. На 32-битной Windows 7 стандартный предел остаётся 2 GB; физическую RAM флаг не увеличивает. `check_windows7_imports.py --require-large-address-aware` проверяет PE flag готового EXE вместе с совместимостью imports и не требует этот flag от DLL. Обе проверки не доказывают загрузку реальных карт, устойчивое потребление памяти или приёмку на настоящей Windows 7.
+
+С этим флагом старший бит нативного адреса может быть установлен. Код на границе с Managed обязан сохранять адрес беззнаковым; см. [handle slots](../../contributing/coding-contracts/nullability.md#runtime-enforcement).
 
 ## Unity-сборка
 
@@ -279,6 +286,7 @@ signing, install, deployment или rollback lane игры.
   или проекта, компилируйте все затронутые стороны без warnings и выполняйте
   самый узкий behavior/contract test.
 - **Managed C# source/refactor:** следуйте [Managed C# scripting](../scripting/managed-csharp.md), запускайте настроенный formatter и Roslyn analyzer, собирайте `CompileManagedScripts`, затем выполняйте bake и самый узкий затронутый callback/async/synchronization/packaging test.
+- **Native C++ script source:** следуйте [руководству по скриптам на Native C++](../scripting/native-cpp.md), выполняйте bake для сборки библиотек и пересобирайте каждый executable, к которому библиотека прилинкована.
 - **Nullability/script boundary:** [Scripting](../../explanation/scripting-runtime/),
   [Script Methods Map](../../reference/script-api/method-ownership.md) и
   [Nullability](../../contributing/coding-contracts/nullability.md).

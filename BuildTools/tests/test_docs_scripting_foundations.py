@@ -32,6 +32,47 @@ class DocumentationScriptingFoundationsTests(unittest.TestCase):
         ):
             self.assertIn(marker, guide)
 
+    def test_native_backend_is_documented_as_implemented_in_both_locales(self) -> None:
+        hooks = self._read("Source/Server/ServerHooks.h")
+        sdk = self._read("Source/Scripting/Native/Sdk/NativeScriptSdk.h")
+        settings = self._read("Source/Common/Settings.inc")
+        setting_names = re.findall(r"^SETTING\([^,]+(?:<[^>]*>)?, NativeScript, (\w+)", settings, flags=re.MULTILINE)
+        self.assertTrue(setting_names)
+        self.assertIn("CritterVisibility", hooks)
+
+        for locale in ("en", "ru"):
+            guide = self._read(f"Docs/{locale}/how-to/scripting/native-cpp.md")
+            for name in setting_names:
+                self.assertIn(f"`NativeScript.{name}`", guide)
+            for member in (
+                "AddInitFunc",
+                "GetModuleState",
+                "MakeScriptFunc",
+                "MakeGlobalScriptFunc",
+                "FindScriptFunc",
+                "SetPropertyGetter",
+                "AddPropertySetter",
+                "AddPropertyPostSetter",
+                "ReadProperties",
+            ):
+                self.assertIn(member, sdk)
+                self.assertIn(member, guide)
+            self.assertIn("FO_NATIVE_SCRIPTING_STATIC_ROLES", guide)
+
+            for page in (
+                f"Docs/{locale}/index.md",
+                f"Docs/{locale}/explanation/architecture/index.md",
+                f"Docs/{locale}/explanation/scripting-runtime/index.md",
+                f"Docs/{locale}/explanation/scripting-runtime/choosing-a-backend.md",
+                f"Docs/{locale}/how-to/scripting/managed-csharp.md",
+                f"Docs/{locale}/how-to/scripting/lifecycle-and-concurrency.md",
+                f"Docs/{locale}/contributing/source-tree/index.md",
+                "README.md" if locale == "en" else "README.ru.md",
+            ):
+                text = self._read(page)
+                self.assertIn("native-cpp.md", text, page)
+                self.assertNotRegex(text, r"(?i)native[^.\n]{0,80}placeholder", page)
+
     def test_method_ownership_map_matches_every_export_file(self) -> None:
         guide = self._read("Docs/en/reference/script-api/method-ownership.md")
         documented = set(

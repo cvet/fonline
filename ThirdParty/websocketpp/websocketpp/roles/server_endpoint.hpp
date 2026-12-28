@@ -72,6 +72,7 @@ public:
     }
 
     /// Destructor
+    // (FOnline Patch) C++20 rejects a template-id as the name of a constructor or destructor, here and below
     ~server() {}
 
 #ifdef _WEBSOCKETPP_DEFAULT_DELETE_FUNCTIONS_
@@ -173,11 +174,33 @@ public:
             } else {
                 endpoint_type::m_elog->write(log::elevel::rerror,
                     "handle_accept error: "+ec.message());
+
+                // (FOnline Patch) The cause, such as running out of descriptors, outlives this call,
+                // so an immediate restart fails again at once and spins until the cause is gone
+                transport_type::set_timer(accept_retry_delay_ms,
+                    lib::bind(&type::handle_accept_retry,this,lib::placeholders::_1));
+                return;
             }
         } else {
             con->start();
         }
 
+        restart_accept();
+    }
+
+private:
+    // (FOnline Patch) Pause after a failed accept, see handle_accept
+    static const long accept_retry_delay_ms = 500;
+
+    // (FOnline Patch) Runs after the pause; an error means that the endpoint is being destroyed
+    void handle_accept_retry(lib::error_code const & ec) {
+        if (!ec) {
+            restart_accept();
+        }
+    }
+
+    // (FOnline Patch) Split out of handle_accept for the delayed restart
+    void restart_accept() {
         lib::error_code start_ec;
         start_accept(start_ec);
         if (start_ec == error::async_accept_not_listening) {
@@ -185,7 +208,7 @@ public:
                 "Stopping acceptance of new connections because the underlying transport is no longer listening.");
         } else if (start_ec) {
             endpoint_type::m_elog->write(log::elevel::rerror,
-                "Restarting async_accept loop failed: "+ec.message());
+                "Restarting async_accept loop failed: "+start_ec.message());
         }
     }
 };

@@ -5,7 +5,7 @@ locale: ru
 document_id: native-essentials
 permalink: /Docs/ru/reference/native/essentials.html
 ---
-<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"9fc577c2f78a1c4408b8be6e4b7cf47aa79789f26ef13a3451ceba07f59c031f"} -->
+<!-- docs-translation: {"document_id":"native-essentials","locale":"ru","source_path":"Docs/en/reference/native/essentials.md","source_sha256":"1fbe0e4ad53bcb2a7abc31ddb6d541e5d53bfbc2977151f8f7d9360d44c66ab7"} -->
 # Базовый слой Essentials
 
 > Документация движка. Эта страница описывает низкоуровневый слой `Source/Essentials/`: требования к платформе и компилятору, вспомогательные средства жизненного цикла процесса, журналирование, память, строки, сериализацию, файловую систему, сокеты и базовые типы, используемые всеми вышележащими слоями движка.
@@ -59,7 +59,7 @@ Essentials следует строгому dependency DAG: зависимост�
 `DequeObject`, `Containers`, `StringUtils`, `WinApi`, `Posix`, `Platform`,
 `ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`, `Sha256`, `DataSerialization`,
 `HashedString`, `StrongType`, `TimeRelated`, `ExtendedTypes`, `Compressor`,
-`WorkThread`, `Logging`, `DiskFileSystem`, `CommonHelpers` и `NetSockets`.
+`Cryptography`, `WorkThread`, `Logging`, `DiskFileSystem`, `CommonHelpers` и `NetSockets`.
 Не меняйте этот список местами для исправления cycle. Передавайте reverse
 dependency pressure вверх через parameter или разделяйте ответственность в
 более высоком слое-владельце. Каждый новый Essentials `.h` / `.cpp` должен
@@ -75,7 +75,7 @@ consumers линкуются в correct dependency point.
 Engine владеет reusable metadata/codegen machinery; embedding project
 предоставляет project configuration, дополнительные metadata sources, common
 headers и script/content inputs; generated files являются build artifacts.
-Сравнивайте все восемнадцать canonical generated models и требуйте проверенную
+Сравнивайте все семнадцать canonical generated models и требуйте проверенную
 точную domain-bound disposition для каждого gated compatibility break; unit
 test Essentials не обходит contract-change gate.
 
@@ -229,7 +229,7 @@ CMake использует `TemporaryCompat(Id "YYYY-MM-DD")` из `BuildTools/c
 
 ### Диагностика и обработка сбоев
 
-`BaseLogging.*` и `Logging.*` образуют фундамент журналирования. `logging::write_message()` объединяет последовательные дубликаты с одинаковыми `logging::type` и текстом: повторения пропускаются, а перед следующей отличающейся строкой выводится сводка вида `...and 25 more same messages`. `logging::to_file()` открывает файл без exclusive lock в рамках поведения платформы: `std::ofstream` MSVC использует deny-none, а POSIX не вводит обязательную блокировку при открытии. Благодаря этому два модуля движка в одном процессе, например runtime host EXE и загруженная им runtime DLL со своей копией engine global data, могут одновременно держать один файл открытым. Перед каждой записью `WriteSync` перемещается в конец файла, поэтому один handle не перезапишет данные, добавленные другим; параметр `append` по-прежнему выбирает truncate по умолчанию либо append при первоначальном открытии.
+`BaseLogging.*` и `Logging.*` образуют фундамент журналирования. `logging::write_message()` объединяет последовательные дубликаты с одинаковыми `logging::type` и текстом: повторения пропускаются, а перед следующей отличающейся строкой выводится сводка вида `...and 25 more same messages`. `logging::to_file()` открывает файл без exclusive lock в рамках поведения платформы: `std::ofstream` MSVC использует deny-none, а POSIX не вводит обязательную блокировку при открытии. Благодаря этому два модуля движка в одном процессе, например runtime host EXE и загруженная им runtime DLL со своей копией engine global data, могут одновременно держать один файл открытым. Перед каждой записью журнал перемещается в конец файла, поэтому один handle не перезапишет данные, добавленные другим; параметр `append` по-прежнему выбирает truncate по умолчанию либо append при первоначальном открытии.
 
 `logging::write` / `logging::write_base` безопасно деградируют, если global data ещё не созданы: сначала переходят к base log, затем к `std::cout`.
 
@@ -375,7 +375,7 @@ Hook SQLite требует callback `xSize` и передаёт функциям
 Не заменяйте `vector` на `small_vector` через границу точного типа только потому, что набор операций выглядит одинаковым:
 
 - script export/codegen signatures и регистрация `ScriptSystem` используют точные написания и type identities `vector<T>` / `readonly_vector<T>`;
-- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer` и `CScriptArray` на отдельных границах имеют точный контракт `vector`;
+- property writes, serialized backing stores, `data_reader` / `data_writer`, `NetBuffer` и `ScriptArray` из AngelScript на отдельных границах имеют точный контракт `vector`;
 - внутренний helper, принимающий span, может обслуживать оба представления без раскрытия concrete container type, и это предпочтительная граница, когда допустимы оба;
 - `FO_ENTITY_PROPERTY` не может непосредственно принять `small_vector<T, N>`, потому что запятая одновременно разделяет аргументы макроса.
 
@@ -446,7 +446,9 @@ standard stream копируется через `make_stream_string`,
 
 ### Файловая система, сжатие, сокеты и рабочие потоки
 
-`DiskFileSystem.*` владеет низкоуровневым доступом к диску. `fs::disk_read_file` удерживает descriptor и длину, `read_at` делает ограниченное позиционное чтение; region constructor открывает несжатый `.fores` внутри APK без копирования. `fs::disk_write_file` исключает конкурирующих writers, дописывает или обрезает незафиксированный хвост и flush-ит через `fsync`/`_commit`. `fs::disk_directory_lock` сериализует изменение ресурсов без lock file (`flock` в POSIX, named mutex в Windows); в отличие от mutex, повторный flock на тот же каталог не является reentrant даже в одном процессе. `fs::rename_durable` сохраняет rename, а `fs::sync_parent` — directory entry; `fs::available_space` помогает проверить место без preallocation возобновляемой загрузки. `fs::is_contained_relative_path` отвергает rooted path, `..`, colon, NUL и неверный UTF-8 до соединения с writable root. `fs::make_writable_path` помещает относительный path под user root. Для преобразования UTF-8 в `std::filesystem::path` используйте `fs::make_path`, обратно — `fs::path_to_string`: `path.string()` в Windows проходит через ANSI code page и может упасть на кириллическом профиле. Вышележащий mount описан в [конфигурации и источниках данных](../settings/configuration-and-data-sources.md). `Compressor.*` владеет сжатием, `NetSockets.*` — низкоуровневыми сокетами, `WorkThread.*` — фоновыми workers.
+Перегрузка `fs::file_size` с выходным кодом ошибки сообщает, почему размер неизвестен, поэтому вызывающий код отличает отсутствующий файл от пути, который не удалось проверить.
+
+`DiskFileSystem.*` владеет низкоуровневым доступом к диску. `fs::disk_read_file` удерживает descriptor и длину, `read_at` делает ограниченное позиционное чтение; region constructor открывает несжатый `.fores` внутри APK без копирования. `fs::disk_write_file` исключает конкурирующих writers, дописывает или обрезает незафиксированный хвост и flush-ит через `fsync`/`_commit`; после неудачного открытия, записи, изменения размера или flush метод `is_out_of_space()` отличает заполненный том или исчерпанную квоту от любой другой ошибки. `fs::disk_directory_lock` сериализует изменение ресурсов без lock file (`flock` в POSIX, named mutex в Windows); в отличие от mutex, повторный flock на тот же каталог не является reentrant даже в одном процессе. `fs::rename_durable` сохраняет rename, а `fs::sync_parent` — directory entry; `fs::available_space` помогает проверить место без preallocation возобновляемой загрузки. `fs::is_contained_relative_path` отвергает rooted path, `..`, colon, NUL и неверный UTF-8 до соединения с writable root. `fs::make_writable_path` помещает относительный path под user root. Для преобразования UTF-8 в `std::filesystem::path` используйте `fs::make_path`, обратно — `fs::path_to_string`: `path.string()` в Windows проходит через ANSI code page и может упасть на кириллическом профиле. Вышележащий mount описан в [конфигурации и источниках данных](../settings/configuration-and-data-sources.md). `Compressor.*` владеет сжатием, `NetSockets.*` — низкоуровневыми сокетами, `WorkThread.*` — фоновыми workers.
 
 `utf8::is_valid` отвергает кодовые точки вне диапазона Unicode, суррогаты (`U+D800–U+DFFF`) и U+FFFD, зарезервированный как маркер ошибки декодера. `strvex::is_valid_utf8` (доступный и через `strex`) декодирует всю последовательность байтов и применяет ту же проверку, отвергая также повреждённые, overlong и усечённые кодировки. Корректная кодировка UTF-8 символа U+FFFD по-прежнему отвергается. Встроенный NUL остаётся допустимым текстом; файловые пути отвергают его отдельно.
 
@@ -551,8 +553,6 @@ Windows-путь замены при открытом читателе резе�
 - Cross-platform random sequences: `Source/Essentials/RandomGenerator.*`; coarse/precise waits: `Threading.*`.
 - Байты файлов и низкоуровневая сборка writable path на диске: `Source/Essentials/DiskFileSystem.*`; смонтированные ресурсы движка и overlays установленного клиента: [Конфигурация и источники данных](../settings/configuration-and-data-sources.md).
 - Socket primitives: `Source/Essentials/NetSockets.*`; protocol, command и network runtime: [Сеть](../../explanation/authority-and-networking/).
-
-
 
 `fs::try_lock_file(path)` возвращает перемещаемый `fs::exclusive_file_lock`
 с `owns_lock()` и идемпотентным `reset()`. Открывает или создаёт файл без

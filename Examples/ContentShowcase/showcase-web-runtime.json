@@ -23,7 +23,7 @@
   "required_responses": [
     "index.html",
     "Resources.js",
-    "Resources.data",
+    "Resources-0.data",
     "FOCS_Client.js",
     "FOCS_Client.wasm"
   ],

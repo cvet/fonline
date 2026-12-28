@@ -16,7 +16,16 @@ FO_BEGIN_NAMESPACE
 void ClientStartupSettingsHook(GlobalSettings& settings, int32_t client_index, bool embedded);
 FO_END_NAMESPACE
 
-static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<GlobalSettings>>& client_settings, vector<refcount_ptr<ClientEngine>>& clients);
+struct ServerHeadlessAppData
+{
+    refcount_nptr<ServerEngine> Server {};
+    vector<unique_ptr<GlobalSettings>> ClientSettings {};
+    vector<refcount_ptr<ClientEngine>> Clients {};
+};
+FO_GLOBAL_DATA(ServerHeadlessAppData, Data);
+
+static void ServerWithClientsEntry() noexcept;
+static auto GetServer() -> ptr<ServerEngine>;
 
 #if !FO_TESTING_APP
 int main(int argc, char** argv)
@@ -32,33 +41,33 @@ int main(int argc, char** argv)
     try {
         InitApp(args, AppInitFlags::PrebakeResources);
 
-        {
-            auto server_settings {make_ptr(&GetApp()->Settings)};
-            auto server {safe_alloc::make_refcounted<ServerEngine>(server_settings, GetServerResources(*server_settings))};
-            vector<unique_ptr<GlobalSettings>> client_settings {};
-            vector<refcount_ptr<ClientEngine>> clients {};
+        auto server_settings {make_ptr(&GetApp()->Settings)};
+        Data->Server = safe_alloc::make_refcounted<ServerEngine>(server_settings, GetServerResources(*server_settings));
+        auto server {GetServer()};
 
-            if (GetApp()->Settings.Server.AutoStartClientOnServer != 0) {
-                ServerWithClientsLoop(server, client_settings, clients);
-            }
-            else {
-                while (!GetApp()->IsQuitRequested() && !server->IsStartingError()) {
-                    coarse_sleep(SERVER_STARTUP_POLL_INTERVAL);
-                }
-            }
-
-            if (server->IsStartingError()) {
-                logging::write(logging::type::error, "Server startup failed, shutting down");
-                GetApp()->RequestQuit(false);
-            }
-
-            for (auto& client : std::exchange(clients, {})) {
-                client->Shutdown();
-            }
-
-            client_settings.clear();
-            server->Shutdown();
+        if (GetApp()->Settings.Server.AutoStartClientOnServer != 0) {
+            logging::write("Auto start embedded headless client(s): {}", GetApp()->Settings.Server.AutoStartClientOnServer);
+            bool loop_finished {GetApp()->RunMainLoop(ServerWithClientsEntry)};
+            FO_VERIFY_AND_THROW(loop_finished, "Server runs only where the application owns its main loop");
         }
+        else {
+            while (!GetApp()->IsQuitRequested() && !server->IsStartingError()) {
+                coarse_sleep(SERVER_STARTUP_POLL_INTERVAL);
+            }
+        }
+
+        if (server->IsStartingError()) {
+            logging::write(logging::type::error, "Server startup failed, shutting down");
+            GetApp()->RequestQuit(false);
+        }
+
+        for (auto& client : std::exchange(Data->Clients, {})) {
+            client->Shutdown();
+        }
+
+        Data->ClientSettings.clear();
+        server->Shutdown();
+        Data->Server.reset();
 
         exit_app(GetApp()->GetRequestedQuitSuccess());
     }
@@ -70,20 +79,22 @@ int main(int argc, char** argv)
     }
 }
 
-static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<GlobalSettings>>& client_settings, vector<refcount_ptr<ClientEngine>>& clients)
+static void ServerWithClientsEntry() noexcept
 {
-    logging::write("Auto start embedded headless client(s): {}", GetApp()->Settings.Server.AutoStartClientOnServer);
+    FO_TRACE_ZONE(App);
 
-    FrameBalancer balancer {false, 0, 100}; // 100 fps
+    try {
+        auto server {GetServer()};
 
-    while (!GetApp()->IsQuitRequested() && !server->IsStartingError()) {
-        balancer.StartLoop();
-        GetApp()->BeginFrame();
+        if (server->IsStartingError()) {
+            GetApp()->RequestQuit(false);
+            return;
+        }
 
         int32_t target_client_count {std::max(GetApp()->Settings.Server.AutoStartClientOnServer, 0)};
 
-        while (server->IsStarted() && clients.size() < numeric_cast<size_t>(target_client_count)) {
-            int32_t client_index {numeric_cast<int32_t>(clients.size()) + 1};
+        while (server->IsStarted() && Data->Clients.size() < numeric_cast<size_t>(target_client_count)) {
+            int32_t client_index {numeric_cast<int32_t>(Data->Clients.size()) + 1};
             auto settings {safe_alloc::make_unique<GlobalSettings>(false)};
             settings->CopyFrom(GetApp()->Settings);
 
@@ -99,15 +110,24 @@ static void ServerWithClientsLoop(ptr<ServerEngine> server, vector<unique_ptr<Gl
 
             auto client {safe_alloc::make_refcounted<ClientEngine>(settings, GetClientResources(*settings), &GetApp()->MainWindow)};
             client->Connect();
-            client_settings.emplace_back(std::move(settings));
-            clients.emplace_back(std::move(client));
+            Data->ClientSettings.emplace_back(std::move(settings));
+            Data->Clients.emplace_back(std::move(client));
         }
 
-        for (auto& client : clients) {
+        for (auto& client : Data->Clients) {
             client->MainLoop();
         }
-
-        GetApp()->EndFrame();
-        balancer.EndLoop();
     }
+    catch (const std::exception& ex) {
+        exceptions::report_and_exit(ex);
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+}
+
+static auto GetServer() -> ptr<ServerEngine>
+{
+    FO_VERIFY_AND_THROW(Data->Server, "Server engine is not created");
+    return Data->Server;
 }

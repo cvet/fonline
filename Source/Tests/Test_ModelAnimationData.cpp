@@ -150,16 +150,16 @@ TEST_CASE("ModelAnimationArchive round-trip and deterministic layout")
 
         CHECK(data[offsets.RevisionLength] == MODEL_ANIMATION_ARCHIVE_PAYLOAD_REVISION.size());
         CHECK(data[offsets.RevisionLength + 1] == 0x00);
-        CHECK(std::equal(MODEL_ANIMATION_ARCHIVE_PAYLOAD_REVISION.begin(), MODEL_ANIMATION_ARCHIVE_PAYLOAD_REVISION.end(), data.begin() + offsets.Revision));
+        CHECK(std::equal(MODEL_ANIMATION_ARCHIVE_PAYLOAD_REVISION.begin(), MODEL_ANIMATION_ARCHIVE_PAYLOAD_REVISION.end(), data.begin() + numeric_cast<ptrdiff_t>(offsets.Revision)));
         CHECK(data[offsets.SourceLength] == metadata.SourceAsset.size());
-        CHECK(std::equal(metadata.SourceAsset.begin(), metadata.SourceAsset.end(), data.begin() + offsets.Source));
+        CHECK(std::equal(metadata.SourceAsset.begin(), metadata.SourceAsset.end(), data.begin() + numeric_cast<ptrdiff_t>(offsets.Source)));
         CHECK(data[offsets.ObjectLength] == metadata.ObjectName.size());
-        CHECK(std::equal(metadata.ObjectName.begin(), metadata.ObjectName.end(), data.begin() + offsets.Object));
+        CHECK(std::equal(metadata.ObjectName.begin(), metadata.ObjectName.end(), data.begin() + numeric_cast<ptrdiff_t>(offsets.Object)));
         CHECK(data[offsets.PayloadLength] == payload.size());
 
         constexpr array<uint8_t, 8> expected_hash_bytes {0xB6, 0x84, 0x5F, 0x06, 0xD1, 0xD1, 0xBC, 0xA5};
-        CHECK(std::equal(expected_hash_bytes.begin(), expected_hash_bytes.end(), data.begin() + offsets.PayloadHash));
-        CHECK(std::equal(payload.begin(), payload.end(), data.begin() + offsets.Payload));
+        CHECK(std::equal(expected_hash_bytes.begin(), expected_hash_bytes.end(), data.begin() + numeric_cast<ptrdiff_t>(offsets.PayloadHash)));
+        CHECK(std::equal(payload.begin(), payload.end(), data.begin() + numeric_cast<ptrdiff_t>(offsets.Payload)));
     }
 }
 
@@ -348,7 +348,7 @@ TEST_CASE("ModelAnimationArchive rejects every payload corruption boundary")
     {
         for (size_t cut_size {0}; cut_size < valid_data.size(); cut_size++) {
             CAPTURE(cut_size);
-            vector<uint8_t> truncated {vector<uint8_t>(valid_data.begin(), valid_data.begin() + cut_size)};
+            vector<uint8_t> truncated {vector<uint8_t>(valid_data.begin(), valid_data.begin() + numeric_cast<ptrdiff_t>(cut_size))};
             CHECK_THROWS_AS(ReadModelAnimationArchive(truncated, metadata), ModelAnimationArchiveException);
         }
     }

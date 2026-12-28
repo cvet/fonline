@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"ad55fc2085479ad55ea85fa35087f36977845744bce15b30317d87ef263db9fc"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"bf2884f377a223c9036f0b0f51f0536fbc15d541b84a0c88ad10e07dd4304a25"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -56,6 +56,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 | --- | --- |
 | Любой проект | Git, Python 3.12 или новее, CMake, нативный toolchain C++ |
 | Скрипты Managed C# | Базовый набор, а также .NET SDK и, в Windows, поставщик `llvm-nm` |
+| Скрипты Native C++ | Базовый набор с CMake 3.28 или новее, Ninja, если не используется генератор Visual Studio, и компилятор со сканированием модулей C++ (для GCC нужна версия 14); см. [таблицу toolchain](../scripting/native-cpp.md#toolchain) |
 | Web-клиент | Базовый набор, а также закреплённый Emscripten SDK, Node.js и JDK |
 | Android-клиент | Базовый набор, а также закреплённые Android SDK и NDK и JDK 17 |
 | Бинарные файлы Windows на хосте Linux | Базовый набор, а также закреплённое дерево MSVC SDK (`xwin`) |
@@ -91,7 +92,7 @@ AngelScript не требует ничего сверх базового наб�
 `python` ненадёжно: на машине, где установка Python 2 всё ещё стоит в `PATH`
 раньше Python 3, `python` запускает Python 2, и `buildtools.py` останавливается
 с `SyntaxError` прежде, чем успевает выполнить какую-либо проверку. Python 3
-старше 3.12 доходит до проверки и останавливается с сообщением
+ниже 3.12 доходит до проверки и останавливается с сообщением
 `BuildTools requires Python 3.12 or newer, but <path> is Python <version>`.
 
 Обёртки Engine выбирают интерпретатор, запуская его и сравнивая его версию с
@@ -188,6 +189,7 @@ BuildTools, поэтому повтор команды обходится дёш
 | Хост | Возможность | Что подготавливает |
 | --- | --- | --- |
 | Linux | `common-packages`, `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages`, `msi-packages` | Пакеты Debian или Ubuntu через `apt-get`; `common-packages` устанавливается первой, если выбрана любая группа пакетов |
+| Linux | `newest-clang-packages` | Самый новый выпуск Clang с `apt.llvm.org` для validator `linux-newest-clang`; поставляемые бинарники им не собираются, поэтому в `all-packages` он не входит |
 | Linux | `all-packages` | `linux-packages`, `web-packages`, `android-packages`, `windows-cross-packages` и `msi-packages` |
 | Linux | `toolset`, `web`, `android-arm32`, `android-arm64`, `android-x86`, `dotnet`, `windows-cross`, `msan-libcxx` | Части workspace: дерево инструментов хоста, Emscripten, Android SDK и NDK, исходный код среды выполнения .NET, MSVC SDK через `xwin`, libc++ для MemorySanitizer |
 | Linux | `all` | Части workspace `toolset`, `emscripten`, `android-sdk`, `android-ndk`, `dotnet` и `xwin`; группы пакетов и `msan-libcxx` не входят |

@@ -10,11 +10,14 @@ permalink: /Docs/en/how-to/tools/mapper.html
 
 > Engine-owned documentation for reusable mapper lifecycle, authoring, particle-preview, and off-screen capture APIs. Game-specific maps, marker prototypes, preview generators, UI consumers, and launch profiles belong in the embedding project.
 
-The mapper is both an interactive editor and a scriptable map-processing host. Mapper-side AngelScript can create or load maps, author entities, control the editor view, capture a rendered frame, inspect atlas geometry, preview particles, and quit without connecting to a game server.
+The mapper is both an interactive editor and a scriptable map-processing host. Mapper-side scripts in any enabled backend can create or load maps, author entities, control the editor view, capture a rendered frame, inspect atlas geometry, preview particles, and quit without connecting to a game server.
 
 Use [Mapper Interactive Manual](mapper-interactive.md) for menus, windows, manual
 editing, history, save discipline, and visible UI evidence. This page
-owns the scriptable and native integration surface.
+owns the scriptable and native integration surface. An external tool can also
+drive a running Mapper through the [agent host](../project/agent-host.md):
+its `mapper.*` tools open maps, place, select and delete entities, save, and export
+the edited text.
 
 ## Automation decision
 
@@ -82,7 +85,7 @@ Mapper-only methods are exported by `Source/Scripting/MapperGlobalScriptMethods.
 | `Game.SaveMap(map, customName)` | Save through the normal mapper path resolution. |
 | `Game.SaveMapToPath(map, subDir, name)` | Save under `<MapsRoot>/<subDir>/<name>.<prototype-extension>`; rejects path separators in `name` and `..` traversal. |
 
-`NewMapFromText` requires a `[ProtoMap]` section. Use it when automation must control fields such as `Size`, `WorkHex`, `ScrollAxialArea`, `Outside`, or `FixedTime` before entities are placed.
+`NewMapFromText` requires a `[ProtoMap]` section. Use it when automation must control fields such as `Size`, `WorkHex`, `ScrollAxialArea`, or the project's own map properties before entities are placed.
 
 Map containers have no engine-mandated extension. Mapper scans files whose extensions appear in `Baking.ProtoFileExtensions`, enumerates every `[ProtoMap]` anchor, and addresses maps by declared name. One container may hold several maps with `[$Name/Item]` and `[$Name/Critter]` sections. Saving a map from a multi-map container preserves sibling map blocks.
 
@@ -300,7 +303,7 @@ If a rendering backend does not expose a readable main render target, the method
 
 The same export file also exposes mapper tab management (`TabGet*Pids`, `TabSet*Pids`, `TabDelete`, `TabSelect`, `TabSetName`), editor messages, selection, and overlay inspection. These are useful for custom mapper UI scripts but are independent of headless capture.
 
-Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the current routing index for the complete mapper-side binding surface. Generated API reference will eventually replace manually maintained method inventories.
+Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the current routing index for the complete mapper-side binding surface. The generated [method catalog](../../../generated/api/methods.md) lists every signature.
 
 ## Source paths inspected
 

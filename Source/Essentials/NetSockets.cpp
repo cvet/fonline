@@ -25,8 +25,18 @@
 
 FO_BEGIN_NAMESPACE
 
+#if FO_WINDOWS
+using socket_buf_len_t = int32_t;
+#else
+using socket_buf_len_t = size_t;
+#endif
+
 constexpr socket_t INVALID_SOCKET_VALUE {static_cast<socket_t>(-1)};
 constexpr int32_t SOCKET_ERROR_VALUE {static_cast<int32_t>(-1)};
+#if FO_WINDOWS
+// The SDK spells the command as an unsigned bit pattern, and ioctlsocket takes it as a signed one
+constexpr long NON_BLOCKING_IO_COMMAND {static_cast<long>(FIONBIO)};
+#endif
 
 static void close_socket(socket_t sock) noexcept
 {
@@ -340,7 +350,7 @@ auto tcp_socket::connect_async(string_view host, uint16_t port) noexcept -> bool
 #if FO_WINDOWS
     u_long mode {1};
 
-    if (::ioctlsocket(sock, FIONBIO, &mode) != 0) {
+    if (::ioctlsocket(sock, NON_BLOCKING_IO_COMMAND, &mode) != 0) {
         close_socket(sock);
         return false;
     }
@@ -414,7 +424,7 @@ auto tcp_socket::set_nonblocking(bool enabled) noexcept -> bool
 #if FO_WINDOWS
     u_long mode {enabled ? 1u : 0u};
 
-    return ::ioctlsocket(*_sock, FIONBIO, &mode) == 0;
+    return ::ioctlsocket(*_sock, NON_BLOCKING_IO_COMMAND, &mode) == 0;
 #else
     int32_t flags {::fcntl(*_sock, F_GETFL, 0)};
 
@@ -458,7 +468,7 @@ auto tcp_socket::send(const_span<uint8_t> data) noexcept -> int32_t
         return 0;
     }
 
-    return numeric_cast<int32_t>(::send(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<int32_t>(data.size()), 0));
+    return numeric_cast<int32_t>(::send(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0));
 }
 
 auto tcp_socket::receive(span<uint8_t> data) noexcept -> int32_t
@@ -469,7 +479,7 @@ auto tcp_socket::receive(span<uint8_t> data) noexcept -> int32_t
         return 0;
     }
 
-    return numeric_cast<int32_t>(::recv(*_sock, make_ptr(data.data()).reinterpret_as<char>().get(), numeric_cast<int32_t>(data.size()), 0));
+    return numeric_cast<int32_t>(::recv(*_sock, make_ptr(data.data()).reinterpret_as<char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0));
 }
 
 void tcp_socket::close() noexcept
@@ -676,6 +686,7 @@ auto udp_socket::set_broadcast(bool enabled) noexcept -> bool
     auto opt_data {make_ptr(&opt).reinterpret_as<const char>()};
     return ::setsockopt(*_sock, SOL_SOCKET, SO_BROADCAST, opt_data.get(), sizeof(opt)) != SOCKET_ERROR_VALUE;
 #else
+    ignore_unused(enabled);
     return false;
 #endif
 }
@@ -701,7 +712,7 @@ auto udp_socket::send_to(string_view host, uint16_t port, const_span<uint8_t> da
     addr.sin_addr.s_addr = *resolved;
 
     auto addr_ptr {make_ptr(&addr).reinterpret_as<const sockaddr>()};
-    return numeric_cast<int32_t>(::sendto(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<int32_t>(data.size()), 0, addr_ptr.get(), sizeof(addr)));
+    return numeric_cast<int32_t>(::sendto(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0, addr_ptr.get(), sizeof(addr)));
 }
 
 auto udp_socket::receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) noexcept -> int32_t
@@ -723,7 +734,7 @@ auto udp_socket::receive_from(span<uint8_t> data, string& out_host, uint16_t& ou
 #endif
     auto addr_len_ptr {make_ptr(&addr_len)};
     auto addr_ptr {make_ptr(&addr).reinterpret_as<sockaddr>()};
-    int32_t result {numeric_cast<int32_t>(::recvfrom(*_sock, make_ptr(data.data()).reinterpret_as<char>().get(), numeric_cast<int32_t>(data.size()), 0, addr_ptr.get(), addr_len_ptr.get()))};
+    int32_t result {numeric_cast<int32_t>(::recvfrom(*_sock, make_ptr(data.data()).reinterpret_as<char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0, addr_ptr.get(), addr_len_ptr.get()))};
 
     if (result <= 0) {
         return result;

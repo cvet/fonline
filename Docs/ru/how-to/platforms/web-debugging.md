@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"1ec0fc1cf88f88f9e210db78690e6420c812aff01d049508ebadfd2e413e6dca"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"461d1809448cfe7881da60f7323a093b0688851ae24b02f260cca80f64b1e17f"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -97,10 +97,10 @@ python3 Engine/BuildTools/buildtools.py build web client RelWithDebInfo
 - target tuple `Web-wasm`, browser OS, wasm architecture и executable suffix `.js`;
 - stack 16 MiB, initial memory 256 MiB, maximum 4 GiB, разрешённый growth и LZ4 для ресурсов;
 - минимальный и максимальный WebGL версии 2, режим OpenGL ES, отсутствие Vulkan, SDL_GPU и linked SDL library (`-sUSE_SDL=0`);
-- отсутствие собственной минимальной версии браузера: результат требует браузеры, которые SDK называет минимальными (Chrome 93, Firefox 92 и Safari 15.4 для Emscripten `7.0.1`), а проект, обещающий другие браузеры, владеет этой настройкой;
+- отсутствие собственной минимальной версии браузера: результат требует браузеры, которые SDK называет минимальными для включённых при линковке возможностей, а проект, обещающий другие браузеры, владеет этой настройкой. Для Emscripten `7.0.1` с нативными исключениями это Chrome 95, Firefox 100 и Safari 15.4;
 - принудительный filesystem и поддержку IDBFS, отключённый dynamic execution, строгие JavaScript checks и строгие правила undefined symbols/unimplemented syscalls для shipping client;
 - экспорт `_main`, `_malloc`, `_free` и runtime methods, необходимых штатному shell и resource loader;
-- перехват WebAssembly exceptions и abort-on-wasm-exception behavior.
+- нативные исключения WebAssembly (`-fwasm-exceptions`) при каждой компиляции и линковке. `try` в C++ ничего не стоит, пока исключение не брошено, а JavaScript-модель исключений проводит каждый вызов, который может бросить, через переходник на JavaScript. Библиотеку, собранную с JavaScript-моделью, прилинковать нельзя.
 
 Только wasm unit-test target ослабляет проверки undefined symbols и unimplemented syscalls, потому что linked server/database code ссылается на недоступные POSIX operations, которые исполняемые тесты не вызывают. Никогда не переносите это исключение в shipping client.
 
@@ -128,15 +128,21 @@ Workspace/web-debug/<ProjectDevName>-Client-<Config>-Web/
 
 - `index.html` из Engine shell;
 - `<ProjectDevName>_Client.js` и `<ProjectDevName>_Client.wasm`;
-- `Resources.data` и `Resources.js`, созданные закреплённым Emscripten `file_packager.py` с `--preload` и `--lz4`;
+- bundles `Resources-<index>.data`, созданные закреплённым Emscripten `file_packager.py` с `--preload` и `--lz4`, не более 256 MiB исходных файлов в каждом, и один `Resources.js`, который загружает их все;
 - target-specific Managed assemblies и class-library resources `ManagedRuntime/` внутри preloaded resource pack при включённом `FO_MANAGED_SCRIPTING`;
 - необязательный `web-loading-image.<ext>` из `Web.LoadingImage`;
 - `web-server.py`, когда выбран pack token `WebServer`;
 - также архив, если project package declaration выбирает `Zip`.
 
-Web packaging поддерживает только target `Client`, только architecture `wasm` и требует ресурсы; `NoRes` отклоняется. Packager копирует JavaScript/WebAssembly, патчит embedded resources, effective config и packaged build name в wasm, помещает настроенный каталог client resources в preload и удаляет этот распакованный каталог после создания `Resources.data`.
+Web packaging поддерживает только target `Client`, только architecture `wasm` и требует ресурсы; `NoRes` отклоняется. Packager копирует JavaScript/WebAssembly, патчит embedded resources, effective config и packaged build name в wasm, помещает настроенный каталог client resources в preload и удаляет этот распакованный каталог после создания bundles. Один файл ресурсов больше предельного размера bundle останавливает packaging.
 
 Managed Web использует интерпретатор Mono и Engine glue JavaScript для scheduling/entropy. Проверяйте в браузере Web-target assembly и подготовленный runtime, startup, callbacks/await и teardown; host `dotnet build` не квалифицирует Wasm payload. См. [Скрипты Managed C#](../scripting/managed-csharp.md).
+
+Web client не загружает библиотеки скриптов во время работы, поэтому скрипты Native C++ линкуются в модуль wasm. См. [Скрипты на Native C++](../scripting/native-cpp.md).
+
+Подготовка runtime ограничивает настройку оптимизации размера для browser компиляцией C и C++ и не передаёт Windows host-компилятору параметры исключений и RTTI, предназначенные для Clang. При изменении этого source patch меняется маркер кэша browser runtime, поэтому подготовленная сборка со старыми параметрами пересобирается.
+
+Компоновка приложений через Ninja и Makefile зависит от архивов managed runtime и маркера готовности, поэтому замена runtime запускает повторную компоновку. Visual Studio отслеживает архивы как входы компоновщика и при изменении подготовленного runtime компилирует сгенерированный для конфигурации файл маркера, также запуская повторную компоновку.
 
 `Web.LoadingImage` разрешается относительно главного `.fomain`, и packaging завершается ошибкой, если настроенный файл отсутствует. По умолчанию `Web.BackgroundColor` равен `rgb(0, 0, 0)`. Считайте output directory сгенерированным и неизменяемым: изменяйте owning template/config и пересобирайте, а не правьте release files вручную.
 
@@ -181,6 +187,8 @@ Web client всегда использует `ClientNetwork.WebSocketHost` и `N
 
 Запустите совместимый project server с WebSocket listener, затем проверьте endpoint через browser DevTools. Страница по HTTPS обычно должна подключаться через `wss://`; небезопасный запрос `ws://` является mixed content и ожидаемо блокируется. Проект владеет certificate names, TLS termination, reverse-proxy upgrade headers, origin policy, firewall exposure, rate limits, authentication, compatibility errors и reconnect behavior.
 
+Сервер принимает только WebSocket upgrades, которые запрашивают subprotocol `binary`; остальные он отклоняет и пишет об этом в log. Reverse proxy должен передавать заголовок `Sec-WebSocket-Protocol` в обе стороны.
+
 Разделяйте следующие отказы:
 
 1. HTTP не загружает package files;
@@ -201,9 +209,9 @@ Runtime нацелен на `#canvas` и создаёт WebGL2 context. Он с�
 
 ### Main loop, audio и input
 
-Web main loop устанавливается через `emscripten_set_main_loop_arg(..., 0, 1)`. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
+`WebRelated::StartMainLoop()` регистрирует вход кадра через `emscripten_set_main_loop(..., 0, 0)` и возвращает управление; затем приложение выходит из `main` без завершающей очистки, а всё нужное кадрам живёт в данных приложения. Функция входа `noexcept` по типу. Каждое приложение, в том числе клиент, создаётся в `main` и там же запускает цикл: к этому моменту `preRun` hook из раздела [Persistent data](#persistent-data) уже загрузил файлы браузера. Не имитируйте бесконечный цикл: Emscripten делает это JavaScript-исключением, а нативные исключения выполняют для него деструкторы и проверки `noexcept`, как для любого другого. Browser scheduling, throttling background tabs, visibility changes и правила user gesture остаются поведением браузера. Экспортированный runtime содержит helper Emscripten для возобновления audio context, но проект всё равно должен доказать first-use audio activation, mute/unmute, interruption, resume и device changes через реальное взаимодействие.
 
-Явный выход из игры завершается на следующем browser frame. Web client вызывает `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`), а затем отменяет Emscripten main loop через `WebRelated::StopMainLoop()`. Поскольку `emscripten_set_main_loop_arg(..., simulate_infinite_loop=1)` не возвращает управление, на этом пути `RunClientRuntime()` не доходит до обычной post-loop cleanup, result reporting и `ApplicationShutdownHook()`. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
+Явный выход из игры завершается на следующем browser frame. `Application` отменяет Emscripten main loop через `WebRelated::StopMainLoop()`, а затем вызывает функцию завершения клиента, которая выполняет `ClientEngine::Shutdown()` (включая script subscribers `Game.OnFinish`). У Web-клиента нет этапа после цикла: result reporting и `ApplicationShutdownHook()` из `RunEmbeddedClient()` на этом пути не выполняются. Закрытие или принудительное завершение browser tab остаётся best effort; если persistence или telemetry требуют обработки такого события, за page lifecycle hooks отвечает встраивающий проект.
 
 Canvas copy events используют Engine clipboard. Runtime запрашивает clipboard-read permission при первом pointer interaction, если API доступно, и перехватывает неповторный `Ctrl+V`; при ошибке navigator access используется Engine clipboard. Clipboard API зависят от secure contexts, permissions, focus и user gestures, а несколько ошибок намеренно подавляются. Проверяйте paste/copy визуально, а не считайте отсутствие exception успехом.
 
@@ -232,8 +240,10 @@ summary; native-thread case отсутствует в single-threaded browser.
 Для явных roots вне mount требуется хранилище проекта. Node-based wasm tests
 сохраняют прежние filesystem и arguments.
 
-Поздний вызов `WebRelated::InitializePersistentData` распознаёт готовый mount
-и не монтирует его повторно. Fallback сохраняется для нестандартных интеграций.
+Поздний вызов `WebRelated::InitializePersistentData` из главного цикла распознаёт
+готовый mount и не монтирует его повторно. Fallback сохраняется для нестандартных
+интеграций, но выполняется уже после чтения настроек, поэтому такая интеграция
+должна сама загрузить файлы браузера до `main`.
 Изменённые файлы назначают асинхронную обратную синхронизацию при закрытии;
 создание узлов и изменения каталогов также используют очередь IDBFS Emscripten.
 Изменения, поставленные в очередь во время активной синхронизации, назначают
@@ -242,6 +252,8 @@ summary; native-thread case отсутствует в single-threaded browser.
 Автоматическая обратная синхронизация не является синхронным подтверждением надёжной записи. Закрытие страницы до завершения поставленной в очередь операции всё ещё может потерять последние изменения. Проект должен определить, какие данные там находятся, поведение quota/eviction, private/incognito mode, schema/version migration, recovery после corruption, удаление пользовательских данных и multi-tab conflict policy. Проверяйте cold reload и browser restart на точном production origin; storage привязан к origin. См. [контракт IDBFS Emscripten](https://emscripten.org/docs/api_reference/Filesystem-API.html#idbfs).
 
 ### Логи и fatal errors
+
+`exit_app()` завершает запуск в Node с кодом выхода. На странице он помечает runtime завершённым, поэтому новые вызовы в модуль не входят, и останавливает текущий кадр ловушкой WebAssembly; штатная оболочка узнаёт её по `window.foClientExited` и оставляет ошибку, которую клиент уже показал. `exit` библиотеки C++ в Web не используется, потому что он выходит JavaScript-исключением.
 
 File logging и asynchronous file-log writing отключены на Web. Основные reusable evidence — browser console и встроенная panel штатного shell. Собирайте console entries, JavaScript errors, unhandled rejections, page crashes, network traces, server logs и точные revisions артефактов. Скопированная error panel полезна, но не заменяет предшествующую console/network timeline.
 
@@ -252,7 +264,7 @@ File logging и asynchronous file-log writing отключены на Web. Ос�
 Используйте DevTools в таком порядке:
 
 1. **Console:** Engine stdout/stderr, JavaScript exceptions, WebAssembly aborts, failed assertions и WebGL messages.
-2. **Network:** `index.html`, main `.js`, `.wasm`, `Resources.js`, `Resources.data`, status, MIME, content encoding, cache headers, redirects и WebSocket upgrade/frames.
+2. **Network:** `index.html`, main `.js`, `.wasm`, `Resources.js`, каждый `Resources-<index>.data`, status, MIME, content encoding, cache headers, redirects и WebSocket upgrade/frames.
 3. **Sources:** generated JavaScript, поддержка WebAssembly debugging и source artifacts, реально выпущенные выбранной Emscripten configuration. Сам по себе `-g3` не обещает отдельный source-map file в каждом package.
 4. **Application/storage:** origin, состояние IndexedDB/IDBFS, quota, cache/service-worker state, добавленный проектом, и данные после reload.
 5. **Performance/memory:** long tasks, frame pacing, heap growth, GPU pressure, download/decompression ресурсов и background throttling после установления корректности.
@@ -266,7 +278,7 @@ dwarf <client>.wasm 0x<offset>`. Undefined behavior portable C++ может пр
 
 ## Native updater и повторный deployment
 
-Updater определяет платформу как `Web` / `Web-wasm`, использует `/` как virtual runtime root и возвращает false из `CanSelfUpdateNativeModules`. Browser client не может исправить несовместимое поколение native/WebAssembly скачиванием replacement module на месте.
+Updater определяет платформу как `Web` / `Web-wasm`, использует `/` как virtual runtime root и возвращает false из `CanSelfUpdateNativeModules`. Browser client не может исправить несовместимое поколение native/WebAssembly скачиванием replacement module на месте. Вместо этого он показывает `Client outdated, please reload the page`.
 
 Публикуйте совпадающие `index.html`, main JavaScript, wasm и пару ресурсов как один versioned artifact. Не допускайте deployment window, в котором cached shell загружает новый wasm со старыми ресурсами или наоборот. Используйте versioned directories или другой atomic switch, явную cache policy, health/smoke checks и rollback на полный предыдущий artifact. Для native changes выполняйте reload/redeploy совместимого package; не смешивайте это с project resource-update path.
 

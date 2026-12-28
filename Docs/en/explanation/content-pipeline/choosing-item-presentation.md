@@ -134,7 +134,7 @@ This is the largest practical difference.
 
 `DrawOrderSubLayer` only breaks ties between sprites of the same row and layer. It does not make a large sprite sort by more than one hex.
 
-**With geometry** there is no setting: the picture of a standing item is cut into vertical strips, and each strip sorts, is lit and takes part in the transparent egg by the footprint hex it belongs to. A critter beside the far end of a wide object is ordered against the strip at that end instead of the whole sprite. Tiles, `DrawFlatten` items, sprites that cannot draw a region (such as models), and angles with a single strip get no vertical strips and are drawn at the main hex as without geometry; a dynamic `DrawFlatten` item is still cut into [ground bands](../rendering/index.md#ground-bands-of-flattened-sprites). See [strips of items with sprite geometry](../rendering/index.md#strips-of-items-with-sprite-geometry).
+**With geometry** there is no setting: the picture of a standing item is cut into vertical strips, and each strip sorts, is lit and takes part in the transparent egg by the footprint hex it belongs to. A critter beside the far end of a wide object is ordered against the strip at that end instead of the whole sprite. Tiles, `DrawFlatten` items, sprites that cannot draw a region (such as particles drawn directly in the scene), and angles with a single strip get no vertical strips and are drawn at the main hex as without geometry; a dynamic `DrawFlatten` item is still cut into [ground bands](../rendering/index.md#ground-bands-of-flattened-sprites). See [strips of items with sprite geometry](../rendering/index.md#strips-of-items-with-sprite-geometry).
 
 ## Distance and interaction
 

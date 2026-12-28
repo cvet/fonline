@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"a3928e92eece0a60607595f482651289f511044364f90103dbffafde74ef53da"} -->
+<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"8a2009183b56add67623cd5f13955586888b645001e320d27ee7ef24dd32daea"} -->
 
 # Хуки движка
 
@@ -99,7 +99,7 @@ FO_END_NAMESPACE
 - Стабильный ID: `native-extension.hook.ClientStartupSettingsHook`
 - Роль: `COMMON`
 - Наличие входит в хеш совместимости: `yes`
-- Места вызова: [Source/Applications/ClientApp.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ClientApp.cpp), [Source/Applications/ClientLib.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ClientLib.cpp), [Source/Applications/ServerApp.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ServerApp.cpp), [Source/Applications/ServerHeadlessApp.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ServerHeadlessApp.cpp)
+- Места вызова: [Source/Client/ClientMainLoop.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/ClientMainLoop.cpp), [Source/Applications/ServerApp.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ServerApp.cpp), [Source/Applications/ServerHeadlessApp.cpp](https://github.com/cvet/fonline/blob/master/Source/Applications/ServerHeadlessApp.cpp)
 
 ```cpp
 FO_BEGIN_NAMESPACE

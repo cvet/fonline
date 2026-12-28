@@ -626,7 +626,7 @@ TEST_CASE("PathFinding::FindPath")
 
         set<uint32_t> visited {};
         mpos cur {from};
-        visited.insert(cur.x * 1000 + cur.y);
+        visited.insert(numeric_cast<uint32_t>(cur.x * 1000 + cur.y));
 
         for (const auto& step : output.Steps) {
             ipos32 raw {ipos32 {cur.x, cur.y}};
@@ -661,7 +661,7 @@ TEST_CASE("PathFinding::FindPath")
                 auto dir {output.Steps[prev_cs]};
 
                 for (int32_t j {prev_cs + 1}; j < cs; j++) {
-                    CHECK(output.Steps[j] == dir);
+                    CHECK(output.Steps[numeric_cast<size_t>(j)] == dir);
                 }
             }
 
@@ -1254,7 +1254,7 @@ TEST_CASE("PathFinding::AStar")
         // A free hex beside a critter on the straight way is far cheaper than the critter's detour price, so straightening
         // must not cut through it, for a single hex and for a hull that also takes the hexes around its centre
         for (int32_t multihex {0}; multihex <= 1; multihex++) {
-            const mpos critter_hex {30, 30};
+            mpos critter_hex {30, 30};
             auto settings {MakeClearSettings(mpos {25, 30}, mpos {35, 30})};
             settings.MapSize = msize {60, 60};
             settings.FreeMovement = true;
@@ -1300,6 +1300,195 @@ TEST_CASE("PathFinding::AStar")
 
         CHECK(cur == settings.ToHex);
         CHECK(critters == 1);
+    }
+
+    SECTION("ShorterCostlyPrefixCanBeTheOnlyRouteWithinTheStepLimit")
+    {
+        if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+            auto settings {MakeClearSettings({10, 10}, {10, 14})};
+            settings.FreeMovement = GENERATE(false, true);
+            bool detour {GENERATE(false, true)};
+            HexBlockResult obstacle {GENERATE(HexBlockResult::DeferGag, HexBlockResult::DeferCritter)};
+            settings.CheckHex = [detour, obstacle](mpos hex) {
+                if (hex == mpos {10, 11}) {
+                    return obstacle;
+                }
+                if (hex == mpos {10, 10} || hex == mpos {10, 12} || hex == mpos {9, 13} || hex == mpos {9, 14} || hex == mpos {10, 14}) {
+                    return HexBlockResult::Passable;
+                }
+
+                return detour && (hex == mpos {11, 11} || hex == mpos {11, 12}) ? HexBlockResult::Passable : HexBlockResult::Blocked;
+            };
+
+            settings.MaxLength = 4;
+            CHECK(PathFinding::FindPath(settings).Result == FindPathOutput::ResultType::TooFar);
+
+            for (int32_t limit : {5, 6}) {
+                settings.MaxLength = limit;
+                auto result {PathFinding::FindPath(settings)};
+                REQUIRE(result.Result == FindPathOutput::ResultType::Ok);
+                bool bypass {detour && limit == 6};
+                CHECK(result.Steps.size() == (bypass ? 6 : 5));
+                bool crossed {false};
+                auto end {WalkRoute(settings.MapSize, settings.FromHex, result.Steps, [&](mpos hex, mdir) {
+                    crossed |= hex == mpos {10, 11};
+                    return settings.CheckHex(hex) != HexBlockResult::Blocked;
+                })};
+                CHECK(end == optional<mpos> {settings.ToHex});
+                CHECK(crossed == !bypass);
+            }
+        }
+    }
+
+    SECTION("WeightedRoutesMatchTheCheapestWalkWithinTheStepBudget")
+    {
+        constexpr msize size {8, 8};
+        constexpr int32_t unreachable {10000};
+        random_generator rnd {24971};
+        auto index {[](mpos hex) { return numeric_cast<size_t>(hex.y * 8 + hex.x); }};
+        int32_t closed_regions {0};
+
+        for (int32_t round {0}; round < 400; round++) {
+            auto input {MakeClearSettings({1, 1}, {6, 6})};
+            input.MapSize = size;
+            input.MaxLength = rnd.next_between(7, 13);
+            input.CritterDetour = rnd.next_between(0, 15);
+            input.EnclosureProbeLimit = round % 4 < 2 ? 0 : 6;
+            array<HexBlockResult, 64> cells {};
+            int32_t walls {round % 2 == 0 ? 2 : 4};
+
+            for (auto& cell : cells) {
+                int32_t roll {rnd.next_between(0, 9)};
+                cell = roll < walls ? HexBlockResult::Blocked : roll < walls + 2 ? HexBlockResult::DeferCritter : roll < walls + 4 ? HexBlockResult::DeferGag : HexBlockResult::Passable;
+            }
+
+            cells[index(input.FromHex)] = HexBlockResult::Passable;
+            cells[index(input.ToHex)] = HexBlockResult::Passable;
+            input.CheckHex = [&](mpos hex) { return cells[index(hex)]; };
+            auto price {[&](mpos hex) {
+                HexBlockResult cell {cells[index(hex)]};
+                return cell == HexBlockResult::DeferGag ? 11 : cell == HexBlockResult::DeferCritter ? 1 + input.CritterDetour : 1;
+            }};
+
+            // Relax every edge once per allowed step, independently of the search ordering and heuristic
+            array<int32_t, 64> costs {};
+            costs.fill(unreachable);
+            costs[index(input.FromHex)] = 0;
+
+            for (int32_t step {0}; step < input.MaxLength; step++) {
+                auto next {costs};
+
+                for (int32_t y {0}; y < size.height; y++) {
+                    for (int32_t x {0}; x < size.width; x++) {
+                        mpos hex {size.from_raw_pos(x, y)};
+                        int32_t cost {costs[index(hex)]};
+
+                        if (cost == unreachable) {
+                            continue;
+                        }
+
+                        for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+                            mpos dest {hex};
+                            if (GeometryHelper::MoveHexByDir(dest, hdir(dir), size) && input.CheckHex(dest) != HexBlockResult::Blocked) {
+                                next[index(dest)] = std::min(next[index(dest)], cost + price(dest));
+                            }
+                        }
+                    }
+                }
+
+                costs = next;
+            }
+
+            CAPTURE(round, input.MaxLength, input.CritterDetour, input.EnclosureProbeLimit);
+            auto result {PathFinding::FindPath(input)};
+            int32_t best {costs[index(input.ToHex)]};
+
+            if (best == unreachable) {
+                // Only a region that closes within the limit proves there is no way at any length, unless the probe floods
+                // the target side
+                array<int32_t, 64> fewest_steps {};
+                fewest_steps.fill(unreachable);
+                fewest_steps[index(input.FromHex)] = 0;
+                vector<mpos> flood {input.FromHex};
+                bool closed {true};
+
+                for (size_t i {0}; i < flood.size(); i++) {
+                    int32_t steps {fewest_steps[index(flood[i])]};
+                    closed &= flood[i] != input.ToHex && steps + GeometryHelper::GetDistance(flood[i], input.ToHex) <= input.MaxLength;
+
+                    for (int32_t dir {0}; dir < GameSettings::MAP_DIR_COUNT; dir++) {
+                        mpos dest {flood[i]};
+
+                        if (GeometryHelper::MoveHexByDir(dest, hdir(dir), size) && input.CheckHex(dest) != HexBlockResult::Blocked && fewest_steps[index(dest)] == unreachable) {
+                            fewest_steps[index(dest)] = steps + 1;
+                            flood.emplace_back(dest);
+                        }
+                    }
+                }
+
+                if (result.Result == FindPathOutput::ResultType::NoWay) {
+                    CHECK(fewest_steps[index(input.ToHex)] == unreachable);
+                    CHECK((closed || input.EnclosureProbeLimit != 0));
+                    closed_regions++;
+                }
+                else {
+                    CHECK(result.Result == FindPathOutput::ResultType::TooFar);
+                }
+
+                continue;
+            }
+
+            REQUIRE(result.Result == FindPathOutput::ResultType::Ok);
+            CHECK(result.Steps.size() <= numeric_cast<size_t>(input.MaxLength));
+            int32_t cost {};
+            auto end {WalkRoute(size, input.FromHex, result.Steps, [&](mpos hex, mdir) {
+                cost += price(hex);
+                return input.CheckHex(hex) != HexBlockResult::Blocked;
+            })};
+            CHECK(end == optional<mpos> {input.ToHex});
+            CHECK(cost == best);
+        }
+
+        CHECK(closed_regions != 0);
+    }
+
+    SECTION("ObstaclesDoNotMultiplyTheRoutesTheSearchSettles")
+    {
+        // The search asks for the target once per settled route, so the calls count its work whatever the machine
+        constexpr msize size {60, 60};
+        bool with_obstacles {GENERATE(false, true)};
+        string outcome {GENERATE(as<string> {}, "closed", "cut", "found")};
+        CAPTURE(with_obstacles, outcome);
+
+        random_generator rnd {26122026};
+        vector<HexBlockResult> cells {vector<HexBlockResult>(size_t {60} * 60, HexBlockResult::Passable)};
+
+        if (with_obstacles) {
+            for (auto& cell : cells) {
+                int32_t roll {rnd.next_between(0, 9)};
+                cell = roll < 2 ? HexBlockResult::DeferCritter : roll < 4 ? HexBlockResult::DeferGag : HexBlockResult::Passable;
+            }
+        }
+
+        auto input {MakeClearSettings({30, 30}, {30, 30})};
+        input.MapSize = size;
+        input.MaxLength = outcome == "closed" ? 500 : 20;
+        input.CheckHex = [&](mpos hex) { return cells[numeric_cast<size_t>(hex.y) * 60 + numeric_cast<size_t>(hex.x)]; };
+        size_t settled_routes {0};
+        unordered_set<mpos> settled_hexes {};
+        input.CheckTarget = [&](mpos hex) {
+            settled_routes++;
+            settled_hexes.emplace(hex);
+            return outcome == "found" && hex == mpos {34, 30};
+        };
+
+        auto result {PathFinding::FindPath(input)};
+        CHECK(result.Result == (outcome == "closed" ? FindPathOutput::ResultType::NoWay : outcome == "cut" ? FindPathOutput::ResultType::TooFar : FindPathOutput::ResultType::Ok));
+
+        // Only a limit that cuts every route among obstacles needs the second pass, the one by steps. The extra call
+        // is about the start, before the search
+        CHECK(settled_routes <= 1 + settled_hexes.size() * (with_obstacles && outcome == "cut" ? 2 : 1));
+        CHECK(settled_hexes.size() > (outcome == "closed" ? size_t {3000} : size_t {20}));
     }
 
     SECTION("LengthLimitDoesNotHoldBackACritterCrossing")
@@ -1429,7 +1618,7 @@ TEST_CASE("PathFinding::RoutesMatchOnContinentSizedMaps")
 {
     // A search on a continent-sized map indexes only the window its length limit allows and must find the same
     // route, shifted, as on a small map
-    if constexpr (std::numeric_limits<mcoord_t>::max() < 128000) {
+    if constexpr (sizeof(mcoord_t) < sizeof(int32_t)) {
         SKIP("Map coordinates are 16-bit in this build");
     }
     else {
@@ -1438,7 +1627,7 @@ TEST_CASE("PathFinding::RoutesMatchOnContinentSizedMaps")
 
         FindPathInput small {MakeBlockedSettings(mpos {5, 10}, mpos {18, 10}, [&wall_at](mpos hex) -> bool { return wall_at(hex.x, hex.y); })};
         small.MapSize = msize {40, 40};
-        FindPathInput huge {MakeBlockedSettings(mpos {numeric_cast<mcoord_t>(5 + shift), numeric_cast<mcoord_t>(10 + shift)}, mpos {numeric_cast<mcoord_t>(18 + shift), numeric_cast<mcoord_t>(10 + shift)}, [&wall_at, shift](mpos hex) -> bool { return wall_at(hex.x - shift, hex.y - shift); })};
+        FindPathInput huge {MakeBlockedSettings(mpos {numeric_cast<mcoord_t>(5 + shift), numeric_cast<mcoord_t>(10 + shift)}, mpos {numeric_cast<mcoord_t>(18 + shift), numeric_cast<mcoord_t>(10 + shift)}, [&wall_at](mpos hex) -> bool { return wall_at(hex.x - shift, hex.y - shift); })};
         huge.MapSize = msize {numeric_cast<mcoord_t>(128000), numeric_cast<mcoord_t>(128000)};
 
         auto small_output {PathFinding::FindPath(small)};
@@ -2068,6 +2257,15 @@ TEST_CASE("PathFindingCost", "[.]")
         }
     }
 
+    // Doors and critters over the open ground, for the requests that ask for them
+    vector<HexBlockResult> obstacles {vector<HexBlockResult>(blocked.size(), HexBlockResult::Passable)};
+    random_generator obstacle_rnd {20261226};
+
+    for (auto& obstacle : obstacles) {
+        int32_t roll {obstacle_rnd.next_between(0, 99)};
+        obstacle = roll < 5 ? HexBlockResult::DeferGag : roll < 15 ? HexBlockResult::DeferCritter : HexBlockResult::Passable;
+    }
+
     vector<mpos> sealed_centers {};
 
     for (int32_t i {0}; i < 16; i++) {
@@ -2120,10 +2318,12 @@ TEST_CASE("PathFindingCost", "[.]")
         bool FreeMovement {};
         int32_t EnclosureProbeLimit {};
         int32_t Multihex {};
+        int32_t MaxLength {};
+        bool Obstacles {};
         vector<mpos> Targets {};
     };
 
-    auto make_request {[](mpos from, mpos to) -> Request { return Request {.From = from, .To = to, .FreeMovement = true, .EnclosureProbeLimit = 1024, .Multihex = 0, .Targets = {}}; }};
+    auto make_request {[](mpos from, mpos to) -> Request { return Request {.From = from, .To = to, .FreeMovement = true, .EnclosureProbeLimit = 1024, .Multihex = 0, .MaxLength = 500, .Obstacles = false, .Targets = {}}; }};
 
     struct Scenario
     {
@@ -2209,6 +2409,26 @@ TEST_CASE("PathFindingCost", "[.]")
         scenarios.back().Requests.emplace_back(std::move(request));
     }
 
+    // Obstacles give a hex many routes of different cost and length, the most expensive case for a search
+    auto add_obstacle_scenario {[&](string_view name, size_t base, size_t count, int32_t multihex, int32_t max_length) {
+        Scenario scenario {.Name = string(name), .Requests = {}};
+
+        for (size_t i {0}; i < count; i++) {
+            Request request {scenarios[base].Requests[i]};
+            request.Obstacles = true;
+            request.Multihex = multihex;
+            request.MaxLength = max_length;
+            scenario.Requests.emplace_back(std::move(request));
+        }
+
+        scenarios.emplace_back(std::move(scenario));
+    }};
+
+    add_obstacle_scenario("obstacles, medium", 2, 150, 0, 500);
+    add_obstacle_scenario("obstacles, medium, limit 60", 2, 150, 0, 60);
+    add_obstacle_scenario("obstacles, sealed", 6, 4, 0, 500);
+    add_obstacle_scenario("obstacles, multihex 1", 7, 40, 1, 500);
+
     struct Placement
     {
         string Name {};
@@ -2220,7 +2440,7 @@ TEST_CASE("PathFindingCost", "[.]")
     placements.emplace_back(Placement {.Name = "settlement map", .MapSize = MAP_SIZE, .Shift = 0});
 
     // An even shift keeps the hex rows of the settlement aligned; everything around it is blocked
-    if constexpr (std::numeric_limits<mcoord_t>::max() >= 128000) {
+    if constexpr (sizeof(mcoord_t) >= sizeof(int32_t)) {
         placements.emplace_back(Placement {.Name = "inside a continent", .MapSize = msize {numeric_cast<mcoord_t>(128000), numeric_cast<mcoord_t>(128000)}, .Shift = 120000});
     }
 
@@ -2233,11 +2453,12 @@ TEST_CASE("PathFindingCost", "[.]")
         input.FromHex = shift_hex(request.From);
         input.ToHex = shift_hex(request.To);
         input.MapSize = placement.MapSize;
-        input.MaxLength = 500;
+        input.MaxLength = request.MaxLength;
         input.EnclosureProbeLimit = request.EnclosureProbeLimit;
+        input.CritterDetour = 12;
         input.FreeMovement = request.FreeMovement;
         input.Multihex = request.Multihex;
-        input.CheckHex = [&check_calls, &is_blocked, local, MAP_SIZE](mpos hex) -> HexBlockResult {
+        input.CheckHex = [&check_calls, &is_blocked, &obstacles, local, with_obstacles = request.Obstacles, MAP_SIZE](mpos hex) -> HexBlockResult {
             check_calls++;
             ipos32 raw_hex {local(hex)};
 
@@ -2245,7 +2466,11 @@ TEST_CASE("PathFindingCost", "[.]")
                 return HexBlockResult::Blocked;
             }
 
-            return is_blocked(MAP_SIZE.from_raw_pos(raw_hex)) ? HexBlockResult::Blocked : HexBlockResult::Passable;
+            if (is_blocked(MAP_SIZE.from_raw_pos(raw_hex))) {
+                return HexBlockResult::Blocked;
+            }
+
+            return with_obstacles ? obstacles[numeric_cast<size_t>(raw_hex.y) * numeric_cast<size_t>(SIDE) + numeric_cast<size_t>(raw_hex.x)] : HexBlockResult::Passable;
         };
 
         if (!request.Targets.empty()) {

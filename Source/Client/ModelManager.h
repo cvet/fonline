@@ -48,7 +48,7 @@ public:
     using TextureLoader = copyable_function<pair<nptr<RenderTexture>, frect32>(string_view)>;
 
     ModelManager() = delete;
-    ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, ParticleWireframeQuery draw_wireframe);
+    ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe);
     ModelManager(const ModelManager&) = delete;
     ModelManager(ModelManager&&) noexcept = delete;
     auto operator=(const ModelManager&) = delete;
@@ -58,7 +58,7 @@ public:
     [[nodiscard]] auto GetBoneHashedString(string_view name) const -> hstring;
     [[nodiscard]] auto GetParticleMngr() -> ptr<ParticleManager> { return &_particleMngr; }
 
-    auto CreateModel(string_view name) -> unique_nptr<ModelInstance>;
+    auto CreateModel(string_view name) -> shared_ptr<ModelInstance>;
     void PreloadModel(string_view name);
 
 private:

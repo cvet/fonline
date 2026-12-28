@@ -4,7 +4,7 @@
   "required_files": [
     "FOCS_Client.js",
     "FOCS_Client.wasm",
-    "Resources.data",
+    "Resources-0.data",
     "Resources.js",
     "index.html",
     "web-server.py"

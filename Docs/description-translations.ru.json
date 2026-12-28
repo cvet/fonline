@@ -5018,6 +5018,10 @@
           "source_sha256": "c34c57c8cc26087ba9e1feea0a485c80cf2270f31822756e6662cb5fcee36ddf",
           "translation": "Возвращает положительные границы рисования и просмотра ранее загруженного экземпляра 3D-существа, false при их недоступности и выбрасывает исключение без поддержки 3D."
         },
+        "/symbols/@id=script.method.client.Game.GetFrameRateCap/description": {
+          "source_sha256": "23811136afce136beab8b4cf711b4f163156f48e82ffe9d8e538adca640c81cc",
+          "translation": "Возвращает предел частоты кадров в кадрах в секунду или ноль, если предела нет; там, где кадры задаёт дисплей (iOS, Android, Web, VSync), предел — его частота обновления или ноль, если платформа её не сообщает."
+        },
         "/symbols/@id=script.method.client.Game.GetGamepadState/description": {
           "source_sha256": "e10955a907f45456fffb79a8a990933849d30ee872b528e45726d991b7140589",
           "translation": "Возвращает снимок состояния геймпада из активного backend ввода."
@@ -5306,6 +5310,10 @@
           "source_sha256": "4c13e945168fdcb67194b2ae92bda924009a9a1bc968b3b024942f243f092b04",
           "translation": "Принудительно задаёт логическую позицию мыши клиента после каждого опроса ввода, не перемещая нативный курсор."
         },
+        "/symbols/@id=script.method.client.Game.SetFrameRateCap/description": {
+          "source_sha256": "c740a79ad03f4b082726bb20b24ca6e2f83d9e45b594227d41a21fb062b7d5bb",
+          "translation": "Меняет действующий предел частоты кадров главного цикла приложения, не трогая стартовые настройки; ноль снимает предел, а там, где кадры задаёт дисплей, вызов ничего не меняет."
+        },
         "/symbols/@id=script.method.client.Game.SetMouseGrab/description": {
           "source_sha256": "5f98d3a13e5019df589b032ced04e6cb3a50c8dcac4102b07be3c296caae4b33",
           "translation": "Удерживает курсор мыши в пределах окна клиента с фокусом, пока запрос не снят; клиент также захватывает курсор, пока карта прокручивается вручную."
@@ -5343,12 +5351,12 @@
           "translation": "Устанавливает нормализованную фазу воспроизведения локального клиентского спрайта; неизвестный handle игнорируется"
         },
         "/symbols/@id=script.method.client.Game.SetUserConfig%23404272fae1b8c4d2/description": {
-          "source_sha256": "5de990be46a5997ae1c1cafae81af30c88b47574d80221e5aac79de4ff097754",
-          "translation": "Заменяет кешированную пользовательскую конфигурацию последовательными парами ключей и значений в формате `key = value`, игнорируя последний элемент без пары."
+          "source_sha256": "d98a42821c3c25837b9f994f2357c91513ca78bd002ee11791199ec797173727",
+          "translation": "Заменяет кешированную пользовательскую конфигурацию последовательными парами ключей и значений в формате `key = value`, игнорируя последний элемент без пары. Об ошибке записи сообщает вызывающему коду."
         },
         "/symbols/@id=script.method.client.Game.SetUserConfig%2383f675b8f444529f/description": {
-          "source_sha256": "fcd5248b8851013ac1b5782a8be2b3b2bac0f5e0b701586cd84eab454ec470c3",
-          "translation": "Заменяет кешированную пользовательскую конфигурацию строками ключей и значений в формате `key = value`."
+          "source_sha256": "a3c090dc088c343ff63f52f2d9a54c99d6a43296c6502be437ec14574de61206",
+          "translation": "Заменяет кешированную пользовательскую конфигурацию строками ключей и значений в формате `key = value`. Об ошибке записи сообщает вызывающему коду."
         },
         "/symbols/@id=script.method.client.Game.SimulateConnectingFailed/description": {
           "source_sha256": "334e297fb6e683f250753943864b0a4733a847530190c2e0aa0593b454e203c7",
@@ -5437,6 +5445,10 @@
         "/symbols/@id=script.method.client.Item.Clone/description": {
           "source_sha256": "7876ef10ae0377f31006d11698f21f3e0c423ca065f76f7daff5e85edfa9c9e1",
           "translation": "Создаёт отдельный клиентский клон с тем же id, прототипом и значениями свойств, не добавляя его на карту или в инвентарь."
+        },
+        "/symbols/@id=script.method.client.Item.CompleteFade/description": {
+          "source_sha256": "53fe5d0a52f4b90f67249e6f56aa5c508abaca57bdfbc406633fbb6a9e9bee4b",
+          "translation": "Сразу завершает текущее проявление предмета на карте и показывает его целевую прозрачность, например когда полученный предмет сменяет разбитый; ничего не делает с исчезающим предметом и с предметом вне представления карты."
         },
         "/symbols/@id=script.method.client.Item.Finish/description": {
           "source_sha256": "b6ef87620b33ad620629c6fcc0a8304a17fa1c9a6a00212458351eb773d7c9af",
@@ -7518,6 +7530,10 @@
           "source_sha256": "e202e3c1f74890405d8bd48a9dbd80751b8a28b283a1caea92018cce9182809a",
           "translation": "Возвращает, видит ли существо этого существа; для себя — true"
         },
+        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
+          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
+          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
+        },
         "/symbols/@id=script.method.server.Critter.MakeControllable/description": {
           "source_sha256": "5481a3e2f42b378c12209bfa1c5b08340aae4bc7e2b120d8b4e24a84d008a40c",
           "translation": "Помечает или снимает пометку управляемости существа игроком, отвязывая игрока при отключении"
@@ -7597,10 +7613,6 @@
         "/symbols/@id=script.method.server.Critter.TransferToMap%23dc3840f5d203dd4b/description": {
           "source_sha256": "de72385516e35cf6449c3401e8b030bd069d0d876777f59f239a836650000565",
           "translation": "Переносит существо с заданным направлением точно на указанный гекс или с поиском места в радиусе двух; для другой карты нужна покрытая location этой карты"
-        },
-        "/symbols/@id=script.method.server.Critter.LeaveOffMapGroup/description": {
-          "source_sha256": "4b2609de117cfe9f4a2d027692f06bcf283d8fc795ac9299a29891e5738c9c13",
-          "translation": "Выделяет существо вне карты в отдельную группу, если оно ещё не одно"
         },
         "/symbols/@id=script.method.server.Critter.TransferToOffMapGroup/description": {
           "source_sha256": "70da1da22db5b307d78298360316166f2732633fc50e97c9d7ba12d32b37516b",
@@ -9494,6 +9506,10 @@
           "source_sha256": "99c4f5aff1777b8fc0bceadd09302ba349bb110e25db887926ce5845cc63254e",
           "translation": "Включает непрерывное отслеживание смещения через TweakOffset после присоединения."
         },
+        "/symbols/@id=script.ref-field.client.MapSpriteHolder.LitParticle/description": {
+          "source_sha256": "487b06a8c2340976a23a9c824609dab0a5bec5c70f5366983789ff3fa12c9364",
+          "translation": "Окрашивает спрайт частиц светом его гекса, если не задан NoLight; без этого поля частицы при любом свете сохраняют авторские цвета."
+        },
         "/symbols/@id=script.ref-field.client.MapSpriteHolder.MapProjected/description": {
           "source_sha256": "45f0252859d260ac671084a5ebf1f76f7de75a51adfef4b061adda2cea07d74b",
           "translation": "Запрашивает отрисовку в проекции карты при присоединении спрайта."
@@ -10602,13 +10618,13 @@
           "source_sha256": "f6c416bd17d29f1a813c4eae79e270cccb6d9f9030937919e9fc15f3cb63f4fb",
           "translation": "Каталог клиентских runtime binaries по платформам, раздаваемых updater"
         },
-        "/symbols/@id=setting.common.Common.ResourcesPath/description": {
-          "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
-          "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
-        },
         "/symbols/@id=setting.common.Common.ReportedErrorDialog/description": {
           "source_sha256": "29cec7f8bbbe358c032fb1adad3146aedea6ced38ba11bdbe2f241004b666c1d",
           "translation": "При False работающее интерактивное приложение записывает нефатальные ошибки в журнал без системного окна. При фатальных ошибках и до создания приложения действуют прежние правила показа окна"
+        },
+        "/symbols/@id=setting.common.Common.ResourcesPath/description": {
+          "source_sha256": "ac191455e235e9d8922aa87d48485d267c19696be5d620947888efbf03622eb7",
+          "translation": "Каталог ресурсов приложения; клиентская раздача сервера находится в его дочернем Client"
         },
         "/symbols/@id=setting.common.Common.SecretSettingTokens/description": {
           "source_sha256": "ca17dee98cb802f600af5284a3246be7593fd24b68225b87aba3097859a3f4d9",
@@ -10753,6 +10769,10 @@
         "/symbols/@id=setting.common.ManagedScript.InteropProbeOnStart/description": {
           "source_sha256": "ab2b12288bf1f7676f37a14f3cd866bcd19c880461436d0958baa3f3bc7822e5",
           "translation": "Если true, после запуска скриптов один раз проверяется каждый доступный runtime transport native-to-managed с отдельной строкой INTEROP-TRANSPORT на каждую проверку; это квалифицирует клиент, где test suite не запускается, например браузер или устройство."
+        },
+        "/symbols/@id=setting.common.ManagedScript.InterpreterOnly/description": {
+          "source_sha256": "53b937d406cc085c21c6a0628c9c900c12cfa2a7e3cf1f763e17bc310e165875",
+          "translation": "Если true, управляемые скрипты выполняются интерпретатором Mono, хотя на платформе есть JIT: так на desktop измеряется цель, где доступен только интерпретатор, например Web; режим для всего процесса задаёт первый script backend."
         },
         "/symbols/@id=setting.common.ManagedScript.MsBuild/description": {
           "source_sha256": "b58d126e674f2f05d81720694ba4a8eb61369ab01e915594ca5286c7ce24eb51",
@@ -11046,6 +11066,10 @@
           "source_sha256": "a31591f03abd2219b7ebf275cbd8e54bbbeafa5f5c2930cc85edb13d02e7fe58",
           "translation": "Максимальное абсолютное возвышение спрайта в пикселях для размера диапазона глубины сцены вида карты; меньшее значение повышает точность depth buffer и уменьшает z-fighting, но спрайты за пределами диапазона будут отсечены по глубине"
         },
+        "/symbols/@id=setting.common.Render.ModelDisableShadows/description": {
+          "source_sha256": "4b447482a0f82b65dd587af183925d628f40736fdf3d1c2db14824dba591c50d",
+          "translation": "Если true, модели не рисуют проекционные тени и не резервируют под них место в кадре; для отладки и замеров производительности"
+        },
         "/symbols/@id=setting.common.Render.ModelLayerProperties/description": {
           "source_sha256": "302d5b6ca22125573a8adc656ab97f76881744f2682191134c2fac3bbc04e371",
           "translation": "Свойства существа, передаваемые слоям модели, в виде пар \"<PropertyName>=<LayerIndex>\"; инструменты используют их для экипировки прототипа так же, как игра"
@@ -11053,6 +11077,10 @@
         "/symbols/@id=setting.common.Render.ModelProjFactor/description": {
           "source_sha256": "f9100beea6b6c023062cff5911a1cb657bad994c0bed840984519014002d7a3b",
           "translation": "Число экранных пикселей на единицу 3D-мира (1 единица = 1 гекс = 1 м); масштабирует 3D-модели и частицы в сцене"
+        },
+        "/symbols/@id=setting.common.Render.ModelQuality/description": {
+          "source_sha256": "28cef9ee899448f22dde0058903ad54faeba138c279d068dc9e652b60efab8f0",
+          "translation": "Качество персонажей на карте. Значение 0 сохраняет фиксированное качество, 1 включает автоматический выбор, 2 даёт максимальную детализацию, 3 задаёт сбалансированный режим, 4 повышает производительность"
         },
         "/symbols/@id=setting.common.Render.ModelShadowBlur/description": {
           "source_sha256": "80ca6191f4e7f44774f9a5eb0d8fcb2dd550e8cbf8337610e819b5548cffe89d",
@@ -11625,6 +11653,14 @@
         "/symbols/@id=script.ref-type.server.ContentUpdateSourceState/description": {
           "source_sha256": "d5a8d5d3a6b2e1cca07121c1f34ecb4d6c4ff91ae78a55496bbf90120a800b0a",
           "translation": "Неизменяемый снимок опубликованного внешнего источника и отчётов клиентов о нём в текущем окне обратной связи"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
+          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
+          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
+          "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",
+          "translation": "Снимает только собственный запрос persistence этого криттера, сохраняя унаследованную persistence"
         }
       }
     },
@@ -12304,8 +12340,8 @@
           "translation": "Проверить доступность без установки или сборки."
         },
         "/commands/@id=cli.buildtools.command.prepare-host-workspace/arguments/@id=cli.buildtools.command.prepare-host-workspace.argument.features/description": {
-          "source_sha256": "439c3046f6e78b9bd0349b6ce7b86db3ad3f403c42be783b880ed6455a0fb782",
-          "translation": "Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы."
+          "source_sha256": "46a4399f91b69a0beda32898d743d3c1274f4ec02bb695448e5fa71335317743",
+          "translation": "Подготавливаемые группы возможностей; не указывайте их, чтобы использовать значения host-системы по умолчанию; имя, которое host-система не поддерживает, является ошибкой: linux принимает common-packages, linux-packages, web-packages, android-packages, windows-cross-packages, msi-packages, newest-clang-packages, all-packages, toolset, web, android-arm32, android-arm64, android-x86, dotnet, windows-cross, msan-libcxx, all (по умолчанию: all); windows принимает toolset, web, wix, all (по умолчанию: toolset); macos не принимает возможностей; prepare-host-workspace macos только выполняет проверку host-системы."
         },
         "/commands/@id=cli.buildtools.command.prepare-host-workspace/arguments/@id=cli.buildtools.command.prepare-host-workspace.argument.host/description": {
           "source_sha256": "38448ee6847c6f315c403f28760575eda11bd40f3fc30eeb6bfb2302da76b6af",
@@ -12409,6 +12445,10 @@
         "/helpers/@id=cmake.helper.AddStageHook/description": {
           "source_sha256": "7f4580e6e2ceab2bc395eb42286e64b6ddae12ea571606b5a286ccfc3a31bdc1",
           "translation": "Регистрирует макрос проекта на границе стадии до её выполнения."
+        },
+        "/helpers/@id=cmake.helper.AddSystemIncludeDirectories/description": {
+          "source_sha256": "a02aab8ab10df8ed76471cda64b0ce34479e951aa85458171b60a692071856c6",
+          "translation": "Добавляет каталоги заголовков сторонних библиотек всем последующим целям. О предупреждениях внутри этих заголовков компилятор не сообщает, а предупреждение в собственном исходнике является ошибкой сборки."
         },
         "/helpers/@id=cmake.helper.CopyRuntimeToTarget/description": {
           "source_sha256": "3b84afde9babf2b160935b19cdc51c806e878596a1063cdd20bafe824a7db9f8",
@@ -12554,6 +12594,10 @@
         "/options/@id=cmake.option.FO_ENABLE_3D/description": {
           "source_sha256": "838aa93261c0ec593d3ab7f8bc228ba3de76198f75232e0ca823c4ac92385f81",
           "translation": "Компилирует поддержку 3D-моделей."
+        },
+        "/options/@id=cmake.option.FO_FUZZING/description": {
+          "source_sha256": "4397cbaa1e2aac3b02b66ea58e44b646f9e098f79d0da696a2c8627bd946ee04",
+          "translation": "Создаёт приложение libFuzzer, которое подаёт мутированные данные в парсеры внешних данных; требует Clang на хосте, отличном от Windows."
         },
         "/options/@id=cmake.option.FO_GEOMETRY/description": {
           "source_sha256": "47d7d183ce4d04c2c823c62d73ab9d0d356bad09e5773d8b81e076cbf05adebc",
@@ -12841,8 +12885,8 @@
           "translation": "Один исходный эффект поддерживает активные backend-ы рендерера без проектных ответвлений шейдера."
         },
         "/baking_rules/@id=effect-format.baking.native-flavors/requirement": {
-          "source_sha256": "8c36c6b55d24f3f2173891c57ce29122dd2b639bbf1fd9524f630ee99829f429",
-          "translation": "Каждая стадия создаёт нативный Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, HLSL Shader Model 4.0 и исходный Metal для macOS и iOS."
+          "source_sha256": "a0fedce4d5818d06b4223cbf7ecb3ade966d7a9f118e972e6dc32b9c6ed4c046",
+          "translation": "Каждая стадия создаёт нативный Vulkan SPIR-V, desktop GLSL 330, GLSL ES 300, байткод Direct3D, собранный из HLSL Shader Model 4.0, и исходный Metal для macOS и iOS."
         },
         "/baking_rules/@id=effect-format.baking.sdl-remap/name": {
           "source_sha256": "5af42c050b3123b37a815bec4ba7aa5c36669c9e123a182a7f35d3d75b7211a5",
@@ -13400,8 +13444,8 @@
           "translation": "Ресурс может пройти один backend и остаться неполным для другого пакета."
         },
         "/validation_rules/@id=effect-format.validation.output-flavors/requirement": {
-          "source_sha256": "f4c2ee516d0cbd7544022660152674dec4e4d7fe8dddb202cbb20bcc30f1c31e",
-          "translation": "Проверяйте исходник, метаданные, нативный SPIR-V, SDL SPIR-V, GLSL, GLSL ES, HLSL и оба выхода MSL для каждой стадии/прохода."
+          "source_sha256": "ea724f2cedb0a9bfb03ce8bcd107c02db1c301e2d17e9a69d2ed02c18551ff54",
+          "translation": "Проверяйте исходник, метаданные, нативный SPIR-V, SDL SPIR-V, GLSL, GLSL ES, DXBC и оба выхода MSL для каждой стадии/прохода."
         },
         "/validation_rules/@id=effect-format.validation.project-ownership/name": {
           "source_sha256": "d52090d2a9280f2b2f57fe8b6fc0c34ba2210417d1c7189bc005a72197ae0f70",
@@ -15300,6 +15344,26 @@
           "source_sha256": "198d46306c7df3e4c060529de5bf8fd514ea92c095d2b03b69e61ba58b559910",
           "translation": "Проверить пофункциональные классификации безопасности исключений по baseline."
         },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.config/description": {
+          "source_sha256": "3c692c8e4669fc86871fb8f0b8dd8df0f1c733d9aee636fd8c9773c360691f55",
+          "translation": "Проектная JSON-конфигурация с исключениями стороннего кода и проверенными проектными правилами."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.engine_root/description": {
+          "source_sha256": "22f23ff4787eb36598f14d5ef5026e46dc8f55fe564c91ccec962f70ac6a748b",
+          "translation": "Проверяемый checkout Engine (по умолчанию checkout, содержащий этот скрипт)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.root/description": {
+          "source_sha256": "b23d913800c69b26b4baa204f23e1f61ea576d8ca978767eaf48c44bc2a1d2fe",
+          "translation": "Корень репозитория для путей --scope, --config и --baseline (по умолчанию текущий каталог)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/arguments/@id=helper-cli.native-safety-audit.command.lock-annotations.argument.scope/description": {
+          "source_sha256": "af063385de197e502133ee5823b3f74ec642f95ce89bbb40cdad7ab32b48be08",
+          "translation": "Нативный каталог проекта относительно корня, проверяемый правилами Engine (можно повторять)."
+        },
+        "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.lock-annotations/summary": {
+          "source_sha256": "c3fb99fba993463b8435ec084245b20227140b621c7d8b8dcceacb7323673c39",
+          "translation": "Отклоняет mutex или lock, который анализ потокобезопасности не видит."
+        },
         "/helpers/@id=helper-cli.native-safety-audit/commands/@id=helper-cli.native-safety-audit.command.sync-scope/arguments/@id=helper-cli.native-safety-audit.command.sync-scope.argument.baseline/description": {
           "source_sha256": "d2e1544051f70ac7d23521112ec57546d5447452880a854c78b0b3b84bf6d3cb",
           "translation": "Проектный baseline TSV для находок в каталогах --scope."
@@ -15329,8 +15393,8 @@
           "translation": "Отклонить нативный код, который получает, заменяет или освобождает покрытие сущностей для экспортов в скрипты."
         },
         "/helpers/@id=helper-cli.native-safety-audit/description": {
-          "source_sha256": "0a2f5367c2cd011933ba37090a936f577b07abe591be267a07cc8f61fbbfb760",
-          "translation": "Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки."
+          "source_sha256": "7c131ee4fffe09241c5a15c30a864d55fbae3cfbb3a13d94a29be86afd715798",
+          "translation": "Отклоняет нативный код, меняющий покрытие сущностей в обход серверных экспортов в скрипты, находит mutex, которые не видит анализ потокобезопасности, и сверяет пофункциональные классификации безопасности исключений в исходниках движка и проекта с зафиксированными baseline, включая функции без зоны, способные бросить исключение, но не имеющие строки."
         },
         "/helpers/@id=helper-cli.native-safety-audit/invocation_owner": {
           "source_sha256": "842053d5a0eb71018e2d9dd7d307d6ea517f69d0866eb1e39d80daada0f8ed27",
@@ -15884,6 +15948,34 @@
           "source_sha256": "23dad50d4eb583a75c2b3af8ce9e57b9bc0279456cb89bf8452bd1a754189d39",
           "translation": "Предварительная проверка релиза"
         },
+        "/helpers/@id=helper-cli.run-fuzzing/description": {
+          "source_sha256": "bcff5bc73187f61bc66830a4801108adacea359c6b7f7e5d048627bbcf74d8a8",
+          "translation": "Запускает каждую цель libFuzzer приложения для fuzzing на заданное время и сохраняет corpus, журналы и данные, сломавшие цель."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.binary/description": {
+          "source_sha256": "b536ccc65b16a1f988b0eed69f050ca19267921bb47c6aca2d788d06426a8fac",
+          "translation": "Приложение для fuzzing."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.seconds/description": {
+          "source_sha256": "87f4f0c594963943657944193f45eadf6dfa28c32970bb9ece4637d4a8e6cab0",
+          "translation": "Время fuzzing каждой цели в секундах (по умолчанию 60)."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.target/description": {
+          "source_sha256": "eee922473ee76266ab19fe749ce599f065bb81b7d212190820d3743f51a7e3a3",
+          "translation": "Запустить только эту цель (можно повторять)."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/global_arguments/@id=helper-cli.run-fuzzing.argument.work_dir/description": {
+          "source_sha256": "ce94d3b922c88565083fd1a3515cc59aeabe1359920f28546c5438a96b8a8cf8",
+          "translation": "Каталог для corpus, журналов и данных, сломавших цель."
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/invocation_owner": {
+          "source_sha256": "81d82d4caaf403921359d4e0d4b4d1e67c834dadf1e45c02e9fd6b6488cb29ac",
+          "translation": "Сгенерированная CMake-цель RunFuzzing"
+        },
+        "/helpers/@id=helper-cli.run-fuzzing/name": {
+          "source_sha256": "7dda5ee56d06823d66ccba4cdbe44aca23bfb2c15585385e1c82d51bdd3642f4",
+          "translation": "Запуск fuzzing"
+        },
         "/helpers/@id=helper-cli.script-binding-check/description": {
           "source_sha256": "0018c72005f20f8c8fc3499a64c6cccbff6ce6783eb5ca25609266818ab584a5",
           "translation": "Отклоняет сырые указатели в нативных сигнатурах, доступных скриптам, и сравнивает nullability обработчиков AngelScript с объявлениями событий и удалённых вызовов."
@@ -16183,32 +16275,6 @@
           "source_sha256": "527089e6b41fff1e8e13b6eec67f6fc178b792c38357b0b89a9f94c18b207a60",
           "translation": "Основанный на исходниках контракт импорта изображений FOnline, композиции FOFRM, полигональных sprite meshes, baked container, client sprites, atlas, cache и валидации."
         },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
-          "preserve_source": true,
-          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
-          "translation": "DirAngle"
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
-          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
-          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
-        },
-        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
-          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
-          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
-          "preserve_source": true,
-          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
-          "translation": "GeometryBox"
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
-          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
-          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
-        },
-        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
-          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
-          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
-        },
         "/descriptor_fields/@id=image-format.field.canvas-offset/name": {
           "source_sha256": "458a5bcbf8551b104ac71550119141fd8934df0c4a7bb530fa9b037819231115",
           "translation": "Параметр CanvasOffset"
@@ -16268,6 +16334,19 @@
         "/descriptor_fields/@id=image-format.field.crop/requirement": {
           "source_sha256": "4b09bcdd141945ece94a3523326484635d1c835c089afd3fce4419e66384c860",
           "translation": "Обрезать каждый входной кадр до grid: неотрицательное начало, положительный размер, область целиком внутри исходника."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/name": {
+          "preserve_source": true,
+          "source_sha256": "a31af9e511960904e66e648c97295c0fb3748689ea234b48ccc1ce2296960532",
+          "translation": "DirAngle"
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/rationale": {
+          "source_sha256": "72ceacd1eb01efb0a7e91cb63a9729392e25161076c9fa49a2cad3ddf6d416c6",
+          "translation": "У спрайта с GeometryBox один вид на каждый угол вместо фиксированной таблицы гекс- или квадратных направлений."
+        },
+        "/descriptor_fields/@id=image-format.field.dir-angle-section/requirement": {
+          "source_sha256": "81926f87de780e11a790b7398546f3d1964d9690ac33a9ca060373e382e91adb",
+          "translation": "Секции DirAngle задают углы mdir в градусах (0 — вверх по экрану, по часовой стрелке) в виде канонических десятичных чисел 0..359 без знака и ведущих нулей, не больше 255 на дескриптор. Они принимают ключи кадров, времени и преобразований секций направлений и запекаются по возрастанию угла как направления одного спрайта; наименьший угол — направление 0. Offset по умолчанию берётся из корня и не переносится с другого угла. Секции DirAngle нельзя сочетать с секциями HexDir/SquareDir, корневыми Frame/Frames и Source. Углы должны быть уникальными, а корневые FrameDurations и FrameIndices отклоняются, потому что таймлайн и выбор кадров выполняют только секции DirAngle. Дескриптор, чей Source, Frame или Frames разрешается в дескриптор DirAngle, отклоняется: геометрия не наследуется, а выравнивание отбросило бы её."
         },
         "/descriptor_fields/@id=image-format.field.direction-section/name": {
           "preserve_source": true,
@@ -16489,6 +16568,19 @@
         "/descriptor_fields/@id=image-format.field.frame-sizes/requirement": {
           "source_sha256": "51510c50e92a3f2e2d8a1d69b8bcb3f23dd7954523add7fd0ced75533d471d4b",
           "translation": "FrameSizes задаёт локальную AnyData-пару целых W H в1..65535 на исходную ссылку до разворачивания. Размер применяется каждому дочернему кадру и заменяет корневой Size; список не наследуется. Пустые/неверные значения, число пар и отсутствие ссылок запрещены. Source считается одной ссылкой, включая именованные переопределения."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/name": {
+          "preserve_source": true,
+          "source_sha256": "eea8339768c3f215e327a3bc065c45b6bcc34560a1b8de4cd7c412c7a27c3d08",
+          "translation": "GeometryBox"
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/rationale": {
+          "source_sha256": "45f363c645022180daa4938c33fe7f1dbcb5cc911d02b928b161900ee3a510fe",
+          "translation": "Парсер проверяет бокс и передаёт его в рецепт; yaw позволяет рисунку, у которого земной прямоугольник стоит криво относительно направления взгляда, сохранить ключи углов, равные направлению. Дескрипторы без GeometryBox сохраняют поведение обычного спрайта, а GeometryBox без yaw сохраняет смысл точно."
+        },
+        "/descriptor_fields/@id=image-format.field.geometry-box/requirement": {
+          "source_sha256": "83965336357ad6f99b080d22ef31774358c0aeacb828f1a000c79f04b3828c1b",
+          "translation": "Корневой бокс объекта из трёх положительных конечных чисел в мировых единицах карты: ширина по экранной оси X и глубина по земной оси Z в единицах GeometryHelper::GetHexWorldPos (пиксели карты при zoom 1, соседние центры гексов отстоят на GameSettings::MAP_HEX_WIDTH), высота в единицах Elevation. Необязательное четвёртое число — yaw: конечный угол в градусах в конвенции mdir (по часовой стрелке, 0 не добавляет поворота, по умолчанию 0), нормализуемый в диапазон от 0 включительно до 360 исключительно; он поворачивает основание бокса относительно направления взгляда, так что бокс секции DirAngle стоит под углом angle плюс yaw, а ключи углов остаются направлением взгляда. GeometryBox требует хотя бы одну секцию DirAngle, а секции DirAngle требуют GeometryBox. GeometryBox в именованной секции, отсутствующий или неположительный размер, больше четырёх чисел и неконечное значение запрещены до разрешения."
         },
         "/descriptor_fields/@id=image-format.field.grid/name": {
           "source_sha256": "0d7d12ac624c66e687f98a68ce621c8a44531d5da1db7d0005aa215e2f1d964f",
@@ -18189,6 +18281,18 @@
           "source_sha256": "20713077c8007f8f2213797475b0f73aac322c798da64063a880d789b70af959",
           "translation": "Используйте Parent или Parent_<mesh> только в attached child; parent mesh должен уже предоставлять нужный texture slot/effect."
         },
+        "/rules/@id=model-format.rule.reduced-indices/name": {
+          "source_sha256": "f9152a6b8fec8f4a9b01492adf43efa75163513146c782290f3cb1293a84a7f4",
+          "translation": "Дополнительные уровни детализации меша"
+        },
+        "/rules/@id=model-format.rule.reduced-indices/rationale": {
+          "source_sha256": "0c5dd9c8588852fc7fd037156b12d9f79118e7279133ae84ca09deb414a26362",
+          "translation": "Общие атрибуты вершин сохраняют скиннинг, UV и привязки материалов при изменении числа существ на экране."
+        },
+        "/rules/@id=model-format.rule.reduced-indices/requirement": {
+          "source_sha256": "23ab84c8a97d4edd553bbb6b88ea4639ef4c1f43af691996e36ac5c8cddebd1a",
+          "translation": "В схеме 1 LFMODMSH флаг 1 добавляет в конец файла два массива индексов с длинами для каждого отрисовываемого узла в прямом порядке обхода дерева. Пустой массив оставляет более подробный уровень. Число индексов должно быть кратно трём и не превышать исходное. Индексы могут ссылаться только на исходные вершины. Флаг 0 сохраняет исходную раскладку. Для совместимости 0.0.102 нужны согласованные сборки и повторное запекание мешей."
+        },
         "/rules/@id=model-format.rule.relative-paths/name": {
           "source_sha256": "9a719c6ba18e53c9bd70a34481fd79162911e915a3c4df2245f455608dad0603",
           "translation": "Владение paths"
@@ -18740,12 +18844,12 @@
           "translation": "Добавляет принадлежащие проекту запекатели ресурсов, запрошенные активной конфигурацией запекания."
         },
         "/roles/@id=native-extension.role.baker/description": {
-          "source_sha256": "c3c65e83dfb31cbdb59f47920cbec31aa58a28f18707e9328bb8cfda40f772d9",
-          "translation": "Расширения запекателя ресурсов, общие для Baker, Mapper, обоих специализированных просмотрщиков и ASCompiler; BAKER не является целью экспорта в скрипты."
+          "source_sha256": "95882889fe1fb9281345e4e2d72d3f34ae11966b3f339bd5c6b38ecbedc9f49e",
+          "translation": "Расширения запекателя ресурсов, общие для Baker, Mapper, трёх специализированных просмотрщиков и ASCompiler; BAKER не является целью экспорта в скрипты."
         },
         "/roles/@id=native-extension.role.client/description": {
-          "source_sha256": "28c659180fe1f418d43a7a6bd8ba8b090673c72a1642bd4ea4e534cb52623739",
-          "translation": "Код среды выполнения клиента; пути контроллера сервера, Mapper, оба специализированных просмотрщика, BakerLib и ASCompiler линкуются с ClientLib, но целями экспорта в скрипты являются только клиент и Mapper."
+          "source_sha256": "c5aee5cab9f51b8482a38e60c74f035fc80f404491dfce659ce31de79f26907f",
+          "translation": "Код среды выполнения клиента; пути контроллера сервера, Mapper, три специализированных просмотрщика, BakerLib и ASCompiler линкуются с ClientLib, но целями экспорта в скрипты являются только клиент и Mapper."
         },
         "/roles/@id=native-extension.role.common/description": {
           "source_sha256": "0e383cc61d6a26f55548a3eb2e654cbf39d69f36f4a066b329e7151189e75055",
@@ -18998,16 +19102,16 @@
           "translation": "Сгенерированный проект Gradle с libmain.so для каждого ABI и запечёнными ресурсами в assets приложения; управляемые сборки и подготовленная среда выполнения остаются в assets пакета ресурсов. Apk при необходимости выпускает соседний APK."
         },
         "/payloads/@id=package.payload.Linux/description": {
-          "source_sha256": "0870b2e5ef2892abfe0415f33ecb25db755e8ccdbda5fde29ef1d1a7ba687521",
-          "translation": "Изменённый исполняемый файл или динамическая библиотека runtime, сопутствующие файлы и каталоги ZIP с ресурсами, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов."
+          "source_sha256": "13eb81faa4833b453b5fcb34a5f3900caab69b274ab5ef856cfdffe8143a6c88",
+          "translation": "Изменённый исполняемый файл или динамическая библиотека runtime, сопутствующие файлы и пакеты ресурсов .fores, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов."
         },
         "/payloads/@id=package.payload.Web/description": {
-          "source_sha256": "7c3c8451f4c4e2561286f67cf3acc4adb6ab4a0c098714f527d8bc882cd3e609",
-          "translation": "JavaScript, изменённый Wasm, оболочка HTML, файлы предварительной загрузки Resources.data/Resources.js, целевые управляемые сборки и ресурсы runtime, когда они включены, а также необязательный помощник локального сервера."
+          "source_sha256": "10b99e147fc321dc2ed43042b08ebd73f39a2e4438c954a9eebbb77bae4bbb68",
+          "translation": "JavaScript, изменённый Wasm, оболочка HTML, наборы предварительной загрузки Resources-<index>.data с одним загрузчиком Resources.js, целевые управляемые сборки и ресурсы runtime, когда они включены, а также необязательный помощник локального сервера."
         },
         "/payloads/@id=package.payload.Windows/description": {
-          "source_sha256": "6befa22963e7f9f37a1508351fb234a5fc90b158cc2a4f1a498965ecd77d8b04",
-          "translation": "Изменённый исполняемый файл PE или DLL, сопутствующие runtime-файлы, PDB при наличии и каталоги ZIP с ресурсами, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов. Ключи win32-win7 и win64-win7 читают каноническую запись бинарного файла win32/win64, выбранную тем же POSTFIX отдельной записи."
+          "source_sha256": "c7b42d35504fb38e608c74347fdab82c7b8c0eff890c4f5887190ad87614c841",
+          "translation": "Изменённый исполняемый файл PE или DLL, сопутствующие runtime-файлы, PDB при наличии и пакеты ресурсов .fores, если не выбран NoRes. Managed-сборки несут целевые управляемые сборки и подготовленную среду выполнения внутри выбранного пакета ресурсов. Ключи win32-win7 и win64-win7 читают каноническую запись бинарного файла win32/win64, выбранную тем же POSTFIX отдельной записи."
         },
         "/payloads/@id=package.payload.iOS/description": {
           "source_sha256": "c6a13075ee741bdce8ed6ec3ae55e960b6de544cce2133c1ba36419434075c13",
@@ -22003,12 +22107,12 @@
           "translation": "Унаследованный текст"
         },
         "/proto_text_rules/@id=text-format.proto.inheritance/rationale": {
-          "source_sha256": "b5c0c0fa74f8eab72f703fc510addb66d7c071327783008302902aab6adb7c2b",
-          "translation": "Потомок наследует отсутствующие точные текстовые ключи, а его собственный точный ключ заменяет унаследованное значение, каким бы источником ни были заданы оба."
+          "source_sha256": "bece025e8dbd8d9c981764adab0c457b249930aa497c550842c66e13b9489d47",
+          "translation": "Потомок наследует отсутствующие точные текстовые ключи, а его собственный точный ключ заменяет унаследованное значение, каким бы источником ни были заданы оба; значение задаёт ближайший прототип, определивший ключ на этом языке или вдоль его цепочки фолбэка, причём внутри одного прототипа побеждает сам язык, поэтому собственный базовый текст потомка не перекрывается текстом родителя на зависимом языке."
         },
         "/proto_text_rules/@id=text-format.proto.inheritance/requirement": {
-          "source_sha256": "c4dfc0f84c265faaeeebf210766a7d958b1765d0f0810cdb1d4674939e6dea34",
-          "translation": "Собственные тексты родителей, как из полей $Text, так и из привязанных исходных записей, рекурсивно применяются до собственных текстов потомка; собственный текст заменяет все унаследованные варианты того же языка, Key2 и Key3."
+          "source_sha256": "20f2d133aac3214902312f3ab87dc8e406a06f27f53ac838d93eb5c251b7b0b9",
+          "translation": "Собственные тексты родителей, как из полей $Text, так и из привязанных исходных записей, рекурсивно применяются до собственных текстов потомка; собственный текст заменяет все унаследованные варианты того же языка, Key2 и Key3, а также отбрасывает те же Key2 и Key3, унаследованные на каждом языке, чья настроенная цепочка фолбэка проходит через его язык."
         },
         "/proto_text_rules/@id=text-format.proto.intersections/name": {
           "source_sha256": "9538bb3a092de552cdad9c6fc3e1044353c96697737622a1b7d3882b34ec725b",

@@ -479,6 +479,20 @@ auto TextPack::ParseBakeLanguages(const_span<string> declarations) -> BakeLangua
     return result;
 }
 
+auto TextPack::GetFallbackLanguage(const BakeLanguageConfig& bake_languages, string_view language) -> string_view
+{
+    bool is_declared {std::ranges::find(bake_languages.Languages, language) != bake_languages.Languages.end()};
+    FO_VERIFY_AND_THROW(is_declared, "Fallback is requested for a language absent from BakeLanguages", language);
+
+    // The base language ends every fallback chain
+    if (language == bake_languages.Languages.front()) {
+        return {};
+    }
+
+    auto fallback_it {bake_languages.Fallbacks.find(string(language))};
+    return fallback_it != bake_languages.Fallbacks.end() ? string_view {fallback_it->second} : string_view {bake_languages.Languages.front()};
+}
+
 void TextPack::FixPacks(const BakeLanguageConfig& bake_languages, vector<pair<string, map<string, TextPack>>>& lang_packs)
 {
     FO_TRACE_ZONE(Core);
@@ -516,8 +530,7 @@ void TextPack::FixPacks(const BakeLanguageConfig& bake_languages, vector<pair<st
 
     for (size_t i {1}; i < bake_languages.Languages.size(); i++) {
         const string& language {bake_languages.Languages[i]};
-        auto fallback_it {bake_languages.Fallbacks.find(language)};
-        const string& fallback_language {fallback_it != bake_languages.Fallbacks.end() ? fallback_it->second : bake_languages.Languages.front()};
+        string_view fallback_language {GetFallbackLanguage(bake_languages, language)};
         auto fallback_lang_pack {find_language_pack(fallback_language)};
         auto lang_pack {find_language_pack(language)};
 
