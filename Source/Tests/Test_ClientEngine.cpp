@@ -3822,8 +3822,9 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
 {
     constexpr string_view mesh_path {"Models/OfflineMount.fbx"};
     constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
-    constexpr string_view description {"Model OfflineMount.fbx\nSeat Root\nSeat Limb\nAnim 1 1 OfflineMount.fbx Base\nAnim 1 3 OfflineMount.fbx Second\n"};
-    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    // Both seats need named child joints since the loader renames the mesh root
+    constexpr string_view description {"Model OfflineMount.fbx\nSeat Nozzle\nSeat Limb\nAnim 1 1 OfflineMount.fbx Base\nAnim 1 3 OfflineMount.fbx Second\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh(true)};
     vector<pair<string, vector<uint8_t>>> resources {};
     resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
     resources.emplace_back(string {mesh_path}, mesh_blob);
@@ -3849,30 +3850,30 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
     rows.at(1)["player"] = false;
     rows.at(2)["mount"] = {{"row", 1}, {"seat", 0}};
 
-    hstring root {client->Hashes.to_hashed_string("Root")};
+    hstring nozzle {client->Hashes.to_hashed_string("Nozzle")};
     hstring limb {client->Hashes.to_hashed_string("Limb")};
     auto state {static_cast<CritterStateAnim>(1)};
     auto driver {static_cast<CritterActionAnim>(1)};
     auto passenger {static_cast<CritterActionAnim>(3)};
     auto selected_driver {driver};
 
-    client->ApplySceneMount = [root, limb, state, driver, passenger](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t> occupied) -> ClientEngine::SceneMountInfo {
+    client->ApplySceneMount = [nozzle, limb, state, driver, passenger](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t> occupied) -> ClientEngine::SceneMountInfo {
         if (seat) {
             return {.IdlePose = std::make_pair(state, *seat == 0 ? driver : passenger)};
         }
 
         FO_VERIFY_AND_THROW(occupied.size() == 2 && occupied.front() == 0 && occupied.back() == 2, "Unexpected scene seats");
-        return {.Bones = {root, limb}};
+        return {.Bones = {nozzle, limb}};
     };
 
     Entity::EventCallbackData selection {};
-    selection.Callback = [root, state, &selected_driver, passenger](FuncCallData& call) {
+    selection.Callback = [nozzle, state, &selected_driver, passenger](FuncCallData& call) {
         nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
         auto cr {entity.dyn_cast<CritterHexView>()};
 
         if (cr && cr->IsMounted() && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Default) {
             *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
-            *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = cr->GetMountSeat() == root ? selected_driver : passenger;
+            *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = cr->GetMountSeat() == nozzle ? selected_driver : passenger;
         }
 
         return Entity::EventResult::ContinueChain;
@@ -3887,7 +3888,7 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
         REQUIRE(map->GetCritters().size() == 3);
         CHECK(mounts[0].Master == map->GetCritters()[1]->GetId());
         CHECK(mounts[0].Rider == map->GetCritters()[2]->GetId());
-        CHECK(mounts[0].Bone == root);
+        CHECK(mounts[0].Bone == nozzle);
         CHECK(mounts[1].Rider == map->GetCritters()[0]->GetId());
         CHECK(mounts[1].Bone == limb);
         CHECK(mounts[0].Action == driver);
@@ -3997,7 +3998,7 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
 
         nlohmann::json forged {};
         forged = rows;
-        forged.at(0)["mount"]["bone"] = "Root";
+        forged.at(0)["mount"]["bone"] = "Nozzle";
         fail(forged);
 
         forged = rows;
