@@ -12,7 +12,7 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2655 InventorySha256=76fc8891388d08d88ffa6fc1d8952fd4f9a6d590392748eb2141a7b71cf4dfd9
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2657 InventorySha256=33d4728ef0f1fb30472f5415a019fa6579f2dca4cc7d739be1a34e45ef857b2f
 
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 104

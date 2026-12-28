@@ -64,6 +64,7 @@ void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept;
 // Whether a terminal result says this client is broken. An unreachable server or a full disk is not,
 // so both are deliberately kept out of the crash reporter
 auto IsUpdaterFailureReportable(UpdaterResult result) noexcept -> bool;
+auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalSettings& settings) -> string;
 void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage);
 auto GetClientRuntimeLibraryExtension() noexcept -> string_view;
 
@@ -150,6 +151,7 @@ private:
     void AbortDiskShortage(DiskSpaceShortage shortage);
     void AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space = false);
     auto GetRemainingUpdateSize() const -> uint64_t;
+    auto GetInitialDownloadSize(string_view directory) const -> uint64_t;
     void TryStart();
     void StartSynchronization();
     void HandleConnectionLoss();

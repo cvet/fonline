@@ -579,6 +579,16 @@ FO_SCRIPT_API void Client_Critter_MoveToDir(ptr<CritterView> self, mdir dir, int
     engine->CritterMoveTo(hex_cr, dir, speed);
 }
 
+// Holds local MoveToDir playback for this frame without sending a stop. A surviving plan catches up on release.
+// Other plans are unaffected. Throws when the critter is off-map
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_HoldDirectMove(ptr<CritterView> self)
+{
+    auto hex_cr {RequireHexCritter(self)};
+    auto engine {self->GetEngine()};
+    engine->HoldDirectMove(hex_cr);
+}
+
 // Stops the current client-side movement of this map critter; throws when the critter is not on the loaded map
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Critter_StopMove(ptr<CritterView> self)

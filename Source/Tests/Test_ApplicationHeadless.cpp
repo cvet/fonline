@@ -10,6 +10,27 @@
 
 FO_BEGIN_NAMESPACE
 
+TEST_CASE("Gamepad stick response is radial and bounded")
+{
+    auto response {[](float32_t x, float32_t y) {
+        ApplyGamepadStickDeadzone(x, y);
+        return std::sqrt(x * x + y * y);
+    }};
+
+    CHECK(response(0.0f, 0.0f) == 0.0f);
+    CHECK(response(0.2f, 0.0f) == 0.0f);
+    CHECK(response(0.1f, 0.1f) == 0.0f);
+    CHECK(std::abs(response(0.5f, 0.0f) - 0.375f) < 0.00001f);
+    CHECK(std::abs(response(0.3f, -0.4f) - 0.375f) < 0.00001f);
+    CHECK(std::abs(response(1.0f, 1.0f) - 1.0f) < 0.00001f);
+
+    float32_t x {-0.3f};
+    float32_t y {0.4f};
+    ApplyGamepadStickDeadzone(x, y);
+    CHECK(std::abs(x + 0.225f) < 0.00001f);
+    CHECK(std::abs(y - 0.3f) < 0.00001f);
+}
+
 TEST_CASE("ApplicationConsoleInterrupt", "[.][console-interrupt]")
 {
     ptr<Application> app {GetApp()};

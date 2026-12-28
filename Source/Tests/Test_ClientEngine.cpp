@@ -4180,6 +4180,87 @@ TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListCha
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {11})));
 }
 
+TEST_CASE("ClientDirectMoveHoldPreservesPlaybackUntilTheNextFrame", "[client][movement]")
+{
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 5);
+    BakerTests::OverrideSetting(settings.Client.MoveCatchUpRate, 2.0f);
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    ProtoMap proto {client->Hashes.to_hashed_string("PlaybackMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {40, 40});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, make_ptr(&proto), isize32 {320, 200}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    auto cr {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestClientCritter"), mpos {20, 20}, mdir {0}, nullptr)};
+
+    auto make_plan {[&] { return safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {120}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {}); }};
+    auto advance_frame {[&] {
+        coarse_sleep(std::chrono::milliseconds {7});
+        client->GameTime.FrameAdvance(true);
+    }};
+
+    // A path without a held direction keeps playing even if the script asks to hold it
+    nanotime start {client->GameTime.GetFrameTime()};
+    auto plan {make_plan()};
+    cr->SetMoving(plan);
+    advance_frame();
+    client->HoldDirectMove(cr);
+    cr->SynchronizeMoving();
+    timespan played {client->GameTime.GetFrameTime() - start};
+    REQUIRE(played > timespan::zero);
+    REQUIRE(plan->GetElapsedTime() == played);
+    mpos hex {cr->GetHex()};
+    ipos16 offset {cr->GetHexOffset()};
+
+    // Exercise the playback side of a direct hold without sending a plan on a disconnected client
+    for (int32_t frame {0}; frame < 2; frame++) {
+        advance_frame();
+        cr->HoldMovingForFrame();
+        cr->HoldMovingForFrame();
+        cr->SynchronizeMoving();
+
+        REQUIRE(cr->GetMoving() == plan.as_nptr());
+        CHECK_FALSE(plan->IsCompleted());
+        CHECK(plan->GetElapsedTime() == played);
+        CHECK(cr->GetHex() == hex);
+        CHECK(cr->GetHexOffset() == offset);
+    }
+
+    SECTION("PlaybackMakesUpEachHeldFrameExactlyOnce")
+    {
+        advance_frame();
+        cr->SynchronizeMoving();
+        timespan delta {client->GameTime.GetFrameDeltaTime()};
+        CHECK(plan->GetElapsedTime() == played + delta + delta);
+        CHECK(plan->GetElapsedTime() < client->GameTime.GetFrameTime() - start);
+
+        // Three capped frames cover the two deferred frames including any fractional milliseconds
+        for (int32_t frame {0}; frame < 2; frame++) {
+            advance_frame();
+            cr->SynchronizeMoving();
+        }
+
+        CHECK(plan->GetElapsedTime() == client->GameTime.GetFrameTime() - start);
+    }
+
+    SECTION("AReplacementServerPlanInheritsNeitherTheHoldNorTheCatchUp")
+    {
+        auto replacement {make_plan()};
+        cr->SetMoving(replacement);
+        cr->SetMovingServerPlan(42, 0.0f);
+        CHECK(plan->GetCompleteReason() == MovingState::Stopped);
+
+        advance_frame();
+        client->HoldDirectMove(cr);
+        cr->SynchronizeMoving();
+        CHECK(cr->GetMoving() == replacement.as_nptr());
+        CHECK(cr->GetMovingServerRevision() == 42);
+        CHECK(replacement->GetElapsedTime() == client->GameTime.GetFrameDeltaTime());
+    }
+}
+
 TEST_CASE("ClientEngineScheduledCallbacksDoNotRunNestedZeroDelayInSamePass")
 {
     auto settings {MakeClientTestSettings()};

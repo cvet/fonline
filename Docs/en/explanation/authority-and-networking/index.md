@@ -345,7 +345,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 
 | Side | Event | Fields |
 | --- | --- | --- |
-| srv | `move_req` | `cr player client_start server_hex steps bridge joined truncated speed late_ms rtt_ms` |
+| srv | `move_req` | `cr player client_start server_hex steps bridge caught_up joined truncated speed late_ms rtt_ms` |
 | srv | `move_start` | `cr revision start end start_off end_off whole_ms offset_ms lease_ms speed was_moving initiator` |
 | srv | `lease_req` | `cr revision seq lease_ms late_ms catchup_ms elapsed_ms` |
 | srv | `step` | `cr revision hex elapsed_ms runtime_ms` |
@@ -365,7 +365,7 @@ Monotonic `t` aligns processes on one machine. Cross-machine `st` latency is app
 | cl | `in`, `out` | `cr own hex`, plus `moving` on `in` |
 | cl | project `mark`, `input` | `label=begin:<name>` / `end:<name>`; `state=<keys or stick> pattern_ms` |
 
-`joined` counts traversed prefix steps; `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
+`joined` counts traversed prefix steps; `caught_up` counts the missing steps the server walked at once before the plan, and `bridge` those it put in front of the plan; `server_hex` is the position before either. `late_ms` exceeds usual transit. Zero `lease_ms` runs to the end; `hold on=1` waits at the lease. `after_end=1` reconciles a finished player plan. `runtime_ms - elapsed_ms` is progress lost to speed rebasing. `own=1` corrects the recipient's chosen critter. `jump` is hex displacement; `err_px` is drawn-position error. Normalization can change the hex without moving the picture. Between `out` and `in`, the old position is unknown. Login `in` identifies the chosen viewer. Movement runs once per frame: frame starvation is host evidence, not synchronization evidence.
 
 `finish_req` outcomes are `accepted`, `not_moving`, `attached`, `stale_plan`, `too_early`, `invalidated`, `superseded`, `rejected` and `reconcile_failed`. `BuildTools/move_sync_analysis.py` merges server and client logs, cuts them into scenarios and reports convergence, lag and corrections; see [Analyse movement synchronization traces](../../how-to/project/content-and-diagnostics-tools.md#analyse-movement-synchronization-traces). Scenario marks, harnesses and acceptance thresholds belong to embedding tools. Keep this verbose trace disabled in production.
 
@@ -533,7 +533,20 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - `ConnectRetry` (`timespan`)
 - `Redundancy`
 
-The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further resend of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
+The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further timeout of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
+
+The timeout is only the fallback for the end of a stream and for a dead link. A packet is resent at once when at least three packets sent after it have arrived, so one loss costs a round trip and does not stop the stream. The count follows the order of sends, not sequence numbers, so a lost resend is found in the same way.
+
+`UdpSendWindow` bounds the bytes in flight. It starts at 64 KiB, never exceeds `MaxPendingBytes` (`Network.UdpWindowSize`) and changes at most once per round trip:
+
+- it doubles while it holds the stream back and grows by a quarter after the first sign of congestion;
+- it stops growing when the round trip exceeds the shortest one of the last 10-20 seconds by 40 ms, and shrinks at 80 ms;
+- it shrinks when more than 10% of the round's bytes and at least three packets were lost. Rarer loss is taken for noise of a radio link;
+- it halves when at least three packets time out with no delivery after them. The floor is 16 KiB.
+
+Sends are spread over the round trip instead of leaving as one burst, because the receiving client reads its socket once per frame. `CanAcceptPayload()` and `NeedSend()` therefore depend on the time. The UDP client and server ask the system for socket buffers of twice `Network.UdpWindowSize`; the system may grant less. `Redundancy` copies accompany only new data that left completely, because a stream held by the window reveals its losses through later packets.
+
+The packet header acknowledges 32 packets past the cumulative sequence. A `KeepAlive` continues these bits in its payload for up to 2,048 more packets, least significant bit first, and always carries at least one byte. A peer built before this extension ignores a `KeepAlive` payload, so the packet version stays 2. Until a peer sends such a payload, the sender assumes that it reports only the header bits: it doesn't resend packets past them until they are reported, and it limits the rate to 2.5 MiB/s with bursts of 32 KiB, which fit a default socket buffer.
 
 `UdpPacketInfo` carries parsed packet data:
 
@@ -543,7 +556,7 @@ The resend timeout adapts to the measured link. An acknowledgement that retires 
 - acknowledgement sequence;
 - acknowledgement bitmask;
 - extra value;
-- payload bytes.
+- payload bytes: stream data, or further acknowledgement bits in a `KeepAlive`.
 
 `UdpOrderedChannel` owns session state and reliable ordering:
 
@@ -561,7 +574,7 @@ Standalone helpers:
 - `MakeUdpAcceptPacket()`
 - `TryParseUdpPacket()`
 
-When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, packet parsing, disconnect handling, and redundant tail packets.
+When changing UDP behavior, validate cookie admission, session and receive-pass ceilings, acknowledgement handling, pending-byte limits, resend timing and its round-trip estimate, the send window and pacing on lossy and slow links (`NetworkUdp::BulkThroughput`), a peer that reports only the header bits, packet parsing, disconnect handling, and redundant tail packets.
 
 ## Relationship to entity and property state
 

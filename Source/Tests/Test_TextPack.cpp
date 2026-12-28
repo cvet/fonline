@@ -25,6 +25,11 @@ namespace
         return strex("{}", key).str();
     }
 
+    void LoadFotxt(TextPack& pack, string_view source, string_view source_name)
+    {
+        pack.LoadFromFotxtEntries(ParseFotxt(source, source_name), source_name);
+    }
+
     auto MakeTruncatedTextPack(TextPackKey first_key) -> vector<uint8_t>
     {
         vector<uint8_t> data {};
@@ -296,9 +301,9 @@ TEST_CASE("TextPack")
     {
         TextPack pack {&TestHashes};
 
-        string input {"# Comment line\n100 = \"Hello\"\n\n  200 3 = \"World\"  # trailing comment\r\n300 = \"Line1\\n  Line2 \"\n400 = \"Wrapped   \\\n   text\"\n"};
+        string input {"# Comment line\n[Dialogs engl]\n100 = \"Hello\"\n\n  200 3 = \"World\"  # trailing comment\r\n300 = \"Line1\\n  Line2 \"\n400 = \"Wrapped   \\\n   text\"\n"};
 
-        pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt");
+        LoadFotxt(pack, input, "Dialogs.engl.fotxt");
         CHECK(pack.GetSize() == 4);
         CHECK(pack.GetStr(MakeKey("Dialogs", "100"), 0) == "Hello");
         CHECK(pack.GetStr(MakeKey("Dialogs", "200", "3"), 0) == "World");
@@ -310,27 +315,57 @@ TEST_CASE("TextPack")
 
     SECTION("ParseFotxtReportsEntriesInFileOrder")
     {
-        string input {"# Header\nFirst = \"One\"\n\nSecond Part = \"Two\\nlines \\\n  wrapped\"\nThird A B = Bare\nFirst = \"Again\"\n"};
+        string input {"# Header\n[Order engl]\nFirst = \"One\"\n\nSecond Part = \"Two\\nlines \\\n  wrapped\"\nThird A B = Bare\nFirst = \"Again\"\n"};
 
         vector<FotxtEntry> entries {ParseFotxt(input, "Order.engl.fotxt")};
 
         REQUIRE(entries.size() == 4);
+        CHECK(entries[0].Collection == "Order");
+        CHECK(entries[0].Language == "engl");
         CHECK(entries[0].Key1 == "First");
         CHECK(entries[0].Key2.empty());
-        CHECK(entries[0].Line == 2);
+        CHECK(entries[0].Line == 3);
         CHECK(entries[1].Key2 == "Part");
         CHECK(entries[1].Value == "Two\nlines wrapped");
-        CHECK(entries[1].Line == 4);
+        CHECK(entries[1].Line == 5);
         CHECK(entries[2].Key3 == "B");
         CHECK(entries[2].Value == "Bare");
-        CHECK(entries[2].Line == 6);
+        CHECK(entries[2].Line == 7);
         CHECK(entries[3].Value == "Again");
-        CHECK(entries[3].Line == 7);
+        CHECK(entries[3].Line == 8);
+    }
+
+    SECTION("ParseFotxtPrefixesSectionPartsToEntryKeys")
+    {
+        string input {"Game engl Lone = \"Own key\"\n[Quest russ]\nStage = \"Etap\"\n[Game engl Hint]\nShort = \"Prefix\"\n[Quest russ]\nStage = \"Variant\"\n"};
+
+        vector<FotxtEntry> entries {ParseFotxt(input, "Any.name")};
+
+        REQUIRE(entries.size() == 4);
+        CHECK(entries[0].Collection == "Game");
+        CHECK(entries[0].Language == "engl");
+        CHECK(entries[0].Key1 == "Lone");
+        CHECK(entries[1].Collection == "Quest");
+        CHECK(entries[1].Language == "russ");
+        CHECK(entries[1].Key1 == "Stage");
+        CHECK(entries[2].Collection == "Game");
+        CHECK(entries[2].Key1 == "Hint");
+        CHECK(entries[2].Key2 == "Short");
+        CHECK(entries[3].Key1 == "Stage");
+        CHECK(entries[3].Value == "Variant");
+
+        for (string_view malformed : {"Lone = \"No collection\"\n", "[Game]\nLone = \"No language\"\n", "[Game engl]\nOne Two Three Four Five = \"Text\"\n", "[Game \"engl]\nKey = \"Text\"\n"}) {
+            INFO(malformed);
+            CHECK_THROWS_AS(ParseFotxt(malformed, "Game.engl.fotxt"), TextPackException);
+        }
+
+        CHECK_THROWS_WITH(ParseFotxt("Key = \"Text\"\n", "Game.engl.fotxt"), Catch::Matchers::ContainsSubstring("Text entry key must name a collection, a language and a key"));
+        CHECK(ParseFotxt("[Game engl]\n# A section without entries\n", "Game.engl.fotxt").empty());
     }
 
     SECTION("ParseFotxtKeepsFourthKeyPartOfPrototypeText")
     {
-        vector<FotxtEntry> entries {ParseFotxt("Location Camp Entrance Name = \"Gate\"\n", "Game.engl.fotxt")};
+        vector<FotxtEntry> entries {ParseFotxt("[Game engl]\nLocation Camp Entrance Name = \"Gate\"\n", "Game.engl.fotxt")};
 
         REQUIRE(entries.size() == 1);
         CHECK(entries[0].Key1 == "Location");
@@ -339,16 +374,16 @@ TEST_CASE("TextPack")
         CHECK(entries[0].Key4 == "Name");
         CHECK(entries[0].Value == "Gate");
 
-        CHECK_THROWS_AS(ParseFotxt("One Two Three Four Five = \"Text\"\n", "Game.engl.fotxt"), TextPackException);
+        CHECK_THROWS_AS(ParseFotxt("[Game engl]\nOne Two Three Four Five = \"Text\"\n", "Game.engl.fotxt"), TextPackException);
     }
 
     SECTION("LoadFromFotxtSupportsThreeKeyPartsAndVariants")
     {
         TextPack pack {&TestHashes};
 
-        string input {"QuestEntry = \"Base\"\nQuestEntry Suffix = \"Combined\"\nLaserRifle Desc Short = \"Compact\"\nQuestEntry = \"Second\""};
+        string input {"[Quest engl]\nQuestEntry = \"Base\"\nQuestEntry Suffix = \"Combined\"\nLaserRifle Desc Short = \"Compact\"\nQuestEntry = \"Second\""};
 
-        pack.LoadFromFotxt(input, "Quest", "Quest.engl.fotxt");
+        LoadFotxt(pack, input, "Quest.engl.fotxt");
         CHECK(pack.GetStrCount(MakeKey("Quest", "QuestEntry")) == 2);
         CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry"), 0) == "Base");
         CHECK(pack.GetStr(MakeKey("Quest", "QuestEntry"), 1) == "Second");
@@ -360,9 +395,9 @@ TEST_CASE("TextPack")
     {
         TextPack pack {&TestHashes};
 
-        string input {"\xEF\xBB\xBFQuoted = \"Say \\\"hi\\\" # not a comment\\nnext\\\\\"\nUnquoted = a = b \\n c # comment\nEmpty = \"\"\nBare ="};
+        string input {"\xEF\xBB\xBF[Game engl]\nQuoted = \"Say \\\"hi\\\" # not a comment\\nnext\\\\\"\nUnquoted = a = b \\n c # comment\nEmpty = \"\"\nBare ="};
 
-        pack.LoadFromFotxt(input, "Game", "Game.engl.fotxt");
+        LoadFotxt(pack, input, "Game.engl.fotxt");
         CHECK(pack.GetStr(MakeKey("Game", "Quoted"), 0) == "Say \"hi\" # not a comment\nnext\\");
         CHECK(pack.GetStr(MakeKey("Game", "Unquoted"), 0) == "a = b \n c");
         CHECK(pack.GetStrCount(MakeKey("Game", "Empty")) == 1);
@@ -546,9 +581,11 @@ TEST_CASE("TextPack")
             "Valid = \"Text\"\nOpen = \"Never closed\nstill open",
             "Valid = \"Text\"\nBroken = \"Literal\nline break\"",
             "Valid = \"Text\"\n[Section]\nKey = \"Text\"",
+            "Valid = \"Text\"\n[]\nKey = \"Text\"",
             "Valid = \"Text\"\nValid += \"More\"",
             "Tail = \"Closed\" garbage",
             "Escape = trailing\\",
+            "Valid = \"Text\"\n[Dialogs russ]\nOther = \"Second language\"",
         };
 
         for (const auto& input : malformed_inputs) {
@@ -556,24 +593,24 @@ TEST_CASE("TextPack")
             pack.AddStr(MakeKey("Dialogs", "Existing"), string_view {"Kept"});
 
             INFO(input);
-            CHECK_THROWS_AS(pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt"), TextPackException);
+            CHECK_THROWS_AS(LoadFotxt(pack, "[Dialogs engl]\n" + input, "Dialogs.engl.fotxt"), TextPackException);
             CHECK(pack.GetSize() == 1);
             CHECK(pack.GetStr(MakeKey("Dialogs", "Valid")).empty());
         }
 
         TextPack pack {&TestHashes};
-        CHECK_THROWS_AS(pack.LoadFromFotxt("Key = \"Text\"", "", "Dialogs.engl.fotxt"), TextPackException);
+        CHECK_THROWS_AS(LoadFotxt(pack, "Key = \"Text\"", "Dialogs.engl.fotxt"), TextPackException);
     }
 
     SECTION("LoadFromFotxtRejectsRemovedBraceSyntax")
     {
         FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31");
 
-        for (string_view input : {"Valid = \"Text\"\n{20}{}{Removed brace syntax}", "Valid = \"Text\"\n{20}{}{Removed = brace syntax}"}) {
+        for (string_view input : {"[Dialogs engl]\nValid = \"Text\"\n{20}{}{Removed brace syntax}", "[Dialogs engl]\nValid = \"Text\"\n{20}{}{Removed = brace syntax}"}) {
             TextPack pack {&TestHashes};
 
             INFO(input);
-            CHECK_THROWS_WITH(pack.LoadFromFotxt(input, "Dialogs", "Dialogs.engl.fotxt"), Catch::Matchers::ContainsSubstring("removed brace syntax"));
+            CHECK_THROWS_WITH(LoadFotxt(pack, input, "Dialogs.engl.fotxt"), Catch::Matchers::ContainsSubstring("removed brace syntax"));
             CHECK(pack.GetSize() == 0);
         }
     }

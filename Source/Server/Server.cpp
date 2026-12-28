@@ -4296,6 +4296,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
     }
 
     auto cr_hex {cr->GetHex()};
+    mpos server_hex {cr_hex};
     size_t joined_steps {0};
 
     // A plan sent from where the client stood often arrives after the server's critter has walked on along the same
@@ -4310,6 +4311,22 @@ void ServerEngine::Process_Move(ptr<Player> player)
         else {
             joined_steps = 0;
         }
+    }
+
+    // The player already walked from where the server holds the critter to where this plan starts. Walked again as part
+    // of the plan, that way costs the server its time once more, and it stays behind for the rest of the run
+    size_t caught_up_steps {0};
+
+    if (cr_hex != start_hex) {
+        uint64_t catch_up_moving_revision {cr->GetMovingRevision()};
+
+        caught_up_steps = CatchUpCritterToPlanStart(cr, map, start_hex, numeric_cast<uint16_t>(corrected_speed), [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
+
+        if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != catch_up_moving_revision) {
+            return;
+        }
+
+        cr_hex = cr->GetHex();
     }
 
     // Fix async errors
@@ -4334,14 +4351,6 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
         bridge_steps = find_result.Steps.size();
 
-        // The bridge is the divergence the client walked while the message travelled, logged past a threshold so the
-        // one-hex skew of an ordinary chained move does not drown the live distribution
-        int32_t bridge_report_hexes {Settings->Server.MoveBridgeReportHexes};
-
-        if (bridge_report_hexes > 0 && find_result.Steps.size() >= numeric_cast<size_t>(bridge_report_hexes)) {
-            logging::write("Process_Move: async fix bridged a client/server divergence, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), cr_hex.x, cr_hex.y, start_hex.x, start_hex.y, find_result.Steps.size(), round_trip.milliseconds());
-        }
-
         // Insert part of path to beginning of whole path
         for (auto& control_step : control_steps) {
             control_step += numeric_cast<uint16_t>(find_result.Steps.size());
@@ -4349,6 +4358,14 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
         control_steps.insert(control_steps.begin(), find_result.ControlSteps.begin(), find_result.ControlSteps.end());
         steps.insert(steps.begin(), find_result.Steps.begin(), find_result.Steps.end());
+    }
+
+    // The divergence the client walked while the message travelled, logged past a threshold so the one-hex skew of an
+    // ordinary chained move does not drown the live distribution
+    int32_t bridge_report_hexes {Settings->Server.MoveBridgeReportHexes};
+
+    if (bridge_report_hexes > 0 && caught_up_steps + bridge_steps >= numeric_cast<size_t>(bridge_report_hexes)) {
+        logging::write("Process_Move: async fix bridged a client/server divergence, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, caught_up {}, held_direction {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), server_hex.x, server_hex.y, start_hex.x, start_hex.y, caught_up_steps + bridge_steps, caught_up_steps, lease_distance > 0.0f, late_time.milliseconds(), round_trip.milliseconds());
     }
 
     // Validate path: walk each step and check hex movability
@@ -4411,7 +4428,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
     int16_t clamped_end_hex_oy {std::clamp(end_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2))};
 
     if (Settings->Network.MoveSyncTrace) {
-        TraceMoveSync("move_req", strex("cr={} player={} client_start={},{} server_hex={},{} steps={} bridge={} joined={} truncated={} speed={} late_ms={} rtt_ms={}", cr_id, player->GetName(), client_start_hex.x, client_start_hex.y, cr_hex.x, cr_hex.y, steps.size(), bridge_steps, joined_steps, path_truncated ? 1 : 0, corrected_speed, late_time.milliseconds(), round_trip.milliseconds()).strv());
+        TraceMoveSync("move_req", strex("cr={} player={} client_start={},{} server_hex={},{} steps={} bridge={} caught_up={} joined={} truncated={} speed={} late_ms={} rtt_ms={}", cr_id, player->GetName(), client_start_hex.x, client_start_hex.y, server_hex.x, server_hex.y, steps.size(), bridge_steps, caught_up_steps, joined_steps, path_truncated ? 1 : 0, corrected_speed, late_time.milliseconds(), round_trip.milliseconds()).strv());
     }
 
     // A plan a stall held back is played from where the player has walked it by now rather than from its start:
@@ -4618,10 +4635,16 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
         return;
     }
 
-    // A stop that reaches the server only after the player's own plan has run out there - a stalled uplink, most likely
-    // with the short plans a held direction is walked as - still names a point on that plan: walk back to it
+    // A stop received after the player's plan ran out still names a point on that plan. Without either plan, only
+    // correct differences: an echoed position can arrive after the player has started moving again and stop that move
     if (!cr->IsMoving() && !cr->GetFinishedPlayerMoving()) {
-        player->Send_Moving(cr);
+        if (client_hex != cr->GetHex() || client_hex_offset != cr->GetHexOffset()) {
+            player->Send_Moving(cr);
+        }
+        else if (client_dir != cr->GetDir()) {
+            player->Send_Dir(cr);
+        }
+
         return;
     }
 
@@ -5895,6 +5918,48 @@ auto ServerEngine::MoveCritterAlongStopCorrectionPath(string_view request_name, 
     }
 
     return cr->GetHex() == target_hex;
+}
+
+// Brings the critter to where its player's new plan starts, hex by hex with every blocking check, trigger and
+// visibility update; returns the steps walked. A blocked or unaffordable way leaves the rest to the plan itself
+auto ServerEngine::CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos start_hex, uint16_t speed, const function<bool()>& validate_authority) -> size_t
+{
+    auto find_result {MapMngr.FindPath(map, cr, cr->GetHex(), start_hex, cr->GetMultihex(), 0)};
+
+    if (find_result.Result != FindPathOutput::ResultType::Ok) {
+        return 0;
+    }
+
+    vector<mdir> steps {find_result.Steps};
+    auto way {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(find_result.Steps), std::move(find_result.ControlSteps), GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), ipos16 {}, ipos16 {})};
+
+    if (!cr->TakeMoveCatchUp(way->GetWholeTime(), std::chrono::milliseconds {Settings->Server.MoveBridgeCatchUpMaxMs}, GameTime.GetFrameTime())) {
+        return 0;
+    }
+
+    size_t walked_steps {0};
+    mpos step_hex {cr->GetHex()};
+
+    for (mdir step : steps) {
+        if (!GeometryHelper::MoveHexByDir(step_hex, step, map->GetSize())) {
+            break;
+        }
+        if (!MoveCritterToStopHex(cr, map, step_hex, validate_authority)) {
+            break;
+        }
+
+        walked_steps++;
+    }
+
+    if (walked_steps != 0 && !cr->IsDestroyed() && cr->GetMapId() == map->GetId()) {
+        cr->SetHexOffset({});
+
+        if (cr->HasAttachedCritters()) {
+            cr->MoveAttachedCritters();
+        }
+    }
+
+    return walked_steps;
 }
 
 auto ServerEngine::MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool

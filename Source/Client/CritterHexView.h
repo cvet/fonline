@@ -70,6 +70,7 @@ public:
     void SetMoving(refcount_ptr<MovingContext> moving);
     // The current plan runs faster than its speed until it has made up the given time
     void SetMovingCatchUp(timespan time);
+    void HoldMovingForFrame();
     void SetMovingServerPlan(uint64_t server_revision, float32_t distance_shift) noexcept;
     void StopMoving();
     void MoveAttachedCritters();

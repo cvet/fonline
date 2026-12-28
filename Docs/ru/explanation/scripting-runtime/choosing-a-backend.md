@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/choosing-a-backend.html
 ---
 
 # Выбор backend для скриптов
-<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"4aa040729af95ce274e91729b4254576ba7c7940bf9bca76d47450b83af12b37"} -->
+<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"a31c6ff4bf537cd92d331d0803ea516c324804266d19b2cc7e908345788cc63c"} -->
 Встраивающий игровой проект выбирает backend игровых скриптов при настройке
 сборки. Два из них — полноценные языковые backend: AngelScript (модули `.fos`) и
 Managed C# (модули `.cs` на встроенном Mono). Третий, Native C++ (модули C++20,
@@ -127,7 +127,7 @@ nullability](../../contributing/coding-contracts/nullability.md) для прав
 
 ## Сборка и bake бок о бок
 
-Оба языковых маршрута зависят от `ForceCodeGeneration`, поэтому метаданные, видимые
+Оба языковых маршрута зависят от `CodeGeneration`, поэтому метаданные, видимые
 скриптам, актуальны до компиляции любого скрипта. Команды одинаковы в PowerShell
 и bash.
 

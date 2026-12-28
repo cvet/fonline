@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"669772af8b62bdd5158887345b63d869bad1ef4d812c3bede70b80d75c1cb053"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"6855f3f0b3948d15d97e46e885b1a1aa8eac2e5bcc29b2da10a45cefa227e7ef"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -209,11 +209,16 @@ library Engine.
 generated output path, project names, embedded data capacity, metadata source
 files и добавленные common headers.
 
-`CodeGeneration` отслеживает аргументы, metadata и скрипт генератора через stamp
-`CodeGenTouch`. Сгенерированные headers, includes и C++ files объявлены как
-byproducts: неизменившееся содержимое сохраняет timestamp даже после
-`ForceCodeGeneration`, поэтому обновление stamp само по себе не пересобирает
-потребителей. Перед их запуском `EnsureCodegenOutputs.cmake` восстанавливает
+`CodeGeneration` через метку `CodeGenTouch` отслеживает файл аргументов,
+метаданные, шаблоны, генератор, версию Engine и состояние Git. Переключение
+веток проекта на одном коммите обновляет `FO_GIT_BRANCH`. В рабочей копии
+Engine цель `CodeGenerationRevision` при каждой сборке проверяет отслеживаемые
+файлы и обновляет свой файл при смене ревизии или её суффикса `-dirty`.
+Генератор атомарно заменяет каждый изменившийся файл. Сравнение учитывает
+границы строк и считает LF и CRLF эквивалентными. Неизменившиеся заголовки,
+включаемые файлы и исходники C++ сохраняют время записи даже после
+`ForceCodeGeneration`.
+Перед запуском потребителей `EnsureCodegenOutputs.cmake` восстанавливает
 отсутствующие outputs той же командой генератора, в том числе для Makefiles,
 где одних зависимостей byproducts недостаточно. Ошибка генератора остаётся
 ошибкой сборки. Изменения аргументов или metadata по-прежнему вызывают генерацию
@@ -222,6 +227,13 @@ byproducts: неизменившееся содержимое сохраняет
 инвалидацию, восстановление headers/sources и отказ восстановления с Makefiles
 и Ninja. Эти проверки конкретных generators не доказывают отсутствие повторной
 генерации Visual Studio после reconfigure без изменений.
+
+В сборках Managed цель `ManagedPInvokeTable` ждёт завершения `SetupManagedRuntime`.
+Таблица адресов зависит от утилиты чтения символов, генератора и самих
+архивов библиотек. Замена архива обновляет таблицу, даже когда метка
+подготовки среды выполнения осталась прежней. Исходник с постоянным именем
+`ManagedPInvokeTable.gen.cpp` подключает таблицу Debug или Release в той же
+конфигурации, которую использует Mono.
 
 Связанный документ: [GeneratedApiAndMetadata.md](../metadata/index.md).
 
@@ -301,7 +313,7 @@ C ABI library не зависит от Engine allocator, profiling и sanitizer 
   AngelScript scripting.
 - Компиляция Managed C# через standalone project `ManagedScriptBaker` при
   включённом `FO_MANAGED_SCRIPTING`. `CompileManagedScripts` выполняется после
-  `ForceCodeGeneration`, использует настроенные managed source dirs/references/analyzers
+  `CodeGeneration`, использует настроенные managed source dirs/references/analyzers
   и создаёт target assemblies каждого pack вместе с API/ABI `.gen.cs`, `.gen.csproj` и
   `.gen.sln`. Setup runtime и подготовка payload являются отдельными targets.
 - Resource baking через project baker target. При этом собираются и библиотеки

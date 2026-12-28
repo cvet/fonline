@@ -10,6 +10,7 @@
 #include "ResourceDefaults.h"
 #include "ResourceIndex.h"
 #include "ResourcePack.h"
+#include "TextPack.h"
 #include "UpdateDescriptor.h"
 #include "WebRelated.h"
 
@@ -388,6 +389,40 @@ auto Updater::GetRemainingUpdateSize() const -> uint64_t
     // A patch never outgrows its pack, so whole packs bound the files whose patches are not planned yet
     for (size_t i {0}; i < _filesToUpdate.size(); i++) {
         total = checked_add(total, i == 0 && _patchWriter ? _patchWriter->GetAppendSize() : _filesToUpdate[i].RemaningSize);
+    }
+
+    return total;
+}
+
+auto Updater::GetInitialDownloadSize(string_view directory) const -> uint64_t
+{
+    uint64_t total {0};
+
+    // A resume or patch can be much smaller than its target. A replacement can release space
+    // for later downloads. Only refuse a run early for bytes we know must fit together
+    for (const auto& file : _filesToUpdate) {
+        if (fs::exists(strex(directory).combine_path(strex("~{}", file.Name)).str())) {
+            break;
+        }
+
+        if (file.IsClientBinary) {
+            total = checked_add(total, file.Size);
+
+            string live_path {strex(directory).combine_path(file.Name).str()};
+
+            if (fs::exists(live_path) || fs::exists(strex("{}{}", live_path, ClientBinaryStagingSuffix).str())) {
+                break;
+            }
+        }
+        else {
+            string pack {strex(file.Name).erase_file_extension().str()};
+
+            if (fs::exists(GetClientResourcePackPath(*_settings, pack)) || fs::exists(GetClientResourcePatchPath(*_settings, pack))) {
+                break;
+            }
+
+            total = checked_add(total, file.Size);
+        }
     }
 
     return total;
@@ -1313,6 +1348,13 @@ void Updater::Net_OnInitData()
 
     if (!_filesToUpdate.empty()) {
         logging::write("Client updater: {} files need update in {} mode", _filesToUpdate.size(), _binariesMode ? "binaries" : "resources");
+        string directory {_binariesMode ? _binaryDir : GetClientWritableResourceDir(*_settings)};
+
+        if (auto shortage {FindDiskSpaceShortage(directory, GetInitialDownloadSize(directory))}) {
+            AbortDiskShortage(std::move(*shortage));
+            return;
+        }
+
         GetNextFile();
     }
     else if (_binariesMode) {
@@ -2042,6 +2084,25 @@ static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) 
     });
 }
 
+auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalSettings& settings) -> string
+{
+    // Only the embedded pack is independent of the files this run is repairing
+    FileSystem resources {};
+    resources.AddPackSource(settings.Common.Packaged, settings.Common.Packaged ? settings.Common.ResourcesPath : settings.Baking.BakeOutput, EMBEDDED_PACK_NAME);
+    auto file {resources.ReadFile(strex("{}.Updater.{}.{}", EMBEDDED_PACK_NAME, settings.Client.Language, ResourceExtensions::FotxtBin))};
+
+    if (!file) {
+        return MakeDiskSpaceMessage(shortage);
+    }
+
+    hash_storage hashes {};
+    TextPack texts {&hashes};
+    (void)texts.LoadFromBinaryData(file.GetData(), "Updater");
+    TextPackKey key {TextPackKey::FromParts(hashes, "Updater", shortage.AvailableBytes.has_value() ? "FreeDiskSpace" : "RequiredDiskSpace")};
+
+    return MakeDiskSpaceMessage(shortage, texts.IsTextPresent(key) ? texts.GetText(key) : string_view {});
+}
+
 void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage)
 {
     string_view target_name {GetCurrentBinaryUpdateTargetName()};
@@ -2074,7 +2135,7 @@ void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>&
         Application::ShowErrorMessage(StrServerUnavailable, StrErrorMessageCaption, true);
         break;
     case UpdaterResult::NotEnoughDiskSpace:
-        Application::ShowErrorMessage(disk_shortage.has_value() ? MakeDiskSpaceMessage(*disk_shortage) : string(StrNotEnoughDiskSpace), StrErrorMessageCaption, true);
+        Application::ShowErrorMessage(disk_shortage.has_value() ? MakeClientDiskSpaceMessage(*disk_shortage, GetApp()->Settings) : string(StrNotEnoughDiskSpace), StrErrorMessageCaption, true);
         break;
     case UpdaterResult::ResourcesReady:
     case UpdaterResult::BinariesStaged:

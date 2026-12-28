@@ -73,6 +73,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-gettextpos-61228b11c3"></a>
 - [`symbol-script-method-client-critter-gettextpos-61228b11c3`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-gettextpos-61228b11c3)
 
+<a id="symbol-script-method-client-critter-holddirectmove-43cb8a5af5"></a>
+- [`symbol-script-method-client-critter-holddirectmove-43cb8a5af5`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-holddirectmove-43cb8a5af5)
+
 <a id="symbol-script-method-client-critter-isanimavailable-01dbe96ac7"></a>
 - [`symbol-script-method-client-critter-isanimavailable-01dbe96ac7`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-isanimavailable-01dbe96ac7)
 

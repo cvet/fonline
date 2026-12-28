@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"ff585682bd1ff25275452a8dc89cb7c0c04439ea759d35f0e6fae5f07e108dec"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"4b8d61917dbb12a99e6e1df5c0c6b81643789ff3366bf7176a8074723aebbbd2"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -250,6 +250,11 @@ Mapper, Editor, tests и package flows используют разные flags �
 - регистрацией callback главного цикла;
 - запросом выхода и ожиданием завершения;
 - распознаванием touch gestures и обновлением состояния gamepad.
+
+Интерфейс SDL переводит длину вектора каждого стика из диапазона 20–100% в 0–1
+с сохранением направления. У двух курков независимые пороги. При отключении
+активного контроллера снимок на один кадр показывает отсутствие устройства
+до подбора замены. В этот момент нужно снять удерживаемый ввод.
 
 ### `AppRender` / `IAppRender`
 

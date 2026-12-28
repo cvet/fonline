@@ -70,3 +70,8 @@ Removed paths:
 - src/hidapi/windows/hidtest.vcxproj
 - include/SDL3/SDL_test*.h
 - src/render/gpu/shaders/*.hlsl
+
+Local patches:
+- The Java glue copied to `BuildTools/android-project/` adds a class-level
+  `@SuppressWarnings("deprecation")` to keep the Gradle build warning-free. The
+  copy in this directory is unmodified.

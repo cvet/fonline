@@ -223,6 +223,11 @@ After initialization, the client records the OS/version, CPU count, memory, SDL 
 - quit requests and wait-for-quit synchronization;
 - touch gesture resolution and gamepad state refresh.
 
+The SDL frontend scales the length of each stick vector from 20–100% to 0–1
+and preserves its direction. The two trigger axes have independent thresholds.
+Removing the active controller yields an unavailable snapshot for one frame
+before the frontend selects a replacement. Clear held input on that boundary.
+
 ### `AppRender` / `IAppRender`
 
 `AppRender` is the application-owned facade over the selected `Renderer`. Client

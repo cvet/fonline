@@ -53,7 +53,6 @@ int32_t AppRender::MAX_ATLAS_WIDTH {};
 int32_t AppRender::MAX_ATLAS_HEIGHT {};
 int32_t AppRender::MAX_BONES {};
 
-static constexpr float32_t GAMEPAD_STICK_DEADZONE {0.2f};
 static constexpr float32_t GAMEPAD_TRIGGER_DEADZONE {0.15f};
 
 static auto GetActiveRenderer(auto&& ctx)
@@ -1445,16 +1444,8 @@ void Application::RefreshGamepadConnection()
 
 void Application::UpdateGamepadAxis(int32_t axis, int32_t value)
 {
-    auto normalize_gamepad_stick_axis {[](int32_t axis_value) -> float32_t {
-        float32_t normalized {axis_value >= 0 ? numeric_cast<float32_t>(axis_value) / 32767.0f : numeric_cast<float32_t>(axis_value) / 32768.0f};
-        float32_t abs_value {std::abs(normalized)};
-
-        if (abs_value <= GAMEPAD_STICK_DEADZONE) {
-            return 0.0f;
-        }
-
-        float32_t scaled {std::clamp((abs_value - GAMEPAD_STICK_DEADZONE) / (1.0f - GAMEPAD_STICK_DEADZONE), 0.0f, 1.0f)};
-        return normalized < 0.0f ? -scaled : scaled;
+    auto normalize_gamepad_stick_axis {[](int32_t axis_value) -> float32_t { //
+        return numeric_cast<float32_t>(axis_value) / (axis_value >= 0 ? 32767.0f : 32768.0f);
     }};
 
     auto normalize_gamepad_trigger_axis {[](int32_t axis_value) -> float32_t {
@@ -1585,6 +1576,11 @@ void Application::BeginFrame()
     if (!_ctx->NextFrameEventsQueue.empty()) {
         _ctx->EventsQueue.insert(_ctx->EventsQueue.end(), _ctx->NextFrameEventsQueue.begin(), _ctx->NextFrameEventsQueue.end());
         _ctx->NextFrameEventsQueue.clear();
+    }
+
+    if (_gamepadReconnectPending) {
+        _gamepadReconnectPending = false;
+        RefreshGamepadConnection();
     }
 
     SDL_PumpEvents();
@@ -1867,12 +1863,15 @@ void Application::BeginFrame()
             io.AddMouseWheelEvent(wheel_x, wheel_y);
         } break;
         case SDL_EVENT_GAMEPAD_ADDED: {
-            RefreshGamepadConnection();
+            if (!_gamepadReconnectPending) {
+                RefreshGamepadConnection();
+            }
         } break;
         case SDL_EVENT_GAMEPAD_REMOVED: {
             if (_gamepadInstanceId == numeric_cast<int32_t>(sdl_event.gdevice.which)) {
                 CloseGamepad();
-                RefreshGamepadConnection();
+                // Expose a disconnected frame even when another device is already available
+                _gamepadReconnectPending = true;
             }
         } break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
@@ -3021,7 +3020,10 @@ auto AppInput::IsMouseAvailable() const noexcept -> bool
 
 auto AppInput::GetGamepadState() const noexcept -> GamepadState
 {
-    return _app->_gamepadState;
+    GamepadState state {_app->_gamepadState};
+    ApplyGamepadStickDeadzone(state.LeftStickX, state.LeftStickY);
+    ApplyGamepadStickDeadzone(state.RightStickX, state.RightStickY);
+    return state;
 }
 
 auto AppInput::GetMousePosition() const -> ipos32

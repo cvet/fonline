@@ -283,7 +283,7 @@
           "description": "Connect backend selection, settings, source pack, compile target, and real bake.",
           "document_id": "managed-csharp-scripting",
           "anchor": "build-and-bake-workflow",
-          "required_terms": ["FO_MANAGED_SCRIPTING", "CompileManagedScripts", "ForceCodeGeneration", "Managed"]
+          "required_terms": ["FO_MANAGED_SCRIPTING", "CompileManagedScripts", "CodeGeneration", "Managed"]
         },
         {
           "id": "managed-async-contract",

@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"484b3c151d915d35abaf0923bd940f23d50d3708cf1bc77f2ccca1730561234a"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"2e681fb97cde1e0f7b1e0b5c3a908993b519eeadb1f6d28eb2f77b26b6d1be3a"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -318,8 +318,8 @@ wrapper той же entity.
 
 - `FO_ANGELSCRIPT_SCRIPTING` включает command target `CompileAngelScript`.
 - Target запускает AS compiler app проекта (`${FO_DEV_NAME}_ASCompiler`) с аргументами основной конфигурации.
-- `CompileAngelScript` зависит от `ForceCodeGeneration`, поэтому видимые скриптам сгенерированные метаданные актуальны до компиляции.
-- `FO_MANAGED_SCRIPTING` создаёт standalone `${FO_DEV_NAME}_ManagedScriptBaker`, интеграции `CompileManagedScripts`, `SetupManagedRuntime` и `PrepareManagedRuntimePayload`. `CompileManagedScripts` зависит от `ForceCodeGeneration` и компилирует assemblies каждого настроенного resource pack/target из `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references и analyzers.
+- `CompileAngelScript` зависит от `CodeGeneration`, поэтому видимые скриптам сгенерированные метаданные актуальны до компиляции.
+- `FO_MANAGED_SCRIPTING` создаёт standalone `${FO_DEV_NAME}_ManagedScriptBaker`, интеграции `CompileManagedScripts`, `SetupManagedRuntime` и `PrepareManagedRuntimePayload`. `CompileManagedScripts` зависит от `CodeGeneration` и компилирует assemblies каждого настроенного resource pack/target из `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references и analyzers.
 - `FO_NATIVE_SCRIPTING` не добавляет цели компиляции: библиотеки ролей собирает baker `NativeScript` внутри `BakeResources`. Библиотека статически слинкованной роли собирается ещё и вместе с исполняемыми файлами.
 - `BakeResources` и `ForceBakeResources` также зависят от code generation и запускают baker app проекта.
 

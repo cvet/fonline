@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"36fa1c16bfd9b016affa7adddbb6334ce6b1dec9789216ccbe4019db3ab2264a"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"dce23d96f3f1bbb4aefc4f27d1ba782acb82b17f3001cb531b312f45a2ad761e"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -388,7 +388,11 @@ Backend отвязывает все entry assemblies, возвращает на�
 
 `FO_DOTNET_DIR` выбирает рабочий каталог runtime toolchain: непустое значение CMake имеет приоритет перед окружением, затем используется `dotnet` в дереве сборки. На Windows CMake нормализует разделители пути из окружения до вычисления путей runtime, payload и stamp; пробелы и выбранный каталог сохраняются. На других хостах символы пути не меняются. Смена рабочего каталога не меняет контракт runtime.
 
-Generated CMake target `CompileManagedScripts` запускает standalone `<ProjectDevName>_ManagedScriptBaker`. Он зависит от `ForceCodeGeneration`, загружает project configuration, готовит metadata, генерирует managed API/project, включая `*Abi.gen.cs`, и компилирует target assemblies без полного resource bake. Generated API files входят в assembly stamp.
+Generated CMake target `CompileManagedScripts` запускает standalone `<ProjectDevName>_ManagedScriptBaker`. Он зависит от `CodeGeneration`, загружает project configuration, готовит metadata, генерирует managed API/project, включая `*Abi.gen.cs`, и компилирует target assemblies без полного resource bake. Generated API files входят в assembly stamp.
+
+Отдельный компилятор и полный конвейер используют общую исключительную блокировку каталога `Baking.BakeOutput`. Компиляция скриптов записывает лишь часть результатов и аннулирует манифест поставки и маркер успеха. Перед упаковкой повторите выпечку с нужным профилем.
+
+При проверке времени сборки учитываются файлы рядом с проектами зависимостей. Это соседние исходники `.cs` вспомогательных проектов, анализаторов и инструмента внедрения точек патча, а для анализаторов ещё и `AnalyzerReleases.*.md`. Внедрение точек патча затрагивает только Server и Client. MSBuild собирает проекты анализаторов даже при `RunAnalyzers=false`. Проверка не обходит вложенные каталоги, включая `bin`, `obj` и отдельные тестовые проекты. После изменения внешних или вложенных входов за пределами этого соглашения нужна принудительная выпечка.
 
 `.csproj` в `ManagedScript.ExtraReferences` строится как project reference, а package dependencies копируются для этого target. Каждый packed helper assembly объявляется bake output, в том числе если target актуален; freshness проверяется по pack output, не по временному MSBuild output directory, который может удалить outdated sweep.
 

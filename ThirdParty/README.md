@@ -2,7 +2,7 @@
 
 Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-party/).
 
-* AngelScript - [2.39.0 WIP 17.08.26 (0e6b5503)](https://github.com/anjo76/angelscript)
+* AngelScript - [FOnline fork 2.39.0-wip-fo.2 (e1721a93)](https://github.com/cvet/fonline-angelscript/tree/2.39.0-wip-fo.2), based on [2.39.0 WIP 17.08.26 (0e6b5503)](https://github.com/anjo76/angelscript)
 * Asio - [asio-1.38.2](https://github.com/chriskohlhoff/asio)
 * Catch2 - [Catch2-3.16.1](https://github.com/catchorg/Catch2)
 * Effekseer - [Effekseer-1.80.8](https://github.com/effekseer/Effekseer)
@@ -11,10 +11,10 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * earcut.hpp - [earcut.hpp-3.2.4](https://github.com/mapbox/earcut.hpp)
 * GLM - [glm-1.0.3](https://github.com/g-truc/glm)
 * glslang - [glslang-1.4.363.0](https://github.com/KhronosGroup/glslang)
-* Json - [json-nlohmann-3.12.0](https://github.com/azadkuh/nlohmann_json_release)
+* Json - [json-nlohmann-3.12.0](https://github.com/nlohmann/json)
 * SDL - [SDL-3.4.20](https://github.com/libsdl-org/SDL)
 * small_vector - [small_vector-0.10.2](https://github.com/gharveymn/small_vector)
-* spark - [SPARK master ff3e1c8](https://github.com/fredakilla/SPARK)
+* spark - [FOnline fork fo-3 (d2d02be)](https://github.com/cvet/fonline-spark/tree/fo-3), based on [SPARK master ff3e1c8](https://github.com/fredakilla/SPARK)
 * SPIRV-Cross - [SPIRV-Cross-1.4.363.0](https://github.com/KhronosGroup/SPIRV-Cross)
 * tracy - [tracy-0.15.0](https://github.com/wolfpld/tracy)
 * Theora - [libtheora-1.2.0](https://www.theora.org)
@@ -34,7 +34,7 @@ Maintenance workflow: [ThirdParty Maintenance](../Docs/en/contributing/third-par
 * ufbx - [ufbx-0.23.1](https://github.com/ufbx/ufbx)
 * unordered_dense - [unordered_dense-5.3.3](https://github.com/martinus/unordered_dense)
 * vkd3d - [vkd3d-2.2](https://gitlab.winehq.org/wine/vkd3d)
-* websocketpp - [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp), [ported locally](websocketpp/FONLINE_PRUNED_FILES.md) to the current Asio
+* websocketpp - [FOnline fork 0.8.2-fo.3 (cd8ec0a)](https://github.com/cvet/fonline-websocketpp/tree/0.8.2-fo.3), based on [websocketpp_0.8.2](https://github.com/zaphoyd/websocketpp), [ported](websocketpp/FONLINE_PRUNED_FILES.md) to the current Asio
 * zlib - [zlib-1.4](https://www.zlib.net)
 
 * android-api [23](https://developer.android.com/tools/releases/platforms)

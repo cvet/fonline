@@ -85,12 +85,53 @@ private:
     bool m_in_use;
 };
 
+// (FOnline Patch) Asio takes handler memory from the associated allocator; it no longer calls asio_handler_allocate
+template <typename T>
+class associated_handler_allocator {
+public:
+    typedef T value_type;
+
+    explicit associated_handler_allocator(handler_allocator & a) _WEBSOCKETPP_NOEXCEPT_TOKEN_
+      : m_allocator(&a)
+    {}
+
+    template <typename U>
+    associated_handler_allocator(associated_handler_allocator<U> const & other) _WEBSOCKETPP_NOEXCEPT_TOKEN_
+      : m_allocator(other.m_allocator)
+    {}
+
+    T * allocate(std::size_t count) const {
+        return static_cast<T *>(m_allocator->allocate(sizeof(T) * count));
+    }
+
+    void deallocate(T * pointer, std::size_t /*count*/) const {
+        m_allocator->deallocate(pointer);
+    }
+
+    template <typename U>
+    bool operator==(associated_handler_allocator<U> const & other) const _WEBSOCKETPP_NOEXCEPT_TOKEN_ {
+        return m_allocator == other.m_allocator;
+    }
+
+    template <typename U>
+    bool operator!=(associated_handler_allocator<U> const & other) const _WEBSOCKETPP_NOEXCEPT_TOKEN_ {
+        return m_allocator != other.m_allocator;
+    }
+
+private:
+    template <typename> friend class associated_handler_allocator;
+
+    handler_allocator * m_allocator;
+};
+
 // Wrapper class template for handler objects to allow handler memory
 // allocation to be customised. Calls to operator() are forwarded to the
 // encapsulated handler.
 template <typename Handler>
 class custom_alloc_handler {
 public:
+    typedef associated_handler_allocator<Handler> allocator_type;
+
     custom_alloc_handler(handler_allocator& a, Handler h)
       : allocator_(a),
         handler_(h)
@@ -106,16 +147,8 @@ public:
         handler_(arg1, arg2);
     }
 
-    friend void* asio_handler_allocate(std::size_t size,
-        custom_alloc_handler<Handler> * this_handler)
-    {
-        return this_handler->allocator_.allocate(size);
-    }
-
-    friend void asio_handler_deallocate(void* pointer, std::size_t /*size*/,
-        custom_alloc_handler<Handler> * this_handler)
-    {
-        this_handler->allocator_.deallocate(pointer);
+    allocator_type get_allocator() const _WEBSOCKETPP_NOEXCEPT_TOKEN_ {
+        return allocator_type(allocator_);
     }
 
 private:
@@ -176,9 +209,8 @@ enum value {
     /// Invalid Proxy URI
     proxy_invalid,
 
-    /// Invalid host or context
-    // (FOnline Patch) Renamed from invalid_host_service together with io_service
-    invalid_host_context
+    /// Invalid host or service
+    invalid_host_service
 };
 
 /// Asio transport error category
@@ -200,8 +232,8 @@ public:
                 return "Proxy connection failed";
             case error::proxy_invalid:
                 return "Invalid proxy URI";
-            case error::invalid_host_context:
-                return "Invalid host or context";
+            case error::invalid_host_service:
+                return "Invalid host or service";
             default:
                 return "Unknown";
         }

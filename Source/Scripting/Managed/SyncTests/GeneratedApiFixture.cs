@@ -115,7 +115,9 @@ public static class ScriptTask
 internal static class Native
 {
     internal static List<Exception> Exceptions { get; } = new();
+    internal static List<string> Logs { get; } = new();
     internal static void ReportException(Exception exception) => Exceptions.Add(exception);
+    internal static void Log(string text) => Logs.Add(text);
 }
 
 public static class Invariant

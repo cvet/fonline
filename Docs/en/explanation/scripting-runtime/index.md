@@ -321,8 +321,8 @@ The former Engine-owned AngelScript high-level library was removed. An embedding
 
 - `FO_ANGELSCRIPT_SCRIPTING` enables the `CompileAngelScript` command target.
 - The target runs the project AS compiler app (`${FO_DEV_NAME}_ASCompiler`) with the main config arguments.
-- `CompileAngelScript` depends on `ForceCodeGeneration`, so script-visible generated metadata is current before compilation.
-- `FO_MANAGED_SCRIPTING` creates the standalone `${FO_DEV_NAME}_ManagedScriptBaker`, `CompileManagedScripts`, `SetupManagedRuntime`, and `PrepareManagedRuntimePayload` integration. `CompileManagedScripts` depends on `ForceCodeGeneration` and compiles every configured resource-pack/target assembly from `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references, and analyzers.
+- `CompileAngelScript` depends on `CodeGeneration`, so script-visible generated metadata is current before compilation.
+- `FO_MANAGED_SCRIPTING` creates the standalone `${FO_DEV_NAME}_ManagedScriptBaker`, `CompileManagedScripts`, `SetupManagedRuntime`, and `PrepareManagedRuntimePayload` integration. `CompileManagedScripts` depends on `CodeGeneration` and compiles every configured resource-pack/target assembly from `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references, and analyzers.
 - `FO_NATIVE_SCRIPTING` adds no compile target: the `NativeScript` baker builds the role libraries inside `BakeResources`. A statically linked role also builds its library with the executables.
 - `BakeResources` and `ForceBakeResources` also depend on code generation and run the project baker app.
 

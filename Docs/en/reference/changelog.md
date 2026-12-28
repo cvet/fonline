@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-26
+## Current - 2026-12-28
 
 ### Added
 
@@ -32,7 +32,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.284-dev` to `2026.1.285-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+For `2026.1.296-dev` to `2026.1.297-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(` and `Send_MoveItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
 
 1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
 
@@ -57,6 +57,168 @@ For `2026.1.284-dev` to `2026.1.285-dev` on all platforms, search native extensi
 5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
 
 6. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.296-dev - 2026-12-28
+
+### Fixed
+
+- The network unit tests skip a port that another process holds on the loopback address. Windows starts a wildcard listener on such a port without an error, and the other process receives the connections of the test. The `NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt` test now also prints the response it received.
+
+### Migration
+
+- No project migration is required because only a test source changed.
+
+## 2026.1.295-dev - 2026-12-28
+
+### Changed
+
+- Two test sources changed in `2026.1.293-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+- The MongoDB C driver archive test passes `BUILD_TESTING=OFF`, as the engine build does. Since `2026.1.292-dev` the vendored driver keeps its upstream defaults, so a build without this option looked for the pruned driver tests.
+
+### Migration
+
+- No project migration is required because only test sources changed.
+
+## 2026.1.294-dev - 2026-12-27
+
+### Changed
+
+- Both gamepad sticks use a radial dead zone. Equal deflections now have equal strength on axes and diagonals. Changing the active device exposes one disconnected frame so that clients can release held controls.
+
+### Migration
+
+- Rebuild the frontend. No project, save, wire or ABI migration is required. The snapshot keeps its fields, units and ranges. Projects that apply an additional dead zone should test diagonal input and release held actions on disconnection. Reverting the frontend restores per-axis filtering and immediate device replacement.
+
+## 2026.1.293-dev - 2026-12-27
+
+### Changed
+
+- Client scripts can call `Critter.HoldDirectMove()` before map processing to hold local `MoveToDir` playback for one frame while awaiting a server decision. It sends no stop. If the plan continues, it gradually recovers the deferred time.
+- When a client reports the same stop the server already applied, the server no longer echoes the position. A late echo could interrupt a new move. A difference in facing alone now gets a direction update.
+
+### Migration
+
+- No script or saved data migration is required. The optional method preserves the meaning of existing movement calls. Code generation includes the new export in `FO_COMPATIBILITY_VERSION`. Rebuild all roles, regenerate bindings and rebake resources together. Deploy or roll back the matching binaries and resources as a set. Message layouts and the manual `MigrationRule Version` marker are unchanged.
+
+## 2026.1.292-dev - 2026-12-27
+
+### Changed
+
+- AngelScript, SPARK and WebSocket++ are vendored from engine-maintained public forks: [cvet/fonline-angelscript](https://github.com/cvet/fonline-angelscript), [cvet/fonline-spark](https://github.com/cvet/fonline-spark) and [cvet/fonline-websocketpp](https://github.com/cvet/fonline-websocketpp). The engine's AngelScript changes are too extensive for the original project to accept, the original SPARK is no longer developed, and the original WebSocket++ is largely dormant. `ThirdParty/README.md` pins the fork tags, and [ThirdParty Maintenance](../contributing/third-party/index.md) describes the fork workflow.
+- Complete the Effekseer update to 1.80.8. The previous update recorded this version, but most vendored sources, including the simulation runtime, were still those of 1.80.6. The runtime now checks the bounds of every value it reads from a compiled effect, so a truncated or malformed `.efk` fails to load instead of reading past its data. The new external coordinate conversion of 1.80.8 stays off; the engine keeps the right-handed simulation it used before.
+- WebSocket++ (fork tag `0.8.2-fo.3`) reuses the per-connection handler memory again: current Asio ignores the old allocation hooks, so handlers used Asio's default allocation. The `listen(host, service)` error is named `invalid_host_service` again, as in the original library.
+- AngelScript (fork tag `2.39.0-wip-fo.2`) stops the CMake configuration when a target needs an assembler and none works. The original script misspelled `FATAL_ERROR` and continued with a message.
+- The engine sets the zlib, SPIRV-Cross and MongoDB C driver build options itself instead of patching the defaults of the vendored CMake files. The built targets are the same.
+
+### Fixed
+
+- Two SPARK headers keep their copyright notice and formulas in UTF-8. The vendored copy had replaced the non-ASCII characters, turning "Frédéric" into "Frederic" and "O(n²)" into "O(n)".
+- Effekseer's unaligned allocation fallback for Emscripten applies only before 1.38, the version it was written for. The condition also matched every 2.x and 3.x release. The pinned Emscripten 7.0.1 was not affected.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.291-dev`. It affects native code that uses the vendored libraries directly; scripts, content, settings and `.efkproj` sources are unchanged.
+- **Steps.** Native code that names `websocketpp::transport::asio::error::invalid_host_context` must use `invalid_host_service`. A build that configured AngelScript without a working assembler must install one. Rebuild the client, the server and the baker.
+- **Data, network and rollback.** The `.efk` format, network protocol, persisted data and compatibility markers do not change, so no rebake is required. Rolling back needs only the previous engine revision.
+- **Acceptance.** The Effekseer runtime, particle baker and network server tests cover the updated libraries.
+
+## 2026.1.291-dev - 2026-12-27
+
+### Changed
+
+- Server item tests check that clones retain live properties without inheriting their holder, rejected operations preserve nested contents, and an item moved between sections of the same container returns in its new section after reload.
+
+### Migration
+
+- No project changes are required. Only tests and their documentation changed. The runtime, stored data and network protocol are unchanged.
+
+## 2026.1.290-dev - 2026-12-27
+
+### Changed
+
+- Raw `.fotxt` text entries name their collection and language in their key instead of the file name: the complete key of an entry is `Collection Language Key1 [Key2 [Key3]]`, and a section header `[Part1 Part2 ...]` prefixes its space-separated parts to the key of every entry after it up to the next header, so `[Items engl]` followed by `Knife Desc = "A plain knife."` is the entry `Items engl Knife Desc`. A file may hold any collections and languages, headers may repeat, and several files may contribute to one collection and language. The Engine no longer reads the file name, so a raw file may be named freely; `<TextPack>.<Language>.fotxt` is now only a project convention. `ParseFotxt` reads the sections and returns `FotxtEntry` records with the new fields `Collection` and `Language`; `Key1` to `Key4` are the parts after the language. An entry whose complete key lacks a collection, a language and `Key1` fails with `Text entry key must name a collection, a language and a key`, and more than four parts after the language fail with `Text entry key has more than four parts after its collection and language` (it was `Text entry key has more than four parts`). The diagnostic `Text file declares a section, text files have no sections` is removed.
+- `TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)` is removed. `TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view source_name)` loses its `collection` parameter: it keys each entry by its own `Collection` and throws `Text pack entries belong to several languages` when the entries are not of one language. Parse with `ParseFotxt` and group the entries by language before loading them.
+- `TextBaker` reads every raw `.fotxt` file of its resource pack, groups the entries by collection and language and merges the files of one collection and language in file order. A complete key that another file already declares for the same collection and language fails with `Text key is declared by several text files` (a key repeated within one file stays a variant), and a collection without entries in the first `Baking.BakeLanguages` language fails with `Text collection has no entries in the default language` (the old check, `Default language not found`, required a base-language file named for each collection). Entries of a language outside `Baking.BakeLanguages` are skipped with the warning `Unsupported language <language> in text file <file>`. The freshness check of each language output uses the files that add entries to that language or its fallback chain. The file name check `Text filename must contain pack name and language suffix` is removed.
+- `ProtoTextBaker` reads every raw `.fotxt` file of its resource pack and takes the language and collection of each entry from its key: the entries of the `Baking.ProtoTextPacks` collections that the binder leaves in their pack join that pack in their language. The intersection diagnostic `Raw text entries of pack <Pack> language <language> repeat prototype text keys` becomes `Raw text entries of pack <Pack> language <language> repeat keys of another text source`, because it now also covers a key that two raw files of the pack declare.
+- `RawTextSource` loses its `Pack` and `Language` fields and keeps `Path` and `Context`: the collection and language of an entry are `entry.Collection` and `entry.Language`. `RawTextBinder` and `TextBakingRules::BindRawText` keep the `(const FotxtEntry& entry, const RawTextSource& source)` signature.
+- `BuildTools/fo_formats.py` follows the format: `parse_fotxt(text, path=...)` and `read_fotxt(path)` return a `TextFile` (`entries`, `issues`, `path`, `packs()` grouped by collection and language, and `values(collection, language, key1, ...)`), `TextEntry` adds `language`, `text_baker_entries(text_file, proto_text_delegated, rules, delegated_packs=..., languages=...)` selects the entries `TextBaker` loads, and the new `bake_text_packs(text_files, languages)` assembles and normalizes the packs with the new `TEXT_KEY_REPEATED` and `MISSING_DEFAULT_LANGUAGE` codes. `collect_prototype_texts` takes `raw_files` of `TextFile` values and reports `UNSUPPORTED_LANGUAGE` per file and language; a raw text binder module registers `binder(entry)`. `text_pack_name`, `parse_text_pack` and `read_text_pack` are removed. `project_text_packs` and `project_prototype_text_packs` list every `.fotxt` file whatever its name, and `project_text_baker_packs` returns one `TextFile` per file. The `text` command prints `collection` and `language` for each entry.
+- `BuildTools/check_text_packs.py` reads every `.fotxt` file whatever its name, assembles the packs of a root by collection and language and reports the new rule `repeated-key` for a key that another file of the root declares; the rules `invalid-file-name` and `duplicate-pack-file` are removed, `unknown-language` is reported once per file and language, and an `orphan-pack` of the base language now says that baking fails. Report lines, JSON output and baselines write the complete key, `Collection Language Key1 [Key2 [Key3]]`, and `Collection Language` for a pack finding.
+- `BuildTools/convert_fotxt_syntax.py` also gives a raw file without any section header the `[<TextPack> <Language>]` section of its `<TextPack>.<Language>.fotxt` name as its first line, and `--check` lists files without a section.
+- Documentation: the text guide describes the [complete key and sections](../how-to/content/text-and-localization.md#raw-fotxt-syntax), [migrating from file-named packs](../how-to/content/text-and-localization.md#migrating-from-file-named-packs), the grouping of `TextBaker` and the new binder signature; the text-format reference, the format-reading guide, the text pack lint guide and the baking explanation follow.
+- Contribution rules: `master` is updated by rebase only. Unpublished local commits move onto the fetched `origin/master` without a merge commit; published commits, including pushed merge commits, stay immutable.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.289-dev`. It affects the `Baker` role (`TextBaker`, `ProtoTextBaker`, `TextBakingRules`), the common `ParseFotxt` and `TextPack` reader used by every tool that loads raw `.fotxt`, native project extensions that register a raw text binder, and the BuildTools modules `fo_formats.py`, `check_text_packs.py` and `convert_fotxt_syntax.py`. The baked `.fotxt-bin` and `.fotxt-bin-server` formats and names, runtime keys and lookup, `$Text`, `Baking.ProtoTextPacks`, `Baking.ClientTextCollections`, the scripting backends, the network protocol and persisted data are unchanged.
+- **Raw `.fotxt` files.** Old meaning: the name `<TextPack>.<Language>.fotxt` gave the collection and language of every entry, a name of another shape failed the bake and a section header was an error. New meaning: each entry's complete key names them, usually through a section. An unconverted file fails the bake at its first entry with `Text entry key must name a collection, a language and a key` (an entry with three or more key parts would read its first two parts as the collection and language; the converter must therefore run before any bake). Detection: `python Engine/BuildTools/convert_fotxt_syntax.py --check <dirs or files>` lists every file without a section and exits with 1. Transformation: run `python Engine/BuildTools/convert_fotxt_syntax.py <dirs or files>` over every directory with raw `.fotxt` files, including the prototype text packs; it inserts `[<TextPack> <Language>]`, taken from the name, as the first line, keeping a byte order mark before it and the file's line endings, and leaves a file that already has a section unchanged, so the command is idempotent. Before: `Texts/Game.engl.fotxt` holding `Welcome = "Hello"`; after: the same file holding `[Game engl]` and then `Welcome = "Hello"`. A file whose name is not `<TextPack>.<Language>.fotxt` is reported and left unchanged; write its section by hand. The key tuple, collection, language, entry and variant order and the baked texts are invariant for a converted file; only the source line numbers in diagnostics move down by one. Prove absence with `--check` exiting with 0 and with a bake whose text outputs are byte-identical to the previous bake.
+- **Files that shared a collection and language.** Two files that the old name check let through for one pack and language, such as `Texts/Game.engl.fotxt` and `Extra/Game.engl.fotxt` in two input directories, used to bake only one of them, depending on file order. Now both contribute, and a complete key in both fails with `Text key is declared by several text files`; keep one of the two declarations. A collection that has entries only in non-default languages fails with `Text collection has no entries in the default language`; author its default-language entries.
+- **Native text binders.** A binder that reads `source.Pack` or `source.Language` no longer compiles (`RawTextSource` has no member `Pack` or `Language`), and neither does code that initializes `RawTextSource {.Pack = ..., .Language = ...}`. Replace `source.Pack` by `entry.Collection` and `source.Language` by `entry.Language`, and drop the two initializers; `source.Path` and `source.Context` keep their meaning. A binder that bound every entry of a pack file to its type keeps its meaning by testing `entry.Collection`. Calls of `TextPack::LoadFromFotxt(source, collection, name)` no longer compile: call `ParseFotxt(source, name)` and pass the entries of one language to `LoadFromFotxtEntries(entries, name)`; calls of `LoadFromFotxtEntries(entries, collection, name)` drop the collection argument, which now comes from the keys. Search: `git grep -n "RawTextSource\|source\.Pack\|source\.Language\|LoadFromFotxt\b\|LoadFromFotxtEntries"`.
+- **`fo_formats.py` and `check_text_packs.py`.** Project tools calling `parse_text_pack`, `read_text_pack` or `text_pack_name` fail with `AttributeError`; read files with `read_fotxt(path)` or `parse_fotxt(text, path=...)` and use `TextFile.packs()` or `TextFile.values(...)`, or each entry's `collection` and `language`. A text rules module's binder takes only `entry`. Code reading `collect_prototype_texts`, `text_baker_entries` or `project_text_baker_packs` results now receives `TextFile` values. Search: `git grep -n "parse_text_pack\|read_text_pack\|text_pack_name\|bind_raw_text\|set_raw_text_binder"`. A `check_text_packs.py` baseline keyed `Key1 [Key2 [Key3]]` reports every exemption as `stale-exemption`: prefix each key with its collection and language (`"key": "Game russ Intro"`), and replace `invalid-file-name` and `duplicate-pack-file` exemptions, which are now unknown rules, by fixing the files.
+- **Order.** Convert the raw files, update tool baselines, rebuild the `Baker` and every native consumer of `TextPack` and `TextBakingRules`, run the project's text checks, then rebake every resource pack with texts or prototypes. The raw file write times invalidate the text outputs, so no cache removal is needed.
+- **Data, network and compatibility.** No persisted data, `MigrationRule`, compatibility marker or baked format changes; server and client resources from one bake stay interchangeable with those of the previous Engine for the same converted texts.
+- **Acceptance.** A raw file without a section must fail the bake with `Text entry key must name a collection, a language and a key`; converted files must bake to byte-identical `.fotxt-bin` and `.fotxt-bin-server` outputs; a key repeated by two files and a collection without default-language entries must fail with their diagnostics; a project binder must still bind the same entries, so prototype names and descriptions stay present in every language through the ordinary text lookup.
+
+## 2026.1.289-dev - 2026-12-27
+
+### Changed
+
+- The documentation translation test counts the description of `Server.MoveBridgeCatchUpMaxMs`, so the documentation job passes again. Runtime behavior is unchanged.
+
+### Migration
+
+- No migration is required. Settings, native and Managed APIs, resource formats, save data, the network protocol and compatibility markers are unchanged.
+
+## 2026.1.288-dev - 2026-12-27
+
+### Changed
+
+- The server's copy of a running player no longer falls behind for the rest of the run. When a new movement plan starts further on than the server holds the critter, the server walks the way between at once, with the usual blocking checks, triggers and visibility updates, and then plays the plan as sent. Before, that way was put in front of the plan and walked again, so every turn could add to the lag and the critter jumped back by all of it when the server stopped it. `Server.MoveBridgeCatchUpMaxMs` bounds the walking time gained this way; it comes back at a quarter of real time.
+- The divergence log line of `Process_Move` also reports `caught_up`, `held_direction` and `late_ms`, and its `server_hex` is the position before the catch-up. The `move_req` line of the `MOVESYNC` trace has a new `caught_up` field, and `move_sync_analysis.py` summarizes it as `caughtUp` and `caughtUpRequests`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.287-dev`. It affects the server side of player movement; the client and the wire protocol are unchanged.
+- **Steps.** Add `Server.MoveBridgeCatchUpMaxMs = 2000` to a main config that lists every setting. `0` restores the previous behavior. A tool that parses the `Process_Move` divergence line must accept the three new fields; `bridge` there still counts all the missing hexes, while in the `MOVESYNC` trace it counts only those put in front of the plan.
+- **Data, network and rollback.** Persisted data and compatibility markers do not change. Rolling back needs only the removal of the setting.
+- **Acceptance.** `ServerCritterMovePositionReconciliation` covers a plan walked from where the player stands, a way longer than the allowance and the allowance's return.
+
+## 2026.1.287-dev - 2026-12-27
+
+### Changed
+
+- The client checks the combined size of new downloads before starting them. On a full volume the updater can display the game's embedded translation and the additional space to free, rounded up after subtracting free bytes.
+
+### Migration
+
+- Rebuild the client runtime and host. Existing projects keep an English fallback. To localize the dialog, bake the optional `Updater` collection into `Embedded` as described in [Client updater](../explanation/runtime/client-updater.md) and repackage the client. The native `MakeDiskSpaceMessage` formatter accepts an optional second template argument. Recompile direct callers and update any tests comparing the old English wording. Save data, resource formats, settings and the network protocol are unchanged.
+
+## 2026.1.286-dev - 2026-12-26
+
+### Changed
+
+- Native source generation preserves line boundaries and shares its incremental dependencies across build and bake targets.
+- Mono Debug and Release use separate P/Invoke tables. Changing a shim archive or symbol reader refreshes its table. The Managed assembly timestamp now includes analyzer sources and release records.
+- A standalone Managed build takes the bake output lock and invalidates the previous package selection before writing. Incremental baking tracks conversion settings and aggregate inputs, including text outputs supplied by language fallback.
+- TextBaker checks the first-language file of each collection before writing and reports the missing language and collection together.
+
+### Migration
+
+- Reconfigure, rebuild the tools and run a complete bake before packaging. The previous internal content selection is invalidated automatically. After compiling Managed scripts separately, bake again to publish a matching manifest. Supply the missing base file for any incomplete collection. Complete collections, saved games, network compatibility and runtime resource formats need no changes.
+
+## 2026.1.285-dev - 2026-12-26
+
+### Changed
+
+- Client updates over UDP use most of the link instead of a fixed 64 KiB per round trip, and packet loss no longer stops them. `UdpOrderedChannel` resends a packet as soon as three later sends have arrived, keeps the timeout for the end of a stream, and spreads its sends over the round trip. `UdpSendWindow` adapts the bytes in flight to the loss and queueing delay of the link, from 16 KiB up to `Network.UdpWindowSize`, whose default grows from `65536` to `1048576`. A `KeepAlive` reports up to 2,048 packets past the 32 bits of the header. The UDP client and server ask for socket buffers of twice the window. In the unit model of a 10 MB/s link the speed at 60 ms and 0, 1 and 5% of loss grows from 1023, 508 and 25 KB/s to about 7700, 6900 and 7000 KB/s, and at 250 ms from 256, 174 and 21 KB/s to about 2800, 2600 and 2500 KB/s. Clients built before this version gain most of it too, because the server is the sender: about 2070, 1950 and 750 KB/s at 60 ms, and 1800, 570 and 200 KB/s at 250 ms.
+- `Network.UdpRedundancy` copies accompany only new data that fits the send window. A long stream no longer carries them.
+
+### Migration
+
+- **Introducing version and scope.** The adaptive send window lands in the version that replaces this entry's `Current` heading, on top of `2026.1.284-dev`. It affects `UdpOrderedChannel`, `UdpPacketInfo` and the new `UdpSendWindow` (`Source/Common/NetworkUdp.h`), `udp_socket::set_buffer_size()` (`Source/Essentials/NetSockets.h`), the UDP server and the UDP client. TCP, WebSockets and the interthread transport are unchanged.
+- **`Network.UdpWindowSize`.** It is still the most unacknowledged bytes a sender keeps, in bytes. The channel used to fill it at once, and now it is the ceiling of the adaptive window. A main config that sets it keeps its own value.
+- **Steps.** Set `Network.UdpWindowSize = 1048576` in every config that carries the old default `65536`, as the four example configs do; with the old value the speed stays bounded by 64 KiB per round trip. Keep the window below `ServerNetwork.MaxUdpReorderAhead` packets of `Network.UdpPacketSize`, or the server drops what a client sends ahead. Native code passes the current time to `UdpOrderedChannel::CanAcceptPayload()`.
+- **Data, network and rollback.** No setting is added or renamed. The packet format and `UDP_PACKET_VERSION` 2 stay, because older peers ignore the payload of a `KeepAlive`. Old and new clients and servers work together, and a rollback needs no other change.
+- **Acceptance.** `NetworkUdp::LossRecovery` covers the resend by later deliveries, reordering, the extended acknowledgements, a peer that reports only the header bits and the pacing. `NetworkUdp::SendWindow` covers the growth and shrinking of the window. `NetworkUdp::BulkThroughput` bounds the speed and the extra packets on fast, lossy and slow links.
 
 ## 2026.1.284-dev - 2026-12-26
 

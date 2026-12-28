@@ -133,7 +133,7 @@ AddBakingTarget(Game_PublicResources
 BuildPackages()
 ```
 
-Add `FORCE` only when that target must always request a full bake. The helper retains the standard `ForceCodeGeneration` dependency, `FO_OUTPUT_PATH` working directory, main-config argument, and resource build-hash update. Keep the target name, subconfig contents, and downstream CI/package policy in the game repository.
+Add `FORCE` only when that target must always request a full bake. The helper retains the standard `CodeGeneration` dependency, `FO_OUTPUT_PATH` working directory, main-config argument, and resource build-hash update. Keep the target name, subconfig contents, and downstream CI/package policy in the game repository.
 
 ### Baker library next to prebaking applications
 

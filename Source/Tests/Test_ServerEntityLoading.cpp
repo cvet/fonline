@@ -12,6 +12,8 @@
 
 FO_BEGIN_NAMESPACE
 
+auto Server_Item_GetItems(ptr<Item> self, any_t stackId) -> vector<ptr<Item>>;
+
 static auto MakeEntityLoadingSettings() -> GlobalSettings
 {
     GlobalSettings settings {false};
@@ -199,6 +201,74 @@ TEST_CASE("ServerNonPersistentContainerItemDoesNotLeaveRestoreDependency", "[ser
     auto loaded_bag {server->EntityMngr.GetItem(bag_id)};
     REQUIRE(loaded_bag);
     CHECK(CollectItemIds(loaded_bag->GetAllInnerItems()) == vector<ident_t> {kept_id});
+}
+
+TEST_CASE("ServerContainerSectionMoveSurvivesReload", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, true)};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    auto bag {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
+    any_t reserve {"reserve"};
+    any_t ready {"ready"};
+    auto kept {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), reserve)};
+    auto moving {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), reserve)};
+    ident_t cr_id {cr->GetId()};
+    ident_t bag_id {bag->GetId()};
+    ident_t kept_id {kept->GetId()};
+    ident_t moving_id {moving->GetId()};
+    server->DbStorage.WaitCommitChanges();
+
+    REQUIRE(kept_id != moving_id);
+
+    auto check_items {[](ptr<Item> container, any_t section, const vector<ident_t>& expected) {
+        CAPTURE(section);
+        auto numeric_id {[](ident_t id) -> int64_t { return id.underlying_value(); }};
+        auto actual_ids {vec_transform(CollectItemIds(Server_Item_GetItems(container, section)), numeric_id)};
+        auto expected_ids {vec_transform(expected, numeric_id)};
+        std::ranges::sort(actual_ids);
+        std::ranges::sort(expected_ids);
+
+        CHECK(actual_ids == expected_ids);
+    }};
+
+    check_items(bag, reserve, {kept_id, moving_id});
+    check_items(bag, ready, {});
+
+    auto check_sections {[&](ptr<Item> container) {
+        check_items(container, {}, {kept_id, moving_id});
+        check_items(container, reserve, {kept_id});
+        check_items(container, ready, {moving_id});
+
+        auto member {container->GetInnerItem(moving_id)};
+        REQUIRE(member);
+        CHECK(member->GetParentRaw() == container);
+        CHECK(member->GetContainerId() == bag_id);
+        CHECK(member->GetContainerStack() == ready);
+    }};
+
+    auto moved {server->ItemMngr.MoveItem(moving, bag, ready)};
+    REQUIRE(moved == moving);
+
+    {
+        INFO("After moving one of two identical items within the bag");
+        check_sections(bag);
+    }
+
+    server->DbStorage.WaitCommitChanges();
+    server->UnloadCritter(cr);
+    REQUIRE_FALSE(server->EntityMngr.GetItem(moving_id));
+
+    bool is_error {false};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    REQUIRE_FALSE(is_error);
+    REQUIRE(loaded);
+    auto loaded_bag {loaded->GetInvItem(bag_id)};
+    REQUIRE(loaded_bag);
+
+    INFO("After reloading the owner's inventory from storage");
+    check_sections(loaded_bag);
 }
 
 // A restore index lists exactly the items with their own records: demotion of the holder or of one item unlinks them,

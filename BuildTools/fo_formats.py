@@ -9,7 +9,8 @@ One stdlib-only library for project tools that inspect authored content without 
 - prototype files: section typing, `$Name`, migration-resolved identities and `$Parent` inheritance as
   `ProtoBaker.cpp` (properties) and `ProtoTextBaker.cpp` (`$Text` fields merged with the raw entries a project
   text binder binds to prototypes and the other entries of the `Baking.ProtoTextPacks` packs) resolve them;
-- `.fotxt` text packs and language fallback normalization (`TextPack.cpp`, `TextBaker.cpp`);
+- `.fotxt` text files, whose entries carry their collection and language in the key, text pack assembly and
+  language fallback normalization (`TextPack.cpp`, `TextBaker.cpp`);
 - `///@` metadata tags and `MigrationRule` declarations as `MetadataBaker.cpp` reads them.
 
 The module only reads and reports. It does not resolve property types or validate values against metadata,
@@ -1168,6 +1169,8 @@ class TextEntry:
     text: str = ''
     path: str = ''
     line: int = 0
+    # Language of a raw entry, the second part of its complete key; empty for an entry built from another source
+    language: str = ''
 
     @property
     def key(self) -> tuple[str, str, str, str]:
@@ -1201,7 +1204,7 @@ DEFAULT_PROTO_TEXT_PACKS = parse_proto_text_packs(split_setting_list(ENGINE_SETT
 class RawTextBinding:
     """Port of `RawTextBinding`: what a project text binder makes of one raw entry.
 
-    `kind` is `pack` (an entry of the pack its file names), `proto` (an own text of the prototype `proto_type`
+    `kind` is `pack` (an entry of the pack its key names), `proto` (an own text of the prototype `proto_type`
     `proto_name` with the `$Text` sub keys `key2` and `key3`) or `dropped` (left out of every pack)."""
 
     kind: str
@@ -1215,8 +1218,9 @@ PACK_TEXT = RawTextBinding('pack')
 DROPPED_TEXT = RawTextBinding('dropped')
 RAW_TEXT_KINDS = ('pack', 'proto', 'dropped')
 
-# Port of `RawTextBinder`: the project convention that binds a raw entry of a text file to a prototype
-RawTextBinder = Callable[['TextEntry', 'TextPack'], RawTextBinding]
+# Port of `RawTextBinder`: the project convention that binds a raw entry of a text file to a prototype. The entry
+# carries its collection, language and source path, which the native binder receives as the source path argument
+RawTextBinder = Callable[['TextEntry'], RawTextBinding]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1257,12 +1261,12 @@ class TextBakingRules:
             raise FormatError(f'Text filter is already added: {name}')
         self.filters.append((name, text_filter))
 
-    def bind_raw_text(self, entry: TextEntry, pack: TextPack) -> RawTextBinding:
+    def bind_raw_text(self, entry: TextEntry) -> RawTextBinding:
         """Port of `TextBakingRules::BindRawText`."""
         if self.binder is None:
             return PACK_TEXT
 
-        binding = self.binder(entry, pack)
+        binding = self.binder(entry)
         if binding.kind not in RAW_TEXT_KINDS:
             raise FormatError(f'Raw text binder returned unknown kind {binding.kind}', path=entry.path, line=entry.line)
         if binding.kind == 'proto' and (not binding.proto_type or not binding.proto_name):
@@ -1323,8 +1327,8 @@ class PrototypeTexts:
     """Prototype texts as ProtoTextBaker collects them before inheritance.
 
     `own` maps `(type, name)` to the texts the prototype declares itself, keyed by `(language, Key2, Key3)`:
-    its `$Text` fields and the raw entries the binder bound to it. `unbound` holds the other entries of the raw
-    files of the output packs by language and pack, in file order; they go to the pack as they are. `text_packs`
+    its `$Text` fields and the raw entries the binder bound to it. `unbound` holds the other raw entries whose
+    collection is an output pack, by language and pack, in file order; they go to the pack as they are. `text_packs`
     is the `Baking.ProtoTextPacks` mapping the texts were collected with."""
 
     own: dict[tuple[str, str], dict[tuple[str, str, str], PrototypeOwnText]]
@@ -1333,7 +1337,7 @@ class PrototypeTexts:
     text_packs: dict[str, str] = field(default_factory=dict)
 
 
-def collect_prototype_texts(prototypes: PrototypeSet, raw_packs: Iterable[TextPack], languages: BakeLanguages, *,
+def collect_prototype_texts(prototypes: PrototypeSet, raw_files: Iterable[TextFile], languages: BakeLanguages, *,
                             text_packs: Mapping[str, str] | None = None, rules: TextBakingRules | None = None,
                             migrations: MigrationRules | None = None) -> PrototypeTexts:
     """Port of the text collection of `ProtoTextBaker`.
@@ -1343,15 +1347,15 @@ def collect_prototype_texts(prototypes: PrototypeSet, raw_packs: Iterable[TextPa
     fields are decoded with `decode_string`; an omitted language is the first bake language and more than four key
     tokens raise.
 
-    `raw_packs` are the raw `<Pack>.<Language>.fotxt` files read with `parse_fotxt`, whatever their pack. Each entry
-    goes through `rules.bind_raw_text`. An entry bound to a prototype is the own text of the migration-resolved
-    prototype in the file's language under the bound `$Text` sub keys, and a repeated key adds a variant. A binding
-    to a type `text_packs` maps to no pack is UNMAPPED_TEXT_TYPE and one naming no prototype UNKNOWN_TEXT_PROTO;
-    the same prototype declaring the same language and keys in `$Text` and in a raw file is TEXT_COLLISION. A
-    dropped entry is left out. Pack entries of a file whose pack is one of the mapped packs go to `unbound`, where a
-    fourth key part is MALFORMED_ENTRY as `LoadFromFotxtEntries` rejects it; pack entries of other files are
-    ignored, as ProtoTextBaker leaves them to TextBaker. A raw file whose language is not configured is
-    UNSUPPORTED_LANGUAGE and skipped, as the Engine warns and skips it. The mirror reads no excluded content, so a
+    `raw_files` are the raw `.fotxt` files read with `parse_fotxt`, whatever their names. Each entry goes through
+    `rules.bind_raw_text`. An entry bound to a prototype is the own text of the migration-resolved prototype in the
+    entry's language under the bound `$Text` sub keys, and a repeated key adds a variant. A binding to a type
+    `text_packs` maps to no pack is UNMAPPED_TEXT_TYPE and one naming no prototype UNKNOWN_TEXT_PROTO; the same
+    prototype declaring the same language and keys in `$Text` and in a raw file is TEXT_COLLISION. A dropped entry
+    is left out. Pack entries whose collection is one of the mapped packs go to `unbound`, where a fourth key part
+    is MALFORMED_ENTRY as `LoadFromFotxtEntries` rejects it; pack entries of other collections are ignored, as
+    ProtoTextBaker leaves them to TextBaker. Entries of a language that is not configured are UNSUPPORTED_LANGUAGE
+    once per file and language and skipped, as the Engine warns and skips them. The mirror reads no excluded content, so a
     binding to a prototype a profile excludes is reported as unknown. Whether every mapped type is an entity type
     with prototypes needs the baked metadata and is not checked."""
     if text_packs is None:
@@ -1379,30 +1383,34 @@ def collect_prototype_texts(prototypes: PrototypeSet, raw_packs: Iterable[TextPa
 
             text_key = (tokens[1] if len(tokens) >= 2 else languages.default, tokens[2] if len(tokens) >= 3 else '',
                         tokens[3] if len(tokens) >= 4 else '')
-            entry = TextEntry(collection or '', name, text_key[1], text_key[2], text=decode_string(source.values[key]), path=source.path, line=line)
+            entry = TextEntry(collection or '', name, text_key[1], text_key[2], text=decode_string(source.values[key]), path=source.path, line=line,
+                              language=text_key[0])
             own_texts[text_key] = PrototypeOwnText([entry])
 
-    for pack in raw_packs:
-        if pack.language not in languages.languages:
-            issues.append(FormatIssue('UNSUPPORTED_LANGUAGE', f'Unsupported language {pack.language} in text file {pack.path}', pack.path))
-            continue
+    for raw_file in raw_files:
+        unsupported: set[str] = set()
 
-        output_pack = pack.collection in output_packs
+        for entry in raw_file.entries:
+            if entry.language not in languages.languages:
+                if entry.language not in unsupported:
+                    unsupported.add(entry.language)
+                    issues.append(FormatIssue('UNSUPPORTED_LANGUAGE', f'Unsupported language {entry.language} in text file {raw_file.path}', raw_file.path,
+                                              entry.line))
+                continue
 
-        for entry in pack.entries:
-            binding = rules.bind_raw_text(entry, pack)
+            binding = rules.bind_raw_text(entry)
 
             if binding.kind == 'dropped':
                 continue
 
             if binding.kind == 'pack':
-                if not output_pack:
+                if entry.collection not in output_packs:
                     continue
                 if entry.key4:
                     issues.append(FormatIssue('MALFORMED_ENTRY', f'Text entry key has more than three parts: {entry.key1}', entry.path, entry.line))
                     continue
 
-                unbound.setdefault(pack.language, {}).setdefault(pack.collection, []).append(entry)
+                unbound.setdefault(entry.language, {}).setdefault(entry.collection, []).append(entry)
                 continue
 
             type_name = binding.proto_type
@@ -1419,14 +1427,15 @@ def collect_prototype_texts(prototypes: PrototypeSet, raw_packs: Iterable[TextPa
                 issues.append(FormatIssue('UNKNOWN_TEXT_PROTO', f'Text entry binds to unknown prototype {type_name} {binding.proto_name}', entry.path, entry.line))
                 continue
 
-            text_key = (pack.language, binding.key2, binding.key3)
+            text_key = (entry.language, binding.key2, binding.key3)
             own_text = own_texts.setdefault(text_key, PrototypeOwnText([], True))
 
             if own_text.entries and not own_text.from_raw_file:
                 issues.append(FormatIssue('TEXT_COLLISION', f'Text entry repeats text {" ".join(text_key).rstrip()} already declared by prototype {name} as $Text',
                                           entry.path, entry.line))
 
-            own_text.entries.append(TextEntry(text_packs[type_name], name, binding.key2, binding.key3, text=entry.text, path=entry.path, line=entry.line))
+            own_text.entries.append(TextEntry(text_packs[type_name], name, binding.key2, binding.key3, text=entry.text, path=entry.path, line=entry.line,
+                                              language=entry.language))
             own_text.from_raw_file = True
 
     return PrototypeTexts(own, unbound, issues, dict(text_packs))
@@ -1491,7 +1500,8 @@ def bake_prototype_text_packs(resolved: Mapping[tuple[str, str], ResolvedPrototy
     Every mapped pack exists in every language, empty or not. The prototype texts of `prototype_text_entries` merge
     first: a prototype repeating a complete key that another prototype already put into the pack and language is
     PROTO_TEXT_INTERSECTION (prototypes of several types sharing a pack and a name). The unbound raw entries then
-    merge file by file: a file repeating a key already in the pack is RAW_TEXT_INTERSECTION. Issues include those of
+    merge file by file: a file repeating a key a prototype or another file already put into the pack is
+    RAW_TEXT_INTERSECTION. Issues include those of
     `prototype_text_entries`; every code outside TEXT_WARNING_CODES fails the bake."""
     packs: dict[str, dict[str, list[TextEntry]]] = {language: {name: [] for name in sorted(set(texts.text_packs.values()))}
                                                     for language in languages.languages}
@@ -1526,7 +1536,7 @@ def bake_prototype_text_packs(resolved: Mapping[tuple[str, str], ResolvedPrototy
                 added = {entry.key for entry in file_items}
 
                 if present & added:
-                    issues.append(FormatIssue('RAW_TEXT_INTERSECTION', f'Raw text entries of pack {collection} language {language} repeat prototype text keys', path))
+                    issues.append(FormatIssue('RAW_TEXT_INTERSECTION', f'Raw text entries of pack {collection} language {language} repeat keys of another text source', path))
 
                 present |= added
                 packs[language][collection].extend(file_items)
@@ -1636,6 +1646,8 @@ def parse_bake_languages(declarations: Sequence[str]) -> BakeLanguages:
 
 @dataclass(slots=True)
 class TextPack:
+    """Entries of one collection in one language, as a text baker groups the raw entries of its files."""
+
     collection: str
     language: str
     entries: list[TextEntry]
@@ -1648,13 +1660,26 @@ class TextPack:
         return [entry.text for entry in self.entries if entry.key == key]
 
 
-def text_pack_name(path: str | Path) -> tuple[str, str]:
-    """`(collection, language)` from `<TextPack>.<Language>.fotxt`, rejected otherwise as TextBaker does."""
-    stem = PackFile(Path(path).as_posix(), Path(path)).stem
-    parts = [part.strip(TRIM_SPACE) for part in stem.split('.') if part.strip(TRIM_SPACE)]
-    if len(parts) != 2:
-        raise FormatError(f'Text filename must contain pack name and language suffix: {stem}', path=Path(path).as_posix())
-    return parts[0], parts[1]
+@dataclass(slots=True)
+class TextFile:
+    """Entries of one raw `.fotxt` file in file order, each with its complete key, and the issues found reading it."""
+
+    entries: list[TextEntry]
+    issues: list[FormatIssue] = field(default_factory=list)
+    path: str = ''
+
+    def packs(self) -> list[TextPack]:
+        """The entries grouped by collection and language in order of first appearance; the groups carry no issues."""
+        groups: dict[tuple[str, str], list[TextEntry]] = {}
+
+        for entry in self.entries:
+            groups.setdefault((entry.collection, entry.language), []).append(entry)
+
+        return [TextPack(collection, language, entries, [], self.path) for (collection, language), entries in groups.items()]
+
+    def values(self, collection: str, language: str, key1: str, key2: str = '', key3: str = '') -> list[str]:
+        """Every variant under one complete key, in authored order."""
+        return [entry.text for entry in self.entries if entry.language == language and entry.key == (collection, key1, key2, key3)]
 
 
 def _closing_quote(quoted: str) -> int:
@@ -1673,49 +1698,52 @@ def _closing_quote(quoted: str) -> int:
     return -1
 
 
-def parse_text_pack(text: str, collection: str, *, language: str = '', path: str = '') -> TextPack:
-    """Port of `TextPack::LoadFromFotxt`: `parse_fotxt` read through `load_fotxt_entries`, so an entry has one to
-    three key parts and a fourth part is MALFORMED_ENTRY."""
-    return load_fotxt_entries(parse_fotxt(text, collection, language=language, path=path))
-
-
 def load_fotxt_entries(pack: TextPack) -> TextPack:
     """Port of `TextPack::LoadFromFotxtEntries`: a pack key has three parts, so a pack entry with a fourth (left
-    for a project text binder) is MALFORMED_ENTRY and skipped. The Engine rejects the whole file instead."""
+    for a project text binder) is MALFORMED_ENTRY and skipped, and a pack holds one language, so an entry of
+    another language than the first is MIXED_LANGUAGES and skipped. The Engine rejects the whole pack instead."""
     issues = list(pack.issues)
     entries: list[TextEntry] = []
+    language = pack.entries[0].language if pack.entries else ''
 
     for entry in pack.entries:
         if entry.key4:
             issues.append(FormatIssue('MALFORMED_ENTRY', f'Text entry key has more than three parts: {entry.key1}', entry.path, entry.line))
+            continue
+        if entry.language != language:
+            issues.append(FormatIssue('MIXED_LANGUAGES', f'Text pack entries belong to several languages: {language} {entry.language}', entry.path, entry.line))
             continue
         entries.append(entry)
 
     return TextPack(pack.collection, pack.language, entries, issues, pack.path)
 
 
-def parse_fotxt(text: str, collection: str, *, language: str = '', path: str = '') -> TextPack:
+def split_text_key(key: str) -> list[str]:
+    """Key parts of a section name or an entry key: split at spaces as `strvex::split`, empty parts dropped."""
+    return [part.strip(TRIM_SPACE) for part in key.split(' ') if part.strip(TRIM_SPACE)]
+
+
+def parse_fotxt(text: str, *, path: str = '') -> TextFile:
     """Port of `ParseFotxt`, the raw reading every text baker shares.
 
-    A text file is an ordinary config file without sections, read as `ConfigFile` with
-    `ConfigFileOption::CollectEntries`: logical lines join a trailing ` \\` continuation with one space, an
-    unescaped `#` outside quotes starts a comment and the first `=` separates key and value. An entry is
-    `Key1 [Key2 [Key3 [Key4]]] = Value`: one to four key parts separated by spaces, none containing `"` or a tab.
-    Only an entry a project text binder binds to a prototype may use the fourth part; pack entries take three
-    (`load_fotxt_entries`). A value starting with `"` must end with its closing unescaped quote; a line break inside
-    a text is written as `\\n`. Values decode with `decode_string`. A repeated complete key adds a variant in file
-    order. A leading UTF-8 BOM is skipped. A section header, a `+=` append, a line without a key and `=`, and the
-    removed brace syntax fail.
+    A text file is an ordinary config file read as `ConfigFile` with `ConfigFileOption::CollectEntries`: logical
+    lines join a trailing ` \\` continuation with one space, an unescaped `#` outside quotes starts a comment and the
+    first `=` separates key and value. A section header `[Part1 Part2 ...]` starts a section whose space-separated
+    parts prefix the key of every entry after it; an entry before the first header has no prefix. The complete key
+    is `Collection Language Key1 [Key2 [Key3 [Key4]]]`: the section parts followed by the entry key parts, three to
+    six in all, none containing `"` or a tab. Sections may repeat and a file may hold any collections and
+    languages; its name means nothing. Only an entry a project text binder binds to a prototype may use the fourth
+    pack key part; pack entries take three (`load_fotxt_entries`). A value starting with `"` must end with its
+    closing unescaped quote; a line break inside a text is written as `\\n`. Values decode with `decode_string`. A
+    repeated complete key adds a variant in file order. A leading UTF-8 BOM is skipped. A header without `]` or
+    with an empty name, a `+=` append, a line without a key and `=`, and the removed brace syntax fail.
 
     The Engine stops at the first malformed entry and rejects the whole file. This port records every malformed
     entry in `issues` as MALFORMED_ENTRY with the Engine diagnostic, skips it and continues. Any issue therefore
     means the bake fails."""
     entries: list[TextEntry] = []
     issues: list[FormatIssue] = []
-
-    if not collection:
-        issues.append(FormatIssue('MALFORMED_ENTRY', 'Text pack collection name is empty', path))
-        return TextPack(collection, language, entries, issues, path)
+    section_parts: list[str] = []
 
     for logical in iter_config_lines(split_config_lines(text.removeprefix('\ufeff'))):
         line = logical.text
@@ -1729,10 +1757,10 @@ def parse_fotxt(text: str, collection: str, *, language: str = '', path: str = '
 
         if line[0] == '[':
             section = parse_config_section_header(line)
-            if section is not None:
-                fail(f'Text file declares a section, text files have no sections: {section}')
-            else:
+            if section is None:
                 fail('Text entry is not a \'Key1 Key2 Key3 = "Text"\' line')
+            else:
+                section_parts = split_text_key(section)
             continue
 
         # FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31"): delete together with the native marker
@@ -1748,14 +1776,17 @@ def parse_fotxt(text: str, collection: str, *, language: str = '', path: str = '
             fail("Text entry appends with '+=', write the whole text in one entry")
             continue
 
-        key_parts = [part.strip(TRIM_SPACE) for part in entry.key.split(' ') if part.strip(TRIM_SPACE)]
-        if len(key_parts) > 4:
-            fail(f'Text entry key has more than four parts: {len(key_parts)}')
-            continue
+        key_parts = section_parts + split_text_key(entry.key)
 
         invalid_part = next((part for part in key_parts if any(char in part for char in '"\t')), None)
         if invalid_part is not None:
             fail(f'Text entry key part contains a quote or tab: {invalid_part}')
+            continue
+        if len(key_parts) < 3:
+            fail(f'Text entry key must name a collection, a language and a key: {" ".join(key_parts)}')
+            continue
+        if len(key_parts) > 6:
+            fail(f'Text entry key has more than four parts after its collection and language: {len(key_parts) - 2}')
             continue
 
         raw_value = entry.value
@@ -1773,45 +1804,97 @@ def parse_fotxt(text: str, collection: str, *, language: str = '', path: str = '
             fail('Unquoted text value ends with an unfinished escape sequence')
             continue
 
-        key_parts += [''] * (4 - len(key_parts))
-        entries.append(TextEntry(collection, key_parts[0], key_parts[1], key_parts[2], key_parts[3], decode_string(raw_value), path, entry_line))
+        key_parts += [''] * (6 - len(key_parts))
+        entries.append(TextEntry(key_parts[0], key_parts[2], key_parts[3], key_parts[4], key_parts[5], decode_string(raw_value), path, entry_line,
+                                 key_parts[1]))
 
-    return TextPack(collection, language, entries, issues, path)
-
-
-def read_fotxt(path: str | Path) -> TextPack:
-    """A raw text file read with `parse_fotxt`, up to four key parts."""
-    collection, language = text_pack_name(path)
-    return parse_fotxt(read_text(path), collection, language=language, path=Path(path).as_posix())
+    return TextFile(entries, issues, path)
 
 
-def read_text_pack(path: str | Path) -> TextPack:
-    """A raw text file read with `parse_text_pack`, up to three key parts."""
-    return load_fotxt_entries(read_fotxt(path))
+def read_fotxt(path: str | Path) -> TextFile:
+    """A raw text file read with `parse_fotxt`."""
+    return parse_fotxt(read_text(path), path=Path(path).as_posix())
 
 
-def text_baker_entries(pack: TextPack, proto_text_delegated: bool, rules: TextBakingRules | None = None) -> TextPack:
-    """Port of the entry selection of `TextBaker` over a pack read with `parse_fotxt`.
+def text_baker_entries(text_file: TextFile, proto_text_delegated: bool, rules: TextBakingRules | None = None, *,
+                       delegated_packs: Collection[str] = (), languages: BakeLanguages | None = None) -> TextFile:
+    """Port of the entry selection of `TextBaker` over a file read with `parse_fotxt`.
 
-    Each entry goes through `rules.bind_raw_text` (no binder when None). An entry bound to a prototype belongs to
-    ProtoTextBaker: it is left out when the same resource pack requests ProtoText and is PROTO_TEXT_WITHOUT_BAKER
-    otherwise. A dropped entry is left out. Pack entries load through `load_fotxt_entries`."""
+    An entry of a `delegated_packs` collection (the `Baking.ProtoTextPacks` packs when the same resource pack requests
+    ProtoText) belongs to ProtoTextBaker and is left out. With `languages`, an entry of a language they do not declare
+    is UNSUPPORTED_LANGUAGE once per language and left out, as the Engine warns and skips it. Each other entry goes
+    through `rules.bind_raw_text` (no binder when None). An entry bound to a prototype belongs to ProtoTextBaker: it is left out when the same resource
+    pack requests ProtoText and is PROTO_TEXT_WITHOUT_BAKER otherwise. A dropped entry is left out. A pack entry with
+    a fourth key part is MALFORMED_ENTRY, as `LoadFromFotxtEntries` rejects it. The parse issues come first."""
     if rules is None:
         rules = TextBakingRules()
 
-    issues = list(pack.issues)
+    issues = list(text_file.issues)
     entries: list[TextEntry] = []
+    unsupported: set[str] = set()
 
-    for entry in pack.entries:
-        binding = rules.bind_raw_text(entry, pack)
+    for entry in text_file.entries:
+        if entry.collection in delegated_packs:
+            continue
+
+        if languages is not None and entry.language not in languages.languages:
+            if entry.language not in unsupported:
+                unsupported.add(entry.language)
+                issues.append(FormatIssue('UNSUPPORTED_LANGUAGE', f'Unsupported language {entry.language} in text file {text_file.path}', text_file.path,
+                                          entry.line))
+            continue
+
+        binding = rules.bind_raw_text(entry)
 
         if binding.kind == 'pack':
+            if entry.key4:
+                issues.append(FormatIssue('MALFORMED_ENTRY', f'Text entry key has more than three parts: {entry.key1}', entry.path, entry.line))
+                continue
             entries.append(entry)
         elif binding.kind == 'proto' and not proto_text_delegated:
             issues.append(FormatIssue('PROTO_TEXT_WITHOUT_BAKER', f'Prototype text needs the ProtoText baker in the same resource pack: {binding.proto_type} {binding.proto_name}',
                                       entry.path, entry.line))
 
-    return load_fotxt_entries(TextPack(pack.collection, pack.language, entries, issues, pack.path))
+    return TextFile(entries, issues, text_file.path)
+
+
+def bake_text_packs(text_files: Iterable[TextFile], languages: BakeLanguages) -> tuple[dict[str, dict[str, list[TextEntry]]], list[FormatIssue]]:
+    """Port of the pack assembly of `TextBaker` over the entries `text_baker_entries` selected, as
+    `{language: {collection: entries}}` normalized by `normalize_language_packs`.
+
+    Entries group by collection and language; files merge in the given order. A file repeating a complete key that
+    another file already put into the same collection and language is TEXT_KEY_REPEATED, while a key repeated inside
+    one file is a variant. A collection without entries in the default language is MISSING_DEFAULT_LANGUAGE. Select
+    the entries with `languages` so that undeclared languages are reported; normalization drops any left. Every code
+    outside TEXT_WARNING_CODES fails the bake."""
+    packs: dict[str, dict[str, list[TextEntry]]] = {}
+    pack_keys: dict[tuple[str, str], dict[tuple[str, str, str, str], str]] = {}
+    issues: list[FormatIssue] = []
+
+    for text_file in text_files:
+        file_keys: dict[tuple[str, str], set[tuple[str, str, str, str]]] = {}
+
+        for entry in text_file.entries:
+            group = (entry.collection, entry.language)
+            present = pack_keys.setdefault(group, {})
+            other_path = present.get(entry.key)
+
+            if other_path is not None and entry.key not in file_keys.get(group, set()):
+                issues.append(FormatIssue('TEXT_KEY_REPEATED', f'Text key {" ".join(part for part in entry.key if part)} of language {entry.language} '
+                                          f'is also declared by {other_path}', entry.path, entry.line))
+                continue
+
+            file_keys.setdefault(group, set()).add(entry.key)
+            present.setdefault(entry.key, text_file.path)
+            packs.setdefault(entry.language, {}).setdefault(entry.collection, []).append(entry)
+
+    default_collections = set(packs.get(languages.default, {}))
+    declared = {collection for language, language_packs in packs.items() if language in languages.languages for collection in language_packs}
+
+    for collection in sorted(declared - default_collections):
+        issues.append(FormatIssue('MISSING_DEFAULT_LANGUAGE', f'Text collection {collection} has no entries in the default language {languages.default}'))
+
+    return normalize_language_packs(languages, packs), issues
 
 
 def normalize_language_packs(languages: BakeLanguages, packs: Mapping[str, Mapping[str, Sequence[TextEntry]]]) -> dict[str, dict[str, list[TextEntry]]]:
@@ -1866,12 +1949,6 @@ def project_metadata_sources(config: ProjectConfig) -> list[PackFile]:
     return project_files(config, METADATA_BAKER, METADATA_SOURCE_EXTENSIONS)
 
 
-def _is_text_file_name(pack_file: PackFile) -> bool:
-    # ProtoTextBaker takes every `<Pack>.<Language>.fotxt` and skips other names, which TextBaker rejects
-    parts = [part.strip(TRIM_SPACE) for part in pack_file.stem.split('.') if part.strip(TRIM_SPACE)]
-    return len(parts) == 2
-
-
 def project_proto_text_packs(config: ProjectConfig) -> dict[str, str]:
     """`Baking.ProtoTextPacks` of the project parsed with `parse_proto_text_packs`."""
     return parse_proto_text_packs(config.setting_list('Baking.ProtoTextPacks'))
@@ -1879,7 +1956,6 @@ def project_proto_text_packs(config: ProjectConfig) -> dict[str, str]:
 
 def _text_baker_files(config: ProjectConfig) -> list[tuple[PackFile, bool]]:
     # Each TextBaker input with whether its resource pack also requests ProtoText
-    output_packs = set(project_proto_text_packs(config).values())
     seen: set[Path] = set()
     files: list[tuple[PackFile, bool]] = []
 
@@ -1887,7 +1963,7 @@ def _text_baker_files(config: ProjectConfig) -> list[tuple[PackFile, bool]]:
         delegated = pack.has_baker(PROTO_TEXT_BAKER)
 
         for pack_file in pack_files(pack, extensions=(TEXT_PACK_EXTENSION,)):
-            if pack_file.file in seen or (delegated and _is_text_file_name(pack_file) and text_pack_name(pack_file.file)[0] in output_packs):
+            if pack_file.file in seen:
                 continue
             seen.add(pack_file.file)
             files.append((pack_file, delegated))
@@ -1896,21 +1972,25 @@ def _text_baker_files(config: ProjectConfig) -> list[tuple[PackFile, bool]]:
 
 
 def project_text_packs(config: ProjectConfig) -> list[PackFile]:
-    """Raw `.fotxt` inputs TextBaker bakes. A pack that also requests ProtoText leaves the files of the
-    `Baking.ProtoTextPacks` packs to ProtoTextBaker; `project_text_baker_packs` reads the rest."""
+    """Raw `.fotxt` inputs of every `Text` baker pack, whatever their names."""
     return [pack_file for pack_file, _ in _text_baker_files(config)]
 
 
-def project_text_baker_packs(config: ProjectConfig, *, rules: TextBakingRules | None = None) -> list[TextPack]:
+def project_text_baker_packs(config: ProjectConfig, *, rules: TextBakingRules | None = None) -> list[TextFile]:
     """The entries TextBaker loads from `project_text_packs`, selected by `text_baker_entries` with the project
-    `rules`: prototype texts are left to ProtoTextBaker of the same resource pack or are PROTO_TEXT_WITHOUT_BAKER."""
-    return [text_baker_entries(read_fotxt(pack_file.file), delegated, rules) for pack_file, delegated in _text_baker_files(config)]
+    `rules` and `Baking.BakeLanguages`; `bake_text_packs` assembles them into packs. A resource pack that also
+    requests ProtoText leaves the entries of the `Baking.ProtoTextPacks` collections and the prototype texts to
+    ProtoTextBaker; otherwise a prototype text is PROTO_TEXT_WITHOUT_BAKER."""
+    output_packs = set(project_proto_text_packs(config).values())
+    languages = parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
+    return [text_baker_entries(read_fotxt(pack_file.file), delegated, rules, delegated_packs=output_packs if delegated else (), languages=languages)
+            for pack_file, delegated in _text_baker_files(config)]
 
 
 def project_prototype_text_packs(config: ProjectConfig) -> list[PackFile]:
-    """Raw `<Pack>.<Language>.fotxt` files ProtoTextBaker reads: every one of its resource packs, for the prototype
-    texts a project binder may bind in them and for the pack entries of the `Baking.ProtoTextPacks` packs."""
-    return [pack_file for pack_file in project_files(config, PROTO_TEXT_BAKER, (TEXT_PACK_EXTENSION,)) if _is_text_file_name(pack_file)]
+    """Raw `.fotxt` files ProtoTextBaker reads: every one of its resource packs, for the prototype texts a project
+    binder may bind in them and for the pack entries of the `Baking.ProtoTextPacks` collections."""
+    return project_files(config, PROTO_TEXT_BAKER, (TEXT_PACK_EXTENSION,))
 
 
 def read_pack_files(files: Iterable[PackFile]) -> list[tuple[str, str]]:
@@ -1940,17 +2020,16 @@ def load_project_prototype_texts(config: ProjectConfig, prototypes: PrototypeSet
     """Collect `$Text` fields and the raw text files of the project's ProtoText packs as ProtoTextBaker does, with the
     project's `Baking.ProtoTextPacks` and its text `rules` (`load_text_rules`; no binder when None).
 
-    Parse issues (MALFORMED_ENTRY) of the raw files in a configured language come first in `PrototypeTexts.issues`;
-    ProtoTextBaker skips a file of another language before reading it. Pass the `migrations` the prototypes were
-    collected with; None reads them from the project's Metadata packs."""
+    Parse issues (MALFORMED_ENTRY) of the raw files come first in `PrototypeTexts.issues`. Pass the `migrations` the
+    prototypes were collected with; None reads them from the project's Metadata packs."""
     if migrations is None:
         migrations = load_project_migrations(config)
 
     languages = parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
-    raw_packs = [read_fotxt(pack_file.file) for pack_file in project_prototype_text_packs(config)]
-    texts = collect_prototype_texts(prototypes, raw_packs, languages, text_packs=project_proto_text_packs(config), rules=rules,
+    raw_files = [read_fotxt(pack_file.file) for pack_file in project_prototype_text_packs(config)]
+    texts = collect_prototype_texts(prototypes, raw_files, languages, text_packs=project_proto_text_packs(config), rules=rules,
                                     migrations=migrations)
-    texts.issues[:0] = [issue for pack in raw_packs if pack.language in languages.languages for issue in pack.issues]
+    texts.issues[:0] = [issue for raw_file in raw_files for issue in raw_file.issues]
     return languages, texts
 
 
@@ -1975,8 +2054,8 @@ def create_parser() -> argparse.ArgumentParser:
     protos.add_argument('--text-rules', type=Path, metavar='MODULE.py',
                         help='Project text rules module whose register_text_rules(rules) registers the raw text binder and text filters; none without it.')
 
-    text = subparsers.add_parser('text', help='Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.')
-    text.add_argument('path', type=Path, help='Text pack file named <TextPack>.<Language>.fotxt.')
+    text = subparsers.add_parser('text', help='Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.')
+    text.add_argument('path', type=Path, help='Text file; its name means nothing to the Engine.')
 
     return parser
 
@@ -2046,12 +2125,11 @@ def main(argv: list[str] | None = None) -> int:
             _print_json({'prototypes': selected, 'issues': [str(issue) for issue in issues], 'warnings': [str(issue) for issue in warnings]})
             return 1 if issues else 0
 
-        pack = read_fotxt(args.path)
-        _print_json({'collection': pack.collection, 'language': pack.language,
-                     'entries': [{'key1': entry.key1, 'key2': entry.key2, 'key3': entry.key3, 'key4': entry.key4, 'text': entry.text, 'line': entry.line}
-                                 for entry in pack.entries],
-                     'issues': [str(issue) for issue in pack.issues]})
-        return 1 if pack.issues else 0
+        text_file = read_fotxt(args.path)
+        _print_json({'entries': [{'collection': entry.collection, 'language': entry.language, 'key1': entry.key1, 'key2': entry.key2, 'key3': entry.key3,
+                                  'key4': entry.key4, 'text': entry.text, 'line': entry.line} for entry in text_file.entries],
+                     'issues': [str(issue) for issue in text_file.issues]})
+        return 1 if text_file.issues else 0
 
     except (FormatError, OSError, UnicodeDecodeError) as ex:
         sys.stderr.write(f'fo_formats: {ex}\n')

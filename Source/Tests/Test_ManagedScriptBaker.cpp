@@ -1955,6 +1955,89 @@ TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources cha
 #endif
 }
 
+TEST_CASE("ManagedScriptBaker tracks analyzer and helper inputs for the roles that build them")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    ScopedCurrentPath current_path {temp_dir.Path()};
+    auto support {temp_dir.Path() / "ManagedSupport"};
+    auto analyzer {support / "Analyzers"};
+    auto compiler {support / "Compiler"};
+    auto weaver {support / "Weaver"};
+
+    WriteTextFile(support / "CoreScripts" / "Initializator.cs", "namespace FOnline { public static class Initializator {} }\n");
+    WriteTextFile(support / "CoreScripts" / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(support / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(analyzer / "Rules.csproj", "<Project />\n");
+    WriteTextFile(analyzer / "Rule.cs", "class Rule {}\n");
+    WriteTextFile(analyzer / "AnalyzerReleases.Shipped.md", "Shipped\n");
+    WriteTextFile(analyzer / "AnalyzerReleases.Unshipped.md", "Unshipped\n");
+    WriteTextFile(compiler / "Compiler.csproj", "<Project />\n");
+    WriteTextFile(compiler / "Compiler.cs", "class Compiler {}\n");
+    WriteTextFile(weaver / "Weaver.csproj", "<Project />\n");
+    WriteTextFile(weaver / "Weave.cs", "class Weave {}\n");
+
+    auto input_time {std::filesystem::last_write_time(analyzer / "Rule.cs")};
+
+    for (const auto& subdir : {"obj", "bin", "Tests"}) {
+        auto ignored {analyzer / subdir / "Generated.cs"};
+        WriteTextFile(ignored, "class Generated {}\n");
+        std::filesystem::last_write_time(ignored, input_time + std::chrono::hours(240));
+    }
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {"ManagedSupport/CoreScripts"});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, "Generated");
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitProjectInputs");
+    OverrideSetting(rig.Settings.ManagedScript.Analyzers, vector<string> {"ManagedSupport/Analyzers/Rules.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.DisableAnalyzers, GENERATE(false, true));
+    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"UnitManaged,Server,ManagedSupport/Compiler/Compiler.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.PatchPointWeaver, "ManagedSupport/Weaver/Weaver.csproj");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    map<string, uint64_t> stamps {};
+    ManagedScriptBaker baker {rig.MakeContext("TestPack", [&stamps](string_view path, uint64_t write_time) {
+        stamps.emplace(string {path}, write_time);
+        return false;
+    })};
+
+    auto advance_input {[&](const std::filesystem::path& path) {
+        input_time += std::chrono::hours(24);
+        std::filesystem::last_write_time(path, input_time);
+        stamps.clear();
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+        return fs::last_write_time(fs::path_to_string(path));
+    }};
+
+    for (const auto& name : {"Rule.cs", "AnalyzerReleases.Shipped.md", "AnalyzerReleases.Unshipped.md"}) {
+        uint64_t analyzer_time {advance_input(analyzer / name)};
+        REQUIRE(stamps.size() == 6);
+
+        for (const auto& [path, stamp] : stamps) {
+            CAPTURE(name, path);
+            CHECK(stamp == analyzer_time);
+        }
+    }
+
+    uint64_t compiler_time {advance_input(compiler / "Compiler.cs")};
+    CHECK(stamps.at("Assemblies/Assemblies-server/TestPack.Server.dll") == compiler_time);
+    CHECK(stamps.at("Assemblies/Assemblies-client/TestPack.Client.dll") < compiler_time);
+    CHECK(stamps.at("Assemblies/Assemblies-mapper/TestPack.Mapper.dll") < compiler_time);
+
+    uint64_t weaver_time {advance_input(weaver / "Weave.cs")};
+    CHECK(stamps.at("Assemblies/Assemblies-server/TestPack.Server.dll") == weaver_time);
+    CHECK(stamps.at("Assemblies/Assemblies-client/TestPack.Client.dll") == weaver_time);
+    CHECK(stamps.at("Assemblies/Assemblies-mapper/TestPack.Mapper.dll") < weaver_time);
+#endif
+}
+
 TEST_CASE("ManagedScriptBaker stamp includes generated API files so a generator-only change rebakes")
 {
 #if FO_MANAGED_SCRIPTING

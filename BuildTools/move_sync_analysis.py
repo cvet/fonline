@@ -749,6 +749,7 @@ def analyze_scenario(events: list[Event], scenario: Scenario, clock: str, settle
     stopmove_events = [event for event in srv_window if event.ev == "stopmove_req"]
     move_reqs = [event for event in srv_window if event.ev == "move_req"]
     bridges = [event.int_field("bridge") for event in move_reqs]
+    caught_up = [event.int_field("caught_up") for event in move_reqs]
 
     # A correction of the own critter is any received plan or position about it; a snap is one that moved it
     # away from where the client drew it. The player sees the second, not the first
@@ -841,6 +842,8 @@ def analyze_scenario(events: list[Event], scenario: Scenario, clock: str, settle
             "moveRequests": len(move_reqs),
             "bridges": summarize([float(value) for value in bridges]),
             "bridgedRequests": sum(1 for value in bridges if value > 0),
+            "caughtUp": summarize([float(value) for value in caught_up]),
+            "caughtUpRequests": sum(1 for value in caught_up if value > 0),
             "truncatedPaths": sum(1 for event in move_reqs if event.int_field("truncated") == 1),
             "finishOutcomes": count_by(finish_events, "outcome"),
             "finishRemainingMs": summarize([float(event.int_field("remaining_ms", -1)) for event in finish_events if event.int_field("remaining_ms", -1) >= 0]),

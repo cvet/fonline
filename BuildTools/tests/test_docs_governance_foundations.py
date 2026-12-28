@@ -24,36 +24,36 @@ class DocumentationGovernanceFoundationsTests(unittest.TestCase):
     def test_revision_update_guides_preserve_published_history(self) -> None:
         guides = {
             "en": (
-                "branch with a remote tip",
-                "preserve the entire history, including unpublished commits",
-                "with an ordinary merge",
+                "Update `master` by rebase only, never with a merge commit",
+                "rebase the unpublished local commits onto it",
+                "Published commits are immutable",
+                "A merge commit that is already pushed stays in the history; never force-push to remove it",
                 "never rebase, reset or amend",
                 "No force-push or remote-branch deletion",
                 "published tip on the publication's first-parent chain",
-                "integration branch from the published tip",
                 "published tip is an ancestor",
                 "After integration",
             ),
             "ru": (
-                "ветке с удалённым tip",
-                "сохраняйте всю историю, включая неопубликованные коммиты",
-                "обычным merge",
-                "никогда не применяйте к этой ветке rebase, reset или amend",
+                "Обновляйте `master` только через rebase, без merge-коммитов",
+                "перенесите на него неопубликованные локальные коммиты",
+                "Опубликованные коммиты неизменны",
+                "Уже запушенный merge-коммит остаётся в истории; не удаляйте его через force-push",
+                "не применяйте к ним rebase, reset или amend",
                 "Force-push и удаление удалённых веток запрещены",
                 "опубликованный tip в цепочке first-parent публикации",
-                "integration branch от опубликованного tip",
                 "опубликованный tip назначения является предком",
                 "После интеграции",
             ),
         }
         obsolete_instructions = {
             "en": (
-                "Rebase unpublished commits onto the fetched base",
-                "merge only diverged published histories",
+                "Integrate incoming changes with an ordinary merge",
+                "never rebase, reset or amend that branch",
             ),
             "ru": (
-                "Незалитые коммиты обязательно переносите rebase",
-                "merge нужен только для разошедшихся опубликованных историй",
+                "Присоединяйте входящие изменения обычным merge",
+                "никогда не применяйте к этой ветке rebase",
             ),
         }
         for locale, markers in guides.items():

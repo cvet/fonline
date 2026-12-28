@@ -164,6 +164,8 @@ including a repeat call on a previously used `MasterBaker`. Check the running
 owner and directory permissions, then retry after it exits. Parent directories
 and the empty sibling lock may be created even when acquisition fails.
 
+The standalone Managed script compiler uses the same lock. When a Metadata or Managed pack is requested it invalidates `Resources.build-hash` and `Resources.usage.json` before processing the first pack. Both a partial failure and a successful compilation require another bake before packaging. The previous report describes the last full pipeline run.
+
 The native baker alone writes `Resources.build-hash`, using its compiled
 `FO_BUILD_HASH`, before releasing the output lock. `AddBakingTarget` has no
 post-process resource-marker writer; an unlocked CMake write could otherwise
@@ -265,8 +267,8 @@ Current target responsibilities:
 - `BakeResources` is created through `AddBakingTarget(BakeResources)` and runs the project baker with `-Baking.ForceBaking False`.
 - `ForceBakeResources` is created through `AddBakingTarget(ForceBakeResources FORCE)` and runs it with `-Baking.ForceBaking True`.
 - Both standard targets apply the embedding project's main config through `-ApplyConfig <FO_MAIN_CONFIG>` and use the default subconfig `NONE`.
-- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `ForceCodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
-- `CompileAngelScript` and `CompileManagedScripts` depend on `ForceCodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
+- Every target created by `AddBakingTarget` works from `FO_OUTPUT_PATH`, depends on `CodeGeneration`, and lets the native baker write `Baking/Resources.build-hash` while holding its output lock. The marker uses the same configured `FO_BUILD_HASH` as the native baker and applications; a later Git HEAD change cannot relabel the completed bake. Reconfigure, rebuild and rebake when the source revision changes.
+- `CompileAngelScript` and `CompileManagedScripts` depend on `CodeGeneration`, so metadata and generated code cannot lag behind these compile targets or a bake invocation. The native C++ backend has no compile target: the bake itself builds its libraries.
 
 After `SetupScriptsAndBaking()` has run, an embedding project can add a target for a project-owned subconfig without copying the baker command:
 
@@ -400,10 +402,11 @@ The top-level lifecycle fields are:
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, and
   `mode.singleThread`. Rebuild reasons are `incremental`, `requested`,
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
-  `missing_build_hash`. A successful bake records the effective pack inputs, `Baking.ExcludeContent` and
-  `Baking.ClientTextCollections` in `Resources.content-selection`; a different selection on the next run, such
-  as another profile, forces a full rebuild, because restored inputs older than the outputs would otherwise
-  look current, and a text collection moved between sides would keep its output under the other extension.
+  `missing_build_hash`. A missing build hash forces all checks even if the remaining markers permit keeping the cache.
+
+`Resources.content-selection` is a private, versioned record. A missing record or a change to the pack definitions, sides, bakers, resolved inputs, filters or conversion settings triggers a full rebuild. These settings include the ordered language fallback declarations, prototype routing and parent policy, client text collections, audio quality, shader level and model bounds. A profile switch can change them even when the complete set of baked configuration files stays identical. Archive compression and scheduling alone do not invalidate conversions.
+
+For aggregate script, metadata, prototype, map and text inputs the record also tracks each pack's sorted source names and providers. A membership change rechecks that pack even when the newest timestamp has not advanced. Text filters also depend on excluded names across packs. A changed output or removal of the final metadata or prototype aggregate invalidates later orders. The output sweep distinguishes text collections and languages and removes obsolete files before scanning map and prototype references for export. Editing a file in place while preserving its timestamp may still require a forced bake.
 
 `measurementScope` prevents incremental samples from being mistaken for corpus
 statistics. Input counts always describe the complete configured input
@@ -847,7 +850,7 @@ For `.fomap` section order, placement IDs, ownership references, static/dynamic 
 
 `ModelMeshBaker` imports current `.fbx` / `.obj` inputs before `ModelInfoBaker` validates and emits concrete `.fo3d` descriptions. For lexical syntax, includes, layers, attachments, transforms, materials, cuts, runtime composition, and validation, use [Model Format](../../how-to/content/model-format.md) and its generated reference. For animation tuples, `AnimSpeed`, one-step `StateAnimEqual` / `ActionAnimEqual` semantics, `ModelAnimationInfo.foinfo`, runtime distribution, and missing-data behavior, use [Model Animation](../../how-to/content/model-animation.md). Baked mesh/description/config layouts are private baker/runtime contracts and must not be parsed by embedding-project scripts.
 
-`TextBaker` parses `<TextPack>.<Language>.fotxt`, completes changed pack language sets, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the entries of every raw `<Pack>.<Language>.fotxt` file that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the packs `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those raw packs and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
+`TextBaker` parses every raw `.fotxt` file, whose entry keys and section headers name the collection and language of each text, groups the entries by collection and language, completes the language sets of changed collections, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the raw entries that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the collections `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those collections and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
 
 `ImageBaker` imports PNG/TGA and ten legacy/descriptor extensions, composes FOFRM sequences/directions/options, and writes the private RGBA sprite container consumed by the stock client. Use [Image And Sprite Formats](../../how-to/content/image-format.md) and its generated [image-format reference](../../reference/image-format/index.md) for exact source support, FOFRM grammar, legacy selectors, output naming, runtime factory coverage, atlas/cache behavior, and validation. Signed per-frame `Motion` then enters the narrower movement-driven presentation contract in [Sprite Root Motion](../../how-to/content/sprite-root-motion.md).
 
@@ -1373,7 +1376,7 @@ memory results.
 `ScriptsAndBaking.cmake` also creates script compilation commands:
 
 - `CompileAngelScript` runs the project AS compiler target when `FO_ANGELSCRIPT_SCRIPTING` is enabled.
-- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `ForceCodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
+- `CompileManagedScripts` runs the standalone project `ManagedScriptBaker` after `CodeGeneration` when `FO_MANAGED_SCRIPTING` is enabled. It compiles configured `.cs` inputs into resource-pack/target assemblies and generates the `.gen.cs` surface (including the target `*Abi.gen.cs` binding manifest), `.gen.csproj`, and `.gen.sln`. The generated API files are included in the assembly freshness stamp after generation, so generator-only changes cannot leave a previously compiled DLL current; runtime payload preparation remains a separate packaging stage.
 
 Every packed managed assembly, including copied package/project-reference DLLs, is claimed as an output of the bake. An up-to-date target reclaims the assemblies it previously shipped from the pack output; the temporary MSBuild output directory inside that pack may be removed by the outdated sweep and is not a freshness source. Dependency closure reads assembly identity and references through `Source/Scripting/Managed/ManagedAssemblyReferences.*`.
 

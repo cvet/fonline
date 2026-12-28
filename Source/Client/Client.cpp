@@ -3272,6 +3272,13 @@ auto ClientEngine::IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool
     return cr->GetMoving() == _directMove->Plan.as_nptr();
 }
 
+void ClientEngine::HoldDirectMove(ptr<CritterHexView> cr)
+{
+    if (IsDirectPlanPlaying(cr)) {
+        cr->HoldMovingForFrame();
+    }
+}
+
 void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed)
 {
     if (!_directMove.has_value() || _directMove->CritterId != cr->GetId()) {

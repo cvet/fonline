@@ -1547,6 +1547,223 @@ Bakers = {}
     CHECK(fs::remove_dir_tree(temp_dir));
 }
 
+TEST_CASE("BakerMasterEffectiveConversionSettings")
+{
+    string temp_dir {MakeTempBakerSetupDir("conversion_settings")};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string english {strex(output_dir).combine_path("Core/Core.Game.engl.fotxt-bin").str()};
+    string russian {strex(output_dir).combine_path("Core/Core.Game.russ.fotxt-bin").str()};
+    string variant {strex(output_dir).combine_path("Core/Core.Game.variant.fotxt-bin").str()};
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "[Game engl]\nGreeting = \"Hello\"\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.russ.fotxt"), "[Game russ]\nGreeting = \"Privet\"\n"));
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.BakeLanguages = engl russ variant:russ
+Baking.ClientTextCollections = Game
+[ResourcePack]
+Name = Core
+InputDirs = input
+Bakers = Text
+)",
+        output_dir)
+            .str()};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    auto bake {[&]() -> nlohmann::json {
+        MasterBaker baker {&settings};
+        REQUIRE(baker.BakeAll());
+        return ReadBakerSetupReport(output_dir);
+    }};
+
+    REQUIRE(bake().at("mode").at("fullRebuild") == true);
+    REQUIRE(fs::exists(variant));
+    REQUIRE(fs::read_file(english) != fs::read_file(russian));
+    CHECK(fs::read_file(variant) == fs::read_file(russian));
+
+    SECTION("Fallback changed without source changes")
+    {
+        BakerTests::OverrideSetting(settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "variant:engl"});
+        CHECK(bake().at("mode").at("rebuildReason") == "content_selection_changed");
+        CHECK(fs::read_file(variant) == fs::read_file(english));
+    }
+    SECTION("Missing selection invalidates the cache")
+    {
+        REQUIRE(fs::remove_file(strex(output_dir).combine_path("Resources.content-selection")));
+        CHECK(bake().at("mode").at("rebuildReason") == "content_selection_changed");
+    }
+    SECTION("Packaging and scheduling are independent of conversion")
+    {
+        BakerTests::OverrideSetting(settings.Baking.SingleThreadBaking, false);
+        BakerTests::OverrideSetting(settings.Baking.ResourcePackCompressLevel, 0);
+    }
+
+    CHECK(bake().at("totals").at("outputsScheduled") == 0);
+}
+
+TEST_CASE("BakerMasterRechecksAggregateInputs")
+{
+    string temp_dir {MakeTempBakerSetupDir("aggregate_inputs")};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string extra_source {strex(temp_dir).combine_path("input/Game.russ.fotxt").str()};
+    string english {strex(output_dir).combine_path("Core/Core.Game.engl.fotxt-bin").str()};
+    string russian {strex(output_dir).combine_path("Core/Core.Game.russ.fotxt-bin").str()};
+    string usage_path {strex(output_dir).combine_path("Resources.usage.json").str()};
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("input/Game.engl.fotxt"), "[Game engl]\nGreeting = \"Hello\"\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/Data.json"), "{}"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/dev/First.fopro"), "[ProtoItem]\n$Name = First\n"));
+    REQUIRE(fs::write_file(strex(temp_dir).combine_path("other/dev/Second.fopro"), "[ProtoItem]\n$Name = Second\n"));
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.BakeLanguages = engl russ
+Baking.ClientTextCollections = Game
+Baking.ExcludeContent = other/dev/**
+[ResourcePack]
+Name = Core
+InputDirs = input
+Bakers = Text
+[ResourcePack]
+Name = Other
+InputDirs = other
+Bakers = RawCopy
+)",
+        output_dir)
+            .str()};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    auto bake {[&]() -> nlohmann::json {
+        MasterBaker baker {&settings};
+        REQUIRE(baker.BakeAll());
+        return ReadBakerSetupReport(output_dir);
+    }};
+
+    REQUIRE(bake().at("mode").at("fullRebuild") == true);
+    REQUIRE(fs::exists(russian));
+    CHECK(fs::read_file(russian) == fs::read_file(english));
+    auto original {fs::read_file(usage_path)};
+    REQUIRE(original.has_value());
+
+    SECTION("Old translations added and removed")
+    {
+        REQUIRE(fs::write_file(extra_source, "[Game russ]\nGreeting = \"Privet\"\n"));
+        SetBakerSetupFileWriteTime(extra_source, std::filesystem::file_time_type::clock::now() - std::chrono::hours {1});
+        nlohmann::json added {};
+        added = bake();
+        CHECK(added.at("mode").at("fullRebuild") == false);
+        const nlohmann::json& other {FindBakerSetupReportEntry(added.at("packs"), "Other")};
+        const nlohmann::json& raw_copy {FindBakerSetupReportEntry(other.at("bakers"), RawCopyBaker::NAME)};
+        CHECK(raw_copy.at("outputs").at("scheduled").at("count") == 0);
+        CHECK(raw_copy.at("outputs").at("upToDate").at("count") == 1);
+        CHECK(fs::read_file(russian) != fs::read_file(english));
+
+        REQUIRE(fs::remove_file(extra_source));
+        CHECK(bake().at("mode").at("fullRebuild") == false);
+        CHECK(fs::read_file(russian) == fs::read_file(english));
+    }
+    SECTION("Removed collection does not survive next to a sibling")
+    {
+        string source {strex(temp_dir).combine_path("input/Obsolete.engl.fotxt").str()};
+        string output {strex(output_dir).combine_path("Core/Core.Obsolete.russ.fotxt-bin-server").str()};
+        REQUIRE(fs::write_file(source, "[Obsolete engl]\nGreeting = \"Farewell\"\n"));
+        REQUIRE(bake().at("mode").at("fullRebuild") == false);
+        REQUIRE(fs::exists(output));
+        REQUIRE(fs::remove_file(source));
+        CHECK(bake().at("mode").at("fullRebuild") == false);
+        CHECK_FALSE(fs::exists(output));
+    }
+    SECTION("Excluded content of a different pack changes text filters")
+    {
+        REQUIRE(fs::remove_file(strex(temp_dir).combine_path("other/dev/First.fopro")));
+        CHECK(bake().at("totals").at("outputsScheduled") == 2);
+    }
+
+    CHECK(bake().at("totals").at("outputsScheduled") == 0);
+    CHECK(fs::read_file(usage_path) == original);
+}
+
+TEST_CASE("BakerMasterMetadataMembershipAndStaleMapRoots")
+{
+    string temp_dir {MakeTempBakerSetupDir("metadata_membership")};
+    string output_dir {strex(temp_dir).combine_path("output").str()};
+    string first {strex(temp_dir).combine_path("input/First.cs").str()};
+    string second {strex(temp_dir).combine_path("input/Second.cs").str()};
+    string metadata {strex(output_dir).combine_path("Metadata/Metadata.fometa-client").str()};
+    scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
+
+    REQUIRE(fs::write_file(first, "///@ Enum CoverageSide First = 1\n"));
+
+    GlobalSettings settings {true};
+    settings.SetupDefaultSettings();
+    ConfigFile config {strex(R"(Baking.BakeOutput = {}
+Baking.SingleThreadBaking = True
+Baking.FilterResources = True
+[ResourcePack]
+Name = Metadata
+InputDirs = input
+Bakers = Metadata
+)",
+        output_dir)
+            .str()};
+    settings.ApplyConfigFile(config, temp_dir);
+
+    MasterBaker baker {&settings};
+    REQUIRE(baker.BakeAll());
+    auto original {fs::read_file(metadata)};
+    REQUIRE(original.has_value());
+
+    SECTION("Membership changes without newer timestamps")
+    {
+        REQUIRE(fs::write_file(second, "///@ Enum CoverageSide Second = 2\n"));
+        SetBakerSetupFileWriteTime(second, std::filesystem::file_time_type::clock::now() - std::chrono::hours {1});
+        REQUIRE(baker.BakeAll());
+        CHECK(fs::read_file(metadata) != original);
+
+        REQUIRE(fs::remove_file(second));
+        REQUIRE(baker.BakeAll());
+        CHECK(fs::read_file(metadata) == original);
+
+        REQUIRE(fs::remove_file(first));
+        REQUIRE(baker.BakeAll());
+        CHECK_FALSE(fs::exists(metadata));
+    }
+    SECTION("A partial script build cannot leave metadata mounted until the final sweep")
+    {
+        REQUIRE(fs::remove_file(first));
+        REQUIRE(fs::remove_file(strex(output_dir).combine_path("Resources.build-hash")));
+        REQUIRE(fs::remove_file(strex(output_dir).combine_path("Resources.usage.json")));
+
+        bool removed_before_validation {false};
+        baker.SetProgressCallback(
+            [&](const MasterBakerProgress& progress) {
+                if (progress.Stage == "validate") {
+                    removed_before_validation = !fs::exists(metadata);
+                }
+            },
+            [] {});
+
+        REQUIRE(baker.BakeAll());
+        CHECK(ReadBakerSetupReport(output_dir).at("mode").at("rebuildReason") == "missing_build_hash");
+        CHECK(removed_before_validation);
+    }
+    SECTION("Unclaimed maps cannot contribute roots or fail their parsing")
+    {
+        string stale {strex(output_dir).combine_path("Metadata/Stale.fomap-bin-server").str()};
+        REQUIRE(fs::write_file(stale, "obsolete map format"));
+        REQUIRE(baker.BakeAll());
+        CHECK_FALSE(fs::exists(stale));
+        CHECK(ReadBakerSetupReport(output_dir).at("totals").at("outputsScheduled") == 0);
+    }
+}
+
 TEST_CASE("BakerMasterResourceUsageRebuildsCompleteManifest")
 {
     string temp_dir {MakeTempBakerSetupDir("resource_usage")};
@@ -1603,8 +1820,8 @@ TEST_CASE("BakerMasterClientTextCollections")
 
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"Speech 1 = \"Halt\"\n"}));
-    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"1 = \"Hello wasteland\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Dialogs.engl.fotxt").str(), string_view {"[Dialogs engl]\nSpeech 1 = \"Halt\"\n"}));
+    REQUIRE(fs::write_file(strex(input_dir).combine_path("Game.engl.fotxt").str(), string_view {"[Game engl]\n1 = \"Hello wasteland\"\n"}));
 
     auto bake {[&](string_view client_text_collections) -> nlohmann::json {
         GlobalSettings settings {true};

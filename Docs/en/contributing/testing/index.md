@@ -490,8 +490,9 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_NetworkServer.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
 - `Source/Tests/Test_ServerEngine.cpp`
+- `Source/Tests/Test_ServerEntityLoading.cpp` — `ServerContainerSectionMoveSurvivesReload` puts two items of the same prototype into one section. It moves only one to another section of the same bag and checks the IDs returned by `Item.GetItems` before and after unloading and reloading the owner. Section keys filter instances. Any merging of quantities belongs to the project.
 - `Source/Tests/Test_ServerEventContracts.cpp`
-- `Source/Tests/Test_ServerItems.cpp`
+- `Source/Tests/Test_ServerItems.cpp` — `ServerItemDetachedMoves` changes a live property before cloning, checks the copy and original independently, and verifies that refusing a clone or a cyclic move leaves nested items with their holders.
 - `Source/Tests/Test_ServerMapOperations.cpp`
 - `Source/Tests/Test_SecureChannel.cpp`
 

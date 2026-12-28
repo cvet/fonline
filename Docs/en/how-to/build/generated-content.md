@@ -81,7 +81,12 @@ BuildPackages()
 FinalizeProjectGeneration()
 ```
 
-`SetupCodeGeneration()` reads Engine/project native sources, tags, templates and options. Script compilation and baking depend on `ForceCodeGeneration`; incremental baking cannot bypass native metadata generation.
+`SetupCodeGeneration()` registers native sources, templates, options and generator inputs.
+Native targets, script compilation and resource baking share `CodeGeneration`.
+When its inputs are current, the build checks for missing files and skips regenerating the C++ API.
+`ForceBakeResources` forces resource conversion. To regenerate native files explicitly,
+run `cmake --build <build-dir> --config RelWithDebInfo --target ForceCodeGeneration`
+before building consumers.
 
 Reconfigure after changing CMake options, source registration, stage hooks, generated templates, or the Engine pin. Build the smallest target that compiles the affected generated source.
 
@@ -113,7 +118,7 @@ For Managed C# projects:
 cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 ```
 
-`ManagedScriptBaker` follows `ForceCodeGeneration`, generates target API/`.gen.csproj`/`.gen.sln` and compiles assemblies without full baking. Delivery still requires `BakeResources`/`ForceBakeResources`: the `Managed` baker packs target assemblies and `ManagedRuntime/`. Fix generated C# at its native metadata, config, CoreScripts, analyzer or baker owner, then regenerate; see [Managed C#](../scripting/managed-csharp.md).
+`ManagedScriptBaker` follows `CodeGeneration`, generates target API/`.gen.csproj`/`.gen.sln` and compiles assemblies without full baking. Delivery still requires `BakeResources`/`ForceBakeResources`: the `Managed` baker packs target assemblies and `ManagedRuntime/`. Fix generated C# at its native metadata, config, CoreScripts, analyzer or baker owner, then regenerate; see [Managed C#](../scripting/managed-csharp.md).
 
 For Native C++ projects there is no separate compile target. The `NativeScript` baker runs during `BakeResources`, writes a CMake project into `NativeScript.GeneratedDir`, and builds one library per role. An executable that links such a library statically must be rebuilt after the bake; see [Native C++ Scripting](../scripting/native-cpp.md).
 

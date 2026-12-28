@@ -96,6 +96,145 @@ namespace
         CHECK_FALSE(sender.NeedSend(BumpTime(send_time, timeout_ms - 1)));
         CHECK(sender.NeedSend(BumpTime(send_time, timeout_ms)));
     }
+
+    struct SimulatedLink
+    {
+        int64_t RoundTripMs {};
+        int32_t LossPercent {};
+        size_t BytesPerMs {}; // Bottleneck rate toward the receiver
+        size_t QueueBytes {}; // Packets beyond this backlog at the bottleneck are dropped
+        size_t ReceiverSocketBytes {}; // Packets beyond this backlog between receiver frames are dropped
+        int64_t ReceiverFrameMs {};
+        bool ShortAcks {}; // The receiver reports only the acknowledgements of the packet header, like an older build
+    };
+
+    struct TransferResult
+    {
+        int64_t TimeMs {};
+        size_t SentPackets {};
+        size_t NeededPackets {};
+        int64_t KilobytesPerSecond {};
+    };
+
+    // Sends one bulk stream over a link with a bottleneck queue, random loss and a receiver that reads once per frame
+    auto RunBulkTransfer(const UdpTransportOptions& options, const SimulatedLink& link, size_t data_size) -> TransferResult
+    {
+        constexpr int64_t sender_tick_ms {16};
+        constexpr int64_t time_limit_ms {600000};
+        constexpr size_t wire_overhead {60};
+
+        nanotime base_time {nanotime(int64_t {1})};
+        random_generator random {12345};
+        UdpOrderedChannel sender {options};
+        UdpOrderedChannel receiver {options};
+        vector<uint8_t> data {};
+        data.resize(data_size);
+
+        for (size_t i {0}; i != data.size(); i++) {
+            data[i] = numeric_cast<uint8_t>(i % 251);
+        }
+
+        deque<pair<int64_t, vector<uint8_t>>> forward_link {};
+        deque<pair<int64_t, vector<uint8_t>>> backward_link {};
+        deque<vector<uint8_t>> receiver_socket {};
+        size_t receiver_socket_bytes {0};
+        float64_t link_free_ms {0.0};
+        size_t consumed {0};
+        size_t received {0};
+        bool intact {true};
+        int64_t last_sender_tick {-sender_tick_ms};
+        TransferResult result {};
+        result.NeededPackets = (data_size + options.MaxPayload - 1) / options.MaxPayload;
+
+        int64_t now_ms {0};
+
+        for (; received != data_size && now_ms != time_limit_ms; now_ms++) {
+            nanotime now {BumpTime(base_time, now_ms)};
+
+            while (!forward_link.empty() && forward_link.front().first <= now_ms) {
+                vector<uint8_t> packet {std::move(forward_link.front().second)};
+                forward_link.pop_front();
+
+                if (receiver_socket_bytes + packet.size() <= link.ReceiverSocketBytes) {
+                    receiver_socket_bytes += packet.size();
+                    receiver_socket.emplace_back(std::move(packet));
+                }
+            }
+
+            if (now_ms % link.ReceiverFrameMs == 0) {
+                for (const auto& packet : receiver_socket) {
+                    UdpPacketInfo info {};
+                    REQUIRE(TryParseUdpPacket(packet, info));
+                    receiver.HandleIncomingPayload(info, now);
+                }
+
+                receiver_socket.clear();
+                receiver_socket_bytes = 0;
+
+                vector<vector<uint8_t>> acks {};
+                receiver.PrepareOutput({}, acks, now);
+
+                for (auto& ack : acks) {
+                    if (random.next_between(0, 99) >= link.LossPercent) {
+                        backward_link.emplace_back(now_ms + link.RoundTripMs / 2, std::move(ack));
+                    }
+                }
+
+                vector<uint8_t> ready {};
+                receiver.ExtractReadyData(ready);
+
+                for (uint8_t value : ready) {
+                    intact = intact && value == numeric_cast<uint8_t>(received % 251);
+                    received++;
+                }
+            }
+
+            bool sender_woken {false};
+
+            while (!backward_link.empty() && backward_link.front().first <= now_ms) {
+                UdpPacketInfo info {};
+                REQUIRE(TryParseUdpPacket(backward_link.front().second, info));
+
+                if (link.ShortAcks) {
+                    info.Payload = {};
+                }
+
+                sender.HandleIncomingPayload(info, now);
+                backward_link.pop_front();
+                sender_woken = true;
+            }
+
+            if (sender_woken || now_ms - last_sender_tick >= sender_tick_ms) {
+                last_sender_tick = now_ms;
+                vector<vector<uint8_t>> packets {};
+
+                if (consumed != data_size || sender.NeedSend(now)) {
+                    consumed += sender.PrepareOutput(BytesTail(data, consumed), packets, now);
+                }
+
+                for (auto& packet : packets) {
+                    result.SentPackets++;
+                    float64_t backlog_ms {std::max(link_free_ms - numeric_cast<float64_t>(now_ms), 0.0)};
+
+                    if (backlog_ms * numeric_cast<float64_t>(link.BytesPerMs) > numeric_cast<float64_t>(link.QueueBytes)) {
+                        continue;
+                    }
+
+                    link_free_ms = std::max(link_free_ms, numeric_cast<float64_t>(now_ms)) + numeric_cast<float64_t>(packet.size() + wire_overhead) / numeric_cast<float64_t>(link.BytesPerMs);
+
+                    if (random.next_between(0, 99) >= link.LossPercent) {
+                        forward_link.emplace_back(iround<int64_t>(link_free_ms) + link.RoundTripMs / 2, std::move(packet));
+                    }
+                }
+            }
+        }
+
+        CHECK(intact);
+        CHECK(received == data_size);
+        result.TimeMs = std::max(now_ms, int64_t {1});
+        result.KilobytesPerSecond = numeric_cast<int64_t>(received) / result.TimeMs;
+        return result;
+    }
 }
 
 TEST_CASE("NetworkUdp::Packets")
@@ -332,7 +471,7 @@ TEST_CASE("NetworkUdp::OrderedChannel")
         size_t consumed_first {sender.PrepareOutput(data, wire, base_time)};
         CHECK(consumed_first == 16);
         CHECK(wire.size() == 2);
-        CHECK_FALSE(sender.CanAcceptPayload());
+        CHECK_FALSE(sender.CanAcceptPayload(base_time));
 
         // Try sending more — nothing should fit until window opens
         auto leftover {BytesTail(data, consumed_first)};
@@ -346,7 +485,7 @@ TEST_CASE("NetworkUdp::OrderedChannel")
         receiver.PrepareOutput({}, ack_wire, base_time);
         REQUIRE(FeedAll(ack_wire, sender, base_time) > 0);
 
-        CHECK(sender.CanAcceptPayload());
+        CHECK(sender.CanAcceptPayload(base_time));
 
         vector<vector<uint8_t>> wire_after {};
         size_t consumed_after {sender.PrepareOutput(leftover, wire_after, BumpTime(base_time, 10))};
@@ -404,7 +543,8 @@ TEST_CASE("NetworkUdp::OrderedChannel")
         UdpPacketInfo info {};
         REQUIRE(TryParseUdpPacket(ack_wire[0], info));
         CHECK(info.Type == UdpPacketType::KeepAlive);
-        CHECK(info.Payload.empty());
+        CHECK(info.Payload.size() == 1);
+        CHECK(info.Payload.front() == 0);
 
         // Second call must not re-emit (ack already consumed)
         vector<vector<uint8_t>> ack_wire2 {};
@@ -480,7 +620,7 @@ TEST_CASE("NetworkUdp::OrderedChannel")
         sender.Reset();
         CHECK(sender.GetSessionId() == 0U);
         CHECK_FALSE(sender.HasSession());
-        CHECK(sender.CanAcceptPayload());
+        CHECK(sender.CanAcceptPayload(base_time));
         CHECK_FALSE(sender.HasReadyData());
         CHECK_FALSE(sender.NeedSend(BumpTime(base_time, 1000)));
     }
@@ -664,6 +804,337 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
         CHECK_THROWS_AS(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 0)), NetworkUdpException);
         CHECK_THROWS_AS(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 300, 200, 0, /*max resend*/ 200)), NetworkUdpException);
         CHECK_NOTHROW(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 200, 200, 0, /*max resend*/ 200)));
+    }
+}
+
+TEST_CASE("NetworkUdp::LossRecovery")
+{
+    nanotime base_time {nanotime(int64_t {1})};
+    nanotime ack_time {BumpTime(base_time, 60)};
+
+    // Sends numbered one-byte packets and returns them unparsed, so a case decides which of them arrive
+    auto send_numbered {[&](UdpOrderedChannel& sender, size_t count) -> vector<vector<uint8_t>> {
+        vector<uint8_t> data {};
+        data.resize(count);
+
+        for (size_t i {0}; i != count; i++) {
+            data[i] = numeric_cast<uint8_t>(i % 251);
+        }
+
+        vector<vector<uint8_t>> wire {};
+        REQUIRE(sender.PrepareOutput(data, wire, base_time) == count);
+        REQUIRE(wire.size() == count);
+        return wire;
+    }};
+
+    auto acknowledge {[&](UdpOrderedChannel& receiver, UdpOrderedChannel& sender, bool header_only) {
+        vector<vector<uint8_t>> ack_wire {};
+        receiver.PrepareOutput({}, ack_wire, ack_time);
+        REQUIRE(ack_wire.size() == 1);
+
+        UdpPacketInfo info {};
+        REQUIRE(TryParseUdpPacket(ack_wire.front(), info));
+        CHECK(info.Type == UdpPacketType::KeepAlive);
+
+        if (header_only) {
+            info.Payload = {};
+        }
+
+        sender.HandleIncomingPayload(info, ack_time);
+    }};
+
+    auto resent_sequences {[&](UdpOrderedChannel& sender, nanotime now) -> vector<uint32_t> {
+        vector<vector<uint8_t>> wire {};
+        sender.PrepareOutput({}, wire, now);
+        vector<uint32_t> sequences {};
+
+        for (const auto& packet : wire) {
+            UdpPacketInfo info {};
+            REQUIRE(TryParseUdpPacket(packet, info));
+            CHECK(info.Type == UdpPacketType::Payload);
+            sequences.emplace_back(info.Sequence);
+        }
+
+        return sequences;
+    }};
+
+    SECTION("LaterDeliveriesResendTheMissingPacketAtOnce")
+    {
+        UdpOrderedChannel sender {MakeOptions(1)};
+        UdpOrderedChannel receiver {MakeOptions(64)};
+        vector<vector<uint8_t>> wire {send_numbered(sender, 5)};
+        wire.erase(wire.begin() + 1);
+        FeedAll(wire, receiver, base_time);
+        acknowledge(receiver, sender, false);
+
+        CHECK(sender.NeedSend(ack_time));
+        CHECK(resent_sequences(sender, ack_time) == vector<uint32_t> {2});
+        CHECK_FALSE(sender.NeedSend(ack_time));
+    }
+
+    SECTION("SlightReorderingDoesNotResend")
+    {
+        UdpOrderedChannel sender {MakeOptions(1)};
+        UdpOrderedChannel receiver {MakeOptions(64)};
+        vector<vector<uint8_t>> wire {send_numbered(sender, 4)};
+        wire.erase(wire.begin() + 1);
+        FeedAll(wire, receiver, base_time);
+        acknowledge(receiver, sender, false);
+
+        CHECK_FALSE(sender.NeedSend(ack_time));
+        CHECK(resent_sequences(sender, ack_time).empty());
+    }
+
+    SECTION("AcknowledgementsPastTheHeaderBitsRevealFarLosses")
+    {
+        UdpOrderedChannel sender {MakeOptions(1)};
+        UdpOrderedChannel receiver {MakeOptions(64)};
+        vector<vector<uint8_t>> wire {send_numbered(sender, 200)};
+        wire.erase(wire.begin() + 149);
+        wire.erase(wire.begin() + 1);
+        FeedAll(wire, receiver, base_time);
+        acknowledge(receiver, sender, false);
+
+        CHECK(sender.GetPendingBytes() == 2);
+        CHECK(resent_sequences(sender, ack_time) == vector<uint32_t> {2, 150});
+    }
+
+    SECTION("HeaderOnlyPeerGetsNoCopiesOfUnreportedPackets")
+    {
+        UdpOrderedChannel sender {MakeOptions(1)};
+        UdpOrderedChannel receiver {MakeOptions(64)};
+        vector<vector<uint8_t>> wire {send_numbered(sender, 200)};
+        wire.erase(wire.begin() + 1);
+        FeedAll(wire, receiver, base_time);
+        acknowledge(receiver, sender, true);
+
+        // The header bits end at packet 33, and the timeout says nothing about the packets after it
+        CHECK(sender.GetPendingBytes() == 168);
+        CHECK(resent_sequences(sender, ack_time) == vector<uint32_t> {2});
+        CHECK(resent_sequences(sender, BumpTime(ack_time, 1000)) == vector<uint32_t> {2});
+    }
+
+    SECTION("AcknowledgementBitsRespectThePacketBudget")
+    {
+        UdpOrderedChannel sender {MakeOptions(1, 4096)};
+        UdpOrderedChannel receiver {MakeOptions(16)};
+        vector<vector<uint8_t>> wire {send_numbered(sender, 1000)};
+        wire.erase(wire.begin());
+        FeedAll(wire, receiver, base_time);
+
+        vector<vector<uint8_t>> ack_wire {};
+        receiver.PrepareOutput({}, ack_wire, base_time);
+        REQUIRE(ack_wire.size() == 1);
+        UdpPacketInfo info {};
+        REQUIRE(TryParseUdpPacket(ack_wire.front(), info));
+        CHECK(info.Payload.size() == 16);
+    }
+
+    SECTION("StreamLeavesInPacedBursts")
+    {
+        UdpOrderedChannel sender {MakeOptions(1000, 1024 * 1024)};
+        vector<uint8_t> data {};
+        data.resize(200000);
+        vector<vector<uint8_t>> wire {};
+        size_t first_burst {sender.PrepareOutput(data, wire, base_time)};
+        CHECK(first_burst >= 32 * 1024);
+        CHECK(first_burst < 34 * 1024);
+        CHECK_FALSE(sender.CanAcceptPayload(base_time));
+
+        // The rest of the first window follows as time passes, and then it waits for acknowledgements
+        nanotime later {BumpTime(base_time, 50)};
+        REQUIRE(sender.CanAcceptPayload(later));
+        size_t second_burst {sender.PrepareOutput(BytesTail(data, first_burst), wire, later)};
+        CHECK(first_burst + second_burst >= 64 * 1024);
+        CHECK(first_burst + second_burst < 66 * 1024);
+        CHECK_FALSE(sender.CanAcceptPayload(BumpTime(base_time, 500)));
+    }
+}
+
+TEST_CASE("NetworkUdp::SendWindow")
+{
+    nanotime base_time {nanotime(int64_t {1})};
+    constexpr size_t max_bytes {1024 * 1024};
+    constexpr size_t initial_bytes {64 * 1024};
+    constexpr size_t packet_bytes {1000};
+    UdpSendWindow window {max_bytes};
+
+    auto run_round {[&](size_t delivered_packets, size_t lost_packets, bool limited, int64_t round_trip_ms, int64_t time_ms) {
+        for (size_t i {0}; i != delivered_packets; i++) {
+            window.RegisterDelivery(packet_bytes);
+        }
+        for (size_t i {0}; i != lost_packets; i++) {
+            window.RegisterLoss(packet_bytes);
+        }
+
+        window.RegisterRoundTrip(std::chrono::milliseconds {round_trip_ms}, BumpTime(base_time, time_ms));
+
+        if (limited) {
+            window.RegisterLimit();
+        }
+
+        window.FinishRound();
+    }};
+
+    REQUIRE(window.GetBytes() == initial_bytes);
+
+    SECTION("GrowsOnlyWhileItHoldsTheStreamBack")
+    {
+        run_round(60, 0, false, 50, 0);
+        CHECK(window.GetBytes() == initial_bytes);
+
+        run_round(60, 0, true, 50, 50);
+        CHECK(window.GetBytes() == initial_bytes * 2);
+
+        for (int64_t round {0}; round != 10; round++) {
+            run_round(60, 0, true, 50, 100 + round * 50);
+        }
+
+        CHECK(window.GetBytes() == max_bytes);
+    }
+
+    SECTION("RandomLossDoesNotShrinkIt")
+    {
+        run_round(95, 5, true, 50, 0);
+        CHECK(window.GetBytes() == initial_bytes * 2);
+
+        // One lost packet of a sparse exchange is no congestion either
+        run_round(1, 2, false, 50, 50);
+        CHECK(window.GetBytes() == initial_bytes * 2);
+    }
+
+    SECTION("HeavyLossShrinksItOncePerTwoRounds")
+    {
+        run_round(80, 20, true, 50, 0);
+        size_t shrunk_bytes {window.GetBytes()};
+        CHECK(shrunk_bytes < initial_bytes);
+        CHECK(shrunk_bytes > initial_bytes / 2);
+
+        // The next round still reports packets of the wider window
+        run_round(80, 20, true, 50, 50);
+        CHECK(window.GetBytes() == shrunk_bytes);
+
+        run_round(80, 20, true, 50, 100);
+        CHECK(window.GetBytes() < shrunk_bytes);
+
+        // After the first congestion it probes the link carefully
+        size_t bytes_before_growth {window.GetBytes()};
+        run_round(80, 0, true, 50, 150);
+        run_round(80, 0, true, 50, 200);
+        CHECK(window.GetBytes() == bytes_before_growth + bytes_before_growth / 4);
+    }
+
+    SECTION("QueueingDelayStopsAndThenShrinksIt")
+    {
+        run_round(60, 0, false, 50, 0);
+        run_round(60, 0, true, 100, 50);
+        CHECK(window.GetBytes() == initial_bytes);
+
+        run_round(60, 0, true, 200, 100);
+        CHECK(window.GetBytes() < initial_bytes);
+    }
+
+    SECTION("LongerPathStopsCountingAsAQueue")
+    {
+        run_round(60, 0, false, 50, 0);
+
+        // The base expires in two ten-second halves
+        run_round(60, 0, false, 300, 10000);
+        run_round(60, 0, false, 300, 20000);
+        run_round(60, 0, false, 300, 20300);
+        size_t settled_bytes {window.GetBytes()};
+        run_round(60, 0, true, 300, 20600);
+        CHECK(window.GetBytes() > settled_bytes);
+    }
+
+    SECTION("StallsKeepAFloor")
+    {
+        window.HandleStall();
+        window.HandleStall();
+        CHECK(window.GetBytes() == initial_bytes / 2);
+
+        for (int32_t stall {0}; stall != 10; stall++) {
+            window.FinishRound();
+            window.HandleStall();
+        }
+
+        CHECK(window.GetBytes() == 16 * 1024);
+
+        window.Reset();
+        CHECK(window.GetBytes() == initial_bytes);
+    }
+
+    SECTION("SmallCeilingBoundsIt")
+    {
+        UdpSendWindow small_window {1024};
+        CHECK(small_window.GetBytes() == 1024);
+        small_window.HandleStall();
+        CHECK(small_window.GetBytes() == 1024);
+    }
+}
+
+TEST_CASE("NetworkUdp::BulkThroughput")
+{
+    constexpr size_t data_size {4 * 1024 * 1024};
+    UdpTransportOptions options {MakeOptions(1200, 1024 * 1024, 150, 500, 1, 5000)};
+
+    // With a fixed 64 KiB window and resends by timeout the fast link gave 1023, 508 and 25 KB/s at 60 ms
+    // for 0, 1 and 5% of loss, and 256, 174 and 21 KB/s at 250 ms
+    auto check_speed {[&](const SimulatedLink& link, int64_t min_speed, size_t max_sent_percent) {
+        TransferResult result {RunBulkTransfer(options, link, data_size)};
+        CAPTURE(link.RoundTripMs, link.LossPercent, link.BytesPerMs, link.ShortAcks, result.KilobytesPerSecond, result.SentPackets, result.NeededPackets);
+        CHECK(result.KilobytesPerSecond >= min_speed);
+        CHECK(result.SentPackets * 100 <= result.NeededPackets * max_sent_percent);
+    }};
+
+    SECTION("FastLink")
+    {
+        SimulatedLink link {.RoundTripMs = 60, .LossPercent = 0, .BytesPerMs = 10000, .QueueBytes = 1000000, .ReceiverSocketBytes = 2 * 1024 * 1024, .ReceiverFrameMs = 16, .ShortAcks = false};
+        check_speed(link, 4000, 101);
+        link.LossPercent = 1;
+        check_speed(link, 3500, 110);
+        link.LossPercent = 5;
+        check_speed(link, 3000, 115);
+
+        link.RoundTripMs = 250;
+        link.LossPercent = 0;
+        check_speed(link, 1500, 101);
+        link.LossPercent = 1;
+        check_speed(link, 1300, 110);
+        link.LossPercent = 5;
+        check_speed(link, 1200, 115);
+    }
+
+    SECTION("HeaderOnlyReceiver")
+    {
+        SimulatedLink link {.RoundTripMs = 60, .LossPercent = 0, .BytesPerMs = 10000, .QueueBytes = 1000000, .ReceiverSocketBytes = 65536, .ReceiverFrameMs = 16, .ShortAcks = true};
+        check_speed(link, 1500, 101);
+        link.LossPercent = 1;
+        check_speed(link, 1000, 110);
+        link.LossPercent = 5;
+        check_speed(link, 400, 115);
+
+        link.RoundTripMs = 250;
+        link.LossPercent = 0;
+        check_speed(link, 1000, 101);
+        link.LossPercent = 1;
+        check_speed(link, 350, 110);
+        link.LossPercent = 5;
+        check_speed(link, 120, 115);
+    }
+
+    SECTION("SlowLink")
+    {
+        SimulatedLink link {.RoundTripMs = 60, .LossPercent = 0, .BytesPerMs = 200, .QueueBytes = 65536, .ReceiverSocketBytes = 2 * 1024 * 1024, .ReceiverFrameMs = 16, .ShortAcks = false};
+        check_speed(link, 160, 125);
+        link.LossPercent = 5;
+        check_speed(link, 150, 130);
+
+        // A header-only receiver on a lossy slow link once left the sender waiting for a window that nothing reopened
+        link.RoundTripMs = 250;
+        link.ReceiverSocketBytes = 65536;
+        link.ShortAcks = true;
+        check_speed(link, 60, 160);
     }
 }
 
