@@ -22968,6 +22968,18 @@
       "release_note": "Docs/en/reference/changelog.md Current - 2026-12-27 and its Russian mirror record the complete key Collection Language Key1 [Key2 [Key3]] with section prefixes, the new FotxtEntry Collection and Language fields, the removal of TextPack::LoadFromFotxt and of the collection parameter of LoadFromFotxtEntries, the TextBaker grouping by collection and language with the several-files and default-language diagnostics, the ProtoTextBaker reading of every raw file, the removal of the Pack and Language fields of RawTextSource, and the fo_formats.py, check_text_packs.py and convert_fotxt_syntax.py changes.",
       "compatibility": "Bake-time only. An unconverted raw file fails the bake with 'Text entry key must name a collection, a language and a key' instead of being read by its name; a converted file keeps its keys, collection, language, variant order and baked text, so .fotxt-bin and .fotxt-bin-server outputs stay byte-identical. Two files declaring one complete key for one collection and language now fail instead of one of them being dropped, and a collection without default-language entries fails instead of being normalized away. Native binders and LoadFromFotxt callers fail to compile until migrated. Runtime keys, the baked format, runtime lookup, $Text, Baking.ProtoTextPacks, Baking.ClientTextCollections, the network compatibility marker, Managed ABI identity, updater and persisted data are unchanged.",
       "owner": "localization"
+    },
+    {
+      "domain": "agent-protocol",
+      "change_id": "agent-protocol-change.modified.0d1feaa575455041",
+      "baseline_contract_sha256": "93099433e0279ccd8e4680e418d34f3a39610956ec82990efa0e317330b427c8",
+      "current_contract_sha256": "3428e8287fddea7268efc4a74cfecf5ba548b5d342c1acef5066762cabfc6268",
+      "classification": "breaking",
+      "rationale": "Offline recordings can now keep a rider attached to the correct carrier and model seat. The renderer reports the verified attachment count so that a caller can reject an unsupported scene.",
+      "migration": "Follow Docs/en/how-to/project/agent-host.md. Resolve the carrier to its zero-based row in the filtered scene, supply a valid seat and configure the project mount resolver. Require the exact sampledMounts value when requesting mounted actors.",
+      "release_note": "The Engine changelog owner will cover offline rider placement and the sampledMounts result under the agent interface.",
+      "compatibility": "The wire version remains fonline-agent/1. Existing scenes may omit mount. Strict response readers must accept sampledMounts even for zero riders. Old clients cannot confirm seating, so render mounted scenes with the matching client and project assets.",
+      "owner": "agent-interface"
     }
   ]
 }

@@ -181,6 +181,7 @@ public:
     [[nodiscard]] auto IsStartingError() const noexcept -> bool { return _startingError; }
     [[nodiscard]] auto IsShutdownInProgress() const noexcept -> bool { return _shutdownInProgress.load(); }
     [[nodiscard]] auto IsRestoredFromSnapshot() const noexcept -> bool { return _restoreSnapshot.has_value(); }
+    [[nodiscard]] auto TracksMapSceneAttachments() const noexcept -> bool { return _mapSceneRecorder && _mapSceneRecorder->TracksAttachments(); }
     [[nodiscard]] auto IsSimulationPaused() const noexcept -> bool { return _simulationPaused.load(std::memory_order_acquire); }
     [[nodiscard]] auto GetSessionState() const noexcept -> ServerSessionState;
     [[nodiscard]] auto GetHealthInfo() const -> string;
@@ -223,6 +224,7 @@ public:
     void RegisterSnapshotEligibilityCheck(SnapshotEligibilityCheck check);
     void StartMapSceneCapture(timespan interval, function<bool(MapSceneFrame&&)> consume, MapSceneOptions options = {});
     void RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
+    void RecordMapSceneAttachmentChange(ptr<const Critter> first, ptr<const Critter> second, bool committed) noexcept;
     // Inspects this thread's direct lock owners only. Never widens the cover or looks up a world entity
     auto TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFrame>;
     // A refusal leaves the sampler and the copy cooldown unchanged. The callback runs under the delivery lock
@@ -535,6 +537,7 @@ private:
     auto CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>;
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;
     void CountServerStatsJob() noexcept;
+    [[nodiscard]] auto CanObserveScriptExit(const SyncContext& context) const noexcept -> bool;
     void CompleteDeferredMapScenes(SyncContext& context, bool script_release = false);
     auto FindHeldSceneMap(ident_t map_id) -> refcount_nptr<Map>;
 

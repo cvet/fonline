@@ -1109,6 +1109,24 @@ auto ModelInstance::HasAnimation(CritterStateAnim state_anim, CritterActionAnim 
     return it != _modelInfo->_animIndexes.end();
 }
 
+#if FO_HAVE_AGENT_CLIENT
+auto ModelInstance::GetFrozenBodyTrack() const -> optional<pair<int32_t, timespan>>
+{
+    // A failed selection retains the requested enum values even when it disables both tracks
+    if (!_bodyAnimController || !is_enum_set(_playbackFlags, ModelAnimFlags::Freeze)) {
+        return std::nullopt;
+    }
+
+    auto track {_bodyAnimController->GetTrackState(_curTrack)};
+
+    if (!track.Enabled || track.ClipIndex < 0 || !is_float_equal(track.Speed, 0.0f) || !is_float_equal(track.Weight, 1.0f)) {
+        return std::nullopt;
+    }
+
+    return std::make_pair(_bodyAnimController->GetTrackAnimation(_curTrack), track.Position);
+}
+#endif
+
 auto ModelInstance::ResolveAnimation(CritterStateAnim& state_anim, CritterActionAnim& action_anim) -> bool
 {
     return _modelInfo->GetAnimationIndex(state_anim, action_anim, nullptr) != -1;

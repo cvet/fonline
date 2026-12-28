@@ -72,6 +72,7 @@ public:
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
+    [[nodiscard]] auto IsSceneAttachmentInTransit() const noexcept -> bool;
     [[nodiscard]] auto HasAttachedCritters() const noexcept -> bool;
     [[nodiscard]] auto GetAttachedCritters() noexcept -> span<ptr<Critter>>;
     [[nodiscard]] auto GetAttachedCritters() const noexcept -> const_span<ptr<Critter>>;
@@ -105,6 +106,8 @@ public:
     void ChangeDir(mdir dir);
     void LockMapTransfers() noexcept;
     void UnlockMapTransfers() noexcept;
+    void BeginSceneAttachmentTransfer() noexcept;
+    void EndSceneAttachmentTransfer() noexcept;
     void ClearAllAssociations() noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
@@ -164,6 +167,7 @@ private:
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
     auto GetBroadcastRecipients(nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
     void RefreshMapMoveDestinations();
+    void ChangeAttachment(ptr<Critter> master, bool attached);
 
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
     uint64_t _movingRevision {};
@@ -197,6 +201,7 @@ private:
     unordered_set<ident_t> _visibleItems {};
     shared_ptr<OffMapGroup> _offMapGroup {};
     int32_t _lockMapTransfers {};
+    std::atomic<uint32_t> _sceneAttachmentTransfers {};
     EntityLock _ownedLock {};
 };
 

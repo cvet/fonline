@@ -167,7 +167,34 @@ auto ServerEngine::RunScriptContext(const function<void()>& callback) -> timespa
     ScopedSyncContext nested {};
 
     callback();
-    return nested.GetContext().GetLockWaitDuration();
+
+    auto& context {nested.GetContext()};
+
+    if (_mapSceneRecorder && _mapSceneRecorder->TracesPassTimings() && _mapSceneRecorder->HasDeferredSamples() && CanObserveScriptExit(context)) {
+        for (auto& owner : context._heldLockOwners) {
+            if (auto map {owner.as_ptr().dyn_cast<Map>()}; map && map->GetEngine() == this) {
+                _mapSceneRecorder->TraceScriptExit(map);
+            }
+        }
+    }
+
+    return context.GetLockWaitDuration();
+}
+
+auto ServerEngine::CanObserveScriptExit(const SyncContext& context) const noexcept -> bool
+{
+    // Do not observe a nested transaction or a script holding singleton locks
+    if (context._heldLockOwners.empty() || !context._singletonLocks.empty() || IsShutdownInProgress() || IsSimulationPaused()) {
+        return false;
+    }
+
+    for (auto outer {context._previousContext}; outer; outer = outer->_previousContext) {
+        if (!outer->IsEmpty()) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void ServerEngine::ReleaseScriptCover()
@@ -175,19 +202,8 @@ void ServerEngine::ReleaseScriptCover()
     auto context {RequireCurrentSyncContext()};
     scope_exit release {[context]() mutable noexcept { context->Release(); }};
 
-    // Only explicit script releases are observation points. Leave nested transactions and singleton holds alone
-    if (context->_heldLockOwners.empty() || !context->_singletonLocks.empty() || IsShutdownInProgress() || IsSimulationPaused()) {
+    if (!_mapSceneRecorder || !_mapSceneRecorder->SamplesBeforeScriptRelease() || !_mapSceneRecorder->HasDeferredSamples() || !CanObserveScriptExit(*context)) {
         return;
-    }
-
-    if (!_mapSceneRecorder || !_mapSceneRecorder->SamplesBeforeScriptRelease() || !_mapSceneRecorder->HasDeferredSamples()) {
-        return;
-    }
-
-    for (auto outer {context->_previousContext}; outer; outer = outer->_previousContext) {
-        if (!outer->IsEmpty()) {
-            return;
-        }
     }
 
     safe_call([this, &context] { CompleteDeferredMapScenes(*context, true); });
@@ -351,6 +367,13 @@ void ServerEngine::RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment mom
 {
     if (_mapSceneRecorder) {
         _mapSceneRecorder->RecordBoundary(map, moment);
+    }
+}
+
+void ServerEngine::RecordMapSceneAttachmentChange(ptr<const Critter> first, ptr<const Critter> second, bool committed) noexcept
+{
+    if (_mapSceneRecorder) {
+        _mapSceneRecorder->RecordAttachmentChange(first, second, committed);
     }
 }
 
@@ -1644,6 +1667,7 @@ void ServerEngine::Shutdown()
         logging::write("Map scene samples completed by map owners: {}", _mapSceneRecorder->GetJobSampleCount());
 
         const auto& passes {_mapSceneRecorder->GetPassReport()};
+        logging::write("Map scene instances: last_active={} peak_active={}", passes.LastActiveMaps, passes.PeakActiveMaps);
         logging::write("Map scene passes: full={} retry={} max_full_lag_ns={} max_retry_lag_ns={} max_scan_ns={}",
             passes.Full, passes.Retry, passes.MaxFullLag.nanoseconds(), passes.MaxRetryLag.nanoseconds(), passes.MaxScan.nanoseconds());
 
@@ -1655,6 +1679,8 @@ void ServerEngine::Shutdown()
         }
 
         if (_mapSceneRecorder->TracesPassTimings()) {
+            logging::write("Map scene script exits: requests={} missed={} busy={}", _mapSceneRecorder->GetScriptExitRequestCount(),
+                _mapSceneRecorder->GetScriptExitMissCount(), _mapSceneRecorder->GetScriptExitBusyCount());
             logging::write("Map scene cycle trace: stored={} overwritten={}", passes.Stored, passes.Overwritten);
 
             for (size_t i {0}; i < passes.Stored; i++) {

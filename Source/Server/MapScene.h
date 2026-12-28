@@ -36,6 +36,15 @@ struct MapSceneAppearance
     hstring Style {};
 };
 
+struct MapSceneAttachmentChange
+{
+    nanotime Time {};
+    ident_t FirstMap {};
+    ident_t First {};
+    ident_t SecondMap {};
+    ident_t Second {};
+};
+
 struct MapSceneOptions
 {
     bool IncludeBoundaries {};
@@ -56,6 +65,10 @@ struct MapSceneOptions
     function<MapSceneAppearance(ptr<const Critter>, const MapSceneCritter&)> SelectCritterAppearance {};
     // Read-only under map cover. Identify entities marked for player lifecycle that can never be player characters
     function<bool(ptr<const Critter>)> IsNonPlayerActor {};
+    // Read only the covered carrier and rider. Slot zero is required, a missing slot excludes the whole group
+    function<optional<uint8_t>(ptr<const Critter>, ptr<const Critter>)> SelectMountSeat {};
+    // Concurrent, under existing endpoint cover and outside frame delivery. An empty change invalidates the capture
+    function<void(optional<MapSceneAttachmentChange>)> OnAttachmentChange {};
 };
 
 struct MapSceneEquipment
@@ -79,6 +92,7 @@ struct MapSceneCritter
     int32_t MovingSpeed {};
     optional<mdir> MoveDir {};
     bool Blocked {true};
+    bool AttachmentInTransit {};
     vector<MapSceneEquipment> Equipment {};
     small_vector<int32_t, 24> Visuals {};
     MapSceneAppearance Appearance {};
@@ -107,6 +121,18 @@ struct MapSceneEye
     vector<ident_t> Items {};
 };
 
+struct MapSceneRider
+{
+    ident_t Actor {};
+    uint8_t Seat {};
+};
+
+struct MapSceneSeatGroup
+{
+    ident_t Carrier {};
+    vector<MapSceneRider> Riders {};
+};
+
 struct MapSceneFrame
 {
     nanotime Time {};
@@ -121,6 +147,8 @@ struct MapSceneFrame
     bool HasView {};
     vector<MapSceneEye> Eyes {};
     timespan CaptureToHandoff {};
+    vector<MapSceneSeatGroup> Seating {};
+    vector<ident_t> UnresolvedSeating {};
 };
 
 // The caller covers the live map. The frame holds no entities, but its hashes belong to the server's hash pool
@@ -162,6 +190,8 @@ struct MapScenePassReport
 {
     int64_t Full {};
     int64_t Retry {};
+    size_t LastActiveMaps {};
+    size_t PeakActiveMaps {};
     timespan MaxFullLag {};
     timespan MaxRetryLag {};
     timespan MaxScan {};
@@ -179,12 +209,17 @@ public:
 
     [[nodiscard]] auto SamplesBeforeScriptRelease() const noexcept -> bool { return _options.SampleBeforeScriptRelease; }
     [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
+    [[nodiscard]] auto TracksAttachments() const noexcept -> bool { return (_options.SelectMountSeat || _options.OnAttachmentChange) && _active; }
     [[nodiscard]] auto TracesPassTimings() const noexcept -> bool { return _options.TracePassTimings; }
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
     [[nodiscard]] auto GetDeferredSampleCount() const noexcept -> uint64_t { return _deferredSamples.load(std::memory_order_relaxed); }
     [[nodiscard]] auto GetJobSampleCount() const noexcept -> uint64_t { return _jobSamples.load(std::memory_order_relaxed); }
     [[nodiscard]] auto GetMissedSampleCount() const noexcept -> uint64_t { return _missedSamples.load(std::memory_order_relaxed); }
+
+    [[nodiscard]] auto GetScriptExitRequestCount() const noexcept -> uint64_t { return _scriptExitRequests.load(std::memory_order_relaxed); }
+    [[nodiscard]] auto GetScriptExitMissCount() const noexcept -> uint64_t { return _scriptExitMisses.load(std::memory_order_relaxed); }
+    [[nodiscard]] auto GetScriptExitBusyCount() const noexcept -> uint64_t { return _scriptExitBusy.load(std::memory_order_relaxed); }
 
     [[nodiscard]] auto HasDeferredSamples() const noexcept -> bool { return _waiting.load(std::memory_order_relaxed) != 0 && _active; }
 
@@ -198,9 +233,12 @@ public:
     auto TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool;
     // Only for boundary observers, before releasing the job's exclusive map lock
     void CompleteDeferredSample(ptr<Map> map) noexcept;
+    // Observe an existing request without copying state or changing its retry schedule
+    void TraceScriptExit(ptr<const Map> map) noexcept;
     // A busy handoff leaves the request with the normal retry path
     void TrySampleBeforeScriptRelease(ptr<const Map> map) noexcept;
     void RecordBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
+    void RecordAttachmentChange(ptr<const Critter> first, ptr<const Critter> second, bool committed) noexcept;
 
     // Detached observation under the caller's exclusive cover. Does not publish or acknowledge a periodic request
     auto TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>;
@@ -209,6 +247,12 @@ public:
 
 private:
     static constexpr size_t TRACE_CAPACITY = 256;
+
+    struct PendingSample
+    {
+        optional<uint64_t> Request {};
+        bool SeenAtScriptExit {};
+    };
 
     struct CoveredCopy
     {
@@ -238,13 +282,17 @@ private:
     unordered_map<ident_t, nanotime> _lastCopy FO_TSA_GUARDED_BY(_delivery) {};
 
     // Retain a completed entry until the sampler acknowledges it. A later cycle has its own request number
-    unordered_map<ident_t, optional<uint64_t>> _requests FO_TSA_GUARDED_BY(_delivery) {};
+    unordered_map<ident_t, PendingSample> _requests FO_TSA_GUARDED_BY(_delivery) {};
     std::atomic<size_t> _waiting {};
     std::atomic<uint64_t> _deferredSamples {};
     std::atomic<uint64_t> _jobSamples {};
     std::atomic<uint64_t> _missedSamples {};
+    std::atomic<uint64_t> _scriptExitRequests {};
+    std::atomic<uint64_t> _scriptExitMisses {};
+    std::atomic<uint64_t> _scriptExitBusy {};
     std::atomic_bool _active {true};
 
+    size_t _activeMapsInPass {};
     MapScenePassReport _passReport {};
     vector<MapSceneCycle> _trace {};
     size_t _nextTrace {};

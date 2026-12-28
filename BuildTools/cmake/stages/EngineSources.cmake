@@ -301,6 +301,7 @@ AppendList(FO_CLIENT_BASE_SOURCE
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/AnimationMovement.h"
     "${FO_ENGINE_ROOT}/Source/Client/Client-Agent.cpp"
+    "${FO_ENGINE_ROOT}/Source/Client/Client-Agent.h"
     "${FO_ENGINE_ROOT}/Source/Client/Client.cpp"
     "${FO_ENGINE_ROOT}/Source/Client/Client.h"
     "${FO_ENGINE_ROOT}/Source/Client/ClientConnection.cpp"

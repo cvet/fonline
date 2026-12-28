@@ -37,6 +37,7 @@ Critter::~Critter()
     FO_VERIFY_AND_CONTINUE(_visibleCrModes.empty(), "Server critter has visible critter modes during destruction", GetId(), _visibleCrModes.size());
     FO_VERIFY_AND_CONTINUE(_visibleItems.empty(), "Server critter has visible items during destruction", GetId(), _visibleItems.size());
     FO_VERIFY_AND_CONTINUE(_lockMapTransfers == 0, "Server critter has locked map transfers during destruction", GetId(), _lockMapTransfers);
+    FO_VERIFY_AND_CONTINUE(!IsSceneAttachmentInTransit(), "Server critter has an active attachment transfer during destruction", GetId());
 }
 
 void Critter::ClearAllAssociations() noexcept
@@ -85,6 +86,25 @@ void Critter::UnlockMapTransfers() noexcept
     // The destructor requires _lockMapTransfers == 0
     FO_VALIDATE_ENTITY(LOCKED);
     _lockMapTransfers--;
+}
+
+auto Critter::IsSceneAttachmentInTransit() const noexcept -> bool
+{
+    FO_VALIDATE_ENTITY(NONE);
+    return _sceneAttachmentTransfers.load(std::memory_order_acquire) != 0;
+}
+
+void Critter::BeginSceneAttachmentTransfer() noexcept
+{
+    FO_VALIDATE_ENTITY(NONE);
+    _sceneAttachmentTransfers.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void Critter::EndSceneAttachmentTransfer() noexcept
+{
+    // A nested transfer can leave a retained rider under a different map or already destroyed
+    FO_VALIDATE_ENTITY(NONE);
+    _sceneAttachmentTransfers.fetch_sub(1, std::memory_order_acq_rel);
 }
 
 auto Critter::HasPlayer() const noexcept -> bool
@@ -544,10 +564,7 @@ void Critter::AttachToCritter(ptr<Critter> cr)
         StopMoving(MovingState::Stopped);
     }
 
-    cr->AddAttachedCritter(this);
-    _attachmentRevision = _engine->NextRevision();
-    SetIsAttached(true);
-    SetAttachMaster(cr->GetId());
+    ChangeAttachment(cr, true);
 
     SendAndBroadcast_Attachments();
     cr->SendAndBroadcast_Attachments();
@@ -564,10 +581,7 @@ void Critter::DetachFromCritter(bool publish)
     auto cr {_engine->EntityMngr.GetCritter(GetAttachMaster())};
     FO_VERIFY_AND_THROW(cr, "Attach master not found");
 
-    cr->RemoveAttachedCritter(this);
-    _attachmentRevision = _engine->NextRevision();
-    SetIsAttached(false);
-    SetAttachMaster({});
+    ChangeAttachment(cr, false);
 
     if (publish) {
         // A destroying endpoint is removed normally and cannot publish attachment snapshots
@@ -578,6 +592,33 @@ void Critter::DetachFromCritter(bool publish)
             cr->SendAndBroadcast_Attachments();
         }
     }
+}
+
+void Critter::ChangeAttachment(ptr<Critter> master, bool attached)
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    // The pair is committed before either broadcast, even when a transfer suppresses the detach notification
+    bool committed {};
+    auto notify {scope_exit([this, master, &committed]() noexcept {
+        if (_engine->TracksMapSceneAttachments()) {
+            _engine->RecordMapSceneAttachmentChange(this, master, committed);
+        }
+    })};
+
+    ident_t master_id {attached ? master->GetId() : ident_t {}};
+    GetPropertiesForEdit()->SetCorePair(GetPropertyIsAttached(), attached, GetPropertyAttachMaster(), master_id, [this, master, attached]() mutable {
+        if (attached) {
+            master->AddAttachedCritter(this);
+        }
+        else {
+            master->RemoveAttachedCritter(this);
+        }
+
+        _attachmentRevision = _engine->NextRevision();
+    });
+
+    committed = true;
 }
 
 void Critter::MoveAttachedCritters()

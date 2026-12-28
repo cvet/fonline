@@ -203,6 +203,31 @@ destroyed before the call completes.
   fields arrive as an empty vector or string. Validate combinations and style
   names against project content. The tool rejects either field without a handler.
   When using these fields, require `sampledAppearance: true` in the response.
+- For a rider, add a `mount` object with exactly two integer fields, for example
+  `{"row":0,"seat":2}`. Set `row` to the carrier's zero-based index in the final
+  `critters` array after filtering. Either order is valid. Set `seat` to a number
+  from 0 to 255, unique on that carrier. The carrier cannot itself have a mount.
+  Give the rider zero `speed` and omit `moveDir`. An explicit `animation` can still
+  sample an action after mounting.
+- Use 3D models for both participants and the prototype's own model for the carrier.
+  Leave attachment and sprite hiding to the tool. Keep `traits` consistent with
+  `player`. A 3D client rejects an isolated `IsAttached` flag even in a scene
+  without declared mounts.
+- Register `ClientEngine::ApplySceneMount` to handle these requests. For each
+  participant it receives the prototype, detached properties after appearance
+  selection, an optional rider seat and a list of occupied seats. For the carrier
+  the optional is empty. Return one bone name per occupied seat in the supplied
+  ascending order. Each must resolve to a seat and a bone on the carrier model,
+  with a distinct joint per seat. For a rider the optional contains its seat,
+  including zero, and the list is empty. Apply the project's seating properties
+  and return an empty vector. Validate roles, prototypes and seat assignments
+  against project data. Missing support or an invalid attachment fails the call.
+- After drawing and before writing the PNG, the client checks the links, child
+  models and seat bones. Every successful response includes `sampledMounts`,
+  the integer count of mounted riders, zero for an unmounted scene. Older clients
+  may ignore the mount field. When requesting mounts, discard the image unless the
+  count matches the number of submitted riders exactly. This count cannot reveal
+  an omitted rider or prove that a participant is in the camera's view.
 - A critter's `equipment` array contains `slot` and `proto` pairs. Its `traits` object
   maps public synchronized or immutable common enum and boolean property names to
   integers (0 or 1 for booleans and 0–65535 for enum values). Send only the data authorized for the picture.

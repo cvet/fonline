@@ -1,7 +1,7 @@
 // FOnline Engine
 // SPDX-License-Identifier: MIT
 
-#include "Common.h"
+#include "Client-Agent.h"
 
 #include "Application.h"
 #include "Client.h"
@@ -14,10 +14,6 @@
 
 #if FO_HAVE_AGENT_CLIENT
 
-FO_DISABLE_WARNINGS_PUSH()
-#include <json.hpp>
-FO_DISABLE_WARNINGS_POP()
-
 FO_BEGIN_NAMESPACE
 
 // A capture travels inline as base64 inside one protocol line, which the host caps at a megabyte
@@ -28,11 +24,22 @@ static constexpr string_view AGENT_CAPTURE_SCHEMA {R"({"type":"object","properti
 static constexpr string_view AGENT_WINDOW_SET_SCHEMA {R"({"type":"object","properties":{"width":{"type":"integer","minimum":1},"height":{"type":"integer","minimum":1},"x":{"type":"integer"},"y":{"type":"integer"},"fullscreen":{"type":"boolean"},"minimize":{"type":"boolean"}},"additionalProperties":false})"};
 static constexpr string_view AGENT_INPUT_SCHEMA {R"({"type":"object","properties":{"events":{"type":"array","items":{"type":"object","properties":{"type":{"type":"string","enum":["mouseMove","mouseDown","mouseUp","click","wheel","keyDown","keyUp","key","text"]},"x":{"type":"integer"},"y":{"type":"integer"},"button":{"type":"string","enum":["left","right","middle"]},"delta":{"type":"integer"},"key":{"type":"string"},"text":{"type":"string"}},"required":["type"],"additionalProperties":false}}},"required":["events"],"additionalProperties":false})"};
 
+struct ScenePlacement
+{
+    ident_t Id {};
+    ident_t Master {};
+    optional<uint8_t> Seat {};
+    vector<size_t> Riders {};
+    vector<uint8_t> Seats {};
+    ClientEngine::SceneMountInfo Mount {};
+};
+
 static auto BuildClientStateJson(ptr<ClientEngine> client) -> string;
 static auto BuildWindowJson(ptr<const IAppWindow> window) -> nlohmann::json;
 static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, nptr<const RenderTexture> source) -> AgentToolResult;
-static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args) -> refcount_ptr<MapView>;
-static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row);
+static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args, vector<AgentSceneMount>& mounts) -> refcount_ptr<MapView>;
+static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row, ScenePlacement& placement);
+static void ApplyScenePose(ptr<ClientEngine> client, ptr<CritterHexView> cr, const nlohmann::json& row);
 static void AddSceneItem(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row);
 static auto SceneHex(const nlohmann::json& point, msize size) -> mpos;
 static auto SceneOffset(const nlohmann::json& offset) -> ipos16;
@@ -157,7 +164,8 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
             int32_t frame {SceneInteger(args.at("frame"), 0, 999999)};
 
             try {
-                auto scene {CreateScene(this, args.at("scene"))};
+                vector<AgentSceneMount> mounts {};
+                auto scene {CreateScene(this, args.at("scene"), mounts)};
                 auto release_scene {scope_exit([&]() noexcept { safe_call([&] { scene->DestroySelf(); }); })};
 
                 // Draw and read back in the same main-loop call, before the next interface pass can replace the frame
@@ -176,12 +184,13 @@ void ClientEngine::RegisterClientAgentTools(bool with_input)
                 SprMngr.EndScene();
                 abort_on_fail.release();
 
+                int32_t sampled_mounts {VerifyAgentSceneMounts(scene, mounts)};
                 isize32 size {};
                 vector<ucolor> pixels {CaptureScreen(0, size)};
                 string path {fs::make_writable_path(Settings->Common.UserWritablePath, strex("scene-{}.png", frame).str())};
                 ImageWriter::WritePng(path, size, pixels);
 
-                nlohmann::json result {{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}};
+                nlohmann::json result {{"frame", frame}, {"width", size.width}, {"height", size.height}, {"path", path}, {"sampledMounts", sampled_mounts}};
 
                 for (const auto& row : args.at("scene").at("critters")) {
                     if (row.contains("moveDir")) {
@@ -377,7 +386,7 @@ static auto CaptureScreenJson(ptr<ClientEngine> client, const AgentCall& call, n
     return MakeSuccess(result);
 }
 
-static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args) -> refcount_ptr<MapView>
+static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args, vector<AgentSceneMount>& mounts) -> refcount_ptr<MapView>
 {
     FO_TRACE_ZONE(Map);
 
@@ -426,19 +435,208 @@ static auto CreateScene(ptr<ClientEngine> client, const nlohmann::json& args) ->
         AddSceneItem(client, scene, row);
     }
 
-    for (const auto& row : args.at("critters")) {
-        AddSceneCritter(client, scene, row);
-    }
+    auto placements {PopulateAgentSceneCritters(client, scene, args.at("critters"))};
 
     int32_t zoom {SceneInteger(args.at("zoom"), 600, 5000)};
     scene->InstantZoom(numeric_cast<float32_t>(zoom) / 1000.0f, {0.5f, 0.5f});
     scene->InstantScrollTo(SceneHex(args.at("center"), scene->GetSize()));
     scene->RebuildMap();
 
+    mounts = std::move(placements);
     return scene;
 }
 
-static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row)
+auto PopulateAgentSceneCritters(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& rows) -> vector<AgentSceneMount>
+{
+    FO_VERIFY_AND_THROW(rows.is_array(), "Invalid scene actors");
+
+    bool has_mounts {};
+
+    for (const auto& row : rows) {
+        if (row.contains("mount")) {
+            has_mounts = true;
+            break;
+        }
+    }
+
+    if (!has_mounts) {
+        for (const auto& row : rows) {
+            ScenePlacement placement {};
+            AddSceneCritter(client, scene, row, placement);
+        }
+
+        return {};
+    }
+
+#if FO_ENABLE_3D
+    FO_VERIFY_AND_THROW(client->ApplySceneMount, "Scene mounts are not configured");
+
+    // Reserve all local identities before creating any equipment. A rider can precede its carrier
+    vector<ScenePlacement> actors {};
+    actors.resize(rows.size());
+
+    for (auto& actor : actors) {
+        actor.Id = scene->GenTempEntityId();
+    }
+
+    for (size_t i {}; i < rows.size(); i++) {
+        const auto& row = rows.at(i);
+
+        if (!row.contains("mount")) {
+            continue;
+        }
+
+        const auto& mount = row.at("mount");
+        FO_VERIFY_AND_THROW(mount.is_object() && mount.size() == 2 && mount.contains("row") && mount.contains("seat"), "Invalid scene mount");
+        size_t master {numeric_cast<size_t>(SceneInteger(mount.at("row"), 0, numeric_cast<int32_t>(rows.size() - 1)))};
+        uint8_t seat {numeric_cast<uint8_t>(SceneInteger(mount.at("seat"), 0, 255))};
+        FO_VERIFY_AND_THROW(i != master && !rows.at(master).contains("mount"), "Nested scene mount");
+        FO_VERIFY_AND_THROW(!row.contains("moveDir") && SceneInteger(row.at("speed"), -32767, 32767) == 0, "A mounted actor cannot walk");
+        FO_VERIFY_AND_THROW(row.at("hex") == rows.at(master).at("hex") && row.at("offset") == rows.at(master).at("offset"), "A mounted actor must share its carrier's position");
+
+        actors[i].Master = actors[master].Id;
+        actors[i].Seat = seat;
+        actors[master].Riders.emplace_back(i);
+    }
+
+    for (auto& actor : actors) {
+        std::ranges::sort(actor.Riders, [&actors](size_t a, size_t b) { return actors[a].Seat < actors[b].Seat; });
+
+        for (size_t rider : actor.Riders) {
+            uint8_t seat {actors[rider].Seat.value()};
+            FO_VERIFY_AND_THROW(actor.Seats.empty() || actor.Seats.back() != seat, "Repeated scene seat");
+            actor.Seats.emplace_back(seat);
+        }
+    }
+
+    for (size_t i {}; i < rows.size(); i++) {
+        AddSceneCritter(client, scene, rows.at(i), actors[i]);
+    }
+
+    vector<AgentSceneMount> mounts {};
+
+    for (const auto& actor : actors) {
+        if (actor.Riders.empty()) {
+            continue;
+        }
+
+        auto carrier {scene->GetCritter(actor.Id)};
+        FO_VERIFY_AND_THROW(carrier && carrier->IsModel() && !carrier->IsMounted(), "Missing scene carrier model");
+
+        auto master {carrier.hold_ref()};
+        vector<ident_t> attached {};
+        unordered_set<uint32_t> joints {};
+
+        for (size_t i {}; i < actor.Riders.size(); i++) {
+            hstring bone {actor.Mount.Bones[i]};
+            auto seat {master->GetModel()->GetInformation()->FindSeat(bone)};
+            FO_VERIFY_AND_THROW(bone && seat && master->GetModel()->FindBone(bone), "Missing scene seat bone");
+            bool unique {joints.emplace(seat->SeatJoint).second};
+            FO_VERIFY_AND_THROW(unique, "Scene seats share a bone");
+            attached.emplace_back(actors[actor.Riders[i]].Id);
+        }
+
+        master->SetAttachedCritters(std::move(attached));
+
+        for (size_t i {}; i < actor.Riders.size(); i++) {
+            size_t index {actor.Riders[i]};
+            auto passenger {scene->GetCritter(actors[index].Id)};
+            FO_VERIFY_AND_THROW(passenger && passenger->IsModel() && !passenger->IsMounted(), "Missing scene rider model");
+            FO_VERIFY_AND_THROW(scene->GetCritter(actor.Id) == carrier && master->IsModel(), "Missing scene carrier");
+
+            auto rider {passenger.hold_ref()};
+            hstring bone {actor.Mount.Bones[i]};
+            auto seat {master->GetModel()->GetInformation()->FindSeat(bone)};
+            FO_VERIFY_AND_THROW(seat, "Missing scene seat");
+
+            AgentSceneMount mount {};
+            mount.Master = actor.Id;
+            mount.Rider = rider->GetId();
+            mount.MasterModel = master->GetModelName();
+            mount.RiderModel = rider->GetModelName();
+            mount.Bone = bone;
+            mount.Joint = seat->SeatJoint;
+
+            master->MountCritter(rider, bone);
+            FO_VERIFY_AND_THROW(scene->GetCritter(actor.Id) == carrier && scene->GetCritter(actors[index].Id) == passenger && rider->IsMounted() && rider->GetModel(), "Scene changed during mounting");
+
+            // Mounting creates a new child model and resets its pose
+            auto child {rider->GetModel()->shared_from_this()};
+            const auto& row {rows.at(index)};
+            ApplyScenePose(client, rider, row);
+
+            auto track {child->GetFrozenBodyTrack()};
+            FO_VERIFY_AND_THROW(track, "Missing sampled rider animation");
+
+            mount.Child = child;
+            mount.State = child->GetStateAnim();
+            mount.Action = child->GetActionAnim();
+            mount.Track = *track;
+
+            const auto& idle {actors[index].Mount.IdlePose};
+
+            if (idle && !row.contains("animation")) {
+                FO_VERIFY_AND_THROW(mount.State == idle->first && mount.Action == idle->second && child->HasAnimation(mount.State, mount.Action), "Missing seated idle animation");
+            }
+
+            mounts.emplace_back(std::move(mount));
+        }
+    }
+
+    (void)VerifyAgentSceneMounts(scene, mounts);
+    return mounts;
+#else
+    throw SceneAppearanceException("Scene mounts require 3D models");
+#endif
+}
+
+auto VerifyAgentSceneMounts(ptr<MapView> scene, const_span<AgentSceneMount> mounts) -> int32_t
+{
+#if FO_ENABLE_3D
+    unordered_set<ident_t> riders {};
+    size_t count {};
+
+    for (const auto& cr : scene->GetCritters()) {
+        if (cr->IsMounted()) {
+            count++;
+        }
+
+        FO_VERIFY_AND_THROW(cr->IsMounted() == cr->GetIsAttached() && cr->GetMountMaster() == cr->GetAttachMaster(), "Unexpected detached scene rider");
+        FO_VERIFY_AND_THROW(std::ranges::equal(cr->GetMountedCritters(), cr->GetAttachedCritters()), "Incomplete scene attachment");
+    }
+
+    FO_VERIFY_AND_THROW(count == mounts.size(), "Incomplete scene mount count");
+
+    for (const auto& mount : mounts) {
+        bool unique {riders.emplace(mount.Rider).second};
+        auto master {scene->GetCritter(mount.Master)};
+        auto rider {scene->GetCritter(mount.Rider)};
+        FO_VERIFY_AND_THROW(unique && master && rider && master != rider, "Missing scene mount participant");
+        FO_VERIFY_AND_THROW(master->GetMap() == scene && rider->GetMap() == scene, "Unexpected scene mount map");
+        FO_VERIFY_AND_THROW(master->GetHex() == rider->GetHex() && master->GetHexOffset() == rider->GetHexOffset(), "Incorrect scene rider position");
+        FO_VERIFY_AND_THROW(!master->GetHideSprite() && !master->IsMounted() && !master->GetIsAttached() && !master->GetAttachMaster() && master->GetModelName() == mount.MasterModel, "Invalid scene carrier");
+        FO_VERIFY_AND_THROW(!master->IsMapSpriteValid() || master->IsMapSpriteVisible(), "Hidden scene carrier sprite");
+        FO_VERIFY_AND_THROW(rider->GetHideSprite() && !rider->IsMapSpriteVisible() && rider->GetIsAttached() && rider->GetAttachMaster() == mount.Master && rider->GetModelName() == mount.RiderModel, "Invalid scene rider");
+        FO_VERIFY_AND_THROW(rider->IsMounted() && rider->GetMountMaster() == mount.Master && rider->GetMountSeat() == mount.Bone && std::ranges::count(master->GetMountedCritters(), mount.Rider) == 1, "Missing scene rider attachment");
+
+        auto carrier {master->GetModel()};
+        auto child {rider->GetModel()};
+        FO_VERIFY_AND_THROW(carrier && !carrier->IsMounted() && child && child->IsMounted() && child->GetParent() == carrier && child->GetMountSeat() == mount.Bone, "Incorrect scene model attachment");
+        FO_VERIFY_AND_THROW(mount.Child.lock().get() == child.get() && child->GetStateAnim() == mount.State && child->GetActionAnim() == mount.Action && child->GetFrozenBodyTrack() == mount.Track, "Scene rider pose changed");
+
+        auto seat {carrier->GetInformation()->FindSeat(mount.Bone)};
+        FO_VERIFY_AND_THROW(seat && seat->SeatJoint == mount.Joint && carrier->FindBone(mount.Bone), "Invalid scene model seat");
+    }
+
+    return numeric_cast<int32_t>(count);
+#else
+    ignore_unused(scene);
+    FO_VERIFY_AND_THROW(mounts.empty(), "Scene mounts require 3D models");
+    return 0;
+#endif
+}
+
+static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const nlohmann::json& row, ScenePlacement& placement)
 {
     auto proto {client->GetProtoCritter(client->Hashes.to_hashed_string(row.at("proto").get<string>()))};
     FO_VERIFY_AND_THROW(proto, "Unknown scene critter prototype");
@@ -527,15 +725,36 @@ static void AddSceneCritter(ptr<ClientEngine> client, ptr<MapView> scene, const 
         client->ApplySceneAppearance(client, props, equipment, layers, style);
     }
 
+    if (placement.Master || !placement.Riders.empty()) {
+        FO_VERIFY_AND_THROW(!actor.GetIsAttached() && !actor.GetAttachMaster() && !actor.GetHideSprite() && actor.GetControlledByPlayer() == row.at("player").get<bool>(), "Conflicting scene attachment traits");
+        FO_VERIFY_AND_THROW(placement.Master || actor.GetModelName() == proto->GetModelName(), "Unexpected scene carrier model");
+
+        placement.Mount = client->ApplySceneMount(proto, props, placement.Seat, placement.Seats);
+        FO_VERIFY_AND_THROW(placement.Mount.Bones.size() == placement.Riders.size(), "Incomplete scene seat resolution");
+
+        if (placement.Master) {
+            actor.SetAttachMaster(placement.Master);
+            actor.SetIsAttached(true);
+            actor.SetHideSprite(true);
+        }
+    }
+
     mpos hex {SceneHex(row.at("hex"), scene->GetSize())};
     mdir dir {SceneInteger(row.at("dir"), 0, 359)};
     actor.SetDir(dir);
-    auto cr {scene->AddMapperCritter(proto->GetProtoId(), hex, dir, make_nptr(&props))};
+    auto cr {scene->AddMapperCritter(proto->GetProtoId(), hex, dir, make_nptr(&props), placement.Id)};
 
     for (const auto& [slot, equipped] : equipment) {
         cr->AddMapperInvItem(scene->GenTempEntityId(), equipped, slot, nullptr);
     }
 
+    if (!placement.Master) {
+        ApplyScenePose(client, cr, row);
+    }
+}
+
+static void ApplyScenePose(ptr<ClientEngine> client, ptr<CritterHexView> cr, const nlohmann::json& row)
+{
     int32_t speed {SceneInteger(row.at("speed"), -32767, 32767)};
     int32_t phase {SceneInteger(row.at("phase"), 0, 999)};
     auto state {CritterStateAnim::None};

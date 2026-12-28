@@ -3,9 +3,11 @@
 
 #include "Common.h"
 
+#include "DataSource.h"
 #include "MapScene.h"
 #include "Movement.h"
 #include "PropertiesSerializer.h"
+#include "ResourceDefaults.h"
 #include "Test_EntityLifecycleHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -18,6 +20,34 @@ void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupC
 void Server_Critter_LeaveOffMapGroup(ptr<Critter> self);
 void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, ptr<Map> map);
 map<string, string> Server_Game_DbGetRecord(ptr<ServerEngine> server, hstring collectionName, ident_t id);
+
+// The starter enumerates baked maps before OnStart on every backend. Leave all files to the real test source
+class MapSceneTransferStartup final : public DataSource
+{
+public:
+    explicit MapSceneTransferStartup(function<void()> install) :
+        _install {std::move(install)}
+    {
+    }
+
+    [[nodiscard]] auto IsDiskDir() const -> bool override { return false; }
+    [[nodiscard]] auto GetPackName() const -> string_view override { return "MapSceneTransferStartup"; }
+    [[nodiscard]] auto IsFileExists(string_view) const -> bool override { return false; }
+    [[nodiscard]] auto GetFileInfo(string_view, size_t&, uint64_t&) const -> bool override { return false; }
+    [[nodiscard]] auto OpenFile(string_view, size_t&, uint64_t&) const -> unique_del_nptr<const uint8_t> override { return nullptr; }
+    [[nodiscard]] auto GetFileNames(string_view, bool, string_view ext) const -> vector<string> override
+    {
+        if (ext == ResourceExtensions::FomapBinServer) {
+            std::call_once(_installed, _install);
+        }
+
+        return {};
+    }
+
+private:
+    function<void()> _install;
+    mutable std::once_flag _installed {};
+};
 
 TEST_CASE("MapSceneRestrictsPlaybackToFullVisibilityAndOnlinePlayers")
 {
@@ -172,6 +202,348 @@ TEST_CASE("MapSceneDistinguishesNonPlayerActorsFromOfflineCharacters")
     CHECK(denied.Critters.front().Blocked);
     REQUIRE(denied.Eyes.size() == 1);
     CHECK(denied.Eyes.front().Critters.size() == 1);
+}
+
+TEST_CASE("MapSceneRequiresTheWholeSeatingGroupBeforeRecordingAnySeat")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto make_actor {[&](mpos hex) {
+        auto cr {server->CreateCritter(fn("TestCritter"), true)};
+        server->MapMngr.TransferToMap(cr, map, hex, mdir {}, std::nullopt);
+        return cr;
+    }};
+
+    auto passenger {make_actor(mpos {20, 20})};
+    auto carrier {make_actor(mpos {23, 20})};
+    auto driver {make_actor(mpos {26, 20})};
+    auto first {EntityLifecycleTests::CreateLoggedPlayer(server, "SeatDriver")};
+    auto second {EntityLifecycleTests::CreateLoggedPlayer(server, "SeatPassenger")};
+    server->SwitchPlayerCritter(first, driver);
+    server->SwitchPlayerCritter(second, passenger);
+    passenger->AttachToCritter(carrier);
+    driver->AttachToCritter(carrier);
+
+    MapSceneOptions options {};
+    options.IsNonPlayerActor = [id = carrier->GetId()](ptr<const Critter> cr) { return cr->GetId() == id; };
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+    options.AllowViewItem = [](ptr<const Item>) { return true; };
+    MapSceneFrame previous {CaptureMapScene(map, options)};
+    CHECK(previous.Seating.empty());
+    CHECK(previous.UnresolvedSeating.empty());
+
+    // Neither the map order nor the attachment order is the seat order
+    optional<uint8_t> front {uint8_t {0}};
+    optional<uint8_t> rear {uint8_t {2}};
+    options.SelectMountSeat = [id = driver->GetId(), &front, &rear](ptr<const Critter>, ptr<const Critter> rider) { return rider->GetId() == id ? front : rear; };
+    MapSceneFrame full {CaptureMapScene(map, options)};
+    REQUIRE(full.Seating.size() == 1);
+    CHECK(full.Seating.front().Carrier == carrier->GetId());
+    REQUIRE(full.Seating.front().Riders.size() == 2);
+    CHECK(full.Seating.front().Riders.front().Actor == driver->GetId());
+    CHECK(full.Seating.front().Riders.front().Seat == 0);
+    CHECK(full.Seating.front().Riders.back().Actor == passenger->GetId());
+    CHECK(full.Seating.front().Riders.back().Seat == 2);
+    CHECK(full.UnresolvedSeating.empty());
+    REQUIRE(full.Eyes.size() == 2);
+    CHECK(full.Eyes.front().Id != carrier->GetId());
+    CHECK(full.Eyes.back().Id != carrier->GetId());
+
+    vector<MapSceneAttachmentChange> changes {};
+    bool invalidated {};
+    MapSceneOptions recording {};
+    recording.OnAttachmentChange = [&](optional<MapSceneAttachmentChange> change) {
+        if (change) {
+            changes.emplace_back(*change);
+        }
+        else {
+            invalidated = true;
+        }
+    };
+    MapSceneRecorder observer {std::move(recording), [](MapSceneFrame&&) { return true; }};
+    REQUIRE(observer.TracksAttachments());
+    nanotime before {nanotime::now()};
+    observer.RecordAttachmentChange(passenger, carrier, true);
+    REQUIRE(changes.size() == 1);
+    CHECK(changes.front().Time >= before);
+    CHECK(changes.front().Time <= nanotime::now());
+    CHECK(changes.front().FirstMap == map->GetId());
+    CHECK(changes.front().SecondMap == map->GetId());
+    CHECK(changes.front().First == passenger->GetId());
+    CHECK(changes.front().Second == carrier->GetId());
+    CHECK_FALSE(invalidated);
+
+    auto expect_closed {[&] {
+        MapSceneFrame frame {CaptureMapScene(map, options)};
+        CHECK(frame.Seating.empty());
+        REQUIRE(frame.UnresolvedSeating.size() == 3);
+        CHECK(frame.Eyes.empty());
+        CHECK(std::ranges::all_of(frame.Critters, [](const MapSceneCritter& cr) { return cr.Blocked; }));
+
+        for (const auto& cr : frame.Critters) {
+            CHECK(std::ranges::count(frame.UnresolvedSeating, cr.Id) == 1);
+        }
+    }};
+
+    rear.reset();
+    expect_closed();
+    rear = uint8_t {0};
+    expect_closed();
+    rear = uint8_t {2};
+    front = uint8_t {1};
+    expect_closed();
+    front = uint8_t {0};
+
+    passenger->SetHideSprite(true);
+    expect_closed();
+    passenger->SetHideSprite(false);
+    options.AllowViewCritter = [id = carrier->GetId()](ptr<const Critter> cr) { return cr->GetId() != id; };
+    expect_closed();
+    options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+
+    // A transfer can be observed before any rider has reached the destination, or after only one has
+    carrier->BeginSceneAttachmentTransfer();
+    passenger->BeginSceneAttachmentTransfer();
+    driver->BeginSceneAttachmentTransfer();
+    passenger->DetachFromCritter(false);
+    driver->DetachFromCritter(false);
+    expect_closed();
+
+    passenger->BeginSceneAttachmentTransfer();
+    passenger->EndSceneAttachmentTransfer();
+    expect_closed();
+
+    driver->AttachToCritter(carrier);
+    expect_closed();
+    passenger->AttachToCritter(carrier);
+    driver->EndSceneAttachmentTransfer();
+    passenger->EndSceneAttachmentTransfer();
+    expect_closed();
+    carrier->EndSceneAttachmentTransfer();
+    CHECK(CaptureMapScene(map, options).Seating.size() == 1);
+
+    // A one-sided reference must invalidate even the seats still listed by the carrier
+    carrier->RemoveAttachedCritter(passenger);
+    expect_closed();
+    carrier->AddAttachedCritter(passenger);
+    CHECK(CaptureMapScene(map, options).Seating.size() == 1);
+
+    passenger->DetachFromCritter();
+    carrier->AddAttachedCritter(passenger);
+    expect_closed();
+    carrier->RemoveAttachedCritter(passenger);
+
+    driver->DetachFromCritter();
+    MapSceneFrame dismounted {CaptureMapScene(map, options)};
+    CHECK(dismounted.Seating.empty());
+    CHECK(dismounted.UnresolvedSeating.empty());
+    CHECK(dismounted.Eyes.size() == 2);
+    CHECK(full.Seating.front().Riders.size() == 2);
+
+    observer.RecordAttachmentChange(passenger, carrier, false);
+    CHECK(invalidated);
+    CHECK(changes.size() == 1);
+
+    MapSceneOptions disabled {};
+    MapSceneRecorder silent {std::move(disabled), [](MapSceneFrame&&) { return true; }};
+    CHECK_FALSE(silent.TracksAttachments());
+    silent.RecordAttachmentChange(passenger, carrier, true);
+    CHECK(silent.IsActive());
+}
+
+TEST_CASE("MapSceneTracksSeatedTransfersThroughArrivalAndInterruptedReturn")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto resources {EntityLifecycleTests::MakeResources()};
+    ident_t driver_id {};
+    auto view {[&driver_id] {
+        MapSceneOptions options {};
+        options.AllowViewCritter = [](ptr<const Critter>) { return true; };
+        options.AllowViewItem = [](ptr<const Item>) { return true; };
+        options.SelectMountSeat = [&driver_id](ptr<const Critter>, ptr<const Critter> rider) -> optional<uint8_t> { return rider->GetId() == driver_id ? uint8_t {0} : uint8_t {2}; };
+        return options;
+    }};
+
+    vector<MapSceneAttachmentChange> changes {};
+    bool invalidated {};
+    MapSceneOptions recording {view()};
+    recording.IncludeBoundaries = true;
+    recording.SupplementAfter = std::chrono::seconds {1};
+    recording.OnAttachmentChange = [&](optional<MapSceneAttachmentChange> change) {
+        if (change) {
+            changes.emplace_back(*change);
+        }
+        else {
+            invalidated = true;
+        }
+    };
+
+    // Publish the constructed engine before the starter subscribes. Register the recorder inside its startup pause
+    std::promise<ptr<ServerEngine>> publication {};
+    auto published {publication.get_future()};
+    resources.AddCustomSource(safe_alloc::make_unique<MapSceneTransferStartup>([&] {
+        auto ready {published.wait_for(std::chrono::seconds {10})};
+        FO_VERIFY_AND_THROW(ready == std::future_status::ready, "Server publication timed out");
+
+        auto engine {published.get()};
+        engine->OnStart.Subscribe(Entity::EventCallbackData {.Callback = [engine, &recording](FuncCallData&) mutable {
+            engine->StartMapSceneCapture(std::chrono::seconds {1}, [](MapSceneFrame&&) { return true; }, std::move(recording));
+            return Entity::EventResult::ContinueChain;
+        }});
+    }));
+
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    publication.set_value(server);
+
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    REQUIRE(server->TracksMapSceneAttachments());
+
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+    auto origin {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    auto destination {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+    ptr<Map> from {origin->GetMaps().front()};
+    ptr<Map> to {destination->GetMaps().front()};
+
+    auto carrier {server->CrMngr.CreateCritterOnMap(fn("TestCritter"), nullptr, from, mpos {20, 20}, mdir {}).hold_ref()};
+    auto driver {server->CreateCritter(fn("TestCritter"), true)};
+    auto passenger {server->CreateCritter(fn("TestCritter"), true)};
+    driver_id = driver->GetId();
+    server->MapMngr.TransferToMap(driver, from, mpos {23, 20}, mdir {}, std::nullopt);
+    server->MapMngr.TransferToMap(passenger, from, mpos {26, 20}, mdir {}, std::nullopt);
+
+    auto first {EntityLifecycleTests::CreateLoggedPlayer(server, "TransferDriver")};
+    auto second {EntityLifecycleTests::CreateLoggedPlayer(server, "TransferPassenger")};
+    server->SwitchPlayerCritter(first, driver);
+    server->SwitchPlayerCritter(second, passenger);
+
+    auto context {server->RequireCurrentSyncContext()};
+    small_vector<ptr<ServerEntity>, 9> cover {origin, destination, from, to, carrier, driver, passenger, first, second};
+    context->SyncEntities(cover);
+
+    nanotime before {nanotime::now()};
+    passenger->AttachToCritter(carrier);
+    driver->AttachToCritter(carrier);
+    REQUIRE(changes.size() == 2);
+
+    struct Arrival
+    {
+        MapSceneFrame Source {};
+        MapSceneFrame Target {};
+        size_t Changes {};
+    };
+
+    vector<Arrival> arrivals {};
+    bool interrupt {};
+    MapSceneOptions observation {view()};
+    Entity::EventCallbackData entered {};
+    entered.SubscriptionPtr = make_ptr(&arrivals).as_uintptr();
+    entered.Callback = [&](FuncCallData&) {
+        arrivals.emplace_back(Arrival {CaptureMapScene(from, observation), CaptureMapScene(to, observation), changes.size()});
+
+        if (interrupt) {
+            server->CrMngr.DestroyCritter(carrier);
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnMapCritterIn.Subscribe(std::move(entered));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnMapCritterIn.Unsubscribe(make_ptr(&arrivals).as_uintptr()); })};
+
+    server->MapMngr.TransferToMap(carrier, to, mpos {30, 30}, mdir {}, std::nullopt);
+    REQUIRE(arrivals.size() == 3);
+    REQUIRE(changes.size() == 6);
+
+    auto check_hidden {[](const MapSceneFrame& frame, size_t expected) {
+        CHECK(frame.Critters.size() == expected);
+        CHECK(frame.UnresolvedSeating.size() == expected);
+        CHECK(frame.Seating.empty());
+        CHECK(frame.Eyes.empty());
+        CHECK(std::ranges::all_of(frame.Critters, [](const MapSceneCritter& cr) { return cr.Blocked; }));
+    }};
+
+    for (size_t i {}; i < arrivals.size(); i++) {
+        const auto& arrival {arrivals[i]};
+        CHECK(arrival.Changes == 4);
+        check_hidden(arrival.Source, 2 - i);
+        check_hidden(arrival.Target, i + 1);
+        CHECK(changes[3].Time <= arrival.Source.Time);
+        CHECK(arrival.Target.Time <= changes[4].Time);
+    }
+
+    // Only the completed transfer may become a new camera anchor, using the recorder's direct map cover
+    context->Release();
+    REQUIRE(context->TrySyncEntity(to));
+    MapSceneFrame landed {};
+    bool accepted {server->TrySubmitMapPopulationChange(to->GetId(), [&landed](MapSceneFrame&& frame) {
+        landed = std::move(frame);
+        return true;
+    })};
+    REQUIRE(accepted);
+    CHECK(landed.Time >= changes[5].Time);
+    CHECK(landed.UnresolvedSeating.empty());
+    REQUIRE(landed.Seating.size() == 1);
+    CHECK(landed.Seating.front().Carrier == carrier->GetId());
+    REQUIRE(landed.Seating.front().Riders.size() == 2);
+    CHECK(landed.Seating.front().Riders[0].Actor == driver_id);
+    CHECK(landed.Seating.front().Riders[1].Actor == passenger->GetId());
+    CHECK(landed.Eyes.size() == 2);
+
+    // Destroy the carrier at the first return callback. Both retained riders stay dismounted on the other map
+    context->SyncEntities(cover);
+    interrupt = true;
+    server->MapMngr.TransferToMap(carrier, from, mpos {20, 20}, mdir {}, std::nullopt);
+    REQUIRE(carrier->IsDestroyed());
+    REQUIRE(arrivals.size() == 4);
+    CHECK(arrivals.back().Changes == 8);
+    check_hidden(arrivals.back().Source, 1);
+    check_hidden(arrivals.back().Target, 2);
+    CHECK_FALSE(carrier->IsSceneAttachmentInTransit());
+    CHECK_FALSE(driver->IsSceneAttachmentInTransit());
+    CHECK_FALSE(passenger->IsSceneAttachmentInTransit());
+    CHECK_FALSE(driver->GetIsAttached());
+    CHECK_FALSE(passenger->GetIsAttached());
+
+    MapSceneFrame remaining {CaptureMapScene(to, observation)};
+    CHECK(remaining.UnresolvedSeating.empty());
+    CHECK(remaining.Seating.empty());
+    CHECK(remaining.Eyes.size() == 2);
+
+    REQUIRE(changes.size() == 8);
+    CHECK_FALSE(invalidated);
+    CHECK(server->TracksMapSceneAttachments());
+
+    for (size_t i {}; i < changes.size(); i++) {
+        const auto& change {changes[i]};
+        ident_t map_id {i < 4 ? from->GetId() : to->GetId()};
+        CHECK(change.Time >= before);
+        CHECK(change.Time <= remaining.Time);
+        CHECK(change.FirstMap == map_id);
+        CHECK(change.SecondMap == map_id);
+        CHECK(change.Second == landed.Seating.front().Carrier);
+        CHECK((change.First == driver_id || change.First == passenger->GetId()));
+
+        if (i % 2 != 0) {
+            CHECK(change.First != changes[i - 1].First);
+        }
+
+        before = change.Time;
+    }
 }
 
 TEST_CASE("MapSceneKeepsVisibleItemsInFrameOrderForEachViewer")

@@ -3,6 +3,7 @@
 
 #include "Common.h"
 
+#include "Client-Agent.h"
 #include "EffekseerCompiler.h"
 #include "EffekseerExtension.h"
 #include "ItemHexView.h"
@@ -3816,6 +3817,248 @@ TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
     CHECK(model->NeedForceDraw() == (mode == MODEL_QUALITY_FIXED));
 }
 
+#if FO_HAVE_AGENT_CLIENT
+TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
+{
+    constexpr string_view mesh_path {"Models/OfflineMount.fbx"};
+    constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
+    constexpr string_view description {"Model OfflineMount.fbx\nSeat Root\nSeat Limb\nAnim 1 1 OfflineMount.fbx Base\nAnim 1 3 OfflineMount.fbx Second\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    ProtoMap proto {client->Hashes.to_hashed_string("OfflineMountMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {100, 100});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {}, &proto, isize32 {640, 480}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    map->InstantScrollTo(mpos {50, 50});
+
+    nlohmann::json actor {};
+    actor = {{"proto", "UnitTestModelCritter"}, {"model", ""}, {"hex", {50, 50}}, {"offset", {0, 0}}, {"dir", 180}, {"player", true}, {"elevation", 0}, {"scale", 1000}, {"phase", 250}, {"speed", 0}, {"traits", nlohmann::json::object()}, {"equipment", nlohmann::json::array()}};
+    nlohmann::json rows {};
+    rows = nlohmann::json::array({actor, actor, actor});
+    rows.at(0)["mount"] = {{"row", 1}, {"seat", 2}};
+    rows.at(1)["player"] = false;
+    rows.at(2)["mount"] = {{"row", 1}, {"seat", 0}};
+
+    hstring root {client->Hashes.to_hashed_string("Root")};
+    hstring limb {client->Hashes.to_hashed_string("Limb")};
+    auto state {static_cast<CritterStateAnim>(1)};
+    auto driver {static_cast<CritterActionAnim>(1)};
+    auto passenger {static_cast<CritterActionAnim>(3)};
+    auto selected_driver {driver};
+
+    client->ApplySceneMount = [root, limb, state, driver, passenger](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t> occupied) -> ClientEngine::SceneMountInfo {
+        if (seat) {
+            return {.IdlePose = std::make_pair(state, *seat == 0 ? driver : passenger)};
+        }
+
+        FO_VERIFY_AND_THROW(occupied.size() == 2 && occupied.front() == 0 && occupied.back() == 2, "Unexpected scene seats");
+        return {.Bones = {root, limb}};
+    };
+
+    Entity::EventCallbackData selection {};
+    selection.Callback = [root, state, &selected_driver, passenger](FuncCallData& call) {
+        nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+        auto cr {entity.dyn_cast<CritterHexView>()};
+
+        if (cr && cr->IsMounted() && *cast_from_void<CritterAnimationContext*>(call.ArgsData[4]) == CritterAnimationContext::Default) {
+            *cast_from_void<CritterStateAnim*>(call.ArgsData[1]) = state;
+            *cast_from_void<CritterActionAnim*>(call.ArgsData[2]) = cr->GetMountSeat() == root ? selected_driver : passenger;
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    client->OnCritterAnimationPlaybackInit.Subscribe(std::move(selection));
+    auto unsubscribe {scope_exit([&client]() noexcept { client->OnCritterAnimationPlaybackInit.UnsubscribeAll(); })};
+
+    SECTION("The middle row carries both riders in seat order")
+    {
+        auto mounts {PopulateAgentSceneCritters(client, map, rows)};
+        REQUIRE(mounts.size() == 2);
+        REQUIRE(map->GetCritters().size() == 3);
+        CHECK(mounts[0].Master == map->GetCritters()[1]->GetId());
+        CHECK(mounts[0].Rider == map->GetCritters()[2]->GetId());
+        CHECK(mounts[0].Bone == root);
+        CHECK(mounts[1].Rider == map->GetCritters()[0]->GetId());
+        CHECK(mounts[1].Bone == limb);
+        CHECK(mounts[0].Action == driver);
+        CHECK(mounts[1].Action == passenger);
+        CHECK(mounts[0].Track.first != mounts[1].Track.first);
+        CHECK(mounts[0].Track.second > timespan::zero);
+        CHECK(VerifyAgentSceneMounts(map, mounts) == 2);
+        CHECK_FALSE(client->GetCurMap());
+
+        CHECK_THROWS_AS(VerifyAgentSceneMounts(map, {}), VerificationException);
+        auto wrong_model {mounts};
+        wrong_model.front().MasterModel = {};
+        CHECK_THROWS_AS(VerifyAgentSceneMounts(map, wrong_model), VerificationException);
+
+        auto reused {mounts};
+        reused.back() = mounts.front();
+        CHECK_THROWS_AS(VerifyAgentSceneMounts(map, reused), VerificationException);
+
+        map->GetCritters()[1]->UnmountCritter(map->GetCritters()[0]);
+        CHECK_THROWS_AS(VerifyAgentSceneMounts(map, mounts), VerificationException);
+    }
+
+    SECTION("A different valid idle or a missing clip cannot stand for the driver's pose")
+    {
+        SECTION("Different seat")
+        {
+            selected_driver = passenger;
+        }
+
+        SECTION("Missing animation")
+        {
+            selected_driver = static_cast<CritterActionAnim>(17);
+        }
+
+        CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, rows), VerificationException);
+        REQUIRE(map->GetCritters().size() == 3);
+
+        auto model {map->GetCritters()[2]->GetModel()};
+        REQUIRE(model);
+        CHECK(model->GetActionAnim() == selected_driver);
+        CHECK(model->GetFrozenBodyTrack().has_value() == (selected_driver == passenger));
+    }
+
+    SECTION("A changed rider cannot confirm the captured pose")
+    {
+        auto mounts {PopulateAgentSceneCritters(client, map, rows)};
+        REQUIRE(VerifyAgentSceneMounts(map, mounts) == 2);
+
+        auto rider {map->GetCritters()[2]};
+
+        SECTION("Another valid pose")
+        {
+            rider->RefreshView(true, 0.25f, 0, state, passenger);
+        }
+
+        SECTION("Another position on the same track")
+        {
+            rider->RefreshView(true, 0.75f);
+        }
+
+        SECTION("Playback resumed")
+        {
+            rider->RefreshView(true);
+        }
+
+        SECTION("A replacement model on the same seat")
+        {
+            rider->RefreshModel();
+            rider->RefreshView(true, 0.25f);
+            REQUIRE(rider->GetModel());
+            REQUIRE(rider->GetModel()->GetFrozenBodyTrack() == mounts[0].Track);
+        }
+
+        SECTION("Different offset")
+        {
+            rider->SetHexOffset(ipos16 {1, 0});
+        }
+
+        SECTION("Different hex")
+        {
+            map->MoveCritter(rider, mpos {51, 50}, false);
+        }
+
+        CHECK_THROWS_AS(VerifyAgentSceneMounts(map, mounts), VerificationException);
+    }
+
+    SECTION("Invalid links fail before any actor enters the view")
+    {
+        auto fail {[&](nlohmann::json bad) {
+            CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, bad), VerificationException);
+            CHECK(map->GetCritters().empty());
+        }};
+
+        for (const auto& invalid : nlohmann::json::array({-1, 0, 2, 3, true, 1.5})) {
+            nlohmann::json bad {};
+            bad = rows;
+            bad.at(0)["mount"]["row"] = invalid;
+            fail(bad);
+        }
+
+        for (const auto& invalid : nlohmann::json::array({-1, 0, 256, false, 2.5})) {
+            nlohmann::json bad {};
+            bad = rows;
+            bad.at(0)["mount"]["seat"] = invalid;
+            fail(bad);
+        }
+
+        nlohmann::json forged {};
+        forged = rows;
+        forged.at(0)["mount"]["bone"] = "Root";
+        fail(forged);
+
+        forged = rows;
+        forged.at(0)["hex"] = {51, 50};
+        fail(forged);
+
+        forged = rows;
+        forged.at(2)["offset"] = {1, 0};
+        fail(forged);
+
+        nlohmann::json walking {};
+        walking = rows;
+        walking.at(0)["speed"] = 1;
+        fail(walking);
+
+        nlohmann::json moving {};
+        moving = rows;
+        moving.at(0)["moveDir"] = 120;
+        fail(moving);
+
+        client->ApplySceneMount = nullptr;
+        fail(rows);
+
+        auto plain {PopulateAgentSceneCritters(client, map, nlohmann::json::array({actor}))};
+        CHECK(plain.empty());
+        CHECK(VerifyAgentSceneMounts(map, plain) == 0);
+    }
+
+    SECTION("Partial resolution cannot conceal a missing rider")
+    {
+        client->ApplySceneMount = [limb](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
+            return seat ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb}};
+        };
+        CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, rows), VerificationException);
+        CHECK_FALSE(client->GetCurMap());
+    }
+
+    SECTION("An unknown bone or a reused joint cannot stand for a second seat")
+    {
+        hstring other {};
+
+        SECTION("Unknown seat")
+        {
+            other = client->Hashes.to_hashed_string("NoSeat");
+        }
+
+        SECTION("Aliased seat")
+        {
+            other = limb;
+        }
+
+        client->ApplySceneMount = [limb, other](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
+            return seat ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb, other}};
+        };
+
+        CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, rows), VerificationException);
+        CHECK_FALSE(client->GetCurMap());
+    }
+}
+#endif
+
 TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 {
     constexpr string_view mesh_path {"Models/Scheduled.fbx"};
@@ -6915,6 +7158,26 @@ TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")
     CHECK_NOTHROW(target->AppendAnim(static_cast<CritterStateAnim>(401), static_cast<CritterActionAnim>(510)));
     CHECK(target->IsAnimPlaying());
 }
+
+#if FO_HAVE_AGENT_CLIENT && !FO_ENABLE_3D
+TEST_CASE("AgentSceneMountsRequireModels")
+{
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    ProtoMap proto {client->Hashes.to_hashed_string("OfflineMountMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {100, 100});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {}, &proto, isize32 {640, 480}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    nlohmann::json rider {};
+    rider["mount"] = {{"row", 1}, {"seat", 0}};
+    CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, nlohmann::json::array({rider, nlohmann::json::object()})), SceneAppearanceException);
+    CHECK(map->GetCritters().empty());
+}
+#endif
 
 #if FO_HAVE_AGENT_CLIENT && (FO_AGENT_CLIENT_SCOPES & 4) != 0
 TEST_CASE("ClientAgentSceneIsolation")

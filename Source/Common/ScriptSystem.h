@@ -864,7 +864,7 @@ namespace NativeDataCaller
     }
 
     template<bool AllowDestroyedEntityArgs, typename R, typename... Args, size_t... I>
-    auto NativeCallImpl(R (*fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
+    auto NativeCallImpl(R (&fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
     {
         tuple<optional<std::remove_cvref_t<Args>>...> temp_data {};
         ptr<const DataAccessor> accessor {call.Accessor};
@@ -891,7 +891,7 @@ namespace NativeDataCaller
         FO_VERIFY_AND_THROW(call.ArgsData.size() == Traits::arity, "Native script call argument storage does not match native function arity", call.ArgsData.size(), Traits::arity);
         FO_VERIFY_AND_THROW(!!call.RetData == !std::is_void_v<typename Traits::return_type>, "Native script call return storage does not match native function return type", !!call.RetData, !std::is_void_v<typename Traits::return_type>);
 
-        NativeCallImpl<AllowDestroyedEntityArgs>(Fn, call, std::make_index_sequence<Traits::arity> {});
+        NativeCallImpl<AllowDestroyedEntityArgs>(*Fn, call, std::make_index_sequence<Traits::arity> {});
     }
 }
 

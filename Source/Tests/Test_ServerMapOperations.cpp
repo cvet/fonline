@@ -226,6 +226,93 @@ TEST_CASE("MapSceneRecordsCoveredBoundariesWithPublicEquipmentAndSelectedVisuals
     CHECK_FALSE(frames[2].Critters.front().Appearance.Style);
 }
 
+TEST_CASE("CritterAttachmentSurvivesThrowingIsAttachedPostSetter", "[server][entity][attachments]")
+{
+    bool attaching {GENERATE(true, false)};
+    CAPTURE(attaching);
+
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring location_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("TestMap")};
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    auto location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {map_pid})};
+    ptr<Map> map {location->GetMaps().front()};
+    auto master {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    auto rider {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {23, 20}, mdir {60})};
+
+    if (!attaching) {
+        REQUIRE_NOTHROW(rider->AttachToCritter(master));
+    }
+
+    struct AttachmentState
+    {
+        bool IsAttached {};
+        ident_t MasterId {};
+        bool HasRiders {};
+        bool Empty {};
+        bool OnlyRider {};
+    };
+
+    auto observe {[master, rider]() -> AttachmentState {
+        auto riders {master->GetAttachedCritters()};
+        return {rider->GetIsAttached(), rider->GetAttachMaster(), master->HasAttachedCritters(), riders.empty(), riders.size() == 1 && riders.front() == rider};
+    }};
+
+    auto check_state {[master](string_view stage, const AttachmentState& state, bool attached) {
+        CAPTURE(stage);
+        CHECK(state.IsAttached == attached);
+        CHECK(state.MasterId == (attached ? master->GetId() : ident_t {}));
+        CHECK(state.HasRiders == attached);
+        CHECK(state.Empty == !attached);
+        CHECK(state.OnlyRider == attached);
+    }};
+    check_state("before", observe(), !attaching);
+
+    struct AttachmentProbe
+    {
+        bool Active {true};
+        int32_t Calls {};
+        AttachmentState Observed {};
+    };
+
+    // The property registrar outlives the locked map and may dispatch again during shutdown
+    auto probe {safe_alloc::make_shared<AttachmentProbe>()};
+    auto disarm {scope_exit([probe]() mutable noexcept { probe->Active = false; })};
+    rider->GetPropertyIsAttached()->AddPostSetter([probe, rider, observe](nptr<Entity> entity, ptr<const Property>) mutable FO_DEFERRED {
+        if (probe->Active && entity == rider) {
+            probe->Calls++;
+            probe->Observed = observe();
+            throw GenericException("IsAttached post-setter failed");
+        }
+    });
+
+    if (attaching) {
+        CHECK_THROWS_WITH(rider->AttachToCritter(master), Catch::Matchers::ContainsSubstring("IsAttached post-setter failed"));
+    }
+    else {
+        CHECK_THROWS_WITH(rider->DetachFromCritter(), Catch::Matchers::ContainsSubstring("IsAttached post-setter failed"));
+    }
+
+    CHECK(probe->Calls == 1);
+    check_state("post-setter", probe->Observed, attaching);
+    check_state("after throw", observe(), attaching);
+}
+
 TEST_CASE("MapScenePassTimingSeparatesLateStartsFromBusyMaps")
 {
     using std::chrono::milliseconds;
@@ -981,15 +1068,36 @@ TEST_CASE("MapSceneScriptReleaseServesOnlyAnExistingPeriodicRequest")
     ordinary_options.IncludeBoundaries = true;
     MapSceneRecorder ordinary {std::move(ordinary_options), [](MapSceneFrame&&) { return true; }};
     REQUIRE_FALSE(sample(ordinary, false));
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, sibling, ordinary, false));
+    auto report_pass {[&ordinary](bool retry) {
+        nanotime now {nanotime::now()};
+        ordinary.RecordPass(now, now, now, timespan::zero, retry);
+    }};
+
+    report_pass(false);
+    CHECK(ordinary.GetPassReport().LastActiveMaps == 2);
+    CHECK(ordinary.GetPassReport().PeakActiveMaps == 2);
+    ordinary.TraceScriptExit(map);
+    CHECK(ordinary.GetScriptExitRequestCount() == 0);
     ordinary.TrySampleBeforeScriptRelease(map);
     CHECK(ordinary.HasDeferredSamples());
     CHECK_FALSE(sample(ordinary, true));
     CHECK(ordinary.GetMissedSampleCount() == 1);
+    ordinary.CompleteDeferredSample(sibling);
+    REQUIRE(SampleMapOnWorker(sampler, context, sibling, ordinary, true));
+    report_pass(true);
+    CHECK(ordinary.GetPassReport().LastActiveMaps == 2);
+
+    REQUIRE_FALSE(sample(ordinary, true));
+    report_pass(false);
+    CHECK(ordinary.GetPassReport().LastActiveMaps == 1);
+    CHECK(ordinary.GetPassReport().PeakActiveMaps == 2);
 
     vector<MapSceneFrame> frames {};
     MapSceneOptions options {};
     options.IncludeBoundaries = true;
     options.SampleBeforeScriptRelease = true;
+    options.TracePassTimings = true;
     options.AllowViewCritter = [](ptr<const Critter>) { return false; };
     options.AllowViewItem = [](ptr<const Item>) { return true; };
     MapSceneRecorder observer {std::move(options), [&frames](MapSceneFrame&& frame) {
@@ -1006,7 +1114,14 @@ TEST_CASE("MapSceneScriptReleaseServesOnlyAnExistingPeriodicRequest")
 
     REQUIRE_FALSE(sample(observer, false));
     observer.TrySampleBeforeScriptRelease(sibling);
+    observer.TraceScriptExit(sibling);
+    CHECK(observer.GetScriptExitRequestCount() == 0);
+
+    observer.TraceScriptExit(map);
+    observer.TraceScriptExit(map);
+    CHECK(observer.GetScriptExitRequestCount() == 1);
     REQUIRE(observer.HasDeferredSamples());
+    CHECK(frames.empty());
 
     {
         ScopedSyncContext nested {};
@@ -1046,6 +1161,25 @@ TEST_CASE("MapSceneScriptReleaseServesOnlyAnExistingPeriodicRequest")
     CHECK(observer.GetJobSampleCount() == 1);
     CHECK(observer.GetDeferredSampleCount() == 2);
     CHECK(observer.GetMissedSampleCount() == 0);
+    CHECK(observer.GetScriptExitMissCount() == 0);
+
+    // Multiple exits during the same request are one opportunity. A new cycle needs its own observation
+    context->SyncEntity(map);
+    REQUIRE_FALSE(sample(observer, false));
+    observer.TraceScriptExit(map);
+    REQUIRE_FALSE(sample(observer, false));
+    observer.TraceScriptExit(map);
+    REQUIRE_FALSE(sample(observer, true));
+    CHECK(observer.GetScriptExitRequestCount() == 2);
+    CHECK(observer.GetScriptExitMissCount() == 1);
+
+    REQUIRE_FALSE(sample(observer, false));
+    REQUIRE_FALSE(sample(observer, true));
+    CHECK(observer.GetScriptExitMissCount() == 1);
+    CHECK(observer.GetScriptExitBusyCount() == 0);
+    CHECK(observer.GetMissedSampleCount() == 2);
+    CHECK(frames.size() == 2);
+    server->ReleaseScriptCover();
 }
 
 TEST_CASE("MapSceneCompletesDeferredSamplesOnlyForTheCoveredInstanceAndCurrentCycle")

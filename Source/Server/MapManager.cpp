@@ -1275,19 +1275,42 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     // A transfer places the critter on a hex; the sub-hex offset an interrupted step left belongs to the old position
     cr->SetHexOffset({});
 
-    if (cr->GetIsAttached()) {
+    bool attached {cr->GetIsAttached()};
+    bool track_group {_engine->TracksMapSceneAttachments() && (attached || cr->HasAttachedCritters())};
+    if (track_group) {
+        cr->BeginSceneAttachmentTransfer();
+    }
+
+    auto finish_root {scope_exit([&cr, track_group]() noexcept {
+        if (track_group) {
+            cr->EndSceneAttachmentTransfer();
+        }
+    })};
+
+    if (attached) {
         cr->DetachFromCritter();
     }
 
     auto attached_critters {copy_hold_ref(cr->GetAttachedCritters())};
 
+    // Exit and arrival callbacks can observe either map before all riders have followed the carrier
+    if (track_group) {
+        for (ptr<Critter> rider : attached_critters) {
+            rider->BeginSceneAttachmentTransfer();
+        }
+    }
+
+    auto finish_riders {scope_exit([&attached_critters, track_group]() noexcept {
+        if (track_group) {
+            for (ptr<Critter> rider : attached_critters) {
+                rider->EndSceneAttachmentTransfer();
+            }
+        }
+    })};
+
     // Riders that travel along are announced as detached only after their master has left the view, so a client
     // tells a departing seat from a dismount
     bool leaves_map {prev_map_ref != map};
-
-    for (ptr<Critter> attached_cr : attached_critters) {
-        attached_cr->DetachFromCritter(!leaves_map);
-    }
 
     bool riders_announced {!leaves_map || attached_critters.size() == 0};
     auto announce_riders {[&riders_announced, &attached_critters, &cr, prev_map_id]() {
@@ -1311,6 +1334,10 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     auto announce_on_exit {scope_exit([&announce_riders]() noexcept { //
         safe_call(announce_riders);
     })};
+
+    for (ptr<Critter> attached_cr : attached_critters) {
+        attached_cr->DetachFromCritter(!leaves_map);
+    }
 
     if (prev_map_ref == map) {
         // Between one map

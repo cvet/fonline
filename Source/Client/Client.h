@@ -367,6 +367,15 @@ public:
     // Applies project-selected public visuals to detached properties before the offline view creates the actor
     using SceneEquipment = pair<CritterItemSlot, ptr<const ProtoItem>>;
     function<void(ptr<ClientEngine>, Properties&, const_span<SceneEquipment>, const vector<int32_t>&, string_view)> ApplySceneAppearance {};
+
+    // A carrier resolves the occupied bones. A rider may require a particular seated pose when idle
+    struct SceneMountInfo
+    {
+        vector<hstring> Bones {};
+        optional<pair<CritterStateAnim, CritterActionAnim>> IdlePose {};
+    };
+
+    function<SceneMountInfo(ptr<const ProtoCritter>, Properties&, optional<uint8_t>, const_span<uint8_t>)> ApplySceneMount {};
 #endif
 
     vector<nptr<RenderEffect>> OffscreenEffects {};

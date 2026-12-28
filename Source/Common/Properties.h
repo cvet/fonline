@@ -401,6 +401,11 @@ public:
 
     void SetValue(ptr<const Property> prop, PropertyRawData& prop_data);
 
+    // Commit related core fields with their owner state before either post-setter can observe or interrupt the change
+    template<typename A, typename B, typename Commit>
+        requires((std::integral<A> || some_strong_type<A>) && (std::integral<B> || some_strong_type<B>))
+    void SetCorePair(ptr<const Property> first, A first_value, ptr<const Property> second, B second_value, Commit commit);
+
 private:
     auto ShouldUseOverlayEntryIndex(size_t entry_count) const noexcept -> bool;
     void ReleaseOverlayEntryIndex() noexcept;
@@ -776,6 +781,48 @@ auto Properties::GetValueFast(ptr<const Property> prop) const noexcept -> T
     }
 
     return result;
+}
+
+template<typename A, typename B, typename Commit>
+    requires((std::integral<A> || some_strong_type<A>) && (std::integral<B> || some_strong_type<B>))
+void Properties::SetCorePair(ptr<const Property> first, A first_value, ptr<const Property> second, B second_value, Commit commit)
+{
+    FO_VERIFY_AND_THROW(_entity && first != second, "Expected two distinct entity properties");
+
+    auto prepare {[this](ptr<const Property> prop, auto& value) -> span<const uint8_t> {
+        FO_VERIFY_AND_THROW(prop->GetRegistrar() == _registrar && prop->IsCoreProperty() && !prop->IsDisabled(), "Invalid core property", prop->GetName());
+        FO_VERIFY_AND_THROW(prop->IsPlainData() && !prop->IsVirtual() && prop->GetBaseSize() == sizeof(value), "Expected a stored core scalar", prop->GetName());
+
+        span<uint8_t> bytes {make_ptr(&value).template reinterpret_as<uint8_t>().get(), sizeof(value)};
+        ValidateAndClampRawData(prop, bytes);
+        return bytes;
+    }};
+
+    auto first_data {prepare(first, first_value)};
+    auto second_data {prepare(second, second_value)};
+    bool change_first {!IsRawDataEqual(first, first_data)};
+    bool change_second {!IsRawDataEqual(second, second_data)};
+
+    // The owner changes only its own state, without callbacks. The remaining stores cannot throw
+    commit();
+
+    if (change_first) {
+        SetRawData(first, first_data);
+    }
+    if (change_second) {
+        SetRawData(second, second_data);
+    }
+
+    if (change_first) {
+        for (const auto& setter : first->_postSetters) {
+            setter(_entity, first);
+        }
+    }
+    if (change_second) {
+        for (const auto& setter : second->_postSetters) {
+            setter(_entity, second);
+        }
+    }
 }
 
 template<typename T>

@@ -18,6 +18,7 @@ static auto CaptureBlockedStaticItems(ptr<const Map> map, const MapSceneOptions&
 static auto CaptureMapSceneItem(ptr<const Item> item, bool runtime_static, const MapSceneOptions& options) -> MapSceneItem;
 static auto ReadMapSceneItem(ptr<const Item> item, bool runtime_static) noexcept -> MapSceneItem;
 static auto ReadMapSceneHash(ptr<const Properties> props, ptr<const Property> prop) noexcept -> hstring::hash_t;
+static void CaptureMapSceneSeating(MapSceneFrame& frame, const_span<ptr<Critter>> critters, const MapSceneOptions& options);
 static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> critters);
 
 auto CaptureMapScene(ptr<const Map> map, const MapSceneOptions& options) -> MapSceneFrame
@@ -44,6 +45,7 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
 
     const_span<ptr<Critter>> critters {map->GetCritters()};
     frame.Critters.reserve(critters.size());
+    bool has_attachments {};
 
     for (ptr<const Critter> cr : critters) {
         auto& actor {frame.Critters.emplace_back(ReadMapSceneCritter(cr))};
@@ -77,6 +79,12 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
             actor.Blocked = actor.HideSprite || (!non_player_actor && cr->GetIsPlayerOffline()) || actor.ControlledByPlayer != has_player || !options.AllowViewCritter(cr);
         }
 
+        if (options.SelectMountSeat && cr->IsSceneAttachmentInTransit()) {
+            actor.AttachmentInTransit = true;
+            actor.Blocked = true;
+            has_attachments = true;
+        }
+
         if (options.IncludePublicEquipment && cr->HasItems()) {
             for (ptr<const Item> item : cr->GetInvItems()) {
                 auto slot {item->GetCritterSlot()};
@@ -91,6 +99,14 @@ static auto CaptureMapSceneInstance(ptr<const Map> map, const MapSceneOptions& o
         if (options.SelectCritterAppearance) {
             actor.Appearance = options.SelectCritterAppearance(cr, actor);
         }
+
+        if (options.SelectMountSeat && !has_attachments) {
+            has_attachments = cr->HasAttachedCritters() || cr->GetIsAttached() || cr->GetAttachMaster();
+        }
+    }
+
+    if (has_attachments) {
+        CaptureMapSceneSeating(frame, critters, options);
     }
 
     const_span<ptr<Item>> items {map->GetItems()};
@@ -204,6 +220,105 @@ static auto ReadMapSceneHash(ptr<const Properties> props, ptr<const Property> pr
     return props->GetValueFast<hstring::hash_t>(prop);
 }
 
+static void CaptureMapSceneSeating(MapSceneFrame& frame, const_span<ptr<Critter>> critters, const MapSceneOptions& options)
+{
+    FO_TRACE_ZONE(Entity);
+
+    struct Membership
+    {
+        size_t Index {};
+        size_t Listings {};
+        bool Resolved {};
+    };
+
+    unordered_map<ptr<const Critter>, Membership> members {};
+    members.reserve(critters.size());
+    unordered_map<ident_t, size_t> claims {};
+
+    for (size_t i {}; i < critters.size(); i++) {
+        ptr<const Critter> cr {critters[i]};
+        members.emplace(cr, Membership {.Index = i});
+
+        if (ident_t master {cr->GetAttachMaster()}) {
+            claims[master]++;
+        }
+    }
+
+    // Count both directions independently. An attachment can point outside this map during a transfer
+    for (ptr<const Critter> carrier : critters) {
+        for (ptr<const Critter> rider : carrier->GetAttachedCritters()) {
+            if (auto it {members.find(rider)}; it != members.end()) {
+                it->second.Listings++;
+            }
+        }
+    }
+
+    for (size_t i {}; i < critters.size(); i++) {
+        ptr<const Critter> carrier {critters[i]};
+        const auto& actor {frame.Critters[i]};
+        auto attached {carrier->GetAttachedCritters()};
+
+        if (attached.empty() || actor.Blocked || actor.ControlledByPlayer || carrier->IsDestroyed() || carrier->IsDestroying() ||
+            carrier->GetMapId() != frame.MapId || carrier->GetIsAttached() || carrier->GetAttachMaster() || members.at(carrier).Listings != 0) {
+            continue;
+        }
+
+        auto expected {claims.find(actor.Id)};
+        if (expected == claims.end() || expected->second != attached.size()) {
+            continue;
+        }
+
+        MapSceneSeatGroup group {.Carrier = actor.Id};
+        group.Riders.reserve(attached.size());
+
+        for (ptr<const Critter> rider : attached) {
+            // Prove membership before reading any state from the other endpoint
+            auto it {members.find(rider)};
+            if (it == members.end() || it->second.Listings != 1 || frame.Critters[it->second.Index].Blocked ||
+                rider->IsDestroyed() || rider->IsDestroying() || rider->GetMapId() != frame.MapId || !rider->GetIsAttached() ||
+                rider->GetAttachMaster() != actor.Id || rider->HasAttachedCritters() || claims.contains(rider->GetId())) {
+                break;
+            }
+
+            auto seat {options.SelectMountSeat(carrier, rider)};
+            if (!seat) {
+                break;
+            }
+
+            group.Riders.emplace_back(MapSceneRider {.Actor = rider->GetId(), .Seat = *seat});
+        }
+
+        if (group.Riders.size() != attached.size()) {
+            continue;
+        }
+
+        std::ranges::sort(group.Riders, {}, &MapSceneRider::Seat);
+        if (group.Riders.front().Seat != 0 || std::ranges::adjacent_find(group.Riders, {}, &MapSceneRider::Seat) != group.Riders.end()) {
+            continue;
+        }
+
+        members.at(carrier).Resolved = true;
+
+        for (ptr<const Critter> rider : attached) {
+            members.at(rider).Resolved = true;
+        }
+
+        frame.Seating.emplace_back(std::move(group));
+    }
+
+    // Exclude incomplete groups before building the eyes. Retain no partial seat or ownership data
+    for (ptr<const Critter> cr : critters) {
+        const auto& member {members.at(cr)};
+        auto& actor {frame.Critters[member.Index]};
+
+        if (!member.Resolved && (actor.AttachmentInTransit || member.Listings != 0 || cr->GetIsAttached() ||
+                                    cr->GetAttachMaster() || cr->HasAttachedCritters() || claims.contains(cr->GetId()))) {
+            actor.Blocked = true;
+            frame.UnresolvedSeating.emplace_back(cr->GetId());
+        }
+    }
+}
+
 static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> critters)
 {
     // Read the delivered visibility cache under map cover. Do not retrace sight lines or consult spectator views
@@ -310,6 +425,14 @@ auto MapSceneRecorder::GetTraceCycle(size_t index) const -> const MapSceneCycle&
 
 void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry, timespan dispatch_lag) noexcept
 {
+    // Count each eligible instance once per full walk, including busy and empty maps
+    if (!retry) {
+        _passReport.LastActiveMaps = _activeMapsInPass;
+        _passReport.PeakActiveMaps = std::max(_passReport.PeakActiveMaps, _activeMapsInPass);
+    }
+
+    _activeMapsInPass = 0;
+
     // The returned delay starts after the job and its cleanup. Measure all excess time on the same active clock
     timespan lag {_passReport.Full == 0 ? timespan::zero : std::max(timespan::zero, (active_start - _passEnd) - _passDelay)};
 
@@ -369,6 +492,8 @@ auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bo
 
     // A registered map can still be generating its first scene. The initial boundary covers that interval
     if (_active && (!_options.IncludeBoundaries || map->_sceneStarted.load(std::memory_order_acquire))) {
+        _activeMapsInPass++;
+
         safe_call([this, map, last_attempt, &complete] {
             scope_fail fail {[this]() noexcept { Fail(); }};
             complete = RecordSample(map);
@@ -392,7 +517,7 @@ auto MapSceneRecorder::OnBusyMap(ident_t map_id, bool last_attempt) -> bool
 
     if (!last_attempt) {
         auto it {_requests.find(map_id)};
-        if (it != _requests.end() && !it->second) {
+        if (it != _requests.end() && !it->second.Request) {
             _requests.erase(it);
             return true;
         }
@@ -400,11 +525,19 @@ auto MapSceneRecorder::OnBusyMap(ident_t map_id, bool last_attempt) -> bool
         uint64_t attempt {_deferredSamples.fetch_add(1, std::memory_order_relaxed)};
 
         if (_options.IncludeBoundaries && it == _requests.end()) {
-            _requests.emplace(map_id, attempt);
+            _requests.emplace(map_id, PendingSample {.Request = attempt});
             _waiting.fetch_add(1, std::memory_order_relaxed);
         }
 
         return false;
+    }
+
+    // Attribute a miss only on the final failed acquisition, never on a successful retry
+    if (_options.TracePassTimings) {
+        auto it {_requests.find(map_id)};
+        if (it != _requests.end() && it->second.Request && it->second.SeenAtScriptExit) {
+            _scriptExitMisses.fetch_add(1, std::memory_order_relaxed);
+        }
     }
 
     if (FinishRetry(map_id)) {
@@ -428,7 +561,7 @@ bool MapSceneRecorder::FinishRetry(ident_t map_id)
         return false;
     }
 
-    bool completed {!it->second};
+    bool completed {!it->second.Request};
     _requests.erase(it);
 
     if (!completed) {
@@ -457,15 +590,44 @@ void MapSceneRecorder::CompleteDeferredSample(ptr<Map> map) noexcept
             scoped_lock lock {_delivery};
             auto it {_requests.find(map->GetId())};
 
-            if (it == _requests.end() || !it->second) {
+            if (it == _requests.end() || !it->second.Request) {
                 return;
             }
 
-            request = it->second;
+            request = it->second.Request;
         }
 
         RecordCovered(map, MapSceneMoment::Sample, request);
     });
+}
+
+void MapSceneRecorder::TraceScriptExit(ptr<const Map> map) noexcept
+{
+    if (!_options.TracePassTimings || !HasDeferredSamples()) {
+        return;
+    }
+
+    auto owner {map->GetEntityLock()};
+
+    if (!owner || !owner->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying() || !map->_sceneStarted.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    ident_t id {map->GetId()};
+
+    if (!_delivery.try_lock()) {
+        _scriptExitBusy.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+
+    auto it {_requests.find(id)};
+
+    if (it != _requests.end() && it->second.Request && !it->second.SeenAtScriptExit) {
+        it->second.SeenAtScriptExit = true;
+        _scriptExitRequests.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    _delivery.unlock();
 }
 
 void MapSceneRecorder::TrySampleBeforeScriptRelease(ptr<const Map> map) noexcept
@@ -505,6 +667,33 @@ void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment)
             RecordCovered(map, moment);
         });
     }
+}
+
+void MapSceneRecorder::RecordAttachmentChange(ptr<const Critter> first, ptr<const Critter> second, bool committed) noexcept
+{
+    FO_TRACE_ZONE(Entity);
+
+    if (!_options.OnAttachmentChange || !_active) {
+        return;
+    }
+
+    safe_call([this, first, second, committed] {
+        scope_fail fail {[this]() noexcept { Fail(); }};
+
+        if (!committed) {
+            _options.OnAttachmentChange(std::nullopt);
+            return;
+        }
+
+        // A departing endpoint can already be off map while its former partner is still in the scene
+        nanotime stamp {nanotime::now()};
+        ident_t first_map {first->GetMapId()};
+        ident_t second_map {second->GetMapId()};
+
+        if (first_map || second_map) {
+            _options.OnAttachmentChange(MapSceneAttachmentChange {stamp, first_map, first->GetId(), second_map, second->GetId()});
+        }
+    });
 }
 
 auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>
@@ -596,11 +785,11 @@ bool MapSceneRecorder::PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy
 
     // A completed request belongs to the sampler until acknowledged
     if (auto request {_requests.find(id)}; request != _requests.end()) {
-        if (!request->second) {
+        if (!request->second.Request) {
             return false;
         }
 
-        state.Request = request->second;
+        state.Request = request->second.Request;
     }
 
     if (deferred) {
@@ -644,7 +833,7 @@ bool MapSceneRecorder::CommitSupplement(MapSceneFrame& frame, const CoveredCopy&
 
     auto request {_requests.find(id)};
 
-    if (request == _requests.end() ? state.Request.has_value() : !request->second || request->second != state.Request) {
+    if (request == _requests.end() ? state.Request.has_value() : !request->second.Request || request->second.Request != state.Request) {
         return false;
     }
 
@@ -756,12 +945,12 @@ void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> r
         // The last attempt can close the request while this job is copying. A boundary also ends the old cycle
         auto it {_requests.find(frame.MapId)};
 
-        if (request && (it == _requests.end() || it->second != request)) {
+        if (request && (it == _requests.end() || it->second.Request != request)) {
             return;
         }
 
-        if (it != _requests.end() && it->second) {
-            it->second.reset();
+        if (it != _requests.end() && it->second.Request) {
+            it->second.Request.reset();
             _waiting.fetch_sub(1, std::memory_order_relaxed);
         }
     }
