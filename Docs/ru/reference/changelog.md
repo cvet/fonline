@@ -7,12 +7,23 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c8827531821857d34a2095a052df0168a2ccd66597c4b0ad02d4a4336020e8bc"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6e6aa701704f64cae6699dcafc1fe7e113da0b0979d641df05cab6d3d8ed5013"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-27
+## Current - 2026-12-28
+
+### Изменено
+
+- Два тестовых файла, изменённых в `2026.1.293-dev`, приведены к форматированию репозитория, и задание `Check formatting` снова проходит. Поведение движка не изменилось.
+- Тест архива драйвера MongoDB C передаёт `BUILD_TESTING=OFF`, как и сборка движка. С `2026.1.292-dev` вложенный драйвер сохраняет исходные значения по умолчанию, и сборка без этой опции искала удалённые из поставки тесты драйвера.
+
+### Миграция
+
+- Миграция проекта не требуется: изменились только исходники тестов.
+
+## 2026.1.294-dev - 2026-12-27
 
 ### Изменено
 

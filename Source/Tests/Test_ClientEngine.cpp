@@ -4195,9 +4195,7 @@ TEST_CASE("ClientDirectMoveHoldPreservesPlaybackUntilTheNextFrame", "[client][mo
     map->EnableMapperMode();
     auto cr {map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestClientCritter"), mpos {20, 20}, mdir {0}, nullptr)};
 
-    auto make_plan {[&] {
-        return safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {120}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {});
-    }};
+    auto make_plan {[&] { return safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {120}, vector<mdir> {mdir {0}}, vector<uint16_t> {1}, client->GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {}); }};
     auto advance_frame {[&] {
         coarse_sleep(std::chrono::milliseconds {7});
         client->GameTime.FrameAdvance(true);

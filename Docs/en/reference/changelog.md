@@ -12,7 +12,18 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-27
+## Current - 2026-12-28
+
+### Changed
+
+- Two test sources changed in `2026.1.293-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+- The MongoDB C driver archive test passes `BUILD_TESTING=OFF`, as the engine build does. Since `2026.1.292-dev` the vendored driver keeps its upstream defaults, so a build without this option looked for the pruned driver tests.
+
+### Migration
+
+- No project migration is required because only test sources changed.
+
+## 2026.1.294-dev - 2026-12-27
 
 ### Changed
 

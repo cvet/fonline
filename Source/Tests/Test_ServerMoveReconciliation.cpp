@@ -1075,9 +1075,7 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
             packet.EndMsg();
             test_connection->Receive(packet.GetData());
 
-            REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] {
-                return test_connection->CountReceivedMovement(NetMessage::Ping, ident_t {}) > before;
-            }));
+            REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&] { return test_connection->CountReceivedMovement(NetMessage::Ping, ident_t {}) > before; }));
 
             small_vector<ptr<ServerEntity>, 4> sync_entities {player, cr, map, loc};
             server->RequireCurrentSyncContext()->SyncEntities(sync_entities);
