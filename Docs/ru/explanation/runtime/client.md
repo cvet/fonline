@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"e4144174e84c7523e62fec6598ede007aab81df3e384547465881a5ce30e815a"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"0284b8a23344cb9510776e16d757889687485837b60ee3d742a8488c4c04ed47"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -283,7 +283,8 @@ Particle resources идут через отдельный backend-neutral factor
   `ItemHexView`, hidden primary sprite пропускается, а разрешённый
   extra/multihex sprite остаётся selectable. Перемещение или уничтожение item
   сразу меняет active-sprite set, поэтому stale padded viewport cell не может
-  победить;
+  победить. Предмет, который уже ушёл с карты, рисуется до конца затухания, но
+  hit test его пропускает, и `map.GetItemsOnHex(hex)` его больше не возвращает;
 - преобразование координат, zoom, scrolling, screen-to-map и map-to-screen;
 - helpers поиска и обрезки пути поверх `PathFinding::FindPath()`;
 - line tracing для bullets и light fans. `MapView::ApplyLightFan` трассирует каждый light source на полный `Distance` в гексах, не менее 1, и передаёт per-light falloff metadata primitive shaders через `PrimitivePoint::EggData` в vertex attribute slot 3 (`InTexEggCoord`). `LightFanToPrimitves` записывает traced radius в гексах и normalized center alpha, чтобы shader мог восстановить hex-distance-from-edge fragment и затухание на фиксированной полосе гексов независимо от общей длины света. Light fan персонажа следует sprite offset персонажа (`HexView::GetSpriteOffsetPtr()`), поэтому свет всегда остаётся под sprite и эти значения не должны расходиться. Offset ограничен в источнике: `current_hex` из `MovingContext::EvaluateRawProgress` может отставать от smooth lerp, а client prediction reconciliation в `ReceiveCritterMoving` может включить inter-hex delta в offset при быстрых нажатиях шага, но `CritterHexView::StopMoving` переносит накопленный offset обратно в hex, привязываясь к фактически достигнутому sprite гексу и сохраняя только sub-hex remainder с инвариантом `hex + offset`, чтобы sprite не прыгал. Нормализация отказывается выбирать другой target hex, если это поле movement-blocked, и сохраняет исходный offset, не позволяя client reconciliation сообщить hex, к которому сервер не может найти путь. Offset не может неограниченно расти и утащить fan от персонажа. Items используют тот же `GetSpriteOffsetPtr()`;

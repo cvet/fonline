@@ -260,6 +260,23 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         CHECK(wall->GetCurAlpha() == 255);
     }
 
+    SECTION("FinishingItemLetsTheClickThrough")
+    {
+        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).size() == 2);
+
+        wall->Finish();
+        CHECK(wall->IsMapSpriteVisible());
+        CHECK(map->GetItemAtScreen(pixel, item_egg, 0, true).first == floor);
+        CHECK(map->GetEntityAtScreen(pixel, 0, true).first == floor);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}) == vector<ptr<ItemView>> {floor});
+
+        floor->Finish();
+        CHECK_FALSE(map->GetItemAtScreen(pixel, item_egg, 0, true).first);
+        CHECK_FALSE(map->GetEntityAtScreen(pixel, 0, true).first);
+        CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).empty());
+    }
+
     SECTION("BoundedViewFiltersStaticItemsAndScreenQueries")
     {
         ipos32 edge {8, 8};

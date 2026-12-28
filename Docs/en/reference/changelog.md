@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- An item that has left the client map no longer takes clicks while it fades out. `MapView::GetItemAtScreen` and the picks built on it skip a finishing item, so the item under it is selected at once.
+- Client `map.GetItemsOnHex(hex)` no longer returns finishing items: the server has already removed them from the hex. Critter lookups are unchanged.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.298-dev`. It affects client hit testing and the client `map.GetItemsOnHex` method.
+- **Steps.** Rebuild the client. Check client scripts that looked for a fading item through `map.GetItemsOnHex`: keep the item reference from the removal event instead. Resources and settings do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `FinishingItemLetsTheClickThrough` covers a finishing wall over a floor item, then the finishing floor item, for the item pick, the entity pick and the hex lookup.
+
+## 2026.1.298-dev - 2026-12-28
+
+### Changed
+
 - A critter that another player or an NPC moves no longer jumps when its new movement plan arrives already under way. The server clock can tick between the start of a plan and its sending, and the client then placed the visible copy at the server's position at once. Now the copy starts from where it is drawn and catches up at `Client.MoveCatchUpRate`. Only a critter that has just come into sight is placed at the plan's progress, unless it stands at the plan's start.
 - A copy that joined the plan further along no longer catches up the steps it has already walked.
 

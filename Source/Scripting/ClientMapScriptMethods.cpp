@@ -314,7 +314,7 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Map_GetItems(ptr<MapView> self)
     return items;
 }
 
-// Returns all client item views occupying a valid hex; an invalid hex throws
+// Returns the client item views occupying a valid hex, without the ones that have left it and only fade out; an invalid hex throws
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<ItemView>> Client_Map_GetItemsOnHex(ptr<MapView> self, mpos hex)
 {
@@ -326,7 +326,7 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Map_GetItemsOnHex(ptr<MapView> self, 
     vector<ptr<ItemView>> items {};
 
     for (auto item : hex_items) {
-        if (self->IsHexInViewArea(item->GetHex())) {
+        if (!item->IsFinishing() && self->IsHexInViewArea(item->GetHex())) {
             items.emplace_back(item);
         }
     }

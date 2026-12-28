@@ -5667,8 +5667,8 @@
           "translation": "Возвращает все клиентские представления предметов, прикрепленные к этой карте."
         },
         "/symbols/@id=script.method.client.Map.GetItemsOnHex/description": {
-          "source_sha256": "3ad1ff1a7c6de66dbfd43953a9cc8d206682d62059a980195e2aa2c8c0092062",
-          "translation": "Возвращает все клиентские представления предметов на допустимом гексе; недопустимый гекс приводит к исключению."
+          "source_sha256": "3a32b6825356088bcd6db0ef25f5093ee0beca0f19636267a183652ce18e70d4",
+          "translation": "Возвращает клиентские представления предметов на допустимом гексе, кроме тех, что уже ушли с него и лишь растворяются; недопустимый гекс приводит к исключению."
         },
         "/symbols/@id=script.method.client.Map.GetPath%2311a78e57794a1f73/description": {
           "source_sha256": "73877b069154140458df6ed8654fba7fa8fade40cd03e12d21350ee3f0f05da3",

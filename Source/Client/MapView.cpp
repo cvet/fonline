@@ -4371,6 +4371,11 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
                 continue;
             }
 
+            // An item that has left the map only fades out and lets the click through
+            if (item->IsFinishing()) {
+                continue;
+            }
+
             process_sprite(item.as_ptr(), mspr);
         }
     }};
