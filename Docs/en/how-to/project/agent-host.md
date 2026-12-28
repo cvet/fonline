@@ -159,11 +159,12 @@ Built-in tools by host:
 | `baker.status`, `baker.cancel` | Baker | `observe`, `control` | State of the run (`running`, `succeeded`, `failed`, `cancelled`), stage, bake order, finished packs and report file; cancel stops the bake with a failure at the next stage or bake order boundary, is destructive and supports `dryRun`. |
 
 For `client.render_scene`, start a separate client with a real renderer, a private
-`Common.UserWritablePath` and no automatic login. The tool refuses a pending or active
-connection, a loaded world and the null renderer. It accepts a `frame` number (0–999999)
-and a `scene` object. The main loop draws that scene, writes `scene-<frame>.png` under
-the writable directory and returns `frame`, `width`, `height` and `path`. Use a new
-number per capture. The detached view is destroyed before the call completes.
+`Common.UserWritablePath` and no automatic login. The tool refuses to render if a connection
+is pending or active, a world is loaded or the null renderer is enabled. It accepts
+a `frame` number (0–999999) and a `scene` object. The main loop draws the scene,
+writes `scene-<frame>.png` under the writable directory and returns `frame`,
+`width`, `height` and `path`. Use a new number per capture. The detached view is
+destroyed before the call completes.
 
 - Set `proto` to a baked map name, `center` to a pair of hex coordinates and `zoom`
   to 600–5000 per mille. Supply the removed static item IDs in `removed`. The client
@@ -171,7 +172,8 @@ number per capture. The detached view is destroyed before the call completes.
 - Optional `lighting` contains `map` and `global` arrays. Each holds red, green and
   blue (0–255) followed by light capacity (0–100), as passed to `MapView::SetDayColors`.
 - Supply visible `items` and `critters` as arrays. Each entry has a prototype name
-  `proto`, a `hex` pair, an `offset` pair in pixels and a facing `dir` in degrees.
+  `proto`, a `hex` pair, an `offset` pair in pixels and a facing `dir` in whole degrees
+  from 0 to 359.
   Items add the boolean `static` and the picture name `pic`. For an animated sprite
   sheet, an optional `phase` selects a position in thousandths (0–999) for its
   direction. Other sprite types reject this field.
@@ -203,7 +205,7 @@ number per capture. The detached view is destroyed before the call completes.
   When using these fields, require `sampledAppearance: true` in the response.
 - A critter's `equipment` array contains `slot` and `proto` pairs. Its `traits` object
   maps public synchronized or immutable common enum and boolean property names to
-  integers (0 or 1 for booleans). Send only the data authorized for the picture.
+  integers (0 or 1 for booleans and 0–65535 for enum values). Send only the data authorized for the picture.
   Development calls are audited. Do not pass account information or private inventory.
 
 The mapper and the viewers expose editing through their semantic tools instead of

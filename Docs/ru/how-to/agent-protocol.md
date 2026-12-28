@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/agent-protocol.html
 ---
 
 # Agent Protocol
-<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"25cc86a5f760b81b4dd3efcfe9832bae960cd2f8aa5c1bc2e154cf9d1ee497c5"} -->
+<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"c4d084dbf2aaf0bb51a024a2b1a0d91601bed4733fbecd1471a07e4e6e6a7e58"} -->
 FOnline Agent Protocol позволяет инструментам разработки, автоматизированному QA,
 ИИ-агентам и средствам эксплуатации наблюдать за работающим приложением и
 управлять им. Каждая роль приложения, включённая сборкой, несёт принадлежащий
@@ -37,7 +37,8 @@ FOnline Agent Protocol позволяет инструментам разраб�
   `frontend.capture`, `frontend.window` и `frontend.window_set` у клиента,
   mapper и viewers; `client.state` у клиентов и mapper; `frontend.input` у
   клиентов и `client.render_scene` у изолированных самостоятельных клиентов
-  с правами `develop`. Для редактирования карт mapper предоставляет `mapper.*`.
+  с правами `develop` и включённым `ClientNetwork.RequireInterthreadTransport`.
+  Для редактирования карт mapper предоставляет `mapper.*`.
   В viewers доступны `viewer.state` и `viewer.select`. На сервере `server.status` возвращает
   `sessionState`, `simulationPaused` и `stats` (текущие и пиковые соединения,
   число сущностей, пропускную способность заданий, нагрузку на базу данных и CPU),

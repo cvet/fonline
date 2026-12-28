@@ -225,6 +225,8 @@ public:
     void RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment moment) noexcept;
     // Inspects this thread's direct lock owners only. Never widens the cover or looks up a world entity
     auto TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFrame>;
+    // A refusal leaves the sampler and the copy cooldown unchanged. The callback runs under the delivery lock
+    auto TrySubmitMapPopulationChange(ident_t map_id, const function<bool(MapSceneFrame&&)>& submit) -> bool;
     void PauseSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     void ResumeSimulation() FO_TSA_EXCLUDES(_quiescenceLocker);
     bool HoldSimulation(string_view reason) FO_TSA_EXCLUDES(_quiescenceLocker);
@@ -534,6 +536,7 @@ private:
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;
     void CountServerStatsJob() noexcept;
     void CompleteDeferredMapScenes(SyncContext& context, bool script_release = false);
+    auto FindHeldSceneMap(ident_t map_id) -> refcount_nptr<Map>;
 
     work_thread _starter {"ServerStarter"};
     work_thread _mainWorker {"ServerWorker"};

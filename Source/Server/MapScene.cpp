@@ -17,6 +17,7 @@ static auto ReadMapSceneCritter(ptr<const Critter> cr) noexcept -> MapSceneCritt
 static auto CaptureBlockedStaticItems(ptr<const Map> map, const MapSceneOptions& options) -> vector<ident_t>;
 static auto CaptureMapSceneItem(ptr<const Item> item, bool runtime_static, const MapSceneOptions& options) -> MapSceneItem;
 static auto ReadMapSceneItem(ptr<const Item> item, bool runtime_static) noexcept -> MapSceneItem;
+static auto ReadMapSceneHash(ptr<const Properties> props, ptr<const Property> prop) noexcept -> hstring::hash_t;
 static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> critters);
 
 auto CaptureMapScene(ptr<const Map> map, const MapSceneOptions& options) -> MapSceneFrame
@@ -137,7 +138,7 @@ static auto ReadMapSceneCritter(ptr<const Critter> cr) noexcept -> MapSceneCritt
         .Dir = props->GetValueFast<mdir>(cr->GetPropertyDir()),
         .HexOffset = props->GetValueFast<ipos16>(cr->GetPropertyHexOffset()),
         .ControlledByPlayer = props->GetValueFast<bool>(cr->GetPropertyControlledByPlayer()),
-        .ModelName = props->GetValueFast<hstring>(cr->GetPropertyModelName()),
+        .ModelNameHash = ReadMapSceneHash(props, cr->GetPropertyModelName()),
         .Elevation = props->GetValueFast<int16_t>(cr->GetPropertyElevation()),
         .ScaleFactor = props->GetValueFast<int32_t>(cr->GetPropertyScaleFactor()),
         .HideSprite = props->GetValueFast<bool>(cr->GetPropertyHideSprite()),
@@ -183,11 +184,18 @@ static auto ReadMapSceneItem(ptr<const Item> item, bool runtime_static) noexcept
         .Dir = props->GetValueFast<mdir>(item->GetPropertyDir()),
         .Hidden = props->GetValueFast<bool>(item->GetPropertyHidden()),
         .RuntimeStatic = runtime_static,
-        .PicMap = props->GetValueFast<hstring>(item->GetPropertyPicMap()),
+        .PicMapHash = ReadMapSceneHash(props, item->GetPropertyPicMap()),
         .Offset = props->GetValueFast<ipos16>(item->GetPropertyOffset()),
         .HideSprite = props->GetValueFast<bool>(item->GetPropertyHideSprite()),
         .AlwaysHideSprite = props->GetValueFast<bool>(item->GetPropertyAlwaysHideSprite()),
     };
+}
+
+// Keep string table lookup off the thread holding the map. The receiver resolves both names in the originating engine
+static auto ReadMapSceneHash(ptr<const Properties> props, ptr<const Property> prop) noexcept -> hstring::hash_t
+{
+    FO_STRONG_ASSERT(prop->IsBaseTypeHash(), "Map scene property must contain a hash", prop->GetName());
+    return props->GetValueFast<hstring::hash_t>(prop);
 }
 
 static void CaptureMapSceneEyes(MapSceneFrame& frame, const_span<ptr<Critter>> critters)
@@ -495,34 +503,47 @@ void MapSceneRecorder::RecordBoundary(ptr<const Map> map, MapSceneMoment moment)
 
 auto MapSceneRecorder::TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>
 {
+    optional<MapSceneFrame> result {};
+    (void)TrySupplement(map, false, [&result](MapSceneFrame&& frame) {
+        result.emplace(std::move(frame));
+        return true;
+    });
+
+    return result;
+}
+
+auto MapSceneRecorder::TrySubmitPopulationChange(ptr<const Map> map, const function<bool(MapSceneFrame&&)>& submit) -> bool
+{
+    return TrySupplement(map, true, submit);
+}
+
+auto MapSceneRecorder::TrySupplement(ptr<const Map> map, bool population_changed, const function<bool(MapSceneFrame&&)>& submit) -> bool
+{
     FO_TRACE_ZONE(Entity);
 
-    if (_options.SupplementAfter <= timespan::zero || !_options.IncludeBoundaries || !_active) {
-        return std::nullopt;
+    if (!submit || _options.SupplementAfter <= timespan::zero || !_options.IncludeBoundaries || !_active) {
+        return false;
     }
 
-    CoveredCopy state {};
+    CoveredCopy state {.PopulationChanged = population_changed};
     auto frame {TryCopyCovered(map, state, false)};
 
     if (!frame) {
-        return std::nullopt;
+        return false;
     }
 
     if (!_delivery.try_lock()) {
-        return std::nullopt;
+        return false;
     }
 
-    nanotime stamp {nanotime::now()};
-    bool accepted {CommitSupplement(frame->MapId, state, stamp)};
+    bool accepted {};
+    {
+        scope_fail unlock {[this]() FO_TSA_RELEASE(_delivery) noexcept { _delivery.unlock(); }};
+        accepted = CommitSupplement(*frame, state, submit);
+    }
+
     _delivery.unlock();
-
-    if (!accepted) {
-        return std::nullopt;
-    }
-
-    frame->CaptureToHandoff = stamp - frame->Time;
-    frame->Time = stamp;
-    return frame;
+    return accepted;
 }
 
 auto MapSceneRecorder::TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bool deferred) -> optional<MapSceneFrame>
@@ -584,7 +605,8 @@ bool MapSceneRecorder::PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy
     else {
         auto last {_lastCopy.find(id)};
 
-        if (last == _lastCopy.end() || nanotime::now() - last->second < _options.SupplementAfter) {
+        // A recent creation frame or another group's arrival cannot describe the new occupants
+        if (last == _lastCopy.end() || (!state.PopulationChanged && nanotime::now() - last->second < _options.SupplementAfter)) {
             return false;
         }
 
@@ -605,8 +627,9 @@ bool MapSceneRecorder::PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy
     return true;
 }
 
-bool MapSceneRecorder::CommitSupplement(ident_t id, const CoveredCopy& state, nanotime stamp) noexcept
+bool MapSceneRecorder::CommitSupplement(MapSceneFrame& frame, const CoveredCopy& state, const function<bool(MapSceneFrame&&)>& submit)
 {
+    ident_t id {frame.MapId};
     auto last {_lastCopy.find(id)};
 
     if (!_active || last == _lastCopy.end() || last->second != state.Previous) {
@@ -616,6 +639,15 @@ bool MapSceneRecorder::CommitSupplement(ident_t id, const CoveredCopy& state, na
     auto request {_requests.find(id)};
 
     if (request == _requests.end() ? state.Request.has_value() : !request->second || request->second != state.Request) {
+        return false;
+    }
+
+    nanotime stamp {nanotime::now()};
+    frame.CaptureToHandoff = stamp - frame.Time;
+    frame.Time = stamp;
+
+    // A declined extra frame neither starts a cooldown nor completes the periodic request
+    if (!submit(std::move(frame))) {
         return false;
     }
 

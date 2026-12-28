@@ -70,7 +70,7 @@ struct MapSceneCritter
     mdir Dir {};
     ipos16 HexOffset {};
     bool ControlledByPlayer {};
-    hstring ModelName {};
+    hstring::hash_t ModelNameHash {};
     int16_t Elevation {};
     int32_t ScaleFactor {};
     bool HideSprite {};
@@ -90,7 +90,7 @@ struct MapSceneItem
     mdir Dir {};
     bool Hidden {};
     bool RuntimeStatic {};
-    hstring PicMap {};
+    hstring::hash_t PicMapHash {};
     ipos16 Offset {};
     bool HideSprite {};
     bool AlwaysHideSprite {};
@@ -202,6 +202,8 @@ public:
 
     // Detached observation under the caller's exclusive cover. Does not publish or acknowledge a periodic request
     auto TryCopyStaleScene(ptr<const Map> map) -> optional<MapSceneFrame>;
+    // The host confirms a new population. The synchronous callback must not reenter the world or wait for locks
+    auto TrySubmitPopulationChange(ptr<const Map> map, const function<bool(MapSceneFrame&&)>& submit) -> bool;
 
 private:
     static constexpr size_t TRACE_CAPACITY = 256;
@@ -209,13 +211,15 @@ private:
     struct CoveredCopy
     {
         nanotime Previous {};
+        bool PopulationChanged {};
         optional<uint64_t> Request {};
         shared_ptr<const vector<ident_t>> BlockedStatic {};
     };
 
     auto TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bool deferred) -> optional<MapSceneFrame>;
     bool PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy& state, bool deferred) const noexcept FO_TSA_REQUIRES(_delivery);
-    bool CommitSupplement(ident_t id, const CoveredCopy& state, nanotime stamp) noexcept FO_TSA_REQUIRES(_delivery);
+    auto TrySupplement(ptr<const Map> map, bool population_changed, const function<bool(MapSceneFrame&&)>& submit) -> bool;
+    bool CommitSupplement(MapSceneFrame& frame, const CoveredCopy& state, const function<bool(MapSceneFrame&&)>& submit) FO_TSA_REQUIRES(_delivery);
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
     auto RecordSample(ptr<Map> map) -> bool;
     auto OnBusyMap(ident_t map_id, bool last_attempt) -> bool;

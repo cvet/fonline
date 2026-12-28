@@ -34,7 +34,8 @@ revision and treat every enabled host as a security-sensitive surface.
   `frontend.capture`, `frontend.window`, and `frontend.window_set` on client,
   mapper, and viewer hosts; `client.state` on clients and the mapper;
   `frontend.input` on clients and `client.render_scene` on isolated standalone
-  clients with the `develop` scope. The mapper offers `mapper.*` map editing.
+  clients with the `develop` scope and `ClientNetwork.RequireInterthreadTransport`
+  enabled. The mapper offers `mapper.*` map editing.
   Viewers offer `viewer.state` and `viewer.select`. On the server, `server.status` returns
   `sessionState`, `simulationPaused`, and `stats` (online and peak connections,
   entity counts, job throughput, database load, and CPU), sampled once a second.

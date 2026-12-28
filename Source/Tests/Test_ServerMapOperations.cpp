@@ -761,6 +761,59 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     recent.RecordBoundary(map, MapSceneMoment::Create);
     CHECK_FALSE(recent.TryCopyStaleScene(map));
 
+    vector<MapSceneFrame> arrivals {};
+    auto accept {[&arrivals](MapSceneFrame&& frame) {
+        arrivals.emplace_back(std::move(frame));
+        return true;
+    }};
+
+    REQUIRE(recent.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 1);
+    CHECK(arrivals.front().Critters.size() == 1);
+
+    // Native placement reads the location as well as the map. Only retain the maps for the actual observation
+    small_vector<ptr<ServerEntity>, 3> placement {location, map, sibling};
+    context->SyncEntities(placement);
+    REQUIRE(context->ValidateAccess(location));
+    auto second_cr {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {21, 20}, mdir {60})};
+    context->SyncEntities(cover);
+
+    REQUIRE(recent.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 2);
+    CHECK(arrivals.back().Critters.size() == 2);
+    CHECK(arrivals.front().Critters.size() == 1);
+    CHECK_FALSE(recent.TryCopyStaleScene(map));
+
+    context->SyncEntities(placement);
+    server->CrMngr.DestroyCritter(second_cr);
+    context->SyncEntities(cover);
+
+    MapSceneOptions disabled {};
+    disabled.IncludeBoundaries = true;
+    MapSceneRecorder no_supplements {std::move(disabled), [](MapSceneFrame&&) { return true; }};
+    no_supplements.RecordBoundary(map, MapSceneMoment::Create);
+    CHECK_FALSE(no_supplements.TrySubmitPopulationChange(map, accept));
+
+    // Neither an exception nor a busy host queue may make the old scene look fresh
+    MapSceneOptions timeout {};
+    timeout.IncludeBoundaries = true;
+    timeout.SupplementAfter = std::chrono::milliseconds {100};
+    MapSceneRecorder stale {std::move(timeout), [](MapSceneFrame&&) { return true; }};
+    stale.RecordBoundary(map, MapSceneMoment::Create);
+    coarse_sleep(std::chrono::milliseconds {120});
+    auto failure {[](MapSceneFrame&&) -> bool { throw GenericException("Delivery failed"); }};
+    CHECK_THROWS_AS((void)stale.TrySubmitPopulationChange(map, failure), GenericException);
+
+    bool attempted {};
+    CHECK_FALSE(stale.TrySubmitPopulationChange(map, [&attempted](MapSceneFrame&&) {
+        attempted = true;
+        return false;
+    }));
+    REQUIRE(attempted);
+    REQUIRE(stale.TryCopyStaleScene(map).has_value());
+    CHECK(stale.IsActive());
+    arrivals.clear();
+
     ident_t id {map->GetId()};
     std::atomic_bool delivering {};
     std::atomic_bool release {};
@@ -793,10 +846,12 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     }};
 
     REQUIRE_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
     observer.RecordBoundary(map, MapSceneMoment::Create);
     REQUIRE(scheduled.size() == 1);
     context->Release();
     REQUIRE_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
     context->SyncEntity(map);
 
     std::atomic_bool stopping {};
@@ -814,16 +869,24 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
 
         REQUIRE(delivering.load());
         auto extra {observer.TryCopyStaleScene(map)};
+        bool accepted {observer.TrySubmitPopulationChange(map, accept)};
         observer.TrySampleBeforeScriptRelease(map);
         release = true;
         owner.join();
         CHECK_FALSE(extra);
+        CHECK_FALSE(accepted);
         CHECK_FALSE(exhausted.load());
     }
 
     REQUIRE(observer.HasDeferredSamples());
     auto while_busy {observer.TryCopyStaleScene(map)};
     REQUIRE(while_busy.has_value());
+    REQUIRE(arrivals.empty());
+    REQUIRE(observer.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 1);
+    REQUIRE(arrivals.front().HasView);
+    REQUIRE(arrivals.front().Critters.size() == 1);
+    CHECK(arrivals.front().Critters.front().Blocked);
     CHECK(while_busy->MapId == id);
     CHECK(scheduled.size() == 1);
     CHECK(observer.HasDeferredSamples());
@@ -862,6 +925,7 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     observer.CompleteDeferredSample(map);
     CHECK_FALSE(observer.HasDeferredSamples());
     CHECK_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
     REQUIRE(SampleMapOnWorker(sampler, context, map, observer, true));
     CHECK(observer.GetJobSampleCount() == 1);
     CHECK(observer.GetDeferredSampleCount() == 2);
@@ -871,6 +935,7 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     CHECK(scheduled.back().Critters.front().ScaleFactor == 1300);
     observer.RecordBoundary(map, MapSceneMoment::Destroy);
     CHECK_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
 }
 
 TEST_CASE("MapSceneScriptReleaseServesOnlyAnExistingPeriodicRequest")
@@ -1140,8 +1205,15 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     item->SetHidden(true);
     item->SetOffset(ipos16 {3, -5});
 
+    hstring model {server->Hashes.to_hashed_string("Models/Scene.fo3d")};
+    hstring picture {server->Hashes.to_hashed_string("Art/Scene.fofrm")};
+    cr->SetModelName(model);
+    item->SetPicMap(picture);
+
     MapSceneFrame initial {CaptureMapScene(map)};
     MapSceneFrame empty {CaptureMapScene(destination)};
+    cr->SetModelName({});
+    item->SetPicMap({});
     CHECK(initial.MapProto == map_pid);
     CHECK(initial.MapId == map->GetId());
     CHECK(initial.LocationId == location->GetId());
@@ -1155,7 +1227,8 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Critters.front().Proto == critter_pid);
     CHECK(initial.Critters.front().Dir == cr->GetDir());
     CHECK(initial.Critters.front().HexOffset == cr->GetHexOffset());
-    CHECK(initial.Critters.front().ModelName == cr->GetModelName());
+    CHECK(initial.Critters.front().ModelNameHash == model.as_hash());
+    CHECK(server->Hashes.resolve_hash(initial.Critters.front().ModelNameHash) == model);
     CHECK(initial.Critters.front().Elevation == cr->GetElevation());
     CHECK(initial.Critters.front().ScaleFactor == cr->GetScaleFactor());
     CHECK(initial.Critters.front().MovingSpeed == cr->GetMovingSpeed());
@@ -1164,7 +1237,8 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(initial.Items.front().Id == item->GetId());
     CHECK(initial.Items.front().Proto == item_pid);
     CHECK(initial.Items.front().Dir == item->GetDir());
-    CHECK(initial.Items.front().PicMap == item->GetPicMap());
+    CHECK(initial.Items.front().PicMapHash == picture.as_hash());
+    CHECK(server->Hashes.resolve_hash(initial.Items.front().PicMapHash) == picture);
     CHECK(initial.Items.front().AlwaysHideSprite == item->GetAlwaysHideSprite());
     CHECK(initial.Items.front().Hidden);
     CHECK_FALSE(initial.Items.front().RuntimeStatic);
@@ -1181,6 +1255,8 @@ TEST_CASE("MapSceneCapturesIndependentInstancesWithoutPlayers")
     CHECK(hidden.Eyes.empty());
     REQUIRE(hidden.Critters.size() == 1);
     REQUIRE(hidden.Items.size() == 1);
+    CHECK(hidden.Critters.front().ModelNameHash == 0);
+    CHECK(hidden.Items.front().PicMapHash == 0);
     CHECK(hidden.Critters.front().Blocked);
     CHECK(hidden.Items.front().Blocked);
 

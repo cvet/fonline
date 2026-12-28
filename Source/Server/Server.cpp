@@ -356,8 +356,38 @@ void ServerEngine::RecordMapSceneBoundary(ptr<const Map> map, MapSceneMoment mom
 
 auto ServerEngine::TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFrame>
 {
-    if (!map_id || !_mapSceneRecorder || IsSimulationPaused() || IsShutdownInProgress()) {
+    auto pin {FindHeldSceneMap(map_id)};
+
+    if (!pin) {
         return std::nullopt;
+    }
+
+    auto frame {_mapSceneRecorder->TryCopyStaleScene(pin)};
+
+    if (IsSimulationPaused() || IsShutdownInProgress()) {
+        return std::nullopt;
+    }
+
+    return frame;
+}
+
+auto ServerEngine::TrySubmitMapPopulationChange(ident_t map_id, const function<bool(MapSceneFrame&&)>& submit) -> bool
+{
+    auto pin {FindHeldSceneMap(map_id)};
+
+    if (!pin || !submit) {
+        return false;
+    }
+
+    return _mapSceneRecorder->TrySubmitPopulationChange(pin, [this, &submit](MapSceneFrame&& frame) {
+        return !IsSimulationPaused() && !IsShutdownInProgress() && submit(std::move(frame));
+    });
+}
+
+auto ServerEngine::FindHeldSceneMap(ident_t map_id) -> refcount_nptr<Map>
+{
+    if (!map_id || !_mapSceneRecorder || IsSimulationPaused() || IsShutdownInProgress()) {
+        return {};
     }
 
     // A nested script may borrow an outer map lock on the same thread. Descendant holds do not cover a map
@@ -368,19 +398,12 @@ auto ServerEngine::TryCopyStaleMapScene(ident_t map_id) -> optional<MapSceneFram
             }
 
             if (auto map {owner.as_ptr().dyn_cast<Map>()}) {
-                auto pin {map.hold_ref()};
-                auto frame {_mapSceneRecorder->TryCopyStaleScene(pin.as_ptr())};
-
-                if (IsSimulationPaused() || IsShutdownInProgress()) {
-                    return std::nullopt;
-                }
-
-                return frame;
+                return map.hold_ref();
             }
         }
     }
 
-    return std::nullopt;
+    return {};
 }
 
 auto ServerEngine::InitHealthFileJob() -> std::optional<timespan>

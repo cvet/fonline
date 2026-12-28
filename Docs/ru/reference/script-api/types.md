@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"d0d2b9847c853cae0f1362c784108dc7c99555befcca75e839efed77f16530eb"} -->
+<!-- docs-translation: {"document_id":"generated-api-types","locale":"ru","source_path":"Docs/en/reference/script-api/types.md","source_sha256":"bf6112d02e3a9b9cf88b1d4f1e0764b4a715d325453cff0c8285db867d25a366"} -->
 
 # Типы скриптов
 
@@ -2233,10 +2233,10 @@ ID символа: <code>script.ref-type.client.VideoPlayback</code><br>
 Runtime: client, mapper<br>
 Контракт: <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15)<br>
 Флаги: <code>RefCounted</code>, <code>Export</code>, <code>=</code>, <code>Stopped</code><br>
-Исходник: [Source/Client/Client.h:49](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L49)
+Исходник: [Source/Client/Client.h:52](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L52)
 
 Принадлежащий скрипту контроллер видеоклипа и текстуры вывода, создаваемый Game.CreateVideoPlayback и продвигаемый Game.DrawVideoPlayback.
 
 | Вид | Член | ID символа | Контракт члена | API-контракт | Исходник | Описание |
 | --- | --- | --- | --- | --- | --- | --- |
-| ref-field | <code>bool VideoPlayback.Stopped</code> | <a id="symbol-script-ref-field-client-videoplayback-stopped-941befb4f8"></a><code>script.ref-field.client.VideoPlayback.Stopped</code> | mutable | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/Client.h:49](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L49) | Становится true, когда DrawVideoPlayback обнаруживает остановку исходного клипа и освобождает ресурсы воспроизведения. |
+| ref-field | <code>bool VideoPlayback.Stopped</code> | <a id="symbol-script-ref-field-client-videoplayback-stopped-941befb4f8"></a><code>script.ref-field.client.VideoPlayback.Stopped</code> | mutable | <code>experimental</code> (область)<br>с версии <code>2022.1.0.wip</code><br>исходник контракта: [Source/Common/Common.h:15](https://github.com/cvet/fonline/blob/master/Source/Common/Common.h#L15) | [Source/Client/Client.h:52](https://github.com/cvet/fonline/blob/master/Source/Client/Client.h#L52) | Становится true, когда DrawVideoPlayback обнаруживает остановку исходного клипа и освобождает ресурсы воспроизведения. |

@@ -319,7 +319,7 @@ namespace NativeDataProvider
     static constexpr NativeDataAccessor NATIVE_DATA_ACCESSOR {};
 
     template<class T>
-    static auto NormalizeArg(T&& arg, StorageEntryType& temp_storage) -> ptr<void> // NOLINT(cppcoreguidelines-missing-std-forward)
+    inline auto NormalizeArg(T&& arg, StorageEntryType& temp_storage) -> ptr<void> // NOLINT(cppcoreguidelines-missing-std-forward)
     {
         using raw_t = std::remove_cvref_t<T>;
 
