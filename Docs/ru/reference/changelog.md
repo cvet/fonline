@@ -7,12 +7,22 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"6e6aa701704f64cae6699dcafc1fe7e113da0b0979d641df05cab6d3d8ed5013"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"3973a796535fac9d1caf81cce06828f2241f95cf789ed6fd7d65488f5c0b81c9"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-28
+
+### Исправлено
+
+- Сетевые модульные тесты пропускают порт, который другой процесс занял на адресе локальной петли. Windows без ошибки открывает на таком порту слушатель всех адресов, а подключения теста получает другой процесс. Тест `NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt` теперь также выводит полученный ответ.
+
+### Миграция
+
+- Миграция проекта не требуется: изменился только исходник тестов.
+
+## 2026.1.295-dev - 2026-12-28
 
 ### Изменено
 
