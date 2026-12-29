@@ -225,6 +225,14 @@
       "source": {"path": "Source/Common/MapLoader.cpp", "anchors": ["CanOverrideItemProperty", "ValidateItemProperties", "Dynamic map item overrides an unsynchronized client-visible property"]}
     },
     {
+      "id": "map-format.rule.item-selection",
+      "name": "Item selection during map generation",
+      "requirement": "Edit the static and dynamic lists in OnMapGenerate. Include each placement at most once in the matching list. Check that each MapHex item fits the destination map.",
+      "stability": "experimental",
+      "description": "Omitting a baked static item removes it for the life of the map instance. Static items from another map keep their positive placement IDs and coordinates. They require unused IDs. Project scripts load these runtime items on clients and reload them after a server restart. Dynamic children need an owner from the same source map.",
+      "source": {"path": "Source/Server/MapManager.cpp", "anchors": ["OnMapGenerate.Fire", "LoadRuntimeStaticItems", "GetDynamicItemBillets"]}
+    },
+    {
       "id": "map-format.rule.static-mesh-coalescing",
       "name": "Static mesh coalescing",
       "requirement": "Coalesce map instances into MultihexMesh only when both items are static.",
@@ -334,7 +342,7 @@
       "requirement": "Use Static only for immutable map-hex fixtures; use non-static placements for generated critters, map items, inventories, and containers.",
       "stability": "experimental",
       "description": "The server remaps authored ids for generated critters and non-static map items before attaching direct child items.",
-      "source": {"path": "Source/Server/MapManager.cpp", "anchors": ["GenerateMapContent", "id_map.emplace", "ChildItemBillets"]}
+      "source": {"path": "Source/Server/MapManager.cpp", "anchors": ["GenerateMapContent", "id_maps[source_pid].emplace", "ItemOwnership::ItemContainer"]}
     },
     {
       "id": "map-format.rule.mapper-round-trip",

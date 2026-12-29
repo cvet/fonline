@@ -4362,6 +4362,10 @@
           "source_sha256": "6653e2fb2a824683caf887d05da1fba0dcf2d14bce8a6f824a587a37fa033ea1",
           "translation": "Выполняется при завершении карты до снятия её с регистрации."
         },
+        "/symbols/@id=script.event.server.Game.OnMapGenerate/description": {
+          "source_sha256": "dd95e4b25b075c76008e4613e6d35a9c36d4fd9ed291cf25acba0a703e039b2a",
+          "translation": "Изменить списки заготовок статических и динамических предметов до заполнения новой или повторно создаваемой карты"
+        },
         "/symbols/@id=script.event.server.Game.OnMapInit/description": {
           "source_sha256": "a5e2c04bd891cae4571f9cf76060e66769bc0790c14f4f6c4adbb05055b82468",
           "translation": "Однократно выполняется перед собственным скриптом инициализации карты; `firstTime` отличает создание от восстановления."
@@ -8133,6 +8137,10 @@
         "/symbols/@id=script.method.server.Game.GetDistance%23fcf7123700eedf74/description": {
           "source_sha256": "c5c011780daf09d2c9ec8ec17cb8da39837c5d86eda432e89e39fb6d942280f0",
           "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа статического предмета до существа на карте этого предмета"
+        },
+        "/symbols/@id=script.method.server.Game.GetDynamicItemBilletsForProtoMap/description": {
+          "source_sha256": "fc9bcbc615895c5f1935596c64011834a62448f017a4f23a6e2eadaa03869ff3",
+          "translation": "Вернуть доступные только для чтения заготовки динамических предметов карты, включая инвентари и содержимое контейнеров"
         },
         "/symbols/@id=script.method.server.Game.GetEntity/description": {
           "source_sha256": "c1e64e5d6308992c42fa6e99417e6a9118b8caf422a69b7996150c3f7eff0b86",
@@ -17623,6 +17631,18 @@
         "/rules/@id=map-format.rule.hidden-static-items/requirement": {
           "source_sha256": "541afaf8f33d027cf8ab94aca68979cd1b9a36d852896390a932f36a054d50b4",
           "translation": "Не ожидайте сущность скрытого статического предмета в клиентских данных карты."
+        },
+        "/rules/@id=map-format.rule.item-selection/description": {
+          "source_sha256": "0932942968fc3413dc155f4a1d8b9f9f3c7d8fff22bd5f82b4dfff6ff663f31e",
+          "translation": "Исключённый статический предмет исходной карты исчезает до конца жизни её экземпляра. Статические предметы с другой карты сохраняют исходные положительные идентификаторы размещений и координаты. Эти идентификаторы должны быть свободны. Скрипты проекта загружают такие предметы на клиентах и повторно загружают их после перезапуска сервера. Для вложенных динамических предметов нужен владелец с той же исходной карты."
+        },
+        "/rules/@id=map-format.rule.item-selection/name": {
+          "source_sha256": "98105ab77e492488d5acba8b4993e5b7c1f1c7c487c866c087d5e5b5ae34641d",
+          "translation": "Выбор предметов при генерации карты"
+        },
+        "/rules/@id=map-format.rule.item-selection/requirement": {
+          "source_sha256": "73c5a9e3549612a20bcfe07860bf2536d1fd13d3ccc5c7bc5432fdfb2984dfe6",
+          "translation": "В обработчике OnMapGenerate изменяйте списки статических и динамических предметов. Включайте каждое размещение в подходящий список не более одного раза. Убедитесь, что каждый предмет с типом владения MapHex помещается на карте назначения."
         },
         "/rules/@id=map-format.rule.map-identity/description": {
           "source_sha256": "041295dc7e67d547da4e54fa16efc9659d939301eb069b510868707de01ae505",

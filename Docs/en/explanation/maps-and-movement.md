@@ -430,35 +430,67 @@ because that policy belongs to the project. A script checks the footprint itself
    from `map.GetCrittersOnHex` on the other hexes. Requiring `IsHexMovable` for
    every footprint hex is a stricter policy.
 
+## Item selection during generation
+
+The server fires `OnMapGenerate(map, staticItems, dynamicItems)` when it first
+fills a map and when it regenerates one, before spawning critters and dynamic
+items. The handler can remove, add or replace entries in both lists of immutable
+`StaticItem` templates. The map's critters are outside these lists. See
+[selecting placements](../how-to/content/map-format.md#selecting-placements).
+
+Each run starts with the map's own remaining baked static items and its full
+set of dynamic placements, including inventories and container contents. The
+server checks the placement kind, rejects duplicate entries and checks that
+items on the ground fit the map at their authored coordinates. Dynamic owner
+IDs are local to the source map. The server skips a child whose owner was never
+spawned. Omitted dynamic items never receive a live ID or run initialization.
+
+Omitting a baked static item adds its ID to `Map.RemovedStaticItemIds`.
+[Permanent removals](#static-item-removal) survive regeneration and restoration.
+A later generation does not offer these items again.
+
+A static placement from another map enters the [runtime layer](#runtime-map-content)
+through `LoadRuntimeStaticItems` on the server. It keeps its coordinates and
+positive placement ID. Reserve distinct IDs across all additions and avoid
+the destination's baked IDs, including removed ones, and existing runtime IDs.
+Regeneration leaves runtime layers in place. To replace a previous addition,
+unload it with `Map.UnloadRuntimeStaticItems` before selecting its ID again.
+
+Project scripts must reproduce runtime loads on clients and reload them on the
+server after a restart. For a source rectangle at its original coordinates,
+use `Map.LoadRuntimeStaticItems(mapPid, sourceHex, sourceHex, sourceSize, 0)`.
+The call loads the entire rectangle. Neither restoring a saved map nor
+calling `Map.GenerateContent` explicitly fires `OnMapGenerate`.
+
 ## Static item removal
 
 Baked static items live in `StaticMap` (`Source/Server/StaticMap.h`), which `MapManager` keys by `ProtoMap` and shares across **every** live instance of that map. A map instance can still drop individual static items, and it does so without touching that shared data.
 
-**Removal is one-way for the life of the map instance.** `RemovedStaticItemIds` only ever grows: scripts read the property but cannot write it, and its only writer, `Map::RemoveStaticItem()`, appends an id and never takes one out. Do not expect an item to reappear on maps players already have loaded — the live client path is only ever told to drop a static item, never to build one back. `MapManager::RegenerateMap()` regenerates map *content* and leaves removals in place; a map that needs its static layer whole again is a new map instance.
+**Permanent removal lasts for the life of the map instance.** Both generation exclusions and `Map::RemoveStaticItem()` append to `RemovedStaticItemIds`. Scripts can read the property. `MapManager::RegenerateMap()` preserves all removals. A permanently removed item can appear again on a new map instance.
 
-The mechanics:
+The server uses the saved removal list when building the map's static fields.
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
-- `Map` derives three caches from it in `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: the removed-id set, a `vector` of the surviving static items, and a `StaticMap::Field` override for each hex a removed item covered. All three stay empty while the map keeps every baked item, so an untouched map reads the shared grid with no extra indirection.
-- `Map::RemoveStaticItem()` owns the append-only rule: it refuses a runtime static item, returns `false` for an id already in the list, and otherwise appends the id and rebuilds the caches itself.
+- `Map::RemovedStaticItemIds` is stored as `Common PublicSync Persistent NoPostSetter` without `Mutable`.
+- `Map` builds an ID set from the list in `RefreshRemovedStaticItems()`. From this set `RebuildStaticOverlay()` builds a vector of surviving static items and `StaticMap::Field` overrides for affected hexes. An untouched map reads the shared grid directly.
+- `Map::RemoveStaticItem()` rejects runtime items, returns `false` for a baked item already removed, and otherwise appends the ID and rebuilds the caches.
 - `Map::GetStaticField()` returns the override when one exists, otherwise a non-empty field of the map's [runtime static items](#runtime-map-content), otherwise the shared cell. Every static query (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) and both blocking queries go through it, so a removed item is gone from movement, shooting, triggers, and lookup alike.
 - `StaticMap::ForEachItemHex()` gives the hexes an item covers, and the private `StaticMap::ApplyItemToField()` adds an item to a field for the loader (`AddStaticItem()`), for the overlay rebuild (`BuildFieldWithout()`, `MergeFieldInto()`) and for unloading runtime static items (`RemoveStaticItems()`), so none of them can disagree about which hexes an item contributes to or what blocking it implies.
 - `StaticMap::Field::ScrollBlocked` exists for this rebuild. The loader's scroll-block pass writes `MoveBlocked` with no owning item, so an override rebuilt purely from the surviving items would silently open the map border; the rebuild seeds `MoveBlocked` from `ScrollBlocked` first.
 - Baked static items carry the `ident_t` their map file authored, read with the map's content on first use (`MapManager::ReadStaticMap()`); runtime static items carry that id plus their load's `idOffset`. That id is what `GetStaticItem()` looks up and what the client's `ItemHexView` carries; the removal list records baked ids only.
 
-`EntityManager::CallInit(Map, bool)` builds the overlay once per map — that hook covers both a freshly created map and one restored from the database. At runtime the list changes only through `RemoveStaticItem()`, which rebuilds the overlay after appending the id.
+`EntityManager::CallInit(Map, bool)` refreshes the overlay on both new and restored maps. A fresh generation applies its selection before spawning any critters or dynamic items.
 
-On the client there are exactly two paths, and the map view holds no state of its own for this. `ContinueStaticDataLoading()` skips an id in the removed list outright, so the item is never constructed, fielded, drawn, or indexed — the record is still walked past, because the baked entries are variable length and the reader has no index to seek with. `ClientEngine::OnSetMapRemovedStaticItems` calls `MapView::ApplyStaticItemRemovals()`, which destroys the now-removed views through the ordinary `DestroyItems()` path. There is no third path: nothing on the client ever rebuilds a static item on a loaded map.
+On entry, `MapView::ContinueStaticDataLoading()` skips removed records before constructing any views for them. During play `ClientEngine::OnSetMapRemovedStaticItems` calls `MapView::ApplyStaticItemRemovals()`, which destroys newly removed views through `DestroyItems()`.
 
 ## Runtime map content
 
 A map instance can take in the content of other proto maps while it runs and give the static part back later. Projects use this to stream a large map in pieces, to compose a map from reusable parts or to place a prefab into a running map; which content goes where and when belongs to project scripts.
 
-- **Baked content on demand.** `MapManager::LoadFromResources()` only checks that every `.fomap-bin-server` has its proto map. `MapManager::GetStaticMap()` reads a proto map's baked content (`ReadStaticMap()`, on the requesting thread) when a map instance, `LoadRuntimeStaticItems`, `GenerateContent` or `Game.GetStaticItemsForProtoMap` first needs it, and caches it. The pending read is cached at once, so concurrent first requests for one map wait for a single read and share its result; a failed read is dropped and the next request reads the file again. `Game.LoadStaticMap(mapPid, asyncLoad)` and `Game.LoadStaticMaps(mapPids, asyncLoad)` read one or several maps ahead: on the calling thread when the flag is false, otherwise on worker threads (each with its own sync context), returning at once; a request for a map being read waits for its read, and `Game.IsStaticMapLoaded(mapPid)` reports a finished one. `ClearStaticMaps()` waits for background reads before the manager goes away. `Game.UnloadStaticMap(mapPid)` frees it and returns whether it is unloaded: false while it is being read or while a map instance of that proto exists, because an instance reads its proto's content through a plain pointer. A damaged map file is therefore reported on first use, not at startup.
+- **Baked content on demand.** `MapManager::LoadFromResources()` only checks that every `.fomap-bin-server` has its proto map. `MapManager::GetStaticMap()` reads a proto map's baked content (`ReadStaticMap()`, on the requesting thread) when a map instance, `LoadRuntimeStaticItems`, `GenerateContent`, `Game.GetStaticItemsForProtoMap` or `Game.GetDynamicItemBilletsForProtoMap` first needs it, and caches it. The pending read is cached at once, so concurrent first requests for one map wait for a single read and share its result; a failed read is dropped and the next request reads the file again. `Game.LoadStaticMap(mapPid, asyncLoad)` and `Game.LoadStaticMaps(mapPids, asyncLoad)` read one or several maps ahead: on the calling thread when the flag is false, otherwise on worker threads (each with its own sync context), returning at once; a request for a map being read waits for its read, and `Game.IsStaticMapLoaded(mapPid)` reports a finished one. `ClearStaticMaps()` waits for background reads before the manager goes away. `Game.UnloadStaticMap(mapPid)` frees it and returns whether it is unloaded: false while it is being read or while a map instance of that proto exists, because an instance reads its proto's content through a plain pointer. A damaged map file is therefore reported on first use, not at startup.
 - **Runtime static items.** `Map.LoadRuntimeStaticItems(mapPid, destHex, idOffset)` (`MapManager::LoadRuntimeStaticItems()`) copies the source's static items into the map as its runtime static items, with `Hex` and `MultihexMesh` moved so that the source's first hex lands at `destHex`; every copy must land on the map. `Map.LoadRuntimeStaticItems(mapPid, destHex, sourceHex, sourceSize, idOffset)` copies only the items whose hex lies in that area of the source, which must lie inside the source map, and the area's first hex lands at `destHex`; the shorter form is this with the whole source map. Each copy's id is its baked id plus `idOffset`. A collision is an error that rejects the whole load before the map changes: a copy id that overflows, is zero, repeats or is already used by the map's baked or runtime static items. Choose `idOffset` per placement, outside the range of baked ids and entity ids (`Server.EntityStartId`), so the client can reproduce it. Copies keep the source's bound static and trigger scripts and live in a per-instance sparse `StaticMap` of the map's size (`Server.MapInstanceGridType`). They are not persisted: a restored map has only its baked static items, and the project loads its content again.
 - **Queries and blocking.** `Map::GetStaticField()` reads an override first, then a non-empty runtime field, then the baked field. Where baked and runtime static items share a hex, `RefreshStaticFieldOverride()` merges them into an override, so every static query, both blocking queries and triggers see both. `GetStaticItems()` returns the baked or the runtime list directly when only one is non-empty, and otherwise a joined list without removed items. `HasStaticItem()` and `GetStaticItem()` cover runtime static items, and `IsRuntimeStaticItem()` tells them apart. `RemoveStaticItem()` refuses a runtime static item, because the removal list persists baked ids only.
 - **Unloading.** `Map.UnloadRuntimeStaticItems(runtimeStaticItemIds)` accepts only ids of this map's runtime static items. `StaticMap::RemoveStaticItems()` rebuilds each covered field from the remaining items and releases fields left with no item and no scroll block.
-- **Critters and dynamic items.** `Map.GenerateContent(mapPid, destHex)` creates the source's critters, map items and the items inside them the way `GenerateMapContent()` fills a new map, with the source's first hex at `destHex`, after checking that all of them land on the map. It returns the ids of the created critters and map items; they are ordinary entities that persist with the map until the project destroys them.
+- **Critters and dynamic items.** `Map.GenerateContent(mapPid, destHex)` places the source's critters, map items and their contents with the source's first hex at `destHex`. It checks the destination bounds and bypasses `OnMapGenerate`. The returned IDs refer to the new critters and map items. They persist with the map until the project destroys them.
 - **Clients.** The engine sends no runtime static items. A client script calls `Map.LoadRuntimeStaticItems(mapPid, destHex, idOffset)` or its area overload on its map view, which reads the same proto map's client bake (`{map}.fomap-bin-client`) and needs that proto map on the client; the client passes the server's `idOffset`, so every item gets the id the server gave it, and the same collisions reject the load. `Map.UnloadRuntimeStaticItems(runtimeStaticItemIds)` destroys those views and releases client field blocks inside the unloaded runtime static items' area that hold nothing, except blocks within one block of the current view, whose fields map sprites may reference for light.
 
 `MapLoadsAndUnloadsContentOfOtherMaps` and `ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps` own the contract.

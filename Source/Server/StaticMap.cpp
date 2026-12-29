@@ -56,6 +56,21 @@ auto StaticMap::GetOwnedItemBillets() const noexcept -> const_span<OwnedItemBill
     return _ownedItemBillets;
 }
 
+auto StaticMap::GetDynamicItemBillets() const -> vector<ptr<StaticItem>>
+{
+    vector<ptr<StaticItem>> items {};
+    items.reserve(_hexItemBillets.size() + _childItemBillets.size());
+
+    for (auto item : _hexItemBillets | std::views::values) {
+        items.emplace_back(item);
+    }
+    for (auto item : _childItemBillets | std::views::values) {
+        items.emplace_back(item);
+    }
+
+    return items;
+}
+
 auto StaticMap::GetHexItemBillets() const noexcept -> const_span<ItemBillet>
 {
     return _hexItemBillets;

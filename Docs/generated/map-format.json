@@ -300,6 +300,21 @@
       }
     },
     {
+      "id": "map-format.rule.item-selection",
+      "name": "Item selection during map generation",
+      "requirement": "Edit the static and dynamic lists in OnMapGenerate. Include each placement at most once in the matching list. Check that each MapHex item fits the destination map.",
+      "stability": "experimental",
+      "description": "Omitting a baked static item removes it for the life of the map instance. Static items from another map keep their positive placement IDs and coordinates. They require unused IDs. Project scripts load these runtime items on clients and reload them after a server restart. Dynamic children need an owner from the same source map.",
+      "source": {
+        "path": "Source/Server/MapManager.cpp",
+        "anchors": [
+          "OnMapGenerate.Fire",
+          "LoadRuntimeStaticItems",
+          "GetDynamicItemBillets"
+        ]
+      }
+    },
+    {
       "id": "map-format.rule.static-mesh-coalescing",
       "name": "Static mesh coalescing",
       "requirement": "Coalesce map instances into MultihexMesh only when both items are static.",
@@ -498,8 +513,8 @@
         "path": "Source/Server/MapManager.cpp",
         "anchors": [
           "GenerateMapContent",
-          "id_map.emplace",
-          "ChildItemBillets"
+          "id_maps[source_pid].emplace",
+          "ItemOwnership::ItemContainer"
         ]
       }
     },
@@ -3491,7 +3506,7 @@
     "directive_count": 5,
     "ownership_count": 4,
     "supported_ownership_count": 3,
-    "rule_count": 19,
+    "rule_count": 20,
     "property_count": 104,
     "authorable_property_count": 81,
     "excluded_property_count": 23,
@@ -3506,5 +3521,5 @@
       "Map": 12
     }
   },
-  "contract_digest": "e575c047b0082547519e660dc559361f902db47dea7864da615ddc905eabf1d0"
+  "contract_digest": "3c30a0eade9494e472d50ff42e32d1182c5d00f5118fd9df914bb285a38f3635"
 }

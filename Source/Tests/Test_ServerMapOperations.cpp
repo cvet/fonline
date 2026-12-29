@@ -508,6 +508,154 @@ TEST_CASE("StaticTriggerWalkStepCost", "[.][server][map][triggers][benchmark]")
     server->MapMngr.DestroyLocation(location);
 }
 
+TEST_CASE("MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning", "[map]")
+{
+    string extra_items {
+        "[$Name/Item]\n$Id = 34\n$Proto = TestItem\nOwnership = CritterInventory\nCritterId = 11\n"
+        "[$Name/Item]\n$Id = 35\n$Proto = TestItem\nOwnership = ItemContainer\nContainerId = 33\n"};
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources(msize {200, 200}, false, extra_items))};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring loc_pid {server->Hashes.to_hashed_string("TestLocation")};
+    hstring map_pid {server->Hashes.to_hashed_string("ContentMap")};
+    hstring donor_pid {server->Hashes.to_hashed_string("StaticMap")};
+    auto destination {server->MapMngr.CreateLocation(loc_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+    REQUIRE(destination->GetMaps().size() == 1);
+    ptr<Map> target {destination->GetMaps().front()};
+
+    auto donor_proto {server->GetProtoMap(donor_pid)};
+    REQUIRE(donor_proto);
+    auto donor_items {server->MapMngr.GetStaticMap(donor_proto)->GetStaticItems()};
+    auto donor {std::ranges::find_if(donor_items, [](ptr<StaticItem> item) { return item->GetId() == ident_t {21}; })};
+    REQUIRE(donor != donor_items.end());
+
+    int32_t calls {};
+    bool before_spawn {};
+    vector<ident_t> static_ids {};
+    vector<ident_t> dynamic_ids {};
+    Entity::EventCallbackData callback {};
+    callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&calls);
+    callback.Callback = [&calls, &before_spawn, &static_ids, &dynamic_ids, addition = *donor](FuncCallData& call) {
+        calls++;
+        auto map {NativeDataProvider::ReadTypedHandleSlot<Entity>(call.ArgsData[0]).dyn_cast<Map>()};
+        before_spawn = map && map->GetCritters().empty() && map->GetItems().empty();
+
+        using Items = vector<ptr<StaticItem>>;
+        optional<Items> static_storage {};
+        optional<Items> dynamic_storage {};
+        auto& statics {NativeDataCaller::ConvertArg<Items&>(call.ArgsData[1], *call.Accessor, static_storage)};
+        auto& dynamics {NativeDataCaller::ConvertArg<Items&>(call.ArgsData[2], *call.Accessor, dynamic_storage)};
+
+        static_ids.clear();
+        dynamic_ids.clear();
+
+        for (auto item : statics) {
+            static_ids.emplace_back(item->GetId());
+        }
+        for (auto item : dynamics) {
+            dynamic_ids.emplace_back(item->GetId());
+        }
+
+        if (calls == 1) {
+            // Leave a container child in the list without its parent. It must not be spawned loose
+            statics.erase(std::ranges::remove_if(statics, [](ptr<StaticItem> item) { return item->GetId() == ident_t {31}; }).begin(), statics.end());
+            statics.emplace_back(addition);
+            dynamics.erase(std::ranges::remove_if(dynamics, [](ptr<StaticItem> item) { return item->GetId() != ident_t {35}; }).begin(), dynamics.end());
+            NativeDataCaller::ReturnArg<Items&>(call.ArgsData[1], *call.Accessor, static_storage);
+            NativeDataCaller::ReturnArg<Items&>(call.ArgsData[2], *call.Accessor, dynamic_storage);
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnMapGenerate.Subscribe(std::move(callback));
+    auto unsubscribe {scope_exit([&server, &calls]() noexcept { server->OnMapGenerate.Unsubscribe(reinterpret_cast<uintptr_t>(&calls)); })};
+
+    auto location {server->MapMngr.CreateLocation(loc_pid, vector<hstring> {map_pid})};
+    REQUIRE(location->GetMaps().size() == 1);
+    ptr<Map> map {location->GetMaps().front()};
+    vector<ident_t> original_static {ident_t {31}, ident_t {32}};
+    vector<ident_t> original_dynamic {ident_t {33}, ident_t {34}, ident_t {35}};
+    REQUIRE(calls == 1);
+    CHECK(before_spawn);
+    CHECK(std::ranges::is_permutation(static_ids, original_static));
+    CHECK(std::ranges::is_permutation(dynamic_ids, original_dynamic));
+    CHECK(map->GetItems().empty());
+    REQUIRE(map->GetCritters().size() == 1);
+    CHECK_FALSE(map->GetCritters().front()->HasItems());
+
+    CHECK(map->GetRemovedStaticItemIds() == vector<ident_t> {ident_t {31}});
+    CHECK_FALSE(map->GetStaticItem(ident_t {31}));
+    CHECK(map->IsHexMovable(mpos {2, 3}));
+    CHECK_FALSE(map->IsHexMovable(mpos {15, 15}));
+
+    ident_t added_id {21};
+    auto added {map->GetStaticItem(added_id)};
+    REQUIRE(added);
+    CHECK(map->IsRuntimeStaticItem(added_id));
+    CHECK(added->GetHex() == mpos {12, 13});
+    CHECK_FALSE(map->IsHexMovable(mpos {12, 13}));
+
+    // Explicit placement bypasses the event and resolves both kinds of owner in the source map
+    auto placed {server->MapMngr.GenerateContent(target, map->GetProtoMap(), mpos {50, 60})};
+    CHECK(calls == 1);
+    REQUIRE(placed.size() == 2);
+    auto imported_critter {target->GetCritter(placed[0])};
+    auto imported_item {target->GetItem(placed[1])};
+    REQUIRE(imported_critter);
+    REQUIRE(imported_item);
+    CHECK(imported_critter->GetInvItems().size() == 1);
+    CHECK(imported_item->HasInnerItems());
+
+    // Unloading the event addition must leave an independently placed copy intact
+    vector<ident_t> other_ids {server->MapMngr.LoadRuntimeStaticItems(map, donor_proto, mpos {8, 8}, mpos {12, 13}, msize {1, 1}, 1000)};
+    REQUIRE(other_ids.size() == 1);
+
+    vector<ident_t> event_ids {added_id};
+    server->MapMngr.UnloadRuntimeStaticItems(map, event_ids);
+    CHECK_FALSE(map->HasStaticItem(added_id));
+    CHECK(map->IsHexMovable(mpos {12, 13}));
+    CHECK(map->IsRuntimeStaticItem(other_ids.front()));
+    CHECK_FALSE(map->IsHexMovable(mpos {8, 8}));
+
+    REQUIRE(map->RemoveStaticItem(ident_t {32}));
+    CHECK(std::ranges::is_permutation(map->GetRemovedStaticItemIds(), original_static));
+    server->MapMngr.RegenerateMap(map);
+
+    REQUIRE(calls == 2);
+    CHECK(before_spawn);
+    CHECK(static_ids.empty());
+    CHECK(std::ranges::is_permutation(dynamic_ids, original_dynamic));
+    CHECK(std::ranges::is_permutation(map->GetRemovedStaticItemIds(), original_static));
+    CHECK_FALSE(map->GetStaticItem(ident_t {31}));
+    CHECK_FALSE(map->GetStaticItem(ident_t {32}));
+    CHECK_FALSE(map->HasStaticItem(added_id));
+    CHECK(map->IsHexMovable(mpos {2, 3}));
+    CHECK(map->IsHexMovable(mpos {12, 13}));
+    CHECK(map->IsHexMovable(mpos {15, 15}));
+    CHECK(map->IsRuntimeStaticItem(other_ids.front()));
+    CHECK_FALSE(map->IsHexMovable(mpos {8, 8}));
+
+    server->MapMngr.UnloadRuntimeStaticItems(map, other_ids);
+    CHECK(map->IsHexMovable(mpos {8, 8}));
+
+    REQUIRE(map->GetItems().size() == 1);
+    CHECK(map->GetItems().front()->HasInnerItems());
+    REQUIRE(map->GetCritters().size() == 1);
+    CHECK(map->GetCritters().front()->GetInvItems().size() == 1);
+}
+
 TEST_CASE("MapLoadsAndUnloadsContentOfOtherMaps")
 {
     auto settings {ServerMapOperationsTests::MakeSettings()};

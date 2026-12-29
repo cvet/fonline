@@ -101,7 +101,9 @@ private:
     auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     void GenerateMapContent(ptr<Map> map);
-    auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    void PrepareMapItems(ptr<Map> map, vector<ptr<StaticItem>>& dynamic_items);
+    auto LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>;
+    auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, hstring imported_map) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>;
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);

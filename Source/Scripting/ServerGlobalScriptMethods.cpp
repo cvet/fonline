@@ -779,25 +779,28 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
     return loc;
 }
 
+static auto CreateLocationWithProperties(ptr<ServerEngine> server, hstring proto_id, const_span<hstring> map_pids, const map<LocationProperty, any_t>& props) -> ptr<Location>
+{
+    auto proto {server->GetProtoLocation(proto_id)};
+
+    if (!proto) {
+        throw ScriptException("Invalid location proto id arg", proto_id);
+    }
+
+    Properties overrides {proto->GetProperties()->Copy()};
+
+    for (const auto& [key, value] : props) {
+        overrides.SetValueAsAnyProps(static_cast<int32_t>(key), value);
+    }
+
+    return server->MapMngr.CreateLocation(proto_id, map_pids, make_nptr(&overrides));
+}
+
 // Create a location with property overrides
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_map<LocationProperty, any_t> props)
 {
-    auto proto {server->GetProtoLocation(protoId)};
-
-    if (!proto) {
-        throw ScriptException("Invalid location proto id arg", protoId);
-    }
-
-    Properties props_ {proto->GetProperties()->Copy()};
-
-    for (const auto& [key, value] : props) {
-        props_.SetValueAsAnyProps(static_cast<int32_t>(key), value);
-    }
-
-    auto props_ptr {make_nptr(&props_)};
-    auto loc {server->MapMngr.CreateLocation(protoId, {}, props_ptr)};
-    return loc;
+    return CreateLocationWithProperties(server, protoId, {}, props);
 }
 
 // Create a location from a prototype descriptor with property overrides
@@ -819,21 +822,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<Ser
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids, readonly_map<LocationProperty, any_t> props)
 {
-    auto proto {server->GetProtoLocation(protoId)};
-
-    if (!proto) {
-        throw ScriptException("Invalid location proto id arg", protoId);
-    }
-
-    Properties props_ {proto->GetProperties()->Copy()};
-
-    for (const auto& [key, value] : props) {
-        props_.SetValueAsAnyProps(static_cast<int32_t>(key), value);
-    }
-
-    auto props_ptr {make_nptr(&props_)};
-    auto loc {server->MapMngr.CreateLocation(protoId, map_pids, props_ptr)};
-    return loc;
+    return CreateLocationWithProperties(server, protoId, map_pids, props);
 }
 
 // Destroy a location subtree when the location is non-null
@@ -1823,6 +1812,13 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Game_GetStaticItemsForProtoMap(ptr<
     auto static_map {server->MapMngr.GetStaticMap(proto)};
     auto static_items {static_map->GetStaticItems()};
     return {static_items.begin(), static_items.end()};
+}
+
+// Return the immutable dynamic placements of a prototype map, including inventories and container contents
+///@ ExportMethod
+FO_SCRIPT_API vector<ptr<StaticItem>> Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
+{
+    return server->MapMngr.GetStaticMap(proto)->GetDynamicItemBillets();
 }
 
 // Return the critter prototypes placed in a prototype map

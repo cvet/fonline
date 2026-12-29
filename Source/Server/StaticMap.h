@@ -47,6 +47,7 @@ public:
     [[nodiscard]] auto GetStaticItems() const noexcept -> const_span<ptr<StaticItem>>;
     [[nodiscard]] auto GetCritterBillets() const noexcept -> const_span<CritterBillet>;
     [[nodiscard]] auto GetOwnedItemBillets() const noexcept -> const_span<OwnedItemBillet>;
+    [[nodiscard]] auto GetDynamicItemBillets() const -> vector<ptr<StaticItem>>;
     [[nodiscard]] auto GetHexItemBillets() const noexcept -> const_span<ItemBillet>;
     [[nodiscard]] auto GetChildItemBillets() const noexcept -> const_span<ItemBillet>;
 

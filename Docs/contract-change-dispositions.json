@@ -22980,6 +22980,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.293-dev, Changed and Migration.",
       "compatibility": "The additional export changes the generated compatibility hash. Deploy the matching rebuilt roles and rebaked resources together. Message layouts, the manual marker and saved data are unchanged.",
       "owner": "Engine movement maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.3ff1a819d60c2906",
+      "baseline_contract_sha256": "7022befa43f998dd07377857d64d3ffc1ebeba33c56304c310694dce44e17bf6",
+      "current_contract_sha256": "c7241a67b7dfe3422d9dcb3b01ee7bce7e88d1f839173f364b04220328c1d639",
+      "classification": "breaking",
+      "rationale": "The pre-generation event and the dynamic placement lookup add two server symbols. Existing method signatures and enum values are preserved.",
+      "migration": "Regenerate bindings and refresh pinned inventories. Existing location calls need no edits. Subscribe to Game.OnMapGenerate for per-instance selection as described in Docs/en/how-to/content/map-format.md.",
+      "release_note": "Engine map maintainers will cover pre-generation item selection and the coordinated rebuild in Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md at integration. See Docs/en/how-to/content/map-format.md and Docs/ru/how-to/content/map-format.md.",
+      "compatibility": "The generated inventory and compatibility hash change. Rebuild all roles and rebake together. Existing callers create all placements by default.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.a56e19b64e86960f",
+      "baseline_contract_sha256": "7022befa43f998dd07377857d64d3ffc1ebeba33c56304c310694dce44e17bf6",
+      "current_contract_sha256": "c7241a67b7dfe3422d9dcb3b01ee7bce7e88d1f839173f364b04220328c1d639",
+      "classification": "breaking",
+      "rationale": "The compatibility marker advances from 103 to 104 with the server event and template lookup in generated bindings.",
+      "migration": "Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
+      "release_note": "Engine map maintainers will cover pre-generation item selection and the coordinated rebuild in Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md at integration. See Docs/en/how-to/content/map-format.md and Docs/ru/how-to/content/map-format.md.",
+      "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
+      "owner": "Engine map maintainers"
     }
   ]
 }
