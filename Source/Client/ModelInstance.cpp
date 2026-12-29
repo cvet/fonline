@@ -2175,11 +2175,7 @@ void ModelInstance::GenerateCombinedMeshes()
 
 void ModelInstance::InvalidateCombinedMeshes() noexcept
 {
-    ModelInstance* root {this};
-
-    while (root->_parent) {
-        root = root->_parent.get();
-    }
+    ptr<ModelInstance> root {GetRoot()};
 
     root->_actualCombinedMeshesCount = 0;
 

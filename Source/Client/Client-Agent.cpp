@@ -622,7 +622,7 @@ auto VerifyAgentSceneMounts(ptr<MapView> scene, const_span<AgentSceneMount> moun
         auto carrier {master->GetModel()};
         auto child {rider->GetModel()};
         FO_VERIFY_AND_THROW(carrier && !carrier->IsMounted() && child && child->IsMounted() && child->GetParent() == carrier && child->GetMountSeat() == mount.Bone, "Incorrect scene model attachment");
-        FO_VERIFY_AND_THROW(mount.Child.lock().get() == child.get() && child->GetStateAnim() == mount.State && child->GetActionAnim() == mount.Action && child->GetFrozenBodyTrack() == mount.Track, "Scene rider pose changed");
+        FO_VERIFY_AND_THROW(mount.Child.lock().as_nptr() == child && child->GetStateAnim() == mount.State && child->GetActionAnim() == mount.Action && child->GetFrozenBodyTrack() == mount.Track, "Scene rider pose changed");
 
         auto seat {carrier->GetInformation()->FindSeat(mount.Bone)};
         FO_VERIFY_AND_THROW(seat && seat->SeatJoint == mount.Joint && carrier->FindBone(mount.Bone), "Invalid scene model seat");

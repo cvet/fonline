@@ -1661,17 +1661,17 @@ TEST_CASE("ModelSpriteBoundsFollowEveryStateChangeThatMovesTheEnvelope")
     struct SpriteBoundsStep
     {
         string_view Name {};
-        void (*Apply)(ptr<ModelInstance>) {};
+        function<void(ptr<ModelInstance>)> Apply {};
     };
 
-    vector<SpriteBoundsStep> steps {
+    array<SpriteBoundsStep, 6> steps {{
         {"rest pose", [](ptr<ModelInstance>) {}},
         {"scaled up", [](ptr<ModelInstance> model) { model->SetScale(1.7f, 1.7f, 1.7f); }},
         {"camera tilt", [](ptr<ModelInstance> model) { model->SetRotation(0.4f, 0.0f, 0.25f); }},
         {"turned", [](ptr<ModelInstance> model) { model->SetDir(mdir {120}, false); }},
         {"shadow off", [](ptr<ModelInstance> model) { model->EnableShadow(false); }},
         {"scaled back down", [](ptr<ModelInstance> model) { model->SetScale(0.6f, 0.6f, 0.6f); }},
-    };
+    }};
 
     // model_path is a constexpr string_view, but passing it by value and by reference odr-uses it, so it
     // has to be captured rather than relied on as a constant expression
@@ -3857,9 +3857,9 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
     auto passenger {static_cast<CritterActionAnim>(3)};
     auto selected_driver {driver};
 
-    client->ApplySceneMount = [nozzle, limb, state, driver, passenger](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t> occupied) -> ClientEngine::SceneMountInfo {
-        if (seat) {
-            return {.IdlePose = std::make_pair(state, *seat == 0 ? driver : passenger)};
+    client->ApplySceneMount = [nozzle, limb, state, driver, passenger](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat_index, const_span<uint8_t> occupied) -> ClientEngine::SceneMountInfo {
+        if (seat_index.has_value()) {
+            return {.IdlePose = std::make_pair(state, *seat_index == 0 ? driver : passenger)};
         }
 
         FO_VERIFY_AND_THROW(occupied.size() == 2 && occupied.front() == 0 && occupied.back() == 2, "Unexpected scene seats");
@@ -4029,8 +4029,8 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
 
     SECTION("Partial resolution cannot conceal a missing rider")
     {
-        client->ApplySceneMount = [limb](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
-            return seat ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb}};
+        client->ApplySceneMount = [limb](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat_index, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
+            return seat_index.has_value() ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb}};
         };
         CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, rows), VerificationException);
         CHECK_FALSE(client->GetCurMap());
@@ -4050,8 +4050,8 @@ TEST_CASE("AgentSceneMountsUseOnlyLocalRows")
             other = limb;
         }
 
-        client->ApplySceneMount = [limb, other](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
-            return seat ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb, other}};
+        client->ApplySceneMount = [limb, other](ptr<const ProtoCritter>, Properties&, optional<uint8_t> seat_index, const_span<uint8_t>) -> ClientEngine::SceneMountInfo {
+            return seat_index.has_value() ? ClientEngine::SceneMountInfo {} : ClientEngine::SceneMountInfo {.Bones = {limb, other}};
         };
 
         CHECK_THROWS_AS(PopulateAgentSceneCritters(client, map, rows), VerificationException);
