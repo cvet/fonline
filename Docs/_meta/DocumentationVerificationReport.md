@@ -1,5 +1,15 @@
 # Documentation Verification Report
 
+## 2026-12-29 - Equipment slots and container contents on top of 2026.1.302-dev
+
+Merged `77b8f0816bb496e17357f766c65cc0b2e454045e` and moved the release notes,
+dispositions and version of both changes to `2026.1.303-dev`. The incoming
+commit narrows the client sprite frame of a mount whose rider has attachments.
+It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 81 changes across
+17 domains and all 70 required dispositions.
+
 ## 2026-12-29 - Container contents without a native grouping key
 
 Removed `Item.ContainerStack` and the key arguments of `Game.MoveItem`,

@@ -22989,7 +22989,7 @@
       "classification": "breaking",
       "rationale": "The native-codegen inventory drops 20 slot and container key symbols and gains two server events and one client method. Its symbol count changes from 2672 to 2655.",
       "migration": "Regenerate the API catalog and native bindings, rebuild all roles and follow the inventory migration in the release notes.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23001,7 +23001,7 @@
       "classification": "breaking",
       "rationale": "The stored-name migration from CritSlot must be declared with its project-owned destination.",
       "migration": "Declare ///@ MigrationRule Property Item Rename CritSlot CritterSlot beside the project property. Test an isolated restore of both legacy keys and the current key.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Keeping the existing stored names and enum values preserves valid records. An undeclared key may be skipped on restore.",
       "owner": "scripting-runtime"
     },
@@ -23013,7 +23013,7 @@
       "classification": "breaking",
       "rationale": "The stored-name migration from Slot must be declared with its project-owned destination.",
       "migration": "Declare ///@ MigrationRule Property Item Rename Slot CritterSlot beside the project property. Test an isolated restore of both legacy keys and the current key.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Keeping the existing stored names and enum values preserves valid records. An undeclared key may be skipped on restore.",
       "owner": "scripting-runtime"
     },
@@ -23025,7 +23025,7 @@
       "classification": "breaking",
       "rationale": "Message 93 replaces the inventory that an observer sees, and an inventory item record no longer has a slot field.",
       "migration": "Advance MigrationRule Version from 0 0 103 to 0 0 104. Rebuild, rebake and deploy or revert the matching binaries and resources together.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "An old endpoint must fail the compatibility check before reading the new payload. The updater version is unchanged.",
       "owner": "scripting-runtime"
     },
@@ -23037,7 +23037,7 @@
       "classification": "breaking",
       "rationale": "CritterItemSlot.Inventory = 0 belongs to project equipment rules. The runtime has no reserved equipment positions.",
       "migration": "In project metadata declare ///@ Enum CritterItemSlot Inventory = 0 and ///@ Enum CritterItemSlot Outside = 255 once, keeping the other names and numbers.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The range 0 through 255 still selects uint8. Preserve both the saved names and the original numeric meanings.",
       "owner": "scripting-runtime"
     },
@@ -23049,7 +23049,7 @@
       "classification": "breaking",
       "rationale": "CritterItemSlot.Outside = 255 belongs to project equipment rules. The runtime has no reserved equipment positions.",
       "migration": "In project metadata declare ///@ Enum CritterItemSlot Inventory = 0 and ///@ Enum CritterItemSlot Outside = 255 once, keeping the other names and numbers.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The range 0 through 255 still selects uint8. Preserve both the saved names and the original numeric meanings.",
       "owner": "scripting-runtime"
     },
@@ -23061,7 +23061,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.AlwaysHideSprite = 27 to ItemProperty.AlwaysHideSprite = 25.",
       "migration": "Use ItemProperty.AlwaysHideSprite from regenerated bindings. Resolve saved raw index 27 with the old name table before migrating it to 25.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23073,7 +23073,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.Colorize = 50 to ItemProperty.Colorize = 48.",
       "migration": "Use ItemProperty.Colorize from regenerated bindings. Resolve saved raw index 50 with the old name table before migrating it to 48.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23085,7 +23085,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.ColorizeColor = 36 to ItemProperty.ColorizeColor = 34.",
       "migration": "Use ItemProperty.ColorizeColor from regenerated bindings. Resolve saved raw index 36 with the old name table before migrating it to 34.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23097,7 +23097,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot field changes ItemProperty.ContainerId = 12 to ItemProperty.ContainerId = 11.",
       "migration": "Use ItemProperty.ContainerId from regenerated bindings. Resolve saved raw index 12 with the old name table before migrating it to 11.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23109,7 +23109,7 @@
       "classification": "breaking",
       "rationale": "ItemProperty.ContainerStack = 13 leaves with the native property.",
       "migration": "Use the enum value generated for the project property, or drop the reference. Resolve a saved raw index 13 with the old name table.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Stored records of Item.ContainerStack are read only through a project declaration. Rebuild scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23121,7 +23121,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.Corner = 17 to ItemProperty.Corner = 15.",
       "migration": "Use ItemProperty.Corner from regenerated bindings. Resolve saved raw index 17 with the old name table before migrating it to 15.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23133,7 +23133,7 @@
       "classification": "breaking",
       "rationale": "script.enum-value.ItemProperty.CritterSlot moves from the native property catalog to project metadata.",
       "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. The Engine no longer resets the value of a new item or of an item that leaves an inventory. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
     },
@@ -23145,7 +23145,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.Dir = 19 to ItemProperty.Dir = 17.",
       "migration": "Use ItemProperty.Dir from regenerated bindings. Resolve saved raw index 19 with the old name table before migrating it to 17.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23157,7 +23157,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.DisableEgg = 18 to ItemProperty.DisableEgg = 16.",
       "migration": "Use ItemProperty.DisableEgg from regenerated bindings. Resolve saved raw index 18 with the old name table before migrating it to 16.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23169,7 +23169,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.DrawFlatten = 46 to ItemProperty.DrawFlatten = 44.",
       "migration": "Use ItemProperty.DrawFlatten from regenerated bindings. Resolve saved raw index 46 with the old name table before migrating it to 44.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23181,7 +23181,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.DrawMultihexLines = 23 to ItemProperty.DrawMultihexLines = 21.",
       "migration": "Use ItemProperty.DrawMultihexLines from regenerated bindings. Resolve saved raw index 23 with the old name table before migrating it to 21.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23193,7 +23193,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.DrawMultihexMesh = 24 to ItemProperty.DrawMultihexMesh = 22.",
       "migration": "Use ItemProperty.DrawMultihexMesh from regenerated bindings. Resolve saved raw index 24 with the old name table before migrating it to 22.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23205,7 +23205,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.DrawOrderSubLayer = 47 to ItemProperty.DrawOrderSubLayer = 45.",
       "migration": "Use ItemProperty.DrawOrderSubLayer from regenerated bindings. Resolve saved raw index 47 with the old name table before migrating it to 45.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23217,7 +23217,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.Hidden = 25 to ItemProperty.Hidden = 23.",
       "migration": "Use ItemProperty.Hidden from regenerated bindings. Resolve saved raw index 25 with the old name table before migrating it to 23.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23229,7 +23229,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.HideSprite = 26 to ItemProperty.HideSprite = 24.",
       "migration": "Use ItemProperty.HideSprite from regenerated bindings. Resolve saved raw index 26 with the old name table before migrating it to 24.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23241,7 +23241,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.InnerItemIds = 14 to ItemProperty.InnerItemIds = 12.",
       "migration": "Use ItemProperty.InnerItemIds from regenerated bindings. Resolve saved raw index 14 with the old name table before migrating it to 12.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23253,7 +23253,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsGag = 49 to ItemProperty.IsGag = 47.",
       "migration": "Use ItemProperty.IsGag from regenerated bindings. Resolve saved raw index 49 with the old name table before migrating it to 47.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23265,7 +23265,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsRoofTile = 43 to ItemProperty.IsRoofTile = 41.",
       "migration": "Use ItemProperty.IsRoofTile from regenerated bindings. Resolve saved raw index 43 with the old name table before migrating it to 41.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23277,7 +23277,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsScenery = 40 to ItemProperty.IsScenery = 38.",
       "migration": "Use ItemProperty.IsScenery from regenerated bindings. Resolve saved raw index 40 with the old name table before migrating it to 38.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23289,7 +23289,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsTile = 42 to ItemProperty.IsTile = 40.",
       "migration": "Use ItemProperty.IsTile from regenerated bindings. Resolve saved raw index 42 with the old name table before migrating it to 40.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23301,7 +23301,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsTrigger = 39 to ItemProperty.IsTrigger = 37.",
       "migration": "Use ItemProperty.IsTrigger from regenerated bindings. Resolve saved raw index 39 with the old name table before migrating it to 37.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23313,7 +23313,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.IsWall = 41 to ItemProperty.IsWall = 39.",
       "migration": "Use ItemProperty.IsWall from regenerated bindings. Resolve saved raw index 41 with the old name table before migrating it to 39.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23325,7 +23325,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightColor = 35 to ItemProperty.LightColor = 33.",
       "migration": "Use ItemProperty.LightColor from regenerated bindings. Resolve saved raw index 35 with the old name table before migrating it to 33.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23337,7 +23337,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightDistance = 33 to ItemProperty.LightDistance = 31.",
       "migration": "Use ItemProperty.LightDistance from regenerated bindings. Resolve saved raw index 33 with the old name table before migrating it to 31.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23349,7 +23349,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightFlags = 34 to ItemProperty.LightFlags = 32.",
       "migration": "Use ItemProperty.LightFlags from regenerated bindings. Resolve saved raw index 34 with the old name table before migrating it to 32.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23361,7 +23361,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightIntensity = 32 to ItemProperty.LightIntensity = 30.",
       "migration": "Use ItemProperty.LightIntensity from regenerated bindings. Resolve saved raw index 32 with the old name table before migrating it to 30.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23373,7 +23373,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightSource = 31 to ItemProperty.LightSource = 29.",
       "migration": "Use ItemProperty.LightSource from regenerated bindings. Resolve saved raw index 31 with the old name table before migrating it to 29.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23385,7 +23385,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.LightThru = 30 to ItemProperty.LightThru = 28.",
       "migration": "Use ItemProperty.LightThru from regenerated bindings. Resolve saved raw index 30 with the old name table before migrating it to 28.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23397,7 +23397,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.MultihexGeneration = 22 to ItemProperty.MultihexGeneration = 20.",
       "migration": "Use ItemProperty.MultihexGeneration from regenerated bindings. Resolve saved raw index 22 with the old name table before migrating it to 20.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23409,7 +23409,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.MultihexLines = 20 to ItemProperty.MultihexLines = 18.",
       "migration": "Use ItemProperty.MultihexLines from regenerated bindings. Resolve saved raw index 20 with the old name table before migrating it to 18.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23421,7 +23421,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.MultihexMesh = 21 to ItemProperty.MultihexMesh = 19.",
       "migration": "Use ItemProperty.MultihexMesh from regenerated bindings. Resolve saved raw index 21 with the old name table before migrating it to 19.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23433,7 +23433,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.NoBlock = 28 to ItemProperty.NoBlock = 26.",
       "migration": "Use ItemProperty.NoBlock from regenerated bindings. Resolve saved raw index 28 with the old name table before migrating it to 26.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23445,7 +23445,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.NoLightInfluence = 48 to ItemProperty.NoLightInfluence = 46.",
       "migration": "Use ItemProperty.NoLightInfluence from regenerated bindings. Resolve saved raw index 48 with the old name table before migrating it to 46.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23457,7 +23457,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.Offset = 16 to ItemProperty.Offset = 14.",
       "migration": "Use ItemProperty.Offset from regenerated bindings. Resolve saved raw index 16 with the old name table before migrating it to 14.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23469,7 +23469,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.PicMap = 15 to ItemProperty.PicMap = 13.",
       "migration": "Use ItemProperty.PicMap from regenerated bindings. Resolve saved raw index 15 with the old name table before migrating it to 13.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23481,7 +23481,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.ShootThru = 29 to ItemProperty.ShootThru = 27.",
       "migration": "Use ItemProperty.ShootThru from regenerated bindings. Resolve saved raw index 29 with the old name table before migrating it to 27.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23493,7 +23493,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.SpriteEffect = 45 to ItemProperty.SpriteEffect = 43.",
       "migration": "Use ItemProperty.SpriteEffect from regenerated bindings. Resolve saved raw index 45 with the old name table before migrating it to 43.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23505,7 +23505,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.StaticScript = 37 to ItemProperty.StaticScript = 35.",
       "migration": "Use ItemProperty.StaticScript from regenerated bindings. Resolve saved raw index 37 with the old name table before migrating it to 35.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23517,7 +23517,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.TileLayer = 44 to ItemProperty.TileLayer = 42.",
       "migration": "Use ItemProperty.TileLayer from regenerated bindings. Resolve saved raw index 44 with the old name table before migrating it to 42.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23529,7 +23529,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.TriggerPolicy = 51 to ItemProperty.TriggerPolicy = 49.",
       "migration": "Use ItemProperty.TriggerPolicy from regenerated bindings. Resolve saved raw index 51 with the old name table before migrating it to 49.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23541,7 +23541,7 @@
       "classification": "breaking",
       "rationale": "Removing the native Item.CritterSlot and Item.ContainerStack fields changes ItemProperty.TriggerScript = 38 to ItemProperty.TriggerScript = 36.",
       "migration": "Use ItemProperty.TriggerScript from regenerated bindings. Resolve saved raw index 38 with the old name table before migrating it to 36.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The property name and meaning stay unchanged. Engine saves use names. Numeric lookup tables and callers compiled with old indices must be regenerated.",
       "owner": "scripting-runtime"
     },
@@ -23553,7 +23553,7 @@
       "classification": "breaking",
       "rationale": "enum CritterItemSlot : uint8 belongs to project equipment rules. The runtime has no reserved equipment positions.",
       "migration": "In project metadata declare ///@ Enum CritterItemSlot Inventory = 0 and ///@ Enum CritterItemSlot Outside = 255 once, keeping the other names and numbers.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The range 0 through 255 still selects uint8. Preserve both the saved names and the original numeric meanings.",
       "owner": "scripting-runtime"
     },
@@ -23565,7 +23565,7 @@
       "classification": "breaking",
       "rationale": "The inventory message replaces everything that an observer sees and no longer describes a single move. The owner receives ordinary property updates.",
       "migration": "Replace the client Game.OnCritterItemMoved callback with project notifications for equipment changes and keep OnItemInvIn(item) and OnItemInvOut(item) for membership.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23577,7 +23577,7 @@
       "classification": "breaking",
       "rationale": "Inventory membership and project-specific changes within the same inventory have separate owners.",
       "migration": "Use Game.OnItemInvIn(cr, item) and Game.OnItemInvOut(cr, item) for membership. Commit all item values before firing project events, displaced item first for the old exchange order.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23589,7 +23589,7 @@
       "classification": "breaking",
       "rationale": "Item? Critter.GetItem(hstring protoId) selected one item according to project-specific equipment priority.",
       "migration": "Use cr.GetItems(protoId). Validate a supplied prototype id first, then select the first plain inventory match or the last other match. Return null if absent.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Id and property lookups are unchanged. The plural lookup returns all matching items without equipment priority.",
       "owner": "scripting-runtime"
     },
@@ -23601,7 +23601,7 @@
       "classification": "breaking",
       "rationale": "Item? Critter.GetItem(ProtoItem proto) selected one item according to project-specific equipment priority.",
       "migration": "Use cr.GetItems(proto.ProtoId). Validate a supplied prototype id first, then select the first plain inventory match or the last other match. Return null if absent.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Id and property lookups are unchanged. The plural lookup returns all matching items without equipment priority.",
       "owner": "scripting-runtime"
     },
@@ -23613,7 +23613,7 @@
       "classification": "breaking",
       "rationale": "The client no longer predicts a slot exchange or interprets a special drop value.",
       "migration": "Remove Critter.MoveItemLocally calls. Send a project request and render the server result. Keep any local prediction and reconciliation in the project.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23625,7 +23625,7 @@
       "classification": "breaking",
       "rationale": "Only the project knows permitted moves, capacity and exchange rules.",
       "migration": "Replace Critter.ChangeItemSlot with a project operation that validates both destinations, writes both values, calls Item.RefreshVisibility once for the observers and raises project events.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23637,7 +23637,7 @@
       "classification": "breaking",
       "rationale": "Item? Critter.GetItem(hstring protoId) selected one item according to project-specific equipment priority.",
       "migration": "Use cr.GetItems(protoId). Validate a supplied prototype id first, then select the first plain inventory match or the last other match. Return null if absent.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Id and property lookups are unchanged. The plural lookup returns all matching items without equipment priority.",
       "owner": "scripting-runtime"
     },
@@ -23649,7 +23649,7 @@
       "classification": "breaking",
       "rationale": "Item? Critter.GetItem(ProtoItem proto) selected one item according to project-specific equipment priority.",
       "migration": "Use cr.GetItems(proto.ProtoId). Validate a supplied prototype id first, then select the first plain inventory match or the last other match. Return null if absent.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Id and property lookups are unchanged. The plural lookup returns all matching items without equipment priority.",
       "owner": "scripting-runtime"
     },
@@ -23661,7 +23661,7 @@
       "classification": "breaking",
       "rationale": "Game.MoveItem(item, toCont, stackId) loses its container key argument, because the Engine no longer groups items inside a container.",
       "migration": "Call Game.MoveItem(item, toCont) without the key. A repeated move into the same container is always a no-op. Store the grouping value in a project property before the move.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Existing calls that passed no key compile unchanged. Calls with a key fail overload resolution. Native bindings are regenerated for ABI 13.",
       "owner": "scripting-runtime"
     },
@@ -23673,7 +23673,7 @@
       "classification": "breaking",
       "rationale": "Game.MoveItems(items, toCont, stackId) loses its container key argument, because the Engine no longer groups items inside a container.",
       "migration": "Call Game.MoveItems(items, toCont) without the key. Store the grouping value in a project property before the move.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Existing calls that passed no key compile unchanged. Calls with a key fail overload resolution. Native bindings are regenerated for ABI 13.",
       "owner": "scripting-runtime"
     },
@@ -23685,7 +23685,7 @@
       "classification": "breaking",
       "rationale": "Item.AddItem(proto, stackId) loses its container key argument, because the Engine no longer groups items inside a container.",
       "migration": "Call Item.AddItem(proto) without the key. Store the grouping value in a project property before the move.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Existing calls that passed no key compile unchanged. Calls with a key fail overload resolution. Native bindings are regenerated for ABI 13.",
       "owner": "scripting-runtime"
     },
@@ -23697,7 +23697,7 @@
       "classification": "breaking",
       "rationale": "Item.AddItem(pid, stackId) loses its container key argument, because the Engine no longer groups items inside a container.",
       "migration": "Call Item.AddItem(pid) without the key. Store the grouping value in a project property before the move.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Existing calls that passed no key compile unchanged. Calls with a key fail overload resolution. Native bindings are regenerated for ABI 13.",
       "owner": "scripting-runtime"
     },
@@ -23709,7 +23709,7 @@
       "classification": "breaking",
       "rationale": "Item.GetItems loses its container key argument and always returns the direct contents.",
       "migration": "Replace GetItems(key) with GetItems() and filter the result by a project property. An empty key returned the same list before.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Existing calls that passed no key compile unchanged. Calls with a key fail overload resolution. Native bindings are regenerated for ABI 13.",
       "owner": "scripting-runtime"
     },
@@ -23721,7 +23721,7 @@
       "classification": "breaking",
       "rationale": "The Engine no longer stores a grouping key inside a container. It never merged items by it, and grouping is project policy.",
       "migration": "To keep stored keys declare a project property with the same name; otherwise declare a Remove rule for Item.ContainerStack. Group contents by a project property and filter Item.GetItems().",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Stored records of Item.ContainerStack are read only through a project declaration. Rebuild scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23733,7 +23733,7 @@
       "classification": "breaking",
       "rationale": "script.property.Item.CritterSlot moves from the native property catalog to project metadata.",
       "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. The Engine no longer resets the value of a new item or of an item that leaves an inventory. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
     },
@@ -23745,7 +23745,7 @@
       "classification": "breaking",
       "rationale": "bool[] Critter.CritterSlotEnabled = true, true encoded project policy in a native setting.",
       "migration": "Remove Critter.CritterSlotEnabled from all configurations and rebuild generated examples. Implement enabled destinations in the project and migrate items in retired positions first.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23757,7 +23757,7 @@
       "classification": "breaking",
       "rationale": "bool[] Critter.CritterSlotMultiItem = true, false encoded project policy in a native setting.",
       "migration": "Remove Critter.CritterSlotMultiItem from all configurations and rebuild generated examples. Check capacity in the project before a move and write both items of an exchange.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23769,7 +23769,7 @@
       "classification": "breaking",
       "rationale": "bool[] Critter.CritterSlotSendData = false, true encoded project policy in a native setting.",
       "migration": "Remove Critter.CritterSlotSendData from all configurations and rebuild generated examples. Claim the inventory visibility rule from a native script library or from ServerInitHook for items intended for observers. Without a rule no inventory item is public.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
     },
@@ -23781,7 +23781,7 @@
       "classification": "breaking",
       "rationale": "A prototype can no longer author the native container key.",
       "migration": "Remove the field, or declare the property in the project before baking.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "An undeclared field in prototype text fails to bake.",
       "owner": "scripting-runtime"
     },
@@ -23793,7 +23793,7 @@
       "classification": "breaking",
       "rationale": "prototype-format.property.Item.CritterSlot moves from the native property catalog to project metadata.",
       "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. The Engine no longer resets the value of a new item or of an item that leaves an inventory. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
     },
@@ -23805,7 +23805,7 @@
       "classification": "breaking",
       "rationale": "A map can no longer author the native container key, and the unsynchronized placement exception no longer covers it.",
       "migration": "Remove the field, or declare a synchronized or server-only project property before baking.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "An undeclared field in map text fails to bake.",
       "owner": "scripting-runtime"
     },
@@ -23817,7 +23817,7 @@
       "classification": "breaking",
       "rationale": "map-format.property.Item.CritterSlot moves from the native property catalog to project metadata.",
       "migration": "Declare ///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent with the same enum and both legacy Rename rules. Use the generated ItemProperty name.",
-      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.302-dev, Changed and Migration.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.303-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. The Engine no longer resets the value of a new item or of an item that leaves an inventory. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
     }

@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-28
+## Current - 2026-12-29
 
 ### Added
 
@@ -33,7 +33,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.301-dev` to `2026.1.302-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+For `2026.1.302-dev` to `2026.1.303-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
 
 1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
 
@@ -66,6 +66,19 @@ For `2026.1.301-dev` to `2026.1.302-dev` on all platforms, search native extensi
    Otherwise declare `///@ MigrationRule Property Item Remove ContainerStack`. The Engine no longer clears the key when an item leaves its container, so a project that keeps the property clears it itself. A second `Game.MoveItem` into the same container is now always a no-op, including a move that only changed the key: write the project property instead. Native callers use `AddItemToContainer(item)`, `ItemManager::MoveItem(item, to_cont)`, `AddMapperInnerItem(id, proto, props)` and `GetInnerItems()`, which returns an empty list for an empty container and replaces `GetAllInnerItems()`. `ItemView::AddReceivedInnerItem` had no callers and is removed. Mapper copies the property with the other values of an item, and the unsynchronized placement exception of the map format no longer covers it, so a map that authors the project property needs a synchronized or server-only declaration.
 
 7. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.302-dev - 2026-12-29
+
+### Fixed
+
+- A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.301-dev`. It affects the client sprite frame of models that carry a mounted model.
+- **Steps.** Rebuild the client. Resources need no rebake.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change. `Game.GetDrawCritter3dBounds(...)` now returns a smaller `drawRect` for a mount whose rider has attachments; `viewRect` is unchanged.
+- **Acceptance.** `MountedRiderReservesItsAttachmentsForThePlayingClipOnly` checks that a rider on a seat at the root of an equal model needs the same frame as that model on its own.
 
 ## 2026.1.301-dev - 2026-12-28
 
