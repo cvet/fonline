@@ -1458,10 +1458,6 @@ void MapperEngine::CaptureEntityBuf(EntityBuf& entity_buf, ptr<ClientEntity> ent
     }
     else if (auto item {entity.dyn_cast<ItemHexView>()}) {
         entity_buf.Hex = item->GetHex();
-        entity_buf.StackId = any_t {string(item->GetContainerStack())};
-    }
-    else if (item_view) {
-        entity_buf.StackId = any_t {string(item_view->GetContainerStack())};
     }
 
     vector<refcount_ptr<ItemView>> children {GetEntityInnerItems(entity)};
@@ -1476,7 +1472,7 @@ void MapperEngine::CaptureEntityBuf(EntityBuf& entity_buf, ptr<ClientEntity> ent
 void MapperEngine::RestoreEntityBufChildren(const EntityBuf& entity_buf, ptr<ItemView> item)
 {
     for (const auto& child_buf : entity_buf.Children) {
-        auto inner_item {item->AddMapperInnerItem(child_buf->Id, child_buf->Proto.dyn_cast<const ProtoItem>(), child_buf->StackId, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+        auto inner_item {item->AddMapperInnerItem(child_buf->Id, child_buf->Proto.dyn_cast<const ProtoItem>(), (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
         RestoreEntityBufChildren(*child_buf, inner_item);
     }
 }
@@ -1517,7 +1513,7 @@ auto MapperEngine::RestoreEntityBuf(const EntityBuf& entity_buf, nptr<Entity> ow
     }
 
     if (auto item_owner {owner.dyn_cast<ItemView>()}) {
-        auto item {item_owner->AddMapperInnerItem(entity_buf.Id, entity_buf.Proto.dyn_cast<const ProtoItem>(), entity_buf.StackId, (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
+        auto item {item_owner->AddMapperInnerItem(entity_buf.Id, entity_buf.Proto.dyn_cast<const ProtoItem>(), (entity_buf.Props ? make_nptr(&*entity_buf.Props) : nullptr))};
         RestoreEntityBufChildren(entity_buf, item);
         return item;
     }
@@ -5018,7 +5014,7 @@ auto MapperEngine::CreateItem(hstring pid, mpos hex, nptr<Entity> owner, optiona
             RefreshCritterView(cr);
         }
         if (auto cont {owner.dyn_cast<ItemHexView>()}) {
-            created_item = cont->AddMapperInnerItem(cont->GetMap()->GenTempEntityId(), proto, {}, nullptr);
+            created_item = cont->AddMapperInnerItem(cont->GetMap()->GenTempEntityId(), proto, nullptr);
         }
     }
     else if (proto->GetIsTile()) {
@@ -5172,11 +5168,10 @@ void MapperEngine::CloneInnerItems(ptr<MapView> map, ptr<ItemView> to_item, ptr<
 
     for (size_t i {0}; i < inner_items.size(); i++) {
         auto inner_item {inner_items[i].as_ptr()};
-        any_t stack_id {any_t {string(inner_item->GetContainerStack())}};
         auto inner_item_proto {inner_item->GetProto().dyn_cast<const ProtoItem>()};
         FO_VERIFY_AND_THROW(inner_item_proto, "Inner item prototype is not an item prototype");
 
-        auto inner_item_clone {to_item->AddMapperInnerItem(map->GenTempEntityId(), inner_item_proto, stack_id, inner_item->GetProperties())};
+        auto inner_item_clone {to_item->AddMapperInnerItem(map->GenTempEntityId(), inner_item_proto, inner_item->GetProperties())};
         CloneInnerItems(map, inner_item_clone, inner_item);
     }
 }
@@ -5858,7 +5853,7 @@ void MapperEngine::BufferPaste()
 
             add_item_inner_items = [&add_item_inner_items, &cur_map](const EntityBuf& item_entity_buf, ptr<ItemView> item) {
                 for (const auto& child_buf : item_entity_buf.Children) {
-                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), child_buf->StackId, (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
+                    auto inner_item {item->AddMapperInnerItem(cur_map->GenTempEntityId(), child_buf->Proto.dyn_cast<const ProtoItem>(), (child_buf->Props ? make_nptr(&*child_buf->Props) : nullptr))};
                     add_item_inner_items(*child_buf, inner_item);
                 }
             };

@@ -1169,8 +1169,8 @@ TEST_CASE("MapperEntityBufferOwnsNestedPropertySnapshots")
     REQUIRE(parent);
     auto proto {parent->GetProto().dyn_cast<const ProtoItem>()};
     REQUIRE(proto);
-    auto child {parent->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"child"}, nullptr)};
-    auto grandchild {child->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"grandchild"}, nullptr)};
+    auto child {parent->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
+    auto grandchild {child->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
     child->GetPropertiesForEdit()->ApplyFromText(map<string, string> {{"LightDistance", "3"}});
     grandchild->GetPropertiesForEdit()->ApplyFromText(map<string, string> {{"LightDistance", "5"}});
     ident_t child_id {child->GetId()};
@@ -1200,11 +1200,9 @@ TEST_CASE("MapperEntityBufferOwnsNestedPropertySnapshots")
     REQUIRE(restored->GetInnerItems().size() == 1);
     auto restored_child {restored->GetInnerItems().front().as_ptr()};
     CHECK(restored_child->GetId() == child_id);
-    CHECK(restored_child->GetContainerStack() == "child");
     CHECK(restored_child->GetLightDistance() == 3);
     REQUIRE(restored_child->GetInnerItems().size() == 1);
     CHECK(restored_child->GetInnerItems().front()->GetId() == grandchild_id);
-    CHECK(restored_child->GetInnerItems().front()->GetContainerStack() == "grandchild");
     CHECK(restored_child->GetInnerItems().front()->GetLightDistance() == 5);
 
     function<string()> read_snapshot {[snapshot = std::move(snapshot), light_prop] { return snapshot.Children.front()->Props->SavePropertyToText(light_prop); }};
@@ -1231,10 +1229,10 @@ TEST_CASE("MapperUndoRedoKeepsNestedSnapshotsAcrossCycles")
     auto proto {root_a->GetProto().dyn_cast<const ProtoItem>()};
     REQUIRE(proto);
 
-    auto child_a1 {root_a->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"child_a1"}, nullptr)};
-    auto child_a2 {root_a->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"child_a2"}, nullptr)};
-    auto grandchild_a {child_a1->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"grandchild_a"}, nullptr)};
-    auto child_b1 {root_b->AddMapperInnerItem(scene->GenTempEntityId(), proto, any_t {"child_b1"}, nullptr)};
+    auto child_a1 {root_a->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
+    auto child_a2 {root_a->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
+    auto grandchild_a {child_a1->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
+    auto child_b1 {root_b->AddMapperInnerItem(scene->GenTempEntityId(), proto, nullptr)};
 
     child_a1->GetPropertiesForEdit()->ApplyFromText(map<string, string> {{"LightDistance", "3"}});
     child_a2->GetPropertiesForEdit()->ApplyFromText(map<string, string> {{"LightDistance", "4"}});
@@ -1254,15 +1252,12 @@ TEST_CASE("MapperUndoRedoKeepsNestedSnapshotsAcrossCycles")
 
         auto restored_child_a1 {restored->GetInnerItems().front().as_ptr()};
         CHECK(restored_child_a1->GetId() == child_a1_id);
-        CHECK(restored_child_a1->GetContainerStack() == "child_a1");
         CHECK(restored_child_a1->GetLightDistance() == 3);
         REQUIRE(restored_child_a1->GetInnerItems().size() == 1);
         CHECK(restored_child_a1->GetInnerItems().front()->GetId() == grandchild_a_id);
-        CHECK(restored_child_a1->GetInnerItems().front()->GetContainerStack() == "grandchild_a");
         CHECK(restored_child_a1->GetInnerItems().front()->GetLightDistance() == 5);
 
         CHECK(restored->GetInnerItems()[1]->GetId() == child_a2_id);
-        CHECK(restored->GetInnerItems()[1]->GetContainerStack() == "child_a2");
         CHECK(restored->GetInnerItems()[1]->GetLightDistance() == 4);
     }};
 
@@ -1323,7 +1318,6 @@ TEST_CASE("MapperUndoRedoKeepsNestedSnapshotsAcrossCycles")
             REQUIRE(restored_b);
             CHECK(restored_b->GetLightDistance() == 11);
             REQUIRE(restored_b->GetInnerItems().size() == 1);
-            CHECK(restored_b->GetInnerItems().front()->GetContainerStack() == "child_b1");
             CHECK(restored_b->GetInnerItems().front()->GetLightDistance() == 6);
 
             auto restored_child {restored_a->GetInnerItems().front().as_ptr()};
@@ -2850,7 +2844,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         auto proto {mapper->GetProtoItem(item->GetProtoId())};
         REQUIRE(proto);
         auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
-        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
+        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, nullptr)};
         auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(prop);
         REQUIRE(mapper->ApplyEntityPropertyText(carried, prop, "257"));
@@ -2884,7 +2878,6 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
             REQUIRE(copy_item->GetInnerItems().size() == 1);
             auto copy_child {copy_item->GetInnerItems().front().as_ptr()};
             CHECK(copy_child->GetContainerId() == copy_item->GetId());
-            CHECK(copy_child->GetContainerStack() == "contents");
             CHECK(copy_child->GetLightDistance() == 5);
         }};
 
@@ -2901,7 +2894,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         auto proto {mapper->GetProtoItem(item->GetProtoId())};
         REQUIRE(proto);
         auto carried {cr->AddMapperInvItem(map->GenTempEntityId(), proto, nullptr)};
-        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, any_t {"contents"}, nullptr)};
+        auto child {carried->AddMapperInnerItem(map->GenTempEntityId(), proto, nullptr)};
         auto prop {carried->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
         REQUIRE(prop);
 
@@ -2992,7 +2985,7 @@ TEST_CASE("MapperDynamicItemAuthoringRejectsUndeliveredOverrides")
         REQUIRE(proto);
         CHECK_THROWS_AS(cr->AddMapperInvItem(ident_t {101}, proto, item->GetProperties()), MapLoaderException);
         CHECK(cr->GetInvItems().empty());
-        CHECK_THROWS_AS(item->AddMapperInnerItem(ident_t {102}, proto, any_t {}, item->GetProperties()), MapLoaderException);
+        CHECK_THROWS_AS(item->AddMapperInnerItem(ident_t {102}, proto, item->GetProperties()), MapLoaderException);
         CHECK(item->GetInnerItems().empty());
     }
 }

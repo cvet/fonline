@@ -100,7 +100,6 @@ auto ItemManager::CreateItem(hstring pid, nptr<const Properties> props) -> ptr<I
         item->SetHex({});
         item->SetCritterId({});
         item->SetContainerId({});
-        item->SetContainerStack({});
         item->SetInnerItemIds({});
     }
 
@@ -173,7 +172,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
             }
 
             while (item->HasInnerItems()) {
-                ptr<Item> inner {item->GetAllInnerItems().front()};
+                ptr<Item> inner {item->GetInnerItems().front()};
                 // Inner item is covered through the captured container's chain; the recursive
                 // DestroyItem takes the inner item's own lock itself as its teardown capture
                 ValidateEntityAccess(inner);
@@ -190,7 +189,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
 
         // Each teardown pass must strictly reduce the item's remaining dependencies; a non-converging
         // loop is corruption, so terminate rather than leave a half-destroyed "undead" item
-        size_t remaining_deps {(item->GetOwnership() != ItemOwnership::Nowhere ? 1 : 0) + (item->HasInnerItems() ? item->GetAllInnerItems().size() : 0) + item->GetInnerEntitiesCount()};
+        size_t remaining_deps {(item->GetOwnership() != ItemOwnership::Nowhere ? 1 : 0) + (item->HasInnerItems() ? item->GetInnerItems().size() : 0) + item->GetInnerEntitiesCount()};
         FO_STRONG_ASSERT(remaining_deps < prev_deps, "Item destruction made no progress", item->GetId(), remaining_deps, prev_deps);
         prev_deps = remaining_deps;
     }
@@ -290,7 +289,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to
     return item;
 }
 
-auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack_id) -> nptr<Item>
+auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont) -> nptr<Item>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -301,7 +300,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
     ignore_unused(item_holder);
     ignore_unused(to_cont_holder);
 
-    if (item->GetOwnership() == ItemOwnership::ItemContainer && item->GetContainerId() == to_cont->GetId() && item->GetContainerStack() == stack_id) {
+    if (item->GetOwnership() == ItemOwnership::ItemContainer && item->GetContainerId() == to_cont->GetId()) {
         return item;
     }
 
@@ -321,7 +320,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
         return nullptr;
     }
 
-    return to_cont->AddItemToContainer(item, stack_id);
+    return to_cont->AddItemToContainer(item);
 }
 
 FO_END_NAMESPACE

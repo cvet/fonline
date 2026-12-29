@@ -2970,8 +2970,8 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-loginplayertotempsession-4cbba890d1"></a>
 - [`symbol-script-method-server-game-loginplayertotempsession-4cbba890d1`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-loginplayertotempsession-4cbba890d1)
 
-<a id="symbol-script-method-server-game-moveitem-2ed0d82a6f587a26-07f79236fb"></a>
-- [`symbol-script-method-server-game-moveitem-2ed0d82a6f587a26-07f79236fb`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitem-2ed0d82a6f587a26-07f79236fb)
+<a id="symbol-script-method-server-game-moveitem-203bed7f2d6f4d70-4c7c72ed21"></a>
+- [`symbol-script-method-server-game-moveitem-203bed7f2d6f4d70-4c7c72ed21`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitem-203bed7f2d6f4d70-4c7c72ed21)
 
 <a id="symbol-script-method-server-game-moveitem-883528ad0763e772-329ac73c01"></a>
 - [`symbol-script-method-server-game-moveitem-883528ad0763e772-329ac73c01`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitem-883528ad0763e772-329ac73c01)
@@ -2985,8 +2985,8 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-moveitems-5402fba4af9b29a1-e842cbb97c"></a>
 - [`symbol-script-method-server-game-moveitems-5402fba4af9b29a1-e842cbb97c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitems-5402fba4af9b29a1-e842cbb97c)
 
-<a id="symbol-script-method-server-game-moveitems-8a09125d1c5aeacb-5322ecd1d8"></a>
-- [`symbol-script-method-server-game-moveitems-8a09125d1c5aeacb-5322ecd1d8`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitems-8a09125d1c5aeacb-5322ecd1d8)
+<a id="symbol-script-method-server-game-moveitems-93d9a4ced10e16db-f26a9726b9"></a>
+- [`symbol-script-method-server-game-moveitems-93d9a4ced10e16db-f26a9726b9`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitems-93d9a4ced10e16db-f26a9726b9)
 
 <a id="symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd"></a>
 - [`symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-moveitems-efe80393199559d9-ebeab7d6fd)
@@ -3040,11 +3040,11 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 Continue with the [canonical reference](../../en/reference/script-api/methods.md).
 
-<a id="symbol-script-method-server-item-additem-bfe6263d4ff550ad-b0c10b8f0d"></a>
-- [`symbol-script-method-server-item-additem-bfe6263d4ff550ad-b0c10b8f0d`](../../en/reference/script-api/methods.md#symbol-script-method-server-item-additem-bfe6263d4ff550ad-b0c10b8f0d)
+<a id="symbol-script-method-server-item-additem-6029176d1f44719d-27a5874e23"></a>
+- [`symbol-script-method-server-item-additem-6029176d1f44719d-27a5874e23`](../../en/reference/script-api/methods.md#symbol-script-method-server-item-additem-6029176d1f44719d-27a5874e23)
 
-<a id="symbol-script-method-server-item-additem-c6fbcb98959420b1-984dc04df3"></a>
-- [`symbol-script-method-server-item-additem-c6fbcb98959420b1-984dc04df3`](../../en/reference/script-api/methods.md#symbol-script-method-server-item-additem-c6fbcb98959420b1-984dc04df3)
+<a id="symbol-script-method-server-item-additem-e8b1d5e540061d17-34d3d9e5ac"></a>
+- [`symbol-script-method-server-item-additem-e8b1d5e540061d17-34d3d9e5ac`](../../en/reference/script-api/methods.md#symbol-script-method-server-item-additem-e8b1d5e540061d17-34d3d9e5ac)
 
 <a id="symbol-script-method-server-item-getcritter-c897759eb6"></a>
 - [`symbol-script-method-server-item-getcritter-c897759eb6`](../../en/reference/script-api/methods.md#symbol-script-method-server-item-getcritter-c897759eb6)

@@ -60,7 +60,6 @@ public:
         mdir Dir {};
         bool IsCritter {};
         bool IsItem {};
-        any_t StackId {};
         nptr<const ProtoEntity> Proto {};
         optional<Properties> Props {};
         vector<unique_ptr<EntityBuf>> Children {};

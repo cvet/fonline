@@ -46,7 +46,7 @@ auto ItemView::CreateRefClone() -> refcount_ptr<ItemView>
     return ref_item;
 }
 
-auto ItemView::AddMapperInnerItem(ident_t id, ptr<const ProtoItem> proto, const any_t& stack_id, nptr<const Properties> props) -> ptr<ItemView>
+auto ItemView::AddMapperInnerItem(ident_t id, ptr<const ProtoItem> proto, nptr<const Properties> props) -> ptr<ItemView>
 {
     FO_TRACE_ZONE(Entity);
 
@@ -55,21 +55,8 @@ auto ItemView::AddMapperInnerItem(ident_t id, ptr<const ProtoItem> proto, const 
     item->SetStatic(false);
     item->SetOwnership(ItemOwnership::ItemContainer);
     item->SetContainerId(GetId());
-    item->SetContainerStack(stack_id);
 
     MapLoader::ValidateItemProperties(*item->GetProperties(), *proto->GetProperties(), proto->GetName(), id);
-
-    return AddRawInnerItem(item);
-}
-
-auto ItemView::AddReceivedInnerItem(ident_t id, ptr<const ProtoItem> proto, const any_t& stack_id, const vector<vector<uint8_t>>& props_data) -> ptr<ItemView>
-{
-    FO_TRACE_ZONE(Entity);
-
-    auto item {safe_alloc::make_refcounted<ItemView>(_engine, id, proto, nullptr)};
-
-    item->RestoreData(props_data);
-    item->SetContainerStack(stack_id);
 
     return AddRawInnerItem(item);
 }

@@ -138,9 +138,6 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-containerid-025dd7ffee"></a>
 - [`entry-prototype-format-property-item-containerid-025dd7ffee`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-containerid-025dd7ffee)
 
-<a id="entry-prototype-format-property-item-containerstack-9f2e0010ce"></a>
-- [`entry-prototype-format-property-item-containerstack-9f2e0010ce`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-containerstack-9f2e0010ce)
-
 <a id="entry-prototype-format-property-item-corner-9383a06c1f"></a>
 - [`entry-prototype-format-property-item-corner-9383a06c1f`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-corner-9383a06c1f)
 

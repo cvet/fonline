@@ -123,7 +123,7 @@ void BagInTheInventoryNeedsNoReach(Testing::TestContext ctx)
     Game.DestroyLocation(map.GetLocation());
 }
 
-// Negative control for stacking: the engine keeps one grouping key per item and never merges equal items
+// Negative control for stacking: sections are project data and the engine never merges equal items
 void SectionsGroupItemsAndNothingIsMerged(Testing::TestContext ctx)
 {
     Map map = Sandbox::CreateMap();
@@ -138,12 +138,12 @@ void SectionsGroupItemsAndNothingIsMerged(Testing::TestContext ctx)
     ContainerTransfer::TryTransfer(actor, map, chest.Id, herb.Id, true);
 
     Testing::ExpectEq(ctx, chest.GetItems().length(), 3, "Three separate items, nothing merged");
-    Testing::ExpectEq(ctx, chest.GetItems(any(OreSection)).length(), 2, "The ore section holds both ores");
-    Testing::ExpectEq(ctx, chest.GetItems(any(HerbSection)).length(), 1, "The herb section holds the herb");
+    Testing::ExpectEq(ctx, ContainerTransfer::GetSectionItems(chest, OreSection).length(), 2, "The ore section holds both ores");
+    Testing::ExpectEq(ctx, ContainerTransfer::GetSectionItems(chest, HerbSection).length(), 1, "The herb section holds the herb");
     Testing::Expect(ctx, oreA.Id != oreB.Id, "Equal prototypes keep their own identities");
 
-    Item? again = Game.MoveItem(oreA, chest, any(OreSection));
-    Testing::Expect(ctx, again != null && again.Id == oreA.Id, "Moving an item to its own container and section is a no-op");
+    Item? again = Game.MoveItem(oreA, chest);
+    Testing::Expect(ctx, again != null && again.Id == oreA.Id, "Moving an item to its own container is a no-op");
     Testing::ExpectEq(ctx, chest.GetItems().length(), 3, "The count is unchanged");
 
     Game.DestroyLocation(map.GetLocation());
@@ -208,7 +208,7 @@ void UnloadedCritterKeepsItsInventory(Testing::TestContext ctx)
         return;
     }
 
-    Item[] contents = restoredBag.GetItems(any(OreSection));
+    Item[] contents = ContainerTransfer::GetSectionItems(restoredBag, OreSection);
     Testing::ExpectEq(ctx, contents.length(), 1, "The bag still holds the ore in its section");
 
     Game.DestroyLocation(location);
@@ -259,7 +259,7 @@ void WaitForClient(TimeEventContext timer)
     Critter stranger = map.AddCritter(Sandbox::NpcPid, HexNear(map, actor.Hex, 3, 3), mdir(0));
     Item chest = PlaceChest(map, HexNear(map, actor.Hex, 0, 1));
     Item farChest = PlaceChest(map, HexNear(map, actor.Hex, 1, 8));
-    Item storedOre = chest.AddItem(OrePid, any(OreSection));
+    Item storedOre = chest.AddItem(OrePid);
     Item herb = actor.AddItem(HerbPid);
     Item farHerb = actor.AddItem(HerbPid);
     Item foreignOre = stranger.AddItem(OrePid);
@@ -301,7 +301,7 @@ void ContainerDrillSent(Player player, int32 testId)
 
         if (Game.GetDistance(actor, chests[i]) <= ContainerTransfer::ReachDistance) {
             Testing::ExpectEq(ctx, contents.length(), 1, "The near chest holds only the herb now");
-            Testing::ExpectEq(ctx, chests[i].GetItems(any(HerbSection)).length(), 1, "The herb sits in its section");
+            Testing::ExpectEq(ctx, ContainerTransfer::GetSectionItems(chests[i], HerbSection).length(), 1, "The herb sits in its section");
         }
         else {
             Testing::ExpectEq(ctx, contents.length(), 0, "The far chest stayed empty");
@@ -367,11 +367,11 @@ void VerifyRestoredHolders(any value)
     Item chest = chests[0];
     Critter actor = actors[0];
     Testing::ExpectEq(ctx, chest.GetItems().length(), 2, "The chest kept both items");
-    Testing::ExpectEq(ctx, chest.GetItems(any(OreSection)).length(), 1, "The ore kept its section");
-    Testing::ExpectEq(ctx, chest.GetItems(any(HerbSection)).length(), 1, "The herb kept its section");
+    Testing::ExpectEq(ctx, ContainerTransfer::GetSectionItems(chest, OreSection).length(), 1, "The ore kept its section");
+    Testing::ExpectEq(ctx, ContainerTransfer::GetSectionItems(chest, HerbSection).length(), 1, "The herb kept its section");
     Testing::ExpectEq(ctx, actor.GetItems().length(), 1, "The critter kept the item it did not put away");
 
-    Item[] herbs = chest.GetItems(any(HerbSection));
+    Item[] herbs = ContainerTransfer::GetSectionItems(chest, HerbSection);
     Testing::ExpectStrEq(ctx, ContainerTransfer::TryTransfer(actor, map, chest.Id, herbs[0].Id, false), "", "A restored holder pair works");
     Testing::ExpectEq(ctx, actor.GetItems().length(), 2, "The herb moved to the critter after the restart");
     Testing::Pass(ctx);

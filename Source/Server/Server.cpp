@@ -2354,7 +2354,6 @@ void ServerEngine::DrawGui()
                 info_row("Map id", strex("{}", item->GetMapId()).str());
                 info_row("Hex", strex("{}", item->GetHex()).str());
                 info_row("Container id", strex("{}", item->GetContainerId()).str());
-                info_row("Container stack", strex("{}", item->GetContainerStack()).str());
                 info_row("Has inner items", strex("{}", item->HasInnerItems()).str());
                 ImGui::EndTable();
             }
@@ -2365,7 +2364,7 @@ void ServerEngine::DrawGui()
             }
 
             if (item->HasInnerItems()) {
-                auto inner_items {item->GetAllInnerItems()};
+                auto inner_items {item->GetInnerItems()};
 
                 if (ImGui::TreeNode(strex("Inner items ({})", inner_items.size()).c_str())) {
                     for (ptr<const Item> inner : inner_items) {

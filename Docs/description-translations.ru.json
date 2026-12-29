@@ -2770,10 +2770,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/symbols/@id=script.enum-value.ItemProperty.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/symbols/@id=script.enum-value.ItemProperty.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -8266,9 +8262,9 @@
           "source_sha256": "c6fe1f1db2f2e8f9e71456c1900337632f8426fee4e16ceaedc283972a6bb9d9",
           "translation": "Выполняет вход незалогиненного игрока во временную сессию и возвращает полученного игрока"
         },
-        "/symbols/@id=script.method.server.Game.MoveItem%232ed0d82a6f587a26/description": {
-          "source_sha256": "770b746617da189a9cfc4a8dbad3cff02fb877dff2725979e0f430766d4c13a3",
-          "translation": "Перемещает предмет в контейнер с необязательным идентификатором стопки и возвращает его"
+        "/symbols/@id=script.method.server.Game.MoveItem%23203bed7f2d6f4d70/description": {
+          "source_sha256": "c4994bd31337ad3ae967903aa3a671fbc04bb339d7ba22a42384bc793700402d",
+          "translation": "Перемещает предмет в контейнер и возвращает его"
         },
         "/symbols/@id=script.method.server.Game.MoveItem%23883528ad0763e772/description": {
           "source_sha256": "11002d55fb815788d9271041df76d076b3ff0bb78f2e11b87d9328610f519169",
@@ -8286,9 +8282,9 @@
           "source_sha256": "148a03cf143da44b3f28b3ddc54dddfb34a55d9b9d182194247311382de3f3a5",
           "translation": "Перемещает каждый ненулевой живой предмет к существу"
         },
-        "/symbols/@id=script.method.server.Game.MoveItems%238a09125d1c5aeacb/description": {
-          "source_sha256": "b669586dfdbda9785bff10fb4076271d3dd0ea69240abb092c37e82289d67f39",
-          "translation": "Перемещает каждый ненулевой живой предмет в контейнер с необязательным идентификатором стопки"
+        "/symbols/@id=script.method.server.Game.MoveItems%2393d9a4ced10e16db/description": {
+          "source_sha256": "fc808960159de4454faec7721f18eae6c24b0652c2363de155e1654fee25cfe2",
+          "translation": "Перемещает каждый ненулевой живой предмет в контейнер"
         },
         "/symbols/@id=script.method.server.Game.MoveItems%23efe80393199559d9/description": {
           "source_sha256": "469862cd87372a26b9958c5d41fd8b12fb45b55f4a84dde13e1c8e003a09008c",
@@ -8350,11 +8346,11 @@
           "source_sha256": "e3cbd4106541d43aab4ca5a88215cecb0c8c561bd45f3b8d54ca3c557c35a519",
           "translation": "Разблокирует бакет синглтона Game, сохраняя покрытие сущностей"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23bfe6263d4ff550ad/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%236029176d1f44719d/description": {
           "source_sha256": "e29478f00d9521492f49789fd9d8fdaca5335bad844077f89f66da168dd33924",
           "translation": "Создаёт предмет по дескриптору прототипа и добавляет его в контейнер"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23c6fbcb98959420b1/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%23e8b1d5e540061d17/description": {
           "source_sha256": "7bd5a2318c03cbbd6e9d76c8c6302c60fe26a86794fe819597dc0ce5d9acbacf",
           "translation": "Создаёт предмет по идентификатору прототипа и добавляет его в контейнер"
         },
@@ -8367,8 +8363,8 @@
           "translation": "Возвращает гексы, занятые этим предметом карты или статическим предметом, в том числе предметом карты-прототипа, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
         },
         "/symbols/@id=script.method.server.Item.GetItems/description": {
-          "source_sha256": "040d87aa9512ed3adbe753a8347845a9cb08b7fa6b573d49fbd2abc3724d30bc",
-          "translation": "Возвращает внутренние предметы контейнера, при необходимости ограниченные идентификатором стопки"
+          "source_sha256": "62d6563d358e173ab9dea56107c97754830f6c7dcb83a760e158dd652eab7409",
+          "translation": "Возвращает предметы, которые лежат непосредственно в этом контейнере"
         },
         "/symbols/@id=script.method.server.Item.GetMap/description": {
           "source_sha256": "30473957252a871934e3dca082227fe14656dabbad155d5c6cd30cddb60eff61",
@@ -9045,10 +9041,6 @@
         "/symbols/@id=script.property.Item.ContainerId/description": {
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
-        },
-        "/symbols/@id=script.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
         },
         "/symbols/@id=script.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
@@ -17185,10 +17177,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/properties/@id=map-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/properties/@id=map-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -20655,10 +20643,6 @@
         "/properties/@id=prototype-format.property.Item.ContainerId/description": {
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
-        },
-        "/properties/@id=prototype-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
         },
         "/properties/@id=prototype-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",

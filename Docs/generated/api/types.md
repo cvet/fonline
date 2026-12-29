@@ -1770,9 +1770,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-containerid-11b56fbc35"></a>
 - [`symbol-script-enum-value-itemproperty-containerid-11b56fbc35`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-containerid-11b56fbc35)
 
-<a id="symbol-script-enum-value-itemproperty-containerstack-37655089ae"></a>
-- [`symbol-script-enum-value-itemproperty-containerstack-37655089ae`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-containerstack-37655089ae)
-
 <a id="symbol-script-enum-value-itemproperty-corner-f0304f37db"></a>
 - [`symbol-script-enum-value-itemproperty-corner-f0304f37db`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-corner-f0304f37db)
 

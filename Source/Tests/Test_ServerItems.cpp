@@ -78,70 +78,67 @@ TEST_CASE("ServerItemDetachedMoves")
         CHECK(static_cast<bool>(receiver->GetInvItem(detached->GetId())));
     }
 
-    SECTION("DiscardingACloneLeavesOnlyTheOriginalInItsSection")
+    SECTION("DiscardingACloneLeavesOnlyTheOriginalInItsContainer")
     {
-        any_t section {"tools"};
-        auto original {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), section)};
+        auto original {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
         auto clone {Server_Game_CloneItem(server, original)};
         ident_t clone_id {clone->GetId()};
 
         REQUIRE(clone_id != original->GetId());
         CHECK(clone->GetOwnership() == ItemOwnership::Nowhere);
         CHECK(clone->GetContainerId() == ident_t {});
-        CHECK(clone->GetContainerStack().empty());
         CHECK_FALSE(clone->GetParentRaw());
-        CHECK(source->GetInnerItems({}) == vector<ptr<Item>> {original});
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {original});
 
         server->ItemMngr.DestroyItem(clone);
 
         CHECK_FALSE(server->EntityMngr.GetItem(clone_id));
-        CHECK(source->GetInnerItems(section) == vector<ptr<Item>> {original});
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {original});
         CHECK(original->GetParentRaw() == source);
     }
 
     SECTION("ContainerWithContentsIsNotCloned")
     {
-        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
         size_t items_before {server->EntityMngr.GetItems().size()};
 
         REQUIRE_THROWS_AS(Server_Game_CloneItem(server, source), VerificationException);
 
         CHECK(server->EntityMngr.GetItems().size() == items_before);
         CHECK(owner->GetInvItem(source->GetId()) == source);
-        CHECK(source->GetInnerItems({}) == vector<ptr<Item>> {inner});
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {inner});
         CHECK(inner->GetParentRaw() == source);
     }
 
     SECTION("ContainerMovedIntoItselfKeepsItsHolder")
     {
-        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, source, {}), VerificationException);
+        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, source), VerificationException);
         CHECK(source->GetOwnership() == ItemOwnership::CritterInventory);
         CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
     }
 
     SECTION("ContainerMovedIntoItsDescendantKeepsItsHolderAndContents")
     {
-        any_t section {"tools"};
-        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), section)};
-        auto nested {inner->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+        auto nested {inner->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
 
         SECTION("DirectChild")
         {
-            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, inner, {}), VerificationException);
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, inner), VerificationException);
         }
 
         SECTION("Grandchild")
         {
-            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, nested, {}), VerificationException);
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, nested), VerificationException);
         }
 
         CHECK(owner->GetInvItem(source->GetId()) == source);
         CHECK(source->GetOwnership() == ItemOwnership::CritterInventory);
         CHECK(source->GetParentRaw() == owner);
-        CHECK(source->GetInnerItems(section) == vector<ptr<Item>> {inner});
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {inner});
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == source->GetId());
-        CHECK(inner->GetInnerItems({}) == vector<ptr<Item>> {nested});
+        CHECK(inner->GetInnerItems() == vector<ptr<Item>> {nested});
         CHECK(nested->GetContainerId() == inner->GetId());
         CHECK_FALSE(nested->HasInnerItems());
     }
@@ -291,7 +288,7 @@ TEST_CASE("ServerItemPublicVisibilityFollowsInventoryPolicyHiddenAndContainer")
     CHECK_FALSE(item->CanSendItem(false));
 
     item->SetHidden(false);
-    auto inner {item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+    auto inner {item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
     CHECK(Server_Item_IsPublic(item) == install_policy);
     CHECK_FALSE(Server_Item_IsPublic(inner));
 

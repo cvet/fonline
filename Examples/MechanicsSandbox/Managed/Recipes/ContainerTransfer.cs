@@ -121,9 +121,15 @@ public static class ContainerTransfer
             return "full";
         }
 
-        // The section is the grouping key; the engine merges nothing, so equal sections stay separate items
-        Item? moved = Game.MoveItem(item, container, new any(item.StorageSection));
+        // The engine merges nothing, so equal items stay separate
+        Item? moved = Game.MoveItem(item, container);
         return moved != null ? "" : "move_failed";
+    }
+
+    // The section is a property of the item itself, so grouping the contents is a plain filter
+    public static List<Item> GetSectionItems([RequiresCover] Item container, int section)
+    {
+        return container.GetItems().FindAll(item => item.StorageSection == section);
     }
 
     private static string TryTake([RequiresCover] Critter actor, [RequiresCover] Item container, ident itemId)

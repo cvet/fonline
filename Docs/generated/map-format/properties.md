@@ -189,9 +189,6 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-containerid-82ac053820"></a>
 - [`entry-map-format-property-item-containerid-82ac053820`](../../en/reference/map-format/properties.md#entry-map-format-property-item-containerid-82ac053820)
 
-<a id="entry-map-format-property-item-containerstack-524f85edc2"></a>
-- [`entry-map-format-property-item-containerstack-524f85edc2`](../../en/reference/map-format/properties.md#entry-map-format-property-item-containerstack-524f85edc2)
-
 <a id="entry-map-format-property-item-corner-2fc84611d3"></a>
 - [`entry-map-format-property-item-corner-2fc84611d3`](../../en/reference/map-format/properties.md#entry-map-format-property-item-corner-2fc84611d3)
 

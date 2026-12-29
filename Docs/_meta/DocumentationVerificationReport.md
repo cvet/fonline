@@ -1,5 +1,19 @@
 # Documentation Verification Report
 
+## 2026-12-29 - Container contents without a native grouping key
+
+Removed `Item.ContainerStack` and the key arguments of `Game.MoveItem`,
+`Game.MoveItems`, `Item.AddItem` and `Item.GetItems` in the unreleased
+`2026.1.302-dev`. The Engine never merged items by the key, and the project now
+groups contents by its own property. The Container Transfer recipe shows this in
+both languages, and its code blocks remain contiguous parts of the checked
+Mechanics Sandbox sources. The testing, map format and changelog pages follow.
+
+The aggregate comparison with `c45891019694a28b2e00367d8e03fc56ca589a61` found
+81 changes across 17 domains and all 70 required dispositions. The inventory has
+2,655 native symbols. The 38 later built-in item property indices now move by
+two, and their dispositions state the final values.
+
 ## 2026-12-28 - Equipment slots on top of 2026.1.301-dev
 
 Merged `c45891019694a28b2e00367d8e03fc56ca589a61` and moved the release notes,

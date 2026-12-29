@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2657,
-      "inventory_sha256": "33d4728ef0f1fb30472f5415a019fa6579f2dca4cc7d739be1a34e45ef857b2f",
+      "symbol_count": 2655,
+      "inventory_sha256": "5e79ea7ef319d7a1ddfaeecbac470ee4bcf18cc08f2b325b00f3f7efae3783ee",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,15 +68,15 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2657,
+    "symbol_count": 2655,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 59,
-      "enum-value": 710,
+      "enum-value": 709,
       "event": 113,
       "method": 1107,
       "migration-rule": 24,
-      "property": 126,
+      "property": 125,
       "ref-field": 44,
       "ref-method": 30,
       "ref-type": 7,
@@ -85,17 +85,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2656,
+      "experimental": 2654,
       "internal": 1
     },
     "explicit_contract_declaration_count": 21,
-    "explicit_contract_symbol_count": 2657,
+    "explicit_contract_symbol_count": 2655,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2656,
+      "experimental": 2654,
       "internal": 1
     },
-    "described_symbol_count": 2657,
+    "described_symbol_count": 2655,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 44,
@@ -168,7 +168,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 301
+        "line": 298
       },
       "contract": {
         "explicit": true,
@@ -204,7 +204,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 292
+        "line": 289
       },
       "contract": {
         "explicit": true,
@@ -240,7 +240,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 294
+        "line": 291
       },
       "contract": {
         "explicit": true,
@@ -276,7 +276,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 296
+        "line": 293
       },
       "contract": {
         "explicit": true,
@@ -312,7 +312,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 260
+        "line": 257
       },
       "contract": {
         "explicit": true,
@@ -384,7 +384,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 130
+        "line": 127
       },
       "contract": {
         "explicit": true,
@@ -456,7 +456,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 240
+        "line": 237
       },
       "contract": {
         "explicit": true,
@@ -492,7 +492,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 224
+        "line": 221
       },
       "contract": {
         "explicit": true,
@@ -528,7 +528,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 147
+        "line": 144
       },
       "contract": {
         "explicit": true,
@@ -564,7 +564,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 155
+        "line": 152
       },
       "contract": {
         "explicit": true,
@@ -600,7 +600,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 175
+        "line": 172
       },
       "contract": {
         "explicit": true,
@@ -636,7 +636,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 170
+        "line": 167
       },
       "contract": {
         "explicit": true,
@@ -672,7 +672,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 160
+        "line": 157
       },
       "contract": {
         "explicit": true,
@@ -708,7 +708,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 232
+        "line": 229
       },
       "contract": {
         "explicit": true,
@@ -744,7 +744,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 165
+        "line": 162
       },
       "contract": {
         "explicit": true,
@@ -816,7 +816,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 195
+        "line": 192
       },
       "contract": {
         "explicit": true,
@@ -888,7 +888,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 110
+        "line": 107
       },
       "contract": {
         "explicit": true,
@@ -924,7 +924,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 439
+        "line": 436
       },
       "contract": {
         "explicit": true,
@@ -960,7 +960,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 369
+        "line": 366
       },
       "contract": {
         "explicit": true,
@@ -2058,7 +2058,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 315
+        "line": 312
       },
       "contract": {
         "explicit": true,
@@ -2094,7 +2094,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 303
+        "line": 300
       },
       "contract": {
         "explicit": true,
@@ -2202,7 +2202,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 277
+        "line": 274
       },
       "contract": {
         "explicit": true,
@@ -2238,7 +2238,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 330
+        "line": 327
       },
       "contract": {
         "explicit": true,
@@ -2274,7 +2274,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 274
+        "line": 271
       },
       "contract": {
         "explicit": true,
@@ -2346,7 +2346,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 268
+        "line": 265
       },
       "contract": {
         "explicit": true,
@@ -2382,7 +2382,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 271
+        "line": 268
       },
       "contract": {
         "explicit": true,
@@ -2418,7 +2418,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 318
+        "line": 315
       },
       "contract": {
         "explicit": true,
@@ -2454,7 +2454,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 262
+        "line": 259
       },
       "contract": {
         "explicit": true,
@@ -2490,7 +2490,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 312
+        "line": 309
       },
       "contract": {
         "explicit": true,
@@ -2526,7 +2526,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 306
+        "line": 303
       },
       "contract": {
         "explicit": true,
@@ -2562,7 +2562,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 309
+        "line": 306
       },
       "contract": {
         "explicit": true,
@@ -2598,7 +2598,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 280
+        "line": 277
       },
       "contract": {
         "explicit": true,
@@ -2634,7 +2634,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 351
+        "line": 348
       },
       "contract": {
         "explicit": true,
@@ -2670,7 +2670,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 345
+        "line": 342
       },
       "contract": {
         "explicit": true,
@@ -2706,7 +2706,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 348
+        "line": 345
       },
       "contract": {
         "explicit": true,
@@ -2742,7 +2742,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 342
+        "line": 339
       },
       "contract": {
         "explicit": true,
@@ -2778,7 +2778,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 339
+        "line": 336
       },
       "contract": {
         "explicit": true,
@@ -2814,7 +2814,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 336
+        "line": 333
       },
       "contract": {
         "explicit": true,
@@ -2850,7 +2850,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 265
+        "line": 262
       },
       "contract": {
         "explicit": true,
@@ -2886,7 +2886,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 298
+        "line": 295
       },
       "contract": {
         "explicit": true,
@@ -2922,7 +2922,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 283
+        "line": 280
       },
       "contract": {
         "explicit": true,
@@ -2958,7 +2958,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 321
+        "line": 318
       },
       "contract": {
         "explicit": true,
@@ -2994,7 +2994,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 286
+        "line": 283
       },
       "contract": {
         "explicit": true,
@@ -3030,7 +3030,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 333
+        "line": 330
       },
       "contract": {
         "explicit": true,
@@ -3099,7 +3099,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 327
+        "line": 324
       },
       "contract": {
         "explicit": true,
@@ -3135,7 +3135,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 289
+        "line": 286
       },
       "contract": {
         "explicit": true,
@@ -3171,7 +3171,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 324
+        "line": 321
       },
       "contract": {
         "explicit": true,
@@ -3207,7 +3207,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 354
+        "line": 351
       },
       "contract": {
         "explicit": true,
@@ -18132,7 +18132,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.AlwaysHideSprite = 26",
+      "signature": "ItemProperty.AlwaysHideSprite = 25",
       "description": "Prevents the item sprite from being drawn at runtime and hides it by default in Mapper",
       "flags": [],
       "stability": "experimental",
@@ -18141,7 +18141,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 157
+        "line": 154
       },
       "contract": {
         "explicit": true,
@@ -18153,8 +18153,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "26",
-      "evaluated_value": 26,
+      "value": "25",
+      "evaluated_value": 25,
       "generated": true
     },
     {
@@ -18168,7 +18168,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.Colorize = 49",
+      "signature": "ItemProperty.Colorize = 48",
       "description": "Enables ColorizeColor tinting for the item's map sprite",
       "flags": [],
       "stability": "experimental",
@@ -18177,7 +18177,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 242
+        "line": 239
       },
       "contract": {
         "explicit": true,
@@ -18189,8 +18189,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "49",
-      "evaluated_value": 49,
+      "value": "48",
+      "evaluated_value": 48,
       "generated": true
     },
     {
@@ -18204,7 +18204,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.ColorizeColor = 35",
+      "signature": "ItemProperty.ColorizeColor = 34",
       "description": "RGBA tint applied when Colorize is enabled; alpha also supplies the default sprite opacity",
       "flags": [],
       "stability": "experimental",
@@ -18213,7 +18213,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 192
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -18225,8 +18225,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "35",
-      "evaluated_value": 35,
+      "value": "34",
+      "evaluated_value": 34,
       "generated": true
     },
     {
@@ -18266,42 +18266,6 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.ContainerStack",
-      "family_id": "script.enum-value.ItemProperty.ContainerStack",
-      "kind": "enum-value",
-      "name": "ContainerStack",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.ContainerStack = 12",
-      "description": "Project-defined grouping key used to select items inside a container; items with equal keys stay separate",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 107
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "12",
-      "evaluated_value": 12,
-      "generated": true
-    },
-    {
       "id": "script.enum-value.ItemProperty.Corner",
       "family_id": "script.enum-value.ItemProperty.Corner",
       "kind": "enum-value",
@@ -18312,7 +18276,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.Corner = 16",
+      "signature": "ItemProperty.Corner = 15",
       "description": "Wall-corner orientation used by map lighting and transparent-foreground behavior",
       "flags": [],
       "stability": "experimental",
@@ -18321,7 +18285,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 121
+        "line": 118
       },
       "contract": {
         "explicit": true,
@@ -18333,8 +18297,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "16",
-      "evaluated_value": 16,
+      "value": "15",
+      "evaluated_value": 15,
       "generated": true
     },
     {
@@ -18456,44 +18420,8 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.Dir = 18",
+      "signature": "ItemProperty.Dir = 17",
       "description": "Facing angle of the map item; sprite geometry resolves it to the nearest authored angle",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 127
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "18",
-      "evaluated_value": 18,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.DisableEgg",
-      "family_id": "script.enum-value.ItemProperty.DisableEgg",
-      "kind": "enum-value",
-      "name": "DisableEgg",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.DisableEgg = 17",
-      "description": "Disables transparent-foreground egg processing for the item's map sprite",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -18518,18 +18446,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.DrawFlatten",
-      "family_id": "script.enum-value.ItemProperty.DrawFlatten",
+      "id": "script.enum-value.ItemProperty.DisableEgg",
+      "family_id": "script.enum-value.ItemProperty.DisableEgg",
       "kind": "enum-value",
-      "name": "DrawFlatten",
+      "name": "DisableEgg",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.DrawFlatten = 45",
-      "description": "Renders the item in a flat map pass instead of the normal depth-sorted item pass",
+      "signature": "ItemProperty.DisableEgg = 16",
+      "description": "Disables transparent-foreground egg processing for the item's map sprite",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -18537,7 +18465,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 226
+        "line": 121
       },
       "contract": {
         "explicit": true,
@@ -18549,8 +18477,44 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "45",
-      "evaluated_value": 45,
+      "value": "16",
+      "evaluated_value": 16,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.DrawFlatten",
+      "family_id": "script.enum-value.ItemProperty.DrawFlatten",
+      "kind": "enum-value",
+      "name": "DrawFlatten",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.DrawFlatten = 44",
+      "description": "Renders the item in a flat map pass instead of the normal depth-sorted item pass",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 223
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "44",
+      "evaluated_value": 44,
       "generated": true
     },
     {
@@ -18564,8 +18528,44 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.DrawMultihexLines = 22",
+      "signature": "ItemProperty.DrawMultihexLines = 21",
       "description": "Draws repeated item sprites on footprint hexes generated by MultihexLines",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 138
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "21",
+      "evaluated_value": 21,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.DrawMultihexMesh",
+      "family_id": "script.enum-value.ItemProperty.DrawMultihexMesh",
+      "kind": "enum-value",
+      "name": "DrawMultihexMesh",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.DrawMultihexMesh = 22",
+      "description": "Draws repeated item sprites on the explicit MultihexMesh hexes",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -18590,42 +18590,6 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.DrawMultihexMesh",
-      "family_id": "script.enum-value.ItemProperty.DrawMultihexMesh",
-      "kind": "enum-value",
-      "name": "DrawMultihexMesh",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.DrawMultihexMesh = 23",
-      "description": "Draws repeated item sprites on the explicit MultihexMesh hexes",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 144
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "23",
-      "evaluated_value": 23,
-      "generated": true
-    },
-    {
       "id": "script.enum-value.ItemProperty.DrawOrderSubLayer",
       "family_id": "script.enum-value.ItemProperty.DrawOrderSubLayer",
       "kind": "enum-value",
@@ -18636,7 +18600,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.DrawOrderSubLayer = 46",
+      "signature": "ItemProperty.DrawOrderSubLayer = 45",
       "description": "Fine ordering inside the item's primary draw-order layer; synchronized when changed at runtime",
       "flags": [],
       "stability": "experimental",
@@ -18645,7 +18609,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 229
+        "line": 226
       },
       "contract": {
         "explicit": true,
@@ -18657,8 +18621,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "46",
-      "evaluated_value": 46,
+      "value": "45",
+      "evaluated_value": 45,
       "generated": true
     },
     {
@@ -18780,8 +18744,44 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.Hidden = 24",
+      "signature": "ItemProperty.Hidden = 23",
       "description": "Server visibility flag that suppresses a dynamic item from client views while set",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 146
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "23",
+      "evaluated_value": 23,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.HideSprite",
+      "family_id": "script.enum-value.ItemProperty.HideSprite",
+      "kind": "enum-value",
+      "name": "HideSprite",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.HideSprite = 24",
+      "description": "Hides the current client map sprite without removing the item's map presence",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -18803,42 +18803,6 @@
       "parent_id": "script.enum.ItemProperty",
       "value": "24",
       "evaluated_value": 24,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.HideSprite",
-      "family_id": "script.enum-value.ItemProperty.HideSprite",
-      "kind": "enum-value",
-      "name": "HideSprite",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.HideSprite = 25",
-      "description": "Hides the current client map sprite without removing the item's map presence",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 152
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "25",
-      "evaluated_value": 25,
       "generated": true
     },
     {
@@ -18888,7 +18852,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.InnerItemIds = 13",
+      "signature": "ItemProperty.InnerItemIds = 12",
       "description": "Persistent identifiers of the items directly contained by this item",
       "flags": [],
       "stability": "experimental",
@@ -18897,7 +18861,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 112
+        "line": 109
       },
       "contract": {
         "explicit": true,
@@ -18909,8 +18873,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "13",
-      "evaluated_value": 13,
+      "value": "12",
+      "evaluated_value": 12,
       "generated": true
     },
     {
@@ -18924,7 +18888,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsGag = 48",
+      "signature": "ItemProperty.IsGag = 47",
       "description": "Marks a blocking item as conditionally passable through the map gag callback",
       "flags": [],
       "stability": "experimental",
@@ -18933,7 +18897,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 237
+        "line": 234
       },
       "contract": {
         "explicit": true,
@@ -18945,8 +18909,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "48",
-      "evaluated_value": 48,
+      "value": "47",
+      "evaluated_value": 47,
       "generated": true
     },
     {
@@ -18960,80 +18924,8 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsRoofTile = 42",
+      "signature": "ItemProperty.IsRoofTile = 41",
       "description": "Selects roof rendering instead of ground-tile rendering when IsTile is enabled",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 215
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "42",
-      "evaluated_value": 42,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.IsScenery",
-      "family_id": "script.enum-value.ItemProperty.IsScenery",
-      "kind": "enum-value",
-      "name": "IsScenery",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsScenery = 39",
-      "description": "Classifies the item as scenery for Mapper filtering and flat-render lighting rules",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 206
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "39",
-      "evaluated_value": 39,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.IsTile",
-      "family_id": "script.enum-value.ItemProperty.IsTile",
-      "kind": "enum-value",
-      "name": "IsTile",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsTile = 41",
-      "description": "Classifies the item as a ground or roof tile rendered in a tile layer",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19058,18 +18950,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.IsTrigger",
-      "family_id": "script.enum-value.ItemProperty.IsTrigger",
+      "id": "script.enum-value.ItemProperty.IsScenery",
+      "family_id": "script.enum-value.ItemProperty.IsScenery",
       "kind": "enum-value",
-      "name": "IsTrigger",
+      "name": "IsScenery",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsTrigger = 38",
-      "description": "Includes the item in map trigger lookup and movement-trigger processing",
+      "signature": "ItemProperty.IsScenery = 38",
+      "description": "Classifies the item as scenery for Mapper filtering and flat-render lighting rules",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19094,18 +18986,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.IsWall",
-      "family_id": "script.enum-value.ItemProperty.IsWall",
+      "id": "script.enum-value.ItemProperty.IsTile",
+      "family_id": "script.enum-value.ItemProperty.IsTile",
       "kind": "enum-value",
-      "name": "IsWall",
+      "name": "IsTile",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.IsWall = 40",
-      "description": "Classifies the item as a wall for Mapper filtering and map presentation",
+      "signature": "ItemProperty.IsTile = 40",
+      "description": "Classifies the item as a ground or roof tile rendered in a tile layer",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19130,6 +19022,78 @@
       "generated": true
     },
     {
+      "id": "script.enum-value.ItemProperty.IsTrigger",
+      "family_id": "script.enum-value.ItemProperty.IsTrigger",
+      "kind": "enum-value",
+      "name": "IsTrigger",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.IsTrigger = 37",
+      "description": "Includes the item in map trigger lookup and movement-trigger processing",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 200
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "37",
+      "evaluated_value": 37,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.IsWall",
+      "family_id": "script.enum-value.ItemProperty.IsWall",
+      "kind": "enum-value",
+      "name": "IsWall",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.IsWall = 39",
+      "description": "Classifies the item as a wall for Mapper filtering and map presentation",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 206
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "39",
+      "evaluated_value": 39,
+      "generated": true
+    },
+    {
       "id": "script.enum-value.ItemProperty.LightColor",
       "family_id": "script.enum-value.ItemProperty.LightColor",
       "kind": "enum-value",
@@ -19140,80 +19104,8 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightColor = 34",
+      "signature": "ItemProperty.LightColor = 33",
       "description": "RGBA color emitted by the item's light source",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 189
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "34",
-      "evaluated_value": 34,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.LightDistance",
-      "family_id": "script.enum-value.ItemProperty.LightDistance",
-      "kind": "enum-value",
-      "name": "LightDistance",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightDistance = 32",
-      "description": "Radius in hexes reached by the item's light source",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 183
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "32",
-      "evaluated_value": 32,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.LightFlags",
-      "family_id": "script.enum-value.ItemProperty.LightFlags",
-      "kind": "enum-value",
-      "name": "LightFlags",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightFlags = 33",
-      "description": "Bit mask controlling global, inverse, and direction-blocking behavior of the light source",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19238,18 +19130,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.LightIntensity",
-      "family_id": "script.enum-value.ItemProperty.LightIntensity",
+      "id": "script.enum-value.ItemProperty.LightDistance",
+      "family_id": "script.enum-value.ItemProperty.LightDistance",
       "kind": "enum-value",
-      "name": "LightIntensity",
+      "name": "LightDistance",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightIntensity = 31",
-      "description": "Signed percentage intensity of the item's light source",
+      "signature": "ItemProperty.LightDistance = 31",
+      "description": "Radius in hexes reached by the item's light source",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19274,18 +19166,54 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.LightSource",
-      "family_id": "script.enum-value.ItemProperty.LightSource",
+      "id": "script.enum-value.ItemProperty.LightFlags",
+      "family_id": "script.enum-value.ItemProperty.LightFlags",
       "kind": "enum-value",
-      "name": "LightSource",
+      "name": "LightFlags",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightSource = 30",
-      "description": "Enables a map light source centered on this item",
+      "signature": "ItemProperty.LightFlags = 32",
+      "description": "Bit mask controlling global, inverse, and direction-blocking behavior of the light source",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 183
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "32",
+      "evaluated_value": 32,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.LightIntensity",
+      "family_id": "script.enum-value.ItemProperty.LightIntensity",
+      "kind": "enum-value",
+      "name": "LightIntensity",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.LightIntensity = 30",
+      "description": "Signed percentage intensity of the item's light source",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19310,18 +19238,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.LightThru",
-      "family_id": "script.enum-value.ItemProperty.LightThru",
+      "id": "script.enum-value.ItemProperty.LightSource",
+      "family_id": "script.enum-value.ItemProperty.LightSource",
       "kind": "enum-value",
-      "name": "LightThru",
+      "name": "LightSource",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.LightThru = 29",
-      "description": "Allows map light propagation through every hex occupied by the item",
+      "signature": "ItemProperty.LightSource = 29",
+      "description": "Enables a map light source centered on this item",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19329,7 +19257,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 172
+        "line": 174
       },
       "contract": {
         "explicit": true,
@@ -19343,6 +19271,42 @@
       "parent_id": "script.enum.ItemProperty",
       "value": "29",
       "evaluated_value": 29,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.LightThru",
+      "family_id": "script.enum-value.ItemProperty.LightThru",
+      "kind": "enum-value",
+      "name": "LightThru",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.LightThru = 28",
+      "description": "Allows map light propagation through every hex occupied by the item",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 169
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "28",
+      "evaluated_value": 28,
       "generated": true
     },
     {
@@ -19392,80 +19356,8 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.MultihexGeneration = 21",
+      "signature": "ItemProperty.MultihexGeneration = 20",
       "description": "Mapper coalescing strategy used to build MultihexMesh from compatible item placements",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 138
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "21",
-      "evaluated_value": 21,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.MultihexLines",
-      "family_id": "script.enum-value.ItemProperty.MultihexLines",
-      "kind": "enum-value",
-      "name": "MultihexLines",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.MultihexLines = 19",
-      "description": "Direction and step-count pairs that trace additional footprint hexes from each mesh origin",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 132
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "19",
-      "evaluated_value": 19,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.MultihexMesh",
-      "family_id": "script.enum-value.ItemProperty.MultihexMesh",
-      "kind": "enum-value",
-      "name": "MultihexMesh",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.MultihexMesh = 20",
-      "description": "Explicit map hexes that share this item's footprint and optional repeated sprite",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19490,18 +19382,18 @@
       "generated": true
     },
     {
-      "id": "script.enum-value.ItemProperty.NoBlock",
-      "family_id": "script.enum-value.ItemProperty.NoBlock",
+      "id": "script.enum-value.ItemProperty.MultihexLines",
+      "family_id": "script.enum-value.ItemProperty.MultihexLines",
       "kind": "enum-value",
-      "name": "NoBlock",
+      "name": "MultihexLines",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.NoBlock = 27",
-      "description": "Allows movement through every hex occupied by the item",
+      "signature": "ItemProperty.MultihexLines = 18",
+      "description": "Direction and step-count pairs that trace additional footprint hexes from each mesh origin",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19509,7 +19401,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 162
+        "line": 129
       },
       "contract": {
         "explicit": true,
@@ -19521,8 +19413,80 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "27",
-      "evaluated_value": 27,
+      "value": "18",
+      "evaluated_value": 18,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.MultihexMesh",
+      "family_id": "script.enum-value.ItemProperty.MultihexMesh",
+      "kind": "enum-value",
+      "name": "MultihexMesh",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.MultihexMesh = 19",
+      "description": "Explicit map hexes that share this item's footprint and optional repeated sprite",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 132
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "19",
+      "evaluated_value": 19,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.NoBlock",
+      "family_id": "script.enum-value.ItemProperty.NoBlock",
+      "kind": "enum-value",
+      "name": "NoBlock",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.NoBlock = 26",
+      "description": "Allows movement through every hex occupied by the item",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 159
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "26",
+      "evaluated_value": 26,
       "generated": true
     },
     {
@@ -19536,7 +19500,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.NoLightInfluence = 47",
+      "signature": "ItemProperty.NoLightInfluence = 46",
       "description": "Prevents ambient map lighting from tinting the item's sprite",
       "flags": [],
       "stability": "experimental",
@@ -19545,7 +19509,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 234
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -19557,8 +19521,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "47",
-      "evaluated_value": 47,
+      "value": "46",
+      "evaluated_value": 46,
       "generated": true
     },
     {
@@ -19605,7 +19569,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.Offset = 15",
+      "signature": "ItemProperty.Offset = 14",
       "description": "Pixel offset applied to the item's map sprite from its origin hex",
       "flags": [],
       "stability": "experimental",
@@ -19614,7 +19578,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 118
+        "line": 115
       },
       "contract": {
         "explicit": true,
@@ -19626,8 +19590,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "15",
-      "evaluated_value": 15,
+      "value": "14",
+      "evaluated_value": 14,
       "generated": true
     },
     {
@@ -19677,7 +19641,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.PicMap = 14",
+      "signature": "ItemProperty.PicMap = 13",
       "description": "Sprite resource used to render the item on a map",
       "flags": [],
       "stability": "experimental",
@@ -19686,7 +19650,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 115
+        "line": 112
       },
       "contract": {
         "explicit": true,
@@ -19698,8 +19662,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "14",
-      "evaluated_value": 14,
+      "value": "13",
+      "evaluated_value": 13,
       "generated": true
     },
     {
@@ -19713,7 +19677,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.ShootThru = 28",
+      "signature": "ItemProperty.ShootThru = 27",
       "description": "Allows projectile traces through every hex occupied by the item",
       "flags": [],
       "stability": "experimental",
@@ -19722,7 +19686,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 167
+        "line": 164
       },
       "contract": {
         "explicit": true,
@@ -19734,8 +19698,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "28",
-      "evaluated_value": 28,
+      "value": "27",
+      "evaluated_value": 27,
       "generated": true
     },
     {
@@ -19749,7 +19713,7 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.SpriteEffect = 44",
+      "signature": "ItemProperty.SpriteEffect = 43",
       "description": "Effect resource that draws the item's map sprite over its image's own FOFRM effect and its pass effect; empty keeps them",
       "flags": [],
       "stability": "experimental",
@@ -19758,7 +19722,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 221
+        "line": 218
       },
       "contract": {
         "explicit": true,
@@ -19770,8 +19734,8 @@
         "notes": ""
       },
       "parent_id": "script.enum.ItemProperty",
-      "value": "44",
-      "evaluated_value": 44,
+      "value": "43",
+      "evaluated_value": 43,
       "generated": true
     },
     {
@@ -19821,8 +19785,116 @@
         "mapper"
       ],
       "receiver": "ItemProperty",
-      "signature": "ItemProperty.StaticScript = 36",
+      "signature": "ItemProperty.StaticScript = 35",
       "description": "Server callback invoked when a critter interacts with this static item",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 194
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "35",
+      "evaluated_value": 35,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.TileLayer",
+      "family_id": "script.enum-value.ItemProperty.TileLayer",
+      "kind": "enum-value",
+      "name": "TileLayer",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.TileLayer = 42",
+      "description": "Zero-based ground- or roof-tile draw layer selected for a tile item",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 215
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "42",
+      "evaluated_value": 42,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.TriggerPolicy",
+      "family_id": "script.enum-value.ItemProperty.TriggerPolicy",
+      "kind": "enum-value",
+      "name": "TriggerPolicy",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.TriggerPolicy = 49",
+      "description": "Selects which footprint transitions dispatch walk events for this trigger",
+      "flags": [],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Common/EntityProperties.h",
+        "line": 242
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "parent_id": "script.enum.ItemProperty",
+      "value": "49",
+      "evaluated_value": 49,
+      "generated": true
+    },
+    {
+      "id": "script.enum-value.ItemProperty.TriggerScript",
+      "family_id": "script.enum-value.ItemProperty.TriggerScript",
+      "kind": "enum-value",
+      "name": "TriggerScript",
+      "runtime_sides": [
+        "server",
+        "client",
+        "mapper"
+      ],
+      "receiver": "ItemProperty",
+      "signature": "ItemProperty.TriggerScript = 36",
+      "description": "Server callback invoked when a critter enters or leaves this trigger item",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -19844,114 +19916,6 @@
       "parent_id": "script.enum.ItemProperty",
       "value": "36",
       "evaluated_value": 36,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.TileLayer",
-      "family_id": "script.enum-value.ItemProperty.TileLayer",
-      "kind": "enum-value",
-      "name": "TileLayer",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.TileLayer = 43",
-      "description": "Zero-based ground- or roof-tile draw layer selected for a tile item",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 218
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "43",
-      "evaluated_value": 43,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.TriggerPolicy",
-      "family_id": "script.enum-value.ItemProperty.TriggerPolicy",
-      "kind": "enum-value",
-      "name": "TriggerPolicy",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.TriggerPolicy = 50",
-      "description": "Selects which footprint transitions dispatch walk events for this trigger",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 245
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "50",
-      "evaluated_value": 50,
-      "generated": true
-    },
-    {
-      "id": "script.enum-value.ItemProperty.TriggerScript",
-      "family_id": "script.enum-value.ItemProperty.TriggerScript",
-      "kind": "enum-value",
-      "name": "TriggerScript",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "ItemProperty",
-      "signature": "ItemProperty.TriggerScript = 37",
-      "description": "Server callback invoked when a critter enters or leaves this trigger item",
-      "flags": [],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 200
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "parent_id": "script.enum.ItemProperty",
-      "value": "37",
-      "evaluated_value": 37,
       "generated": true
     },
     {
@@ -23862,7 +23826,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 441
+        "line": 438
       },
       "contract": {
         "explicit": true,
@@ -23898,7 +23862,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 444
+        "line": 441
       },
       "contract": {
         "explicit": true,
@@ -24291,7 +24255,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 380
+        "line": 377
       },
       "contract": {
         "explicit": true,
@@ -24435,7 +24399,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 410
+        "line": 407
       },
       "contract": {
         "explicit": true,
@@ -24471,7 +24435,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 416
+        "line": 413
       },
       "contract": {
         "explicit": true,
@@ -24507,7 +24471,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 371
+        "line": 368
       },
       "contract": {
         "explicit": true,
@@ -24543,7 +24507,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 383
+        "line": 380
       },
       "contract": {
         "explicit": true,
@@ -24579,7 +24543,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 374
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -24615,7 +24579,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 377
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -24651,7 +24615,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 420
+        "line": 417
       },
       "contract": {
         "explicit": true,
@@ -24687,7 +24651,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 424
+        "line": 421
       },
       "contract": {
         "explicit": true,
@@ -24723,7 +24687,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 407
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -24759,7 +24723,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 413
+        "line": 410
       },
       "contract": {
         "explicit": true,
@@ -24828,7 +24792,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 386
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -24864,7 +24828,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 398
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -24900,7 +24864,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 395
+        "line": 392
       },
       "contract": {
         "explicit": true,
@@ -24936,7 +24900,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 389
+        "line": 386
       },
       "contract": {
         "explicit": true,
@@ -24972,7 +24936,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 401
+        "line": 398
       },
       "contract": {
         "explicit": true,
@@ -25008,7 +24972,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 404
+        "line": 401
       },
       "contract": {
         "explicit": true,
@@ -25044,7 +25008,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 392
+        "line": 389
       },
       "contract": {
         "explicit": true,
@@ -31583,7 +31547,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 312
+        "line": 311
       },
       "contract": {
         "explicit": true,
@@ -31623,7 +31587,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 315
+        "line": 314
       },
       "contract": {
         "explicit": true,
@@ -31663,7 +31627,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 318
+        "line": 317
       },
       "contract": {
         "explicit": true,
@@ -31710,7 +31674,7 @@
       "examples": [],
       "source": {
         "path": "Source/Tools/Mapper.h",
-        "line": 309
+        "line": 308
       },
       "contract": {
         "explicit": true,
@@ -33492,7 +33456,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Item.h",
-        "line": 59
+        "line": 58
       },
       "contract": {
         "explicit": true,
@@ -33546,7 +33510,7 @@
       "examples": [],
       "source": {
         "path": "Source/Server/Item.h",
-        "line": 56
+        "line": 55
       },
       "contract": {
         "explicit": true,
@@ -85102,7 +85066,7 @@
       ]
     },
     {
-      "id": "script.method.server.Game.MoveItem#2ed0d82a6f587a26",
+      "id": "script.method.server.Game.MoveItem#203bed7f2d6f4d70",
       "family_id": "script.method.server.Game.MoveItem",
       "kind": "method",
       "name": "MoveItem",
@@ -85110,8 +85074,8 @@
         "server"
       ],
       "receiver": "Game",
-      "signature": "Item? Game.MoveItem(Item item, Item toCont, any stackId = any())",
-      "description": "Move the item into a container with an optional stack id and return it",
+      "signature": "Item? Game.MoveItem(Item item, Item toCont)",
+      "description": "Move the item into a container and return it",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -85152,13 +85116,6 @@
           "nullable": false,
           "by_reference": false,
           "default": null
-        },
-        {
-          "name": "stackId",
-          "type": "any",
-          "nullable": false,
-          "by_reference": false,
-          "default": "any()"
         }
       ]
     },
@@ -85400,7 +85357,7 @@
       ]
     },
     {
-      "id": "script.method.server.Game.MoveItems#8a09125d1c5aeacb",
+      "id": "script.method.server.Game.MoveItems#93d9a4ced10e16db",
       "family_id": "script.method.server.Game.MoveItems",
       "kind": "method",
       "name": "MoveItems",
@@ -85408,8 +85365,8 @@
         "server"
       ],
       "receiver": "Game",
-      "signature": "void Game.MoveItems(Item[] items, Item toCont, any stackId = any())",
-      "description": "Move each non-null live item into a container with an optional stack id",
+      "signature": "void Game.MoveItems(Item[] items, Item toCont)",
+      "description": "Move each non-null live item into a container",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -85450,13 +85407,6 @@
           "nullable": false,
           "by_reference": false,
           "default": null
-        },
-        {
-          "name": "stackId",
-          "type": "any",
-          "nullable": false,
-          "by_reference": false,
-          "default": "any()"
         }
       ]
     },
@@ -86203,7 +86153,7 @@
       "arguments": []
     },
     {
-      "id": "script.method.server.Item.AddItem#bfe6263d4ff550ad",
+      "id": "script.method.server.Item.AddItem#6029176d1f44719d",
       "family_id": "script.method.server.Item.AddItem",
       "kind": "method",
       "name": "AddItem",
@@ -86211,7 +86161,7 @@
         "server"
       ],
       "receiver": "Item",
-      "signature": "Item Item.AddItem(ProtoItem proto, any stackId = any())",
+      "signature": "Item Item.AddItem(ProtoItem proto)",
       "description": "Create an item from a prototype descriptor and add it to a container",
       "flags": [],
       "stability": "experimental",
@@ -86246,18 +86196,11 @@
           "nullable": false,
           "by_reference": false,
           "default": null
-        },
-        {
-          "name": "stackId",
-          "type": "any",
-          "nullable": false,
-          "by_reference": false,
-          "default": "any()"
         }
       ]
     },
     {
-      "id": "script.method.server.Item.AddItem#c6fbcb98959420b1",
+      "id": "script.method.server.Item.AddItem#e8b1d5e540061d17",
       "family_id": "script.method.server.Item.AddItem",
       "kind": "method",
       "name": "AddItem",
@@ -86265,7 +86208,7 @@
         "server"
       ],
       "receiver": "Item",
-      "signature": "Item Item.AddItem(hstring pid, any stackId = any())",
+      "signature": "Item Item.AddItem(hstring pid)",
       "description": "Create an item from a prototype id and add it to a container",
       "flags": [],
       "stability": "experimental",
@@ -86300,13 +86243,6 @@
           "nullable": false,
           "by_reference": false,
           "default": null
-        },
-        {
-          "name": "stackId",
-          "type": "any",
-          "nullable": false,
-          "by_reference": false,
-          "default": "any()"
         }
       ]
     },
@@ -86399,8 +86335,8 @@
         "server"
       ],
       "receiver": "Item",
-      "signature": "Item[] Item.GetItems(any stackId = any())",
-      "description": "Return inner items of this container, optionally limited to a stack id",
+      "signature": "Item[] Item.GetItems()",
+      "description": "Return the items directly inside this container",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -86427,15 +86363,7 @@
         "type": "Item[]",
         "nullable": false
       },
-      "arguments": [
-        {
-          "name": "stackId",
-          "type": "any",
-          "nullable": false,
-          "by_reference": false,
-          "default": "any()"
-        }
-      ]
+      "arguments": []
     },
     {
       "id": "script.method.server.Item.GetMap",
@@ -92900,7 +92828,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 315
+        "line": 312
       },
       "contract": {
         "explicit": true,
@@ -92939,7 +92867,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 303
+        "line": 300
       },
       "contract": {
         "explicit": true,
@@ -93061,7 +92989,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 277
+        "line": 274
       },
       "contract": {
         "explicit": true,
@@ -93103,7 +93031,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 330
+        "line": 327
       },
       "contract": {
         "explicit": true,
@@ -93145,7 +93073,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 274
+        "line": 271
       },
       "contract": {
         "explicit": true,
@@ -93226,7 +93154,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 268
+        "line": 265
       },
       "contract": {
         "explicit": true,
@@ -93266,7 +93194,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 271
+        "line": 268
       },
       "contract": {
         "explicit": true,
@@ -93308,7 +93236,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 318
+        "line": 315
       },
       "contract": {
         "explicit": true,
@@ -93350,7 +93278,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 262
+        "line": 259
       },
       "contract": {
         "explicit": true,
@@ -93389,7 +93317,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 312
+        "line": 309
       },
       "contract": {
         "explicit": true,
@@ -93427,7 +93355,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 306
+        "line": 303
       },
       "contract": {
         "explicit": true,
@@ -93467,7 +93395,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 309
+        "line": 306
       },
       "contract": {
         "explicit": true,
@@ -93506,7 +93434,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 280
+        "line": 277
       },
       "contract": {
         "explicit": true,
@@ -93545,7 +93473,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 351
+        "line": 348
       },
       "contract": {
         "explicit": true,
@@ -93584,7 +93512,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 345
+        "line": 342
       },
       "contract": {
         "explicit": true,
@@ -93623,7 +93551,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 348
+        "line": 345
       },
       "contract": {
         "explicit": true,
@@ -93662,7 +93590,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 342
+        "line": 339
       },
       "contract": {
         "explicit": true,
@@ -93701,7 +93629,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 339
+        "line": 336
       },
       "contract": {
         "explicit": true,
@@ -93743,7 +93671,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 336
+        "line": 333
       },
       "contract": {
         "explicit": true,
@@ -93783,7 +93711,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 265
+        "line": 262
       },
       "contract": {
         "explicit": true,
@@ -93822,7 +93750,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 298
+        "line": 295
       },
       "contract": {
         "explicit": true,
@@ -93865,7 +93793,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 283
+        "line": 280
       },
       "contract": {
         "explicit": true,
@@ -93902,7 +93830,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 321
+        "line": 318
       },
       "contract": {
         "explicit": true,
@@ -93942,7 +93870,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 286
+        "line": 283
       },
       "contract": {
         "explicit": true,
@@ -93984,7 +93912,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 333
+        "line": 330
       },
       "contract": {
         "explicit": true,
@@ -94026,7 +93954,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 327
+        "line": 324
       },
       "contract": {
         "explicit": true,
@@ -94068,7 +93996,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 289
+        "line": 286
       },
       "contract": {
         "explicit": true,
@@ -94106,7 +94034,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 324
+        "line": 321
       },
       "contract": {
         "explicit": true,
@@ -94145,7 +94073,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 354
+        "line": 351
       },
       "contract": {
         "explicit": true,
@@ -94664,7 +94592,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 157
+        "line": 154
       },
       "contract": {
         "explicit": true,
@@ -94706,7 +94634,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 242
+        "line": 239
       },
       "contract": {
         "explicit": true,
@@ -94748,7 +94676,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 192
+        "line": 189
       },
       "contract": {
         "explicit": true,
@@ -94806,46 +94734,6 @@
       "persistent": true
     },
     {
-      "id": "script.property.Item.ContainerStack",
-      "family_id": "script.property.Item.ContainerStack",
-      "kind": "property",
-      "name": "ContainerStack",
-      "runtime_sides": [
-        "server",
-        "client",
-        "mapper"
-      ],
-      "receiver": "Item",
-      "signature": "any Item.ContainerStack",
-      "description": "Project-defined grouping key used to select items inside a container; items with equal keys stay separate",
-      "flags": [
-        "Persistent",
-        "CoreProperty"
-      ],
-      "stability": "experimental",
-      "since": "2022.1.0.wip",
-      "deprecated": null,
-      "examples": [],
-      "source": {
-        "path": "Source/Common/EntityProperties.h",
-        "line": 107
-      },
-      "contract": {
-        "explicit": true,
-        "selector": "scope:native-codegen",
-        "source": {
-          "path": "Source/Common/Common.h",
-          "line": 15
-        },
-        "notes": ""
-      },
-      "access": "common",
-      "type": "any",
-      "nullable": false,
-      "mutability": "read-only",
-      "persistent": true
-    },
-    {
       "id": "script.property.Item.Corner",
       "family_id": "script.property.Item.Corner",
       "kind": "property",
@@ -94870,7 +94758,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 121
+        "line": 118
       },
       "contract": {
         "explicit": true,
@@ -95032,7 +94920,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 127
+        "line": 124
       },
       "contract": {
         "explicit": true,
@@ -95074,7 +94962,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 124
+        "line": 121
       },
       "contract": {
         "explicit": true,
@@ -95114,7 +95002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 226
+        "line": 223
       },
       "contract": {
         "explicit": true,
@@ -95154,7 +95042,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 141
+        "line": 138
       },
       "contract": {
         "explicit": true,
@@ -95194,7 +95082,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 144
+        "line": 141
       },
       "contract": {
         "explicit": true,
@@ -95236,7 +95124,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 229
+        "line": 226
       },
       "contract": {
         "explicit": true,
@@ -95398,7 +95286,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 149
+        "line": 146
       },
       "contract": {
         "explicit": true,
@@ -95440,7 +95328,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 152
+        "line": 149
       },
       "contract": {
         "explicit": true,
@@ -95521,7 +95409,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 112
+        "line": 109
       },
       "contract": {
         "explicit": true,
@@ -95563,7 +95451,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 237
+        "line": 234
       },
       "contract": {
         "explicit": true,
@@ -95603,7 +95491,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 215
+        "line": 212
       },
       "contract": {
         "explicit": true,
@@ -95643,7 +95531,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 206
+        "line": 203
       },
       "contract": {
         "explicit": true,
@@ -95683,7 +95571,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 212
+        "line": 209
       },
       "contract": {
         "explicit": true,
@@ -95725,7 +95613,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 203
+        "line": 200
       },
       "contract": {
         "explicit": true,
@@ -95765,7 +95653,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 209
+        "line": 206
       },
       "contract": {
         "explicit": true,
@@ -95807,7 +95695,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 189
+        "line": 186
       },
       "contract": {
         "explicit": true,
@@ -95849,7 +95737,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 183
+        "line": 180
       },
       "contract": {
         "explicit": true,
@@ -95891,7 +95779,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 186
+        "line": 183
       },
       "contract": {
         "explicit": true,
@@ -95933,7 +95821,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 180
+        "line": 177
       },
       "contract": {
         "explicit": true,
@@ -95975,7 +95863,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 177
+        "line": 174
       },
       "contract": {
         "explicit": true,
@@ -96017,7 +95905,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 172
+        "line": 169
       },
       "contract": {
         "explicit": true,
@@ -96097,7 +95985,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 138
+        "line": 135
       },
       "contract": {
         "explicit": true,
@@ -96137,7 +96025,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 132
+        "line": 129
       },
       "contract": {
         "explicit": true,
@@ -96177,7 +96065,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 135
+        "line": 132
       },
       "contract": {
         "explicit": true,
@@ -96219,7 +96107,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 162
+        "line": 159
       },
       "contract": {
         "explicit": true,
@@ -96261,7 +96149,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 234
+        "line": 231
       },
       "contract": {
         "explicit": true,
@@ -96303,7 +96191,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 118
+        "line": 115
       },
       "contract": {
         "explicit": true,
@@ -96386,7 +96274,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 115
+        "line": 112
       },
       "contract": {
         "explicit": true,
@@ -96428,7 +96316,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 167
+        "line": 164
       },
       "contract": {
         "explicit": true,
@@ -96469,7 +96357,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 221
+        "line": 218
       },
       "contract": {
         "explicit": true,
@@ -96551,7 +96439,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 197
+        "line": 194
       },
       "contract": {
         "explicit": true,
@@ -96591,7 +96479,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 218
+        "line": 215
       },
       "contract": {
         "explicit": true,
@@ -96630,7 +96518,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 245
+        "line": 242
       },
       "contract": {
         "explicit": true,
@@ -96672,7 +96560,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 200
+        "line": 197
       },
       "contract": {
         "explicit": true,
@@ -96837,7 +96725,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 441
+        "line": 438
       },
       "contract": {
         "explicit": true,
@@ -96876,7 +96764,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 444
+        "line": 441
       },
       "contract": {
         "explicit": true,
@@ -96915,7 +96803,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 380
+        "line": 377
       },
       "contract": {
         "explicit": true,
@@ -97076,7 +96964,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 410
+        "line": 407
       },
       "contract": {
         "explicit": true,
@@ -97114,7 +97002,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 416
+        "line": 413
       },
       "contract": {
         "explicit": true,
@@ -97156,7 +97044,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 371
+        "line": 368
       },
       "contract": {
         "explicit": true,
@@ -97195,7 +97083,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 383
+        "line": 380
       },
       "contract": {
         "explicit": true,
@@ -97233,7 +97121,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 374
+        "line": 371
       },
       "contract": {
         "explicit": true,
@@ -97271,7 +97159,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 377
+        "line": 374
       },
       "contract": {
         "explicit": true,
@@ -97310,14 +97198,14 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 420
+        "line": 417
       },
       "contract": {
         "explicit": true,
         "selector": "script.property.Map.ManualScroll",
         "source": {
           "path": "Source/Common/EntityProperties.h",
-          "line": 418
+          "line": 415
         },
         "notes": ""
       },
@@ -97349,14 +97237,14 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 424
+        "line": 421
       },
       "contract": {
         "explicit": true,
         "selector": "script.property.Map.ManualScrollSpeed",
         "source": {
           "path": "Source/Common/EntityProperties.h",
-          "line": 422
+          "line": 419
         },
         "notes": ""
       },
@@ -97387,7 +97275,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 407
+        "line": 404
       },
       "contract": {
         "explicit": true,
@@ -97425,7 +97313,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 413
+        "line": 410
       },
       "contract": {
         "explicit": true,
@@ -97467,7 +97355,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 386
+        "line": 383
       },
       "contract": {
         "explicit": true,
@@ -97507,7 +97395,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 398
+        "line": 395
       },
       "contract": {
         "explicit": true,
@@ -97545,7 +97433,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 395
+        "line": 392
       },
       "contract": {
         "explicit": true,
@@ -97585,7 +97473,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 389
+        "line": 386
       },
       "contract": {
         "explicit": true,
@@ -97623,7 +97511,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 401
+        "line": 398
       },
       "contract": {
         "explicit": true,
@@ -97661,7 +97549,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 404
+        "line": 401
       },
       "contract": {
         "explicit": true,
@@ -97701,7 +97589,7 @@
       "examples": [],
       "source": {
         "path": "Source/Common/EntityProperties.h",
-        "line": 392
+        "line": 389
       },
       "contract": {
         "explicit": true,
