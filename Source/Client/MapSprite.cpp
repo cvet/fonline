@@ -324,15 +324,19 @@ void MapSprite::SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_
     _pSprOffsetOverride = spr_offset_override;
 }
 
-void MapSprite::SetClipX(int32_t left, int32_t right) noexcept
+void MapSprite::SetClipX(int32_t left, int32_t right, optional<mpos> light_left, optional<mpos> light_right) noexcept
 {
     _clipX = pair<int32_t, int32_t> {left, right};
+    _stripLightLeftHex = light_left;
+    _stripLightRightHex = light_right;
     _bodyStrip = false;
 }
 
 void MapSprite::ResetClipX() noexcept
 {
     _clipX.reset();
+    _stripLightLeftHex.reset();
+    _stripLightRightHex.reset();
     _bodyStrip = false;
 }
 
@@ -343,7 +347,7 @@ void MapSprite::SetBodyStrip(int32_t left, int32_t right, mpos sort_hex)
     FO_VERIFY_AND_THROW(left < right, "Body strip has an empty column range", _hex, left, right);
 
     // Light, depth and the entity hex queries stay with the sprite hex; only the sort follows the column hex
-    _clipX = pair<int32_t, int32_t> {left, right};
+    SetClipX(left, right);
     _bodyStrip = true;
     _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, GeometryHelper::GetHexScreenRow(sort_hex), sort_hex, _subLayer);
     _owner->MarkDisplaced(this);
@@ -479,8 +483,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_pSprOffset = spr_offset;
     mspr->_pRootOffset = root_offset;
     mspr->_pSprOffsetOverride = nullptr;
-    mspr->_clipX.reset();
-    mspr->_bodyStrip = false;
+    mspr->ResetClipX();
     mspr->_clipY.reset();
     mspr->_subLayer = sub_layer;
     mspr->_alpha = alpha;

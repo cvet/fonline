@@ -16,6 +16,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
+- Light now varies smoothly across the strips of a standing item. Both sides of each cut sample the same two footprint hexes, including where the visible outline turns. The item's `Corner` still selects the light beyond the outer edges.
+
+### Migration
+
+- **Scope.** This change follows `2026.1.302-dev` and affects native map rendering in the client and Mapper.
+- **Steps.** Rebuild both targets and any native code using `MapSprite`. Its layout and the signature of `SetClipX` changed. Existing two-argument calls compile unchanged. No project edits or resource rebake are required.
+- **Data, network and rollback.** Sprite geometry, saved data, the script API and the network protocol are unchanged. To roll back, restore the previous matching native binaries.
+- **Acceptance.** Move a light past a wide item and refresh its sprites. The two vertices on each side of a cut retain matching colors. `MapViewGeometryItemDrawsStrips` and `MapSpriteClipDrawsOnlyItsColumns` cover the light bindings and vertex colors.
+
+## 2026.1.302-dev - 2026-12-29
+
+### Fixed
+
 - A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
 
 ### Migration
