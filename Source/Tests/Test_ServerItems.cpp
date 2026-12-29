@@ -9,6 +9,7 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerItemsTests;
 
+auto Server_Game_CloneItem(ptr<ServerEngine> server, ptr<Item> item) -> ptr<Item>;
 auto Server_Item_IsPublic(ptr<Item> self) -> bool;
 
 TEST_CASE("ServerItemDetachedMoves")
@@ -43,17 +44,27 @@ TEST_CASE("ServerItemDetachedMoves")
 
     SECTION("CloneIsDetachedCopyPlacedByMove")
     {
-        auto clone {server->ItemMngr.CloneItem(source)};
+        source->SetLightDistance(5);
+        auto clone {Server_Game_CloneItem(server, source)};
+
         CHECK(clone->GetId() != source->GetId());
         CHECK(clone->GetProtoId() == item_pid);
+        CHECK(clone->GetLightDistance() == 5);
         CHECK(clone->GetOwnership() == ItemOwnership::Nowhere);
+        CHECK(clone->GetCritterId() == ident_t {});
+        CHECK_FALSE(clone->GetParentRaw());
+        CHECK_FALSE(owner->GetInvItem(clone->GetId()));
 
+        clone->SetLightDistance(2);
         auto moved {server->ItemMngr.MoveItem(clone, receiver)};
-        REQUIRE(static_cast<bool>(moved));
-        CHECK(moved->GetId() == clone->GetId());
+
+        REQUIRE(moved == clone);
         CHECK(clone->GetOwnership() == ItemOwnership::CritterInventory);
-        CHECK(static_cast<bool>(receiver->GetInvItem(clone->GetId())));
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+        CHECK(clone->GetCritterId() == receiver->GetId());
+        CHECK(receiver->GetInvItem(clone->GetId()) == clone);
+        CHECK(clone->GetLightDistance() == 2);
+        CHECK(owner->GetInvItem(source->GetId()) == source);
+        CHECK(source->GetLightDistance() == 5);
     }
 
     SECTION("DetachedItemIsPlacedByMove")
@@ -67,19 +78,38 @@ TEST_CASE("ServerItemDetachedMoves")
         CHECK(static_cast<bool>(receiver->GetInvItem(detached->GetId())));
     }
 
-    SECTION("AbandonedCloneIsDestroyedByCreator")
+    SECTION("DiscardingACloneLeavesOnlyTheOriginalInItsSection")
     {
-        auto clone {server->ItemMngr.CloneItem(source)};
+        any_t section {"tools"};
+        auto original {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), section)};
+        auto clone {Server_Game_CloneItem(server, original)};
         ident_t clone_id {clone->GetId()};
+
+        REQUIRE(clone_id != original->GetId());
+        CHECK(clone->GetOwnership() == ItemOwnership::Nowhere);
+        CHECK(clone->GetContainerId() == ident_t {});
+        CHECK(clone->GetContainerStack().empty());
+        CHECK_FALSE(clone->GetParentRaw());
+        CHECK(source->GetInnerItems({}) == vector<ptr<Item>> {original});
+
         server->ItemMngr.DestroyItem(clone);
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetItem(clone_id)));
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+
+        CHECK_FALSE(server->EntityMngr.GetItem(clone_id));
+        CHECK(source->GetInnerItems(section) == vector<ptr<Item>> {original});
+        CHECK(original->GetParentRaw() == source);
     }
 
     SECTION("ContainerWithContentsIsNotCloned")
     {
-        (void)source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {});
-        CHECK_THROWS(server->ItemMngr.CloneItem(source));
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        size_t items_before {server->EntityMngr.GetItems().size()};
+
+        REQUIRE_THROWS_AS(Server_Game_CloneItem(server, source), VerificationException);
+
+        CHECK(server->EntityMngr.GetItems().size() == items_before);
+        CHECK(owner->GetInvItem(source->GetId()) == source);
+        CHECK(source->GetInnerItems({}) == vector<ptr<Item>> {inner});
+        CHECK(inner->GetParentRaw() == source);
     }
 
     SECTION("ContainerMovedIntoItselfKeepsItsHolder")
@@ -91,13 +121,29 @@ TEST_CASE("ServerItemDetachedMoves")
 
     SECTION("ContainerMovedIntoItsDescendantKeepsItsHolderAndContents")
     {
-        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        any_t section {"tools"};
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), section)};
+        auto nested {inner->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
 
-        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, inner, {}), VerificationException);
+        SECTION("DirectChild")
+        {
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, inner, {}), VerificationException);
+        }
+
+        SECTION("Grandchild")
+        {
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, nested, {}), VerificationException);
+        }
+
+        CHECK(owner->GetInvItem(source->GetId()) == source);
         CHECK(source->GetOwnership() == ItemOwnership::CritterInventory);
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+        CHECK(source->GetParentRaw() == owner);
+        CHECK(source->GetInnerItems(section) == vector<ptr<Item>> {inner});
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == source->GetId());
+        CHECK(inner->GetInnerItems({}) == vector<ptr<Item>> {nested});
+        CHECK(nested->GetContainerId() == inner->GetId());
+        CHECK_FALSE(nested->HasInnerItems());
     }
 
     server->CrMngr.DestroyCritter(receiver);

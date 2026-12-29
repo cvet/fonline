@@ -194,6 +194,23 @@ struct GamepadState
 };
 static_assert(sizeof(GamepadState) == 40 && std::is_standard_layout_v<GamepadState>);
 
+// Scale both axes together so the dead zone and the response curve are independent of direction
+inline void ApplyGamepadStickDeadzone(float32_t& x, float32_t& y) noexcept
+{
+    constexpr float32_t deadzone {0.2f};
+    float32_t length {std::sqrt(x * x + y * y)};
+
+    if (length <= deadzone) {
+        x = 0.0f;
+        y = 0.0f;
+        return;
+    }
+
+    float32_t scale {(std::min(length, 1.0f) - deadzone) / ((1.0f - deadzone) * length)};
+    x *= scale;
+    y *= scale;
+}
+
 struct InputEvent
 {
     enum class EventType : uint8_t
@@ -824,6 +841,7 @@ private:
     float32_t _touchLastPinchDistance {};
     nptr<void> _gamepadHandle {};
     int32_t _gamepadInstanceId {-1};
+    bool _gamepadReconnectPending {};
     GamepadState _gamepadState {};
     unique_nptr<RenderDrawBuffer> _imguiDrawBuf {};
     unique_nptr<RenderEffect> _imguiEffect {};

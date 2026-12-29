@@ -23328,6 +23328,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, section Added.",
       "compatibility": "Strict inventory consumers need the new digest and matching binaries. The empty default generates the previous managed project. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
       "owner": "build-content"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.c949ac6e7ce0c433",
+      "baseline_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
+      "current_contract_sha256": "7022befa43f998dd07377857d64d3ffc1ebeba33c56304c310694dce44e17bf6",
+      "classification": "breaking",
+      "rationale": "The optional Critter.HoldDirectMove method adds one identifier to the native-codegen inventory. SymbolCount and InventorySha256 change. Existing declarations retain their signatures and behavior.",
+      "migration": "Consumers that pin the inventory must adopt the regenerated model. Regenerate bindings before calling the method. See Docs/en/explanation/runtime/client.md and Docs/ru/explanation/runtime/client.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.293-dev, Changed and Migration.",
+      "compatibility": "The additional export changes the generated compatibility hash. Deploy the matching rebuilt roles and rebaked resources together. Message layouts, the manual marker and saved data are unchanged.",
+      "owner": "Engine movement maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.694c9c9d09055886",
+      "baseline_contract_sha256": "ebf78eb7512abcb4c1c17deba8b2d29f4a016b43e48db6e96ab02e856cfe60ec",
+      "current_contract_sha256": "27fdbf46a82fb07323563a6fe2412a780770651eab10df206cfb0e7cc1992a8b",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2678 to 2679 symbols: the optional Critter.HoldDirectMove method adds one identifier. Existing declarations retain their signatures and behavior.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata before calling the method. See Docs/en/explanation/runtime/client.md and Docs/ru/explanation/runtime/client.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.293-dev, Changed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. Message layouts, persisted data and the MigrationRule Version marker are unchanged.",
+      "owner": "Engine movement maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.70959ff01f1734ac",
+      "baseline_contract_sha256": "7022befa43f998dd07377857d64d3ffc1ebeba33c56304c310694dce44e17bf6",
+      "current_contract_sha256": "27fdbf46a82fb07323563a6fe2412a780770651eab10df206cfb0e7cc1992a8b",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2672 to 2679 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev, 2026.1.293-dev and the Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.070d02bb7acca8dc",
+      "baseline_contract_sha256": "dfd9ccd0950ba920469b0907a5fabbdc2867841250941dd44751843284f124eb",
+      "current_contract_sha256": "27fdbf46a82fb07323563a6fe2412a780770651eab10df206cfb0e7cc1992a8b",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2671 to 2679 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target. Critter.HoldDirectMove adds one more identifier.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev, 2026.1.293-dev and the Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.546bf4f531963b95",
+      "baseline_contract_sha256": "7351da804b15fa1a28a71b027b374dbffb9cfa409939c620a7ab4eeeca5da03d",
+      "current_contract_sha256": "27fdbf46a82fb07323563a6fe2412a780770651eab10df206cfb0e7cc1992a8b",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2676 to 2679 symbols. Server.MoveBridgeCatchUpMaxMs bounds how much of a lagging movement plan the server walks at once. ManagedScript.CompilerFeatures passes Roslyn feature flags to one script target. Critter.HoldDirectMove adds one more identifier.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. Fully enumerated configurations add Server.MoveBridgeCatchUpMaxMs = 2000 and an empty ManagedScript.CompilerFeatures. A single server needs no other configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.288-dev, 2026.1.293-dev and the Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
+      "owner": "server-runtime"
     }
   ]
 }

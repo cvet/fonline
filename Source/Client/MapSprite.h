@@ -102,6 +102,10 @@ public:
     [[nodiscard]] auto GetLight() const noexcept -> nptr<const ucolor> { return _light; }
     [[nodiscard]] auto GetLightRight() const noexcept -> nptr<const ucolor> { return _lightRight; }
     [[nodiscard]] auto GetLightLeft() const noexcept -> nptr<const ucolor> { return _lightLeft; }
+    // Light of the hexes of the sprite row, from the column GetLightRowFirst() on; column 0 is the sprite hex
+    [[nodiscard]] auto GetLightRow() const noexcept -> const_span<ptr<const ucolor>> { return _lightRow; }
+    [[nodiscard]] auto GetLightRowFirst() const noexcept -> int32_t { return _lightRowFirst; }
+    [[nodiscard]] auto GetGroundCenterX() const noexcept -> int32_t { return _hexOffset.x + _pHexOffset->x; }
     [[nodiscard]] auto GetEggAppearence() const noexcept -> EggAppearenceType { return _eggAppearence; }
     [[nodiscard]] auto IsEggStructure() const noexcept -> bool { return _eggStructure; }
     [[nodiscard]] auto GetColor() const noexcept -> ucolor { return _color; }
@@ -130,6 +134,7 @@ public:
     void SetAlpha(nptr<const uint8_t> alpha) noexcept;
     void SetFixedAlpha(uint8_t alpha) noexcept;
     void SetLight(nptr<const ucolor> light, nptr<const ucolor> light_right, nptr<const ucolor> light_left) noexcept;
+    void SetLightRow(vector<ptr<const ucolor>> light_row, int32_t first_column) noexcept;
     void SetHidden(bool hidden) noexcept;
     void SetElevation(int16_t elevation) noexcept;
     void SetDepthOffset(float32_t depth_offset) noexcept;
@@ -141,7 +146,7 @@ public:
     void SetClipX(int32_t left, int32_t right) noexcept;
     void ResetClipX() noexcept;
     void SetBodyStrip(int32_t left, int32_t right, mpos sort_hex);
-    void SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift);
+    void SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift, int32_t sort_shift);
     void SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept;
     void CreateExtraChain(ptr<MapSprite*> mspr);
     void AddToExtraChain(ptr<MapSprite> mspr);
@@ -182,6 +187,8 @@ private:
     nptr<const ucolor> _light {};
     nptr<const ucolor> _lightRight {};
     nptr<const ucolor> _lightLeft {};
+    vector<ptr<const ucolor>> _lightRow {};
+    int32_t _lightRowFirst {};
     EggAppearenceType _eggAppearence {};
     // Wall pieces and roof tiles, the only sprites a TransparentEggTarget::Structure egg cuts
     bool _eggStructure {};

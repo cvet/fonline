@@ -1566,7 +1566,10 @@ namespace ClientServerIntegrationClient
     template<typename Predicate>
     inline auto PumpClientsUntil(ptr<ClientEngine> first, ptr<ClientEngine> second, Predicate&& predicate) -> bool
     {
-        for (int32_t i {0}; i < 2000; i++) {
+        // A pass count alone ends before a walk that takes seconds on a fast machine, a deadline alone starves a slow one
+        nanotime deadline {nanotime::now() + std::chrono::seconds {20}};
+
+        for (int32_t i {0}; i < 2000 || nanotime::now() < deadline; i++) {
             first->MainLoop();
             second->MainLoop();
 

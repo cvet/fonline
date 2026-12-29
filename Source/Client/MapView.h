@@ -294,6 +294,8 @@ public:
 
     void SetHiddenRoof(mpos hex);
     void SetupSpriteLight(ptr<MapSprite> mspr, CornerType corner);
+    // Lights a picture several hexes wide by every hex of its row, so pictures standing side by side join without a seam
+    void SetupSpriteLightRow(ptr<MapSprite> mspr);
     auto GetHiddenRoofNum() -> int32_t;
     void EnsureRoofNums();
 
@@ -368,6 +370,8 @@ private:
 
     void AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr);
     void AddBodyStrips(ptr<CritterHexView> cr, ptr<MapSprite> origin, ptr<Field> field, mpos hex);
+    // Row shift under which the ground bands may not sort: the picture lies on the foot of a standing item of a farther row
+    auto GetGroundBandFloor(mpos hex, int32_t first_shift, irect32 picture_rect) const -> int32_t;
     void AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden);
     void InvalidateSpriteChain(ptr<Field> field);
 

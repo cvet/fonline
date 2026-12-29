@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-27
+## Current - 2026-12-29
 
 ### Added
 
@@ -20,6 +20,171 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `Server.GameRecordId`, `Server.EntityIdFloor` and `Server.EntityIdLimit` let several server processes share one database: each keeps its own global record and entity id range and restores only its own persistent locations. At startup a server takes the latest synchronized time of all global records. See [servers sharing one database](../explanation/persistence/index.md#servers-sharing-one-database).
 - `Game.OnPlayerBeforeReconnect` runs after admission and before a live connection changes hands. `StopChain` rejects the incoming session. See [server admission](../explanation/runtime/server.md).
 - `ManagedScript.CompilerFeatures` passes Roslyn compiler feature flags to one script target as `target,feature` entries. `Server,experimental-data-section-string-literals=200` keeps a server assembly with many tests under the 16 MB limit on string literals (`CS8103`). Add `ManagedScript.CompilerFeatures =` to the main config: the config baker reports a setting the main config does not define. See [managed C#](../how-to/scripting/managed-csharp.md).
+
+### Changed
+
+- SQLite storage waits up to five seconds for another process that is writing to the same file. Record updates read and write inside one transaction.
+- A connection displaced by a reconnect drops further input. A graceful disconnect already queued on it can still finish within five seconds.
+
+### Fixed
+
+- A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
+- The server finishes the frame of an inbound remote call before dispatch. When a login hands the connection to another worker, the original worker cannot clear a message opened by the new session.
+- The project remote-call catalog spells `Bind_<Name>` and `Send_<Name>` of native modules the way the baker does when a call name contains a C++ keyword, a leading digit or a non-identifier character.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.301-dev`. It affects the client sprite frame of models that carry a mounted model.
+- **Steps.** Rebuild the client. Resources need no rebake.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change. `Game.GetDrawCritter3dBounds(...)` now returns a smaller `drawRect` for a mount whose rider has attachments; `viewRect` is unchanged.
+- **Acceptance.** `MountedRiderReservesItsAttachmentsForThePlayingClipOnly` checks that a rider on a seat at the root of an equal model needs the same frame as that model on its own.
+- From `2026.1.301-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 103` are unchanged.
+- Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
+
+## 2026.1.301-dev - 2026-12-28
+
+### Fixed
+
+- Linux builds compile again: `posix::start_another_instance` reads its command line with the Engine `getline`, which accepts the Engine string type.
+- The legacy `Docs/FrontendAndRendering.md` route links to the "Light of wide scenery" section, and a client comment fits the two-line limit. The documentation regressions and the native comment check pass again.
+- The two-client test pump waits at least 20 seconds. It used to stop after 2000 passes, about four seconds on a fast machine, before the walk of `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` could end.
+- The exception-safety baseline classifies the six client relaunch and updater text functions added in `2026.1.300-dev`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.300-dev`. It affects the Linux platform layer, documentation, one source comment, a unit-test helper and an audit baseline.
+- **Steps.** Rebuild the client and the server on Linux.
+- **Data, network and rollback.** Behavior, persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `test_canonical_russian_and_legacy_routes_are_owned` and `check_native_source_layout.py --comments` pass. The Linux targets build, and the integration unit tests that use `PumpClientsUntil` pass.
+
+## 2026.1.300-dev - 2026-12-28
+
+### Changed
+
+- After a native or engine configuration update the client starts itself again instead of waiting for the player. The runtime publishes the update, starts the same executable with the same command line and exits; the new process waits for it to finish. Three restarts in a row at most, then the update screen asks the player to restart. Headless clients still only exit.
+- `platform::start_another_instance` starts the current executable once more on Windows, Linux and macOS.
+- Every updater message can be translated. The update screen and the final message boxes read the `Updater` collection of the `Embedded` pack in `Client.Language`, as the disk space messages already did. A line that the embedded font cannot draw stays in English on the update screen; the restart request then uses a system message box.
+
+### Migration
+
+- No project, save, wire or ABI migration is required, and installed hosts need no replacement. The restart lives in the runtime library, so the update that delivers it still asks the player to restart, and later ones apply by themselves. A launcher or test that watches the client process must expect it to exit with success and leave a new process behind; the `FO_CLIENT_RELAUNCH` environment variable is reserved for this handover.
+- Without the new `Updater` keys the client shows the built-in English messages. To translate them, add the keys listed in the client updater guide to the project's `Updater` texts, put the address of the full client package there, and repackage the client. Rebuild the client host and runtime together.
+
+## 2026.1.299-dev - 2026-12-28
+
+- An item that has left the client map no longer takes clicks while it fades out. `MapView::GetItemAtScreen` and the picks built on it skip a finishing item, so the item under it is selected at once.
+- Client `map.GetItemsOnHex(hex)` no longer returns finishing items: the server has already removed them from the hex. Critter lookups are unchanged.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.298-dev`. It affects client hit testing and the client `map.GetItemsOnHex` method.
+- **Steps.** Rebuild the client. Check client scripts that looked for a fading item through `map.GetItemsOnHex`: keep the item reference from the removal event instead. Resources and settings do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `FinishingItemLetsTheClickThrough` covers a finishing wall over a floor item, then the finishing floor item, for the item pick, the entity pick and the hex lookup.
+
+## 2026.1.298-dev - 2026-12-28
+
+### Changed
+
+- A critter that another player or an NPC moves no longer jumps when its new movement plan arrives already under way. The server clock can tick between the start of a plan and its sending, and the client then placed the visible copy at the server's position at once. Now the copy starts from where it is drawn and catches up at `Client.MoveCatchUpRate`. Only a critter that has just come into sight is placed at the plan's progress, unless it stands at the plan's start.
+- A copy that joined the plan further along no longer catches up the steps it has already walked.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.297-dev`. It affects how the client plays the movement of critters other than the player's own.
+- **Steps.** Rebuild the client. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` covers copies one hex ahead of the plan, behind it and beside it, for a plan 1 ms and 300 ms under way.
+
+## 2026.1.297-dev - 2026-12-28
+
+### Changed
+
+- A corpse or loot lying on the foot of a large static picture, such as a rock, is no longer cut by it. Its ground bands sort in front of the item whose foot is under the body. A picture whose foot is no longer than one row, such as a wall, still hides what lies behind it.
+- Static standing scenery wider than two hexes, without sprite geometry and not marked as a wall, takes light from every hex of its row. Wide pictures standing side by side no longer differ in brightness at their common edge.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.296-dev`. It affects client map rendering only.
+- **Steps.** Rebuild the client. Native code that calls `MapSprite::SetGroundBand` passes the new `sort_shift` argument, equal to `row_shift` for a band that is not raised. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `MapViewGroundBandsLieOnTheFootOfAStandingPicture`, `MapViewWideSceneryIsLitAlongItsRow` and the `WidePicturesOfOneRowShareTheLightOfTheirCommonEdge` section of `MapSpriteClipDrawsOnlyItsColumns` cover the change.
+
+## 2026.1.296-dev - 2026-12-28
+
+### Fixed
+
+- The network unit tests skip a port that another process holds on the loopback address. Windows starts a wildcard listener on such a port without an error, and the other process receives the connections of the test. The `NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt` test now also prints the response it received.
+
+### Migration
+
+- No project migration is required because only a test source changed.
+
+## 2026.1.295-dev - 2026-12-28
+
+### Changed
+
+- Two test sources changed in `2026.1.293-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+- The MongoDB C driver archive test passes `BUILD_TESTING=OFF`, as the engine build does. Since `2026.1.292-dev` the vendored driver keeps its upstream defaults, so a build without this option looked for the pruned driver tests.
+
+### Migration
+
+- No project migration is required because only test sources changed.
+
+## 2026.1.294-dev - 2026-12-27
+
+### Changed
+
+- Both gamepad sticks use a radial dead zone. Equal deflections now have equal strength on axes and diagonals. Changing the active device exposes one disconnected frame so that clients can release held controls.
+
+### Migration
+
+- Rebuild the frontend. No project, save, wire or ABI migration is required. The snapshot keeps its fields, units and ranges. Projects that apply an additional dead zone should test diagonal input and release held actions on disconnection. Reverting the frontend restores per-axis filtering and immediate device replacement.
+
+## 2026.1.293-dev - 2026-12-27
+
+### Changed
+
+- Client scripts can call `Critter.HoldDirectMove()` before map processing to hold local `MoveToDir` playback for one frame while awaiting a server decision. It sends no stop. If the plan continues, it gradually recovers the deferred time.
+- When a client reports the same stop the server already applied, the server no longer echoes the position. A late echo could interrupt a new move. A difference in facing alone now gets a direction update.
+
+### Migration
+
+- No script or saved data migration is required. The optional method preserves the meaning of existing movement calls. Code generation includes the new export in `FO_COMPATIBILITY_VERSION`. Rebuild all roles, regenerate bindings and rebake resources together. Deploy or roll back the matching binaries and resources as a set. Message layouts and the manual `MigrationRule Version` marker are unchanged.
+
+## 2026.1.292-dev - 2026-12-27
+
+### Changed
+
+- AngelScript, SPARK and WebSocket++ are vendored from engine-maintained public forks: [cvet/fonline-angelscript](https://github.com/cvet/fonline-angelscript), [cvet/fonline-spark](https://github.com/cvet/fonline-spark) and [cvet/fonline-websocketpp](https://github.com/cvet/fonline-websocketpp). The engine's AngelScript changes are too extensive for the original project to accept, the original SPARK is no longer developed, and the original WebSocket++ is largely dormant. `ThirdParty/README.md` pins the fork tags, and [ThirdParty Maintenance](../contributing/third-party/index.md) describes the fork workflow.
+- Complete the Effekseer update to 1.80.8. The previous update recorded this version, but most vendored sources, including the simulation runtime, were still those of 1.80.6. The runtime now checks the bounds of every value it reads from a compiled effect, so a truncated or malformed `.efk` fails to load instead of reading past its data. The new external coordinate conversion of 1.80.8 stays off; the engine keeps the right-handed simulation it used before.
+- WebSocket++ (fork tag `0.8.2-fo.3`) reuses the per-connection handler memory again: current Asio ignores the old allocation hooks, so handlers used Asio's default allocation. The `listen(host, service)` error is named `invalid_host_service` again, as in the original library.
+- AngelScript (fork tag `2.39.0-wip-fo.2`) stops the CMake configuration when a target needs an assembler and none works. The original script misspelled `FATAL_ERROR` and continued with a message.
+- The engine sets the zlib, SPIRV-Cross and MongoDB C driver build options itself instead of patching the defaults of the vendored CMake files. The built targets are the same.
+
+### Fixed
+
+- Two SPARK headers keep their copyright notice and formulas in UTF-8. The vendored copy had replaced the non-ASCII characters, turning "Frédéric" into "Frederic" and "O(n²)" into "O(n)".
+- Effekseer's unaligned allocation fallback for Emscripten applies only before 1.38, the version it was written for. The condition also matched every 2.x and 3.x release. The pinned Emscripten 7.0.1 was not affected.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.291-dev`. It affects native code that uses the vendored libraries directly; scripts, content, settings and `.efkproj` sources are unchanged.
+- **Steps.** Native code that names `websocketpp::transport::asio::error::invalid_host_context` must use `invalid_host_service`. A build that configured AngelScript without a working assembler must install one. Rebuild the client, the server and the baker.
+- **Data, network and rollback.** The `.efk` format, network protocol, persisted data and compatibility markers do not change, so no rebake is required. Rolling back needs only the previous engine revision.
+- **Acceptance.** The Effekseer runtime, particle baker and network server tests cover the updated libraries.
+
+## 2026.1.291-dev - 2026-12-27
+
+### Changed
+
+- Server item tests check that clones retain live properties without inheriting their holder, rejected operations preserve nested contents, and an item moved between sections of the same container returns in its new section after reload.
+
+### Migration
+
+- No project changes are required. Only tests and their documentation changed. The runtime, stored data and network protocol are unchanged.
+
+## 2026.1.290-dev - 2026-12-27
 
 ### Changed
 
@@ -33,13 +198,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `BuildTools/convert_fotxt_syntax.py` also gives a raw file without any section header the `[<TextPack> <Language>]` section of its `<TextPack>.<Language>.fotxt` name as its first line, and `--check` lists files without a section.
 - Documentation: the text guide describes the [complete key and sections](../how-to/content/text-and-localization.md#raw-fotxt-syntax), [migrating from file-named packs](../how-to/content/text-and-localization.md#migrating-from-file-named-packs), the grouping of `TextBaker` and the new binder signature; the text-format reference, the format-reading guide, the text pack lint guide and the baking explanation follow.
 - Contribution rules: `master` is updated by rebase only. Unpublished local commits move onto the fetched `origin/master` without a merge commit; published commits, including pushed merge commits, stay immutable.
-- SQLite storage waits up to five seconds for another process that is writing to the same file. Record updates read and write inside one transaction.
-- A connection displaced by a reconnect drops further input. A graceful disconnect already queued on it can still finish within five seconds.
-
-### Fixed
-
-- The server finishes the frame of an inbound remote call before dispatch. When a login hands the connection to another worker, the original worker cannot clear a message opened by the new session.
-- The project remote-call catalog spells `Bind_<Name>` and `Send_<Name>` of native modules the way the baker does when a call name contains a C++ keyword, a leading digit or a non-identifier character.
 
 ### Migration
 
@@ -51,8 +209,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - **Order.** Convert the raw files, update tool baselines, rebuild the `Baker` and every native consumer of `TextPack` and `TextBakingRules`, run the project's text checks, then rebake every resource pack with texts or prototypes. The raw file write times invalidate the text outputs, so no cache removal is needed.
 - **Data, network and compatibility.** No persisted data, `MigrationRule`, compatibility marker or baked format changes; server and client resources from one bake stay interchangeable with those of the previous Engine for the same converted texts.
 - **Acceptance.** A raw file without a section must fail the bake with `Text entry key must name a collection, a language and a key`; converted files must bake to byte-identical `.fotxt-bin` and `.fotxt-bin-server` outputs; a key repeated by two files and a collection without default-language entries must fail with their diagnostics; a project binder must still bind the same entries, so prototype names and descriptions stay present in every language through the ordinary text lookup.
-- From `2026.1.289-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 103` are unchanged.
-- Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
 
 ## 2026.1.289-dev - 2026-12-27
 

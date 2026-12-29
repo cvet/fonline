@@ -38,6 +38,8 @@ public:
     [[nodiscard]] auto GetSprite() const noexcept -> nptr<const Sprite> { return _spr; }
     [[nodiscard]] auto GetSpriteOffset() const noexcept -> ipos32 { return _sprOffset; }
     [[nodiscard]] auto GetSpriteOffsetPtr() const noexcept -> ptr<const ipos32> { return &_sprOffset; }
+    // Rectangle of the whole picture for the given position of the hex center; empty without a picture
+    [[nodiscard]] auto GetPictureRect(ipos32 hex_center) const noexcept -> irect32;
     [[nodiscard]] auto GetDrawEffect() -> nptr<RenderEffect> { return _drawEffect; }
     [[nodiscard]] auto GetDrawEffectOverride() -> nptr<RenderEffect> { return _drawEffectOverride; }
     [[nodiscard]] auto GetResolvedDrawEffect() -> nptr<RenderEffect>;

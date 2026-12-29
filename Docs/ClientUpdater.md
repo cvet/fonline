@@ -26,9 +26,9 @@ Continue with the [canonical English explanation](en/explanation/runtime/client-
 
 Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#two-layer-client-startup).
 
-### Self-update applies on the next launch (user restart)
+### Self-update applies in a new process
 
-Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#self-update-applies-on-the-next-launch-user-restart).
+Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#self-update-applies-in-a-new-process).
 
 ## Host CLI surface
 

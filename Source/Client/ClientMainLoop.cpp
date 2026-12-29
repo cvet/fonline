@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "Client.h"
+#include "ClientRelaunch.h"
 #include "DiskSpace.h"
 #include "MetadataRegistration.h"
 #include "Settings.h"
@@ -20,10 +21,13 @@ struct ClientMainLoopData
     bool ResourcesSynced {};
     optional<Updater> ResourceUpdater {};
     optional<string> ReloadPath {};
+    // Restarts in a row that led here, until one of them brings the game up
+    optional<int32_t> RelaunchGeneration {};
 };
 FO_GLOBAL_DATA(ClientMainLoopData, ClientLoop);
 
 static void SyncClientResources();
+static auto TryRelaunchClient(UpdaterResult result, string_view staged_runtime_path) -> bool;
 static auto GetClient() -> ptr<ClientEngine>;
 
 void ClientFrame() noexcept
@@ -130,12 +134,24 @@ static void SyncClientResources()
     // The updater stages the new runtime under its own binary dir (the writable root
     // for an installed client, the exe dir for a portable one); reload that exact path
     string staged_runtime_path {ClientLoop->ResourceUpdater->GetRuntimeLivePath()};
+
+    // The update applies in a new process. A headless client has no player waiting for it, so it only exits
+    bool needs_restart {result == UpdaterResult::BinariesStaged || result == UpdaterResult::SettingsRestartRequired};
+
+    if (needs_restart && !GetApp()->IsHeadless() && !GetApp()->IsQuitRequested() && !ClientLoop->ResourceUpdater->IsRestartPromptShown()) {
+        if (!TryRelaunchClient(result, staged_runtime_path)) {
+            ClientLoop->ResourceUpdater->ShowRestartPrompt();
+            return;
+        }
+    }
+
     ClientLoop->ResourceUpdater.reset();
 
     switch (result) {
     case UpdaterResult::ResourcesReady:
         logging::write("Client runtime: updater finished, resources ready");
         ClientLoop->ResourcesSynced = true;
+        ClientLoop->RelaunchGeneration = 0;
         break;
     case UpdaterResult::SettingsRestartRequired:
         logging::write("Client runtime: exiting for configuration restart");
@@ -152,6 +168,22 @@ static void SyncClientResources()
         GetApp()->RequestQuit();
         break;
     }
+}
+
+static auto TryRelaunchClient(UpdaterResult result, string_view staged_runtime_path) -> bool
+{
+    FO_TRACE_ZONE(App);
+
+    if (!ClientLoop->RelaunchGeneration.has_value()) {
+        ClientLoop->RelaunchGeneration = GetClientRelaunchGeneration();
+    }
+
+    // The new process looks its runtime up at once, so the update is in place before it starts
+    if (result == UpdaterResult::BinariesStaged && !PublishStagedClientRuntime(GetApp()->Settings.Common.UserWritablePath, staged_runtime_path)) {
+        return false;
+    }
+
+    return RelaunchClient(ClientLoop->RelaunchGeneration.value());
 }
 
 static auto GetClient() -> ptr<ClientEngine>

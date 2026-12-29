@@ -16,28 +16,29 @@
 
 FO_BEGIN_NAMESPACE
 
-static constexpr string_view StrCheckUpdates {"Check updates"};
-static constexpr string_view StrConnectToServer {"Connect to the server"};
-static constexpr string_view StrCantConnectToServer {"Can't connect to the server!"};
-static constexpr string_view StrConnectionEstablished {"Connection established"};
-static constexpr string_view StrConnectionFailure {"Connection failure!"};
-static constexpr string_view StrReconnecting {"Connection lost, reconnecting (attempt {} of {})"};
-static constexpr string_view StrFilesystemError {"File system error!"};
-static constexpr string_view StrNotEnoughDiskSpace {"Not enough disk space!"};
-static constexpr string_view StrServerMissingNativeUpdate {"Server doesn't provide a native client update for binary target {}. Please update the client manually"};
-static constexpr string_view StrUpdaterOutdated {"Client updater is incompatible with this server. Please install the latest full client package."};
+static constexpr UpdaterMessage MsgCheckUpdates {.Key = "CheckUpdates", .DefaultText = "Checking for updates"};
+static constexpr UpdaterMessage MsgConnectToServer {.Key = "ConnectToServer", .DefaultText = "Connecting to the server"};
+static constexpr UpdaterMessage MsgCantConnectToServer {.Key = "CantConnectToServer", .DefaultText = "Can't connect to the server!"};
+static constexpr UpdaterMessage MsgConnectionEstablished {.Key = "ConnectionEstablished", .DefaultText = "Connection established"};
+static constexpr UpdaterMessage MsgConnectionFailure {.Key = "ConnectionFailure", .DefaultText = "Connection failure!"};
+static constexpr UpdaterMessage MsgReconnecting {.Key = "Reconnecting", .DefaultText = "Connection lost, reconnecting (attempt {attempt} of {total})"};
+static constexpr UpdaterMessage MsgFilesystemError {.Key = "FilesystemError", .DefaultText = "File system error!"};
+static constexpr UpdaterMessage MsgNotEnoughDiskSpace {.Key = "NotEnoughDiskSpace", .DefaultText = "Not enough disk space!"};
+static constexpr UpdaterMessage MsgServerMissingNativeUpdate {.Key = "ServerMissingNativeUpdate", .DefaultText = "Server doesn't provide a native client update for binary target {target}. Please update the client manually"};
+static constexpr UpdaterMessage MsgUpdaterOutdated {.Key = "UpdaterOutdated", .DefaultText = "Client updater is incompatible with this server. Please install the latest full client package."};
 #if FO_WEB
 // The page itself delivers the client, so a reload brings the current one
-static constexpr string_view StrPlatformUnsupported {"Client outdated, please reload the page"};
+static constexpr UpdaterMessage MsgPlatformUnsupported {.Key = "ReloadPage", .DefaultText = "Client outdated, please reload the page"};
 #else
-static constexpr string_view StrPlatformUnsupported {"Client outdated, please update via your app store"};
+static constexpr UpdaterMessage MsgPlatformUnsupported {.Key = "UpdateFromStore", .DefaultText = "Client outdated, please update via your app store"};
 #endif
-static constexpr string_view StrUpdateFailed {"Client update failed. Please install the latest full client package."};
-static constexpr string_view StrRestartRequired {"Update downloaded. Please restart the client to apply the update."};
-static constexpr string_view StrMetadataMismatch {"Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later."};
-static constexpr string_view StrServerUnavailable {"Can't connect to the server. It may be offline or restarting, please try again later."};
-static constexpr string_view StrWaitingForAnotherClient {"Waiting for another game window to finish its update"};
-static constexpr string_view StrCheckLocalFiles {"Check local game files"};
+static constexpr UpdaterMessage MsgUpdateFailed {.Key = "UpdateFailed", .DefaultText = "Client update failed. Please install the latest full client package."};
+static constexpr UpdaterMessage MsgRestartRequired {.Key = "RestartRequired", .DefaultText = "Update downloaded. Please restart the client to apply the update."};
+static constexpr UpdaterMessage MsgMetadataMismatch {.Key = "MetadataMismatch", .DefaultText = "Game data on the server does not match the data it distributes. The server is probably mid-update, please try again later."};
+static constexpr UpdaterMessage MsgServerUnavailable {.Key = "ServerUnavailable", .DefaultText = "Can't connect to the server. It may be offline or restarting, please try again later."};
+static constexpr UpdaterMessage MsgWaitingForAnotherClient {.Key = "WaitingForAnotherClient", .DefaultText = "Waiting for another game window to finish its update"};
+static constexpr UpdaterMessage MsgCheckLocalFiles {.Key = "CheckLocalFiles", .DefaultText = "Checking local game files"};
+static constexpr UpdaterMessage MsgMegabytesUnit {.Key = "MegabytesUnit", .DefaultText = "MB"};
 static constexpr string_view StrErrorMessageCaption {""};
 
 static constexpr string_view ClientBinaryStagingSuffix {"-staging"};
@@ -167,6 +168,7 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     // Load font
     _fontMngr.BindDefaultFont(true);
+    _megabytesUnit = GetScreenText(MsgMegabytesUnit);
 
     // Network handlers
     _conn.SetConnectHandler([this](ClientConnection::ConnectResult result) FO_DEFERRED { Net_OnConnect(result); });
@@ -255,7 +257,7 @@ auto Updater::Process() -> bool
             float32_t max {std::max(numeric_cast<float32_t>(total_bytes) / (1024.0f * 1024.0f), 0.01f)};
             string name {static_cast<string&&>(strex(update_file.Name).format_path())};
 
-            update_text += strex("{} {:.2f} / {:.2f} MB\n", name, cur, max);
+            update_text += strex("{} {:.2f} / {:.2f} {}\n", name, cur, max, _megabytesUnit);
         }
 
         update_text += "\n";
@@ -266,7 +268,7 @@ auto Updater::Process() -> bool
         float32_t cur {numeric_cast<float32_t>(verification.Verifier->GetCheckedBytes()) / (1024.0f * 1024.0f)};
         float32_t max {std::max(numeric_cast<float32_t>(verification.Verifier->GetTotalBytes()) / (1024.0f * 1024.0f), 0.01f)};
 
-        update_text += strex("\n{} {:.2f} / {:.2f} MB\n\n", verification.PackName, cur, max);
+        update_text += strex("\n{} {:.2f} / {:.2f} {}\n\n", verification.PackName, cur, max, _megabytesUnit);
     }
 
     int32_t elapsed_time {(nanotime::now() - _startTime).to_ms<int32_t>()};
@@ -324,7 +326,7 @@ auto Updater::Process() -> bool
         // The connection disconnects before it rethrows a handler's failure, and that disconnect already recorded
         // a lost server: the throw is the cause, so a full disk or a broken pack is not blamed on the server
         _result = UpdaterResult::Failed;
-        Abort(UpdaterResult::Failed, StrUpdateFailed);
+        Abort(UpdaterResult::Failed, MsgUpdateFailed);
     }
 
     // A restart prompt keeps this object alive after the outcome, and another client must not wait on it meanwhile
@@ -344,7 +346,53 @@ void Updater::AddText(string_view text)
     _messages.emplace_back(text);
 }
 
-void Updater::Abort(UpdaterResult result, string_view text)
+void Updater::AddMessage(const UpdaterMessage& message)
+{
+    AddText(GetScreenText(message));
+}
+
+auto Updater::GetScreenText(const UpdaterMessage& message) const -> string
+{
+    string text {GetUpdaterText(message.Key, message.DefaultText, *_settings)};
+
+    // The embedded font is the only one here, and an English line says more than a row of missing glyphs
+    return CanDrawText(text) ? text : string(message.DefaultText);
+}
+
+auto Updater::CanDrawText(string_view text) const -> bool
+{
+    for (size_t i {0}; i < text.size();) {
+        size_t length {text.size() - i};
+        uint32_t letter {utf8::decode(make_ptr(text.data() + i), length)};
+
+        if (letter != ' ' && letter != '\n' && !_fontMngr.HaveLetter(FontType::Default, letter)) {
+            return false;
+        }
+
+        i += std::max(length, size_t {1});
+    }
+
+    return true;
+}
+
+void Updater::ShowRestartPrompt()
+{
+    FO_VERIFY_AND_THROW(_result.has_value(), "Restart prompt is shown before the updater finished");
+    string text {GetUpdaterText(MsgRestartRequired.Key, MsgRestartRequired.DefaultText, *_settings)};
+
+    _restartPrompt = true;
+
+    if (CanDrawText(text)) {
+        AddText(text);
+        return;
+    }
+
+    // The system draws what the embedded font can't
+    Application::ShowErrorMessage(text, StrErrorMessageCaption, true);
+    GetApp()->RequestQuit();
+}
+
+void Updater::Abort(UpdaterResult result, const UpdaterMessage& message)
 {
     _aborted = true;
 
@@ -352,7 +400,7 @@ void Updater::Abort(UpdaterResult result, string_view text)
         _result = result;
     }
 
-    AddText(text);
+    AddMessage(message);
     _conn.Disconnect();
 
     _tempFile.close();
@@ -369,7 +417,7 @@ void Updater::AbortDiskShortage(DiskSpaceShortage shortage)
     shortage.RequiredBytes = std::max(shortage.RequiredBytes, GetRemainingUpdateSize());
     _diskShortage = std::move(shortage);
 
-    Abort(UpdaterResult::NotEnoughDiskSpace, StrNotEnoughDiskSpace);
+    Abort(UpdaterResult::NotEnoughDiskSpace, MsgNotEnoughDiskSpace);
 }
 
 void Updater::AbortFailedWrite(string_view dir, uint64_t required_bytes, bool out_of_space)
@@ -379,7 +427,7 @@ void Updater::AbortFailedWrite(string_view dir, uint64_t required_bytes, bool ou
         return;
     }
 
-    Abort(UpdaterResult::Failed, StrFilesystemError);
+    Abort(UpdaterResult::Failed, MsgFilesystemError);
 }
 
 auto Updater::GetRemainingUpdateSize() const -> uint64_t
@@ -446,7 +494,7 @@ void Updater::TryStart()
         if (!_waitingNoticeShown) {
             _waitingNoticeShown = true;
             logging::write("Client updater: resource directory {} is being updated by another client, waiting for it", directory);
-            AddText(StrWaitingForAnotherClient);
+            AddMessage(MsgWaitingForAnotherClient);
         }
 
         _nextDirectoryAttempt = nanotime::now() + std::chrono::milliseconds {DirectoryRetryPeriodMs};
@@ -467,7 +515,7 @@ void Updater::TryStart()
     }
 
     _stage = Stage::VerifyingResources;
-    AddText(StrCheckLocalFiles);
+    AddMessage(MsgCheckLocalFiles);
 }
 
 void Updater::StartSynchronization()
@@ -475,7 +523,7 @@ void Updater::StartSynchronization()
     FO_TRACE_ZONE(Network);
 
     _stage = Stage::Synchronizing;
-    AddText(StrConnectToServer);
+    AddMessage(MsgConnectToServer);
 
     _conn.SetMetadataVersion(ReadLocalMetadataVersion());
     _conn.Connect();
@@ -489,7 +537,7 @@ void Updater::HandleConnectionLoss()
 
     if (_reconnectAttempts >= MaxReconnectAttempts) {
         logging::write(logging::type::warning, "Client updater: connection lost, {} reconnect attempts in a row brought nothing", _reconnectAttempts);
-        Abort(UpdaterResult::ConnectionFailed, StrConnectionFailure);
+        Abort(UpdaterResult::ConnectionFailed, MsgConnectionFailure);
         return;
     }
 
@@ -511,7 +559,7 @@ void Updater::HandleConnectionLoss()
 
     logging::write(logging::type::warning, "Client updater: connection lost, reconnecting in {} ms, attempt {} of {}", delay_ms, _reconnectAttempts, MaxReconnectAttempts);
     _messages.clear();
-    AddText(strex(StrReconnecting, _reconnectAttempts, MaxReconnectAttempts));
+    AddText(strex(GetScreenText(MsgReconnecting)).replace("{attempt}", strex("{}", _reconnectAttempts)).replace("{total}", strex("{}", MaxReconnectAttempts)));
 }
 
 void Updater::PlanResourceVerification()
@@ -631,7 +679,7 @@ void Updater::FinishResourcesUpdate()
     for (const UpdateFile& file : _resourceTargets) {
         if (!IsLocalResourceCurrent(file)) {
             logging::write(logging::type::warning, "Client updater: resource target is not installed {}", file.Name);
-            Abort(UpdaterResult::Failed, StrUpdateFailed);
+            Abort(UpdaterResult::Failed, MsgUpdateFailed);
             return;
         }
     }
@@ -687,12 +735,6 @@ void Updater::FinishResourcesUpdate()
                 WebRelated::FlushPersistentData();
                 logging::write("Client updater: engine configuration changed, restart required before gameplay");
                 _result = UpdaterResult::SettingsRestartRequired;
-
-                if (!GetApp()->IsHeadless()) {
-                    AddText(StrRestartRequired);
-                    _restartPrompt = true;
-                }
-
                 return;
             }
 
@@ -811,7 +853,7 @@ void Updater::GetNextFile()
 
             if (prev_update_file.IsClientBinary && !prev_update_file.RetriedWholeFile) {
                 if (!fs::remove_file(temp_path_str)) {
-                    Abort(UpdaterResult::Failed, StrFilesystemError);
+                    Abort(UpdaterResult::Failed, MsgFilesystemError);
                     return;
                 }
 
@@ -822,7 +864,7 @@ void Updater::GetNextFile()
                 return;
             }
 
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            Abort(UpdaterResult::Failed, MsgFilesystemError);
             return;
         }
 
@@ -884,7 +926,7 @@ void Updater::GetNextFile()
                 logging::write(logging::type::warning, "Client updater: temp file {} is too large, size {}, expected {}", temp_path, *temp_file_size, next_update_file.Size);
 
                 if (!fs::remove_file(temp_path) && next_update_file.IsClientBinary) {
-                    Abort(UpdaterResult::Failed, StrFilesystemError);
+                    Abort(UpdaterResult::Failed, MsgFilesystemError);
                     return;
                 }
 
@@ -896,7 +938,7 @@ void Updater::GetNextFile()
                     logging::write(logging::type::warning, "Client updater: complete temp file {} has wrong hash, restarting download", temp_path);
 
                     if (!fs::remove_file(temp_path) && next_update_file.IsClientBinary) {
-                        Abort(UpdaterResult::Failed, StrFilesystemError);
+                        Abort(UpdaterResult::Failed, MsgFilesystemError);
                         return;
                     }
 
@@ -970,12 +1012,6 @@ void Updater::GetNextFile()
         if (_binariesMode) {
             logging::write("Client updater: finished binary update, binaries staged for reload");
             _result = UpdaterResult::BinariesStaged;
-
-            // Headless clients have no UI / no user to dismiss it, so they finish immediately (no hold)
-            if (!GetApp()->IsHeadless()) {
-                AddText(StrRestartRequired);
-                _restartPrompt = true;
-            }
         }
         else {
             logging::write("Client updater: finished resource update");
@@ -1145,14 +1181,14 @@ void Updater::Net_OnConnect(ClientConnection::ConnectResult result)
     logging::write("Client updater: server answered {}, client compatibility {}, server metadata version {}", result_str, _settings->Network.CompatibilityVersion, _serverMetadataVersion);
 
     if (result == ClientConnection::ConnectResult::Success || result == ClientConnection::ConnectResult::MetadataOutdated) {
-        AddText(StrConnectionEstablished);
-        AddText(StrCheckUpdates);
+        AddMessage(MsgConnectionEstablished);
+        AddMessage(MsgCheckUpdates);
         _binariesMode = false;
         logging::write("Client updater: client is compatible, checking resources");
     }
     else if (result == ClientConnection::ConnectResult::CompatibilityOutdated) {
-        AddText(StrConnectionEstablished);
-        AddText(StrCheckUpdates);
+        AddMessage(MsgConnectionEstablished);
+        AddMessage(MsgCheckUpdates);
 
         bool can_self_update_binaries {CanSelfUpdateNativeModules(GetCurrentUpdatePlatform())};
         logging::write("Client updater: server reported CompatibilityOutdated, native self-update {} for {}", can_self_update_binaries ? "supported" : "unsupported", GetCurrentBinaryUpdateTargetName());
@@ -1169,7 +1205,7 @@ void Updater::Net_OnConnect(ClientConnection::ConnectResult result)
     }
     else if (result == ClientConnection::ConnectResult::UpdaterOutdated) {
         logging::write(logging::type::warning, "Client updater: protocol is outdated, aborting");
-        Abort(UpdaterResult::UpdaterOutdated, StrUpdaterOutdated);
+        Abort(UpdaterResult::UpdaterOutdated, MsgUpdaterOutdated);
     }
     else {
         logging::write(logging::type::warning, "Client updater: connection failed");
@@ -1178,7 +1214,7 @@ void Updater::Net_OnConnect(ClientConnection::ConnectResult result)
             _connectionLost = true;
         }
         else {
-            Abort(UpdaterResult::ConnectionFailed, StrCantConnectToServer);
+            Abort(UpdaterResult::ConnectionFailed, MsgCantConnectToServer);
         }
     }
 }
@@ -1328,7 +1364,7 @@ void Updater::Net_OnInitData()
         // looks inside the directory it owns, so a name that resolves outside it is never seen again
         if (!fs::is_contained_relative_path(local_name)) {
             logging::write(logging::type::warning, "Client updater: server listed a file the client cannot place, name {}, local {}", fname, local_name);
-            Abort(UpdaterResult::Failed, StrUpdateFailed);
+            Abort(UpdaterResult::Failed, MsgUpdateFailed);
             return;
         }
 
@@ -1400,14 +1436,14 @@ void Updater::Net_OnUpdateFileData()
     int32_t data_size_raw {_conn.InBuf->Read<int32_t>()};
 
     if (data_size_raw < 0) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        Abort(UpdaterResult::Failed, MsgFilesystemError);
         return;
     }
 
     auto data_size {numeric_cast<size_t>(data_size_raw)};
 
     if (data_size > _conn.InBuf->GetUnreadSize()) {
-        Abort(UpdaterResult::Failed, StrUpdateFailed);
+        Abort(UpdaterResult::Failed, MsgUpdateFailed);
         return;
     }
 
@@ -1417,7 +1453,7 @@ void Updater::Net_OnUpdateFileData()
 
     if (_resourceRange != ResourceRange::None) {
         if (_filesToUpdate.empty() || _rangeData.size() > _rangeSize || data_size > _rangeSize - _rangeData.size() || (data_size == 0 && _rangeData.size() != _rangeSize)) {
-            Abort(UpdaterResult::Failed, StrUpdateFailed);
+            Abort(UpdaterResult::Failed, MsgUpdateFailed);
             return;
         }
 
@@ -1434,14 +1470,14 @@ void Updater::Net_OnUpdateFileData()
     }
 
     if (_filesToUpdate.empty() || !static_cast<bool>(_tempFile)) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        Abort(UpdaterResult::Failed, MsgFilesystemError);
         return;
     }
 
     auto& update_file {_filesToUpdate.front()};
 
     if (numeric_cast<uint64_t>(data_size) > update_file.RemaningSize) {
-        Abort(UpdaterResult::Failed, StrFilesystemError);
+        Abort(UpdaterResult::Failed, MsgFilesystemError);
         return;
     }
 
@@ -1461,7 +1497,7 @@ void Updater::Net_OnUpdateFileData()
 
     if (update_file.RemaningSize > 0) {
         if (data_size == 0) {
-            Abort(UpdaterResult::Failed, StrFilesystemError);
+            Abort(UpdaterResult::Failed, MsgFilesystemError);
             return;
         }
 
@@ -2026,6 +2062,79 @@ void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept
     }
 }
 
+auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    // Staging follows the runtime being loaded: the install-dir base DLL on the initial load, the
+    // writable-root DLL on an installed client's reload, and the exe dir for portable clients
+    string staged_path {MakeClientRuntimeStagingPath(runtime_live_path)};
+    string binary_dir {strex(runtime_live_path).extract_dir().str()};
+
+    if (!fs::exists(staged_path)) {
+        logging::write("Client runtime: no staged DLL at {}", staged_path);
+        PromoteStagedRuntimeCompanions(binary_dir);
+        return true;
+    }
+
+    string final_path {string(runtime_live_path)};
+    string backup_path {strex("{}{}", final_path, REPLACED_FILE_BACKUP_SUFFIX).str()};
+    bool final_exists {fs::exists(final_path)};
+
+    logging::write("Client runtime: promoting staged DLL {} to {}, backup {}, live DLL exists {}", staged_path, final_path, backup_path, final_exists ? "yes" : "no");
+    (void)fs::remove_file(backup_path);
+
+    if (final_exists && !fs::rename(final_path, backup_path)) {
+        logging::write(logging::type::warning, "Client runtime: failed to move live DLL {} to backup {}", final_path, backup_path);
+        return false;
+    }
+
+    if (!fs::rename(staged_path, final_path)) {
+        logging::write(logging::type::warning, "Client runtime: failed to promote staged DLL {} to {}", staged_path, final_path);
+
+        if (final_exists) {
+            (void)fs::rename(backup_path, final_path);
+        }
+
+        return false;
+    }
+
+    if (final_exists) {
+        (void)fs::remove_file(backup_path);
+    }
+
+    PromoteStagedRuntimeCompanions(binary_dir);
+    logging::write("Client runtime: promoted staged DLL to {}", final_path);
+
+    return true;
+}
+
+auto PublishStagedClientRuntime(string_view user_writable_path, string_view runtime_live_path) -> bool
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    if (!ApplyStagedBinaryUpdate(runtime_live_path)) {
+        logging::write(logging::type::warning, "Client runtime: failed to promote staged runtime at {}", runtime_live_path);
+        return false;
+    }
+
+    auto bootstrap_path {MakeClientRuntimeBootstrapPath(user_writable_path)};
+
+    if (!bootstrap_path.has_value()) {
+        return true;
+    }
+
+    string runtime_file_name {strex("{}{}", GetCurrentClientRuntimeLibraryName(), GetClientRuntimeLibraryExtension()).str()};
+
+    if (!WriteClientRuntimeBootstrapTarget(bootstrap_path.value(), runtime_live_path, runtime_file_name)) {
+        logging::write(logging::type::warning, "Client runtime: failed to persist runtime bootstrap {} -> {}", bootstrap_path.value(), runtime_live_path);
+        return false;
+    }
+
+    logging::write("Client runtime: persisted runtime bootstrap {} -> {}", bootstrap_path.value(), runtime_live_path);
+    return true;
+}
+
 auto GetCurrentClientRuntimeLibraryName() -> string
 {
     if (auto exe_path {platform::get_exe_path()}; exe_path.has_value()) {
@@ -2084,7 +2193,7 @@ static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) 
     });
 }
 
-auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalSettings& settings) -> string
+auto GetUpdaterText(string_view key, string_view default_text, const GlobalSettings& settings) -> string
 {
     // Only the embedded pack is independent of the files this run is repairing
     FileSystem resources {};
@@ -2092,15 +2201,20 @@ auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalS
     auto file {resources.ReadFile(strex("{}.Updater.{}.{}", EMBEDDED_PACK_NAME, settings.Client.Language, ResourceExtensions::FotxtBin))};
 
     if (!file) {
-        return MakeDiskSpaceMessage(shortage);
+        return string(default_text);
     }
 
     hash_storage hashes {};
     TextPack texts {&hashes};
     (void)texts.LoadFromBinaryData(file.GetData(), "Updater");
-    TextPackKey key {TextPackKey::FromParts(hashes, "Updater", shortage.AvailableBytes.has_value() ? "FreeDiskSpace" : "RequiredDiskSpace")};
+    TextPackKey text_key {TextPackKey::FromParts(hashes, "Updater", key)};
 
-    return MakeDiskSpaceMessage(shortage, texts.IsTextPresent(key) ? texts.GetText(key) : string_view {});
+    return texts.IsTextPresent(text_key) ? string(texts.GetText(text_key)) : string(default_text);
+}
+
+auto MakeClientDiskSpaceMessage(const DiskSpaceShortage& shortage, const GlobalSettings& settings) -> string
+{
+    return MakeDiskSpaceMessage(shortage, GetUpdaterText(shortage.AvailableBytes.has_value() ? "FreeDiskSpace" : "RequiredDiskSpace", {}, settings));
 }
 
 void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>& disk_shortage)
@@ -2115,27 +2229,38 @@ void ShowUpdaterFailure(UpdaterResult result, const optional<DiskSpaceShortage>&
         ReportUpdaterFailure(result, target_name);
     }
 
+    auto show_message {[](const UpdaterMessage& message) {
+        string text {GetUpdaterText(message.Key, message.DefaultText, GetApp()->Settings)};
+        Application::ShowErrorMessage(strex(text).replace("{target}", GetCurrentBinaryUpdateTargetName()).str(), StrErrorMessageCaption, true);
+    }};
+
     switch (result) {
     case UpdaterResult::ServerMissingNativeUpdate:
-        Application::ShowErrorMessage(strex(strex::dynamic_format, StrServerMissingNativeUpdate, target_name).str(), StrErrorMessageCaption, true);
+        show_message(MsgServerMissingNativeUpdate);
         break;
     case UpdaterResult::UpdaterOutdated:
-        Application::ShowErrorMessage(StrUpdaterOutdated, StrErrorMessageCaption, true);
+        show_message(MsgUpdaterOutdated);
         break;
     case UpdaterResult::PlatformUnsupported:
-        Application::ShowErrorMessage(StrPlatformUnsupported, StrErrorMessageCaption, true);
+        show_message(MsgPlatformUnsupported);
         break;
     case UpdaterResult::MetadataMismatch:
-        Application::ShowErrorMessage(StrMetadataMismatch, StrErrorMessageCaption, true);
+        show_message(MsgMetadataMismatch);
         break;
     case UpdaterResult::Failed:
-        Application::ShowErrorMessage(StrUpdateFailed, StrErrorMessageCaption, true);
+        show_message(MsgUpdateFailed);
         break;
     case UpdaterResult::ConnectionFailed:
-        Application::ShowErrorMessage(StrServerUnavailable, StrErrorMessageCaption, true);
+        show_message(MsgServerUnavailable);
         break;
     case UpdaterResult::NotEnoughDiskSpace:
-        Application::ShowErrorMessage(disk_shortage.has_value() ? MakeClientDiskSpaceMessage(*disk_shortage, GetApp()->Settings) : string(StrNotEnoughDiskSpace), StrErrorMessageCaption, true);
+        if (disk_shortage.has_value()) {
+            Application::ShowErrorMessage(MakeClientDiskSpaceMessage(*disk_shortage, GetApp()->Settings), StrErrorMessageCaption, true);
+        }
+        else {
+            show_message(MsgNotEnoughDiskSpace);
+        }
+
         break;
     case UpdaterResult::ResourcesReady:
     case UpdaterResult::BinariesStaged:

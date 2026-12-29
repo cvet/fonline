@@ -4,7 +4,10 @@ This vendored copy is intentionally trimmed for the engine build. When updating
 from upstream, remove these paths again after copying the new version.
 
 Removed paths:
+- .github/
 - cmake/
+- doc/
+- test/
 - .gitignore
 - CMakeLists.txt
 - manual.md

@@ -274,6 +274,13 @@ void MapSprite::SetLight(nptr<const ucolor> light, nptr<const ucolor> light_righ
     _light = light;
     _lightRight = light_right;
     _lightLeft = light_left;
+    _lightRow.clear();
+}
+
+void MapSprite::SetLightRow(vector<ptr<const ucolor>> light_row, int32_t first_column) noexcept
+{
+    _lightRow = std::move(light_row);
+    _lightRowFirst = first_column;
 }
 
 void MapSprite::SetHidden(bool hidden) noexcept
@@ -342,11 +349,12 @@ void MapSprite::SetBodyStrip(int32_t left, int32_t right, mpos sort_hex)
     _owner->MarkDisplaced(this);
 }
 
-void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift)
+void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift, int32_t sort_shift)
 {
     FO_VERIFY_AND_THROW(_owner, "Ground band needs a sprite of a sprite list", _hex);
     FO_VERIFY_AND_THROW(MapSpriteList::IsGroundBandDrawOrder(_drawOrder), "Ground band needs a ground draw order", _hex, _drawOrder);
     FO_VERIFY_AND_THROW(first_shift <= row_shift && row_shift <= last_shift, "Ground band lies outside its shift range", _hex, row_shift, first_shift, last_shift);
+    FO_VERIFY_AND_THROW(sort_shift == row_shift || (row_shift < sort_shift && sort_shift <= 0), "Ground band is raised beyond the origin row", _hex, row_shift, sort_shift);
 
     int32_t row {checked_add(GeometryHelper::GetHexScreenRow(_hex), row_shift)};
     FO_VERIFY_AND_THROW(row >= 0, "Ground band row lies above the map", _hex, row_shift);
@@ -356,7 +364,7 @@ void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t la
     int32_t bottom {row_shift == last_shift ? std::numeric_limits<int32_t>::max() : get_ground_band_top(row_shift + 1)};
 
     _clipY = pair<int32_t, int32_t> {top, bottom};
-    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row, _hex, _subLayer);
+    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row + sort_shift - row_shift, _hex, _subLayer);
     _owner->MarkDisplaced(this);
 }
 
@@ -479,6 +487,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_light = nullptr;
     mspr->_lightRight = nullptr;
     mspr->_lightLeft = nullptr;
+    mspr->_lightRow.clear();
     mspr->_eggAppearence = EggAppearenceType::None;
     mspr->_eggStructure = false;
     mspr->_color = ucolor::clear;

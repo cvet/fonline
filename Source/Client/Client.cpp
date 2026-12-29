@@ -1283,7 +1283,7 @@ void ClientEngine::Net_OnAddCritter()
     bool is_moving {_conn.InBuf->Read<bool>()};
 
     if (is_moving) {
-        ReceiveCritterMoving(hex_cr);
+        ReceiveCritterMoving(hex_cr, true);
     }
 
     if (hex_offset != ipos16 {} && hex_cr) {
@@ -1458,7 +1458,7 @@ void ClientEngine::Net_OnCritterMove()
         cr = map->GetCritter(cr_id);
     }
 
-    ReceiveCritterMoving(cr);
+    ReceiveCritterMoving(cr, false);
 
     if (cr) {
         cr->RefreshView();
@@ -2433,7 +2433,7 @@ auto ClientEngine::CreateCustomEntityView(ptr<Entity> holder, hstring entry, ide
     return entity;
 }
 
-void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
+void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared)
 {
     auto whole_time {_conn.InBuf->Read<uint32_t>()};
     auto offset_time {_conn.InBuf->Read<uint32_t>()};
@@ -2481,11 +2481,11 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
 
     cr->StopMoving();
 
-    // A plan the server started ahead - it caught up with a player whose move arrived late - begins where another
-    // player's copy stands at its start and runs faster to where the server has it, instead of skipping the steps
+    // A copy in sight starts a plan that is already under way where it is drawn and runs faster to the server place.
+    // Only a critter that has just come into sight is placed at the progress itself, unless it stands at the start
     timespan server_ahead_time {};
 
-    if (!cr->GetIsChosen() && offset_time != 0 && prev_hex == start_hex) {
+    if (!cr->GetIsChosen() && offset_time != 0 && (!appeared || prev_hex == start_hex)) {
         server_ahead_time = std::chrono::milliseconds {offset_time};
         offset_time = 0;
     }
@@ -2526,7 +2526,8 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
 
     // A copy joined further along is shorter than the server's plan; a lease's distance moves with it.
     // The player's own critter is not held by a lease: its plans are its own input
-    float32_t distance_shift {(moving->GetWholeTime() - timespan {std::chrono::milliseconds {whole_time}}).to_sec<float32_t>() * numeric_cast<float32_t>(speed)};
+    timespan time_shift {moving->GetWholeTime() - timespan {std::chrono::milliseconds {whole_time}}};
+    float32_t distance_shift {time_shift.to_sec<float32_t>() * numeric_cast<float32_t>(speed)};
     cr->SetMovingServerPlan(server_revision, distance_shift);
 
     if (lease_distance > 0.0f && !cr->GetIsChosen()) {
@@ -2536,6 +2537,12 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
     // A plan a stall held back is where the critter was seconds ago: the critter catches up with where it is by now,
     // running the way faster rather than jumping, up to the smooth limit, and skipping what lies beyond it
     timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs}) + server_ahead_time};
+
+    // The steps a joined copy has already walked are not caught up again
+    if (joined_steps != 0) {
+        catch_up_time = std::max(catch_up_time + time_shift, timespan::zero);
+    }
+
     timespan smooth_time {};
 
     if (catch_up_time > timespan::zero) {
@@ -3308,6 +3315,13 @@ auto ClientEngine::IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool
     }
 
     return cr->GetMoving() == _directMove->Plan.as_nptr();
+}
+
+void ClientEngine::HoldDirectMove(ptr<CritterHexView> cr)
+{
+    if (IsDirectPlanPlaying(cr)) {
+        cr->HoldMovingForFrame();
+    }
 }
 
 void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed)

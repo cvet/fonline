@@ -153,6 +153,18 @@ auto platform::is_process_running(const process_identity& identity) noexcept -> 
     return start_time.has_value() && start_time.value() == identity.start_time;
 }
 
+auto platform::start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>
+{
+#if FO_WINDOWS
+    return winapi::start_another_instance(env_name, env_value);
+#elif FO_LINUX || FO_MAC
+    return posix::start_another_instance(env_name, env_value);
+#else
+    ignore_unused(env_name, env_value);
+    return std::nullopt;
+#endif
+}
+
 auto platform::get_process_memory_usage() noexcept -> size_t
 {
 #if FO_WINDOWS

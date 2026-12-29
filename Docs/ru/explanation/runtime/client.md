@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"ad81f82eb96e1fac544ea3bce9edaf1d9f47f975dc54b2318ce10167036f8352"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"0284b8a23344cb9510776e16d757889687485837b60ee3d742a8488c4c04ed47"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -283,7 +283,8 @@ Particle resources идут через отдельный backend-neutral factor
   `ItemHexView`, hidden primary sprite пропускается, а разрешённый
   extra/multihex sprite остаётся selectable. Перемещение или уничтожение item
   сразу меняет active-sprite set, поэтому stale padded viewport cell не может
-  победить;
+  победить. Предмет, который уже ушёл с карты, рисуется до конца затухания, но
+  hit test его пропускает, и `map.GetItemsOnHex(hex)` его больше не возвращает;
 - преобразование координат, zoom, scrolling, screen-to-map и map-to-screen;
 - helpers поиска и обрезки пути поверх `PathFinding::FindPath()`;
 - line tracing для bullets и light fans. `MapView::ApplyLightFan` трассирует каждый light source на полный `Distance` в гексах, не менее 1, и передаёт per-light falloff metadata primitive shaders через `PrimitivePoint::EggData` в vertex attribute slot 3 (`InTexEggCoord`). `LightFanToPrimitves` записывает traced radius в гексах и normalized center alpha, чтобы shader мог восстановить hex-distance-from-edge fragment и затухание на фиксированной полосе гексов независимо от общей длины света. Light fan персонажа следует sprite offset персонажа (`HexView::GetSpriteOffsetPtr()`), поэтому свет всегда остаётся под sprite и эти значения не должны расходиться. Offset ограничен в источнике: `current_hex` из `MovingContext::EvaluateRawProgress` может отставать от smooth lerp, а client prediction reconciliation в `ReceiveCritterMoving` может включить inter-hex delta в offset при быстрых нажатиях шага, но `CritterHexView::StopMoving` переносит накопленный offset обратно в hex, привязываясь к фактически достигнутому sprite гексу и сохраняя только sub-hex remainder с инвариантом `hex + offset`, чтобы sprite не прыгал. Нормализация отказывается выбирать другой target hex, если это поле movement-blocked, и сохраняет исходный offset, не позволяя client reconciliation сообщить hex, к которому сервер не может найти путь. Offset не может неограниченно расти и утащить fan от персонажа. Items используют тот же `GetSpriteOffsetPtr()`;
@@ -482,6 +483,8 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 
 `Critter.MoveToDir(dir, speed)` удерживает направление до `StopMove()`, `MoveToHex()` или выгрузки карты. Намерением владеет клиент; `PathFinding::TraceDirection()` строит планы с блокировкой карты и размером тела существа.
 
+Пока клиент ждёт решения сервера, вызывайте `Critter.HoldDirectMove()` до обработки карты в каждом кадре, в котором нужно придержать локальное движение по направлению. План сохраняется, команда остановки не отправляется. Повторный вызов в том же кадре ничего не меняет. Когда вызовы прекращаются, тот же план наверстывает пропущенное время с коэффициентом `Client.MoveCatchUpRate`. Остановка или замена плана сбрасывает накопленное время. Метод не влияет на движение к указанной точке и на планы, полученные от сервера.
+
 Остановка отправляет `SendStopCritterMove` и после завершения локального проигрывания, если намерение прямого управления ещё активно: сервер всё ещё может удерживать lease.
 
 - **Длинный план с lease.** `PathFinding::TraceDirection()` строит `Client.DirectMoveTraceSteps` шагов вдоль луча ввода; `Client.DirectMoveSlide` разрешает скольжение вдоль препятствий, см. [трассировку направления](../maps-and-movement.md#трассировка-направления). Собственное существо проходит весь план. Сервер и наблюдатели получают номер плана и подтверждённую границу в проецируемом расстоянии пути: `Client.DirectMoveLeaseSteps` шагов впереди подтверждённого удержания. Когда впереди остаётся не больше `Client.DirectMoveLeaseRenewSteps`, `ProcessDirectMove()` продлевает lease через `SendCritterMoveLease`. При остановке входящего потока сервер и наблюдатели останавливаются на этой границе. Расстояние границы не меняется при коррекции скорости; обычная задержка линии оставляет сервер позади игрока на время одного прохода uplink.
@@ -495,7 +498,7 @@ Input semantics задаются в `Source/Frontend/Application.h`; game-specif
 
 `SendCritterMove`, `SendStopCritterMove`, `SendCritterMoveLease`, `CritterMove`, `CritterMoveLease` и `Ping` несут метку часов отправителя. `LinkDelayEstimator` каждого соединения измеряет превышение медианного смещения «получено минус отправлено» за `Network.LinkDelayWindowMs`; общие часы не нужны. Несколько обычных выборок переживают паузу. Выборки с опозданием от `Network.MoveLateCatchUpMinMs` исключаются из обычных, поэтому пачка задержанных сообщений не скрывает себя. Непрерывное опоздание в течение `Network.LinkDelayRebaseMs` меняет обычное время доставки независимо от ограниченной очереди выборок. Медиана вместо минимального времени не позволяет обычному jitter увести сервер вперёд и за запоздавшую остановку.
 
-Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение проигрывается от начала плана, если наблюдатель стоит там; вновь видимые копии ставятся на текущий прогресс. Собственный ввод выбранного существа не догоняется.
+Планы и продления догоняются от этого минимума до `Network.MoveLateCatchUpMaxMs`. Сервер перематывает; наблюдатели проигрывают до `Client.MoveCatchUpSmoothMaxMs` со скоростью `Client.MoveCatchUpRate`, пропуская избыток. Серверное опережение наблюдатель проигрывает оттуда, где копия нарисована, за вычетом шагов, которые присоединённая копия уже прошла; вновь видимая копия ставится на текущий прогресс, если не стоит в начале плана. Собственный ввод выбранного существа не догоняется.
 
 ### Присоединение к уже начатому плану
 

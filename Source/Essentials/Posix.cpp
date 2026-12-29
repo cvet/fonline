@@ -22,6 +22,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <signal.h>
+#include <sys/wait.h>
 #endif
 
 #if FO_ANDROID
@@ -37,6 +38,7 @@
 #endif
 
 #if FO_MAC
+#include <crt_externs.h>
 #include <libproc.h>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
@@ -223,6 +225,108 @@ auto posix::fork_into_background() noexcept -> bool // NOLINT(clang-diagnostic-m
 
 #else
     return false;
+#endif
+}
+
+auto posix::start_another_instance(const string& env_name, const string& env_value) -> optional<int64_t>
+{
+#if FO_LINUX || FO_MAC
+    FO_TRACE_ZONE(Core);
+
+    auto exe_path {get_executable_path()};
+    vector<string> args {};
+
+#if FO_LINUX
+    // An AppImage runs from a mount that goes away with this process, so the image itself is started
+    if (auto app_image {make_nptr(std::getenv("APPIMAGE"))}; app_image) {
+        exe_path = string {app_image.get()};
+    }
+
+    std::ifstream command_line {"/proc/self/cmdline", std::ios::binary};
+    string arg {};
+
+    while (getline(command_line, arg, '\0')) {
+        args.emplace_back(arg);
+    }
+
+    auto environment {make_nptr(environ)};
+#else
+    args.assign(*::_NSGetArgv(), *::_NSGetArgv() + *::_NSGetArgc());
+    auto environment {make_nptr(*::_NSGetEnviron())};
+#endif
+
+    if (!exe_path.has_value() || args.empty()) {
+        return std::nullopt;
+    }
+
+    string env_prefix {strex("{}=", env_name).str()};
+    vector<string> env {strex("{}{}", env_prefix, env_value).str()};
+
+    for (size_t i {0}; environment && environment[i] != nullptr; i++) {
+        if (!string_view {environment[i]}.starts_with(env_prefix)) {
+            env.emplace_back(environment[i]);
+        }
+    }
+
+    // Everything is laid out before the fork: between it and exec a threaded process may only make async-signal-safe calls
+    auto make_pointers {[](vector<string>& strings) -> vector<char*> {
+        vector<char*> pointers {};
+
+        for (string& value : strings) {
+            pointers.emplace_back(value.data());
+        }
+
+        pointers.emplace_back(nullptr);
+        return pointers;
+    }};
+
+    vector<char*> arg_pointers {make_pointers(args)};
+    vector<char*> env_pointers {make_pointers(env)};
+    int32_t max_fd {static_cast<int32_t>(std::clamp<int64_t>(::sysconf(_SC_OPEN_MAX), 256, 65536))};
+
+    // Closed by a successful exec, so a byte in it means the new process never started
+    int32_t failure_pipe[2] {-1, -1};
+
+    if (::pipe(failure_pipe) != 0) {
+        return std::nullopt;
+    }
+
+    (void)::fcntl(failure_pipe[1], F_SETFD, FD_CLOEXEC);
+    pid_t pid {::fork()};
+
+    if (pid == 0) {
+        // Locks and sockets of this process must not live on in the new one
+        for (int32_t fd {3}; fd < max_fd; fd++) {
+            if (fd != failure_pipe[1]) {
+                (void)::close(fd);
+            }
+        }
+
+        ::execve(exe_path->c_str(), arg_pointers.data(), env_pointers.data());
+
+        char failure {1};
+        (void)!::write(failure_pipe[1], &failure, 1);
+        ::_exit(127);
+    }
+
+    (void)::close(failure_pipe[1]);
+    char failure {0};
+    bool failed {pid < 0 || ::read(failure_pipe[0], &failure, 1) == 1};
+    (void)::close(failure_pipe[0]);
+
+    if (failed) {
+        if (pid > 0) {
+            (void)::waitpid(pid, nullptr, 0);
+        }
+
+        return std::nullopt;
+    }
+
+    return static_cast<int64_t>(pid);
+
+#else
+    ignore_unused(env_name, env_value);
+    return std::nullopt;
 #endif
 }
 

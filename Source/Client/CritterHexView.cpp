@@ -128,6 +128,15 @@ void CritterHexView::SetMovingCatchUp(timespan time)
     _movingCatchUpTime = _engine->GameTime.GetFrameTime();
 }
 
+void CritterHexView::HoldMovingForFrame()
+{
+    FO_VERIFY_AND_THROW(_moving, "Holding movement needs an active plan", GetId());
+
+    // The server may keep walking. Recover the deferred time gradually if the same plan survives the hold
+    timespan deferred {_moving->HoldCurrentTime(_engine->GameTime.GetFrameTime())};
+    SetMovingCatchUp(_movingCatchUpLeft + deferred);
+}
+
 void CritterHexView::StopMoving()
 {
     if (_moving) {
