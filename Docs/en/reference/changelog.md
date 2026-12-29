@@ -12,7 +12,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-28
+## Current - 2026-12-29
+
+### Fixed
+
+- A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.301-dev`. It affects the client sprite frame of models that carry a mounted model.
+- **Steps.** Rebuild the client. Resources need no rebake.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change. `Game.GetDrawCritter3dBounds(...)` now returns a smaller `drawRect` for a mount whose rider has attachments; `viewRect` is unchanged.
+- **Acceptance.** `MountedRiderReservesItsAttachmentsForThePlayingClipOnly` checks that a rider on a seat at the root of an equal model needs the same frame as that model on its own.
+
+## 2026.1.301-dev - 2026-12-28
 
 ### Fixed
 

@@ -1854,6 +1854,70 @@ TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
 #endif
 
 #if (FO_ENABLE_3D)
+TEST_CASE("MountedRiderReservesItsAttachmentsForThePlayingClipOnly")
+{
+    // The attachment bone rests away from where the only clip keeps it, so the envelope of the link is wider than the clip box
+    constexpr string_view mesh_path {"Models/MountedAttachment.fbx"};
+    constexpr string_view attached_path {"Models/MountedAttachmentItem.fbx"};
+    constexpr string_view model_path {"Models/MountedAttachment.fo3d"};
+    constexpr string_view description {"Model MountedAttachment.fbx\nSeat Limb\nLayer 3\nValue 1 Attach MountedAttachmentItem.fbx Link Limb MoveX 2\nAnim 1 1 MountedAttachment.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto attached_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    model_resources.emplace_back(string {mesh_path}, mesh_blob);
+    model_resources.emplace_back(string {attached_path}, attached_blob);
+    model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, attached_path, &attached_blob, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 64.0f);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+
+    auto play {[](ptr<ModelInstance> model, bool with_attachment) {
+        int32_t layers[MODEL_LAYERS_COUNT] {};
+        layers[3] = with_attachment ? 1 : 0;
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), layers, 0.0f, ModelAnimFlags::Freeze);
+    }};
+
+    auto make_model {[&factory, &play, model_path](bool with_attachment) {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        FO_VERIFY_AND_THROW(model, "Mounted attachment test model was not created", model_path);
+
+        model->StartMeshGeneration();
+        play(model.as_ptr(), with_attachment);
+        return model;
+    }};
+
+    // The frame is required for a posed model, when the rider's place on the seat is known
+    auto measure_frame {[](ptr<ModelInstance> model) -> isize32 {
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        model->PoseSpriteFrame(false);
+
+        optional<ModelSpriteBounds> bounds {model->GetSpriteBounds()};
+        FO_VERIFY_AND_THROW(bounds, "Mounted attachment test model has no sprite bounds");
+
+        return bounds->RequiredFrameSize;
+    }};
+
+    auto bare {make_model(false)};
+    auto alone {make_model(true)};
+    isize32 bare_frame {measure_frame(bare.as_ptr())};
+    isize32 alone_frame {measure_frame(alone.as_ptr())};
+    REQUIRE(alone_frame.width > bare_frame.width);
+
+    // The clip keeps the seat of an equal model at its root, so the rider needs exactly the frame it needs on its own
+    auto mount {make_model(false)};
+    auto rider {mount->MountModel(client->Hashes.to_hashed_string(model_path), client->Hashes.to_hashed_string("Limb"))};
+    play(rider, true);
+    CHECK(measure_frame(mount.as_ptr()) == alone_frame);
+}
+#endif
+
+#if (FO_ENABLE_3D)
 TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
 {
     // A blurred shadow spreads past the hard silhouette, so the sprite crop must reserve the blur margin or the fade

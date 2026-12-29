@@ -3201,6 +3201,11 @@ auto ModelInstance::CollectActiveAnimationBounds() const -> ModelBounds3D
 
     auto include_active_links {[this, &active_bounds, &root_inverse, &select_link_bounds](ptr<const ModelInstance> parent, const auto& recurse) -> bool {
         for (const auto& child : parent->_children) {
+            // A mounted model measures its own links by its playing clips in the pass below
+            if (child->_mounted) {
+                continue;
+            }
+
             if (child->_animLink.Bounds) {
                 bool included {false};
 
