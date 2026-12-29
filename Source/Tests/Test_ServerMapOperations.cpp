@@ -356,6 +356,9 @@ TEST_CASE("MapScenePassTimingKeepsOnlyAggregateLagByDefault")
 
     const auto& report {recorder.GetPassReport()};
     CHECK_FALSE(recorder.TracesPassTimings());
+    CHECK_FALSE(recorder.MeasuresDispatchLag());
+    CHECK(recorder.GetSlowCycles().empty());
+    CHECK(report.SlowCount == 0);
     CHECK(report.Stored == 0);
     CHECK(report.Overwritten == 0);
     CHECK(report.Longest.RetryLag == milliseconds {4});
@@ -453,6 +456,95 @@ TEST_CASE("MapScenePassTimingKeepsTheLatestCyclesInOrderAndTheFirstMaximum")
     }
 
     CHECK_THROWS_AS((void)recorder.GetTraceCycle(report.Stored), VerificationException);
+}
+
+TEST_CASE("MapSceneSlowCyclesUseStrictWallThresholdAndKeepDispatchWithoutTrace")
+{
+    using std::chrono::milliseconds;
+
+    MapSceneOptions options {};
+    options.SlowCycleThreshold = milliseconds {450};
+    MapSceneRecorder recorder {std::move(options), [](MapSceneFrame&&) { return true; }};
+    CHECK_FALSE(recorder.TracesPassTimings());
+    CHECK(recorder.MeasuresDispatchLag());
+    CHECK(recorder.GetSlowCycleThreshold() == milliseconds {450});
+
+    nanotime start {timespan {milliseconds {500}}};
+    recorder.RecordPass(start, start, start + milliseconds {1}, milliseconds {10}, false);
+    start += milliseconds {450};
+    recorder.RecordPass(start, start, start + milliseconds {1}, milliseconds {10}, false, milliseconds {320});
+    recorder.RecordPass(start + milliseconds {420}, start + milliseconds {20}, start + milliseconds {23}, milliseconds {5}, true, milliseconds {4});
+    CHECK(recorder.GetSlowCycles().empty());
+
+    recorder.RecordPass(start + milliseconds {451}, start + milliseconds {51}, start + milliseconds {52}, milliseconds {10}, false, milliseconds {13});
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK(report.SlowCount == 1);
+    CHECK(report.Stored == 0);
+    CHECK(report.Overwritten == 0);
+    CHECK_THROWS_AS((void)recorder.GetTraceCycle(0), VerificationException);
+
+    auto slow {recorder.GetSlowCycles()};
+    REQUIRE(slow.size() == 1);
+    CHECK(slow[0].Start == start);
+    CHECK(slow[0].Wall == milliseconds {451});
+    CHECK(slow[0].Active == milliseconds {51});
+    CHECK(slow[0].Scan == milliseconds {4});
+    CHECK(slow[0].Delay == milliseconds {15});
+    CHECK(slow[0].Retries == 1);
+    CHECK(slow[0].RetryLag == milliseconds {9});
+    CHECK(slow[0].RetryDispatchLag == milliseconds {4});
+    CHECK(slow[0].FullLag == milliseconds {23});
+    CHECK(slow[0].FullDispatchLag == milliseconds {13});
+}
+
+TEST_CASE("MapSceneSlowCyclesPreserveEarlyPeaksAndStableTiesAfterTraceWraps")
+{
+    using std::chrono::milliseconds;
+
+    MapSceneOptions options {};
+    options.TracePassTimings = true;
+    options.SlowCycleThreshold = milliseconds {450};
+    MapSceneRecorder recorder {std::move(options), [](MapSceneFrame&&) { return true; }};
+    nanotime start {timespan {milliseconds {500}}};
+    nanotime now {start};
+    auto full {[&](int32_t advance) {
+        now += milliseconds {advance};
+        recorder.RecordPass(now, now, now + milliseconds {1}, milliseconds {5}, false, milliseconds {2});
+    }};
+
+    full(0);
+    full(900);
+
+    for (int32_t i {0}; i < 65; i++) {
+        full(451);
+    }
+
+    nanotime peak {now};
+    full(901);
+    nanotime first_retained {now};
+
+    for (int32_t i {0}; i < 256; i++) {
+        full(100);
+    }
+
+    const auto& report {recorder.GetPassReport()};
+    CHECK(report.SlowCount == 67);
+    CHECK(report.Stored == 256);
+    CHECK(report.Overwritten == 67);
+    CHECK(recorder.GetTraceCycle(0).Start == first_retained);
+
+    auto slow {recorder.GetSlowCycles()};
+    REQUIRE(slow.size() == 64);
+    CHECK(slow[0].Start == peak);
+    CHECK(slow[0].Wall == milliseconds {901});
+    CHECK(slow[1].Start == start);
+    CHECK(slow[1].Wall == milliseconds {900});
+
+    for (size_t i {2}; i < slow.size(); i++) {
+        CHECK(slow[i].Start == start + milliseconds {900 + 451 * numeric_cast<int32_t>(i - 2)});
+        CHECK(slow[i].Wall == milliseconds {451});
+    }
 }
 
 TEST_CASE("MapSceneScheduleChargesPassAndDispatchTimeWithoutCatchUpBursts")
@@ -1013,6 +1105,47 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     CHECK_FALSE(observer.HasDeferredSamples());
     CHECK_FALSE(observer.TryCopyStaleScene(map));
     CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+
+    // The pending acknowledgement covers the original population only. Refusal and throw leave the arrival eligible
+    context->SyncEntities(placement);
+    auto newcomer {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {21, 20}, mdir {60})};
+    context->SyncEntities(cover);
+    ident_t newcomer_id {newcomer->GetId()};
+    CHECK_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_THROWS_AS((void)observer.TrySubmitPopulationChange(map, failure), GenericException);
+    attempted = false;
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, [&attempted](MapSceneFrame&&) {
+        attempted = true;
+        return false;
+    }));
+    REQUIRE(attempted);
+    REQUIRE(observer.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 2);
+    REQUIRE(arrivals.back().Critters.size() == 2);
+    CHECK(arrivals.back().Critters.back().Id == newcomer_id);
+    CHECK(arrivals.back().Critters.back().Blocked);
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+
+    // Replace the first actor and return the second. Both the size and the last id match the previous frame
+    ident_t original_id {cr->GetId()};
+    small_vector<ptr<ServerEntity>, 4> exchange {location, other, map, sibling};
+    context->SyncEntities(exchange);
+    server->MapMngr.TransferToMap(newcomer, sibling, mpos {21, 20}, mdir {60}, 2);
+    context->SyncEntities(exchange);
+    server->CrMngr.DestroyCritter(cr);
+    auto replacement {server->CrMngr.CreateCritterOnMap(critter_pid, nullptr, map, mpos {20, 20}, mdir {60})};
+    context->SyncEntities(exchange);
+    server->MapMngr.TransferToMap(newcomer, map, mpos {21, 20}, mdir {60}, 2);
+    context->SyncEntities(cover);
+    REQUIRE(replacement->GetId() != original_id);
+    REQUIRE(observer.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 3);
+    REQUIRE(arrivals.back().Critters.size() == 2);
+    CHECK(arrivals.back().Critters.front().Id == replacement->GetId());
+    CHECK(arrivals.back().Critters.back().Id == newcomer_id);
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+    CHECK_FALSE(observer.TryCopyStaleScene(map));
+    CHECK_FALSE(observer.HasDeferredSamples());
     REQUIRE(SampleMapOnWorker(sampler, context, map, observer, true));
     CHECK(observer.GetJobSampleCount() == 1);
     CHECK(observer.GetDeferredSampleCount() == 2);
@@ -1020,6 +1153,37 @@ TEST_CASE("MapSceneSupplementRequiresStaleExclusiveCoverAndNeverAcknowledgesTheS
     REQUIRE(scheduled.size() == 2);
     REQUIRE(scheduled.back().Critters.size() == 1);
     CHECK(scheduled.back().Critters.front().ScaleFactor == 1300);
+
+    // Script release serves the same kind of request. A departure alone advances the population
+    REQUIRE_FALSE(SampleMapOnWorker(sampler, context, map, observer, false));
+    observer.TrySampleBeforeScriptRelease(map);
+    REQUIRE_FALSE(observer.HasDeferredSamples());
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+    context->SyncEntities(placement);
+    server->CrMngr.DestroyCritter(replacement);
+    context->SyncEntities(cover);
+    REQUIRE(observer.TrySubmitPopulationChange(map, accept));
+    REQUIRE(arrivals.size() == 4);
+    REQUIRE(arrivals.back().Critters.size() == 1);
+    CHECK(arrivals.back().Critters.front().Id == newcomer_id);
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+
+    // A boundary keeps the acknowledgement but retires the population receipt, including after another departure
+    observer.RecordBoundary(map, MapSceneMoment::Create);
+    context->SyncEntities(placement);
+    server->CrMngr.DestroyCritter(newcomer);
+    context->SyncEntities(cover);
+    CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));
+    REQUIRE(SampleMapOnWorker(sampler, context, map, observer, true));
+    CHECK(observer.GetJobSampleCount() == 2);
+    CHECK(observer.GetDeferredSampleCount() == 3);
+    CHECK(observer.GetMissedSampleCount() == 1);
+    REQUIRE(missed == vector<ident_t> {id});
+    REQUIRE(scheduled.size() == 4);
+    CHECK(scheduled[2].Critters.size() == 2);
+    CHECK(scheduled.back().Moment == MapSceneMoment::Create);
+    CHECK(scheduled.back().Critters.size() == 1);
+
     observer.RecordBoundary(map, MapSceneMoment::Destroy);
     CHECK_FALSE(observer.TryCopyStaleScene(map));
     CHECK_FALSE(observer.TrySubmitPopulationChange(map, accept));

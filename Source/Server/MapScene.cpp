@@ -409,6 +409,11 @@ MapSceneRecorder::MapSceneRecorder(MapSceneOptions options, function<bool(MapSce
     _consume {std::move(consume)}
 {
     FO_VERIFY_AND_THROW(_consume, "Missing map scene consumer");
+    FO_VERIFY_AND_THROW(_options.SlowCycleThreshold >= timespan::zero, "Negative map scene cycle threshold");
+
+    if (_options.SlowCycleThreshold > timespan::zero) {
+        _slowCycles.resize(SLOW_CYCLE_CAPACITY);
+    }
 
     if (TracesPassTimings()) {
         _trace.resize(TRACE_CAPACITY);
@@ -440,7 +445,7 @@ void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, na
         _cycle.Retries++;
         _cycle.RetryLag += lag;
 
-        if (TracesPassTimings()) {
+        if (MeasuresDispatchLag()) {
             _cycle.RetryDispatchLag += dispatch_lag;
         }
 
@@ -454,8 +459,15 @@ void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, na
             _cycle.Active = active_start - _cycleStart;
             _cycle.FullLag = lag;
 
-            if (TracesPassTimings()) {
+            if (MeasuresDispatchLag()) {
                 _cycle.FullDispatchLag = dispatch_lag;
+            }
+
+            if (!_slowCycles.empty() && _cycle.Wall > _options.SlowCycleThreshold) {
+                RetainSlowCycle();
+            }
+
+            if (TracesPassTimings()) {
                 _trace[_nextTrace] = _cycle;
                 _nextTrace = (_nextTrace + 1) % TRACE_CAPACITY;
 
@@ -484,6 +496,25 @@ void MapSceneRecorder::RecordPass(nanotime wall_start, nanotime active_start, na
     _cycle.Delay += delay;
     _passEnd = active_end;
     _passDelay = delay;
+}
+
+void MapSceneRecorder::RetainSlowCycle() noexcept
+{
+    // Storage is fixed before the first job. Once full, a shorter cycle touches no entries
+    size_t slot {std::min(_passReport.SlowCount, _slowCycles.size())};
+    _passReport.SlowCount++;
+
+    while (slot > 0 && _slowCycles[slot - 1].Wall < _cycle.Wall) {
+        if (slot < _slowCycles.size()) {
+            _slowCycles[slot] = _slowCycles[slot - 1];
+        }
+
+        slot--;
+    }
+
+    if (slot < _slowCycles.size()) {
+        _slowCycles[slot] = _cycle;
+    }
 }
 
 auto MapSceneRecorder::TrySample(ptr<Map> map, bool last_attempt) noexcept -> bool
@@ -652,7 +683,7 @@ void MapSceneRecorder::TrySampleBeforeScriptRelease(ptr<const Map> map) noexcept
         // Release before reporting a callback failure. Fail() serializes the stop on the same mutex
         {
             scope_fail unlock {[this]() FO_TSA_RELEASE(_delivery) noexcept { _delivery.unlock(); }};
-            DeliverCovered(*frame, state.Request);
+            DeliverCovered(*frame, state.Request, map->_scenePopulationRevision);
         }
 
         _delivery.unlock();
@@ -763,6 +794,14 @@ auto MapSceneRecorder::TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bo
         return std::nullopt;
     }
 
+    if (state.Served) {
+        state.PopulationRevision = map->_scenePopulationRevision;
+
+        if (state.Served->Revision == state.PopulationRevision) {
+            return std::nullopt;
+        }
+    }
+
     MapSceneFrame frame {CaptureMapSceneInstance(map, _options)};
 
     if (state.BlockedStatic) {
@@ -770,7 +809,8 @@ auto MapSceneRecorder::TryCopyCovered(ptr<const Map> map, CoveredCopy& state, bo
     }
 
     if (map->GetEntityLock() != owner || !owner->IsLockedByCurrentThread() || map->IsDestroyed() || map->IsDestroying() ||
-        !map->_sceneStarted.load(std::memory_order_acquire) || map->GetId() != id || map->GetProtoId() != proto || map->GetLocId() != frame.LocationId) {
+        !map->_sceneStarted.load(std::memory_order_acquire) || map->GetId() != id || map->GetProtoId() != proto || map->GetLocId() != frame.LocationId ||
+        (state.Served && map->_scenePopulationRevision != state.PopulationRevision)) {
         return std::nullopt;
     }
 
@@ -783,13 +823,17 @@ bool MapSceneRecorder::PrepareCoveredCopy(ident_t id, hstring proto, CoveredCopy
         return false;
     }
 
-    // A completed request belongs to the sampler until acknowledged
+    // Only a new arrival can supplement a served request before the sampler acknowledges it
     if (auto request {_requests.find(id)}; request != _requests.end()) {
-        if (!request->second.Request) {
+        if (request->second.Request) {
+            state.Request = request->second.Request;
+        }
+        else if (!deferred && state.PopulationChanged && request->second.Served) {
+            state.Served = request->second.Served;
+        }
+        else {
             return false;
         }
-
-        state.Request = request->second.Request;
     }
 
     if (deferred) {
@@ -833,7 +877,13 @@ bool MapSceneRecorder::CommitSupplement(MapSceneFrame& frame, const CoveredCopy&
 
     auto request {_requests.find(id)};
 
-    if (request == _requests.end() ? state.Request.has_value() : !request->second.Request || request->second.Request != state.Request) {
+    if (state.Served) {
+        if (request == _requests.end() || request->second.Request || !request->second.Served ||
+            request->second.Served->Request != state.Served->Request || request->second.Served->Revision != state.Served->Revision) {
+            return false;
+        }
+    }
+    else if (request == _requests.end() ? state.Request.has_value() : !request->second.Request || request->second.Request != state.Request) {
         return false;
     }
 
@@ -844,6 +894,10 @@ bool MapSceneRecorder::CommitSupplement(MapSceneFrame& frame, const CoveredCopy&
     // A declined extra frame neither starts a cooldown nor completes the periodic request
     if (!submit(std::move(frame))) {
         return false;
+    }
+
+    if (state.Served) {
+        request->second.Served->Revision = state.PopulationRevision;
     }
 
     last->second = stamp;
@@ -930,10 +984,10 @@ void MapSceneRecorder::RecordCovered(ptr<const Map> map, MapSceneMoment moment, 
     // Independent maps can finish copying in any order. Stamp a covered observation at handoff
     // and serialize only the consumer, never the walk over entities
     scoped_lock lock {_delivery};
-    DeliverCovered(frame, request);
+    DeliverCovered(frame, request, request ? map->_scenePopulationRevision : uint64_t {});
 }
 
-void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request)
+void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request, uint64_t population_revision)
 {
     MapSceneMoment moment {frame.Moment};
 
@@ -941,17 +995,23 @@ void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> r
         return;
     }
 
+    auto pending {_requests.end()};
+
     if (request || moment != MapSceneMoment::Sample) {
         // The last attempt can close the request while this job is copying. A boundary also ends the old cycle
-        auto it {_requests.find(frame.MapId)};
+        pending = _requests.find(frame.MapId);
 
-        if (request && (it == _requests.end() || it->second.Request != request)) {
+        if (request && (pending == _requests.end() || pending->second.Request != request)) {
             return;
         }
 
-        if (it != _requests.end() && it->second.Request) {
-            it->second.Request.reset();
-            _waiting.fetch_sub(1, std::memory_order_relaxed);
+        if (pending != _requests.end()) {
+            pending->second.Served.reset();
+
+            if (pending->second.Request) {
+                pending->second.Request.reset();
+                _waiting.fetch_sub(1, std::memory_order_relaxed);
+            }
         }
     }
 
@@ -968,6 +1028,10 @@ void MapSceneRecorder::DeliverCovered(MapSceneFrame& frame, optional<uint64_t> r
 
     if (request) {
         _jobSamples.fetch_add(1, std::memory_order_relaxed);
+
+        if (_options.SupplementAfter > timespan::zero) {
+            pending->second.Served = ServedPopulation {*request, population_revision};
+        }
     }
 
     if (_options.SupplementAfter > timespan::zero) {

@@ -311,7 +311,7 @@ void ServerEngine::StartMapSceneCapture(timespan interval, function<bool(MapScen
         }
 
         timespan dispatch_lag {};
-        nanotime active_start {_mapSceneRecorder->TracesPassTimings() ? _workerPool->GetActiveJobTime(key, dispatch_lag) : _workerPool->GetActiveJobTime(key)};
+        nanotime active_start {_mapSceneRecorder->MeasuresDispatchLag() ? _workerPool->GetActiveJobTime(key, dispatch_lag) : _workerPool->GetActiveJobTime(key)};
         nanotime wall_start {nanotime::now()};
         bool retry {!pending.empty()};
         bool last_attempt {schedule.BeginPass(active_start)};
@@ -1678,16 +1678,29 @@ void ServerEngine::Shutdown()
                 cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries);
         }
 
+        auto write_cycle {[](string_view kind, const MapSceneCycle& cycle) {
+            logging::write("Map scene {}: start_ns={} wall_ns={} active_ns={} scan_ns={} delay_ns={} full_lag_ns={} retry_lag_ns={} retries={} full_dispatch_ns={} retry_dispatch_ns={}",
+                kind, cycle.Start.nanoseconds(), cycle.Wall.nanoseconds(), cycle.Active.nanoseconds(), cycle.Scan.nanoseconds(), cycle.Delay.nanoseconds(),
+                cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries, cycle.FullDispatchLag.nanoseconds(), cycle.RetryDispatchLag.nanoseconds());
+        }};
+
         if (_mapSceneRecorder->TracesPassTimings()) {
             logging::write("Map scene script exits: requests={} missed={} busy={}", _mapSceneRecorder->GetScriptExitRequestCount(),
                 _mapSceneRecorder->GetScriptExitMissCount(), _mapSceneRecorder->GetScriptExitBusyCount());
             logging::write("Map scene cycle trace: stored={} overwritten={}", passes.Stored, passes.Overwritten);
 
             for (size_t i {0}; i < passes.Stored; i++) {
-                const auto& cycle {_mapSceneRecorder->GetTraceCycle(i)};
-                logging::write("Map scene cycle: start_ns={} wall_ns={} active_ns={} scan_ns={} delay_ns={} full_lag_ns={} retry_lag_ns={} retries={} full_dispatch_ns={} retry_dispatch_ns={}",
-                    cycle.Start.nanoseconds(), cycle.Wall.nanoseconds(), cycle.Active.nanoseconds(), cycle.Scan.nanoseconds(), cycle.Delay.nanoseconds(),
-                    cycle.FullLag.nanoseconds(), cycle.RetryLag.nanoseconds(), cycle.Retries, cycle.FullDispatchLag.nanoseconds(), cycle.RetryDispatchLag.nanoseconds());
+                write_cycle("cycle", _mapSceneRecorder->GetTraceCycle(i));
+            }
+        }
+
+        if (_mapSceneRecorder->GetSlowCycleThreshold() > timespan::zero) {
+            auto slow {_mapSceneRecorder->GetSlowCycles()};
+            logging::write("Map scene slow summary: threshold_ns={} total={} stored={} omitted={}",
+                _mapSceneRecorder->GetSlowCycleThreshold().nanoseconds(), passes.SlowCount, slow.size(), passes.SlowCount - slow.size());
+
+            for (const auto& cycle : slow) {
+                write_cycle("slow interval", cycle);
             }
         }
 

@@ -1040,8 +1040,17 @@ auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requeste
     SyncLockList requested_locks {};
     small_vector<ptr<ServerEntity>, 8> missing {};
 
-    for (auto entity : requested) {
+    // A widen normally lists every held owner first. Prove that order as we go, keeping the complete
+    // request for the replacement check if a destroyed owner was pruned or any entry differs
+    bool keeps_prefix {requested.size() >= _heldLocks.size() && _heldLockOwners.size() == _heldLocks.size()};
+
+    for (size_t i {0}; i < requested.size(); i++) {
+        auto entity {requested[i]};
         auto lock {entity->GetEntityLock()};
+
+        if (keeps_prefix && i < _heldLocks.size()) {
+            keeps_prefix = entity == _heldLockOwners[i] && lock == _heldLocks[i];
+        }
 
         if (!lock) {
             continue;
@@ -1063,9 +1072,10 @@ auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requeste
             }
         }
 
-        if (std::ranges::find(_heldLocks, lock) != _heldLocks.end()) {
+        if ((keeps_prefix && i < _heldLocks.size()) || std::ranges::find(_heldLocks, lock) != _heldLocks.end()) {
             continue;
         }
+
         if (!IsCoveredThroughOwnChain(entity)) {
             return false;
         }
@@ -1074,9 +1084,11 @@ auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requeste
     }
 
     // A held lock the request leaves out means the caller replaces the cover rather than widens it
-    for (auto held_lock : _heldLocks) {
-        if (std::ranges::find(requested_locks, held_lock) == requested_locks.end()) {
-            return false;
+    if (!keeps_prefix) {
+        for (auto held_lock : _heldLocks) {
+            if (std::ranges::find(requested_locks, held_lock) == requested_locks.end()) {
+                return false;
+            }
         }
     }
 

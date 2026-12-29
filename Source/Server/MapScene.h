@@ -69,6 +69,8 @@ struct MapSceneOptions
     function<optional<uint8_t>(ptr<const Critter>, ptr<const Critter>)> SelectMountSeat {};
     // Concurrent, under existing endpoint cover and outside frame delivery. An empty change invalidates the capture
     function<void(optional<MapSceneAttachmentChange>)> OnAttachmentChange {};
+    // Retain the longest completed cycles strictly above this duration. Zero disables the independent sample
+    timespan SlowCycleThreshold {};
 };
 
 struct MapSceneEquipment
@@ -198,6 +200,7 @@ struct MapScenePassReport
     MapSceneCycle Longest {};
     size_t Stored {};
     uint64_t Overwritten {};
+    size_t SlowCount {};
 };
 
 // Boundary observers run under the existing map cover and may only hand off detached values.
@@ -211,6 +214,7 @@ public:
     [[nodiscard]] auto IncludesBoundaries() const noexcept -> bool { return _options.IncludeBoundaries; }
     [[nodiscard]] auto TracksAttachments() const noexcept -> bool { return (_options.SelectMountSeat || _options.OnAttachmentChange) && _active; }
     [[nodiscard]] auto TracesPassTimings() const noexcept -> bool { return _options.TracePassTimings; }
+    [[nodiscard]] auto MeasuresDispatchLag() const noexcept -> bool { return TracesPassTimings() || _options.SlowCycleThreshold > timespan::zero; }
     [[nodiscard]] auto IsActive() const noexcept -> bool { return _active; }
 
     [[nodiscard]] auto GetDeferredSampleCount() const noexcept -> uint64_t { return _deferredSamples.load(std::memory_order_relaxed); }
@@ -223,9 +227,15 @@ public:
 
     [[nodiscard]] auto HasDeferredSamples() const noexcept -> bool { return _waiting.load(std::memory_order_relaxed) != 0 && _active; }
 
-    // Only the sampling job updates timings. Read the report and trace in chronological order after joining the pool
+    // Only the sampling job updates timings. Read them after joining the pool. The trace is chronological,
+    // the slow sample is ranked by decreasing wall time, preserving arrival order for ties
     [[nodiscard]] auto GetPassReport() const noexcept -> const MapScenePassReport& { return _passReport; }
     [[nodiscard]] auto GetTraceCycle(size_t index) const -> const MapSceneCycle&;
+    [[nodiscard]] auto GetSlowCycleThreshold() const noexcept -> timespan { return _options.SlowCycleThreshold; }
+    [[nodiscard]] auto GetSlowCycles() const noexcept -> const_span<MapSceneCycle>
+    {
+        return const_span<MapSceneCycle> {_slowCycles}.first(std::min(_passReport.SlowCount, _slowCycles.size()));
+    }
 
     void RecordPass(nanotime wall_start, nanotime active_start, nanotime active_end, timespan delay, bool retry, timespan dispatch_lag = {}) noexcept;
 
@@ -247,11 +257,19 @@ public:
 
 private:
     static constexpr size_t TRACE_CAPACITY = 256;
+    static constexpr size_t SLOW_CYCLE_CAPACITY = 64;
+
+    struct ServedPopulation
+    {
+        uint64_t Request {};
+        uint64_t Revision {};
+    };
 
     struct PendingSample
     {
         optional<uint64_t> Request {};
         bool SeenAtScriptExit {};
+        optional<ServedPopulation> Served {};
     };
 
     struct CoveredCopy
@@ -259,6 +277,8 @@ private:
         nanotime Previous {};
         bool PopulationChanged {};
         optional<uint64_t> Request {};
+        optional<ServedPopulation> Served {};
+        uint64_t PopulationRevision {};
         shared_ptr<const vector<ident_t>> BlockedStatic {};
     };
 
@@ -267,11 +287,12 @@ private:
     auto TrySupplement(ptr<const Map> map, bool population_changed, const function<bool(MapSceneFrame&&)>& submit) -> bool;
     bool CommitSupplement(MapSceneFrame& frame, const CoveredCopy& state, const function<bool(MapSceneFrame&&)>& submit) FO_TSA_REQUIRES(_delivery);
     auto Capture(ptr<const Map> map) -> MapSceneFrame;
+    void RetainSlowCycle() noexcept;
     auto RecordSample(ptr<Map> map) -> bool;
     auto OnBusyMap(ident_t map_id, bool last_attempt) -> bool;
     bool FinishRetry(ident_t map_id) FO_TSA_REQUIRES(_delivery);
     void RecordCovered(ptr<const Map> map, MapSceneMoment moment, optional<uint64_t> request = {});
-    void DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request) FO_TSA_REQUIRES(_delivery);
+    void DeliverCovered(MapSceneFrame& frame, optional<uint64_t> request, uint64_t population_revision) FO_TSA_REQUIRES(_delivery);
     void Fail() noexcept;
 
     MapSceneOptions _options;
@@ -295,6 +316,7 @@ private:
     size_t _activeMapsInPass {};
     MapScenePassReport _passReport {};
     vector<MapSceneCycle> _trace {};
+    vector<MapSceneCycle> _slowCycles {};
     size_t _nextTrace {};
     MapSceneCycle _cycle {};
     nanotime _cycleStart {};

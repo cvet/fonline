@@ -186,6 +186,8 @@ private:
     // Registration precedes content generation. The sampler reads this once per attempt before taking cover
     std::atomic_bool _sceneStarted {};
     unique_ptr<TwoDimensionalGrid<Field, mpos, msize>> _hexField;
+    // Protected by map cover. Counts both arrivals and departures, including exchanges of equal size
+    uint64_t _scenePopulationRevision {};
     vector<ptr<Critter>> _critters {};
     unordered_map<ident_t, ptr<Critter>> _crittersMap {};
     vector<ptr<Critter>> _playerCritters {};

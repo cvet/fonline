@@ -380,6 +380,87 @@ TEST_CASE("ServerMapGridMemoryChunked", "[.][server][map][grid][memory]")
     MeasureServerMapGridMemory("Chunked");
 }
 
+TEST_CASE("ServerSyncWidenBatchCost", "[.][server][sync][benchmark]")
+{
+    constexpr size_t item_count {181};
+    constexpr int32_t samples {5};
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Critter> holder {};
+    refcount_nptr<Item> storage {};
+    refcount_nptr<Item> container {};
+    vector<refcount_ptr<Item>> items {};
+    items.reserve(item_count);
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto item_proto {server->GetProtoItem(server->Hashes.to_hashed_string("LifetimeItem"))};
+        auto critter_proto {server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter"))};
+        REQUIRE(item_proto);
+        REQUIRE(critter_proto);
+
+        holder = safe_alloc::make_refcounted<Critter>(server, ident_t {1}, critter_proto);
+        storage = safe_alloc::make_refcounted<Item>(server, ident_t {2}, item_proto);
+        container = safe_alloc::make_refcounted<Item>(server, ident_t {3}, item_proto);
+        container->SetParent(storage);
+
+        for (size_t i {0}; i < item_count; i++) {
+            auto item {safe_alloc::make_refcounted<Item>(server, ident_t {4 + numeric_cast<int64_t>(i)}, item_proto)};
+            item->SetParent(holder);
+            items.emplace_back(std::move(item));
+        }
+    }));
+
+    vector<ptr<ServerEntity>> roots {holder, storage, container};
+
+    // One warmup. Each sample starts with the same three locks and a fresh context
+    for (int32_t sample {0}; sample <= samples; sample++) {
+        ScopedSyncContext sync {};
+        auto& ctx {sync.GetContext()};
+        ctx.SyncEntities(roots);
+        REQUIRE(ctx.GetHeldEntities().size() == roots.size());
+
+        timespan wait_before {ctx.GetLockWaitDuration()};
+        nanotime start {nanotime::now()};
+
+        for (auto& item : items) {
+            array<ptr<ServerEntity>, 2> pair {item, container};
+            array<ptr<ServerEntity>, 3> holders {item, holder, container};
+            array<ptr<ServerEntity>, 4> chain {item, holder, container, storage};
+
+            // Widen once for the item and twice for both endpoints and the container ancestry
+            ctx.WidenEntities(pair);
+
+            for (int32_t pass {0}; pass < 2; pass++) {
+                ctx.WidenEntities(pair);
+                ctx.WidenEntities(holders);
+                ctx.WidenEntities(chain);
+            }
+
+            item->SetParent(container);
+        }
+
+        timespan elapsed {nanotime::now() - start};
+        timespan wait {ctx.GetLockWaitDuration() - wait_before};
+
+        REQUIRE(ctx.GetHeldEntities().size() == roots.size() + item_count);
+
+        for (auto& item : items) {
+            REQUIRE(item->GetEntityLock()->IsLockedByCurrentThread());
+            REQUIRE(item->GetParentRaw() == container);
+            item->SetParent(holder);
+        }
+
+        if (sample != 0) {
+            SUCCEED(strex("SYNC_WIDEN sample={} items={} calls={} wall_ns={} wait_ns={}", sample, item_count, item_count * 7, elapsed.nanoseconds(), wait.nanoseconds()).str());
+        }
+    }
+}
+
 TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
 {
     constexpr int32_t side {600};
@@ -1435,6 +1516,81 @@ TEST_CASE("ServerSyncWidenOfCoveredEntityKeepsHeldLocks", "[server][sync]")
     waiter.join();
     join_waiter.release();
     CHECK(waiter_took_map.load());
+}
+
+TEST_CASE("ServerSyncWidenRetainsOnlyAProvenOwnerPrefix", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Critter> holder {};
+    refcount_nptr<Item> first {};
+    refcount_nptr<Item> second {};
+    refcount_nptr<Item> other {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto item_proto {server->GetProtoItem(server->Hashes.to_hashed_string("LifetimeItem"))};
+        auto critter_proto {server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter"))};
+        REQUIRE(item_proto);
+        REQUIRE(critter_proto);
+
+        holder = safe_alloc::make_refcounted<Critter>(server, ident_t {1}, critter_proto);
+        first = safe_alloc::make_refcounted<Item>(server, ident_t {2}, item_proto);
+        second = safe_alloc::make_refcounted<Item>(server, ident_t {3}, item_proto);
+        other = safe_alloc::make_refcounted<Item>(server, ident_t {4}, item_proto);
+        first->SetParent(holder);
+        second->SetParent(holder);
+    }));
+
+    ScopedSyncContext sync {};
+    auto& ctx {sync.GetContext()};
+    ctx.SyncEntity(holder);
+
+    vector<ptr<ServerEntity>> extras {first, second, first};
+    ctx.WidenEntities(extras);
+    ctx.WidenEntities(extras);
+    ctx.WidenEntities({});
+
+    vector<ptr<ServerEntity>> original {holder, first, second};
+    REQUIRE(ctx.GetHeldEntities() == original);
+
+    // Reordering a complete request must retain the existing order and locks
+    vector<ptr<ServerEntity>> reordered {second, holder, first};
+    ctx.SyncEntities(reordered);
+    CHECK(ctx.GetHeldEntities() == original);
+
+    // A mismatch only in the final position still replaces the cover. The omitted item remains
+    // accessible through its parent, but the caller has given up its own lock
+    vector<ptr<ServerEntity>> shorter {holder, first, first};
+    ctx.SyncEntities(shorter);
+    REQUIRE(ctx.GetHeldEntities().size() == 2);
+    CHECK(holder->GetEntityLock()->IsLockedByCurrentThread());
+    CHECK(first->GetEntityLock()->IsLockedByCurrentThread());
+    CHECK_FALSE(second->GetEntityLock()->IsLockedByCurrentThread());
+
+    ctx.WidenEntities(extras);
+    REQUIRE(second->GetEntityLock()->IsLockedByCurrentThread());
+
+    {
+        ScopedSyncContext transfer {};
+        vector<ptr<ServerEntity>> moved {holder, second, other};
+        transfer.GetContext().SyncEntities(moved);
+        second->SetParent(other);
+    }
+
+    // The owner prefix still matches, but the nested move changed a required ancestor mark
+    ctx.WidenEntities({});
+    REQUIRE(other->GetEntityLock()->GetDescendantHoldCountForCurrentThread() == 1);
+    CHECK(second->GetEntityLock()->IsLockedByCurrentThread());
+
+    ctx.SyncEntity(holder);
+    CHECK(ctx.GetHeldEntities().size() == 1);
+    CHECK(other->GetEntityLock()->GetDescendantHoldCountForCurrentThread() == 0);
+    CHECK_FALSE(second->GetEntityLock()->IsLockedByCurrentThread());
 }
 
 // A finish handler runs on the thread destroying its subject, so a widen inside it keeps that subject held

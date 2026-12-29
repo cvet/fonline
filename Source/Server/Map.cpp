@@ -636,6 +636,7 @@ void Map::AddCritter(ptr<Critter> cr)
     _crittersMap.emplace(cr->GetId(), cr);
     SetCritterMoveDestinations(cr->GetId(), cr->GetMoveDestinations());
     vec_add_unique_value(_critters, cr);
+    ++_scenePopulationRevision;
 
     if (cr->GetControlledByPlayer()) {
         vec_add_unique_value(_playerCritters, cr);
@@ -662,6 +663,7 @@ void Map::RemoveCritter(ptr<Critter> cr)
     SetCritterMoveDestinations(cr->GetId(), {});
 
     vec_remove_unique_value(_critters, cr);
+    ++_scenePopulationRevision;
 
     if (cr->GetControlledByPlayer()) {
         vec_remove_unique_value(_playerCritters, cr);
