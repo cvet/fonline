@@ -14,6 +14,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-30
 
+### Fixed
+
+- The [container example](../how-to/mechanics/container-transfer.md) shows `TryPut` and `TryTake` as two excerpts. They were printed as one block after another function had appeared between them in the source, so the recipe check failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.305-dev` and touches only the documentation.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous page.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_mechanics_recipes.py` passes.
+
+## 2026.1.305-dev - 2026-12-30
+
 ### Added
 
 - `Item.RefreshVisibility()` works for an inventory item as well. It asks the visibility rule about every item of the critter again and replaces the inventory that observers see. See [inventory delivery](../explanation/authority-and-networking/index.md#change-routing).

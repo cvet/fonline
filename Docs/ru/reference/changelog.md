@@ -7,12 +7,25 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"a9cf1e2a4a5bd54d8b3ad112fda8819ea5316b3a3f6a2884c79ccb2c1bfcdff7"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"64d0ae7470a5c28e95d7abdc0a12f6f5f4076f750b0641cdee304d18e26ea064"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-30
+
+### Исправлено
+
+- [Пример с контейнером](../how-to/mechanics/container-transfer.md) показывает `TryPut` и `TryTake` двумя отрывками. Они были напечатаны одним куском, хотя в исходном файле между ними появилась другая функция, и проверка рецептов падала.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.305-dev` и затрагивает только документацию.
+- **Шаги.** Не нужны. Поставляемые программы, ресурсы, API скриптов, сохранённые данные и сетевой протокол не меняются.
+- **Откат.** Верните прежнюю страницу.
+- **Приёмка.** `python3 -m pytest BuildTools/tests/test_mechanics_recipes.py` проходит.
+
+## 2026.1.305-dev - 2026-12-30
 
 ### Добавлено
 
