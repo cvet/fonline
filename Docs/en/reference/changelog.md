@@ -12,7 +12,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-29
+## Current - 2026-12-30
+
+### Fixed
+
+- Unit tests no longer fail only because the machine is busy. `Threading` gives a sleep more attempts, for up to 10 seconds, before it reports a missed limit. The slow-link updater tests count server timeouts up to the end of the download. After that the client checks the pack without answering pings, and a loaded machine could let a short test timeout expire.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.303-dev` and touches only the Engine unit tests.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous test sources.
+- **Acceptance.** `Threading`, `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals` and `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` pass, and the limits on sleep precision stay the same.
+
+## 2026.1.303-dev - 2026-12-29
 
 ### Fixed
 

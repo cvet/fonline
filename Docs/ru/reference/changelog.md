@@ -7,12 +7,25 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"adc4339336821e3c88eeb41a7dffdb4e7bd1e3fa3529dd804607e08d54fbacca"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"d6d5a1091051fd6704733a3f202629fc8b8fbf52b705d3754555c86a0db37edd"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-29
+## Current - 2026-12-30
+
+### Исправлено
+
+- Модульные тесты больше не падают только из-за загрузки машины. `Threading` даёт сну дополнительные попытки, не дольше 10 секунд, и лишь потом сообщает о превышении предела. Тесты обновления по медленному каналу считают таймауты сервера до конца загрузки. После неё клиент проверяет пакет и не отвечает на пинги, и на загруженной машине короткий тестовый таймаут успевал истечь.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.303-dev` и касается только модульных тестов движка.
+- **Шаги.** Не требуются. Поставляемые бинарные файлы, ресурсы, скриптовый API, сохранённые данные и сетевой протокол не меняются.
+- **Откат.** Верните прежние исходники тестов.
+- **Приёмка.** `Threading`, `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals` и `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` проходят, пределы точности сна прежние.
+
+## 2026.1.303-dev - 2026-12-29
 
 ### Исправлено
 
