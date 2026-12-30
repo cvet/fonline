@@ -2511,12 +2511,11 @@ namespace ScriptBuiltins
         if (useUdp && !useUdp) return -6;
 
         // Vector settings are exposed as arrays
-        array<bool> slots = Settings.Critter.CritterSlotEnabled;
-
-        if (slots.length() != 4 || !slots[0] || slots[3]) return -8;
-
         array<string> secretTokens = Settings.Common.SecretSettingTokens;
-        if (secretTokens.isEmpty()) return -9;
+        if (secretTokens.length() != 4 || secretTokens[0] != "first" || secretTokens[3] != "last") return -8;
+
+        secretTokens[0] = "changed";
+        if (Settings.Common.SecretSettingTokens[0] != "first") return -9;
 
         return 1;
     }
@@ -4546,7 +4545,7 @@ TEST_CASE("ScriptBuiltinsDictOperations")
 TEST_CASE("ScriptBuiltinsGlobalBindings")
 {
     auto settings {AngelScriptBuiltinsMakeSettings()};
-    BakerTests::OverrideSetting(settings.Critter.CritterSlotEnabled, vector<bool> {true, false, true, false});
+    BakerTests::OverrideSetting(settings.Common.SecretSettingTokens, vector<string> {"first", "second", "third", "last"});
 
     auto server {AngelScriptBuiltinsMakeServerEngine(settings)};
 

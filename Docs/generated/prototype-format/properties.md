@@ -138,17 +138,11 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-containerid-025dd7ffee"></a>
 - [`entry-prototype-format-property-item-containerid-025dd7ffee`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-containerid-025dd7ffee)
 
-<a id="entry-prototype-format-property-item-containerstack-9f2e0010ce"></a>
-- [`entry-prototype-format-property-item-containerstack-9f2e0010ce`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-containerstack-9f2e0010ce)
-
 <a id="entry-prototype-format-property-item-corner-9383a06c1f"></a>
 - [`entry-prototype-format-property-item-corner-9383a06c1f`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-corner-9383a06c1f)
 
 <a id="entry-prototype-format-property-item-critterid-d326a60244"></a>
 - [`entry-prototype-format-property-item-critterid-d326a60244`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-critterid-d326a60244)
-
-<a id="entry-prototype-format-property-item-critterslot-9fcb03a6ce"></a>
-- [`entry-prototype-format-property-item-critterslot-9fcb03a6ce`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-critterslot-9fcb03a6ce)
 
 <a id="entry-prototype-format-property-item-customholderentry-4a632f9347"></a>
 - [`entry-prototype-format-property-item-customholderentry-4a632f9347`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-customholderentry-4a632f9347)

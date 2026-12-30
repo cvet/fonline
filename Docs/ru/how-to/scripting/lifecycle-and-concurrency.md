@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"071ffbced14af86b4c3e3a718510ef9cdf4edcbb81dd8519f037d09f358ae5db"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"87593240d5793cb55d8d59141f214ad98f304fc0a83a0a1f79ea1ff127f93118"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для всех скриптовых backend, а затем явно называет правила каждого: AngelScript — в основном тексте, Managed C# и Native C++ — в отдельных разделах. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -218,7 +218,7 @@ Time event остаётся зарегистрированным, пока вы�
 
 Свойства движка принимают только реакции после записи. Движок записывает их вместе с производным состоянием движка, например клетку существа вместе с полем карты, поэтому регистрация преобразующего setter для такого свойства бросает `Engine property accepts post-setters only`. Реакция, которой нужен переход, читает новое значение в post-set handler; свойства, объявленные проектом, сохраняют преобразующие setters.
 
-Списки ID, которые ведёт сам движок, не принимают скриптовых callback вовсе: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя. Движок записывает их посреди перемещения, смены персистентности или уничтожения, где callback мог бы переместить или уничтожить те же сущности. Подписка бросает `Property does not accept post-setters`. Реагируйте на событие самого изменения, например `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` или `Game.OnItemFinish`.
+Списки ID, которые ведёт сам движок, не принимают скриптовых callback вовсе: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` и список `<Entry>Ids` пользовательской записи держателя. Движок записывает их посреди перемещения, смены персистентности или уничтожения, где callback мог бы переместить или уничтожить те же сущности. Подписка бросает `Property does not accept post-setters`. Реагируйте на событие самого изменения, например `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnItemInvIn`, `Game.OnItemInvOut`, `Game.OnItemInit` или `Game.OnItemFinish`.
 
 Managed callbacks разрешают enum-идентификаторы компонентов в точные имена с точкой: `ItemProperty.Component_Value` выбирает `Component.Value`. Правило общее для getters, преобразующих setters и sync/async post-set callbacks. Подчёркивания плоских имён сохраняются.
 
@@ -549,14 +549,13 @@ Suspended continuation может пережить gameplay assumptions, при 
 
 На клиенте сущность, доступная скрипту, никогда не уничтожается во время выполнения скриптового вызова. Сетевые сообщения, загрузка и выгрузка карт, завершённые виды на карте, отключение и shutdown уничтожают сущности только в фазах движка главного цикла, между вызовами скриптов. Клиентский script API, удаляющий сущность, сразу отсоединяет её и передаёт уничтожение в `ClientEngine::DeferTeardown`; `ClientEngine::ProcessDeferredTeardown` выполняет его в начале следующего кадра клиента или маппера и при shutdown:
 
-- `Critter.MoveItemLocally(..., CritterItemSlot.Outside)` убирает предмет из инвентаря с `Ownership = Nowhere` и уничтожает его в этом проходе;
-- `Map.UnloadRuntimeStaticItems` сразу освобождает id и убирает их виды с карты в этом проходе;
+- `Map.UnloadRuntimeStaticItems` сразу освобождает идентификаторы и в этом проходе убирает представления с карты.
 - `Game.Disconnect` закрывает транспорт и разбирает сессию в этом проходе, поэтому `Game.IsConnected()` до него остаётся true, а `OnDisconnected` срабатывает там же.
 
 Отсюда следуют правила для кода, выполняемого внутри скриптового вызова: тел скриптов, обработчиков событий, property callbacks и вызывающего их нативного клиентского кода.
 
 - Не проверяйте `IsDestroyed` у сущности, полученной ранее в том же вызове или переданной в callback: сущность, живая в момент обращения к ней, не может стать уничтоженной до возврата из вызова.
-- Перепроверяйте то, что скрипты ещё могут изменить: принадлежность инвентарю и карте, владельца, слоты и другие свойства. Нативный клиентский код, продолжающий работу после script callback, перепроверяет принадлежность, а не уничтожение, как это делает `CritterView::ApplyAuthoritativeItemSlotMove`.
+- После клиентского обработчика, способного изменить принадлежность, владельца или значимые свойства, проверьте их ещё раз. Уничтожение откладывается до возврата управления движку.
 - Граница времени жизни — кадр. `Yield`, `await`, time events, delayed callbacks и сущности, хранимые между кадрами в полях, статиках или кешах, по-прежнему требуют обработки уничтоженного handle.
 - Движок может вызвать property callback для сущности, которую он уже разбирает. Такая сущность сообщает `IsDestroying`, другие сущности того же разбора могут быть уже уничтожены, и callback, которому нельзя действовать при разборе, проверяет это.
 - Редактирующий API Mapper, например `Game.DeleteEntity` и `Game.UnloadMap`, уничтожает синхронно. Скрипты Mapper после этих вызовов перепроверяют удерживаемые сущности. Клиентский код отображения, общий с Mapper, уничтожение не проверяет, поэтому не удаляйте существо и не выгружайте его карту изнутри callback анимации или поиска пути этого существа или карты: сделайте это после возврата из callback.
@@ -591,7 +590,7 @@ Suspended continuation может пережить gameplay assumptions, при 
 | Миграция persisted critter preload | `Test_EntityLifecycle`, migration и bake tests подключающего проекта. |
 | Authoring или runtime resolution `InitScript` | `Test_AngelScriptServerMapOperations`, специализированные baker tests и bake подключающего проекта. |
 | Lifetime callback/time event сущности | Entity/time-event tests и smoke path destruction либо shutdown. |
-| Отложенный клиентский teardown или клиентский script API, удаляющий сущности | Случаи deferred teardown, slot move, runtime static unload и requested disconnect в `Test_ClientEntityLifetime` и embedded-client путь проекта. |
+| Отложенный клиентский teardown или клиентский script API, удаляющий сущности | Случаи deferred teardown, runtime static unload и requested disconnect в `Test_ClientEntityLifetime` и embedded-client путь проекта. |
 | Lifetime script object или shutdown GC | AngelScript: `Test_AngelScriptCall` и engine shutdown smoke; Managed: callback-GC/load-context tests и managed runtime shutdown smoke. |
 | Только поведение проектного скрипта | Bake подключающего проекта и самый узкий gameplay/scene test. |
 

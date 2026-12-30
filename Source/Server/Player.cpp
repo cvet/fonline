@@ -352,7 +352,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     out_buf->Write(numeric_cast<uint32_t>(send_items.size()));
 
     for (ptr<const Item> item : send_items) {
-        SendItem(*out_buf, item, is_chosen, true, true);
+        SendItem(*out_buf, item, is_chosen, true);
     }
 
     out_buf->Write(vis_mode);
@@ -616,54 +616,22 @@ void Player::Send_Dir(ptr<const Critter> from_cr)
     out_buf->Write(from_cr->GetDir());
 }
 
-void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterItemSlot prev_slot)
+void Player::Send_Inventory(ptr<const Critter> from_cr, const_span<ptr<const Item>> items)
 {
     FO_TRACE_ZONE(Entity);
 
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
 
-    auto controlled_cr {GetControlledCritter()};
-    nptr<const Critter> source_cr {from_cr};
-    bool is_chosen {controlled_cr == source_cr};
-
-    vector<ptr<const Item>> send_items {};
-
-    if (!is_chosen) {
-        auto inv_items {from_cr->GetInvItems()};
-        send_items.reserve(inv_items.size());
-
-        for (ptr<const Item> item : inv_items) {
-            if (item->CanSendItem(true)) {
-                send_items.emplace_back(item);
-            }
-        }
-    }
-
-    CritterItemSlot moved_item_slot {CritterItemSlot::Inventory};
-    ident_t moved_item_id {};
-
-    if (moved_item) {
-        moved_item_slot = moved_item->GetCritterSlot();
-
-        // The slot change itself stays public, the item only where an observer can see it
-        if (is_chosen || moved_item->CanSendItem(true)) {
-            moved_item_id = moved_item->GetId();
-        }
-    }
-
     scoped_lock conn_lock {_connectionLock};
 
-    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMoveItem};
+    ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterInventory};
 
     out_buf->Write(from_cr->GetId());
-    out_buf->Write(prev_slot);
-    out_buf->Write(moved_item_slot);
-    out_buf->Write(moved_item_id);
-    out_buf->Write(numeric_cast<uint32_t>(send_items.size()));
+    out_buf->Write(numeric_cast<uint32_t>(items.size()));
 
-    for (ptr<const Item> item : send_items) {
-        SendItem(*out_buf, item, false, true, true);
+    for (ptr<const Item> item : items) {
+        SendItem(*out_buf, item, false, true);
     }
 }
 
@@ -678,7 +646,7 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
 
     out_buf->Write(item->GetHex());
     out_buf->Write(item->GetDir());
-    SendItem(*out_buf, item, false, false, true);
+    SendItem(*out_buf, item, false, true);
 }
 
 void Player::Send_RemoveItemFromMap(ptr<const Item> item)
@@ -702,7 +670,7 @@ void Player::Send_ChosenAddItem(ptr<const Item> item)
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::ChosenAddItem};
 
-    SendItem(*out_buf, item, true, true, true);
+    SendItem(*out_buf, item, true, true);
 }
 
 void Player::Send_ChosenRemoveItem(ptr<const Item> item)
@@ -872,7 +840,7 @@ void Player::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool 
     out_buf->Write(numeric_cast<uint32_t>(items.size()));
 
     for (ptr<const Item> item : items) {
-        SendItem(*out_buf, item, owned, false, with_inner_entities);
+        SendItem(*out_buf, item, owned, with_inner_entities);
     }
 }
 
@@ -952,17 +920,13 @@ void Player::NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, boo
     NoteOutboundRefs(out_buf, refs);
 }
 
-void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities)
+void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_inner_entities)
 {
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
 
     out_buf.Write(item->GetId());
     out_buf.Write(item->GetProtoId());
-
-    if (with_slot) {
-        out_buf.Write(item->GetCritterSlot());
-    }
 
     auto item_data {item->StoreData(owned)};
     NoteEntityRefs(out_buf, item, owned);

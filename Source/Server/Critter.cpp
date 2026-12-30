@@ -1011,42 +1011,6 @@ auto Critter::HasItems() const noexcept -> bool
     return !_invItems.empty();
 }
 
-auto Critter::GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
-    auto proto {_engine->GetProtoItem(item_pid)};
-    FO_VERIFY_AND_THROW(proto, "Item proto not found", item_pid);
-
-    // Prefer an item actually in the Inventory slot over one equipped elsewhere
-    nptr<Item> another_slot {};
-
-    for (auto& item : _invItems) {
-        if (item->GetProtoId() == item_pid) {
-            if (item->GetCritterSlot() == CritterItemSlot::Inventory) {
-                return item.get();
-            }
-
-            another_slot = item.get();
-        }
-    }
-
-    return another_slot;
-}
-
-auto Critter::GetInvItemBySlot(CritterItemSlot slot) noexcept -> nptr<Item>
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
-    auto it {std::ranges::find_if(_invItems, [&](ptr<Item> item) noexcept -> bool { return item->GetCritterSlot() == slot; })};
-
-    if (it == _invItems.end()) {
-        return nullptr;
-    }
-
-    return it->as_nptr();
-}
-
 auto Critter::GetMapSpectators() -> vector<refcount_ptr<Player>>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -1129,6 +1093,32 @@ void Critter::Broadcast_Teleport(mpos to_hex)
     }
 }
 
+void Critter::Broadcast_Inventory()
+{
+    FO_TRACE_ZONE(Entity);
+
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    // The owner knows every item and hears about each change separately
+    auto observers {GetBroadcastRecipients(GetPlayerForSend())};
+
+    if (observers.empty()) {
+        return;
+    }
+
+    vector<ptr<const Item>> visible_items {};
+
+    for (const auto& item : _invItems) {
+        if (item->CanSendItem(true)) {
+            visible_items.emplace_back(item);
+        }
+    }
+
+    for (refcount_ptr<Player> player : observers) {
+        player->Send_Inventory(this, visible_items);
+    }
+}
+
 void Critter::SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback)
 {
     FO_TRACE_ZONE(Entity);
@@ -1154,19 +1144,6 @@ void Critter::SendAndBroadcast_Moving()
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Moving(this);
-    }
-}
-
-void Critter::SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot)
-{
-    FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
-    Send_MoveItem(this, item, prev_slot);
-
-    for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
-        player->Send_MoveItem(this, item, prev_slot);
     }
 }
 
@@ -1339,16 +1316,6 @@ void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra
 
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_InfoMessage(info_message, extra_text);
-    }
-}
-
-void Critter::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot)
-{
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
-    if (auto player {_player.load(std::memory_order_acquire)}) {
-        player->Send_MoveItem(from_cr, item, prev_slot);
     }
 }
 

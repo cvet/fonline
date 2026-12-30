@@ -60,8 +60,6 @@ public:
         mdir Dir {};
         bool IsCritter {};
         bool IsItem {};
-        CritterItemSlot Slot {CritterItemSlot::Inventory};
-        any_t StackId {};
         nptr<const ProtoEntity> Proto {};
         optional<Properties> Props {};
         vector<unique_ptr<EntityBuf>> Children {};
@@ -496,6 +494,7 @@ private:
     auto IsInspectorValueSameAsProto(ptr<const Entity> entity, ptr<const Property> prop, string_view value_text) const -> bool;
     void UpdateLocalConfigValue(CacheStorage& cache, string_view key, string_view value) const;
     void SetSelectionContour(ptr<ClientEntity> entity, ucolor color) const;
+    void RefreshCritterView(ptr<CritterHexView> cr, bool no_smooth = false);
     void DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item);
     void DrawGeometryAnglePreview(ptr<const ProtoItem> proto);
     void ReportGeometryWarnings(ptr<const ItemHexView> item);

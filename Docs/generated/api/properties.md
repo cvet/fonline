@@ -178,17 +178,11 @@ Continue with the [canonical reference](../../en/reference/script-api/properties
 <a id="symbol-script-property-item-containerid-af65b2ab4d"></a>
 - [`symbol-script-property-item-containerid-af65b2ab4d`](../../en/reference/script-api/properties.md#symbol-script-property-item-containerid-af65b2ab4d)
 
-<a id="symbol-script-property-item-containerstack-7c0de67de6"></a>
-- [`symbol-script-property-item-containerstack-7c0de67de6`](../../en/reference/script-api/properties.md#symbol-script-property-item-containerstack-7c0de67de6)
-
 <a id="symbol-script-property-item-corner-d797ec5ae8"></a>
 - [`symbol-script-property-item-corner-d797ec5ae8`](../../en/reference/script-api/properties.md#symbol-script-property-item-corner-d797ec5ae8)
 
 <a id="symbol-script-property-item-critterid-15f2518642"></a>
 - [`symbol-script-property-item-critterid-15f2518642`](../../en/reference/script-api/properties.md#symbol-script-property-item-critterid-15f2518642)
-
-<a id="symbol-script-property-item-critterslot-b202f24690"></a>
-- [`symbol-script-property-item-critterslot-b202f24690`](../../en/reference/script-api/properties.md#symbol-script-property-item-critterslot-b202f24690)
 
 <a id="symbol-script-property-item-customholderentry-3f78b912f4"></a>
 - [`symbol-script-property-item-customholderentry-3f78b912f4`](../../en/reference/script-api/properties.md#symbol-script-property-item-customholderentry-3f78b912f4)

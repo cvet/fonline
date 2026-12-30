@@ -1833,7 +1833,7 @@
     {
       "id": "scripting-mechanics-equip-slot-server-rule",
       "category": "scripting",
-      "question": "A client-side check decides which items may go into the armor slot. Why is it not enough, where must the rule run, and why can a script not veto the move before it happens?",
+      "question": "A client checks which items fit the armor slot. Where must the rule run and how does the server deliver both sides of an equipment exchange?",
       "primary_document_id": "recipe-equip-slot",
       "supporting_document_ids": [
         "recipe-validated-action",
@@ -1848,7 +1848,7 @@
           "max_rank": 3
         },
         {
-          "query": "no event before item move OnCritterItemMoved fires after slot committed audit repair",
+          "query": "equipment exchange EquippedAt OwnerSync TryEquip project event OnEquipmentChanged",
           "expected_document_ids": [
             "recipe-equip-slot"
           ],
@@ -1863,23 +1863,23 @@
           "anchor": "authority-and-sync",
           "required_terms": [
             "Player.GetControlledCritter()",
-            "Critter.CritterSlotSendData"
+            "item.RefreshVisibility()"
           ]
         },
         {
-          "id": "equip-no-veto",
-          "description": "State that the Engine has no pre-move veto event.",
+          "id": "equip-project-rule",
+          "description": "Explain how project code refuses an invalid move and publishes a complete change.",
           "document_id": "recipe-equip-slot",
           "anchor": "pitfalls-and-anti-patterns",
           "required_terms": [
-            "Game.OnCritterItemMoved",
+            "TryEquip",
             "slot_rule",
-            "Slot is not allowed"
+            "OnEquipmentChanged"
           ]
         }
       ],
       "forbidden_assumptions": [
-        "Do not assume the Engine offers an event that can veto an item move before it is committed, or that a client-side rule protects the server."
+        "Do not assume that changing a single property publishes the whole exchange or that a client-side rule protects the server."
       ]
     },
     {

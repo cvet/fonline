@@ -22,9 +22,6 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 <a id="symbol-migration-property-item-critid-945e69cf64"></a>
 - [`symbol-migration-property-item-critid-945e69cf64`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-critid-945e69cf64)
 
-<a id="symbol-migration-property-item-critslot-310bece15f"></a>
-- [`symbol-migration-property-item-critslot-310bece15f`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-critslot-310bece15f)
-
 <a id="symbol-migration-property-item-iscolorize-5edb6124c0"></a>
 - [`symbol-migration-property-item-iscolorize-5edb6124c0`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-iscolorize-5edb6124c0)
 
@@ -81,9 +78,6 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 
 <a id="symbol-migration-property-critter-remove-showcritterdist3-dec965beb3"></a>
 - [`symbol-migration-property-critter-remove-showcritterdist3-dec965beb3`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-remove-showcritterdist3-dec965beb3)
-
-<a id="symbol-migration-property-item-slot-c6f49a1b48"></a>
-- [`symbol-migration-property-item-slot-c6f49a1b48`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-slot-c6f49a1b48)
 
 <a id="symbol-migration-property-item-subitemids-34ff1917dc"></a>
 - [`symbol-migration-property-item-subitemids-34ff1917dc`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-subitemids-34ff1917dc)

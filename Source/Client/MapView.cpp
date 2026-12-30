@@ -233,16 +233,20 @@ void MapView::LoadFromFile(string_view map_name, string_view file_name, const st
             MapLoader::ValidateItemProperties(props, *proto->GetProperties(), proto->GetName(), id);
 
             auto props_ptr {make_nptr(&props)};
-            auto item {safe_alloc::make_refcounted<ItemHexView>(this, id, proto, props_ptr)};
+            auto ownership {props.GetValueFast<ItemOwnership>(proto->GetPropertyOwnership())};
 
-            if (item->GetOwnership() == ItemOwnership::MapHex) {
+            // The map draws only the items that lie on it. Editing tells them from held items by the view type
+            if (ownership == ItemOwnership::MapHex) {
+                auto item {safe_alloc::make_refcounted<ItemHexView>(this, id, proto, props_ptr)};
+
                 if (auto hex {item->GetHex()}; !_mapSize.is_valid_pos(hex)) {
                     item->SetHex(_mapSize.clamp_pos(hex));
                 }
 
                 AddItemInternal(item);
             }
-            else if (item->GetOwnership() == ItemOwnership::CritterInventory) {
+            else if (ownership == ItemOwnership::CritterInventory) {
+                auto item {safe_alloc::make_refcounted<ItemView>(_engine, id, proto, props_ptr)};
                 auto cr {GetCritter(item->GetCritterId())};
 
                 if (!cr) {
@@ -251,7 +255,8 @@ void MapView::LoadFromFile(string_view map_name, string_view file_name, const st
 
                 cr->AddRawInvItem(item);
             }
-            else if (item->GetOwnership() == ItemOwnership::ItemContainer) {
+            else if (ownership == ItemOwnership::ItemContainer) {
+                auto item {safe_alloc::make_refcounted<ItemView>(_engine, id, proto, props_ptr)};
                 auto cont {GetItem(item->GetContainerId())};
 
                 if (!cont) {

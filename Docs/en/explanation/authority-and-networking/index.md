@@ -584,12 +584,12 @@ First check the [property declaration](../entity-and-property-model/index.md#pro
 | --- | --- | --- |
 | `Player` | That player's client | Same client |
 | `Critter` | Its controlling player, if any | Controller and current observers |
-| Direct inventory item | Controller if the item can be sent | Controller and eligible observers, subject to slot rules |
+| Direct inventory item | Controller if the item can be sent | Controller and observers allowed by the inventory visibility rule |
 | Dynamic item on a map hex | None | Players who see the item and eligible map spectators |
 | `Map` or `Location` | None | Players and spectators on the corresponding map or maps |
 | `Game` | None | Connected players receiving global state |
 
-`Item::CanSendItem` excludes hidden items. Inventory delivery also requires an enabled slot (`Critter.CritterSlotEnabled`). Sending to observers additionally requires `Critter.CritterSlotSendData` for that slot. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
+`Item::CanSendItem` excludes hidden items. Observers receive an inventory item only if the optional `CheckInventoryItemVisibility(item)` rule permits it. The default is private. `ServerEngine::OnSendItemValue` skips static items, items without an ID, unplaced items and items inside other items. An item's project-defined owner ID gives its holder no network privileges. Custom entities use [holder-entry rules](../entity-and-property-model/index.md#inner-entities-and-holders).
 
 **Writes from clients** have a separate permission check. `Player`, `Chosen` and `ChosenItem` accept a synchronized property with `ModifiableByClient` or `ModifiableByAnyClient`. Public targets require both `PublicSync` and `ModifiableByAnyClient`. The usual client property path has no custom-entity write route. During a client write, the server suppresses an immediate echo of that entity and property to the sender. If the game needs an explicit acceptance or refusal, send a request and a separate reply.
 
@@ -647,18 +647,9 @@ Relevant tests include:
 
 ## Change routing
 
-`CritterMoveItem` carries the previous and current slots and the moved item's id, which is zero
-when the receiver is not the owner and the item is not public; an observer also
-receives the critter's public inventory snapshot. Equal slots mark a refresh.
-For the chosen inventory, the client also moves the occupant of an exclusive
-destination slot into the previous slot. Inventory and other multi-item slots
-keep their other occupants. Applying the message after a predicted local swap
-is idempotent: a peer already in the previous slot stays there.
-`ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers` covers both
-directions, predicted echoes, missing item IDs and multi-item destinations
-through the production `CritterView` helper with either scripting backend.
-The AngelScript integration case `AngelScriptClientLogsInThroughARemoteCall` additionally
-exercises server-initiated swaps and predicted echoes over the real connection.
+`NetMessage::CritterInventory` (93) replaces the inventory that an observer sees. It carries the critter id and a `uint32` count, then the id, prototype, public properties and visible inner entities of each item. An empty replacement clears the last visible item. The server sends it after a visible item enters or leaves the inventory, after an item's `Hidden` changes and on `Item.RefreshVisibility()`. The owner never receives this message. Separate messages tell the owner about every added and removed item, and ordinary property updates deliver the changed values.
+
+Between two replacements an observer receives a changed `PublicSync` property of an item only while the [inventory visibility rule](../runtime/server.md#bounded-map-views) admits that item. A write that changes the rule's answer neither adds the item to the observer's view nor removes it. After such writes call `Item.RefreshVisibility()` once. The replacement covers every item of the critter. `InventoryVisibilityChangesReachObserversWithTheNextRefresh` checks this delivery over a real connection.
 
 - Binary framing and hash serialization: `Source/Common/NetBuffer.*`.
 - Encryption and peer authentication: `Source/Common/SecureChannel.*` and `Source/Common/NoiseProtocol.*`.

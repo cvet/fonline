@@ -140,7 +140,8 @@ public:
     using SnapshotEligibilityCheck = copyable_function<vector<ServerSnapshotEligibilityIssue>(ptr<const ServerEngine>)>;
     using QuiescenceCallback = function<void(const ServerQuiescenceState&)>;
 
-    explicit ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot = std::nullopt);
+    // Tests set hooks through `configure_hooks`, because the constructor already starts the server
+    explicit ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot = std::nullopt, function<void(ServerHooks&)> configure_hooks = {});
 
     ServerEngine(const ServerEngine&) = delete;
     ServerEngine(ServerEngine&&) noexcept = delete;
@@ -311,9 +312,12 @@ public:
     // Runs while the server prepares initial controlled-critter state for its player
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterSendInitialInfo, ptr<Critter> /*cr*/);
-    // Runs after an item enters, leaves, or changes slot in a critter inventory; `fromSlot` reports its previous slot
+    // Runs after the item is attached to the inventory
     ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterItemMoved, ptr<Critter> /*cr*/, ptr<Item> /*item*/, CritterItemSlot /*fromSlot*/);
+    FO_ENTITY_EVENT(OnItemInvIn, ptr<Critter> /*cr*/, ptr<Item> /*item*/);
+    // Runs after the item is detached from the inventory of a critter that is not being destroyed
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnItemInvOut, ptr<Critter> /*cr*/, ptr<Item> /*item*/);
     // Runs once before an item's own initialization script; `firstTime` distinguishes creation from restore
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnItemInit, ptr<Item> /*item*/, bool /*firstTime*/);

@@ -14,6 +14,61 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-30
 
+### Added
+
+- `Item.RefreshVisibility()` works for an inventory item as well. It asks the visibility rule about every item of the critter again and replaces the inventory that observers see. See [inventory delivery](../explanation/authority-and-networking/index.md#change-routing).
+- Server events `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)` report every item that enters or leaves the inventory of a live critter.
+- A project decides which inventory items observers see. A native script library claims the rule with `SetInventoryItemVisibilityHook` and a native extension with `ServerHooks::SetInventoryItemVisibility`. See [visibility rules](../explanation/runtime/server.md#bounded-map-views).
+- The client has `Critter.GetItems(protoId)` too. Before, only the server had it.
+
+### Changed
+
+- Projects own equipment rules, moves within one inventory and their notifications. The Engine tracks the holder of an item and signals when it changes. An equipment slot is an ordinary project property. The [equipment example](../how-to/mechanics/equip-slot.md) shows an exchange of two items.
+- Projects own the grouping of items inside a container. The Engine records which container holds an item, `Item.GetItems()` returns all of its contents, and `Item.ContainerStack` is gone. The [container example](../how-to/mechanics/container-transfer.md) groups contents by a project property.
+
+### Fixed
+
+- Mapper treats an item that a map file puts into an inventory or a container like any other held item. Deleting such an item through `Game.DeleteEntity`, `Game.DeleteEntities` or the `mapper.delete` agent tool, or changing its `Dir` or `PicMap`, failed with `Lookup failed in vec`.
+- Mapper redraws a critter when the items that it holds change and after a map is loaded. If this redraw fails, Mapper reports the error, keeps the edit and opens the map.
+
+### Migration
+
+For `2026.1.304-dev` to `2026.1.305-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+
+1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
+
+```angelscript
+///@ Enum CritterItemSlot Inventory = 0
+///@ Enum CritterItemSlot Outside = 255
+///@ MigrationRule Property Item Rename CritSlot CritterSlot
+///@ MigrationRule Property Item Rename Slot CritterSlot
+///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent
+```
+
+   `PublicSync` shows the slot to every client that receives the item. Use `OwnerSync` if observers do not need it. The Engine no longer resets the slot. An item keeps the value when it leaves an inventory, and `Game.CloneItem`, a map or a prototype can give one to a new item. Clear it in `Game.OnItemInvOut`, and in `Game.OnItemInit` when `firstTime` is true. Restore retains stored values. The `Next slot` button is gone from Mapper. The inspector edits the value instead, and it shows only the properties that the project's `Game.OnInspectorProperties` handler returns. Return `ItemProperty.CritterSlot` there for an item whose `Ownership` is `CritterInventory`. Keep `CritterSlot = Main` in maps only if that value exists. For starting equipment apply a separate project rule in `Game.OnItemInvIn`. Script references without declarations fail to compile and an unknown property or enum in text fails to bake. A missing property can be skipped during database restore, so verify the declarations before opening the database.
+
+   Removing `Item.CritterSlot` and `Item.ContainerStack` shifts the built-in `ItemProperty` indices: `ContainerId` moves down by one, the 38 properties after `ContainerStack` and all project properties by two. Use the generated names. Convert any raw numeric copies through the old name table before loading them with the new metadata.
+
+2. **Policy and visibility.** Remove `Critter.CritterSlotEnabled` (default `true true`), `Critter.CritterSlotMultiItem` (`true false`) and `Critter.CritterSlotSendData` (`false true`) from all profiles. Implement the enabled and shared positions in the project. Reject disabled positions before a move and migrate any saved occupants before retiring a position. By default the owner receives every non-hidden item and observers receive none. To retain public equipment, claim the inventory visibility rule. A native script library calls `ctx.SetInventoryItemVisibilityHook(fn)` and a native extension calls `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The function receives the item and should reproduce the enabled and public flags for its current position. After changing a value that the function reads, the slot included, call `item.RefreshVisibility()`. `HasAllVisibilityHooks()` now requires this rule too. A project that checks it without public equipment claims the rule with a function that returns false. `Item.IsPublic()` uses the same decision. Every recipient sees all `PublicSync` properties of that item. Check for obsolete settings explicitly, including generated configurations. The bake reports a leftover one only as `Unknown setting <name> = <value>` in its log.
+
+3. **Server.** Replace `cr.ChangeItemSlot(itemId, slot)` with a project operation. Validate ownership and both destinations, write the displaced item first and the moving item second, call `item.RefreshVisibility()` once if observers see equipment, then fire project events. The owner receives the writes in this order. Fire the project event of the displaced item first as well if handlers rely on the previous swap order. Replace server `Game.OnCritterItemMoved(cr, item, fromSlot)` membership cases with `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)`. On exit `CritterId` is zero, `Ownership` is `Nowhere` and the item still has its project values. If the previous owner is already `Destroying`, the Engine skips `OnItemInvOut`, so clear the slot in `OnCritterFinish` too if that handler transfers items to a live critter. A saved inventory loads directly, without these events.
+
+4. **Client and Mapper.** Remove `cr.MoveItemLocally(itemId, swapItemId, toSlot)` and client `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, localCall)`. Use the existing client `OnItemInvIn(item)` and `OnItemInvOut(item)` for membership. Request moves through a project remote call. Render the delivered values and use a project notification for actions that require the complete result. The values of an exchange arrive one by one, so the setter of the first item runs before the second item changes. The Engine no longer predicts a drop or swap. Native `AddMapperInvItem(id, proto, props)` reads project properties. `AddReceivedInvItem(id, proto, props_data)` no longer takes a slot.
+
+5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
+
+6. **Container contents.** Drop the last argument of `Game.MoveItem(item, toCont, stackId)`, `Game.MoveItems(items, toCont, stackId)` and `container.AddItem(pid, stackId)`, and replace `container.GetItems(stackId)` with `container.GetItems()`. If every call passed an empty key, nothing else changes. If a project groups items by the key, declare a project property, write it before the move and filter `container.GetItems()` by it. To keep the stored values, declare the property under the same name:
+
+```angelscript
+///@ Property Item Common any ContainerStack Mutable Persistent
+```
+
+   Otherwise declare `///@ MigrationRule Property Item Remove ContainerStack`. The Engine no longer clears the key when an item leaves its container, so a project that keeps the property clears it itself. A second `Game.MoveItem` into the same container is now always a no-op, including a move that only changed the key: write the project property instead. Native callers use `AddItemToContainer(item)`, `ItemManager::MoveItem(item, to_cont)`, `AddMapperInnerItem(id, proto, props)` and `GetInnerItems()`, which returns an empty list for an empty container and replaces `GetAllInnerItems()`. `ItemView::AddReceivedInnerItem` had no callers and is removed. Mapper copies the property with the other values of an item, and the unsynchronized placement exception of the map format no longer covers it, so a map that authors the project property needs a synchronized or server-only declaration.
+
+7. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.304-dev - 2026-12-30
+
 ### Fixed
 
 - Unit tests no longer fail only because the machine is busy. `Threading` gives a sleep more attempts, for up to 10 seconds, before it reports a missed limit. The slow-link updater tests count server timeouts up to the end of the download. After that the client checks the pack without answering pings, and a loaded machine could let a short test timeout expire.

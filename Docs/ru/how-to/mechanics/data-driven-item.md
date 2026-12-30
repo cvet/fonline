@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Поведение предмета, выбираемое данными
-<!-- docs-translation: {"document_id":"recipe-data-driven-item","locale":"ru","source_path":"Docs/en/how-to/mechanics/data-driven-item.md","source_sha256":"06c680ccd5953adbf81162d3d08c4186a911342f65789bb551455d7139753245"} -->
+<!-- docs-translation: {"document_id":"recipe-data-driven-item","locale":"ru","source_path":"Docs/en/how-to/mechanics/data-driven-item.md","source_sha256":"b5c9f7af22c52e2009c7e0fa7f566618d7d2b4c3596a0d6bdd043de42f2c9538"} -->
 Предмет должен быть лекарством потому, что так сказано в его прототипе, а не потому, что скрипт перечисляет идентификаторы прототипов. Этот рецепт делает вид предмета компонентом свойств прототипа, один раз задаёт состояние каждого предмета через `InitScript` прототипа, читает настроечный предел из настройки в момент использования и добавляет проверку контента и правило переименования, которые удерживают данные в порядке. Игровая политика (чего стоит лекарство, какие бывают виды) остаётся в контенте и настройках.
 
 | Backend | Статус |
@@ -236,10 +236,11 @@ InitScript = DataDrivenItem::InitRemedy
     location.MakePersistent(true);
 
     ident crId = cr.Id;
+    ident tonicId = tonic.Id;
     Game.UnloadCritter(cr);
 
     Critter restored = Game.LoadCritter(crId, false, map);
-    Item? restoredTonic = restored.GetItem(TonicPid);
+    Item? restoredTonic = restored.GetItem(tonicId);
     if (restoredTonic == null) {
         Testing::Fail(ctx, "The inventory item did not come back with its critter");
         return;

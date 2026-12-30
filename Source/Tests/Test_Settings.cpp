@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "AnyData.h"
 #include "Application.h"
 #include "CacheStorage.h"
 #include "ConfigFile.h"
@@ -1335,7 +1336,7 @@ TEST_CASE("AppSettingsAppendExpandsFileBeforeApplyingValue", "[settings]")
 
 TEST_CASE("SettingsAppendKeepsPlusFromEnvironmentValue", "[settings]")
 {
-    constexpr auto name {"LF_TEST_APPEND_SETTING_VALUE"};
+    constexpr char name[] {"LF_TEST_APPEND_SETTING_VALUE"};
     auto original {make_nptr(std::getenv(name))};
     optional<string> previous {original ? optional<string> {original.get()} : std::nullopt};
     auto cleanup {scope_exit([&]() noexcept {
@@ -2888,7 +2889,6 @@ TEST_CASE("SettingValueParsingPreservesValidOperationsAndRejectedValues", "[sett
 {
     GlobalSettings settings {true};
     settings.SetupDefaultSettings();
-    CHECK(settings.Critter.CritterSlotEnabled == vector<bool> {true, true});
     CHECK(settings.Common.SecretSettingTokens == vector<string> {"secret", "token", "password", "apikey", "dbstorage"});
     settings.SetSettingValue("Render.Sleep", "7");
     settings.SetSettingValue("Render.Sleep", "+3");
@@ -2904,13 +2904,14 @@ TEST_CASE("SettingValueParsingPreservesValidOperationsAndRejectedValues", "[sett
     settings.SetSettingValue("Common.NonInteractive", "False");
     CHECK_FALSE(settings.Common.NonInteractive);
 
-    settings.SetSettingValue("Critter.CritterSlotEnabled", "True False");
-    CHECK_THROWS(settings.SetSettingValue("Critter.CritterSlotEnabled", "True invalid"));
-    CHECK(settings.Critter.CritterSlotEnabled == vector<bool> {true, false});
-    settings.SetSettingValue("Critter.CritterSlotEnabled", "+True");
-    CHECK(settings.Critter.CritterSlotEnabled == vector<bool> {true, false, true});
+    auto flags {AnyData::ParseValue("True False", false, true, AnyData::ValueType::Bool)};
+    REQUIRE(flags.AsArray().Size() == 2);
+    CHECK(flags.AsArray()[0].AsBool());
+    CHECK_FALSE(flags.AsArray()[1].AsBool());
+    CHECK_THROWS(AnyData::ParseValue("True invalid", false, true, AnyData::ValueType::Bool));
 
     settings.SetSettingValue("Common.SecretSettingTokens", "first second");
+    CHECK(settings.Common.SecretSettingTokens == vector<string> {"first", "second"});
     settings.SetSettingValue("Common.SecretSettingTokens", "+third");
     CHECK(settings.Common.SecretSettingTokens == vector<string> {"first", "second", "third"});
 }

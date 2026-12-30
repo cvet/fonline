@@ -193,8 +193,10 @@ Inventory, Messages, Maps, and ten custom slots.
 An item prototype whose picture has sprite geometry can be placed facing a chosen
 angle; see [placement direction](#placement-direction).
 
-The Inspector parses values through the same property system used by mapper
-automation. It supports scalar values, arrays, and registered structs. Invalid
+The Inspector shows the type, the id, the prototype and the properties that the
+project's `Game.OnInspectorProperties` handler returns for the selected entity. It
+parses values through the same property system used by mapper automation. It
+supports scalar values, arrays, and registered structs. Invalid
 text is not a partial edit. `PageUp` and `PageDown` move through property
 rows; `Escape` first cancels the active property edit, then clears selection or
 placement.

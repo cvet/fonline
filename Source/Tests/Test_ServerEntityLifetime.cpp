@@ -1687,11 +1687,14 @@ TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][ob
     ServerHooks hooks {};
     CHECK_FALSE(hooks.HasAllVisibilityHooks());
 
-    string_view missing {GENERATE("", "CritterVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
+    string_view missing {GENERATE("", "CritterVisibility", "InventoryItemVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
     CAPTURE(missing);
 
     if (missing != "CritterVisibility") {
         hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "InventoryItemVisibility") {
+        hooks.SetInventoryItemVisibility("Test", [](ptr<const Item>) { return true; });
     }
     if (missing != "ItemVisibility") {
         hooks.SetItemVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; });
