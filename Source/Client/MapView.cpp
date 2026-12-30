@@ -1108,8 +1108,7 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     DrawOrderType draw_order {MapSpriteList::GetItemDrawOrder(*item)};
     int8_t sub_layer {item->GetDrawOrderSubLayer()};
 
-    // A standing item with sprite geometry is drawn as clipped strips, each ordered and lit by its own hex
-    // but placed at the origin screen position, so the strips join into the full sprite
+    // Strips sort by their own hex but meet at the same light sample and share the item's screen origin
     vector<ItemStrip> strips {};
 
     if (!extra_draw) {
@@ -1120,8 +1119,24 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
         for (size_t i {0}; i < strips.size(); i++) {
             const ItemStrip& strip {strips[i]};
             auto strip_spr {i == 0 ? item->AddSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset)};
-            strip_spr->SetClipX(strip.Left, strip.Right);
+
+            optional<mpos> left {};
+            optional<mpos> right {};
+
+            if (i > 0) {
+                left = strips[i - 1].Hex;
+            }
+
+            if (i + 1 < strips.size()) {
+                right = strips[i + 1].Hex;
+            }
+
+            strip_spr->SetClipX(strip.Left, strip.Right, left, right);
             strip_spr->SetItemOwner(item, false);
+
+            if (!item->GetNoLightInfluence() && draw_order >= DrawOrderType::PreLight) {
+                SetupSpriteLight(strip_spr, item->GetCorner());
+            }
 
             AddSpriteToChain(field, strip_spr);
         }
@@ -2402,32 +2417,41 @@ void MapView::CalculateHexLight(ptr<Field> field)
 void MapView::SetupSpriteLight(ptr<MapSprite> mspr, CornerType corner)
 {
     mpos hex {mspr->GetHex()};
+    optional<mpos> left {mspr->GetStripLightLeftHex()};
+    optional<mpos> right {mspr->GetStripLightRightHex()};
 
-    if (hex.x < 1 || hex.x >= _mapSize.width - 1 || hex.y < 1 || hex.y >= _mapSize.height - 1) {
+    if (!left && !right && (hex.x < 1 || hex.x >= _mapSize.width - 1 || hex.y < 1 || hex.y >= _mapSize.height - 1)) {
         mspr->SetLight(nullptr, nullptr, nullptr);
         return;
     }
 
-    // Fields are written here so that the sprite keeps the addresses a later light change updates
-    auto light_at {[this, hex](int32_t ox, int32_t oy) -> ptr<const ucolor> {
-        mpos light_hex {numeric_cast<mcoord_t>(hex.x + ox), numeric_cast<mcoord_t>(hex.y + oy)};
+    // Both sides of a cut average the same two live fields. Only open edges follow the item corner
+    auto light_at {[this, hex](optional<mpos> neighbour, int32_t ox, int32_t oy) -> ptr<const ucolor> {
+        if (neighbour) {
+            return &_hexField->GetCellForWriting(*neighbour)->Light;
+        }
+
+        ipos32 pos {hex.x + ox, hex.y + oy};
+        mpos light_hex {_mapSize.is_valid_pos(pos) ? _mapSize.from_raw_pos(pos) : hex};
         return &_hexField->GetCellForWriting(light_hex)->Light;
     }};
+
+    ptr<const ucolor> center {&_hexField->GetCellForWriting(hex)->Light};
 
     switch (corner) {
     case CornerType::EastWest:
     case CornerType::East:
-        mspr->SetLight(light_at(0, 0), light_at(-1, 0), light_at(1, 0));
+        mspr->SetLight(center, light_at(right, -1, 0), light_at(left, 1, 0));
         break;
     case CornerType::NorthSouth:
     case CornerType::West:
-        mspr->SetLight(light_at(0, 0), light_at(0, 1), light_at(0, -1));
+        mspr->SetLight(center, light_at(right, 0, 1), light_at(left, 0, -1));
         break;
     case CornerType::South:
-        mspr->SetLight(light_at(0, 0), light_at(-1, 0), light_at(0, -1));
+        mspr->SetLight(center, light_at(right, -1, 0), light_at(left, 0, -1));
         break;
     case CornerType::North:
-        mspr->SetLight(light_at(0, 0), light_at(0, 1), light_at(1, 0));
+        mspr->SetLight(center, light_at(right, 0, 1), light_at(left, 1, 0));
         break;
     }
 }

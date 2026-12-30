@@ -1,5 +1,25 @@
 # Documentation Verification Report
 
+## 2026-12-29 - Item strip lighting after the mounted rider update
+
+Reviewed the incoming range from `c45891019694a28b2e00367d8e03fc56ca589a61`
+to `77b8f0816bb496e17357f766c65cc0b2e454045e`. The latter measures a mounted
+model's attachments in its active clip. Its model bounds test and exception
+review entry remain intact alongside the strip lighting changes. The incoming
+range did not alter the generated contracts.
+
+The rendering, client and item presentation guides now explain how neighboring
+strips share live light samples. The generated script type references follow
+the new source lines in `MapSprite.h`. The migration notes for 2026.1.303-dev
+cover the native rebuild. The sprite geometry format and network protocol
+are unchanged. Before integration the focused Windows run passed 47 cases,
+including the shared vertex colors and a change of corner on a visible item.
+The original patch has the same stable Git patch ID on both bases. After
+integration the contract check found no changes across the 17 domains. The
+API model, reference pages, public index, documentation validation and version
+checks passed. The native layout, module and exception checks found no errors.
+The earlier Windows test counts apply to the build before integration.
+
 ## 2026-12-27 - Direct movement after the dependency update
 
 Reviewed the incoming range from `44d9990456359ea7e7c68f7b43b4f7520be0dec0`

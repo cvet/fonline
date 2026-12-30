@@ -119,6 +119,8 @@ public:
     [[nodiscard]] auto GetItemOwner() const noexcept -> nptr<ItemHexView> { return _itemOwner; }
     [[nodiscard]] auto IsItemHitTestWhenHidden() const noexcept -> bool { return _itemHitTestWhenHidden; }
     [[nodiscard]] auto GetClipX() const noexcept -> optional<pair<int32_t, int32_t>> { return _clipX; }
+    [[nodiscard]] auto GetStripLightLeftHex() const noexcept -> optional<mpos> { return _stripLightLeftHex; }
+    [[nodiscard]] auto GetStripLightRightHex() const noexcept -> optional<mpos> { return _stripLightRightHex; }
     [[nodiscard]] auto GetClipMapX() const noexcept -> optional<pair<int32_t, int32_t>>;
     [[nodiscard]] auto IsClipXOrigin() const noexcept -> bool;
     [[nodiscard]] auto IsBodyStrip() const noexcept -> bool { return _bodyStrip; }
@@ -143,7 +145,7 @@ public:
     void SetLitParticle(bool lit_particle) noexcept;
     void SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept;
     void SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_override) noexcept;
-    void SetClipX(int32_t left, int32_t right) noexcept;
+    void SetClipX(int32_t left, int32_t right, optional<mpos> light_left = {}, optional<mpos> light_right = {}) noexcept;
     void ResetClipX() noexcept;
     void SetBodyStrip(int32_t left, int32_t right, mpos sort_hex);
     void SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift, int32_t sort_shift);
@@ -179,6 +181,8 @@ private:
     // Horizontal draw and hit range [left, right) in map pixels from the hex center, or from the sprite root for a body
     // strip; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipX {};
+    optional<mpos> _stripLightLeftHex {};
+    optional<mpos> _stripLightRightHex {};
     bool _bodyStrip {};
     // Vertical draw and hit range [top, bottom) in map pixels from the hex center raised by the elevation; absent draws the whole sprite
     optional<pair<int32_t, int32_t>> _clipY {};

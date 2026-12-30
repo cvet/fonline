@@ -65,7 +65,7 @@ Both routes give an item a picture, a footprint, a draw order and a place in the
 | Facing | One prototype per facing. A shared parent holds the common properties; each child sets its own `PicMap`, `Offset` and `MultihexLines`. The item `Dir` does not change the picture or the footprint. | One prototype for the family. The item `Dir` (the prototype default, `Map.AddItem` and `Game.MoveItem` with a `dir`, or the Mapper) selects the nearest angle on the circle, a tie going to the smaller angle. |
 | Footprint | Written by hand in `MultihexLines` (and `MultihexMesh`) for each facing prototype. The Engine never compares it with the picture. | Computed by the `SpriteGeometry` baker from the box of every angle and stored in a per-pack index. |
 | `Offset` | The prototype or item `Offset` places the picture. It moves the picture only, never the footprint or the sort hex. | The DirAngle sections place the picture, and the baked `ScreenShift` of the angle is added when the item is drawn. A prototype `Offset` still adds on top. |
-| Drawing | One sprite, sorted by the one hex the item stands on. | Vertical strips of the one picture, each sorted and lit by its own footprint hex. |
+| Drawing | One sprite, sorted by the one hex the item stands on. | Each vertical strip sorts by its footprint hex. Adjacent strips share the same light at their common edge. |
 
 ### Without geometry
 
@@ -134,7 +134,9 @@ This is the largest practical difference.
 
 `DrawOrderSubLayer` only breaks ties between sprites of the same row and layer. It does not make a large sprite sort by more than one hex.
 
-**With geometry** there is no setting: the picture of a standing item is cut into vertical strips, and each strip sorts, is lit and takes part in the transparent egg by the footprint hex it belongs to. A critter beside the far end of a wide object is ordered against the strip at that end instead of the whole sprite. Tiles, `DrawFlatten` items, sprites that cannot draw a region (such as particles drawn directly in the scene), and angles with a single strip get no vertical strips and are drawn at the main hex as without geometry; a dynamic `DrawFlatten` item is still cut into [ground bands](../rendering/index.md#ground-bands-of-flattened-sprites). See [strips of items with sprite geometry](../rendering/index.md#strips-of-items-with-sprite-geometry).
+**With geometry** the engine automatically cuts a standing item's picture into vertical strips. Each strip uses its footprint hex for sorting and the transparent egg. The light at each shared edge is the average of the two strips' hex lights. A critter beside the far end of a wide object sorts against the strip at that end.
+
+Tiles, `DrawFlatten` items, sprites that cannot draw a region (such as particles drawn directly in the scene), and angles with a single strip get no vertical strips and are drawn at the main hex as without geometry. A dynamic `DrawFlatten` item is still cut into [ground bands](../rendering/index.md#ground-bands-of-flattened-sprites). See [strips of items with sprite geometry](../rendering/index.md#strips-of-items-with-sprite-geometry).
 
 ## Distance and interaction
 

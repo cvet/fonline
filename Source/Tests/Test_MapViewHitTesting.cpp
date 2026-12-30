@@ -801,6 +801,87 @@ TEST_CASE("MapViewGeometryItemDrawsStrips")
             CHECK(map->GetItemAtScreen(second_pixel, item_egg, 0, true).first == item);
         }
 
+        SECTION("ACommonEdgeUsesBothStripHexesAcrossColumnParities")
+        {
+            for (mpos base : {mpos {8, 8}, mpos {13, 12}}) {
+                CAPTURE(base.x, base.y);
+                ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), base, nullptr)};
+                map->InstantScrollTo(base);
+                map->RebuildMap();
+
+                auto sprites {get_strips(item)};
+                REQUIRE(sprites.size() == 2);
+                auto a {sprites[0]};
+                auto b {sprites[1]};
+                REQUIRE(a->GetHex() == base);
+                mpos next {base};
+                REQUIRE(GeometryHelper::MoveHexByDir(next, mdir(hdir::East), map->GetSize()));
+                REQUIRE(b->GetHex() == next);
+                REQUIRE(item->GetCorner() == CornerType::NorthSouth);
+                REQUIRE_FALSE(a->GetStripLightLeftHex().has_value());
+                REQUIRE_FALSE(b->GetStripLightRightHex().has_value());
+                mpos outer_left {base.x, numeric_cast<mcoord_t>(base.y - 1)};
+
+                // Changing the corner affects the open edge but never separates the shared samples
+                auto check_light {[&](mpos outer_right) {
+                    CHECK(a->GetLight() == &map->GetField(base).Light);
+                    CHECK(b->GetLight() == &map->GetField(next).Light);
+                    CHECK(a->GetLightRight() == b->GetLight());
+                    CHECK(b->GetLightLeft() == a->GetLight());
+                    CHECK(a->GetLightLeft() == &map->GetField(outer_left).Light);
+                    CHECK(b->GetLightRight() == &map->GetField(outer_right).Light);
+                }};
+
+                check_light(mpos {next.x, numeric_cast<mcoord_t>(next.y + 1)});
+                item->SetCorner(CornerType::South);
+                item->RefreshSprite();
+                check_light(mpos {numeric_cast<mcoord_t>(next.x - 1), next.y});
+            }
+        }
+
+        SECTION("AClippedItemAtTheMapEdgeKeepsTheSharedSample")
+        {
+            mpos edge {8, 0};
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBenchSouthEast"), edge, nullptr)};
+            map->InstantScrollTo(edge);
+            map->RebuildMap();
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() == 2);
+            REQUIRE(sprites[0]->GetHex() == edge);
+            REQUIRE(sprites[0]->GetLight() == &map->GetField(edge).Light);
+            CHECK(sprites[0]->GetLightLeft() == sprites[0]->GetLight());
+            CHECK(sprites[0]->GetLightRight() == &map->GetField(sprites[1]->GetHex()).Light);
+            CHECK(sprites[1]->GetLightLeft() == sprites[0]->GetLight());
+        }
+
+        SECTION("NoLightInfluenceDisablesStripLighting")
+        {
+            ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripWideBench"), origin, nullptr)};
+            item->SetNoLightInfluence(true);
+            map->InstantScrollTo(origin);
+            map->RebuildMap();
+
+            auto sprites {get_strips(item)};
+            REQUIRE(sprites.size() >= 3);
+
+            for (auto sprite : sprites) {
+                CHECK_FALSE(sprite->GetLight());
+                CHECK_FALSE(sprite->GetLightLeft());
+                CHECK_FALSE(sprite->GetLightRight());
+            }
+
+            item->SetNoLightInfluence(false);
+            item->RefreshSprite();
+            REQUIRE(sprites[1]->GetLight() == &map->GetField(sprites[1]->GetHex()).Light);
+            CHECK(sprites[0]->GetLightRight() == sprites[1]->GetLight());
+            CHECK(sprites[2]->GetLightLeft() == sprites[1]->GetLight());
+
+            item->SetNoLightInfluence(true);
+            item->RefreshSprite();
+            CHECK_FALSE(sprites[1]->GetLight());
+        }
+
         SECTION("StripHexesReportTheirVisibleSprite")
         {
             ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStripBench"), origin, nullptr)};
@@ -881,6 +962,8 @@ TEST_CASE("MapViewGeometryItemDrawsStrips")
 
             for (size_t i {0}; i + 1 < sprites.size(); i++) {
                 CHECK(sprites[i]->GetClipX()->second == sprites[i + 1]->GetClipX()->first);
+                CHECK(sprites[i]->GetLightRight() == &map->GetField(expected[i + 1].Hex).Light);
+                CHECK(sprites[i + 1]->GetLightLeft() == &map->GetField(expected[i].Hex).Light);
             }
 
             // A click left of the first cut lands in the first strip, whose hex is not the origin
