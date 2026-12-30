@@ -71,6 +71,9 @@ void ItemHexView::SetupSprite(ptr<MapSprite> mspr)
             _map->SetupSpriteLightRow(mspr);
         }
     }
+    else {
+        mspr->SetLight(nullptr, nullptr, nullptr);
+    }
 
     if (!mspr->IsHidden() && GetHideSprite()) {
         mspr->SetHidden(true);

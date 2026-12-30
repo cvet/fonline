@@ -676,10 +676,15 @@ TEST_CASE("MapSpriteClipX")
     CHECK(sprite->GetClipMapX()->first == 112);
     CHECK(sprite->GetClipMapX()->second == std::numeric_limits<int32_t>::max());
 
+    sprite->SetClipX(-8, 8, mpos {101, 100}, mpos {99, 99});
+    CHECK(sprite->GetStripLightLeftHex() == mpos {101, 100});
+    CHECK(sprite->GetStripLightRightHex() == mpos {99, 99});
     sprite->ResetClipX();
     CHECK_FALSE(sprite->GetClipX().has_value());
+    CHECK_FALSE(sprite->GetStripLightLeftHex());
+    CHECK_FALSE(sprite->GetStripLightRightHex());
 
-    sprite->SetClipX(-8, 8);
+    sprite->SetClipX(-8, 8, mpos {101, 100}, mpos {99, 99});
     sprite->Invalidate();
 
     auto replacement {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
@@ -687,6 +692,8 @@ TEST_CASE("MapSpriteClipX")
     // Invalidate pushes this object onto the same LIFO pool AddSprite reads
     REQUIRE(replacement == sprite);
     CHECK_FALSE(replacement->GetClipX().has_value());
+    CHECK_FALSE(replacement->GetStripLightLeftHex());
+    CHECK_FALSE(replacement->GetStripLightRightHex());
 
     replacement->SetClipX(-8, 8);
     replacement->Invalidate();

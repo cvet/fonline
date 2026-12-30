@@ -1,5 +1,16 @@
 # Documentation Verification Report
 
+## 2026-12-30 - Equipment slots and container contents on top of 2026.1.304-dev
+
+Merged the incoming range from `77b8f0816bb496e17357f766c65cc0b2e454045e` to
+`ec8d56fa410b208ad20e3caa146be722d843e63b` and moved the release notes,
+dispositions and version of both changes to `2026.1.305-dev`. The range shares
+light between the strips of an item and makes timing tests tolerate a busy
+machine. It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 81 changes across
+17 domains and all 70 required dispositions.
+
 ## 2026-12-29 - Equipment slots and container contents on top of 2026.1.302-dev
 
 Merged `77b8f0816bb496e17357f766c65cc0b2e454045e` and moved the release notes,
@@ -110,6 +121,26 @@ comparison found 71 changes across 17 domains and all 63 required
 dispositions. The version and migration check, native extension interface
 check, four example configuration checks and AngelScript hygiene passed.
 Preparation checked 656 normative snippets and 5,599 translations.
+
+## 2026-12-29 - Item strip lighting after the mounted rider update
+
+Reviewed the incoming range from `c45891019694a28b2e00367d8e03fc56ca589a61`
+to `77b8f0816bb496e17357f766c65cc0b2e454045e`. The latter measures a mounted
+model's attachments in its active clip. Its model bounds test and exception
+review entry remain intact alongside the strip lighting changes. The incoming
+range did not alter the generated contracts.
+
+The rendering, client and item presentation guides now explain how neighboring
+strips share live light samples. The generated script type references follow
+the new source lines in `MapSprite.h`. The migration notes for 2026.1.303-dev
+cover the native rebuild. The sprite geometry format and network protocol
+are unchanged. Before integration the focused Windows run passed 47 cases,
+including the shared vertex colors and a change of corner on a visible item.
+The original patch has the same stable Git patch ID on both bases. After
+integration the contract check found no changes across the 17 domains. The
+API model, reference pages, public index, documentation validation and version
+checks passed. The native layout, module and exception checks found no errors.
+The earlier Windows test counts apply to the build before integration.
 
 ## 2026-12-27 - Direct movement after the dependency update
 

@@ -398,6 +398,36 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
         CHECK(quad[3].Color == ucolor {60, 60, 60});
     }
 
+    SECTION("AdjacentItemStripsKeepTheirCommonVertexColorWhenLightChanges")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        ucolor first {90, 15, 20};
+        ucolor second {21, 60, 10};
+        MapSpriteList list {};
+        auto left {list.AddSprite(DrawOrderType::Item, mpos {4, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto right {list.AddSprite(DrawOrderType::Item, mpos {4, 4}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        left->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+        right->SetClipX(0, std::numeric_limits<int32_t>::max());
+        left->SetLight(&first, &second, nullptr);
+        right->SetLight(&second, nullptr, &first);
+
+        auto check_edge {[&](ucolor expected) {
+            draw(list);
+            REQUIRE(effect.Draws.size() == 1);
+            const auto& vertices {effect.Draws.front().Vertices};
+            REQUIRE(vertices.size() == 8);
+            CHECK(vertices[2].PosX == vertices[5].PosX);
+            CHECK(vertices[2].Color == expected);
+            CHECK(vertices[5].Color == expected);
+            CHECK(vertices[3].Color == vertices[4].Color);
+            CHECK(vertices[0].Color != vertices[6].Color);
+        }};
+
+        check_edge(ucolor {65, 47, 25});
+        second = ucolor {10, 5, 120};
+        check_edge(ucolor {60, 20, 80});
+    }
+
     SECTION("WidePicturesOfOneRowShareTheLightOfTheirCommonEdge")
     {
         auto sprite {load_atlas("ClipWide.png")};

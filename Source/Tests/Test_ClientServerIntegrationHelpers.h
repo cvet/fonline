@@ -1057,6 +1057,14 @@ namespace ClientServerIntegrationClient
             return std::ranges::count_if(_lines, [part](const string& line) { return line.find(part) != string::npos; });
         }
 
+        // The client answers no pings while it checks the finished pack, so a slow machine times out after the download
+        auto CountLinesBeforePromotion(string_view part) -> ptrdiff_t
+        {
+            std::scoped_lock locker {_locker};
+            auto promotion {std::ranges::find_if(_lines, [](const string& line) { return line.find("promoted downloaded file") != string::npos; })};
+            return std::count_if(_lines.begin(), promotion, [part](const string& line) { return line.find(part) != string::npos; });
+        }
+
     private:
         string _name;
         std::mutex _locker {};

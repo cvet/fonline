@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-29
+## Current - 2026-12-30
 
 ### Added
 
@@ -33,7 +33,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.302-dev` to `2026.1.303-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+For `2026.1.304-dev` to `2026.1.305-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
 
 1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
 
@@ -66,6 +66,32 @@ For `2026.1.302-dev` to `2026.1.303-dev` on all platforms, search native extensi
    Otherwise declare `///@ MigrationRule Property Item Remove ContainerStack`. The Engine no longer clears the key when an item leaves its container, so a project that keeps the property clears it itself. A second `Game.MoveItem` into the same container is now always a no-op, including a move that only changed the key: write the project property instead. Native callers use `AddItemToContainer(item)`, `ItemManager::MoveItem(item, to_cont)`, `AddMapperInnerItem(id, proto, props)` and `GetInnerItems()`, which returns an empty list for an empty container and replaces `GetAllInnerItems()`. `ItemView::AddReceivedInnerItem` had no callers and is removed. Mapper copies the property with the other values of an item, and the unsynchronized placement exception of the map format no longer covers it, so a map that authors the project property needs a synchronized or server-only declaration.
 
 7. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.304-dev - 2026-12-30
+
+### Fixed
+
+- Unit tests no longer fail only because the machine is busy. `Threading` gives a sleep more attempts, for up to 10 seconds, before it reports a missed limit. The slow-link updater tests count server timeouts up to the end of the download. After that the client checks the pack without answering pings, and a loaded machine could let a short test timeout expire.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.303-dev` and touches only the Engine unit tests.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous test sources.
+- **Acceptance.** `Threading`, `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals` and `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` pass, and the limits on sleep precision stay the same.
+
+## 2026.1.303-dev - 2026-12-29
+
+### Fixed
+
+- Light now varies smoothly across the strips of a standing item. Both sides of each cut sample the same two footprint hexes, including where the visible outline turns. The item's `Corner` still selects the light beyond the outer edges.
+
+### Migration
+
+- **Scope.** This change follows `2026.1.302-dev` and affects native map rendering in the client and Mapper.
+- **Steps.** Rebuild both targets and any native code using `MapSprite`. Its layout and the signature of `SetClipX` changed. Existing two-argument calls compile unchanged. No project edits or resource rebake are required.
+- **Data, network and rollback.** Sprite geometry, saved data, the script API and the network protocol are unchanged. To roll back, restore the previous matching native binaries.
+- **Acceptance.** Move a light past a wide item and refresh its sprites. The two vertices on each side of a cut retain matching colors. `MapViewGeometryItemDrawsStrips` and `MapSpriteClipDrawsOnlyItsColumns` cover the light bindings and vertex colors.
 
 ## 2026.1.302-dev - 2026-12-29
 
