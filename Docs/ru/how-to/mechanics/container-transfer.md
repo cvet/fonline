@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Положить и взять между персонажем и контейнером
-<!-- docs-translation: {"document_id":"recipe-container-transfer","locale":"ru","source_path":"Docs/en/how-to/mechanics/container-transfer.md","source_sha256":"886df004cecdb2a307ac0a46cd803a0207fa421679791ef44a293b2c2a846b11"} -->
+<!-- docs-translation: {"document_id":"recipe-container-transfer","locale":"ru","source_path":"Docs/en/how-to/mechanics/container-transfer.md","source_sha256":"a85f616d4fa44157478b7be58c25820afb4b3b6fee6ee38b61065c2ff0a4b6ac"} -->
 Игрок кладёт предмет в сундук на карте или в сумку, которую несёт, и снова берёт его. Этот рецепт перемещает предметы между двумя держателями под одним cover, проверяет досягаемость сундука и принадлежность предмета, группирует содержимое по свойству проекта с номером секции, отправляет клиенту снимок содержимого и доказывает перезапуском, что оба держателя и секции возвращаются. Вместимость, секции и то, что считается контейнером, — политика проекта; движок знает, в каком контейнере лежит предмет, и ничего больше.
 
 | Backend | Статус |
@@ -152,7 +152,7 @@ Item? FindReachableContainer(Critter actor, Map map, ident containerId)
 
 ### 4. Положить и взять
 
-Положить: предмет разрешается только в инвентаре действующего персонажа, применяются правила проекта, и предмет перемещается. Секция остаётся свойством предмета, поэтому в вызове её нет. Взять: предмет ищется через покрытый контейнер, а не глобальным поиском по идентификатору:
+Положить: предмет разрешается только в инвентаре действующего персонажа, применяются правила проекта, и предмет перемещается. Секция остаётся свойством предмета, поэтому в вызове её нет:
 
 ```angelscript
 string TryPut(Critter actor, Item container, ident itemId)
@@ -176,7 +176,11 @@ string TryPut(Critter actor, Item container, ident itemId)
     Item? moved = Game.MoveItem(item, container);
     return moved != null ? "" : "move_failed";
 }
+```
 
+Взять: предмет ищется через покрытый контейнер, а не глобальным поиском по идентификатору:
+
+```angelscript
 string TryTake(Critter actor, Item container, ident itemId)
 {
     // The item is found through the covered container; a global id lookup would hand back an uncovered entity

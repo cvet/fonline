@@ -152,7 +152,7 @@ Item? FindReachableContainer(Critter actor, Map map, ident containerId)
 
 ### 4. Put and take
 
-A put resolves the item only in the actor's inventory, applies the project rules, and moves the item. The section stays on the item, so the move does not mention it. A take finds the item through the covered container instead of a global id lookup:
+A put resolves the item only in the actor's inventory, applies the project rules, and moves the item. The section stays on the item, so the move does not mention it:
 
 ```angelscript
 string TryPut(Critter actor, Item container, ident itemId)
@@ -176,7 +176,11 @@ string TryPut(Critter actor, Item container, ident itemId)
     Item? moved = Game.MoveItem(item, container);
     return moved != null ? "" : "move_failed";
 }
+```
 
+A take finds the item through the covered container instead of a global id lookup:
+
+```angelscript
 string TryTake(Critter actor, Item container, ident itemId)
 {
     // The item is found through the covered container; a global id lookup would hand back an uncovered entity
