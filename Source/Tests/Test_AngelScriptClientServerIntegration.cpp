@@ -71,7 +71,7 @@ TEST_CASE("AngelScriptClientAndServerHandshakeOverInterthreadTransport")
     CHECK(login_success_calls == 0);
     CHECK(disconnected_calls == 0);
 
-    auto login_call {client->Hashes.to_hashed_string("UnitTestLogin")};
+    hstring login_call {client->Hashes.to_hashed_string("UnitTestLogin")};
     CHECK_THROWS_AS(client->SendRemoteCall(login_call, client, {}, RemoteCallAudience::Owner), VerificationException);
     CHECK(client->GetConnection()->OutBuf->IsEmpty());
 
@@ -238,6 +238,20 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
 
     CHECK(client_property_mismatch == 0);
 
+    // Check the initial public inventory before the world steps introduce a second NPC
+    int32_t observed_mark {-2};
+
+    for (int32_t tick {0}; tick < 1000 && observed_mark == -2; tick++) {
+        client->MainLoop();
+        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestReadObservedInventory"), observed_mark));
+
+        if (observed_mark == -2) {
+            coarse_sleep(std::chrono::milliseconds {2});
+        }
+    }
+
+    CHECK(observed_mark == 257);
+
     // Drive the server-side world steps through the second remote call, so each one runs with proper cover
     for (int32_t step {0}; step < 6; step++) {
         REQUIRE(client->CallFunc<void, int32_t>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), step));
@@ -260,15 +274,6 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetReceivedMapOwnedItemCount"), received_map_owned_items));
     CHECK(received_items > 0);
     CHECK(received_map_owned_items == 0);
-
-    // The login moves an item of the watched NPC into its equipped slot, and the client finds that item in the
-    // NPC's public inventory rather than presenting it as an item lying on a map hex
-    int32_t observed_move_items {0};
-    int32_t observed_move_map_owned_items {-1};
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetObservedMoveItemCount"), observed_move_items));
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetObservedMoveMapOwnedItemCount"), observed_move_map_owned_items));
-    CHECK(observed_move_items > 0);
-    CHECK(observed_move_map_owned_items == 0);
 
     // Movement and property writes from the client side enter the server through their own message
     // handlers, which nothing else in the suite reaches
@@ -330,52 +335,51 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
 
     CHECK(inspect_result == 0);
 
-    // Server-initiated swaps must update both inventory views. Predicted local
-    // swaps already moved the peer, so the authoritative echo must be harmless
+    // Both changed values come from the server. An already matching local state must survive the same update
     auto chosen {client->GetChosen()};
     REQUIRE(chosen);
-    auto item_mark {client->GetPropertyRegistrar(client->Hashes.to_hashed_string("Item"))->FindProperty("UnitTestItemMark")};
+    auto item_mark {client->GetPropertyRegistrar("Item")->FindProperty("UnitTestItemMark")};
+    auto inventory_mark {client->GetPropertyRegistrar("Item")->FindProperty("InventoryMark")};
     REQUIRE(item_mark);
+    REQUIRE(inventory_mark);
 
-    for (int32_t step = 7; step <= 9; step++) {
+    for (int32_t step {7}; step <= 9; step++) {
         if (step == 9) {
             for (auto& item : chosen->GetInvItems()) {
-                const auto mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
+                int32_t mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
+
                 if (mark == 71 || mark == 72) {
-                    item->SetCritterSlot(mark == 72 ? TEST_MAIN_SLOT : CritterItemSlot::Inventory);
+                    item->GetPropertiesForEdit()->SetValue<int32_t>(inventory_mark, mark == 72 ? 65539 : 0);
                 }
             }
         }
 
         REQUIRE(client->CallFunc<void, int32_t>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), step));
-        bool slots_match {false};
+        int32_t pings {0};
 
-        for (int32_t tick = 0; tick < 1000 && !slots_match; tick++) {
+        for (int32_t tick {0}; tick < 1000 && pings != 42 + step - 6; tick++) {
             client->MainLoop();
-            int32_t main_count {0};
-            int32_t main_mark {0};
-            int32_t inventory_peer_count {0};
+            REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), pings));
 
-            for (auto& item : chosen->GetInvItems()) {
-                const auto mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
-                if (item->GetCritterSlot() == TEST_MAIN_SLOT) {
-                    main_count++;
-                    main_mark = mark;
-                }
-                if ((mark == 71 || mark == 72) && item->GetCritterSlot() == CritterItemSlot::Inventory) {
-                    inventory_peer_count++;
-                }
-            }
-
-            int32_t swap_pings {0};
-            REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), swap_pings));
-            slots_match = swap_pings == 42 + step - 6 && main_count == 1 && inventory_peer_count == 1 && main_mark == (step == 8 ? 71 : 72);
-            if (!slots_match) {
+            if (pings != 42 + step - 6) {
                 coarse_sleep(std::chrono::milliseconds {2});
             }
         }
 
-        CHECK(slots_match);
+        REQUIRE(pings == 42 + step - 6);
+        int32_t updated {0};
+
+        for (auto& item : chosen->GetInvItems()) {
+            int32_t mark {item->GetProperties()->GetValue<int32_t>(item_mark)};
+
+            if (mark == 71 || mark == 72) {
+                int32_t expected {mark == (step == 8 ? 71 : 72) ? 65539 : 0};
+                CHECK(item->GetProperties()->GetValue<int32_t>(inventory_mark) == expected);
+                updated++;
+            }
+        }
+
+        CHECK(updated == 2);
     }
 
     // Fog of war is a client-only path: the mapper's map view returns from PrepareFogToDraw before it
@@ -800,19 +804,7 @@ TEST_CASE("AngelScriptObserversClientCallReachesObserversInsteadOfTheOwnPlayer")
     CHECK(read_pings(observer) == 100);
 }
 
-// One client item-move notification, read while the moved item view is live
-struct ClientServerItemMoveRecord
-{
-    ident_t CritterId {};
-    ident_t ItemId {};
-    int32_t ItemMark {};
-    CritterItemSlot FromSlot {};
-    CritterItemSlot ToSlot {};
-    bool LocalCall {};
-    bool ItemInToSlot {};
-};
-
-TEST_CASE("AngelScriptClientReportsServerAndLocalItemSlotMoves")
+TEST_CASE("AngelScriptInventoryVisibilityRefreshReachesObserversAndKeepsTheOwnersItems")
 {
     using namespace TestClientServerIntegration;
 
@@ -823,7 +815,6 @@ TEST_CASE("AngelScriptClientReportsServerAndLocalItemSlotMoves")
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
-    vector<ClientServerItemMoveRecord> moves {};
 
     auto shutdown {scope_exit([&server, &client]() noexcept {
         safe_call([&client] { client->Shutdown(); });
@@ -838,39 +829,6 @@ TEST_CASE("AngelScriptClientReportsServerAndLocalItemSlotMoves")
     string startup_error {WaitForServerStart(server)};
     INFO(startup_error);
     REQUIRE(startup_error.empty());
-
-    auto item_mark {client->GetPropertyRegistrar(client->Hashes.to_hashed_string("Item"))->FindProperty("UnitTestItemMark")};
-    REQUIRE(item_mark);
-
-    // Arguments are entity handles and plain values; the item view is inspected here, while it is still live
-    Entity::EventCallbackData move_observer {};
-    move_observer.Callback = [&moves, item_mark](FuncCallData& call) {
-        nptr<Entity> cr_entity {*cast_from_void<Entity**>(call.ArgsData[0])};
-        nptr<Entity> item_entity {*cast_from_void<Entity**>(call.ArgsData[1])};
-        auto cr {cr_entity.dyn_cast<CritterView>()};
-        auto item {item_entity.dyn_cast<ItemView>()};
-
-        ClientServerItemMoveRecord move {};
-        move.FromSlot = *cast_from_void<CritterItemSlot*>(call.ArgsData[2]);
-        move.ToSlot = *cast_from_void<CritterItemSlot*>(call.ArgsData[3]);
-        move.LocalCall = *cast_from_void<bool*>(call.ArgsData[4]);
-
-        if (cr) {
-            move.CritterId = cr->GetId();
-        }
-
-        if (cr && item) {
-            move.ItemId = item->GetId();
-            move.ItemMark = item->GetProperties()->GetValue<int32_t>(item_mark);
-            move.ItemInToSlot = cr->GetInvItem(item->GetId()) == item && item->GetCritterSlot() == move.ToSlot;
-        }
-
-        moves.emplace_back(move);
-        return Entity::EventResult::ContinueChain;
-    };
-
-    move_observer.SubscriptionPtr = reinterpret_cast<uintptr_t>(&moves);
-    client->OnCritterItemMoved.Subscribe(std::move(move_observer));
 
     client->Connect();
     REQUIRE(WaitForConnected(client, server));
@@ -889,56 +847,31 @@ TEST_CASE("AngelScriptClientReportsServerAndLocalItemSlotMoves")
 
     REQUIRE(has_chosen);
 
-    // The login also moves an item of a watched NPC, which is not the chosen critter's notification
-    ident_t chosen_id {client->GetChosen()->GetId()};
+    // A trailing ping confirms processing of every inventory message, including an empty public snapshot
+    for (int32_t step {11}; step <= 17; step++) {
+        CAPTURE(step);
+        REQUIRE(client->CallFunc<void, int32_t>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), step));
+        int32_t pings {0};
 
-    auto read_chosen_moves {[&moves, chosen_id]() {
-        vector<ClientServerItemMoveRecord> chosen_moves {};
+        for (int32_t tick {0}; tick < 2000 && pings != step - 10; tick++) {
+            client->MainLoop();
+            REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), pings));
 
-        for (const ClientServerItemMoveRecord& move : moves) {
-            if (move.CritterId == chosen_id) {
-                chosen_moves.emplace_back(move);
+            if (pings != step - 10) {
+                coarse_sleep(std::chrono::milliseconds {2});
             }
         }
 
-        return chosen_moves;
-    }};
+        REQUIRE(pings == step - 10);
+        int32_t private_result {-1};
+        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestCheckPrivateInventory"), private_result));
+        CHECK(private_result == 0);
 
-    REQUIRE(client->CallFunc<void, int32_t>(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestSendWorldStep"), 11));
-    int32_t client_pings {0};
-
-    for (int32_t i {0}; i < 2000 && client_pings == 0; i++) {
-        client->MainLoop();
-        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestGetClientPings"), client_pings));
-
-        if (client_pings == 0) {
-            std::this_thread::sleep_for(std::chrono::milliseconds {2});
-        }
+        int32_t observed_mark {-1};
+        REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestReadObservedInventory"), observed_mark));
+        int32_t expected {step == 11 ? 257 : (step % 2 == 0 ? 513 : 0)};
+        CHECK(observed_mark == expected);
     }
-
-    REQUIRE(client_pings == 1);
-
-    // Only the slot move notifies; the public-inventory refreshes behind it keep every slot
-    vector<ClientServerItemMoveRecord> server_moves {read_chosen_moves()};
-    REQUIRE(server_moves.size() == 1);
-    CHECK_FALSE(server_moves[0].LocalCall);
-    CHECK(server_moves[0].FromSlot == CritterItemSlot::Inventory);
-    CHECK(server_moves[0].ToSlot == TEST_MAIN_SLOT);
-    CHECK(server_moves[0].ItemMark == 111);
-    CHECK(server_moves[0].ItemInToSlot);
-
-    // A local prediction notifies at once and says so
-    int32_t local_move_result {-1};
-    REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientServerIntegrationClient::UnitTestMoveMarkedItemLocally"), local_move_result));
-    REQUIRE(local_move_result == 0);
-
-    vector<ClientServerItemMoveRecord> all_moves {read_chosen_moves()};
-    REQUIRE(all_moves.size() == 2);
-    CHECK(all_moves[1].LocalCall);
-    CHECK(all_moves[1].FromSlot == TEST_MAIN_SLOT);
-    CHECK(all_moves[1].ToSlot == CritterItemSlot::Inventory);
-    CHECK(all_moves[1].ItemId == server_moves[0].ItemId);
-    CHECK(all_moves[1].ItemInToSlot);
 }
 
 TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentStrings")

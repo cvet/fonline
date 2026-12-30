@@ -2774,28 +2774,43 @@ TEST_CASE("DataBaseReconnectRestoresHexStringKeysFromOplog")
 
 TEST_CASE("DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactive")
 {
+    constexpr std::chrono::milliseconds panic_delay {10};
     GlobalSettings settings {false};
     hash_storage hashes {};
-    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = 1;
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
     hstring collection {hashes.to_hashed_string("test_collection")};
     ident_t record_id {ident_t {1001}};
+    auto deadline {std::chrono::steady_clock::now() + std::chrono::seconds {30}};
+    bool stopped_in_time {};
 
-    {
-        TestDataBase db {settings};
+    // Only a stop within the panic delay must win; a round that a busy machine stretched past it proves nothing
+    while (!stopped_in_time && std::chrono::steady_clock::now() < deadline) {
+        std::atomic_int32_t panics {};
+        std::chrono::steady_clock::time_point failure_time {};
 
-        // A failed read leaves the backend failed while no commit period is running
-        db.SetOnGetRecord([] { throw DataBaseException("Test read failure"); });
-        REQUIRE_THROWS_AS(db.GetDocument(collection, record_id), DataBaseException);
-        CHECK_FALSE(db.InValidState());
+        {
+            TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&panics] { panics++; }};
 
-        // Any queued change wakes the committer, which finds the failed backend before the owner asks it to stop
-        db.Insert(collection, record_id, MakeDoc({{"value", 1}}));
-        coarse_sleep(std::chrono::milliseconds {1});
+            // A failed read leaves the backend failed while no commit period is running
+            db.SetOnGetRecord([&failure_time] {
+                failure_time = std::chrono::steady_clock::now();
+                throw DataBaseException("Test read failure");
+            });
+            REQUIRE_THROWS_AS(db.GetDocument(collection, record_id), DataBaseException);
+            CHECK_FALSE(db.InValidState());
+
+            // Any queued change wakes the committer, which finds the failed backend before the owner asks it to stop
+            db.Insert(collection, record_id, MakeDoc({{"value", 1}}));
+            coarse_sleep(std::chrono::milliseconds {1});
+        }
+
+        if (std::chrono::steady_clock::now() - failure_time < panic_delay) {
+            CHECK(panics.load() == 0);
+            stopped_in_time = true;
+        }
     }
 
-    // A panic would have terminated the process by now: the stop request must win within one poll interval
-    coarse_sleep(std::chrono::milliseconds {20});
-    SUCCEED("Database shutdown after a failed read with inactive commits does not panic");
+    REQUIRE(stopped_in_time);
 }
 
 TEST_CASE("DataBaseStopsWithAChangeLeftByAPanic")

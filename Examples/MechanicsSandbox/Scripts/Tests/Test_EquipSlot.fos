@@ -1,12 +1,17 @@
-// Tests for the equip-slot recipe: the shared rule, what the engine itself allows, and a headless client that forges requests
+// Exercise the shared rule, a complete equipment change and delivery to the owner
 // The server test places the items, asks the client to send the drill and checks which slots changed
 namespace Test_EquipSlot
 {
 
-///@ Property Critter Server int32 TestProbeSlot Mutable
+///@ Property Critter Server int32 TestChangeCount Mutable
+///@ Property Critter Server ident TestRemovedId Mutable
+///@ Property Critter Server ident TestEquippedId Mutable
+///@ Property Critter Server bool TestSawFinalValues Mutable
 
 ///@ RemoteCall Client RunEquipDrill(int32 testId, [MaxCount 8] ident[] itemIds)
 ///@ RemoteCall Server EquipDrillSent(int32 testId)
+///@ RemoteCall Client CheckEquipment(int32 testId, ident armorId, ident swordId, ident rockId)
+///@ RemoteCall Server EquipmentChecked(int32 testId, bool matches)
 
 #if SERVER
 
@@ -14,7 +19,7 @@ const hstring ArmorPid = "EquipSlot_Armor".hstr();
 const hstring SwordPid = "EquipSlot_Sword".hstr();
 const hstring RockPid = "EquipSlot_Rock".hstr();
 const mpos NpcHex = mpos(20, 20);
-const CritterItemSlot UnconfiguredSlot = CritterItemSlot(3);
+const EquipmentSlot UnconfiguredSlot = EquipmentSlot(3);
 
 [[ModuleInit]]
 void InitTestEquipSlot()
@@ -22,8 +27,7 @@ void InitTestEquipSlot()
     Game.OnTestingInit.Subscribe(OnTestingInit);
 
     if (Settings.Testing.Enabled) {
-        // Runs before the recipe audit, so it sees the state the engine committed
-        Game.OnCritterItemMoved.Subscribe(ProbeCommittedSlot, EventPriority::Highest);
+        Game.OnEquipmentChanged.Subscribe(ProbeEquipment);
     }
 }
 
@@ -31,18 +35,26 @@ void InitTestEquipSlot()
 void OnTestingInit()
 {
     Testing::RegisterTest("equip_slot", "shared_rule_decides_each_slot", SharedRuleDecidesEachSlot);
-    Testing::RegisterTest("equip_slot", "finer_slot_is_enabled_by_settings_and_swaps_its_occupant", FinerSlotIsEnabledBySettingsAndSwapsItsOccupant);
-    Testing::RegisterTest("equip_slot", "engine_accepts_a_script_move_and_the_audit_repairs_it", EngineAcceptsAScriptMoveAndTheAuditRepairsIt);
+    Testing::RegisterTest("equip_slot", "exchange_publishes_the_complete_result", ExchangePublishesTheCompleteResult);
+    Testing::RegisterTest("equip_slot", "refusal_and_transfer_preserve_ownership_rules", RefusalAndTransferPreserveOwnershipRules);
     Testing::RegisterTest("equip_slot_client", "client_requests_are_enforced_on_the_server", ClientRequestsAreEnforcedOnTheServer, 45000);
 }
 
 [[Event]]
-void ProbeCommittedSlot(Critter cr, Item item, CritterItemSlot fromSlot)
+void ProbeEquipment(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
 {
-    // The audit may move the item again from inside its own handler; the probe keeps only the first committed slot
-    if (cr.TestProbeSlot == -1) {
-        cr.TestProbeSlot = int(item.CritterSlot);
+    cr.TestChangeCount = cr.TestChangeCount + 1;
+    cr.TestRemovedId = removed != null ? removed.Id : ZERO_IDENT;
+    cr.TestEquippedId = equipped != null ? equipped.Id : ZERO_IDENT;
+
+    bool settled = true;
+    if (removed != null) {
+        settled = removed.EquippedAt == EquipmentSlot::Inventory;
     }
+    if (equipped != null) {
+        settled = settled && equipped.EquippedAt == slot;
+    }
+    cr.TestSawFinalValues = settled;
 }
 
 void SharedRuleDecidesEachSlot(Testing::TestContext ctx)
@@ -55,58 +67,62 @@ void SharedRuleDecidesEachSlot(Testing::TestContext ctx)
     Item rock = cr.AddItem(RockPid);
     Item foreign = other.AddItem(ArmorPid);
 
-    Testing::Expect(ctx, EquipSlot::CanEquip(cr, armor, CritterItemSlot::Armor), "Armor fits the armor slot");
-    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, armor, CritterItemSlot::Main), "Armor does not fit the main slot");
-    Testing::Expect(ctx, EquipSlot::CanEquip(cr, sword, CritterItemSlot::Main), "A sword fits the main slot");
-    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, sword, CritterItemSlot::Armor), "A sword does not fit the armor slot");
-    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, rock, CritterItemSlot::Main), "A rock fits no equipment slot");
-    Testing::Expect(ctx, EquipSlot::CanEquip(cr, rock, CritterItemSlot::Inventory), "Anything may go back to the inventory");
-    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, foreign, CritterItemSlot::Armor), "Another critter item is never movable");
+    Testing::Expect(ctx, EquipSlot::CanEquip(cr, armor, EquipmentSlot::Armor), "Armor fits the armor slot");
+    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, armor, EquipmentSlot::Main), "Armor does not fit the main slot");
+    Testing::Expect(ctx, EquipSlot::CanEquip(cr, sword, EquipmentSlot::Main), "A sword fits the main slot");
+    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, sword, EquipmentSlot::Armor), "A sword does not fit the armor slot");
+    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, rock, EquipmentSlot::Main), "A rock fits no equipment slot");
+    Testing::Expect(ctx, EquipSlot::CanEquip(cr, rock, EquipmentSlot::Inventory), "Anything may go back to the inventory");
+    Testing::Expect(ctx, !EquipSlot::CanEquip(cr, foreign, EquipmentSlot::Armor), "Another critter item is never movable");
 
     Game.DestroyLocation(map.GetLocation());
 }
 
-void FinerSlotIsEnabledBySettingsAndSwapsItsOccupant(Testing::TestContext ctx)
+void ExchangePublishesTheCompleteResult(Testing::TestContext ctx)
 {
     Map map = Sandbox::CreateMap();
     Critter cr = map.AddCritter(Sandbox::NpcPid, NpcHex, mdir(0));
     Item first = cr.AddItem(ArmorPid);
     Item second = cr.AddItem(ArmorPid);
 
-    cr.ChangeItemSlot(first.Id, CritterItemSlot::Armor);
-    Testing::Expect(ctx, first.CritterSlot == CritterItemSlot::Armor, "The script-declared slot holds the first armor");
+    Testing::Expect(ctx, EquipSlot::TryEquip(cr, first, EquipmentSlot::Armor), "The first armor fits");
+    Testing::Expect(ctx, first.EquippedAt == EquipmentSlot::Armor, "The first armor is equipped");
+    Testing::Expect(ctx, cr.TestRemovedId == ZERO_IDENT && cr.TestEquippedId == first.Id, "An empty slot releases no item");
 
-    cr.ChangeItemSlot(second.Id, CritterItemSlot::Armor);
-    Testing::Expect(ctx, second.CritterSlot == CritterItemSlot::Armor, "The second armor took the slot");
-    Testing::Expect(ctx, first.CritterSlot == CritterItemSlot::Inventory, "A single-item slot swapped its occupant into the source slot");
+    Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Armor), "The second armor fits");
+    Testing::Expect(ctx, second.EquippedAt == EquipmentSlot::Armor, "The second armor took the slot");
+    Testing::Expect(ctx, first.EquippedAt == EquipmentSlot::Inventory, "The first armor returned to inventory");
+    Testing::Expect(ctx, cr.TestRemovedId == first.Id && cr.TestEquippedId == second.Id, "One event names both items");
+    Testing::Expect(ctx, cr.TestSawFinalValues, "The project handler saw both final values");
 
-    bool threw = false;
+    Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Armor), "Repeating the move succeeds");
+    Testing::ExpectEq(ctx, cr.TestChangeCount, 2, "One event per change and none for the repeated request");
 
-    try {
-        cr.ChangeItemSlot(second.Id, UnconfiguredSlot);
-    }
-    catch {
-        threw = true;
-    }
-
-    Testing::Expect(ctx, threw, "A slot that the settings do not enable is refused");
-    Testing::Expect(ctx, second.CritterSlot == CritterItemSlot::Armor, "The refused move changed nothing");
+    Testing::Expect(ctx, EquipSlot::TryEquip(cr, second, EquipmentSlot::Inventory), "The armor can be removed");
+    Testing::Expect(ctx, cr.TestRemovedId == second.Id && cr.TestEquippedId == ZERO_IDENT, "The removal names the item that left the slot");
+    Testing::ExpectEq(ctx, cr.GetItems(ItemProperty::EquippedAt, int(EquipmentSlot::Inventory)).length(), 2, "Both items can share the inventory");
 
     Game.DestroyLocation(map.GetLocation());
 }
 
-// Negative control: the engine runs no rule of its own, so a script that skips the request path moves anything anywhere
-void EngineAcceptsAScriptMoveAndTheAuditRepairsIt(Testing::TestContext ctx)
+void RefusalAndTransferPreserveOwnershipRules(Testing::TestContext ctx)
 {
     Map map = Sandbox::CreateMap();
     Critter cr = map.AddCritter(Sandbox::NpcPid, NpcHex, mdir(0));
+    Critter other = map.AddCritter(Sandbox::NpcPid, NpcHex, mdir(0));
     Item armor = cr.AddItem(ArmorPid);
 
-    cr.TestProbeSlot = -1;
-    cr.ChangeItemSlot(armor.Id, CritterItemSlot::Main);
+    Testing::Expect(ctx, !EquipSlot::TryEquip(cr, armor, EquipmentSlot::Main), "A script must also respect the rule");
+    Testing::Expect(ctx, !EquipSlot::TryEquip(cr, armor, UnconfiguredSlot), "An unknown slot is refused");
+    Testing::Expect(ctx, armor.EquippedAt == EquipmentSlot::Inventory, "Neither refusal changed the item");
+    Testing::ExpectEq(ctx, cr.TestChangeCount, 0, "A refusal publishes no change");
 
-    Testing::ExpectEq(ctx, cr.TestProbeSlot, int(CritterItemSlot::Main), "The engine committed the rule-breaking move before any audit ran");
-    Testing::Expect(ctx, armor.CritterSlot == CritterItemSlot::Inventory, "The post-commit audit put the item back");
+    Testing::Expect(ctx, EquipSlot::TryEquip(cr, armor, EquipmentSlot::Armor), "The armor is equipped before transfer");
+    Item? moved = Game.MoveItem(armor, other);
+    Testing::Expect(ctx, moved != null && moved.CritterId == other.Id, "The other critter received the item");
+    Testing::Expect(ctx, armor.EquippedAt == EquipmentSlot::Inventory, "The former owner's equipment state was cleared");
+    Testing::ExpectEq(ctx, cr.TestChangeCount, 2, "The transfer publishes the removal");
+    Testing::Expect(ctx, cr.TestRemovedId == armor.Id && cr.TestEquippedId == ZERO_IDENT, "The former owner lost the armor from the slot");
 
     Game.DestroyLocation(map.GetLocation());
 }
@@ -189,31 +205,57 @@ void EquipDrillSent(Player player, int32 testId)
         return;
     }
 
-    Item? armor = actor.GetItem(ArmorPid);
-    Item? sword = actor.GetItem(SwordPid);
-    Item? rock = actor.GetItem(RockPid);
-    if (armor == null || sword == null || rock == null) {
-        Testing::Fail(ctx, "An actor item disappeared");
+    Item[] armors = actor.GetItems(ArmorPid);
+    Item[] swords = actor.GetItems(SwordPid);
+    Item[] rocks = actor.GetItems(RockPid);
+    if (armors.length() != 1 || swords.length() != 1 || rocks.length() != 1) {
+        Testing::Fail(ctx, "The actor must have one of each test item");
         return;
     }
 
-    Testing::Expect(ctx, armor.CritterSlot == CritterItemSlot::Armor, "The valid armor request was applied");
-    Testing::Expect(ctx, sword.CritterSlot == CritterItemSlot::Main, "The valid sword request was applied");
-    Testing::Expect(ctx, rock.CritterSlot == CritterItemSlot::Inventory, "The forged rock request changed nothing");
+    Item armor = armors[0];
+    Item sword = swords[0];
+    Item rock = rocks[0];
+    Testing::Expect(ctx, armor.EquippedAt == EquipmentSlot::Armor, "The valid armor request was applied");
+    Testing::Expect(ctx, sword.EquippedAt == EquipmentSlot::Main, "The valid sword request was applied");
+    Testing::Expect(ctx, rock.EquippedAt == EquipmentSlot::Inventory, "The forged rock request changed nothing");
 
     Critter[] bystanders = map.GetCritters(Sandbox::NpcPid, CritterFindType::Any);
     if (!Testing::ExpectEq(ctx, bystanders.length(), 1, "The bystander is on the map")) {
         return;
     }
 
-    Item? foreign = bystanders[0].GetItem(ArmorPid);
-    Testing::Expect(ctx, foreign != null && foreign.CritterSlot == CritterItemSlot::Inventory, "The foreign armor was not moved");
-    Testing::Pass(ctx);
+    Item[] foreign = bystanders[0].GetItems(ArmorPid);
+    Testing::Expect(ctx, foreign.length() == 1 && foreign[0].EquippedAt == EquipmentSlot::Inventory, "The foreign armor was not moved");
+
+    player.ClientCall.CheckEquipment(testId, armor.Id, sword.Id, rock.Id);
+}
+
+[[ServerRemoteCall]]
+void EquipmentChecked(Player player, int32 testId, bool matches)
+{
+    Testing::TestContext? ctx = Testing::Resume(testId);
+    if (ctx != null && Testing::Expect(ctx, matches, "The owner's inventory contains the final values")) {
+        Testing::Pass(ctx);
+    }
 }
 
 #endif
 
 #if CLIENT
+
+[[ClientRemoteCall]]
+void CheckEquipment(int32 testId, ident armorId, ident swordId, ident rockId)
+{
+    Item? armor = Chosen.GetItem(armorId);
+    Item? sword = Chosen.GetItem(swordId);
+    Item? rock = Chosen.GetItem(rockId);
+    bool matches = armor != null && armor.EquippedAt == EquipmentSlot::Armor &&
+        sword != null && sword.EquippedAt == EquipmentSlot::Main &&
+        rock != null && rock.EquippedAt == EquipmentSlot::Inventory;
+
+    CurPlayer.ServerCall.EquipmentChecked(testId, matches);
+}
 
 // Tries the shared prediction first, then forges the requests that it would never send
 [[ClientRemoteCall]]
@@ -224,17 +266,17 @@ void RunEquipDrill(int32 testId, ident[] itemIds)
     Critter chosen = Chosen;
     Item? rock = chosen.GetItem(itemIds[0]);
     if (rock != null) {
-        EquipSlot::RequestEquip(rock, CritterItemSlot::Armor);
+        EquipSlot::RequestEquip(rock, EquipmentSlot::Armor);
     }
 
     // Forged: the client rule is skipped and the calls go straight to the server
-    CurPlayer.ServerCall.EquipItem(itemIds[0], CritterItemSlot::Armor);
-    CurPlayer.ServerCall.EquipItem(itemIds[1], CritterItemSlot::Main);
-    CurPlayer.ServerCall.EquipItem(itemIds[2], CritterItemSlot::Armor);
+    CurPlayer.ServerCall.EquipItem(itemIds[0], EquipmentSlot::Armor);
+    CurPlayer.ServerCall.EquipItem(itemIds[1], EquipmentSlot::Main);
+    CurPlayer.ServerCall.EquipItem(itemIds[2], EquipmentSlot::Armor);
 
     // The two honest requests
-    CurPlayer.ServerCall.EquipItem(itemIds[1], CritterItemSlot::Armor);
-    CurPlayer.ServerCall.EquipItem(itemIds[3], CritterItemSlot::Main);
+    CurPlayer.ServerCall.EquipItem(itemIds[1], EquipmentSlot::Armor);
+    CurPlayer.ServerCall.EquipItem(itemIds[3], EquipmentSlot::Main);
     CurPlayer.ServerCall.EquipDrillSent(testId);
 }
 

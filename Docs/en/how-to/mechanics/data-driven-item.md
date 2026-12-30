@@ -236,10 +236,11 @@ The scenarios `data-driven-item`, `data-driven-item-restart-write` and `data-dri
     location.MakePersistent(true);
 
     ident crId = cr.Id;
+    ident tonicId = tonic.Id;
     Game.UnloadCritter(cr);
 
     Critter restored = Game.LoadCritter(crId, false, map);
-    Item? restoredTonic = restored.GetItem(TonicPid);
+    Item? restoredTonic = restored.GetItem(tonicId);
     if (restoredTonic == null) {
         Testing::Fail(ctx, "The inventory item did not come back with its critter");
         return;

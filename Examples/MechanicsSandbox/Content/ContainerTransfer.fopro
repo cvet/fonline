@@ -11,7 +11,7 @@ $Text engl = "Satchel"
 $Text russ = "Сумка"
 ContainerCapacity = 2
 
-# The section is the grouping key inside a container
+# The section groups items inside a container; the project filters the contents by it
 [ProtoItem]
 $Name = ContainerTransfer_Ore
 $Text engl = "Ore"

@@ -110,9 +110,7 @@ class ScriptLifecycleDocumentationTests(unittest.TestCase):
     def test_client_destruction_between_script_calls_matches_runtime_markers(self) -> None:
         client = self._read("Source/Client/Client.cpp")
         mapper = self._read("Source/Tools/Mapper.cpp")
-        critter_view = self._read("Source/Client/CritterView.cpp")
         map_view = self._read("Source/Client/MapView.cpp")
-        critter_methods = self._read("Source/Scripting/ClientCritterScriptMethods.cpp")
         global_methods = self._read("Source/Scripting/ClientGlobalScriptMethods.cpp")
         map_methods = self._read("Source/Scripting/ClientMapScriptMethods.cpp")
 
@@ -123,11 +121,8 @@ class ScriptLifecycleDocumentationTests(unittest.TestCase):
         shutdown = client[client.index("void ClientEngine::Shutdown()") :]
         self.assertLess(shutdown.index("ProcessDeferredTeardown();"), shutdown.index("ShutdownBackends();"))
 
-        deferred_delete = critter_view[critter_view.index("void CritterView::DeleteInvItemDeferred(") :]
-        self.assertIn("_engine->DeferTeardown(", deferred_delete[: deferred_delete.index("\n}")])
         unload = map_view[map_view.index("void MapView::UnloadRuntimeStaticItems(") :]
         self.assertIn("_engine->DeferTeardown(", unload[: unload.index("\n}")])
-        self.assertIn("self->DeleteInvItemDeferred(item);", critter_methods)
         self.assertIn("client->RequestDisconnect();", global_methods)
         self.assertIn("self->UnloadRuntimeStaticItems(runtimeStaticItemIds);", map_methods)
 

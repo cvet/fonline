@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"494fb4b36ba159a18338ba947c1675a75f6ca99280ce4423f79416c6d9178c48"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"ee55cce2c55618395196540306886fb3a0c3adb4d7cdd2149b3fedb63e9418d2"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -202,8 +202,9 @@ Ignore, Inventory, Messages, Maps и десять пользовательски
 Прототип предмета, чья картинка имеет геометрию спрайта, можно разместить с
 выбранным углом; см. [направление размещения](#направление-размещения).
 
-Inspector разбирает значения через ту же систему свойств, которую использует
-автоматизация Mapper. Поддерживаются скалярные значения, массивы и
+Inspector показывает тип, идентификатор, прототип и свойства, которые обработчик
+проекта `Game.OnInspectorProperties` вернул для выбранной сущности. Значения он
+разбирает через ту же систему свойств, которую использует автоматизация Mapper. Поддерживаются скалярные значения, массивы и
 зарегистрированные структуры. Некорректный текст не становится частичным
 изменением. `PageUp` и `PageDown` перемещают по строкам свойств; `Escape`
 сначала отменяет активное редактирование свойства, затем очищает выделение или

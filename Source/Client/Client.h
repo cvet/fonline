@@ -321,9 +321,6 @@ public:
     // Runs for a server-delivered item batch reconstructed as detached client item views with project-defined context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnReceiveItems, vector<ptr<ItemView>> /*items*/, any_t /*contextParam*/);
-    // Runs after an item of a critter moves between slots, `Outside` meaning a local drop; the item is null where this client cannot see it, and `localCall` marks a local prediction
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterItemMoved, ptr<CritterView> /*cr*/, nptr<ItemView> /*item*/, CritterItemSlot /*fromSlot*/, CritterItemSlot /*toSlot*/, bool /*localCall*/);
     // Selects project animation identifiers and playback for a context and effective movement speed; normalizedPosition is a mode-dependent 2D frame position/phase or 3D clip start in [0,1], speed must be finite and positive
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationPlaybackInit, ptr<CritterView> /*cr*/, CritterStateAnim& /*stateAnim*/, CritterActionAnim& /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, CritterAnimationContext /*context*/, int32_t /*movingSpeed*/, CritterAnimationFlags& /*flags*/, float32_t& /*normalizedPosition*/, float32_t& /*speed*/);
@@ -459,7 +456,7 @@ protected:
     void Net_OnCritterDir();
     void Net_OnCritterMove();
     void Net_OnCritterMoveSpeed();
-    void Net_OnCritterMoveItem();
+    void Net_OnCritterInventory();
     void Net_OnCritterTeleport();
     void Net_OnCritterPos();
     void Net_OnCritterMoveLease();

@@ -1,5 +1,5 @@
 // Recipe: put and take between a critter and a container item
-// Item sections and capacity are project policy; the engine only stores an inner item with a grouping key
+// Item sections and capacity are project policy; the engine only knows which container holds an item
 namespace ContainerTransfer
 {
 
@@ -122,9 +122,24 @@ string TryPut(Critter actor, Item container, ident itemId)
         return "full";
     }
 
-    // The section is the grouping key; the engine merges nothing, so equal sections stay separate items
-    Item? moved = Game.MoveItem(item, container, any(item.StorageSection));
+    // The engine merges nothing, so equal items stay separate
+    Item? moved = Game.MoveItem(item, container);
     return moved != null ? "" : "move_failed";
+}
+
+// The section is a property of the item itself, so grouping the contents is a plain filter
+Item[] GetSectionItems(Item container, int section)
+{
+    Item[] contents = container.GetItems();
+    Item[] sectionItems = {};
+
+    for (int i = 0; i < contents.length(); i++) {
+        if (contents[i].StorageSection == section) {
+            sectionItems.insertLast(contents[i]);
+        }
+    }
+
+    return sectionItems;
 }
 
 string TryTake(Critter actor, Item container, ident itemId)

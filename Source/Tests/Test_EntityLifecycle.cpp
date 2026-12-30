@@ -254,9 +254,8 @@ TEST_CASE("CritterCppApi")
         vector<ptr<Item>> inv_items {cr->GetInvItems()};
         CHECK(inv_items.size() == 2);
 
-        // Find by pid
-        auto found {cr->GetItemByPidInvPriority(fn("TestItem"))};
-        CHECK(static_cast<bool>(found));
+        CHECK(std::ranges::all_of(inv_items, [&](ptr<Item> item) { return item->GetProtoId() == fn("TestItem"); }));
+        CHECK(cr->GetInvItem(item2->GetId()) == item2);
 
         // Find by id
         auto found_by_id {cr->GetInvItem(item1->GetId())};

@@ -70,7 +70,7 @@ auto GetServerResources(GlobalSettings& settings) -> FileSystem
     return resources;
 }
 
-ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot) :
+ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot, function<void(ServerHooks&)> configure_hooks) :
     BaseEngine(settings, std::move(resources), [&] { RegisterServerMetadata(this, &resources); }),
     EntityMngr(make_ptr(this)),
     MapMngr(make_ptr(this)),
@@ -102,6 +102,10 @@ ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         catch (const std::exception& ex) {
             throw ServerSnapshotException("Snapshot random state is invalid", ex.what());
         }
+    }
+
+    if (configure_hooks) {
+        configure_hooks(Hooks);
     }
 
     // Scripts and native hooks register their agent tools while the starter initializes them
@@ -436,6 +440,14 @@ static void InstallNativeScriptHooks(ptr<ServerEngine> server)
             args.Entities[2] = MakeNativeScriptEntityHandle(item);
             args.Values[0] = numeric_cast<int32_t>(hex.x);
             args.Values[1] = numeric_cast<int32_t>(hex.y);
+
+            return hook->Invoke(args) != 0;
+        });
+    }
+    if (auto hook {find_hook(FO_NATIVE_HOOK_SERVER_INVENTORY_ITEM_VISIBILITY)}) {
+        server->Hooks.SetInventoryItemVisibility(owner, [hook](ptr<const Item> item) -> bool {
+            FONativeHookArgs args {};
+            args.Entities[0] = MakeNativeScriptEntityHandle(item);
 
             return hook->Invoke(args) != 0;
         });
@@ -2363,12 +2375,10 @@ void ServerEngine::DrawGui()
                 info_row("Id", strex("{}", item->GetId()).str());
                 info_row("Proto", strex("{}", item->GetProtoId()).str());
                 info_row("Ownership", strex("{}", item->GetOwnership()).str());
-                info_row("Critter slot", strex("{}", item->GetCritterSlot()).str());
                 info_row("Critter id", strex("{}", item->GetCritterId()).str());
                 info_row("Map id", strex("{}", item->GetMapId()).str());
                 info_row("Hex", strex("{}", item->GetHex()).str());
                 info_row("Container id", strex("{}", item->GetContainerId()).str());
-                info_row("Container stack", strex("{}", item->GetContainerStack()).str());
                 info_row("Has inner items", strex("{}", item->HasInnerItems()).str());
                 ImGui::EndTable();
             }
@@ -2379,7 +2389,7 @@ void ServerEngine::DrawGui()
             }
 
             if (item->HasInnerItems()) {
-                auto inner_items {item->GetAllInnerItems()};
+                auto inner_items {item->GetInnerItems()};
 
                 if (ImGui::TreeNode(strex("Inner items ({})", inner_items.size()).c_str())) {
                     for (ptr<const Item> inner : inner_items) {
@@ -5597,7 +5607,7 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
             cr->Send_ChosenAddItem(item);
         }
 
-        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
+        cr->Broadcast_Inventory();
     }
 }
 

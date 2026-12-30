@@ -189,17 +189,11 @@ Continue with the [canonical reference](../../en/reference/map-format/properties
 <a id="entry-map-format-property-item-containerid-82ac053820"></a>
 - [`entry-map-format-property-item-containerid-82ac053820`](../../en/reference/map-format/properties.md#entry-map-format-property-item-containerid-82ac053820)
 
-<a id="entry-map-format-property-item-containerstack-524f85edc2"></a>
-- [`entry-map-format-property-item-containerstack-524f85edc2`](../../en/reference/map-format/properties.md#entry-map-format-property-item-containerstack-524f85edc2)
-
 <a id="entry-map-format-property-item-corner-2fc84611d3"></a>
 - [`entry-map-format-property-item-corner-2fc84611d3`](../../en/reference/map-format/properties.md#entry-map-format-property-item-corner-2fc84611d3)
 
 <a id="entry-map-format-property-item-critterid-dc464b8aed"></a>
 - [`entry-map-format-property-item-critterid-dc464b8aed`](../../en/reference/map-format/properties.md#entry-map-format-property-item-critterid-dc464b8aed)
-
-<a id="entry-map-format-property-item-critterslot-987e118679"></a>
-- [`entry-map-format-property-item-critterslot-987e118679`](../../en/reference/map-format/properties.md#entry-map-format-property-item-critterslot-987e118679)
 
 <a id="entry-map-format-property-item-customholderentry-651edf8e7d"></a>
 - [`entry-map-format-property-item-customholderentry-651edf8e7d`](../../en/reference/map-format/properties.md#entry-map-format-property-item-customholderentry-651edf8e7d)

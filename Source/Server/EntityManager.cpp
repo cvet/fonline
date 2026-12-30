@@ -791,7 +791,7 @@ auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) n
             if (inner_item_ids_changed) {
                 PruneRestoredEntityIds(item, is_error, [&] {
                     if (item->HasInnerItems()) {
-                        auto actual_inner_item_ids {vec_transform(item->GetAllInnerItems(), [](auto&& inner_item) -> ident_t { return inner_item->GetId(); })};
+                        auto actual_inner_item_ids {vec_transform(item->GetInnerItems(), [](auto&& inner_item) -> ident_t { return inner_item->GetId(); })};
                         item->SetInnerItemIds(actual_inner_item_ids);
                     }
                     else {
@@ -1175,7 +1175,7 @@ void EntityManager::CallInit(ptr<Item> item, bool first_time)
     }
 
     if (!item->IsDestroyed() && item->HasInnerItems()) {
-        for (ptr<Item> inner_item : copy_hold_ref(item->GetAllInnerItems())) {
+        for (ptr<Item> inner_item : copy_hold_ref(item->GetInnerItems())) {
             if (!inner_item->IsDestroyed()) {
                 CallInit(inner_item, first_time);
             }
@@ -1655,7 +1655,7 @@ void EntityManager::ForEachPersistentChildEntity(ptr<ServerEntity> entity, const
     }
     else if (auto item {entity.dyn_cast<Item>()}; item) {
         if (item->HasInnerItems()) {
-            for (ptr<Item> inner_item : copy_hold_ref(item->GetAllInnerItems())) {
+            for (ptr<Item> inner_item : copy_hold_ref(item->GetInnerItems())) {
                 callback(inner_item);
             }
         }
