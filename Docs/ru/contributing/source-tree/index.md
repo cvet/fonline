@@ -87,8 +87,8 @@ Formatter, layout-валидатор и обычная проверка Git whit
 Ошибочная или пустая область возвращает ненулевой код. Расширения проекта проверяются
 с `--root <project> --source-dir SourceExt --shallow`, чтобы исключить вложенные
 импортированные библиотеки. Generated build output и `ThirdParty/` не входят в
-authored scope. Оба валидатора и их регрессии обязательны в CI. Также проверяются
-`--source-dir Examples` и `--source-dir BuildTools/validation-project`.
+authored scope. Оба валидатора и их регрессии обязательны в CI. Проверяйте также
+`--source-dir Examples`.
 
 `Examples/NativeExtensionSample/SourceExt/NativeExtensionCore.h` принадлежит
 самостоятельной C++-библиотеке, собираемой без заголовков Engine: он сохраняет

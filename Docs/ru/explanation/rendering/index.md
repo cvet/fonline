@@ -12,7 +12,7 @@ permalink: /Docs/ru/explanation/rendering/
 
 Пакет `ViewMap` содержит центральный гекс и знаковый 32-битный радиус. Ноль сохраняет полный обзор; положительный радиус первоначально центрирует камеру на гексе, сохраняя область видимости вокруг него. Ручная и автоматическая прокрутка камеры остаются доступны и учитывают авторские скролл-границы, включая смену масштаба и размера экрана. Смена размера ограничивает текущую позицию камеры, а не возвращает её к центральному гексу. Перемещение камеры не переносит и не расширяет область видимости.
 
-После спрайтов карты и тумана, перед окончательным выводом карты, `MapView` рисует туман ограниченного обзора эффектом `Effects/Primitive_ViewAreaFog.fofx`. Эффект ядра плавно затемняет область перед включённой гексной границей и остаётся полностью непрозрачным снаружи, независимо от настройки обычного тумана, при прямом и offscreen-выводе. Проект может переопределить тот же путь эффекта. Красный канал цвета вершины кодирует долю гексного радиуса (ноль в центре, единица на границе и снаружи); текстурные координаты — нормализованное положение в эллипсе; egg-координаты — абсолютные мировые пиксели для шума края, независимого от камеры. Любое переопределение обязано сохранять полную непрозрачность за гексной границей. Видимость динамических объектов отдельно обеспечивает сервер; статичные baked-ресурсы остаются в клиентском пакете. Запросы гекса и предмета под курсором исключают клетки за радиусом. Обычные API поиска предметов карты фильтруют по исходной клетке предмета; `GetVisibleItemOnHex` проверяет запрошенную занятую клетку и её фактическую видимую копию sprite. Ограничения распространяются и на статичные baked-предметы.
+После спрайтов карты и события `Game.OnRenderMap_AfterSprites`, перед окончательным выводом карты, `MapView` рисует туман ограниченного обзора эффектом `Effects/Primitive_ViewAreaFog.fofx`. Эффект ядра плавно затемняет область перед включённой гексной границей и остаётся полностью непрозрачным снаружи при прямом и offscreen-выводе. Проект может переопределить тот же путь эффекта. Красный канал цвета вершины кодирует долю гексного радиуса (ноль в центре, единица на границе и снаружи); текстурные координаты — нормализованное положение в эллипсе; egg-координаты — абсолютные мировые пиксели для шума края, независимого от камеры. Любое переопределение обязано сохранять полную непрозрачность за гексной границей. Видимость динамических объектов отдельно обеспечивает сервер; статичные baked-ресурсы остаются в клиентском пакете. Запросы гекса и предмета под курсором исключают клетки за радиусом. Обычные API поиска предметов карты фильтруют по исходной клетке предмета; `GetVisibleItemOnHex` проверяет запрошенную занятую клетку и её фактическую видимую копию sprite. Ограничения распространяются и на статичные baked-предметы.
 
 Для независимого holder на видимой bitmap-копии предмета используйте
 `Item.GetSpriteMapAnchor` с гексом контакта. SpriteManager использует общий
@@ -21,9 +21,9 @@ permalink: /Docs/ru/explanation/rendering/
 Direct scene sprite не имеет bitmap-плоскости для запроса.
 См. [привязки частиц](../../how-to/content/particle-format.md#интеграция).
 
-Экспериментальный декодер Ogg/Theora, порядок полноэкранной отрисовки,
-встроенное представление через `RenderIface`, загрузка текстур, поведение
-соотношения сторон и граница визуальной приёмки описаны в разделе
+Экспериментальный декодер Ogg/Theora, показ видео через `RenderIface`,
+загрузка текстур, поведение соотношения сторон и граница визуальной приёмки
+описаны в разделе
 [Видео](../../how-to/content/video.md). Эта страница отвечает за общую
 инфраструктуру frontend и renderer, но не за проектную политику синематиков.
 
@@ -480,7 +480,8 @@ root motion clip. Selected child models учитываются через baked 
 `SelectModelViewBounds` заменяет preview view полным текущим
 animation-plus-link envelope только тогда, когда его projected top ниже, поэтому
 prone/corpse configuration опускает name, а поднятое оружие не поднимает его.
-Presentation policy проекта по-прежнему может задаваться authored `NameOffset`.
+`Critter.GetTopScreenPos` возвращает экранную позицию середины верхнего края
+этого прямоугольника. Проект, который рисует там текст, прибавляет свои смещения сам.
 
 `SelectModelViewBounds` позволяет view целиком следовать **вниз** за active
 animation: если после тех же base transform/projection baked box clip имеет
@@ -896,10 +897,12 @@ Manager владеет каждым созданным target; `MapView` заи�
 
 При загрузке локальной карты `View.MapRenderTargetScale` фиксирует размеры
 render targets карты, освещения и indoor mask как логический размер экрана,
-умноженный на этот коэффициент. Движок ограничивает размер пределом текстуры
-renderer; вид, превышающий получившийся target, разбивается на несколько chunks.
+умноженный на этот коэффициент (значение ниже `1` считается единицей), плюс запас
+в ширину одного гекса и высоту двух рядов гексов. Движок ограничивает размер
+пределом текстуры renderer; вид, превышающий получившийся target, разбивается на
+несколько chunks.
 
-Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для обычного `FlushLight`, и для custom fog-slot path. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
+Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для `FlushLight`, и для [слоёв проекта](#порядок-отрисовки-карты-и-слои-проекта) с собственным target. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
 
 Hit testing GUI не входит в Engine. Им и любым кешем его результатов владеет
 GUI-библиотека проекта; см. [Граница интеграции GUI](../../how-to/runtime/gui.md).
@@ -911,6 +914,76 @@ particle resource выбирает position+facing вместо полного b
 Model movement offset вычитается в particle model space до camera
 rotation/projection; setup-time positive и draw-time negative offsets
 сокращаются для newly emitted particles.
+
+### Порядок отрисовки карты и слои проекта
+
+Когда рисовать карту, решает проект: обработчик `Game.OnRenderIface` вызывает
+`Map.DrawMap()`, и `MapView::DrawMap` проходит этапы из таблицы. Каждое событие
+передаёт карту и область отрисовки — прямоугольник в пикселях карты, который
+покрывает проход. Вид, превышающий render target карты, рисуется по частям
+(chunks), и каждая часть повторяет все этапы со своей областью отрисовки.
+
+| Этап | Что рисуется | События |
+| --- | --- | --- |
+| Тайлы | Слои от `Tile` до `PreLight` в очищенный target карты: пол, статичные плоские предметы, сетка гексов | `OnRenderMap_BeforeTiles`, `OnRenderMap_AfterTiles` |
+| Освещение | Примитивы света в light target, затем сам этот target поверх карты эффектом `FlushLight` | `OnRenderMap_BeforeLighting`, `OnRenderMap_AfterLighting` |
+| Плоские спрайты | Слои от `AfterLight` до `FlatEnd` | `OnRenderMap_BeforeFlatSprites`, `OnRenderMap_AfterFlatSprites` |
+| Стоящие спрайты и крыши | Слои от `NormalBegin` до `NormalEnd`, затем от `Roof` до `Last` | `OnRenderMap_BeforeSprites`, `OnRenderMap_AfterSprites` |
+| Туман ограниченного обзора | Маска [ограниченного обзора](#отображение-ограниченного-обзора-карты), если он задан для карты | Нет |
+| Вывод карты | Target карты на экран эффектом `FlushMap` | `OnRenderMap_BeforeFlushMap`, `OnRenderMap_AfterFlushMap` |
+
+`View.DisableLighting` убирает этап освещения вместе с его событиями. При
+`View.MapDirectDraw` карта рисуется сразу в target сцены, поэтому этапа вывода и
+его событий нет. `OnRenderMap_Rebuild` — не этап: событие следует за перестройкой
+видимых гексов, после которой скрипты заново добавляют на карту свои спрайты.
+
+Обработчики одного события выполняются от высшего приоритета к низшему, поэтому
+более поздний рисует поверх более раннего. До вывода карты позиция в текущем
+target равна позиции из `Map.GetHexMapPos` минус начало области отрисовки.
+
+Туман войны и другие слои на весь вид принадлежат проекту. Клиентское
+[нативное расширение](../../how-to/native-extensions.md) собирает такой слой из
+следующих частей:
+
+- **Событие.** Слой, нарисованный в `Game.OnRenderMap_AfterFlatSprites`,
+  закрывает освещённую землю и остаётся под стоящими спрайтами и
+  [полосами земли](#полосы-земли-плоских-спрайтов). Слой, нарисованный в
+  `Game.OnRenderMap_AfterSprites`, закрывает всю карту вместе с крышами и остаётся
+  под туманом ограниченного обзора. С приоритетом `Low` он ложится и поверх того,
+  что рисуют в этом событии обработчики с обычным приоритетом.
+- **Render target.** Рисуйте форму в собственный target слоя: пересекающиеся
+  примитивы сольются в нём, а эффект получит готовую форму.
+  `SpriteManager::GetRtMngr()` предоставляет `CreateRenderTarget`,
+  `PushRenderTarget`, `ClearCurrentRenderTarget` и `PopRenderTarget`. Размер
+  target должен совпадать с размером того, который привязан в событии
+  (`GetCurrentRenderTarget()`, `ResizeRenderTarget`), потому что при наложении для
+  обоих берётся один прямоугольник. `SpriteManager::DrawPoints` принимает область
+  отрисовки события и сам пересчитывает позиции карты.
+- **Наложение.** `MapView::GetMapCompositeRect(draw_area, target_size)` возвращает
+  ту часть target, которую может показать вывод текущей части вида, с запасом для
+  тряски и преломления. Передайте её в `SpriteManager::DrawRenderTarget` и как
+  источник, и как назначение, включив alpha blending. Наложение всего target
+  закрашивает пиксели, которые никогда не попадут на экран.
+- **Эффекты.** Файлы `.fofx` проект поставляет в собственном resource pack.
+  Загрузите их через `EffectManager::LoadEffect`: `EffectUsage::Primitive` для
+  формы и `EffectUsage::QuadSprite` для наложения. Эффект наложения можно взять и
+  у скрипта, который зарегистрировал его под подтипом `EffectType.Offscreen`
+  (`ClientEngine::GetOffscreenEffect`). Выбирает его
+  `RenderTarget::SetCustomDrawEffect`. Одному пути соответствует один общий
+  эффект, поэтому пишите script values слоя
+  (`EffectManager::SetEffectScriptValues`) прямо перед его наложением.
+- **Время жизни.** Удалите target (`DeleteRenderTarget`) не позже
+  `Game.OnFinish`, пока жив `SpriteManager`; удаление в `Game.OnMapUnload`
+  освобождает память между картами. [Покинутая карта](../runtime/client.md#покинутая-карта)
+  при отрисовке вызывает те же события, и от текущей её отличает
+  `MapView::IsDeparted()`.
+
+Скрипты могут нарисовать такой слой и без расширения, пока область отрисовки
+помещается в логический экран: `Game.ActivateOffscreenSurface` привязывает
+поверхность размером с экран, а форма `Game.PresentOffscreenSurface` с
+прямоугольником накладывает её offscreen-эффектом. При
+`View.MapRenderTargetScale` больше `1` область отрисовки отдалённого вида больше
+этой поверхности.
 
 ## Размер экрана, разрешение и letterboxing
 
@@ -1042,10 +1115,10 @@ Metal, затем компилирует HLSL в `-dxbc`; opt-in bake добав
 для non-model effects. Стандартный Direct3D path требует level 10.0 или выше.
 Строка `Profile: minimal` в header фиксирует это ограничение.
 
-Default mapping: `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`;
+Default mapping: `Font`/`Iface`/`Generic`/`Critter` → `2D_Default`;
 `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`;
-`Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`;
-`FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` →
+`Light` → `Primitive_Light`;
+`FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushRenderTarget` →
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
 `ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
 `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px`,
@@ -1147,10 +1220,10 @@ depth attachment (UI, light, final screen flush) state является no-op.
 - Flat/background layers рисуются до standing sprites с `DepthWrite=False`, `DepthFunc=Always`; им не нужны ground projection или layer bias. Standing sprites получают per-vertex `PosZ` из относительного depth опорной точки и смещения экранной строки, без draw-order bias.
 - Единственный оставшийся layer-bias применяется direct-draw particles в конце sprite pass: малое смещение `MAP_LAYER_DEPTH_BIAS` относительно view-relative depth.
 - `Core` и `Embedded` `2D_Default.fofx` обязаны проецировать `InPosition.xyz`; flatten Z уничтожит scene depth. `2D_Default` и `2D_WithoutEgg` discard final alpha `<= 1/255`, чтобы transparent texels не писали invisible depth.
-- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. `MapView::DrawSpritesWithFog` сначала рисует `NormalBegin..NormalEnd` с эффектом `Generic`, а roof range `Roof..Last` — отдельным trailing pass с эффектом `Roof` после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
+- **Roofs** — floor tiles с positive `Elevation = Geometry.MapRoofElevation`; XY anchor задаёт `BaseTile.Offset`. `MapView::DrawSpriteLayers` сначала рисует `NormalBegin..NormalEnd` с эффектом `Generic`, а roof range `Roof..Last` — отдельным trailing pass с эффектом `Roof` после всех lower layers и их direct replay. `Effects.Roof` не test/write depth, поэтому крыша всегда рисуется сверху и не clips subsequent content.
 - **Particles** используют `LessEqual`, обычно `DepthWrite=False`; color variants включают `DepthVariants`. Atlas variants discard alpha `<= 1/255`, принимают `ParticleSamplingBuf` для point sampling через texel-center snap и вручную clamp/repeat внутри atlas sub-rectangle. SPARK non-atlas variants передают готовые atlas coordinates и neutral sampling buffer.
 - **Models** (`3D_*`) используют `LessEqual` + `DepthWrite=True` внутри scratch frame модели, где mesh перекрывает сам себя; на карте модель — atlas quad стоящего спрайта.
-- `OnRenderMap_AfterSpritesAndFog` вызывается после sprite/fog pass до flush map target. Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
+- `OnRenderMap_AfterSprites` вызывается после последнего прохода спрайтов, до тумана ограниченного обзора и flush map target; все этапы и их события перечислены в [порядке отрисовки](#порядок-отрисовки-карты-и-слои-проекта). Script debug markers вычисляют position из `Map.GetHexMapPos`, `entity.GetSpriteOffset`, `entity.Elevation` и draw-area origin, не обращаясь к transient sprite instances.
 - **Contours принадлежат scripts проекта.** Native contour pass отсутствует. Engine поставляет эффект `MapSprite_Contour_2px.fofx`; свойство `Contour` и рисующий скрипт принадлежат проекту. Проект может cache-ить entities с ненулевым `Contour` и на `OnRenderMap_AfterSprites` вызывать `Map.DrawEntitySprite(entity, effectSubtype, colour, padding)`. Mapper selection использует тот же property-based путь.
 
 Обычный проход карты пропускает спрайт с текущей alpha, равной нулю, но `Map.DrawEntitySprite` может нарисовать его с независимыми эффектом и цветом. Явно скрытые спрайты остаются скрытыми в обоих проходах. Изменение alpha не оставляет пересозданный спрайт навсегда скрытым.
@@ -1578,8 +1651,7 @@ egg по-прежнему берут гекс самого предмета. `Se
 ### Полосы земли плоских спрайтов
 
 Диапазон от `AfterLight` до `FlatEnd` рисуется один раз между
-`BeforeFlatSprites` и `AfterFlatSprites`. На каждой границе порядка
-отрисовки слой тумана следует за спрайтами до этой границы включительно.
+`BeforeFlatSprites` и `AfterFlatSprites`.
 Полосы динамических предметов рисуются позже, на этапе обычных спрайтов.
 Чтобы сохранить порядок перекрытия, эффект такого предмета должен
 окрашивать сам спрайт.
@@ -1659,9 +1731,9 @@ egg по-прежнему берут гекс самого предмета. `Se
 
 Статичный плоский предмет остаётся целым в `FlatItemPreLight` под проходом
 света, потому что его уже освещает цель рендера света. Скриптовые спрайты
-`MapSpriteHolder` сохраняют запрошенный порядок и не режутся. Слой тумана,
-добавленный на `FlatCritter` или `FlatItemAfterLight`, рисуется до полос земли,
-поэтому трупы и добыча ложатся поверх него.
+`MapSpriteHolder` сохраняют запрошенный порядок и не режутся. Слой, нарисованный
+в `OnRenderMap_AfterFlatSprites`, лежит под полосами земли, поэтому трупы и
+добыча рисуются поверх него.
 
 ## Чек-лист проверки
 

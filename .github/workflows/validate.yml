@@ -271,7 +271,6 @@ jobs:
     - run: python3 BuildTools/check_native_modules.py
     - run: python3 BuildTools/check_native_source_layout.py
     - run: python3 BuildTools/check_native_source_layout.py --source-dir Examples
-    - run: python3 BuildTools/check_native_source_layout.py --source-dir BuildTools/validation-project
     - run: python3 BuildTools/check_native_source_layout.py --comments --comment-baseline BuildTools/audit_baselines/native_comments.tsv
     - run: python3 BuildTools/native_source_audit.py allocator
     - run: python3 BuildTools/native_source_audit.py smart-pointer

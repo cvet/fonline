@@ -156,7 +156,7 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - `[TimeEvent]` for time-event callbacks;
 - `[PropertyGetter]` and `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]`, and `[AdminRemoteCall]`;
-- `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
+- `[ItemInit]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
 - project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
@@ -254,11 +254,11 @@ Typed getter/setter callbacks map `ItemProperty.Weapon_UseMode` to `Weapon.UseMo
 
 Generated entity properties are native-backed. Dynamic ref types are managed DTOs whose values are materialized from or assigned to native property storage. A getter returns detached structured state; persist a mutation with read-modify-reassign unless the generated member itself is a live wrapper.
 
-Zero-argument factory-backed native RefTypes expose `new MapSpriteHolder()`. Types without factories (`FogLayer`, `SpritePattern`, `VideoPlayback`, `TimeEventContext`, `MovingContext`) come from creating APIs; dynamic RefTypes remain DTOs.
+Zero-argument factory-backed native RefTypes expose `new MapSpriteHolder()`. Types without factories (`VideoPlayback`, `TimeEventContext`, `MovingContext`) come from creating APIs; dynamic RefTypes remain DTOs.
 
 Refcounted wrappers implement `IDisposable` and own one reference. Factory/`PassOwnership` results adopt it; other results, callbacks and collection elements acquire it. Each wrapper has a lease; aliases share it. Constructors share the temporary lease without reacquiring it. Use constructors, creating APIs, `using`/`Dispose`; public `__Factory`/`__AddRef`/`__Release` are hidden.
 
-`Dispose` closes the wrapper on an allowed script thread and suppresses finalization; repetition/after-shutdown disposal is harmless. Disposed pointer access, including boxed/packed arguments and collection elements, throws; do not race calls with disposal. Native zero-argument cleanup runs before release: `FogLayer.Dispose` removes the layer and releases ownership. Failed cleanup keeps ownership for retry; completed cleanup runs once. Non-refcounted wrappers/DTOs lack this interface.
+`Dispose` closes the wrapper on an allowed script thread and suppresses finalization; repetition/after-shutdown disposal is harmless. Disposed pointer access, including boxed/packed arguments and collection elements, throws; do not race calls with disposal. Native zero-argument cleanup runs before release: a `Dispose()` that the native type exports is called first. Failed cleanup keeps ownership for retry; completed cleanup runs once. Non-refcounted wrappers/DTOs lack this interface.
 
 Unreachable leases queue cleanup and wake the backend; its next `Process` cleans on the Engine thread before continuations. Finalizers never run native destructors; GC timing is unspecified. Calls keep receivers/packed RefTypes alive. `Map.DrawMapSprite` borrows holder fields through rendering: retain the owner through its last frame, then `StopDraw` and `Dispose`; a `using` scope must cover that use.
 

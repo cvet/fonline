@@ -20,11 +20,12 @@ static constexpr timespan ANIMATION_END_EXCLUSION {std::chrono::nanoseconds {1}}
 static constexpr timespan MOVE_TRACK_TRANSITION_TIME {std::chrono::milliseconds {1}};
 static constexpr float32_t JOINT_AXIS_TIP_LENGTH {0.3f};
 static constexpr float32_t CUT_GROUND_CLIP_TOLERANCE {0.04f}; // Model units below the ground plane that a cut model still draws
+static constexpr float32_t BODY_TURN_RATE {10.0f}; // Per second, applied to the body turn still to make
 
-// The body reaches a new heading within a few hundredths of a second, so steering follows that turn quickly and
-// lets the wheel come back slowly; seconds of the exponential approach
-static constexpr float32_t STEER_ATTACK_TIME {0.06f};
-static constexpr float32_t STEER_RELEASE_TIME {0.35f};
+// Degrees between the look and the movement: a walking model turns its back past the quarter turn and faces forward
+// again before it, so a look held near 90 degrees does not flicker
+static constexpr float32_t MOVE_BACK_ENTER_ANGLE {95.0f};
+static constexpr float32_t MOVE_BACK_LEAVE_ANGLE {85.0f};
 
 ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation> info) :
     _modelMngr {model_mngr},
@@ -39,6 +40,7 @@ ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation>
     _childChecker = true;
     _matRot = glm::rotate(mat44 {1.0f}, _modelMngr->_settings->Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f});
     _worldMatrices.assign(_modelInfo->_poseJointRuntimeNames.size(), mat44 {1.0f});
+    _drivenAngles.resize(_modelInfo->_drivenJoints.size());
 
     RequestRedraw();
     _lastDrawTime = GetTime();
@@ -381,7 +383,7 @@ void ModelInstance::SetMoveDir(mdir dir, bool smooth_rotation)
         RefreshMoveAnimation();
     }
 
-    if (!_modelInfo->_rotationBone || _modelInfo->_disableBackwardAnim) {
+    if (_modelInfo->_rotationJoints.empty() || _modelInfo->_disableBackwardAnim) {
         SetLookDir(dir);
     }
 }
@@ -1048,7 +1050,7 @@ void ModelInstance::RefreshMoveAnimation()
         _moveAnimController->AddEventWeight(_curMoveTrack, 0.0f, {}, smooth_time);
 
         _moveAnimController->SetTrackEnable(new_track, true);
-        _moveAnimController->SetTrackAnimation(new_track, anim_index, &_modelMngr->_legBones);
+        _moveAnimController->SetTrackAnimation(new_track, anim_index, &_modelInfo->_movementBones);
         _animationMovementJointMasks[numeric_cast<size_t>(new_track)].clear();
         _moveAnimController->SetTrackLooping(new_track, !frozen && !turning);
         _moveAnimController->SetTrackPosition(new_track, start_time);
@@ -1083,7 +1085,22 @@ void ModelInstance::SetAnimInitCallback(function<void(CritterAnimationContext, i
 
 void ModelInstance::SetAnimationEventCallback(function<void(hstring, hstring)> anim_event)
 {
-    _animEventCallback = std::move(anim_event);
+    if (anim_event) {
+        _animEventCallback = safe_alloc::make_shared<function<void(hstring, hstring)>>(std::move(anim_event));
+    }
+    else {
+        _animEventCallback.reset();
+    }
+}
+
+void ModelInstance::SetDrivenAngleCallback(function<void(hstring, timespan, float32_t, float32_t&)> driven_angle)
+{
+    if (driven_angle) {
+        _drivenAngleCallback = safe_alloc::make_shared<function<void(hstring, timespan, float32_t, float32_t&)>>(std::move(driven_angle));
+    }
+    else {
+        _drivenAngleCallback.reset();
+    }
 }
 
 auto ModelInstance::HasAnimation(CritterStateAnim state_anim, CritterActionAnim action_anim) const noexcept -> bool
@@ -1107,7 +1124,7 @@ auto ModelInstance::GetMovingContext() const noexcept -> CritterAnimationContext
 
     if (_isMoving) {
         float32_t angle_diff {GeometryHelper::GetDirAngleDiff(_targetMoveDirAngle, _lookDirAngle)};
-        bool forward {_modelInfo->_disableBackwardAnim || (!_isMovingBack && angle_diff <= 95.0f) || (_isMovingBack && angle_diff <= 85.0f)};
+        bool forward {_modelInfo->_disableBackwardAnim || angle_diff <= (_isMovingBack ? MOVE_BACK_LEAVE_ANGLE : MOVE_BACK_ENTER_ANGLE)};
 
         return forward ? CritterAnimationContext::Moving : CritterAnimationContext::MovingBack;
     }
@@ -1522,78 +1539,63 @@ auto ModelInstance::GetWorldMatrix(uint32_t joint_index) const -> const mat44&
     return _worldMatrices[joint_index];
 }
 
-auto ModelInstance::GetProceduralJointRotationAngle(uint32_t joint_index) const noexcept -> optional<float32_t>
-{
-    if (!_modelInfo->_rotationBone || is_float_equal(_lookDirAngle, _moveDirAngle)) {
-        return std::nullopt;
-    }
-    if (_modelInfo->_bodyRotationJointIndex && joint_index == *_modelInfo->_bodyRotationJointIndex) {
-        return (GeometryHelper::GetDirAngleDiffSided(_lookDirAngle + (_isMovingBack ? 180.0f : 0.0f), _moveDirAngle) * -_modelMngr->_settings->Render.CritterBodyTurnFactor) * DEG_TO_RAD_FLOAT;
-    }
-    if (_modelInfo->_headRotationJointIndex && joint_index == *_modelInfo->_headRotationJointIndex) {
-        return (GeometryHelper::GetDirAngleDiffSided(_lookDirAngle + (_isMovingBack ? 180.0f : 0.0f), _moveDirAngle) * -_modelMngr->_settings->Render.CritterHeadTurnFactor) * DEG_TO_RAD_FLOAT;
-    }
-
-    return std::nullopt;
-}
-
 auto ModelInstance::FillAnimationProceduralRotations(array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS>& procedural_rotations) const -> size_t
 {
     size_t procedural_rotation_count {0};
-    auto append_rotation {[this, &procedural_rotations, &procedural_rotation_count](uint32_t joint_index) {
-        auto angle {GetProceduralJointRotationAngle(joint_index)};
-
-        if (!angle) {
-            return;
-        }
-
-        FO_VERIFY_AND_THROW(procedural_rotation_count < procedural_rotations.size(), "Model pose resolves more procedural body/head joints than the animation runtime supports", _modelInfo->_fileName, procedural_rotation_count + 1, procedural_rotations.size());
+    auto append_rotation {[this, &procedural_rotations, &procedural_rotation_count](uint32_t joint_index, float32_t angle, vec3 axis, bool joint_space) {
+        FO_VERIFY_AND_THROW(procedural_rotation_count < procedural_rotations.size(), "Model pose resolves more procedural joints than the animation runtime supports", _modelInfo->_fileName, procedural_rotation_count + 1, procedural_rotations.size());
         procedural_rotations[procedural_rotation_count] = ModelAnimationRuntimePose::ProceduralLocalRotation {
             .JointIndex = joint_index,
-            .Rotation = glm::angleAxis(*angle, vec3 {1.0f, 0.0f, 0.0f}),
+            .Rotation = glm::angleAxis(angle * DEG_TO_RAD_FLOAT, axis),
+            .JointSpace = joint_space,
         };
         procedural_rotation_count++;
     }};
 
-    if (_modelInfo->_bodyRotationJointIndex) {
-        append_rotation(*_modelInfo->_bodyRotationJointIndex);
-    }
-    if (_modelInfo->_headRotationJointIndex && _modelInfo->_headRotationJointIndex != _modelInfo->_bodyRotationJointIndex) {
-        append_rotation(*_modelInfo->_headRotationJointIndex);
+    if (!_modelInfo->_rotationJoints.empty() && !is_float_equal(_lookDirAngle, _moveDirAngle)) {
+        float32_t facing_diff {GeometryHelper::GetDirAngleDiffSided(_lookDirAngle + (_isMovingBack ? 180.0f : 0.0f), _moveDirAngle)};
+
+        for (const ModelRotationJoint& joint : _modelInfo->_rotationJoints) {
+            append_rotation(joint.JointIndex, facing_diff * -joint.Share, vec3 {1.0f, 0.0f, 0.0f}, false);
+        }
     }
 
-    for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
-        FO_VERIFY_AND_THROW(procedural_rotation_count < procedural_rotations.size(), "Model pose resolves more procedural joints than the animation runtime supports", _modelInfo->_fileName, procedural_rotation_count + 1, procedural_rotations.size());
-        procedural_rotations[procedural_rotation_count] = ModelAnimationRuntimePose::ProceduralLocalRotation {
-            .JointIndex = steer_joint.JointIndex,
-            .Rotation = GetSteerJointRotation(steer_joint),
-            .JointSpace = true,
-        };
-        procedural_rotation_count++;
+    for (size_t i {0}; i < _drivenAngles.size(); i++) {
+        const ModelDrivenJoint& joint {_modelInfo->_drivenJoints[i]};
+        append_rotation(joint.JointIndex, std::clamp(_drivenAngles[i], -joint.MaxAngle, joint.MaxAngle), joint.Axis, true);
     }
 
     return procedural_rotation_count;
 }
 
-auto ModelInstance::GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion
+void ModelInstance::UpdateDrivenAngles(timespan elapsed)
 {
-    float32_t angle {std::clamp(_steerAngle, -steer_joint.MaxAngle, steer_joint.MaxAngle)};
-    return glm::angleAxis(angle * DEG_TO_RAD_FLOAT, steer_joint.Axis);
-}
-
-void ModelInstance::UpdateSteering(timespan elapsed)
-{
-    if (_modelInfo->_steerJoints.empty() || elapsed <= timespan::zero) {
+    if (_drivenAngles.empty() || elapsed <= timespan::zero) {
         return;
     }
 
-    // The heading still to turn stands for the wheel angle: a sharp corner of the path saturates every steer joint
-    float32_t turn {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
-    bool attack {std::abs(turn) > std::abs(_steerAngle) || turn * _steerAngle < 0.0f};
-    float32_t time_constant {attack ? STEER_ATTACK_TIME : STEER_RELEASE_TIME};
-    float32_t blend {1.0f - std::exp(-elapsed.to_sec<float32_t>() / time_constant)};
+    // The callback runs scripts that may release it, so this reference keeps it for the whole loop
+    auto driven_angle_callback {_drivenAngleCallback};
 
-    _steerAngle += (turn - _steerAngle) * blend;
+    if (!driven_angle_callback) {
+        return;
+    }
+
+    float32_t body_turn {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
+
+    for (size_t i {0}; i < _drivenAngles.size(); i++) {
+        hstring bone_name {_modelInfo->_poseJointRuntimeNames[_modelInfo->_drivenJoints[i].JointIndex]};
+        float32_t angle {_drivenAngles[i]};
+
+        (*driven_angle_callback)(bone_name, elapsed, body_turn, angle);
+
+        if (_drivenAngleCallback != driven_angle_callback) {
+            return;
+        }
+
+        FO_VERIFY_AND_THROW(std::isfinite(angle), "Driven bone angle is not finite", _modelInfo->_fileName, bone_name, angle);
+        _drivenAngles[i] = angle;
+    }
 }
 
 void ModelInstance::ApplyMountIk()
@@ -1749,12 +1751,12 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         _groundPos = vec3 {_parentMatrix[3][0], _parentMatrix[3][1], _parentMatrix[3][2]};
     }
 
-    UpdateSteering(elapsed);
+    UpdateDrivenAngles(elapsed);
 
     // Rotate body
     if (!is_float_equal(_moveDirAngle, _targetMoveDirAngle)) {
         float32_t diff {GeometryHelper::GetDirAngleDiffSided(_moveDirAngle, _targetMoveDirAngle)};
-        float32_t turn {std::clamp(diff * elapsed.to_sec<float32_t>() * 10.0f, -std::abs(diff), std::abs(diff))};
+        float32_t turn {std::clamp(diff * elapsed.to_sec<float32_t>() * BODY_TURN_RATE, -std::abs(diff), std::abs(diff))};
 
         // A turn that completes lands on the target itself, so laps in one direction never grow the angle
         _moveDirAngle = std::abs(turn) >= std::abs(diff) ? _targetMoveDirAngle : _moveDirAngle + turn;
@@ -1810,6 +1812,11 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
+    // A script called above took this model off its seat, and without the seat there is no pose to finish
+    if (_mounted && !_parent) {
+        return;
+    }
+
     bool apply_links {_parent && !_linkJoints.empty()};
 
     if (_animationRuntimePose) {
@@ -1833,12 +1840,12 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
             SnapshotAnimationWorldMatrices();
         }
     }
-    else if (apply_links && !_modelInfo->_rotationBone && _modelInfo->_steerJoints.empty()) {
+    else if (apply_links) {
         BuildModelRestWorldMatrices(_modelInfo->_restPoseJoints, _parentMatrix, _worldMatrices, _linkJoints, _parent->_worldMatrices);
         apply_links = false;
     }
     else {
-        BuildRestWorldMatrices();
+        BuildModelRestWorldMatrices(_modelInfo->_restPoseJoints, _parentMatrix, _worldMatrices);
     }
 
     // Update linked matrices
@@ -1853,29 +1860,15 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
                 link_index++;
             }
             else {
-                int32_t parent_index {_animationRuntimePose ? _modelInfo->_animationRuntimeRig->GetJointParentIndex(joint_index) : _modelInfo->_restPoseJoints[joint_index].ParentIndex};
+                int32_t parent_index {_modelInfo->_animationRuntimeRig->GetJointParentIndex(joint_index)};
                 const mat44& parent_matrix {parent_index >= 0 ? _worldMatrices[numeric_cast<size_t>(parent_index)] : _parentMatrix};
-                mat44 local_matrix;
-
-                if (_animationRuntimePose) {
-                    ModelAnimationRuntimeTransform local {_animationRuntimePose->GetFinalLocalTransform(joint_index)};
-                    local_matrix = glm::translate(mat44 {1.0f}, local.Translation) * glm::mat4_cast(local.Rotation) * glm::scale(mat44 {1.0f}, local.Scale);
-                }
-                else {
-                    local_matrix = _modelInfo->_restPoseJoints[joint_index].RestLocalTransform;
-
-                    if (auto angle {GetProceduralJointRotationAngle(numeric_cast<uint32_t>(joint_index))}; angle) {
-                        local_matrix = glm::rotate(mat44 {1.0f}, *angle, vec3 {1.0f, 0.0f, 0.0f}) * local_matrix;
-                    }
-                }
+                ModelAnimationRuntimeTransform local {_animationRuntimePose->GetFinalLocalTransform(joint_index)};
+                mat44 local_matrix {glm::translate(mat44 {1.0f}, local.Translation) * glm::mat4_cast(local.Rotation) * glm::scale(mat44 {1.0f}, local.Scale)};
 
                 world_matrix = parent_matrix * local_matrix;
             }
 
-            if (_animationRuntimePose) {
-                _animationRuntimePose->OverrideWorldMatrix(joint_index, world_matrix);
-            }
-
+            _animationRuntimePose->OverrideWorldMatrix(joint_index, world_matrix);
             _worldMatrices[joint_index] = world_matrix;
         }
 
@@ -1897,9 +1890,12 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         }
     }
 
-    // Move child animations
-    for (size_t i {0}; i != _children.size(); ++i) {
-        _children[i]->ProcessAnimation(elapsed, pos);
+    // Move child animations. A script called from a child may change the set of children, so the loop holds the ones
+    // placed above and skips those that have left
+    for (auto& child : copy(_children)) {
+        if (child->_parent == this) {
+            child->ProcessAnimation(elapsed, pos);
+        }
     }
 
     // Placed only after the whole hierarchy is posed: a child-joint effect left one pose behind is a harmless lag
@@ -1921,7 +1917,7 @@ void ModelInstance::ProcessAnimation(timespan elapsed, ipos32 pos)
         RefreshConfigurationLayout();
     }
 
-    // Authored clip events. While the movement layer plays, a leg event comes from it, as the legs follow its pose
+    // Authored clip events. While the movement layer plays, an event of a bone it poses comes from its clip
     if (_animEventCallback) {
         bool movement_layer {move_event_anim != -1};
 
@@ -1954,9 +1950,9 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
     vector<ModelAnimationPlaybackEvent> reached {};
 
     for (const ModelAnimationPlaybackEvent& event : events) {
-        bool leg_event {event.Bone && _modelMngr->_legBones.count(event.Bone) != 0};
+        bool movement_event {event.Bone && _modelInfo->_movementBones.count(event.Bone) != 0};
 
-        if (movement_layer && leg_event != movement_track) {
+        if (movement_layer && movement_event != movement_track) {
             continue;
         }
 
@@ -1966,8 +1962,9 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
     }
 
     for (const ModelAnimationPlaybackEvent& event : reached) {
-        if (_animEventCallback) {
-            _animEventCallback(event.Name, event.Bone);
+        // The script may release the callback during its own call
+        if (auto anim_event_callback {_animEventCallback}; anim_event_callback) {
+            (*anim_event_callback)(event.Name, event.Bone);
         }
     }
 }
@@ -2029,41 +2026,6 @@ void ModelInstance::SnapshotAnimationWorldMatrices()
     const_span<mat44> animation_world_matrices {_animationRuntimePose->GetWorldMatrices()};
     FO_STRONG_ASSERT(animation_world_matrices.size() == _worldMatrices.size(), "Animation world-matrix count does not match the model instance snapshot", _modelInfo->_fileName, animation_world_matrices.size(), _worldMatrices.size());
     std::ranges::copy(animation_world_matrices, _worldMatrices.begin());
-}
-
-void ModelInstance::BuildRestWorldMatrices()
-{
-    FO_TRACE_ZONE(Model);
-
-    FO_STRONG_ASSERT(!_animationRuntimePose, "Runtime-animated model entered the direct-model rest-pose path", _modelInfo->_fileName);
-    BuildModelRestWorldMatrices(const_span<ModelPoseJoint> {_modelInfo->_restPoseJoints}, _parentMatrix, span<mat44> {_worldMatrices});
-
-    bool body_rotation {_modelInfo->_rotationBone && !is_float_equal(_lookDirAngle, _moveDirAngle)};
-    bool steering {!_modelInfo->_steerJoints.empty() && !is_float_equal(_steerAngle, 0.0f)};
-
-    if (!body_rotation && !steering) {
-        return;
-    }
-
-    // The validated helper establishes the base rest pose, and this parent-ordered pass adapts the optional
-    // procedural joints that static models still rotate
-    for (size_t joint_index {0}; joint_index < _worldMatrices.size(); joint_index++) {
-        const ModelPoseJoint& joint {_modelInfo->_restPoseJoints[joint_index]};
-        const mat44& parent_matrix {joint.ParentIndex >= 0 ? _worldMatrices[numeric_cast<size_t>(joint.ParentIndex)] : _parentMatrix};
-        mat44 local_matrix {joint.RestLocalTransform};
-
-        if (auto procedural_rotation_angle {GetProceduralJointRotationAngle(numeric_cast<uint32_t>(joint_index))}; procedural_rotation_angle) {
-            local_matrix = glm::rotate(mat44 {1.0f}, *procedural_rotation_angle, vec3 {1.0f, 0.0f, 0.0f}) * local_matrix;
-        }
-
-        for (const ModelSteerJoint& steer_joint : _modelInfo->_steerJoints) {
-            if (steer_joint.JointIndex == joint_index) {
-                local_matrix = local_matrix * glm::mat4_cast(GetSteerJointRotation(steer_joint));
-            }
-        }
-
-        _worldMatrices[joint_index] = parent_matrix * local_matrix;
-    }
 }
 
 auto ModelInstance::GetAnimDuration() const -> timespan
@@ -2652,7 +2614,7 @@ void ModelInstance::RefreshConfigurationLayout()
     ModelBounds3D view_bounds {SelectModelViewBounds(_modelInfo->_viewBounds, current_model_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, max_logical_frame)};
 
     // Fit both logical silhouettes in the same model space after posing the seat. The full draw bounds
-    // reserve room for moving attachments and can dwarf the preview. World nameplates keep their usual anchor
+    // reserve room for moving attachments and can dwarf the preview. A model in the world keeps its own view
     if (_fitPreviewRider) {
         optional<ModelBounds3D> combined {view_bounds};
 

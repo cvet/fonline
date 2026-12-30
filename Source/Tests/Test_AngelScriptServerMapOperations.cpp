@@ -154,16 +154,6 @@ TEST_CASE("AngelScriptMapCritterOperations")
     {
         RUN_FUNC_THROWS("MapOpsTest::TestMapGetCrittersInRadiusInvalidHexThrows", "Invalid hex arg");
     }
-
-    SECTION("GetCrittersWhoSeeHex")
-    {
-        RUN_FUNC("MapOpsTest::TestMapGetCrittersWhoSeeHex");
-    }
-
-    SECTION("GetCrittersWhoSeePath")
-    {
-        RUN_FUNC("MapOpsTest::TestMapGetCrittersWhoSeePath");
-    }
 }
 
 TEST_CASE("AngelScriptMapHexOperations")

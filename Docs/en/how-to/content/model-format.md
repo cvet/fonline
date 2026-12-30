@@ -117,7 +117,8 @@ A skeletal model with one animation and one layer-selected attachment:
 
 ```text
 Model Characters/Human.fbx
-RotationBone Spine
+RotationBone Spine 0.6
+RotationBone Head 0.4
 
 Anim CritterStateAnim.Unarmed CritterActionAnim.Idle ModelFile Idle
 Anim CritterStateAnim.Unarmed CritterActionAnim.Walk ModelFile Walk
@@ -285,7 +286,7 @@ Use direct `.fbx` / `.obj` attachment for a simple baked hierarchy. A child `.fo
 
 A direct attachment has no description-level scale correction. Its static maximum-axis extent must remain within `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; otherwise baking fails with the measured extent and limit. Use a child `.fo3d` when an explicit scale is part of the composition. Mesh nodes with a negative transform determinant are rejected earlier by `ModelMeshBaker`: reset/freeze mirrored geometry to a positive transform before export instead of relying on the baker to flip normals and winding.
 
-## Mounted riders, IK and steering
+## Mounted riders, IK and driven bones
 
 A vehicle or mount description declares where another critter's live model may sit and which of the rider's limbs it
 pulls; the rider's own description declares its limbs. The engine composes both models in one atlas frame with one
@@ -296,7 +297,7 @@ shadow, so the rider occludes and is occluded per pixel instead of being sorted 
 Seat Seat
 SeatIk Seat HandL Grip_L
 SeatIk Seat HandR Grip_R
-SteerBone Steer Z 30
+DrivenBone Steer Z 30
 
 # Rider body
 IkChain HandL L_UpperArm L_Forearm L_Hand
@@ -309,16 +310,18 @@ IkChain HandR R_UpperArm R_Forearm R_Hand
   evaluated. The end bone origin reaches the target; the bend plane and elbow side come from the evaluated pose; an
   out-of-reach target stretches the limb toward it. A rider that does not declare the chain keeps its animated limb.
 - `IkChain <name> <start> <mid> <end>` names a two-bone limb; the bones must descend from start to mid to end.
-- `SteerBone <bone> <axis> <max-degrees>` turns a bone about its own axis by the model's steering angle, clamped to the
-  bone's limit. The steering angle follows the heading the model still has to turn toward its movement direction:
-  it rises within a few hundredths of a second while the turn grows and settles over about a third of a second. At
-  most six steer bones per model; a steer bone cannot be the `RotationBone`.
+- `DrivenBone <bone> <axis> <max-degrees>` lets client scripts turn a bone about its own axis on top of the playing
+  clip: a steering wheel, front wheels, a turret. The axis is `X`, `Y` or `Z`, or the same with a leading minus, which
+  reverses the turn. The angle comes from the event
+  [`Game.OnCritterAnimationDrivenBone`](model-animation.md#runtime-and-script-lookup), and the pose limits it to
+  the maximum, a value in `(0, 180]`. Without a handler the bone keeps its clip pose. A description holds at most eight
+  `DrivenBone` and [`RotationBone`](#other-flags) entries together, and a bone may appear in only one of them.
 
 Client scripts mount and unmount riders with `Critter.MountCritter(rider, seatBone)` and
 `Critter.UnmountCritter(rider)`. Only a critter attached to this critter can be mounted; the mount ends by itself when
 the attachment ends or either critter leaves the map. While mounted, the rider's own map sprite is hidden, its
 animation, layers and animation callbacks keep working on the mounted model, and `Critter.GetBonePos` on either
-critter resolves bones in the vehicle's frame. `Critter.IsMounted()` and `Critter.GetSteerAngle()` expose the state.
+critter resolves bones in the vehicle's frame. `Critter.IsMounted()` exposes the state.
 Mounting is presentation only: positions, attachment and every server rule stay with the attachment system.
 
 ## Particle attachments
@@ -592,7 +595,7 @@ runtime contracts.
   `Render.ModelShadowBlur` setting; see [Frontend and Rendering](../../explanation/rendering/#sprite-and-model-atlas-geometry).
 - `DisableAnimationInterpolation` selects nearest-key sampling when the baked runtime rig is loaded.
 - `DisableBackwardAnim` always reports the `Moving` animation context, never `MovingBack`, and aligns look direction with movement.
-- `RotationBone <bone>` enables the movement overlay controller and directional torso/head rotation around a validated body bone.
+- `RotationBone <bone> <share>` enables the movement overlay controller and turns a validated body bone from the body direction toward the look direction by a share, in `(0, 1]`, of the angle between them, about the X axis of its parent joint. Repeat it to spread the turn over several bones. Shares along one chain add up: with `0.6` on the spine and `0.4` on the head, the torso covers 0.6 of the angle and the head all of it. The movement clip poses the bones that no rotation bone carries; see [Runtime timeline and phase callbacks](model-animation.md#runtime-timeline-and-phase-callbacks).
 - `FastTransitionBone <bone>` resets transition state for a newly attached child using that link bone.
 
 ## Animation boundary
@@ -612,7 +615,7 @@ AnimLayerValue <state> <action> <layer> <value>
 StateAnimEqual <from> <to>
 ActionAnimEqual <from> <to>
 FastTransitionBone <bone>
-RotationBone <bone>
+RotationBone <bone> <share>
 DisableAnimationInterpolation
 DisableBackwardAnim
 ```
@@ -671,6 +674,7 @@ Do not mutate or parse the baked binary `.fo3d`, `.fbx`, or `.obj` payloads from
 - invalid layer or texture indices;
 - zero layer values for `Root` / `Attach`;
 - missing bones or drawable mesh references;
+- more than eight rotation and driven bones, a bone declared twice among them, or a share or limit outside its range;
 - malformed include graphs or replacement pairs;
 - invalid or non-finite numbers;
 - negative link `Speed`;

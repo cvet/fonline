@@ -30,7 +30,7 @@ recipe_kind: primitive
 - `Source/Server/Server.cpp`
 - `Source/Server/MapManager.cpp`
 - `Source/Common/TimeEvents.cpp`
-- `BuildTools/validation-project/TestServerExtension.cpp`
+- `Examples/MinimalMultiplayer/SourceExt/ServerExtension.cpp`
 - `Docs/en/reference/native-extension/hooks.md`
 - `Docs/generated/api.json`
 
@@ -55,7 +55,6 @@ recipe_kind: primitive
 | `script.event.server.Game.OnCritterStopMoving` | сервер | Вызывается после остановки активной ходьбы, по любой причине |
 | `script.event.server.Critter.OnCritterAppeared` | сервер | Событие существа: другое существо попало в его поле зрения |
 | `script.event.server.Critter.OnCritterDisappeared` | сервер | Другое существо покинуло поле зрения |
-| `script.property.Critter.LookDistance` | общая | Дальность обзора, которую может применять правило видимости проекта |
 | `script.property.Critter.InitScript` | сервер | Называет функцию, которая выполняется для нового и для каждого восстановленного стража |
 | `script.method.server.Entity.StartTimeEvent#e59548a665ddb838` | сервер | `StartTimeEvent(timespan delay, callback(void,Entity) func)` планирует следующий отрезок |
 | `script.method.server.Entity.CountTimeEvent#7ed3553b71048a0d` | сервер | `CountTimeEvent(callback(void,Entity) func, bool excludeExecuting = false)` держит один ожидающий отрезок |
@@ -80,10 +79,9 @@ recipe_kind: primitive
 ///@ Property Critter Server bool PatrolPaused Mutable
 ```
 
-Прототип называет `InitScript`, который выполняется для нового стража (`firstTime == true`) и для каждого восстановленного (`firstTime == false`; [callbacks `InitScript` сущности](../scripting/lifecycle-and-concurrency.md#callbacks-initscript-сущности)). `LookDistance` разобран в разделе [Наблюдение](#наблюдение):
+Прототип называет `InitScript`, который выполняется для нового стража (`firstTime == true`) и для каждого восстановленного (`firstTime == false`; [callbacks `InitScript` сущности](../scripting/lifecycle-and-concurrency.md#callbacks-initscript-сущности)):
 
 ```ini
-LookDistance = 12
 InitScript = NpcPatrol::InitPatroller
 ```
 
@@ -206,7 +204,7 @@ void OnSeen(Critter cr, Critter seen)
 }
 ```
 
-`OnLost` только пишет в журнал, а `ResumePatrol` снимает флаг и планирует отрезок. Что значит «в поле зрения», не решает собственный код движка. `MapManager::IsCritterSeeCritter` спрашивает игровой хук сервера `CheckCritterVisibility`, который без владельца возвращает полную видимость ([игровые хуки сервера](../../explanation/runtime/server.md)), поэтому без правила проекта каждое существо на карте видит каждое другое, а `LookDistance` для этих событий ничего не меняет. Проект, которому нужна дальность, применяет `LookDistance` в своём правиле, как это делает `ServerInitHook` проверочного проекта через `GetDistance(...) <= LookDistance`; изменение свойства тогда заново запускает расчёт видимости (`ServerEngine::OnSetCritterLookDistance`). В песочнице hook нет, поэтому её `LookDistance = 12` ни на что не влияет, а тест ставит нарушителя в трёх гексах: он проверяет обработку событий, а не дальность.
+`OnLost` только пишет в журнал, а `ResumePatrol` снимает флаг и планирует отрезок. Что значит «в поле зрения», не решает собственный код движка. `MapManager::IsCritterSeeCritter` спрашивает игровой хук сервера `CheckCritterVisibility`, который без владельца возвращает полную видимость ([игровые хуки сервера](../../explanation/runtime/server.md)), поэтому без правила проекта каждое существо на карте видит каждое другое на любом расстоянии. Проект, которому нужна дальность, применяет её в своём правиле, как это делает `ServerInitHook` минимального многопользовательского примера через `GetDistance(...) <= sight_range`. Дальность, разная у разных существ, — это свойство, которое объявляет проект. Движок не знает, какие свойства читает правило, поэтому скрипт, изменивший такое свойство, вызывает `Critter.RefreshVisibility()`, и видимость пересчитывается. В песочнице хука нет, а тест ставит нарушителя в трёх гексах: он проверяет обработку событий, а не дальность.
 
 ## Полномочия и синхронизация
 
@@ -233,7 +231,7 @@ void OnSeen(Critter cr, Critter seen)
 - Трактовка каждого `OnCritterStopMoving` как прибытия. Оно вызывается и при остановке скриптом `StopMoving` (`Stopped`), и при неудавшейся ходьбе, а отклонённый `MoveToHex` вызывает его, только если отказ прервал идущую ходьбу, и с состоянием `Stopped`; отказ у стоящего существа не вызывает ничего. Читайте `GetMovingState` и сами читайте немедленный результат `MoveToHex`.
 - Вызов `MoveToHex` из time event без cover карты. Собственного cover существа недостаточно; вызов завершается ошибкой `Entity access without sync` для карты.
 - Предположение, что у восстановленного стража остались подписки или таймеры. Подписки существа и time events — состояние среды выполнения; возвращает их только `InitScript` (или `Game.OnCritterInit` с `firstTime == false`).
-- Предположение, что `LookDistance` ограничивает наблюдение. Hook видимости по умолчанию возвращает полную видимость; дальность существует только там, где её применяет hook проекта. Запросы карты вроде `Map.GetCrittersWhoSeeHex` используют `LookDistance` напрямую.
+- Предположение, что наблюдение ограничено расстоянием. Хук видимости по умолчанию возвращает полную видимость; дальность существует только там, где её применяет хук проекта. Если существа стоят, изменение дальности к тому же не вызывает событий, пока скрипт не вызовет `Critter.RefreshVisibility()`.
 - Предположение о том, что происходит, когда на путевой точке стоит другое существо. Песочница наблюдала, что путь к такому гексу заканчивался с `Success`, а рецепт ничего об этом не утверждает; тесты блокируют путевые точки предметом.
 
 ## Маршрут проверки
@@ -281,7 +279,7 @@ Server.DbStorage = JSON RecipeRestartDb
 
 - **Авторские маршруты.** Храните на страже id маршрута и индекс, а точки держите в авторском каталоге, например в строке [каталога FixedType](../../explanation/entity-and-property-model/choosing-a-representation.md#строка-каталога-fixedtype): маршрут редактируется как данные. Свойство `mpos[]` подходит для маршрутов, которые игра строит во время работы.
 - **Политика тревоги.** Правила для нарушителей, состояния тревоги, погоня и то, что запускает замеченный нарушитель, заменяют `OnSeen`; порядок «сначала пауза» и единый планировщик остаются.
-- **Настоящее правило видимости.** Займите хук `CritterVisibility` из нативного скриптового модуля роли Server ([нативные скрипты](../scripting/native-cpp.md#игровые-хуки)) или из `ServerInitHook` нативного расширения ([нативные расширения](../native-extensions.md)) и решите, ограничивает ли `LookDistance` обзор, как это делает проверочный проект.
+- **Настоящее правило видимости.** Займите хук `CritterVisibility` из нативного скриптового модуля роли Server ([нативные скрипты](../scripting/native-cpp.md#игровые-хуки)) или из `ServerInitHook` нативного расширения ([нативные расширения](../native-extensions.md)), читайте в нём дальность из свойства, которое объявляет проект, и вызывайте `Critter.RefreshVisibility()`, когда она меняется.
 - **Событие проекта с производителем.** Вызывайте одно событие проекта там, где решается, что нарушитель замечен: так другие модули реагируют без опроса.
 - **Что остаётся в игровом проекте.** Маршруты, скорости, паузы, пределы повторов, поведение при тревоге и правила групп. Движок даёт ходьбу, уведомление об остановке и события видимости; цикл и hook восстановления — код проекта.
 

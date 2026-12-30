@@ -65,8 +65,6 @@ namespace ClientServerIntegrationServer
         // Handing the session a controlled critter drives the client through the whole world-entry protocol:
         // load map, add critter, initial property sync
         Critter cr = Game.CreateCritter("UnitTestSharedCritter".hstr(), true);
-        // Keep the ground-item probes visible after movement, including in projects with distance-based visibility hooks
-        cr.LookDistance = 20;
         loggedPlayer.SwitchCritter(cr);
         SwitchedCritters++;
 
@@ -744,43 +742,7 @@ namespace ClientServerIntegrationClient
         CurMap.GetHexScreenPos(Chosen.Hex);
         CurMap.IsHexVisible(Chosen.Hex);
         CurMap.GetVisibleHexes();
-        CurMap.RebuildFog();
         CurMap.RedrawMap();
-
-        // Fog shapes build only outside mapper mode, so a real session is the only place they are reachable; the
-        // three layers cover the follow, pinned and traced shape inputs
-        FogLayer following = CurMap.AddFog(Chosen, DrawOrderType::Last);
-        following.Radius = 5;
-        following.Distance = 7;
-        following.ExtraLength = 2;
-        following.Traced = false;
-
-        FogLayer pinned = CurMap.AddFog(mpos(Chosen.Hex.x + 2, Chosen.Hex.y + 2), DrawOrderType::Last);
-        pinned.Radius = 3;
-        pinned.OvalRoundness = 0.5f;
-        pinned.EdgeNoise = 0.0f;
-
-        FogLayer traced = CurMap.AddFog(Chosen, DrawOrderType::Last);
-        traced.Traced = true;
-        traced.Radius = 4;
-        traced.Distance = 6;
-        traced.CheckShootBlocks = false;
-        traced.OverlayColor = ucolor(200, 40, 40, 128);
-        traced.CenterColor = ucolor(255, 200, 200, 200);
-
-        // The shapes morph over time, so several frames are drawn before the layers are taken down
-        for (int i = 0; i < 4; i++) {
-            CurMap.RebuildFog();
-            CurMap.RedrawMap();
-        }
-
-        pinned.Enabled = false;
-        CurMap.RebuildFog();
-
-        following.Dispose();
-        pinned.Dispose();
-        traced.Dispose();
-        CurMap.RebuildFog();
 
         // The map query surface only answers against a real session world, so it is walked here rather
         // than from the mapper, which has no chosen critter and no critter list to search
@@ -1348,7 +1310,7 @@ namespace ClientServerIntegrationClient
         runtime_source->AddFile("ClientServerIntegration.fos-bin-client", script_blob);
 #endif
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
@@ -1631,8 +1593,6 @@ namespace ClientServerIntegrationClient
                 }
 
                 auto cr {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), true)};
-                // Keeps the sessions in sight of each other under a distance-based visibility hook
-                cr->SetLookDistance(20);
 
                 if (!map_id) {
                     auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};

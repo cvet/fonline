@@ -676,7 +676,6 @@ namespace EntityLifecycle
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
 
         not_logged_in_player->SetName(name);
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
         return not_logged_in_player;
     }
@@ -711,7 +710,6 @@ namespace EntityLifecycle
 
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
         not_logged_in_player->SetName(name);
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
         auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
 
         return player;

@@ -404,7 +404,7 @@ TEST_CASE("ConfigBaker")
         CHECK(client_config.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(server_config.find("Network.UdpPortOffset=") == string::npos);
         CHECK(server_config.find("Render.WindowResizable=") == string::npos);
-        CHECK(server_config.find("Render.HeadBone=") == string::npos);
+        CHECK(server_config.find("Render.ImGuiColorStyle=") == string::npos);
         CHECK(client_config.find("ClientNetwork.ChannelServerKeys=") == string::npos);
 
         std::error_code ec {};
@@ -1012,7 +1012,7 @@ TEST_CASE("ConfigBaker")
         CHECK(client_config.find("View.MapCameraAngle=") == string::npos);
         CHECK(client_config.find("Client.DirectMoveSlide=") == string::npos);
         CHECK(client_config.find("Render.WindowResizable=") == string::npos);
-        CHECK(client_config.find("Render.HeadBone=") == string::npos);
+        CHECK(client_config.find("Render.ImGuiColorStyle=") == string::npos);
         CHECK(client_config.find("Common.AsyncLogWrite=") == string::npos);
         CHECK(client_config.find("Audio.SoundFileExtensions=") == string::npos);
         CHECK(client_config.find("Animation.PreviewActionAnim=") == string::npos);

@@ -26,19 +26,6 @@ static constexpr timespan LIGHT_TRANSITION_DURATION {std::chrono::milliseconds {
 // A map flush effect may displace its lookup (a screen shake, a heat warp) by a few percent of the view
 static constexpr int32_t MAP_COMPOSITE_MARGIN_DIVISOR {8};
 
-void SpritePattern::Finish()
-{
-    if (!Finished) {
-        Sprites.clear();
-        Finished = true;
-    }
-}
-
-void FogLayer::Dispose() noexcept
-{
-    Disposed = true;
-}
-
 MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto, isize32 screen_size, nptr<const Properties> props) :
     ClientEntity(engine, id, engine->GetPropertyRegistrar(ENTITY_TYPE_NAME), props ? props : nptr<const Properties> {proto->GetProperties()}, proto->GetProperties()),
     EntityWithProto(proto),
@@ -59,7 +46,6 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     RefreshMinZoom();
 
     SetMapDayColor(ucolor {255, 255, 255, 255});
-    SetGlobalDayColor(ucolor {255, 255, 255, 255});
 
     isize32 map_rt_size {CalculateMapRenderTargetSize()};
     auto release_targets_on_failure {scope_fail([this]() noexcept { safe_call([this] { DestroyRenderTargets(); }); })};
@@ -73,7 +59,7 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
         }
     }
 
-    if (!_engine->Settings->View.DisableLighting || !_engine->Settings->View.DisableFog) {
+    if (!_engine->Settings->View.DisableLighting) {
         isize32 rt_light_size {_engine->Settings->View.MapDirectDraw ? GetApp()->MainWindow.GetSize() : map_rt_size};
         _rtLight = _engine->SprMngr.GetRtMngr().CreateRenderTarget(false, rt_light_size, true);
     }
@@ -102,8 +88,6 @@ MapView::~MapView()
     FO_VERIFY_AND_CONTINUE(_staticItems.empty(), "Client map view has static items during destruction", GetId(), _staticItems.size());
     FO_VERIFY_AND_CONTINUE(_dynamicItems.empty(), "Client map view has dynamic items during destruction", GetId(), _dynamicItems.size());
     FO_VERIFY_AND_CONTINUE(_processingItems.empty(), "Client map view has processing items during destruction", GetId(), _processingItems.size());
-    FO_VERIFY_AND_CONTINUE(_spritePatterns.empty(), "Client map view has sprite patterns during destruction", GetId(), _spritePatterns.size());
-    FO_VERIFY_AND_CONTINUE(!HasFogLayers(), "Client map view has fog layers during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_visibleLightSources.empty(), "Client map view has visible light sources during destruction", GetId(), _visibleLightSources.size());
     FO_VERIFY_AND_CONTINUE(_lightSources.empty(), "Client map view has light sources during destruction", GetId(), _lightSources.size());
     FO_VERIFY_AND_CONTINUE(!_rtMap, "Client map view still has map render target during destruction", GetId());
@@ -125,22 +109,11 @@ void MapView::OnDestroySelf()
         safe_call([&] { item->DestroySelf(); });
     }
 
-    for (auto& pattern : _spritePatterns) {
-        pattern->Finish();
-    }
-
-    for (auto& fog_slot : _fogs) {
-        for (auto& fog : fog_slot) {
-            fog->Disposed = true; // so a script still holding the handle recreates it on the next map
-        }
-    }
-
     // Managed wrappers may outlive unload indefinitely; they must not retain map storage or sprite pools
     _mapSprites.Clear();
     _indoorMaskSprites.Clear();
     _hexField.reset();
     decltype(_viewField) {}.swap(_viewField);
-    _fogs = {};
     decltype(_hexTargetLight) {}.swap(_hexTargetLight);
     decltype(_visibleLightSources) {}.swap(_visibleLightSources);
     decltype(_lightPoints) {}.swap(_lightPoints);
@@ -153,7 +126,6 @@ void MapView::OnDestroySelf()
     decltype(_processingItems) {}.swap(_processingItems);
     decltype(_itemsMap) {}.swap(_itemsMap);
     decltype(_deferredRefreshItems) {}.swap(_deferredRefreshItems);
-    decltype(_spritePatterns) {}.swap(_spritePatterns);
     decltype(_critterToDeleteScratch) {}.swap(_critterToDeleteScratch);
     decltype(_itemToDeleteScratch) {}.swap(_itemToDeleteScratch);
     decltype(_reapplyLightSourcesScratch) {}.swap(_reapplyLightSourcesScratch);
@@ -758,7 +730,6 @@ void MapView::ApplyStaticItemRemovals()
     FO_TRACE_ZONE(Map);
 
     unordered_set<ident_t> removed_ids {CollectRemovedStaticItemIds()};
-    bool fog_dirty {false};
 
     // The list only ever grows, so this is the whole of the live path: drop what the map no longer has.
     // An item is never built back here, and the server rejects a list that shrank
@@ -766,7 +737,6 @@ void MapView::ApplyStaticItemRemovals()
 
     for (ptr<ItemHexView> item : _staticItems) {
         if (removed_ids.count(item->GetId()) != 0) {
-            fog_dirty = fog_dirty || !item->GetShootThru();
             to_destroy.emplace_back(item);
         }
     }
@@ -776,11 +746,6 @@ void MapView::ApplyStaticItemRemovals()
     }
 
     DestroyItems(to_destroy);
-
-    if (fog_dirty) {
-        RebuildFog();
-    }
-
     RebuildMap();
 }
 
@@ -1179,10 +1144,6 @@ auto MapView::AddReceivedItem(ident_t id, hstring pid, mpos hex, mdir dir, const
     item->SetHex(hex);
     item->SetDir(dir);
 
-    if (!item->GetShootThru()) {
-        RebuildFog();
-    }
-
     bool was_present {!!GetItem(id)};
 
     auto added {AddItemInternal(item)};
@@ -1488,34 +1449,6 @@ auto MapView::GetHexContentSize(mpos hex) -> isize32
     return result.has_value() ? result.value().size() : isize32();
 }
 
-auto MapView::RunSpritePattern(string_view name, size_t count) -> nptr<SpritePattern>
-{
-    auto spr {_engine->ResMngr.LoadSprite(name, AtlasType::MapSprites)};
-
-    if (!spr) {
-        return nullptr;
-    }
-
-    spr->Prewarm();
-    spr->PlayDefault();
-
-    auto pattern {safe_alloc::make_refcounted<SpritePattern>()};
-
-    pattern->Sprites.emplace_back(std::move(spr));
-
-    for (size_t i {1}; i < count; i++) {
-        auto next_spr {_engine->ResMngr.LoadSprite(name, AtlasType::MapSprites)};
-
-        next_spr->Prewarm();
-        next_spr->PlayDefault();
-
-        pattern->Sprites.emplace_back(std::move(next_spr));
-    }
-
-    _spritePatterns.emplace_back(pattern);
-    return pattern;
-}
-
 void MapView::RebuildMapNow()
 {
     FO_TRACE_ZONE(Map);
@@ -1726,55 +1659,6 @@ void MapView::ShowHex(const ViewField& vf)
     if (!field->OriginCritters.empty()) {
         for (ptr<CritterHexView> cr : field->OriginCritters) {
             DrawHexCritter(cr, field, hex);
-        }
-    }
-
-    // Patterns
-    if (!_spritePatterns.empty()) {
-        for (auto it {_spritePatterns.begin()}; it != _spritePatterns.end();) {
-            auto pattern {it->as_ptr()};
-
-            if (pattern->Finished) {
-                it = _spritePatterns.erase(it);
-                continue;
-            }
-
-            ++it;
-
-            if ((hex.x % pattern->EveryHex.x) != 0) {
-                continue;
-            }
-            if ((hex.y % pattern->EveryHex.y) != 0) {
-                continue;
-            }
-
-            if (pattern->InteractWithRoof && _hiddenRoofNum != 0 && _hiddenRoofNum == field->RoofNum) {
-                continue;
-            }
-
-            if (pattern->CheckTileProperty) {
-                if (!field->GroundTile) {
-                    continue;
-                }
-                if (field->GroundTile->GetValueAsInt(static_cast<int32_t>(pattern->TileProperty)) != pattern->ExpectedTilePropertyValue) {
-                    continue;
-                }
-            }
-            else {
-                continue;
-            }
-
-            auto spr {pattern->Sprites.at((numeric_cast<size_t>(hex.y) * (pattern->Sprites.size() / 5) + numeric_cast<size_t>(hex.x)) % pattern->Sprites.size()).as_nptr()};
-            bool on_roof {pattern->InteractWithRoof && field->RoofNum != 0};
-            ptr<MapSprite> mspr {_mapSprites.AddSprite(on_roof ? DrawOrderType::RoofParticles : DrawOrderType::Particles, hex, //
-                {GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2}, &field->Offset, //
-                spr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-
-            if (on_roof) {
-                mspr->SetElevation(numeric_cast<int16_t>(_engine->Settings->Geometry.MapRoofElevation));
-            }
-
-            AddSpriteToChain(field, mspr);
         }
     }
 }
@@ -3105,7 +2989,6 @@ void MapView::DrawMap()
     auto restore_depth_range {scope_exit([this]() noexcept { _engine->SprMngr.GetRender().SetOrthoDepthRange(ORTHO_DEPTH_DEFAULT_NEAR, ORTHO_DEPTH_DEFAULT_FAR); })};
 
     ProcessLighting();
-    PrepareFogToDraw();
     _mapSprites.SortIfNeeded();
     _indoorMaskSprites.SortIfNeeded();
 
@@ -3215,24 +3098,16 @@ void MapView::DrawMap()
 
                 set_camera_buffer(flush_light, _rtLight);
 
-                irect32 composite_rect {GetMapCompositeRect(draw_area)};
+                // The target is sized for the widest zoom, so a full-target composite shades pixels no flush ever shows
+                irect32 composite_rect {GetMapCompositeRect(draw_area, _rtLight->GetSize())};
                 frect32 composite_source {frect32(composite_rect)};
                 _rtLight->SetCustomDrawEffect(flush_light);
                 _engine->SprMngr.DrawRenderTarget(_rtLight, true, &composite_source, &composite_rect);
                 _engine->OnRenderMap_AfterLighting.Fire(this, draw_area);
             }
 
-            DrawSpritesWithFog(draw_area);
+            DrawSpriteLayers(draw_area);
             _engine->OnRenderMap_AfterSprites.Fire(this, draw_area);
-
-            // Fog layers drawn on top of all sprites (DrawOrderType::Last)
-            if (!_engine->Settings->View.DisableFog && !_mapperMode && HasFogLayers()) {
-                _engine->OnRenderMap_BeforeFog.Fire(this, draw_area);
-                DrawFogSlot(draw_area, DrawOrderType::Last);
-                _engine->OnRenderMap_AfterFog.Fire(this, draw_area);
-            }
-
-            _engine->OnRenderMap_AfterSpritesAndFog.Fire(this, draw_area);
             DrawViewAreaMask(draw_area);
 
             // Draw streched render target
@@ -3267,153 +3142,31 @@ void MapView::DrawMap()
     }
 }
 
-void MapView::DrawSpritesWithFog(const irect32& draw_area)
+void MapView::DrawSpriteLayers(const irect32& draw_area)
 {
     FO_TRACE_ZONE(Render);
-
-    auto has_fog {[this]() { return !_engine->Settings->View.DisableFog && !_mapperMode && HasFogLayers(); }};
-    auto draw_segment {[&](DrawOrderType from, DrawOrderType to, ptr<RenderEffect> effect, bool use_egg, bool with_fog, ucolor day_color) {
-        size_t begin {static_cast<size_t>(from)};
-        size_t end {static_cast<size_t>(to)};
-        FO_VERIFY_AND_THROW(begin <= end, "Requested fogged draw-order segment has inverted boundaries", from, to);
-
-        if (with_fog) {
-            for (size_t order {begin}; order <= end && order < static_cast<size_t>(DrawOrderType::Last); order++) {
-                if (_fogs[order].empty()) {
-                    continue;
-                }
-
-                DrawOrderType boundary {static_cast<DrawOrderType>(order)};
-                _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), boundary, day_color, effect);
-                DrawFogSlot(draw_area, boundary);
-
-                begin = order + 1;
-            }
-        }
-
-        if (begin <= end) {
-            _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), use_egg, static_cast<DrawOrderType>(begin), to, day_color, effect);
-        }
-    }};
 
     // Keep ground decals in the flat stage. A second draw would cover overlays submitted by BeforeSprites
     _engine->OnRenderMap_BeforeFlatSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Flat, "Flat effect is null");
-
-    bool flat_fog {has_fog()};
-    if (flat_fog) {
-        for (size_t order {0}; order < static_cast<size_t>(DrawOrderType::Light); order++) {
-            DrawFogSlot(draw_area, static_cast<DrawOrderType>(order));
-        }
-    }
-
-    draw_segment(DrawOrderType::AfterLight, DrawOrderType::FlatEnd, _engine->EffectMngr.Effects.Flat, false, flat_fog, GetMapDayColor());
+    _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), false, DrawOrderType::AfterLight, DrawOrderType::FlatEnd, GetMapDayColor(), _engine->EffectMngr.Effects.Flat);
     _engine->OnRenderMap_AfterFlatSprites.Fire(this, draw_area);
 
     _engine->OnRenderMap_BeforeSprites.Fire(this, draw_area);
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Generic, "Generic effect is null");
     FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Roof, "Roof effect is null");
 
-    bool sprite_fog {has_fog()};
     ucolor day_color {GetMapDayColor()};
-    draw_segment(DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, _engine->EffectMngr.Effects.Generic, true, sprite_fog, day_color);
-    draw_segment(DrawOrderType::Roof, DrawOrderType::Last, _engine->EffectMngr.Effects.Roof, true, sprite_fog, day_color);
+    _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, day_color, _engine->EffectMngr.Effects.Generic);
+    _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, DrawOrderType::Roof, DrawOrderType::Last, day_color, _engine->EffectMngr.Effects.Roof);
 }
 
-void MapView::DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order)
+auto MapView::GetMapCompositeRect(const irect32& draw_area, isize32 target_size) noexcept -> irect32
 {
-    for (auto& fog : _fogs[static_cast<size_t>(draw_order)]) {
-        const_span<PrimitivePoint> fog_points {fog->Shape.GetPoints()};
-
-        if (fog_points.empty()) {
-            continue;
-        }
-
-        auto fog_effect {fog->CustomFogEffect ? fog->CustomFogEffect : _engine->EffectMngr.Effects.Fog};
-        FO_VERIFY_AND_THROW(fog_effect, "Fog effect is null");
-
-        if (fog->CustomFlushEffect) {
-            // The hexagon profile is rasterized into the light target first, so the custom effect composites
-            // its analytic oval, tint and mist edge from the fog's own fields, passed below as script values
-            FO_VERIFY_AND_THROW(_rtLight, "Lighting render target is not allocated");
-            _engine->SprMngr.GetRtMngr().PushRenderTarget(_rtLight);
-            _engine->SprMngr.GetRtMngr().ClearCurrentRenderTarget(ucolor::clear);
-
-            _engine->SprMngr.DrawPoints(fog_points, RenderPrimitiveType::TriangleStrip, &draw_area, fog_effect);
-
-            _engine->SprMngr.GetRtMngr().PopRenderTarget();
-
-            auto flush_effect {fog->CustomFlushEffect};
-            FO_VERIFY_AND_THROW(flush_effect, "Flush effect is null");
-
-            if (flush_effect->IsNeedScriptValueBuf() && fog_points.size() >= 3) {
-                auto to_target {[&draw_area](const PrimitivePoint& p) -> ipos32 {
-                    ipos32 pos {p.PointPos};
-
-                    if (p.PointOffset) {
-                        pos += *p.PointOffset;
-                    }
-
-                    return pos - ipos32 {draw_area.x, draw_area.y};
-                }};
-
-                // Index 2 is the first inserted center point of the triangle strip; the ring points fan
-                // around it. Semi-axes are the farthest extent from the center along each axis
-                ipos32 center {to_target(fog_points[2])};
-                int32_t semi_x {0};
-                int32_t semi_y {0};
-
-                for (const auto& p : fog_points) {
-                    ipos32 s {to_target(p)};
-                    semi_x = std::max(semi_x, std::abs(s.x - center.x));
-                    semi_y = std::max(semi_y, std::abs(s.y - center.y));
-                }
-
-                auto rt_tex {_rtLight->GetTexture()};
-                float32_t rt_w {numeric_cast<float32_t>(rt_tex->Size.width)};
-                float32_t rt_h {numeric_cast<float32_t>(rt_tex->Size.height)};
-                float32_t center_v {numeric_cast<float32_t>(center.y) / rt_h};
-
-                if (rt_tex->FlippedHeight) {
-                    center_v = 1.0f - center_v;
-                }
-
-                // Added to (TexCoord - center) the shader gets each pixel's world position, which pins the rim
-                // noise to the world so it stays stable under camera scroll
-                float32_t world_x {numeric_cast<float32_t>(fog->OriginWorldPos.x) / rt_w};
-                float32_t world_y {numeric_cast<float32_t>(fog->OriginWorldPos.y) / rt_h};
-
-                const float32_t values[14] {numeric_cast<float32_t>(center.x) / rt_w, center_v, //
-                    numeric_cast<float32_t>(semi_x) / rt_w, numeric_cast<float32_t>(semi_y) / rt_h, //
-                    fog->OvalRoundness, fog->EdgeNoise, fog->Depth, fog->ClearRadius, //
-                    numeric_cast<float32_t>(fog->TintColor.comp.r) / 255.0f, numeric_cast<float32_t>(fog->TintColor.comp.g) / 255.0f, numeric_cast<float32_t>(fog->TintColor.comp.b) / 255.0f, //
-                    0.0f, // [2].w reserved
-                    world_x, world_y}; // [3].xy world-anchored noise offset
-                _engine->EffectMngr.SetEffectScriptValues(flush_effect, 0, const_span<float32_t> {values, 14});
-            }
-
-            irect32 composite_rect {GetMapCompositeRect(draw_area)};
-            frect32 composite_source {frect32(composite_rect)};
-            _rtLight->SetCustomDrawEffect(flush_effect);
-            _engine->SprMngr.DrawRenderTarget(_rtLight, true, &composite_source, &composite_rect);
-        }
-        else {
-            // Without a custom flush effect: draw the fog points straight into the scene
-            _engine->SprMngr.DrawPoints(fog_points, RenderPrimitiveType::TriangleStrip, &draw_area, fog_effect);
-        }
-    }
-}
-
-// The light target is sized for the widest zoom, so a full-target composite shades pixels no flush ever shows
-auto MapView::GetMapCompositeRect(const irect32& draw_area) const -> irect32
-{
-    FO_VERIFY_AND_THROW(_rtLight, "Lighting render target is not allocated");
-
-    isize32 rt_size {_rtLight->GetSize()};
     int32_t width {draw_area.width + MAP_RENDER_TARGET_PADDING.width + draw_area.width / MAP_COMPOSITE_MARGIN_DIVISOR};
     int32_t height {draw_area.height + MAP_RENDER_TARGET_PADDING.height + draw_area.height / MAP_COMPOSITE_MARGIN_DIVISOR};
 
-    return {0, 0, std::min(width, rt_size.width), std::min(height, rt_size.height)};
+    return {0, 0, std::min(width, target_size.width), std::min(height, target_size.height)};
 }
 
 auto MapView::DrawEntitySprite(ptr<ClientEntity> entity, ptr<RenderEffect> effect, ucolor color, int32_t padding) -> bool
@@ -3466,87 +3219,6 @@ auto MapView::DrawEntitySprite(ptr<ClientEntity> entity, ptr<RenderEffect> effec
 
     _engine->SprMngr.DrawSpriteWithEffect(spr, mspr_rect.pos(), color, effect, padding);
     return true;
-}
-
-void MapView::PrepareFogToDraw()
-{
-    FO_TRACE_ZONE(Map);
-
-    for (auto& fog_slot : _fogs) {
-        for (auto it {fog_slot.begin()}; it != fog_slot.end();) {
-            if ((*it)->Disposed || (*it)->get_refcount() == 1) {
-                it = fog_slot.erase(it);
-            }
-            else {
-                ++it;
-            }
-        }
-    }
-
-    if (_engine->Settings->View.DisableFog) {
-        return;
-    }
-    if (_mapperMode) {
-        return;
-    }
-
-    FogShape::Input input {};
-    input.MapHexWidth = _engine->Settings->Geometry.MapHexWidth;
-    input.MapHexHeight = _engine->Settings->Geometry.MapHexHeight;
-    input.MapSize = _mapSize;
-    input.FrameTime = _engine->GameTime.GetFrameTime();
-    input.TraceBulletToBlock = [this](mpos start_hex, mpos target_hex, int32_t dist, bool check_shoot_blocks) {
-        mpos block_hex {};
-        TraceBullet(start_hex, target_hex, dist, 0.0f, nullptr, CritterFindType::Any, nullptr, &block_hex, nullptr, check_shoot_blocks);
-        return block_hex;
-    };
-
-    for (auto& fog : _fogs | std::views::join) {
-        auto fog_input {input};
-        fog_input.FogExtraLength = fog->ExtraLength;
-        fog_input.FogTransitionDuration = fog->TransitionDuration;
-        fog_input.Enabled = fog->Enabled;
-        fog_input.Distance = fog->Distance;
-        fog_input.Radius = fog->Radius;
-        fog_input.OverlayColor = fog->OverlayColor;
-        fog_input.CenterColor = fog->CenterColor;
-        fog_input.TraceMode = fog->Traced ? FogShape::TraceModeType::Overlay : FogShape::TraceModeType::None;
-        fog_input.CheckShootBlocks = fog->CheckShootBlocks;
-
-        ipos32 base_draw_offset {};
-        ipos32 draw_offset {};
-
-        if (fog->FollowCritter) {
-            auto cr {GetCritter(fog->OriginCritterId)};
-            if (!cr) {
-                fog->Shape.Clear();
-                continue;
-            }
-
-            fog_input.FogOrigin.Valid = true;
-            fog_input.FogOrigin.BaseHex = cr->GetHex();
-            fog_input.FogOrigin.LookDistance = cr->GetLookDistance();
-
-            base_draw_offset = GeometryHelper::GetHexOffset(_screenRawHex, ipos32(fog_input.FogOrigin.BaseHex));
-            draw_offset = base_draw_offset + *cr->GetSpriteOffsetPtr();
-            // Absolute world-pixel position of the origin (camera-independent), incl. the sub-hex sprite
-            // offset for smooth flow; the shader anchors the rim noise to it so it streams as the fog moves
-            fog->OriginWorldPos = GeometryHelper::GetHexOffset(ipos32 {}, ipos32(fog_input.FogOrigin.BaseHex)) + *cr->GetSpriteOffsetPtr();
-        }
-        else {
-            fog_input.FogOrigin.Valid = true;
-            fog_input.FogOrigin.BaseHex = fog->OriginHex;
-            fog_input.FogOrigin.LookDistance = fog->Radius;
-
-            base_draw_offset = GeometryHelper::GetHexOffset(_screenRawHex, ipos32(fog->OriginHex));
-            draw_offset = base_draw_offset;
-            fog->OriginWorldPos = GeometryHelper::GetHexOffset(ipos32 {}, ipos32(fog->OriginHex));
-        }
-
-        fog->Shape.SetBaseDrawOffset(base_draw_offset);
-        fog->Shape.SetDrawOffset(draw_offset);
-        fog->Shape.Prepare(fog_input);
-    }
 }
 
 auto MapView::IsOutsideArea(mpos hex) const -> bool
@@ -3793,8 +3465,6 @@ void MapView::InstantZoom(float32_t new_zoom, fpos32 anchor)
         if (size_diff_height > 0) {
             ShowHexLines(0, size_diff_height);
         }
-
-        RebuildFog();
 
         if (!_departed) {
             _engine->OnScreenScroll.Fire();
@@ -4744,47 +4414,6 @@ void MapView::RebuildMap()
     _rebuildMap = true;
 }
 
-void MapView::RebuildFog()
-{
-    for (auto& fog : _fogs | std::views::join) {
-        fog->Shape.RequestRebuild();
-    }
-}
-
-auto MapView::HasFogLayers() const noexcept -> bool
-{
-    return std::ranges::any_of(_fogs, [](const auto& fog_slot) { return !fog_slot.empty(); });
-}
-
-auto MapView::AddFog(nptr<CritterView> cr, DrawOrderType draw_order, nptr<RenderEffect> custom_flush_effect) -> ptr<FogLayer>
-{
-    auto hex_cr {cr.dyn_cast<CritterHexView>()};
-    if (!hex_cr || hex_cr->GetMap() != this) {
-        throw ScriptException("Fog critter is not a hex critter on this map");
-    }
-
-    auto fog {safe_alloc::make_refcounted<FogLayer>()};
-    fog->DrawOrder = draw_order;
-    fog->FollowCritter = true;
-    fog->OriginCritterId = hex_cr->GetId();
-    fog->CustomFlushEffect = custom_flush_effect;
-
-    _fogs[static_cast<size_t>(draw_order)].emplace_back(fog);
-    return fog;
-}
-
-auto MapView::AddFog(mpos hex, DrawOrderType draw_order, nptr<RenderEffect> custom_flush_effect) -> ptr<FogLayer>
-{
-    auto fog {safe_alloc::make_refcounted<FogLayer>()};
-    fog->DrawOrder = draw_order;
-    fog->FollowCritter = false;
-    fog->OriginHex = hex;
-    fog->CustomFlushEffect = custom_flush_effect;
-
-    _fogs[static_cast<size_t>(draw_order)].emplace_back(fog);
-    return fog;
-}
-
 auto MapView::AddMapSprite(ptr<const Sprite> spr, mpos hex, DrawOrderType draw_order, int8_t draw_order_sub_layer, ipos32 offset, nptr<const ipos32> poffset, nptr<const uint8_t> palpha, nptr<bool> callback) -> ptr<MapSprite>
 {
     auto field {_hexField->GetCellForWriting(hex)};
@@ -5020,7 +4649,7 @@ auto MapView::SaveToText(string_view save_name) const -> string
     return fomap;
 }
 
-void MapView::SetDayColors(ucolor map_color, int32_t map_light_capacity, ucolor global_color, int32_t global_light_capacity)
+void MapView::SetDayColors(ucolor map_color, int32_t map_light_capacity, int32_t global_light_capacity)
 {
     int32_t clamped_map_light_capacity {std::clamp(map_light_capacity, 0, LIGHT_CAPACITY_MAX)};
     int32_t clamped_global_light_capacity {std::clamp(global_light_capacity, 0, LIGHT_CAPACITY_MAX)};
@@ -5028,11 +4657,6 @@ void MapView::SetDayColors(ucolor map_color, int32_t map_light_capacity, ucolor 
     if (GetMapDayColor() != map_color) {
         SetMapDayColor(map_color);
         _needReapplyLights = true;
-    }
-
-    if (GetGlobalDayColor() != global_color) {
-        SetGlobalDayColor(global_color);
-        _needReapplyLights = _needReapplyLights || _globalLights != 0;
     }
 
     if (GetMapDayLightCapacity() != clamped_map_light_capacity) {

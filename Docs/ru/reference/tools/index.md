@@ -138,7 +138,7 @@ permalink: /Docs/ru/reference/tools/
 
 Для audio нет dedicated editor, но есть `AudioBaker`. Создавайте поддерживаемые WAV или Ogg/Vorbis внешними средствами; baker проверяет native Ogg, преобразует WAV в общий Vorbis payload и сохраняет authored resource path. Требования к format, playback handles, spatial updates, mixing и audible validation описаны в разделе [Audio](../../how-to/content/audio.md).
 
-Video также полагается на внешние authoring tools. `RawCopyBaker` копирует `.ogv` без transcoding, а клиент декодирует Theora в Ogg. Точные paths, authoring limits, хранение whole resource in memory, fullscreen/embedded presentation, отдельный sound и visible validation описаны в разделе [Video](../../how-to/content/video.md).
+Video также полагается на внешние authoring tools. `RawCopyBaker` копирует `.ogv` без transcoding, а клиент декодирует Theora в Ogg. Точные paths, authoring limits, хранение whole resource in memory, управляемое скриптом воспроизведение, отдельный sound и visible validation описаны в разделе [Video](../../how-to/content/video.md).
 
 ## Интерактивные инструменты разработчика
 
@@ -261,7 +261,7 @@ Editor не имеет Engine CMake option или target и не являетс�
 - Particle Preview, SPARK editor, закрепленный Effekseer editor и visible review: [Инструменты создания частиц](../../how-to/tools/particle-authoring.md).
 - Создание font faces и runtime binding: `BuildTools/bitmap_font_to_ttf.py`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md).
 - Создание и playback audio: внешние audio tools, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*`, `Source/Frontend/Application.*`, [Audio](../../how-to/content/audio.md).
-- Создание и playback video: внешние video tools, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*`, [Video](../../how-to/content/video.md).
+- Создание и playback video: внешние video tools, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Scripting/ClientGlobalScriptMethods.cpp`, [Video](../../how-to/content/video.md).
 - Wiring application targets: [Applications](../applications.md) и [конвейер BuildTools](../cmake-and-buildtools/pipeline.md).
 
 ## Контрольный список проверки

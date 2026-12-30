@@ -344,7 +344,6 @@ public:
 
     DataBase DbStorage {};
     const hstring GameCollectionName {Hashes.to_hashed_string("Game")};
-    const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
 
@@ -448,7 +447,6 @@ private:
     void OnSendLocationValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Property> prop);
 
-    void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);

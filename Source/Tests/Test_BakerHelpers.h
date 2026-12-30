@@ -120,8 +120,6 @@ namespace BakerTests
             "CritterState",
             "Deterioration",
             "RemoteCallTest",
-            "ItemTriggerTest",
-            "ItemStaticTest",
             "TestSettings",
             "TestMigration",
             "TestRefTypeProps",

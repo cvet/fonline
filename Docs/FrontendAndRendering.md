@@ -110,6 +110,10 @@ Continue with the [canonical English explanation](en/explanation/rendering/#sdl_
 
 Continue with the [canonical English explanation](en/explanation/rendering/#render-targets-and-client-bridge).
 
+### Map drawing order and project layers
+
+Continue with the [canonical English explanation](en/explanation/rendering/#map-drawing-order-and-project-layers).
+
 ## Screen size, resolution, and letterboxing
 
 Continue with the [canonical English explanation](en/explanation/rendering/#screen-size-resolution-and-letterboxing).

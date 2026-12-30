@@ -213,8 +213,6 @@ TEST_CASE("ServerShutdownDoesNotDeadlockWithLateStartupSimulationControl")
 #endif
 
 vector<refcount_ptr<Critter>> Server_Game_GetCritters(ptr<ServerEngine> server, CritterFindType findType);
-vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server);
-vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, hstring pid);
 
 TEST_CASE("ServerResourcesFollowPackagedSetting")
 {
@@ -1931,6 +1929,35 @@ TEST_CASE("ServerEngineCustomCollectionStartupValidation")
         CHECK(int_doc["value"].AsInt64() == 10);
         REQUIRE(!string_doc.Empty());
         CHECK(string_doc["value"].AsInt64() == 20);
+    }
+
+    SECTION("AcceptsHistoryAsAnOrdinaryCollection")
+    {
+        BakerTests::OverrideSetting(settings.DataBase.CustomCollections, vector<string> {"History:Int"});
+
+        auto server {ServerEngineTests::MakeServerEngine(settings)};
+
+        auto shutdown {scope_exit([&server]() noexcept {
+            safe_call([&server] {
+                if (server->IsStarted()) {
+                    server->Shutdown();
+                }
+            });
+        })};
+
+        string startup_error {ServerEngineTests::WaitForServerStart(server)};
+        INFO(startup_error);
+        REQUIRE(startup_error.empty());
+
+        hstring collection {server->Hashes.to_hashed_string("History")};
+        ident_t record_id {ident_t {1}};
+
+        server->DbStorage.Insert(collection, DataBaseKey {record_id}, MakeServerStorageDoc(30));
+        server->DbStorage.WaitCommitChanges();
+
+        auto record_ids {server->DbStorage.GetAllIntIds(collection)};
+        REQUIRE(record_ids.size() == 1);
+        CHECK(record_ids.front() == record_id);
     }
 }
 
@@ -3790,10 +3817,6 @@ TEST_CASE("ServerCritterRegistryScanCover")
 
             CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::NonPlayers), ScriptException);
             CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::Players), ScriptException);
-            CHECK_THROWS_AS(server->CrMngr.GetNonPlayerCritters(), ScriptException);
-            CHECK_THROWS_AS(server->CrMngr.GetPlayerCritters(), ScriptException);
-            CHECK_THROWS_AS(Server_Game_GetAllNpc(server), ScriptException);
-            CHECK_THROWS_AS(Server_Game_GetAllNpc(server, pid), ScriptException);
             CHECK(ctx->IsEmpty());
             CHECK_FALSE(IsEntityAccessValid(npc, false));
         });
@@ -3809,8 +3832,6 @@ TEST_CASE("ServerCritterRegistryScanCover")
             vector<ptr<ServerEntity>> before {ctx->GetHeldEntities()};
 
             CHECK_THROWS_AS(Server_Game_GetCritters(server, CritterFindType::Players), ScriptException);
-            CHECK_THROWS_AS(server->CrMngr.GetNonPlayerCritters(), ScriptException);
-            CHECK_THROWS_AS(server->CrMngr.GetPlayerCritters(), ScriptException);
             CHECK(ctx->GetHeldEntities() == before);
             CHECK_FALSE(IsEntityAccessValid(npc, false));
 
@@ -3838,14 +3859,6 @@ TEST_CASE("ServerCritterRegistryScanCover")
             CHECK(contains(npcs, npc.get()));
             CHECK(contains(npcs, other_npc.get()));
             CHECK_FALSE(contains(npcs, player.get()));
-
-            vector<refcount_ptr<Critter>> manager_npcs {server->CrMngr.GetNonPlayerCritters()};
-            CHECK(manager_npcs.size() == 2);
-            vector<refcount_ptr<Critter>> manager_players {server->CrMngr.GetPlayerCritters()};
-            REQUIRE(manager_players.size() == 1);
-            CHECK(manager_players[0] == player);
-            CHECK(Server_Game_GetAllNpc(server).size() == 2);
-            CHECK(Server_Game_GetAllNpc(server, pid).size() == 2);
             CHECK(ctx->GetHeldEntities() == before);
         });
     }

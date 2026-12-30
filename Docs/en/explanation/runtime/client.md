@@ -21,7 +21,7 @@ Read this page together with:
 - [Image And Sprite Formats](../../how-to/content/image-format.md) for image import, FOFRM composition, baked sprite loading, atlases, and cache behavior.
 - [Font Formats And Text Layout](../../how-to/content/font-format.md) for TrueType face binding, the default font, colored faces, the bitmap-font converter, text layout, rendering flags, and inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) for 2D per-frame offsets and movement-driven walk/run cycle alignment.
-- [Video.md](../../how-to/content/video.md) for experimental Ogg/Theora resources, fullscreen and embedded playback, memory, and visible validation.
+- [Video.md](../../how-to/content/video.md) for experimental Ogg/Theora resources, script-owned playback, memory, and visible validation.
 - [Networking](../authority-and-networking/) for command buffers, transports, and property sync.
 - [Embed the Agent Host](../../how-to/project/agent-host.md) for the optional development endpoint that a client can carry (`ClientEngine::GetAgentHost()`).
 - [Frontend and Rendering](../rendering/) for platform windows, input, audio, and renderer backends.
@@ -167,7 +167,7 @@ Primary view types:
 
 - `PlayerView` — client representation of the current player entity.
 - `LocationView` — client-side location entity.
-- `MapView` — map entity plus map rendering, local spatial indexes, fog, lighting, scrolling, zoom, and hit testing.
+- `MapView` — map entity plus map rendering, local spatial indexes, lighting, scrolling, zoom, and hit testing.
 - `CritterView` — critter entity visible outside the current map context.
 - `CritterHexView` — critter placed on a map hex, with movement, direction, and map rendering behavior.
 - `ItemView` — item entity visible in inventory or generic client contexts.
@@ -251,7 +251,7 @@ An animation name prefixed with `~` plays the source clip in reverse: playback t
 `duration - fmod(t, duration)`, so an exact loop boundary restarts at the clip end. If interpolation is disabled, the
 same nearest-key rule is applied at that reversed source time.
 
-Every baked `.fo3d` has the required versioned `LFMODINF` schema-6 header and a
+Every baked `.fo3d` has the required versioned `LFMODINF` schema-7 header and a
 required `LFOZZRIG` schema-2 payload generated for pinned `ozz-animation` 0.16.0.
 `ModelInformation` strictly loads and owns one immutable
 `ModelAnimationRuntimeRig`. Its PImpl contains the canonical Ozz skeleton,
@@ -269,8 +269,8 @@ root out of a source-root animation. Per-track allowed-joint and transition-
 suppression masks further filter those bindings before the track state feeds the
 per-instance Ozz pose.
 Ozz performs clip sampling, body blending,
-movement-only joint replacement, procedural body/head pre-rotation, and
-local-to-model evaluation. Each `ModelInstance` snapshots the resulting world
+movement-only joint replacement, the turns of `RotationBone` and `DrivenBone`
+joints, and local-to-model evaluation. Each `ModelInstance` snapshots the resulting world
 matrices, and skin palettes, linked children, particles, and bone queries read
 that owning instance snapshot. Link-all attachments override only the matched
 joint after evaluation and deliberately do not recompute its descendants,
@@ -289,7 +289,8 @@ bones. Authored one-bone link validation remains base-hierarchy-only in the
 current baking schema.
 
 Static `.fo3d` instances evaluate an empty Ozz track set so canonical rest and
-procedural body/head transforms follow the same runtime as animated instances.
+the turns of `RotationBone` and `DrivenBone` joints follow the same runtime as
+animated instances.
 Only direct raw-model instances remain outside Ozz and build parent-ordered
 world matrices through the validation helpers owned by
 `ModelAnimation`.
@@ -299,9 +300,9 @@ same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
 then a seat declared by the base model, a rider model, its state, action and
 layers. The rider follows the seat and its IK targets. Both models share one
 rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
-includes the seated rider above the idle silhouette of the base model.
-World nameplates retain their usual anchor. Repeated calls reuse the
-rider until the model or seat changes. A plain draw on the same instance
+includes the seated rider above the idle silhouette of the base model. On a
+map, `Critter.GetTopScreenPos` does not count the rider. Repeated calls reuse
+the rider until the model or seat changes. A plain draw on the same instance
 clears the rider. An empty model name for the rider or a missing seat is an error.
 
 The client script pair `Game.DrawCritter3d(...)` and
@@ -346,7 +347,7 @@ Moving 2D critters keep logical path/hex progress in `MovingContext` while `Crit
 - map file/static-data loading through `LoadFromFile()`, `StartStaticDataLoading()` and `ContinueStaticDataLoading()`;
 - per-instance static item removal, skipped in `ContinueStaticDataLoading()` and applied live by `ApplyStaticItemRemovals()`, driven by the map's `RemovedStaticItemIds` property; removal is one-way and never reversed on a loaded map — see [Maps and Movement](../maps-and-movement.md#static-item-removal);
 - map processing through `Process()`;
-- map rendering through `DrawMap()` and staged render events on `ClientEngine`;
+- map rendering through `DrawMap()` and staged render events on `ClientEngine`, listed in [the map drawing order](../rendering/#map-drawing-order-and-project-layers);
 - field indexes for items and critters;
 - item hit testing over active map and indoor-mask sprites: each drawable keeps
   its `ItemHexView` owner, hidden primary sprites are skipped, and eligible
@@ -357,7 +358,6 @@ Moving 2D critters keep logical path/hex progress in `MovingContext` while `Crit
 - coordinate conversion, zoom, scrolling, screen-to-map and map-to-screen transformations;
 - path finding and cut-path helpers built on `PathFinding::FindPath()`;
 - line tracing for bullets and light fans; `MapView::ApplyLightFan` traces every light source out to its full `Distance` in hexes (kept at >= 1) and forwards per-light falloff metadata to primitive shaders via `PrimitivePoint::EggData` → vertex attribute slot 3 (`InTexEggCoord`): `LightFanToPrimitves` writes the traced radius (hexes) and the normalized center alpha so a shader can reconstruct each fragment's hex-distance-from-edge and fade over a fixed hex band independent of the light's total length. A critter's light fan follows the critter's sprite offset (`HexView::GetSpriteOffsetPtr()`) so the light stays exactly under the sprite — the two must never diverge. The offset is kept bounded at the source: `MovingContext::EvaluateRawProgress`'s `current_hex` can lag the smooth lerp, and client prediction reconciliation in `ReceiveCritterMoving` can fold an inter-hex delta into the offset during rapid step taps, but `CritterHexView::StopMoving` cashes any accumulated offset back into the hex (snapping to the hex the sprite actually reached and keeping only the sub-hex remainder, with `hex + offset` invariant so the sprite never jumps). Normalization refuses a different target hex when that field is movement-blocked and retains the original offset, preventing client reconciliation from reporting a hex the server cannot path to. The offset therefore cannot run away and drag the fan off the critter. Items use the same `GetSpriteOffsetPtr()`;
-- fog-of-war layers;
 - local lighting sources and render targets;
 - mapper mode helpers used by engine tools.
 
@@ -397,7 +397,7 @@ sprite; it does not report visibility of every additional copy.
 
 `MapView::SetTransparentEgg` configures either screen-space egg slot; its critter overload uses sprite size. The explicit-rectangle script overload takes `TransparentEggTarget` after `eggSize`. `TransparentEggTarget::AnyOccluder` cuts all occluders; `Structure` cuts only walls and roofs, not props. `MapSprite::SetEggStructure` holds prototype-derived classification; roofs use `EggAppearenceType::Always`. `CheckEggAppearence` includes the egg's own line, so full wall runs are cut without hex-parity adjustment. `IsCutByTransparentEgg` defines eligibility (`Test_TransparentEgg.cpp`).
 
-Map light source intensity is authored as a percentage magnitude (`0..100`, with negative values keeping the same magnitude but opting into constant/personal capacity semantics). `MapView` clamps the current animated percentage, converts it to an internal raw falloff scale (`0..10000`), and then scales light-map RGB to the engine light range (`0..200`) and primitive alpha to `0..255` through the source's day-light capacity percentage. `SetDayColors()` must invalidate applied light fans when either the day color or the light-capacity percentage changes, because both feed cached per-hex lighting.
+Map light source intensity is authored as a percentage magnitude (`0..100`, with negative values keeping the same magnitude but opting into constant/personal capacity semantics). `MapView` clamps the current animated percentage, converts it to an internal raw falloff scale (`0..10000`), and then scales light-map RGB to the engine light range (`0..200`) and primitive alpha to `0..255` through the source's day-light capacity percentage. `SetDayColors()` invalidates applied light fans when the map color or a light-capacity percentage changes. The capacity feeds cached per-hex lighting, while the color tints sprites when they are drawn.
 
 `GetHexOffset(from, to)` equals `GetHexPos(to) - GetHexPos(from)`, so `RebuildMapOffset()` moves every light vertex by the same pixel delta when the view origin scrolls. `MapView` translates cached `_lightPoints` by that delta instead of rebuilding every fan. Hiding the last visible hex of a light still forces a primitive rebuild to remove leftover triangles, while lights entering the view reapply their fans and rebuild normally. `Test_Geometry.cpp` pins the uniform-translation identity.
 
@@ -458,7 +458,7 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 
 ### Map unload and native storage lifetime
 
-`ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners, fog data and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
+`ClientEngine::UnloadMap()` destroys the previous `MapView` before the next map is constructed, unless a map change retains it as the departed map described below. A script handle can retain the destroyed entity shell: Managed wrappers release native references only at finalization, and either backend can retain an explicit handle. Unload, not final object destruction, therefore releases the cell grid, view/light buffers, entity collections, deferred item owners and scratch capacity. `MapSpriteList::InvalidateAll()` preserves the pool for camera rebuilds; permanent teardown uses `Clear()` to detach sprite holders and release the pool.
 
 Pathfinding asks the gag callback about a snapshot of the cell's items and skips an item that an earlier callback destroyed or moved out of the cell. After the last callback the live cell decides: a new solid obstacle blocks it, and a gag item the callback was not asked about raises an error. The search also raises an error when a callback unloads the map. Callback side effects are not rolled back.
 

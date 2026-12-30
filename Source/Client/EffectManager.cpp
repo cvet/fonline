@@ -179,18 +179,15 @@ void EffectManager::LoadDefaultEffects()
     LOAD_DEFAULT_EFFECT(Effects.Generic, EffectUsage::QuadSprite, EffectDefaults::Sprite2D);
     LOAD_DEFAULT_EFFECT(Effects.Critter, EffectUsage::QuadSprite, EffectDefaults::Sprite2D);
     LOAD_DEFAULT_EFFECT(Effects.Roof, EffectUsage::QuadSprite, EffectDefaults::NoDepth2D);
-    LOAD_DEFAULT_EFFECT(Effects.Rain, EffectUsage::QuadSprite, EffectDefaults::Sprite2D);
     LOAD_DEFAULT_EFFECT(Effects.Iface, EffectUsage::QuadSprite, EffectDefaults::Sprite2D);
     LOAD_DEFAULT_EFFECT(Effects.Primitive, EffectUsage::Primitive, EffectDefaults::Primitive);
     LOAD_DEFAULT_EFFECT(Effects.Light, EffectUsage::Primitive, EffectDefaults::Light);
-    LOAD_DEFAULT_EFFECT(Effects.Fog, EffectUsage::Primitive, EffectDefaults::Fog);
     LOAD_DEFAULT_EFFECT(Effects.Tile, EffectUsage::QuadSprite, EffectDefaults::NoDepth2D);
     LOAD_DEFAULT_EFFECT(Effects.Flat, EffectUsage::QuadSprite, EffectDefaults::NoDepth2D);
     LOAD_DEFAULT_EFFECT(Effects.FlushRenderTarget, EffectUsage::QuadSprite, EffectDefaults::FlushRenderTarget);
     LOAD_DEFAULT_EFFECT(Effects.FlushPrimitive, EffectUsage::QuadSprite, EffectDefaults::FlushPrimitive);
     LOAD_DEFAULT_EFFECT(Effects.FlushMap, EffectUsage::QuadSprite, EffectDefaults::FlushMap);
     LOAD_DEFAULT_EFFECT(Effects.FlushLight, EffectUsage::QuadSprite, EffectDefaults::FlushLight);
-    LOAD_DEFAULT_EFFECT(Effects.FlushFog, EffectUsage::QuadSprite, EffectDefaults::FlushFog);
 #if FO_ENABLE_3D
     LOAD_DEFAULT_EFFECT(Effects.SkinnedModel, EffectUsage::Model, EffectDefaults::SkinnedModel);
     LOAD_DEFAULT_EFFECT(Effects.ModelShadowBlur, EffectUsage::QuadSprite, EffectDefaults::ModelShadowBlur);

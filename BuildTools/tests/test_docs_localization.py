@@ -81,8 +81,8 @@ class LocalizationDocumentationTests(unittest.TestCase):
         second = docs_localization.generate_localization_status(ENGINE_ROOT)
         self.assertEqual(first, second)
         self.assertGreater(first["summary"]["required_document_count"], 100)
-        self.assertEqual(first["summary"]["required_document_count"], 238)
-        self.assertEqual(first["summary"]["current_translation_count"], 238)
+        self.assertEqual(first["summary"]["required_document_count"], 237)
+        self.assertEqual(first["summary"]["current_translation_count"], 237)
         self.assertEqual(
             first["summary"]["missing_translation_count"],
             0,
@@ -242,7 +242,6 @@ class LocalizationDocumentationTests(unittest.TestCase):
                 "generated-video-delivery",
                 "generated-video-embedded",
                 "generated-video-formats",
-                "generated-video-fullscreen",
                 "generated-video-index",
                 "generated-video-validation",
                 "generated-support-matrix-index",

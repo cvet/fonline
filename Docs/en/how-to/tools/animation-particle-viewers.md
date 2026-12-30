@@ -236,7 +236,7 @@ an animation list, and the 3D model hierarchy.
    `Sort by name` toggle (rows ordered by the displayed `state / action`
    label, kept across runs) and a `Search` field that narrows the rows by a
    case-insensitive part of the label.
-7. Enable `Root`, `Name level`, `Draw rect`, and `View rect` as needed to
+7. Enable `Root`, `Draw rect`, and `View rect` as needed to
    inspect anchors and authored bounds.
 8. For a 3D model, inspect the hierarchy. Tick relevant bones and attachments
    to project their markers into the preview: a cross at the point and three arrows from it,
@@ -513,7 +513,7 @@ The viewers persist their layout and review state on clean shutdown:
 | ImGui layout | ImGui layout | ImGui layout |
 | zoom and direction | zoom and direction | zoom, layers, and grid |
 | loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
-| root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
+| root/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
 | last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
 Filter and search text, pan, active clip, enabled hierarchy markers, a transient

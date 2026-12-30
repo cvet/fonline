@@ -11,14 +11,21 @@ using FOnline;
 
 public static class MapTransition
 {
+    public static readonly hstring PadPid = "MapTransition_Pad".hstr();
     public static readonly hstring KeyPid = "MapTransition_Key".hstr();
 
 #if SERVER
-    // The pad names this method in its TriggerScript; the engine calls it once for each entry and each exit of a hex
-    [ItemTrigger]
-    internal static void OnExitPad([RequiresCover] Critter cr, StaticItem pad, bool entered, mdir dir)
+    [ModuleInit]
+    internal static void InitMapTransition()
     {
-        if (!entered) {
+        Game.OnStaticItemWalk.Subscribe(OnStaticItemWalk);
+    }
+
+    // The engine reports every static trigger here, once for each entry and each exit, so the handler picks its own pads
+    [Event]
+    internal static void OnStaticItemWalk(StaticItem pad, [RequiresCover] Critter cr, bool entered, mdir dir)
+    {
+        if (!entered || pad.ProtoId != PadPid) {
             return;
         }
 

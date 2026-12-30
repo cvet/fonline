@@ -7,19 +7,16 @@ using System.Threading.Tasks;
 // Shared helper for the managed backend: register every static method tagged with a given marker attribute as a
 // global script function in the engine's cross-backend registry (Native.RegisterGlobalScriptFunc ->
 // ScriptSystem::FindFunc), under its `Module::Func` name and carrying the marker so HasAttribute(attributeName)
-// holds. This is how managed mirrors AngelScript attribute-bound functions that the engine resolves by name +
-// attribute — e.g. static-item triggers ([[ItemTrigger]], bound by MapManager from the item's TriggerScript
-// property). Engine marker attributes register from Initializator.InitializeEarly because maps bind triggers
-// before normal [ModuleInit] runs; project extensions call RegisterAttributedScriptFuncs with their own
-// attribute type + marker name
+// holds. This is how managed mirrors AngelScript functions that the engine resolves by name, e.g. the init script an
+// entity names in its InitScript property. Engine marker attributes register from Initializator.InitializeEarly
+// because the bake checks authored names in an engine that never runs [ModuleInit]; project extensions call
+// RegisterAttributedScriptFuncs with their own attribute type + marker name
 public static class ScriptFuncRegistration
 {
     // Engine-owned marker attributes resolved by name through the cross-backend registry
     internal static void RegisterEngineAttributeFuncs()
     {
-        RegisterAttributedScriptFuncs(typeof(ItemTriggerAttribute), "ItemTrigger");
         RegisterAttributedScriptFuncs(typeof(ItemInitAttribute), "ItemInit");
-        RegisterAttributedScriptFuncs(typeof(ItemStaticAttribute), "ItemStatic");
         RegisterAttributedScriptFuncs(typeof(CritterInitAttribute), "CritterInit");
         RegisterAttributedScriptFuncs(typeof(MapInitAttribute), "MapInit");
         RegisterAttributedScriptFuncs(typeof(LocationInitAttribute), "LocationInit");

@@ -51,12 +51,6 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     if (_settings->Render.Animation3dFPS != 0) {
         _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(_settings->Render.Animation3dFPS))};
     }
-
-    _headBone = GetBoneHashedString(settings->Render.HeadBone);
-
-    for (const auto& bone_name : settings->Render.LegBones) {
-        _legBones.emplace(GetBoneHashedString(bone_name));
-    }
 }
 
 ModelManager::~ModelManager() = default;

@@ -105,7 +105,7 @@ The prefix is part of the ownership contract. Do not move a method to a more con
   - movement state, movement UIDs, map/global transfer;
   - player/control relationship;
   - alive/knockout/dead state helpers;
-  - visibility, direction, item inventory operations, and view refresh.
+  - visibility checks and refresh, direction, and item inventory operations.
 - Related docs: [Server Runtime](../../explanation/runtime/server.md), [Maps and Movement](../../explanation/maps-and-movement.md).
 
 ### `Source/Scripting/ServerMapScriptMethods.cpp`
@@ -119,7 +119,7 @@ The prefix is part of the ownership contract. Do not move a method to a more con
   - one-way static item removal on the map instance (`RemoveStaticItem`; the removed ids are read back through
     the `RemovedStaticItemIds` property) — see
     [Maps and Movement](../../explanation/maps-and-movement.md#static-item-removal);
-  - critter lookup by id, hex, radius, path, and visibility conditions;
+  - critter lookup by id, hex, radius, path, prototype, and property value;
   - map geometry, path, and movement-related queries.
 - Keep state-changing world operations here rather than in common/client helpers.
 
@@ -188,7 +188,7 @@ The prefix is part of the ownership contract. Do not move a method to a more con
   - display name, online/alive/movement/model/visibility state;
   - animation availability/playback/stop/refresh and per-`(state, action)` duration for the currently loaded model (`Critter.GetModelAnimDuration`);
   - inventory queries on visible client-side critters;
-  - text position, particles, animation callbacks, bone positions;
+  - screen position of the critter's top, particles, bone positions;
   - local movement helpers.
 - Do not add authoritative inventory or transfer policy here; that belongs to server methods.
 
@@ -198,7 +198,7 @@ The prefix is part of the ownership contract. Do not move a method to a more con
 - Ownership: client-side map/view/rendering operations.
 - Typical responsibilities:
   - draw map sprites and entity sprites;
-  - rebuild fog and day colors;
+  - set the day color and light capacities;
   - screen/scroll state;
   - visible item/critter lookup by id, hex, radius, path, and collections;
   - path and line tracing queries;

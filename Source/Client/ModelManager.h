@@ -85,8 +85,6 @@ private:
     float32_t _globalSpeedAdjust {1.0f};
     timespan _animUpdateThreshold {};
     color4 _lightColor {};
-    hstring _headBone {};
-    unordered_set<hstring> _legBones {};
     uint32_t _linkId {};
 };
 

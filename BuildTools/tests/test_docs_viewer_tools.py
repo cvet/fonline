@@ -95,7 +95,6 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::SliderFloat("Angle"',
             'ImGui::SliderFloat("Zoom"',
             'ImGui::Checkbox("Root"',
-            'ImGui::Checkbox("Name level"',
             'ImGui::Checkbox("Draw rect"',
             'ImGui::Checkbox("View rect"',
             'ImGui::Checkbox("Loop"',

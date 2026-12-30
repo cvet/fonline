@@ -563,7 +563,7 @@
       "supporting_document_ids": ["mapper-tools", "model-animation", "particle-format-guide"],
       "retrieval_checks": [
         {
-          "query": "AnimationViewer 1.00x Name level Direct draw hierarchy attachments",
+          "query": "AnimationViewer 1.00x View rect Direct draw hierarchy attachments",
           "expected_document_ids": ["viewer-tools"],
           "max_rank": 3
         },

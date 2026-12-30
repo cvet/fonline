@@ -202,7 +202,7 @@ Attributes являются контрактами compiler и dispatcher, а н
 
 ### Блокировка прямых вызовов
 
-Встроенный direct-call-blocking набор включает `Event`, `TimeEvent`, `PropertyGetter`, `PropertySetter`, `PropertyMigrator`, `ProtoMigrator`, `ServerRemoteCall`, `ClientRemoteCall`, `AdminRemoteCall`, `ItemTrigger`, `ItemStatic`, `ModuleInit` и `InvokeEntry`. Script function с одним из этих attributes должна вызываться через владеющий dispatcher или API, а не как обычный helper.
+Встроенный direct-call-blocking набор включает `Event`, `TimeEvent`, `PropertyGetter`, `PropertySetter`, `PropertyMigrator`, `ProtoMigrator`, `ServerRemoteCall`, `ClientRemoteCall`, `AdminRemoteCall`, `ModuleInit` и `InvokeEntry`. Script function с одним из этих attributes должна вызываться через владеющий dispatcher или API, а не как обычный helper.
 
 Проекты могут добавлять dispatcher-owned attributes через `AngelScript.ExtraDirectCallBlockingAttributes`. `AngelScript.AttributedFunctionDirectCallAllowedNamespaces` может по префиксу освободить caller namespaces ради совместимости. Сохраняйте оба списка узкими и временными; когда поведению действительно нужны direct и dispatched entry, предпочтительнее выделить обычный helper.
 

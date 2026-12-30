@@ -50,7 +50,7 @@ permalink: /Docs/ru/how-to/project/engine-contract-analyzers.html
 
 ### Точки входа: FOENTRY001 и FOENTRY002
 
-Атрибуты диспетчеризации: `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[ScriptFuncRegistrar]` и каждый атрибут, класс которого несёт `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, три маркера удалённых вызовов, `[ItemInit]`, `[ItemTrigger]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`. Прямой вызов пропускает контекст, который готовит диспетчер, и лишает смысла объявление `[RequiresCover]` у точки входа, на которое опирается `FOSYNC003`. Подписка группой методов остаётся способом регистрации и не сообщается.
+Атрибуты диспетчеризации: `[ModuleInit]`, `[PropertyGetter]`, `[PropertySetter]`, `[ScriptFuncRegistrar]` и каждый атрибут, класс которого несёт `[EntryPointMarker]`: `[Event]`, `[TimeEvent]`, три маркера удалённых вызовов, `[ItemInit]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`. Прямой вызов пропускает контекст, который готовит диспетчер, и лишает смысла объявление `[RequiresCover]` у точки входа, на которое опирается `FOSYNC003`. Подписка группой методов остаётся способом регистрации и не сообщается.
 
 Атрибуты регистрации: `[CallableByName]`, `[CallableFromNative]`, `[CallableByEngine]`, `[PropertyMigrator]`, `[ProtoMigrator]` и `[AgentTool]`. Обычный вызов такого метода из C# допустим; проверяется только его уровень доступа.
 

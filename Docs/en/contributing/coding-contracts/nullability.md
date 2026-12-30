@@ -425,7 +425,7 @@ The macro is **variadic**: `verify(cond, message, ctx...)` forwards `message` an
 **Scope of enforcement:** every **script handle** crossing the script ↔ native boundary is validated. Concretely codegen emits the check when the meta-type is one of:
 - a `///@ ExportEntity` name (`Critter`, `Item`, `Map`, `Location`, `Player`, `Game`, `ImGui`) or the generic `Entity`,
 - an entity relative (`Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>` — currently `AbstractItem`, `ProtoCritter`, `ProtoItem`, `ProtoLocation`, `ProtoMap`, `StaticItem`),
-- a `///@ ExportRefType` class (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `FogLayer`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
+- a `///@ ExportRefType` class (`MovingContext`, `MapSpriteHolder`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
 
 On the C++ engine side the matching pointer spellings (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …) are all in scope. The membership test lives in `is_validated_pointer_meta_type(...)` in [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), which is the sole arbiter: codegen treats exported `ptr<T>` handles as non-null and `nptr<T>` handles as nullable. Bare raw handle pointers are rejected before registration.
 

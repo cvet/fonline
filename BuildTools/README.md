@@ -44,8 +44,8 @@ TrueType face binding, the default font, colored faces, the bitmap-font converte
 
 WAV/Ogg baking, Vorbis runtime decoding, playback handles and spatial updates, exact-path identity, mixing, and silent/headless behavior are versioned in `AudioInterface.json`; `docs_audio.py` derives live baker, resource, decoder, frontend, setting, and test evidence and renders the [audio reference](../Docs/en/reference/audio/index.md). Authoring guidance lives in [Audio Resources and Playback](../Docs/en/how-to/content/audio.md).
 
-Ogg/Theora delivery, whole-resource decoding, fullscreen queue/input/music
-behavior, embedded playback, rendering, and validation gaps are versioned in
+Ogg/Theora delivery, whole-resource decoding, script-owned playback,
+rendering, and validation gaps are versioned in
 `VideoInterface.json`; `docs_video.py` derives live decoder, client, script,
 rendering, raw-copy, dependency, and test evidence and renders the
 [video reference](../Docs/en/reference/video/index.md). Integration guidance lives in
@@ -102,7 +102,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 - `docs_image_format.py` validates `ImageFormatInterface.json` against ImageBaker, FOFRM/import sources, stock client factory/sheet/atlas/cache behavior, and tests, then writes/checks `Docs/generated/image-format.json`, canonical English pages under `Docs/en/reference/image-format/`, and compatibility routes under `Docs/generated/image-format/`.
 - `docs_particle_format.py` validates `ParticleFormatInterface.json` against raw-copy settings, SPARK XML/registry/descriptors, the Engine renderer, ParticleEditor, client runtime, script/model integrations, and tests, then writes/checks `Docs/generated/particle-format.json` plus XML, object, renderer, tooling, runtime, integration, and validation pages.
 - `docs_audio.py` validates `AudioInterface.json` against AudioBaker conversion/passthrough, AudioManager indexing and Vorbis decoding, script playback handles and spatial updates, frontend conversion/mixing, headless behavior, and native-test inventory, then writes/checks `Docs/generated/audio.json` plus format, delivery, decoding, playback, and validation pages.
-- `docs_video.py` validates `VideoInterface.json` against raw-copy settings, Ogg/Theora decoding, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies, and native-test inventory, then writes/checks `Docs/generated/video.json` plus format, delivery, decoding, fullscreen, embedded, and validation pages.
+- `docs_video.py` validates `VideoInterface.json` against raw-copy settings, Ogg/Theora decoding, script-owned playback, renderer behavior, dependencies, and native-test inventory, then writes/checks `Docs/generated/video.json` plus format, delivery, decoding, embedded, and validation pages.
 - `docs_agent_protocol.py` validates `AgentProtocol.json` against the reference client and the native agent host constants, then writes/checks `Docs/generated/agent-protocol.json` plus wire, method, scope/event, security, and integration/validation pages.
 - `docs_package.py` validates the package documentation model and executable `package.py` parser, then writes/checks `Docs/generated/package.json` plus package reference pages.
 - `docs_examples.py` validates `Examples/PublicRepositories.json` and the governance overlay, writes/checks `Docs/generated/public-examples.json` plus its registry page, materializes a source-ready example into a new clean candidate directory, and verifies external repository metadata, exact gitlink pins, required files, and provenance file bytes.

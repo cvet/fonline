@@ -30,7 +30,7 @@ Runtime-verified means that the in-process scenario `npc-patrol` and the two-pha
 - `Source/Server/Server.cpp`
 - `Source/Server/MapManager.cpp`
 - `Source/Common/TimeEvents.cpp`
-- `BuildTools/validation-project/TestServerExtension.cpp`
+- `Examples/MinimalMultiplayer/SourceExt/ServerExtension.cpp`
 - `Docs/en/reference/native-extension/hooks.md`
 - `Docs/generated/api.json`
 
@@ -55,7 +55,6 @@ A patrolling NPC must keep walking without a script waiting on it, survive block
 | `script.event.server.Game.OnCritterStopMoving` | server | Fires after an active walk stops, whatever the reason |
 | `script.event.server.Critter.OnCritterAppeared` | server | Per-critter event: another critter entered this one's view |
 | `script.event.server.Critter.OnCritterDisappeared` | server | The other critter left the view |
-| `script.property.Critter.LookDistance` | common | The look range that a project visibility rule may apply |
 | `script.property.Critter.InitScript` | server | Names the function that runs for a new and for every restored guard |
 | `script.method.server.Entity.StartTimeEvent#e59548a665ddb838` | server | `StartTimeEvent(timespan delay, callback(void,Entity) func)` schedules the next leg |
 | `script.method.server.Entity.CountTimeEvent#7ed3553b71048a0d` | server | `CountTimeEvent(callback(void,Entity) func, bool excludeExecuting = false)` keeps one waiting leg |
@@ -80,10 +79,9 @@ The route and the index are persistent. The failure counter and the pause flag a
 ///@ Property Critter Server bool PatrolPaused Mutable
 ```
 
-The prototype names the `InitScript` that runs for a new guard (`firstTime == true`) and for every restored one (`firstTime == false`; [entity `InitScript` callbacks](../scripting/lifecycle-and-concurrency.md#entity-initscript-callbacks)). `LookDistance` is explained under [Awareness](#awareness):
+The prototype names the `InitScript` that runs for a new guard (`firstTime == true`) and for every restored one (`firstTime == false`; [entity `InitScript` callbacks](../scripting/lifecycle-and-concurrency.md#entity-initscript-callbacks)):
 
 ```ini
-LookDistance = 12
 InitScript = NpcPatrol::InitPatroller
 ```
 
@@ -206,7 +204,7 @@ void OnSeen(Critter cr, Critter seen)
 }
 ```
 
-`OnLost` only logs, and `ResumePatrol` clears the flag and schedules a leg. What "in view" means is not decided by the Engine's own code. `MapManager::IsCritterSeeCritter` asks the server gameplay hook `CheckCritterVisibility`, which without an owner returns full visibility ([server gameplay hooks](../../explanation/runtime/server.md#bounded-map-views)), so without a project rule every critter on a map sees every other one and `LookDistance` changes nothing for these events. A project that wants a range applies `LookDistance` in its rule, as the validation project's `ServerInitHook` does with `GetDistance(...) <= LookDistance`; changing the property then re-runs visibility (`ServerEngine::OnSetCritterLookDistance`). The sandbox has no hook, so its `LookDistance = 12` is inert and the test places the intruder three hexes away: it verifies the event handling, not a range.
+`OnLost` only logs, and `ResumePatrol` clears the flag and schedules a leg. What "in view" means is not decided by the Engine's own code. `MapManager::IsCritterSeeCritter` asks the server gameplay hook `CheckCritterVisibility`, which without an owner returns full visibility ([server gameplay hooks](../../explanation/runtime/server.md#bounded-map-views)), so without a project rule every critter on a map sees every other one at any distance. A project that wants a range applies it in its rule, as `ServerInitHook` of the minimal multiplayer example does with `GetDistance(...) <= sight_range`. A range that differs between critters is a property that the project declares. The Engine does not know which properties the rule reads, so a script that changes one calls `Critter.RefreshVisibility()` to recompute the view. The sandbox has no hook, and the test places the intruder three hexes away: it verifies the event handling, not a range.
 
 ## Authority and sync
 
@@ -233,7 +231,7 @@ The server snapshot restore path restarts captured time events before the init e
 - Treating every `OnCritterStopMoving` as an arrival. It also fires for a script `StopMoving` (`Stopped`) and for failed walks, and a refused `MoveToHex` raises it only when the refusal interrupted a walk in progress, with state `Stopped`; a refusal on an idle critter raises nothing. Read `GetMovingState`, and read the immediate result of `MoveToHex` yourself.
 - Calling `MoveToHex` from a time event without covering the map. The critter's own cover is not enough; the call fails with `Entity access without sync` for the map.
 - Assuming a restored guard still has its subscriptions or timers. Per-critter subscriptions and time events are runtime state; only the `InitScript` (or `Game.OnCritterInit` with `firstTime == false`) brings them back.
-- Assuming `LookDistance` limits awareness. The default visibility hook returns full visibility; the range exists only where a project hook applies it. Map queries such as `Map.GetCrittersWhoSeeHex` do use `LookDistance` directly.
+- Assuming that distance limits awareness. The default visibility hook returns full visibility; a range exists only where a project hook applies it. A changed range on standing critters also raises no event until a script calls `Critter.RefreshVisibility()`.
 - Assuming what happens when another critter stands on a waypoint. The sandbox observed a walk to such a hex ending with `Success`, and the recipe makes no claim about it; the tests block waypoints with an item instead.
 
 ## Test route
@@ -281,7 +279,7 @@ Status `shape`: an Engine test parses `Managed/Recipes/NpcPatrol.cs` and compare
 
 - **Authored routes.** Store a route id and an index on the guard and keep the points in an authored catalog, for example a [FixedType catalog](../../explanation/entity-and-property-model/choosing-a-representation.md#fixedtype-catalog-row) row, so a route is edited as data. The `mpos[]` property fits routes that the game builds at run time.
 - **Alertness policy.** Intruder rules, alarm states, chasing and what a sighting triggers replace `OnSeen`; the pause-first order and the single scheduler stay.
-- **A real visibility rule.** Own the `CritterVisibility` hook from a Server native script module ([native scripts](../scripting/native-cpp.md#own-a-gameplay-hook)) or from `ServerInitHook` of a native extension ([native extensions](../native-extensions.md)), and decide whether `LookDistance` limits sight, as the validation project does.
+- **A real visibility rule.** Own the `CritterVisibility` hook from a Server native script module ([native scripts](../scripting/native-cpp.md#own-a-gameplay-hook)) or from `ServerInitHook` of a native extension ([native extensions](../native-extensions.md)), read the range from a property that the project declares, and call `Critter.RefreshVisibility()` when it changes.
 - **A project event with a producer.** Fire one project event where a sighting is decided, so other modules react without polling.
 - **What stays in the game project.** Routes, speeds, pauses, retry limits, alert behavior and group rules. The Engine supplies the walk, the stop notification and the visibility events; the loop and the restore hook are the project's code.
 

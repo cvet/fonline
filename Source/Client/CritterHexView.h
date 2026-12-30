@@ -53,7 +53,7 @@ public:
     [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
     [[nodiscard]] auto GetMountedCritters() const noexcept -> const_span<ident_t> { return _mountedCritters; }
 #endif
-    [[nodiscard]] auto GetNameTextPos(ipos32& pos) const -> bool;
+    [[nodiscard]] auto GetTopScreenPos(ipos32& pos) const -> bool;
 
     void Init();
     void ChangeDir(mdir dir);
@@ -97,6 +97,8 @@ private:
 
 #if FO_ENABLE_3D
     auto GetModelLayersData() const -> ptr<const int32_t>;
+    void BindModelCallbacks();
+    void ReleaseModelCallbacks();
     void ReleaseMountedModel();
     void DetachMountedRiders();
     void RestoreMountedRiders();

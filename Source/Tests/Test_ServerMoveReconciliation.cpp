@@ -540,7 +540,6 @@ namespace
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
 
         not_logged_in_player->SetName(name);
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
         return server->LoginPlayerToNewRecord(not_logged_in_player);
     }
@@ -932,7 +931,6 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         REQUIRE(static_cast<bool>(map));
 
         auto observer {server->CreateCritter(fn("TestCritter"), true)};
-        observer->SetLookDistance(40);
         server->MapMngr.TransferToMap(observer, map, mpos {20, 20}, mdir {}, std::nullopt);
         server->SwitchPlayerCritter(player, observer);
         REQUIRE(player->GetControlledCritter() == observer.get());

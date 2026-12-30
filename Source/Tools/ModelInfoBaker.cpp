@@ -94,7 +94,13 @@ struct BakerModelDescriptionSeatIk
     string TargetBone {};
 };
 
-struct BakerModelDescriptionSteerBone
+struct BakerModelDescriptionRotationBone
+{
+    string Bone {};
+    float32_t Share {};
+};
+
+struct BakerModelDescriptionDrivenBone
 {
     string Bone {};
     vec3 Axis {};
@@ -107,7 +113,6 @@ struct BakerModelDescription
     bool DisableAnimationInterpolation {};
     bool DisableBackwardAnim {};
     bool ShadowDisabled {};
-    string RotationBone {};
     BakerModelDescriptionLink DefaultLink {};
     vector<BakerModelDescriptionLink> Links {};
     vector<BakerModelDescriptionAnimationEntry> AnimationEntries {};
@@ -120,7 +125,8 @@ struct BakerModelDescription
     vector<BakerModelDescriptionIkChain> IkChains {};
     vector<string> Seats {};
     vector<BakerModelDescriptionSeatIk> SeatIks {};
-    vector<BakerModelDescriptionSteerBone> SteerBones {};
+    vector<BakerModelDescriptionRotationBone> RotationBones {};
+    vector<BakerModelDescriptionDrivenBone> DrivenBones {};
 };
 
 struct ModelDescriptionParseState
@@ -328,6 +334,7 @@ static auto ParseModelDescriptionInt(string_view value, const NameResolver& name
 static void ApplyModelDescriptionAdd(float32_t& value, float32_t operand);
 static void ApplyModelDescriptionMul(float32_t& value, float32_t operand);
 static auto ParseModelDescriptionAxis(string_view value, string_view token, string_view fname, size_t line) -> vec3;
+static void ValidateModelDescriptionProceduralBones(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname);
 static void ValidateModelDescriptionMounting(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname);
 
 ModelInfoBaker::ModelInfoBaker(shared_ptr<BakingContext> ctx, ModelSourceAssetCache::LoadCallback model_source_loader) :
@@ -967,7 +974,16 @@ void ModelDescriptionParser::ParseToken(string_view fname, size_t line, string_v
         description.DisableBackwardAnim = true;
     }
     else if (token == "RotationBone") {
-        description.RotationBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        BakerModelDescriptionRotationBone rotation_bone {};
+        rotation_bone.Bone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+        string share_value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
+        rotation_bone.Share = ParseModelDescriptionFloat(share_value, token, fname, line);
+
+        if (rotation_bone.Share <= 0.0f || rotation_bone.Share > 1.0f) {
+            throw ModelInfoBakerException("Rotation bone share must be in (0, 1]", rotation_bone.Bone, share_value, fname, line);
+        }
+
+        description.RotationBones.emplace_back(std::move(rotation_bone));
     }
     else if (token == "IkChain") {
         BakerModelDescriptionIkChain chain {};
@@ -987,19 +1003,19 @@ void ModelDescriptionParser::ParseToken(string_view fname, size_t line, string_v
         seat_ik.TargetBone = TakeModelDescriptionToken(tokens, index, token, fname, line);
         description.SeatIks.emplace_back(std::move(seat_ik));
     }
-    else if (token == "SteerBone") {
-        BakerModelDescriptionSteerBone steer_bone {};
-        steer_bone.Bone = TakeModelDescriptionToken(tokens, index, token, fname, line);
+    else if (token == "DrivenBone") {
+        BakerModelDescriptionDrivenBone driven_bone {};
+        driven_bone.Bone = TakeModelDescriptionToken(tokens, index, token, fname, line);
         string axis_value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
-        steer_bone.Axis = ParseModelDescriptionAxis(axis_value, token, fname, line);
+        driven_bone.Axis = ParseModelDescriptionAxis(axis_value, token, fname, line);
         string max_angle_value {TakeModelDescriptionToken(tokens, index, token, fname, line)};
-        steer_bone.MaxAngle = ParseModelDescriptionFloat(max_angle_value, token, fname, line);
+        driven_bone.MaxAngle = ParseModelDescriptionFloat(max_angle_value, token, fname, line);
 
-        if (steer_bone.MaxAngle <= 0.0f || steer_bone.MaxAngle > 90.0f) {
-            throw ModelInfoBakerException("Steer bone maximum angle must be in (0, 90] degrees", steer_bone.Bone, max_angle_value, fname, line);
+        if (driven_bone.MaxAngle <= 0.0f || driven_bone.MaxAngle > 180.0f) {
+            throw ModelInfoBakerException("Driven bone maximum angle must be in (0, 180] degrees", driven_bone.Bone, max_angle_value, fname, line);
         }
 
-        description.SteerBones.emplace_back(std::move(steer_bone));
+        description.DrivenBones.emplace_back(std::move(driven_bone));
     }
     else {
         throw ModelInfoBakerException("Unknown token in file", token, fname, line);
@@ -1105,7 +1121,7 @@ static auto ValidateModelDescription(const ModelTextureInfoMap& texture_infos, c
         throw ModelInfoBakerException("Model referenced by file has no drawable meshes", description.Model, fname);
     }
 
-    ValidateModelDescriptionBoneReference(main_info, description.RotationBone, "RotationBone", fname);
+    ValidateModelDescriptionProceduralBones(main_info, description, fname);
 
     for (const string& bone_name : description.FastTransitionBones) {
         ValidateModelDescriptionBoneReference(main_info, bone_name, "FastTransitionBone", fname);
@@ -1573,7 +1589,6 @@ static auto ReadBakedModelDescriptionForBounds(const FileSystem& baked_files, st
         (void)reader.read<int32_t>();
         (void)reader.read<int32_t>();
         (void)reader.read<int32_t>();
-        description.RotationBone = reader.read_string();
         description.DefaultLink = ReadBakedModelDescriptionLinkForBounds(reader);
 
         uint32_t link_count {reader.read<uint32_t>()};
@@ -2362,6 +2377,33 @@ static void ValidateModelDescriptionBoneReference(const BakedModelMeshInfo& info
     }
 }
 
+static void ValidateModelDescriptionProceduralBones(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname)
+{
+    size_t bone_count {description.RotationBones.size() + description.DrivenBones.size()};
+
+    if (bone_count > MODEL_MAX_PROCEDURAL_JOINTS) {
+        throw ModelInfoBakerException("Model declares more rotation and driven bones than supported", bone_count, MODEL_MAX_PROCEDURAL_JOINTS, fname);
+    }
+
+    unordered_set<string> bones {};
+
+    for (const BakerModelDescriptionRotationBone& rotation_bone : description.RotationBones) {
+        if (!bones.emplace(rotation_bone.Bone).second) {
+            throw ModelInfoBakerException("Rotation or driven bone is declared twice", rotation_bone.Bone, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, rotation_bone.Bone, "RotationBone", fname);
+    }
+
+    for (const BakerModelDescriptionDrivenBone& driven_bone : description.DrivenBones) {
+        if (!bones.emplace(driven_bone.Bone).second) {
+            throw ModelInfoBakerException("Rotation or driven bone is declared twice", driven_bone.Bone, fname);
+        }
+
+        ValidateModelDescriptionBoneReference(info, driven_bone.Bone, "DrivenBone", fname);
+    }
+}
+
 static void ValidateModelDescriptionMounting(const BakedModelMeshInfo& info, const BakerModelDescription& description, string_view fname)
 {
     unordered_set<string> chain_names {};
@@ -2400,23 +2442,6 @@ static void ValidateModelDescriptionMounting(const BakedModelMeshInfo& info, con
         }
 
         ValidateModelDescriptionBoneReference(info, seat_ik.TargetBone, "SeatIk", fname);
-    }
-
-    unordered_set<string> steer_bones {};
-
-    for (const BakerModelDescriptionSteerBone& steer_bone : description.SteerBones) {
-        if (!steer_bones.emplace(steer_bone.Bone).second) {
-            throw ModelInfoBakerException("Steer bone is declared twice", steer_bone.Bone, fname);
-        }
-        if (steer_bone.Bone == description.RotationBone) {
-            throw ModelInfoBakerException("Steer bone cannot also be the rotation bone", steer_bone.Bone, fname);
-        }
-
-        ValidateModelDescriptionBoneReference(info, steer_bone.Bone, "SteerBone", fname);
-    }
-
-    if (description.SteerBones.size() > MODEL_MAX_STEER_BONES) {
-        throw ModelInfoBakerException("Model declares more steer bones than supported", description.SteerBones.size(), MODEL_MAX_STEER_BONES, fname);
     }
 }
 
@@ -3060,7 +3085,6 @@ static void SaveModelDescription(data_writer& writer, const BakerModelDescriptio
     writer.write<int32_t>(0);
     writer.write<int32_t>(0);
 
-    writer.write_string(description.RotationBone);
     SaveModelDescription(writer, description.DefaultLink);
 
     writer.write<uint32_t>(numeric_cast<uint32_t>(description.Links.size()));
@@ -3124,14 +3148,21 @@ static void SaveModelDescription(data_writer& writer, const BakerModelDescriptio
         writer.write_string(seat_ik.TargetBone);
     }
 
-    writer.write<uint32_t>(numeric_cast<uint32_t>(description.SteerBones.size()));
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.RotationBones.size()));
 
-    for (const BakerModelDescriptionSteerBone& steer_bone : description.SteerBones) {
-        writer.write_string(steer_bone.Bone);
-        writer.write<float32_t>(steer_bone.Axis.x);
-        writer.write<float32_t>(steer_bone.Axis.y);
-        writer.write<float32_t>(steer_bone.Axis.z);
-        writer.write<float32_t>(steer_bone.MaxAngle);
+    for (const BakerModelDescriptionRotationBone& rotation_bone : description.RotationBones) {
+        writer.write_string(rotation_bone.Bone);
+        writer.write<float32_t>(rotation_bone.Share);
+    }
+
+    writer.write<uint32_t>(numeric_cast<uint32_t>(description.DrivenBones.size()));
+
+    for (const BakerModelDescriptionDrivenBone& driven_bone : description.DrivenBones) {
+        writer.write_string(driven_bone.Bone);
+        writer.write<float32_t>(driven_bone.Axis.x);
+        writer.write<float32_t>(driven_bone.Axis.y);
+        writer.write<float32_t>(driven_bone.Axis.z);
+        writer.write<float32_t>(driven_bone.MaxAngle);
     }
 }
 

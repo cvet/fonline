@@ -43,31 +43,6 @@ void MapManager::LoadFromResources()
     }
 }
 
-void MapManager::BindStaticItemScripts(string_view map_name, ptr<StaticItem> item)
-{
-    if (auto static_script {item->GetStaticScript()}) {
-        item->StaticScriptFunc = _engine->FindFunc<bool, ptr<Critter>, ptr<StaticItem>, nptr<Item>, any_t>(static_script);
-
-        if (!item->StaticScriptFunc) {
-            throw MapManagerException("Can't bind static item function", map_name, static_script);
-        }
-        if (!item->StaticScriptFunc.HasAttribute("ItemStatic")) {
-            throw MapManagerException("Static item function missing [[ItemStatic]] attribute", map_name, static_script);
-        }
-    }
-
-    if (auto trigger_script {item->GetTriggerScript()}) {
-        item->TriggerScriptFunc = _engine->FindFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir>(trigger_script);
-
-        if (!item->TriggerScriptFunc) {
-            throw MapManagerException("Can't bind static item trigger function", map_name, trigger_script);
-        }
-        if (!item->TriggerScriptFunc.HasAttribute("ItemTrigger")) {
-            throw MapManagerException("Static item trigger function missing [[ItemTrigger]] attribute", map_name, trigger_script);
-        }
-    }
-}
-
 auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>
 {
     FO_TRACE_ZONE_NAMED(Map, "MapManager::LoadStaticMap");
@@ -192,8 +167,6 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                         throw MapManagerException("Invalid item position on map", map_proto->GetName(), item->GetName(), hex);
                     }
                 }
-
-                BindStaticItemScripts(map_proto->GetName(), item);
 
                 // Sort
                 if (item->GetStatic()) {
@@ -446,7 +419,6 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
 
         auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_ids[i], item_proto, make_nptr(&item_props))};
         item->SetEntityLock(nullptr);
-        BindStaticItemScripts(source_proto->GetName(), item);
         items.emplace_back(std::move(item));
     }
 

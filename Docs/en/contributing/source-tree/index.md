@@ -83,7 +83,7 @@ or empty scopes return nonzero. Embedding-project extensions use
 `--root <project> --source-dir SourceExt --shallow` to avoid imported nested
 libraries. Generated build output and `ThirdParty/` are outside authored scope.
 Both validators and their regressions are required in CI. Also check
-`--source-dir Examples` and `--source-dir BuildTools/validation-project`.
+`--source-dir Examples`.
 
 The sample `Examples/NativeExtensionSample/SourceExt/NativeExtensionCore.h` belongs
 to a standalone C++ library built without Engine includes; it keeps its standard

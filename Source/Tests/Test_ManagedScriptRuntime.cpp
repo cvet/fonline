@@ -942,7 +942,7 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
 
     SECTION("FilteredScansRejectAnUncoveredCritter")
     {
-        for (int32_t query : {1, 2, 3, 4, 5}) {
+        for (int32_t query : {1, 2}) {
             INFO(query);
             REQUIRE(reject.Call(query, npc_id));
             CHECK(reject.GetResult().starts_with("NativeCallException|"));
@@ -959,9 +959,6 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
         vector<vector<int64_t>> expected {
             {player_id, npc_id, other_npc_id},
             {player_id},
-            {npc_id, other_npc_id},
-            {npc_id, other_npc_id},
-            {npc_id, other_npc_id},
             {npc_id, other_npc_id},
         };
 

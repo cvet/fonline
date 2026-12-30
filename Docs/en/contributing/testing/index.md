@@ -44,8 +44,6 @@ The standard generated names use the embedding project's development-name prefix
 
 Feature-specific test bodies use the same compile-time guards as their runtime types. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` requires `FO_ENABLE_3D` and runs with any scripting backend; a 2D-only project still builds and runs the remaining client, atlas and hit-testing suites.
 
-The client/server login fixture sets the controlled critter's `LookDistance` to 20 before entering the world. Its movement and synchronized ground-item probes require that visibility range when an embedding project's visibility hooks use distance checks; a zero default would legitimately hide the probed items after movement.
-
 `Test_SpriteSheet.cpp` uses a native resolver and stub frontend with any scripting
 backend. It checks first/cache-hit copies, initial geometry, first/last frame
 extraction, directional/shared offsets and copying trimmed sheets.
@@ -481,7 +479,6 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ClientServerIntegration.cpp`
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
-- `Source/Tests/Test_FogOfWar.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_ModelAnimation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`

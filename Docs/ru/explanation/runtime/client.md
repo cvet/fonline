@@ -21,7 +21,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 - [Форматы изображений и спрайтов](../../how-to/content/image-format.md) - импорт изображений, композиция FOFRM, загрузка запечённых sprites, atlases и cache behavior.
 - [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) - привязка TrueType-лиц, шрифт по умолчанию, цветные лица, конвертер bitmap-шрифтов, layout текста, rendering flags и inline colors.
 - [Sprite Root Motion](../../how-to/content/sprite-root-motion.md) - 2D offsets отдельных кадров и согласование циклов ходьбы и бега с движением.
-- [Video.md](../../how-to/content/video.md) - экспериментальные ресурсы Ogg/Theora, fullscreen и embedded playback, память и визуальная проверка.
+- [Video.md](../../how-to/content/video.md) - экспериментальные ресурсы Ogg/Theora, управляемое скриптом воспроизведение, память и визуальная проверка.
 - [Сеть и авторитетность](../authority-and-networking/) - command buffers, transports и синхронизация свойств.
 - [Встраивание agent host](../../how-to/project/agent-host.md) - необязательная точка доступа для разработки, которую может нести клиент (`ClientEngine::GetAgentHost()`).
 - [Frontend и рендеринг](../rendering/) - platform windows, input, audio и renderer backends.
@@ -164,7 +164,7 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 - `PlayerView` - клиентское представление текущей сущности игрока.
 - `LocationView` - клиентская сущность локации.
-- `MapView` - сущность карты вместе с map rendering, локальными spatial indexes, fog, lighting, scrolling, zoom и hit testing.
+- `MapView` - сущность карты вместе с map rendering, локальными spatial indexes, lighting, scrolling, zoom и hit testing.
 - `CritterView` - сущность персонажа, видимая вне контекста текущей карты.
 - `CritterHexView` - персонаж на гексе карты с поведением движения, направления и map rendering.
 - `ItemView` - сущность предмета в инвентаре или общем клиентском контексте.
@@ -225,22 +225,22 @@ permalink: /Docs/ru/explanation/runtime/client.html
 
 Имя анимации с префиксом `~` проигрывает source clip в обратном направлении: playback time `t` выбирает clip в `duration - fmod(t, duration)`, поэтому точная граница loop начинает с конца clip. При отключённой интерполяции то же правило nearest key применяется к этому обратному source time.
 
-Каждый baked `.fo3d` имеет обязательный versioned header `LFMODINF` schema 6 и обязательный payload `LFOZZRIG` schema 2, созданный для pinned `ozz-animation` 0.16.0. `ModelInformation` строго загружает и хранит один immutable `ModelAnimationRuntimeRig`. Его PImpl содержит canonical Ozz skeleton, unique clips, base/clip remaps, presence masks, nearest timelines и разрешённую таблицу state/action bindings. Loader отклоняет unversioned files и любой partial или inconsistent rig; после ошибки Ozz он не переходит к другому payload.
+Каждый baked `.fo3d` имеет обязательный versioned header `LFMODINF` schema 7 и обязательный payload `LFOZZRIG` schema 2, созданный для pinned `ozz-animation` 0.16.0. `ModelInformation` строго загружает и хранит один immutable `ModelAnimationRuntimeRig`. Его PImpl содержит canonical Ozz skeleton, unique clips, base/clip remaps, presence masks, nearest timelines и разрешённую таблицу state/action bindings. Loader отклоняет unversioned files и любой partial или inconsistent rig; после ошибки Ozz он не переходит к другому payload.
 
 Ozz является production path animated pose. Controllers тела и движения продвигают только timeline/event state. Каждая зарегистрированная анимация хранит прямые Ozz clip index/duration/reverse metadata и immutable набор bound joints из presence mask clip. Joint привязывается только при совпадении canonical и точного runtime имени, поэтому resource-renamed root модели намеренно не попадает в source-root animation. Per-track masks allowed joints и transition suppression дополнительно фильтруют bindings до передачи track state в per-instance Ozz pose.
 
-Ozz выполняет sampling clip, blending тела, замену movement-only joints, procedural pre-rotation тела и головы и local-to-model evaluation. Каждый `ModelInstance` сохраняет snapshot полученных world matrices, а skin palettes, linked children, particles и bone queries читают snapshot owning instance. Attachments link-all переопределяют только совпавший joint после evaluation и намеренно не пересчитывают descendants, сохраняя установленный порядок attachments.
+Ozz выполняет sampling clip, blending тела, замену movement-only joints, повороты костей `RotationBone` и `DrivenBone` и local-to-model evaluation. Каждый `ModelInstance` сохраняет snapshot полученных world matrices, а skin palettes, linked children, particles и bone queries читают snapshot owning instance. Attachments link-all переопределяют только совпавший joint после evaluation и намеренно не пересчитывают descendants, сохраняя установленный порядок attachments.
 
 Canonical joint names, точные runtime lookup names и bindings name-to-index не зависят от физической hierarchy `ModelBone`. Base joints сохраняют read-only physical bone для meshes и cuts; joints из анимации не имеют `ModelBone` и никогда не материализуются в общей cached hierarchy. Base root намеренно хранит runtime alias resource path, а contributed joints используют canonical names, сохраняя точный legacy lookup и semantics подавления root animation. Runtime particles, attachment resolution, link-all matching и queries bone position работают с canonical indices; поэтому link-all может привязать contributed joints без physical bones. Authored one-bone link validation в текущей baking schema по-прежнему ограничена base hierarchy.
 
-Static `.fo3d` instances вычисляют пустой набор Ozz tracks, поэтому canonical rest и procedural transforms тела и головы используют тот же runtime, что и animated instances. За пределами Ozz остаются только direct raw-model instances, строящие parent-ordered world matrices через validation helpers из `ModelAnimation`.
+Static `.fo3d` instances вычисляют пустой набор Ozz tracks, поэтому canonical rest и повороты костей `RotationBone` и `DrivenBone` используют тот же runtime, что и animated instances. За пределами Ozz остаются только direct raw-model instances, строящие parent-ordered world matrices через validation helpers из `ModelAnimation`.
 
 Для предпросмотра модели с седоком используйте `Game.DrawMountedCritter3d(...)`.
 После обычных аргументов `Game.DrawCritter3d(...)` укажите имя места из описания основной модели,
 модель седока, её состояние, действие и слои. Седок следует за костью места и его целями
 обратной кинематики. У обеих моделей общие поворот, время, область отсечения и габариты.
 В окне предпросмотра `viewRect` охватывает и ту часть фигуры седока, которая выступает
-над силуэтом основной модели в покое. Привязка имён на карте остаётся прежней.
+над силуэтом основной модели в покое. На карте `Critter.GetTopScreenPos` не учитывает седока.
 Повторные вызовы используют прежнего седока до смены модели или места. Обычная отрисовка
 того же экземпляра убирает седока. Пустое имя модели седока или отсутствие места вызывает ошибку.
 
@@ -269,7 +269,7 @@ Particle resources идут через отдельный backend-neutral factor
 - загрузку map file/static data через `LoadFromFile()`, `StartStaticDataLoading()` и `ContinueStaticDataLoading()`;
 - удаление статических предметов конкретного экземпляра карты: `ContinueStaticDataLoading()` их пропускает, а на живой карте применяет `ApplyStaticItemRemovals()` по свойству `RemovedStaticItemIds`; удаление одностороннее и на загруженной карте не отменяется — см. [Карты, движение и геометрия](../maps-and-movement.md#удаление-статических-предметов);
 - обработку карты через `Process()`;
-- map rendering через `DrawMap()` и staged render events в `ClientEngine`;
+- map rendering через `DrawMap()` и staged render events в `ClientEngine`, перечисленные в [порядке отрисовки карты](../rendering/#порядок-отрисовки-карты-и-слои-проекта);
 - field indexes предметов и персонажей;
 - item hit testing по active map и indoor-mask sprites: drawable хранит owner
   `ItemHexView`, hidden primary sprite пропускается, а разрешённый
@@ -280,13 +280,12 @@ Particle resources идут через отдельный backend-neutral factor
 - преобразование координат, zoom, scrolling, screen-to-map и map-to-screen;
 - helpers поиска и обрезки пути поверх `PathFinding::FindPath()`;
 - line tracing для bullets и light fans. `MapView::ApplyLightFan` трассирует каждый light source на полный `Distance` в гексах, не менее 1, и передаёт per-light falloff metadata primitive shaders через `PrimitivePoint::EggData` в vertex attribute slot 3 (`InTexEggCoord`). `LightFanToPrimitves` записывает traced radius в гексах и normalized center alpha, чтобы shader мог восстановить hex-distance-from-edge fragment и затухание на фиксированной полосе гексов независимо от общей длины света. Light fan персонажа следует sprite offset персонажа (`HexView::GetSpriteOffsetPtr()`), поэтому свет всегда остаётся под sprite и эти значения не должны расходиться. Offset ограничен в источнике: `current_hex` из `MovingContext::EvaluateRawProgress` может отставать от smooth lerp, а client prediction reconciliation в `ReceiveCritterMoving` может включить inter-hex delta в offset при быстрых нажатиях шага, но `CritterHexView::StopMoving` переносит накопленный offset обратно в hex, привязываясь к фактически достигнутому sprite гексу и сохраняя только sub-hex remainder с инвариантом `hex + offset`, чтобы sprite не прыгал. Нормализация отказывается выбирать другой target hex, если это поле movement-blocked, и сохраняет исходный offset, не позволяя client reconciliation сообщить hex, к которому сервер не может найти путь. Offset не может неограниченно расти и утащить fan от персонажа. Items используют тот же `GetSpriteOffsetPtr()`;
-- fog-of-war layers;
 - локальные lighting sources и render targets;
 - helpers mapper mode для tools движка.
 
 `MapView` остаётся клиентским view общей модели карты. Переиспользуемые правила координат и поиска пути принадлежат [картам, движению и геометрии](../maps-and-movement.md); presentation details render targets, light textures, transparent eggs, map scrolling и hit testing принадлежат этой странице и [Frontend и рендеринг](../rendering/).
 
-Интенсивность map light source задаётся percentage magnitude (`0..100`; отрицательные значения сохраняют magnitude, но включают constant/personal capacity semantics). `MapView` ограничивает текущий animated percentage, преобразует его во внутреннюю raw falloff scale (`0..10000`), а затем масштабирует RGB light map к диапазону света движка (`0..200`) и primitive alpha к `0..255` через percentage day-light capacity source. `SetDayColors()` обязан инвалидировать применённые light fans при изменении day color или percentage light capacity, поскольку оба значения входят в cached per-hex lighting.
+Интенсивность map light source задаётся percentage magnitude (`0..100`; отрицательные значения сохраняют magnitude, но включают constant/personal capacity semantics). `MapView` ограничивает текущий animated percentage, преобразует его во внутреннюю raw falloff scale (`0..10000`), а затем масштабирует RGB light map к диапазону света движка (`0..200`) и primitive alpha к `0..255` через percentage day-light capacity source. `SetDayColors()` инвалидирует применённые light fans при изменении цвета карты или percentage light capacity. Capacity входит в cached per-hex lighting, а цвет тонирует sprites во время отрисовки.
 
 `GetHexOffset(from, to)` равен `GetHexPos(to) - GetHexPos(from)`, поэтому при прокрутке view origin `RebuildMapOffset()` перемещает каждую light vertex на одинаковую pixel delta. `MapView` сдвигает cached `_lightPoints` на эту delta вместо перестроения каждого fan. Скрытие последнего видимого hex источника света по-прежнему заставляет перестроить primitives, чтобы убрать оставшиеся triangles, а вошедшие в view источники заново применяют fans и выполняют обычное перестроение. `Test_Geometry.cpp` закрепляет инвариант uniform translation.
 
@@ -386,7 +385,7 @@ Particle resources идут через отдельный backend-neutral factor
 
 ### Выгрузка карты и время жизни нативной памяти
 
-`ClientEngine::UnloadMap()` уничтожает предыдущий `MapView` до создания следующей карты, если смена карты не сохраняет его как покинутую карту (см. ниже). Скриптовый handle может удерживать оболочку уничтоженной сущности: Managed wrappers освобождают нативную ссылку при финализации, а явный handle может сохраняться в обоих backends. Поэтому cell grid, view/light buffers, коллекции сущностей, отложенные владельцы предметов, fog data и ёмкость scratch buffers освобождаются при выгрузке, а не при окончательном удалении объекта. `MapSpriteList::InvalidateAll()` сохраняет pool для перестройки камеры; окончательная очистка использует `Clear()`, отсоединяет sprite holders и освобождает pool.
+`ClientEngine::UnloadMap()` уничтожает предыдущий `MapView` до создания следующей карты, если смена карты не сохраняет его как покинутую карту (см. ниже). Скриптовый handle может удерживать оболочку уничтоженной сущности: Managed wrappers освобождают нативную ссылку при финализации, а явный handle может сохраняться в обоих backends. Поэтому cell grid, view/light buffers, коллекции сущностей, отложенные владельцы предметов и ёмкость scratch buffers освобождаются при выгрузке, а не при окончательном удалении объекта. `MapSpriteList::InvalidateAll()` сохраняет pool для перестройки камеры; окончательная очистка использует `Clear()`, отсоединяет sprite holders и освобождает pool.
 
 Поиск пути спрашивает gag callback о предметах из снимка клетки и пропускает предмет, который предыдущий callback уничтожил или переместил из неё. После последнего callback решает текущее состояние клетки: новое сплошное препятствие её блокирует, а gag-предмет, о котором callback не спрашивали, приводит к ошибке. Ошибкой завершается и поиск, во время которого callback выгрузил карту. Побочные эффекты callback не откатываются.
 

@@ -1684,14 +1684,6 @@ class DocumentationValidatorTests(unittest.TestCase):
                 "TH_PF_420 TH_PF_422 TH_PF_444\n"
                 "pixel.comp.a = 0xFF;\n"
             ),
-            video_manifest["sources"]["client"]: (
-                "strex(video_name).split('|');\n"
-                "Resources.ReadFile(names.front());\n"
-                "SndMngr.PlayMusic(names[1]);\n"
-                "SprMngr.DrawTexture(_video->Tex, false);\n"
-                "OnRenderIface.Fire();\n"
-                "ProcessVideo();\n"
-            ),
             video_manifest["sources"]["client_global_scripts"]: (
                 "Client_Game_CreateVideoPlayback\n"
                 "VideoClip clip {file.GetData()};\n"

@@ -656,11 +656,11 @@ audible validation.
 
 [Video reference](../../reference/video/index.md) is the exact projection of the
 current Ogg/Theora primitive: raw-copy delivery, whole-resource buffering,
-packet/header/frame decoding, CPU YCbCr-to-RGBA conversion, fullscreen queues,
-input interruption, separate music pairing, embedded `VideoPlayback`, and
-visible validation boundaries. `BuildTools/VideoInterface.json` owns the stable
-records; `BuildTools/docs_video.py` validates their source anchors and emits
-[generated/video.json](../../../generated/video.json), seven canonical English pages,
+packet/header/frame decoding, CPU YCbCr-to-RGBA conversion, script-owned
+`VideoPlayback`, and visible validation boundaries.
+`BuildTools/VideoInterface.json` owns the stable records;
+`BuildTools/docs_video.py` validates their source anchors and emits
+[generated/video.json](../../../generated/video.json), six canonical English pages,
 and durable legacy routes.
 
 The model is `experimental` and revision-pinned. It is not a project cinematic

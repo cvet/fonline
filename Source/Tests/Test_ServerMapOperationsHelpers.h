@@ -1016,56 +1016,6 @@ namespace MapOpsTest
         map.GetCrittersInRadius(mpos(-1, -1), 1, CritterFindType::Any);
     }
 
-    int TestMapGetCrittersWhoSeeHex()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) return -1;
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) return -2;
-
-        mpos critterHex(50, 50);
-        mpos targetHex(52, 50);
-        Critter cr = map.AddCritter("TestCritter".hstr(), critterHex, mdir(0));
-        if (cr is null) return -3;
-        cr.LookDistance = 10;
-
-        // Get critters who can see target hex
-        array<Critter> canSee = map.GetCrittersWhoSeeHex(targetHex, CritterFindType::Any);
-        // Critter at (50,50) should see hex (52,50) if look dist is sufficient
-        // May or may not be in list depending on look distance
-        if (canSee.isEmpty()) return -4;
-
-        // Get critters who see hex with radius bonus
-        array<Critter> canSeeRadius = map.GetCrittersWhoSeeHex(targetHex, 10, CritterFindType::Any);
-        if (canSeeRadius.isEmpty()) return -5;
-
-        Game.DestroyLocation(loc);
-        return 0;
-    }
-
-    int TestMapGetCrittersWhoSeePath()
-    {
-        Location loc = CreateTestLocation();
-        if (loc is null) return -1;
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) return -2;
-
-        mpos critterHex(50, 50);
-        Critter cr = map.AddCritter("TestCritter".hstr(), critterHex, mdir(0));
-        if (cr is null) return -3;
-        cr.LookDistance = 10;
-
-        mpos from(48, 50);
-        mpos to(52, 50);
-        array<Critter> whoSeePath = map.GetCrittersWhoSeePath(from, to, CritterFindType::Any);
-        if (whoSeePath.isEmpty()) return -4;
-
-        Game.DestroyLocation(loc);
-        return 0;
-    }
-
  )") + R"(
     // ========== Map Hex Operations ==========
 
@@ -2336,30 +2286,30 @@ namespace MapOpsTest
         if (proto is null) return -3;
 
         // AddCritter with hstring + int properties
-        dict<CritterProperty, int> intProps = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> intProps = {{CritterProperty::ScaleFactor, 10}};
         mpos hex1(38, 38);
         Critter cr1 = map.AddCritter("TestCritter".hstr(), hex1, mdir(0), intProps);
         if (cr1 is null) return -4;
-        if (cr1.LookDistance != 10) return -41;
+        if (cr1.ScaleFactor != 10) return -41;
 
         // AddCritter with proto + int properties
         mpos hex2(39, 39);
         Critter cr2 = map.AddCritter(proto, hex2, mdir(0), intProps);
         if (cr2 is null) return -5;
-        if (cr2.LookDistance != 10) return -51;
+        if (cr2.ScaleFactor != 10) return -51;
 
         // AddCritter with hstring + any properties
-        dict<CritterProperty, any> anyProps = {{CritterProperty::LookDistance, 11}};
+        dict<CritterProperty, any> anyProps = {{CritterProperty::ScaleFactor, 11}};
         mpos hex3(40, 40);
         Critter cr3 = map.AddCritter("TestCritter".hstr(), hex3, mdir(0), anyProps);
         if (cr3 is null) return -6;
-        if (cr3.LookDistance != 11) return -61;
+        if (cr3.ScaleFactor != 11) return -61;
 
         // AddCritter with proto + any properties
         mpos hex4(41, 41);
         Critter cr4 = map.AddCritter(proto, hex4, mdir(0), anyProps);
         if (cr4 is null) return -7;
-        if (cr4.LookDistance != 11) return -71;
+        if (cr4.ScaleFactor != 11) return -71;
 
         Game.DestroyLocation(loc);
         return 0;
@@ -2377,7 +2327,7 @@ namespace MapOpsTest
             return;
         }
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::ScaleFactor, 10}};
         map.AddCritter("MissingCritter".hstr(), mpos(38, 38), mdir(0), props);
     }
 
@@ -2393,7 +2343,7 @@ namespace MapOpsTest
             return;
         }
 
-        dict<CritterProperty, any> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, any> props = {{CritterProperty::ScaleFactor, 10}};
         map.AddCritter("MissingCritter".hstr(), mpos(38, 38), mdir(0), props);
     }
 
@@ -2409,7 +2359,7 @@ namespace MapOpsTest
             return;
         }
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::ScaleFactor, 10}};
         map.AddCritter("TestCritter".hstr(), mpos(-1, -1), mdir(0), props);
     }
 
@@ -2425,7 +2375,7 @@ namespace MapOpsTest
             return;
         }
 
-        dict<CritterProperty, any> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, any> props = {{CritterProperty::ScaleFactor, 10}};
         map.AddCritter("TestCritter".hstr(), mpos(-1, -1), mdir(0), props);
     }
 
@@ -3114,7 +3064,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         if (observer is null || cr is null) return -3;
@@ -3158,7 +3108,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         if (observer is null || cr is null) return -3;
@@ -3674,7 +3624,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> hiddenProps = {{CritterProperty::LookDistance, 0}};
+        dict<CritterProperty, int> hiddenProps = {{CritterProperty::SightRange, 0}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), hiddenProps);
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), hiddenProps);
         if (observer is null || cr is null) return -3;
@@ -3685,7 +3635,8 @@ namespace MapOpsTest
 
         observer.OnCritterAppeared.Subscribe(OnReentrantCritterAppeared);
 
-        observer.LookDistance = 10;
+        observer.SightRange = 10;
+        observer.RefreshVisibility();
 
         if (ReentrantCritterAppearedCalls != 1) return -4;
         if (!ReentrantCritterAppearedSawOnMap) return -5;
@@ -3708,7 +3659,7 @@ namespace MapOpsTest
         Map map2 = loc2.GetMapByIndex(0);
         if (map1 is null || map2 is null) return -2;
 
-        dict<CritterProperty, int> hiddenProps = {{CritterProperty::LookDistance, 0}};
+        dict<CritterProperty, int> hiddenProps = {{CritterProperty::SightRange, 0}};
         Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), hiddenProps);
         Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), hiddenProps);
         if (observer is null || cr is null) return -3;
@@ -3720,7 +3671,8 @@ namespace MapOpsTest
 
         observer.OnCritterAppeared.Subscribe(OnReentrantCritterAppeared);
 
-        observer.LookDistance = 10;
+        observer.SightRange = 10;
+        observer.RefreshVisibility();
 
         if (ReentrantCritterAppearedCalls != 1) return -4;
         if (Game.GetCritter(crId) is null) return -5;
@@ -3744,8 +3696,8 @@ namespace MapOpsTest
         Map map2 = loc2.GetMapByIndex(0);
         if (map1 is null || map2 is null) return -2;
 
-        dict<CritterProperty, int> observerProps = {{CritterProperty::LookDistance, 10}};
-        dict<CritterProperty, int> targetProps = {{CritterProperty::LookDistance, 0}};
+        dict<CritterProperty, int> observerProps = {{CritterProperty::SightRange, 10}};
+        dict<CritterProperty, int> targetProps = {{CritterProperty::SightRange, 0}};
         Critter observer = map1.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), observerProps);
         Critter cr = map1.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), targetProps);
         if (observer is null || cr is null) return -3;
@@ -3767,7 +3719,8 @@ namespace MapOpsTest
 
         observer.OnCritterDisappeared.Subscribe(OnReentrantCritterDisappeared);
 
-        observer.LookDistance = 0;
+        observer.SightRange = 0;
+        observer.RefreshVisibility();
 
         if (ReentrantCritterDisappearedCalls != 1) return -5;
         if (Game.GetCritter(crId) is null) return -6;
@@ -3789,7 +3742,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter dropper = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         if (observer is null || dropper is null) return -3;
@@ -3824,7 +3777,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter source = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         Critter receiver = map.AddCritter("TestCritter".hstr(), mpos(53, 50), mdir(0), props);
@@ -3862,7 +3815,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         if (observer is null) return -3;
 
@@ -3902,7 +3855,7 @@ namespace MapOpsTest
         ident locId = loc.Id;
         ident mapId = map.Id;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         if (observer is null) return -3;
 
@@ -3944,7 +3897,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter receiver = map.AddCritter("TestCritter".hstr(), mpos(53, 50), mdir(0), props);
         if (observer is null || receiver is null) return -3;
@@ -3983,7 +3936,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter receiver = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         if (observer is null || receiver is null) return -3;
@@ -4019,7 +3972,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         if (observer is null) return -3;
 
@@ -4052,7 +4005,7 @@ namespace MapOpsTest
         Map map = loc.GetMapByIndex(0);
         if (map is null) return -2;
 
-        dict<CritterProperty, int> props = {{CritterProperty::LookDistance, 10}};
+        dict<CritterProperty, int> props = {{CritterProperty::SightRange, 10}};
         Critter observer1 = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0), props);
         Critter observer2 = map.AddCritter("TestCritter".hstr(), mpos(51, 50), mdir(0), props);
         Critter receiver = map.AddCritter("TestCritter".hstr(), mpos(53, 50), mdir(0), props);
@@ -5080,7 +5033,7 @@ namespace MapOpsTest
 
     inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false) -> FileSystem
     {
-        auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Critter", "Common", "int32", "SightRange", "Mutable", "OwnerSync", "Persistent"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("MapOpsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
@@ -5206,9 +5159,20 @@ namespace MapOpsTest
         return "ServerEngine startup timed out";
     }
 
+    // A critter sees another within its own SightRange, so a test brings a critter in and out of sight
     inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources());
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) {
+            hooks.SetCritterVisibility("MapOperationsTest", [](ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) -> CritterVisibilityMode {
+                ignore_unused(map);
+
+                auto sight_range {observer->GetProperties()->GetRegistrar()->FindProperty("SightRange")};
+                FO_VERIFY_AND_THROW(sight_range, "Sight range is missing");
+                int32_t range {observer->GetProperties()->GetValue<int32_t>(sight_range)};
+
+                return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= range ? CritterVisibilityMode::Full : CritterVisibilityMode::None;
+            });
+        });
     }
 }
 

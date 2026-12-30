@@ -654,11 +654,11 @@ guide по delivery, выбору authoring, diagnostics, границам пр�
 
 [Справочник видео](../../reference/video/index.md) точно отражает текущий primitive
 Ogg/Theora: raw-copy delivery, buffering ресурса целиком, decoding packets/headers/frames,
-CPU conversion YCbCr-to-RGBA, fullscreen queues, interruption вводом, pairing
-отдельной музыки, embedded `VideoPlayback` и границы visible validation.
+CPU conversion YCbCr-to-RGBA, управляемый скриптом `VideoPlayback` и границы
+visible validation.
 `BuildTools/VideoInterface.json` владеет стабильными records; `BuildTools/docs_video.py`
 проверяет их source anchors и создаёт [generated/video.json](../../../generated/video.json),
-семь канонических English pages и durable legacy routes.
+шесть канонических English pages и durable legacy routes.
 
 Модель имеет уровень `experimental` и является revision-pinned. Это не проектная
 система синематиков: контракт не заявляет decoding audio из container, subtitles,

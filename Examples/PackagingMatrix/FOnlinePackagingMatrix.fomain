@@ -147,7 +147,6 @@ View.MapZoomEnabled = False
 View.MapDirectDraw = False
 View.MapRenderTargetScale = 1.0f
 View.DisableLighting = False
-View.DisableFog = False
 View.DisableIndoorMask = False
 
 # Geometry
@@ -178,8 +177,6 @@ Animation.PreviewActionAnim = 0
 # Render
 Render.Animation3dSmoothTime = 150
 Render.Animation3dFPS = 30
-Render.HeadBone =
-Render.LegBones =
 Render.ModelLayerProperties =
 Render.WindowCentered = True
 Render.WindowResizable = False
@@ -201,8 +198,6 @@ Render.Brightness = 0
 Render.Sleep = -1
 Render.FixedFPS = 100
 Render.CritterTurnAngle = 100.0f
-Render.CritterBodyTurnFactor = 0.6f
-Render.CritterHeadTurnFactor = 0.4f
 Render.ModelProjFactor = 40.0f
 Render.ModelSpriteMaxTextureWidth = 2048
 Render.ModelSpriteMaxTextureHeight = 2048
@@ -284,9 +279,6 @@ Baking.ResourcePackCompressLevel = 1
 Baking.ResourcePackMinCompressGain = 5
 Baking.BundleCompressLevel = 1
 Baking.BootstrapGameSettings =
-
-# CritterView
-CritterView.NameOffset = 0
 
 # Hex
 Hex.ScrollFixedDt = 10

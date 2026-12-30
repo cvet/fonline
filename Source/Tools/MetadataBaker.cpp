@@ -1300,9 +1300,25 @@ void MetadataBaker::ParseProperty(TagsParsingContext& ctx) const
             }
         }
 
-        auto prop {registrar->RegisterProperty(span(tokens).subspan(1))};
-        string prop_enum_name {prop->IsInComponent() ? strex("{}_{}", prop->GetComponentName(), prop->GetNameWithoutComponent()).str() : string {prop->GetName()}};
-        ctx.Meta.RegisterEnumEntry(strex("{}Property", entity_name), prop_enum_name, numeric_cast<int32_t>(prop->GetRegIndex()));
+        try {
+            auto prop {registrar->RegisterProperty(span(tokens).subspan(1))};
+            string prop_enum_name {prop->IsInComponent() ? strex("{}_{}", prop->GetComponentName(), prop->GetNameWithoutComponent()).str() : string {prop->GetName()}};
+            ctx.Meta.RegisterEnumEntry(strex("{}Property", entity_name), prop_enum_name, numeric_cast<int32_t>(prop->GetRegIndex()));
+
+            // The other side may not know the types of a callback, so only the owning side resolves them
+            if (!prop->GetBaseScriptFuncType().empty() && (target == "Common" || target == ctx.Target)) {
+                (void)ctx.Meta.ResolveComplexType(prop->GetBaseScriptFuncType());
+            }
+        }
+        catch (const PropertiesException& ex) {
+            throw MetadataBakerException("Invalid Property codegen tag: cannot register property", tag_desc.SourceFile, tag_desc.LineNumber, name, ex.what());
+        }
+        catch (const VerificationException& ex) {
+            throw MetadataBakerException("Invalid Property codegen tag: cannot register property", tag_desc.SourceFile, tag_desc.LineNumber, name, ex.what());
+        }
+        catch (const TypeResolveException& ex) {
+            throw MetadataBakerException("Invalid Property codegen tag: cannot resolve script function type", tag_desc.SourceFile, tag_desc.LineNumber, name, ex.what());
+        }
 
         result_tag_property.emplace_back(vec_transform(tokens, [](auto&& e) -> string { return string(e); }));
     }

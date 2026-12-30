@@ -131,7 +131,6 @@ public:
     [[nodiscard]] auto GetMoveDirAngle() const noexcept -> float32_t { return _moveDirAngle; }
     [[nodiscard]] auto IsMounted() const noexcept -> bool { return _mounted; }
     [[nodiscard]] auto GetMountSeat() const noexcept -> hstring { return _mountSeat; }
-    [[nodiscard]] auto GetSteerAngle() const noexcept -> float32_t { return _steerAngle; }
     [[nodiscard]] auto GetBodyDirAngle() const noexcept -> float32_t { return _moveDirAngle + (_isMovingBack ? 180.0f : 0.0f); }
     [[nodiscard]] auto GetMeshTexture(size_t mesh_index, size_t slot) const -> nptr<const MeshTexture>;
 
@@ -157,6 +156,8 @@ public:
     void SetMovementState(bool movement_enabled, bool moving, int32_t moving_speed);
     void SetAnimInitCallback(function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)> anim_init);
     void SetAnimationEventCallback(function<void(hstring, hstring)> anim_event);
+    // Asked for the angle of every driven bone before a pose that advances time: bone name, elapsed time, body turn still to make, angle in degrees
+    void SetDrivenAngleCallback(function<void(hstring, timespan, float32_t, float32_t&)> driven_angle);
     void RunParticle(string_view particle_name, hstring bone_name, vec3 move);
     // A mounted model is posed and drawn by this model on its seat bone but animated by its own caller
     auto MountModel(hstring model_name, hstring seat_bone) -> ptr<ModelInstance>;
@@ -212,10 +213,8 @@ private:
     auto FindPoseJoint(hstring bone_name) const noexcept -> optional<PoseJointBinding>;
     auto GetPoseJointIndex(ptr<const ModelBone> bone) const -> uint32_t;
     auto GetWorldMatrix(uint32_t joint_index) const -> const mat44&;
-    auto GetProceduralJointRotationAngle(uint32_t joint_index) const noexcept -> optional<float32_t>;
     auto FillAnimationProceduralRotations(array<ModelAnimationRuntimePose::ProceduralLocalRotation, ModelAnimationRuntimePose::MAX_PROCEDURAL_ROTATIONS>& procedural_rotations) const -> size_t;
-    auto GetSteerJointRotation(const ModelSteerJoint& steer_joint) const noexcept -> quaternion;
-    void UpdateSteering(timespan elapsed);
+    void UpdateDrivenAngles(timespan elapsed);
     void ApplyMountIk();
     auto GetMountedBoundsTransform(ptr<const ModelInstance> mounted, const optional<mat44>& root_inverse) const -> mat44;
     auto MakeRootTransformation(ipos32 pos, float32_t scale) const -> mat44;
@@ -234,7 +233,6 @@ private:
     void UpdateModelParticle(ModelParticleSystem& model_particle, timespan elapsed);
     void FillAnimationTrackInputs(nptr<const ModelAnimationController> controller, bool active, array<vector<uint8_t>, 2>& joint_masks, array<ModelAnimationRuntimePose::TrackInput, 2>& track_inputs) const;
     void SnapshotAnimationWorldMatrices();
-    void BuildRestWorldMatrices();
     void DrawCombinedMesh(ptr<CombinedMesh> combined_mesh, bool shadow_disabled, ModelSpritePasses passes);
     void DrawAllParticles();
     void SetAnimData(ModelAnimationData& data, bool clear);
@@ -290,7 +288,7 @@ private:
     float32_t _lookDirAngle {};
     float32_t _moveDirAngle {};
     float32_t _targetMoveDirAngle {};
-    float32_t _steerAngle {};
+    vector<float32_t> _drivenAngles {}; // Degrees, by index of the driven joint
     vec3 _groundPos {};
     float32_t _animPosProc {};
     timespan _animPosTime {};
@@ -299,7 +297,8 @@ private:
     vector<ptr<const ModelCutVolumeData>> _allCutVolumes {};
     vector<ptr<const ModelSeverData>> _allSevers {};
     shared_ptr<function<void(CritterAnimationContext, int32_t, CritterStateAnim&, CritterActionAnim&, CritterAnimationFlags&, float32_t&, float32_t&)>> _animInitCallback {};
-    function<void(hstring, hstring)> _animEventCallback {};
+    shared_ptr<function<void(hstring, hstring)>> _animEventCallback {};
+    shared_ptr<function<void(hstring, timespan, float32_t, float32_t&)>> _drivenAngleCallback {};
     bool _movementEnabled {};
     bool _isMoving {};
     bool _isMovingBack {};

@@ -870,7 +870,7 @@ Video also has no dedicated baker or transcoder. Runtime `.ogv` bytes are copied
 unchanged and loaded by exact client resource path into the experimental
 Ogg/Theora decoder. Use [Video](../../how-to/content/video.md) and the generated
 [video reference](../../reference/video/index.md) for whole-resource memory ownership,
-fullscreen/embedded behavior, separate audio, diagnostics, and the mandatory
+script-owned playback, separate audio, diagnostics, and the mandatory
 visible-client gate.
 
 `EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` and to intermediate HLSL that becomes `-dxbc`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
@@ -1336,13 +1336,14 @@ animation-only tracks are identity, while a separate presence byte remains
 zero.
 
 The baked `.fo3d` contract is explicitly versioned. Every description starts
-with `LFMODINF`, schema `6`, and zero flags, followed by the positional
+with `LFMODINF`, schema `7`, and zero flags, followed by the positional
 description and one required length-prefixed `LFOZZRIG` schema-2 payload. Every
 geometry link carries the union AABB and the counted,
 `(StateAnim, ActionAnim)`-keyed per-animation boxes described above, so the client
 uses the active clip's envelope instead of the union for every pose. The
-description also stores IK chains, seats and their IK targets, steer bones, cut
-primitives, and sever bones. Any change of the `LFMODINF` layout is incompatible: it
+description also stores IK chains, seats and their IK targets, rotation bones with
+their shares, driven bones with their axes and limits, cut primitives, and sever
+bones. Any change of the `LFMODINF` layout is incompatible: it
 bumps `MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and a new runtime and
 a full resource bake travel together. The rig
 payload stores the canonical rig/cache signatures, canonical skeleton, base
@@ -1366,7 +1367,7 @@ The generated Ozz rig is the only production clip/pose payload. The client does
 not load a parallel TRS representation, and `ModelAnimationController` stores
 only LF timeline/event state plus direct Ozz clip index, duration, reverse, and
 bound-joint metadata. Sampling, per-joint body blending, movement replacement,
-procedural pre-rotations, and local-to-model evaluation are per-instance Ozz
+procedural joint rotations, and local-to-model evaluation are per-instance Ozz
 runtime work. Cross-model clip sharing or a persisted conversion cache remains
 an optional optimization that must be justified by measured pack and runtime
 memory results.
@@ -1431,7 +1432,7 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 - Image import, FOFRM composition, baked sprite records, or stock client loading/atlas/cache behavior: update `BuildTools/ImageFormatInterface.json`, [Image And Sprite Formats](../../how-to/content/image-format.md), regenerate its model/reference, run `test_docs_image_format.py`, include it in the aggregate contract diff, run focused image/atlas tests, and rebake plus visibly inspect an affected embedding project.
 - Font face delivery, `Baking.RawCopyFileExtensions`, the default font, the bitmap-font converter, binding, layout, or rendering: update `BuildTools/FontFormatInterface.json`, [Font Formats And Text Layout](../../how-to/content/font-format.md), regenerate its model/reference, run `test_docs_font_format.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project.
 - Audio baking, WAV/Ogg validation and conversion, `AudioManager`, sound-name indexing, playback handles, spatial updates, settings, or frontend mixing: update `BuildTools/AudioInterface.json`, [Audio](../../how-to/content/audio.md), regenerate its model/reference, run `test_docs_audio.py`, include it in the aggregate contract diff, run native tests, and rebake plus audibly inspect an affected embedding project on every claimed platform.
-- Video raw-copy delivery, Ogg/Theora decoding, `VideoClip`, fullscreen queue/input/music/drawing, or script-owned playback: update `BuildTools/VideoInterface.json`, [Video](../../how-to/content/video.md), regenerate its model/reference, run `test_docs_video.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project on every claimed platform.
+- Video raw-copy delivery, Ogg/Theora decoding, `VideoClip`, or script-owned playback: update `BuildTools/VideoInterface.json`, [Video](../../how-to/content/video.md), regenerate its model/reference, run `test_docs_video.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project on every claimed platform.
 - Effect parsing/baking/resources/runtime selection: update `BuildTools/EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), regenerate its model/reference, run `test_docs_effect_format.py`, include it in the aggregate contract diff, run focused effect-baker tests, and validate affected backends in a visible embedding-project scene.
 - AngelScript bake behavior: update `Source/Tools/AngelScriptBaker.*`, the AngelScript tests, and [Scripting](../scripting-runtime/).
 - Managed C# bake, generated-project, assembly, or runtime-payload behavior: update `Source/Tools/ManagedScriptBaker.*`, [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), the native/Python managed tests, and the affected package/platform route.

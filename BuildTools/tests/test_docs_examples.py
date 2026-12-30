@@ -485,7 +485,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
         self.assertIn("SERVER SourceExt/ServerExtension.cpp", tutorial_cmake)
         self.assertIn("///@ EngineHook", tutorial_server_extension)
         self.assertIn("Hooks.SetCritterVisibility", tutorial_server_extension)
-        self.assertIn("GetLookDistance()", tutorial_server_extension)
+        self.assertIn("GeometryHelper::GetDistance", tutorial_server_extension)
         tutorial_package = (ENGINE_ROOT / "Examples/MinimalMultiplayer/package-smoke.json").read_text(
             encoding="utf-8"
         )

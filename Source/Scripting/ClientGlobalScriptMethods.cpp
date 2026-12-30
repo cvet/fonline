@@ -911,20 +911,6 @@ FO_SCRIPT_API bool Client_Game_PlayMusic(ptr<ClientEngine> client, string_view m
     return client->AudioMngr.PlayMusic(musicName, repeatTime);
 }
 
-// Starts fullscreen video playback, optionally queueing behind an active video; a nonqueued request replaces playback and clears the queue, and an empty name stops it
-///@ ExportMethod
-FO_SCRIPT_API void Client_Game_PlayVideo(ptr<ClientEngine> client, string_view videoName, bool canInterrupt, bool enqueue)
-{
-    client->PlayVideo(videoName, canInterrupt, enqueue);
-}
-
-// Returns whether a fullscreen video clip is currently active
-///@ ExportMethod
-FO_SCRIPT_API bool Client_Game_IsVideoPlaying(ptr<ClientEngine> client)
-{
-    return client->IsVideoPlaying();
-}
-
 // Creates an independently drawable video playback object from a required resource, configures looping, and transfers ownership to the script
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API ptr<VideoPlayback> Client_Game_CreateVideoPlayback(ptr<ClientEngine> client, string_view videoName, bool looped)

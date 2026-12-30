@@ -271,12 +271,13 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Critter_GetItems(ptr<CritterView> sel
     return items;
 }
 
-// Writes the screen position for name text above a valid map sprite and returns true, or false when no valid sprite is available; throws when the critter is off-map
+///@ ApiContract script.method.client.Critter.GetTopScreenPos experimental Since=2026.1.308-dev
+// Writes the screen position of the middle of the view rectangle's top edge and returns true, or false when no valid map sprite is available; throws when the critter is off-map
 ///@ ExportMethod
-FO_SCRIPT_API bool Client_Critter_GetTextPos(ptr<CritterView> self, ipos32& pos)
+FO_SCRIPT_API bool Client_Critter_GetTopScreenPos(ptr<CritterView> self, ipos32& pos)
 {
     auto hex_cr {RequireHexCritter(self)};
-    return hex_cr->GetNameTextPos(pos);
+    return hex_cr->GetTopScreenPos(pos);
 }
 
 // Starts a named particle on a bone of the critter's loaded 3D model with the supplied offset; does nothing for 2D or non-3D builds and throws off-map
@@ -418,25 +419,6 @@ FO_SCRIPT_API bool Client_Critter_IsMounted(ptr<CritterView> self)
     ignore_unused(self);
 
     return false;
-#endif
-}
-
-// Returns the current procedural steering angle of this critter's model in degrees; zero for a 2D critter or a model without steer bones
-///@ ExportMethod
-FO_SCRIPT_API float32_t Client_Critter_GetSteerAngle(ptr<CritterView> self)
-{
-#if FO_ENABLE_3D
-    auto hex_cr {RequireHexCritter(self)};
-
-    if (auto model {hex_cr->GetModel()}; model && !model->GetInformation()->GetSteerJoints().empty()) {
-        return model->GetSteerAngle();
-    }
-
-    return 0.0f;
-#else
-    ignore_unused(self);
-
-    return 0.0f;
 #endif
 }
 

@@ -1006,42 +1006,6 @@ void GeometryHelper::ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex
     }
 }
 
-auto GeometryHelper::IntersectCircleLine(int32_t cx, int32_t cy, int32_t radius, int32_t x1, int32_t y1, int32_t x2, int32_t y2) noexcept -> bool
-{
-    float64_t px {numeric_cast<float64_t>(cx) - numeric_cast<float64_t>(x1)};
-    float64_t py {numeric_cast<float64_t>(cy) - numeric_cast<float64_t>(y1)};
-    float64_t dx {numeric_cast<float64_t>(x2) - numeric_cast<float64_t>(x1)};
-    float64_t dy {numeric_cast<float64_t>(y2) - numeric_cast<float64_t>(y1)};
-    float64_t radius_sq {numeric_cast<float64_t>(radius) * numeric_cast<float64_t>(radius)};
-    float64_t projection {px * dx + py * dy};
-    float64_t length_sq {dx * dx + dy * dy};
-
-    // Clamp to the nearer endpoint outside the segment, including a zero-length path
-    if (projection <= 0.0) {
-        return px * px + py * py < radius_sq;
-    }
-    if (projection >= length_sq) {
-        float64_t qx {px - dx};
-        float64_t qy {py - dy};
-        return qx * qx + qy * qy < radius_sq;
-    }
-
-    // Map coordinates give exact dot and cross products, but their squares can exceed even int64.
-    // On a rounded tie compare the multiplication remainders to keep tangency outside
-    float64_t cross {px * dy - py * dx};
-    float64_t distance_product {cross * cross};
-    float64_t radius_product {radius_sq * length_sq};
-
-    if (distance_product < radius_product) {
-        return true;
-    }
-    if (distance_product > radius_product) {
-        return false;
-    }
-
-    return std::fma(cross, cross, -distance_product) < std::fma(radius_sq, length_sq, -radius_product);
-}
-
 auto GeometryHelper::GetStepsCoords(ipos32 from_pos, ipos32 to_pos) noexcept -> fpos32
 {
     if (from_pos == to_pos) {

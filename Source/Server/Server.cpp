@@ -507,10 +507,10 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
     const auto& entity_types {GetEntityTypes()};
 
     DataBaseCollectionSchemas collection_schemas {};
-    collection_schemas.reserve(3 + entity_types.size() + Settings->DataBase.CustomCollections.size());
+    collection_schemas.reserve(1 + entity_types.size() + Settings->DataBase.CustomCollections.size());
 
     unordered_map<hstring, DataBaseKeyType> registered_collection_types {};
-    registered_collection_types.reserve(2 + entity_types.size() + Settings->DataBase.CustomCollections.size());
+    registered_collection_types.reserve(1 + entity_types.size() + Settings->DataBase.CustomCollections.size());
 
     auto register_collection {[&collection_schemas, &registered_collection_types](hstring collection_name, DataBaseKeyType key_type) {
         FO_VERIFY_AND_THROW(!collection_name.as_str().empty(), "Database collection registration received an empty collection name", key_type, registered_collection_types.size());
@@ -554,7 +554,6 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
     }};
 
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
-    register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
 
     for (const auto& type_desc : entity_types | std::views::values) {
         register_collection(type_desc.PropRegistrar->GetTypeNamePlural(), DataBaseKeyType::IntId);
@@ -668,7 +667,6 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
             prop->AddPostSetter(std::move(callback));
         }};
 
-        set_post_setter(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), Critter::LookDistance_RegIndex, wrap_post_setter(&ServerEngine::OnSetCritterLookDistance));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::Hidden_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemHidden));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::NoBlock_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
         set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
@@ -1436,11 +1434,6 @@ void ServerEngine::Shutdown()
 
         entity->UnsubscribeAllEvents();
         entity->ClearAllTimeEvents();
-
-        if (auto item {entity.dyn_cast<Item>()}) {
-            item->StaticScriptFunc = {};
-            item->TriggerScriptFunc = {};
-        }
     }
 
     logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (late, expected no-op)");
@@ -2396,11 +2389,9 @@ void ServerEngine::DrawGui()
                 info_row("Direction", strex("{}", cr->GetDir()).str());
                 info_row("Controlled by player", strex("{}", cr->GetControlledByPlayer()).str());
                 info_row("Has player", strex("{}", cr->HasPlayer()).str());
-                info_row("Offline time", cr->HasPlayer() ? string("0") : strex("{}", cr->GetOfflineTime()).str());
                 info_row("Is moving", strex("{}", cr->IsMoving()).str());
                 info_row("Is attached", strex("{}", cr->GetIsAttached()).str());
                 info_row("Attach master", strex("{}", cr->GetAttachMaster()).str());
-                info_row("Look distance", strex("{}", cr->GetLookDistance()).str());
                 info_row("Multihex", strex("{}", cr->GetMultihex()).str());
                 info_row("Inventory items", strex("{}", cr->GetInvItems().size()).str());
                 info_row("Visible items", strex("{}", cr->GetVisibleItems().size()).str());
@@ -2514,7 +2505,6 @@ void ServerEngine::DrawGui()
                     info_row("Last activity", strex("{}", connection_diagnostics.LastActivityTime).str());
                     info_row("Ping ok", strex("{}", connection_diagnostics.PingAnswerReceived).str());
                     info_row("Controlled critter id", strex("{}", player->GetControlledCritterId()).str());
-                    info_row("Last controlled critter id", strex("{}", player->GetLastControlledCritterId()).str());
                     ImGui::EndTable();
                 }
 
@@ -5303,24 +5293,6 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
     }
 
     DbStorage.Update(collection_name, entry_id, prop->GetName(), value);
-
-    if (prop->IsHistorical()) {
-        auto history_id_num {GetHistoryRecordsId().underlying_value() + 1};
-        ident_t history_id {ident_t {history_id_num}};
-
-        SetHistoryRecordsId(history_id);
-
-        synctime time {GameTime.GetSynchronizedTime()};
-
-        AnyData::Document doc {};
-        doc.Emplace("Time", numeric_cast<int64_t>(time.milliseconds()));
-        doc.Emplace("EntityType", string(entity->GetTypeName()));
-        doc.Emplace("EntityId", numeric_cast<int64_t>(entry_id.underlying_value()));
-        doc.Emplace("Property", string(prop->GetName()));
-        doc.Emplace("Value", std::move(value));
-
-        DbStorage.Insert(HistoryCollectionName, history_id, doc);
-    }
 }
 
 void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop)
@@ -5451,19 +5423,6 @@ void ServerEngine::OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Propert
             player->Send_Property(NetProperty::CustomEntity, prop, custom_entity);
         }
     });
-}
-
-void ServerEngine::OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop)
-{
-    auto cr {entity.dyn_cast<Critter>()};
-    FO_VERIFY_AND_THROW(cr, "Missing critter instance");
-
-    MapMngr.ProcessVisibleCritters(cr);
-
-    ptr<const Property> look_distance_prop {cr->GetPropertyLookDistance()};
-    if (prop == look_distance_prop) {
-        MapMngr.ProcessVisibleItems(cr);
-    }
 }
 
 void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)

@@ -977,10 +977,6 @@ TEST_CASE("ManagedScriptBaker")
         "namespace Demo { public static class ServerOnly {\n"
         "[ItemInit]\n"
         "public static void InitDoor(Item item, bool firstTime) {}\n"
-        "[ItemStatic]\n"
-        "public static bool UseStatic(Critter cr, StaticItem staticItem, Item item, any param) { return true; }\n"
-        "[ItemTrigger]\n"
-        "public static void EnterTrigger(Critter cr, StaticItem staticItem, bool entered, byte dir) {}\n"
         "[CritterInit]\n"
         "public static void InitCritter(Critter cr, bool firstTime) {}\n"
         "[MapInit]\n"
@@ -1324,6 +1320,14 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("public static GameOnManagedTestEvent OnManagedTest") != string::npos);
     CHECK(server_entities.find("__event_OnManagedTest") == string::npos);
     CHECK(server_entities.find("return new GameOnManagedTestEvent(IntPtr.Zero);") != string::npos);
+    CHECK(server_entities.find("public static List<Critter> GetCritters(CritterFindType findType)") != string::npos);
+    CHECK(server_entities.find("public void RefreshVisibility()") != string::npos);
+
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("public void RefreshView()") != string::npos);
+    CHECK(client_entities.find("public void SetDayColors(ucolor mapDayColor, int mapLightCapacity, int globalLightCapacity)") != string::npos);
+    CHECK(client_entities.find("public static VideoPlayback CreateVideoPlayback(string videoName, bool looped)") != string::npos);
+    CHECK(client_entities.find("public static void DrawVideoPlayback(VideoPlayback? video, ipos pos, isize size)") != string::npos);
 
     string server_abi {ReadTextFile(script_dir / "ServerAbi.gen.cs")};
     CHECK(server_abi.find("global::FOnline.Native.RegisterWrapperFactory<Critter>(static nativePtr => new Critter(nativePtr));") != string::npos);
@@ -1405,18 +1409,18 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(client_types.find("global::System.GC.KeepAlive(this);") != string::npos);
     CHECK(client_types.find("public partial class MapSpriteHolder : global::System.IDisposable\n") != string::npos);
     CHECK(client_types.find("public void Dispose()\n    {\n        _refLifetime.Dispose();\n    }") != string::npos);
-    CHECK(client_types.find("public partial class FogLayer : global::System.IDisposable\n") != string::npos);
     CHECK(client_types.find("void global::System.IDisposable.Dispose()\n") == string::npos);
-    size_t fog_begin {client_types.find("public partial class FogLayer : global::System.IDisposable\n")};
-    REQUIRE(fog_begin != string::npos);
-    string fog_type {client_types.substr(fog_begin, client_types.find("public partial class ", fog_begin + 1) - fog_begin)};
-    CHECK(fog_type.find("public void Dispose()\n") != string::npos);
-    CHECK(fog_type.find("public void Dispose()\n") == fog_type.rfind("public void Dispose()\n"));
 
-    for (string_view native_type : {"SpritePattern", "FogLayer", "VideoPlayback", "TimeEventContext", "MovingContext"}) {
+    for (string_view native_type : {"VideoPlayback", "TimeEventContext", "MovingContext"}) {
         INFO(native_type);
         CHECK(client_types.find(strex("public {}()", native_type)) == string::npos);
         CHECK(client_types.find(strex("internal {}(IntPtr refPtr)", native_type)) != string::npos);
+
+        size_t type_begin {client_types.find(strex("public partial class {} : global::System.IDisposable\n", native_type))};
+        REQUIRE(type_begin != string::npos);
+        string type_text {client_types.substr(type_begin, client_types.find("public partial class ", type_begin + 1) - type_begin)};
+        CHECK(type_text.find("public void Dispose()\n") != string::npos);
+        CHECK(type_text.find("public void Dispose()\n") == type_text.rfind("public void Dispose()\n"));
     }
 
     CHECK(client_types.find("global::FOnline.Native.CallMethodBoxed(") != string::npos);

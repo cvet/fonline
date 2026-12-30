@@ -129,8 +129,8 @@ enum, atlas, cache, converter и shipped-face anchors и строит
 [справочник audio](../Docs/ru/reference/audio/index.md). Руководство по authoring
 находится в [Audio Resources and Playback](../Docs/ru/how-to/content/audio.md).
 
-Доставка Ogg/Theora, декодирование ресурса целиком, поведение fullscreen
-queue/input/music, embedded playback, rendering и пробелы в проверках
+Доставка Ogg/Theora, декодирование ресурса целиком, управляемое скриптом
+воспроизведение, rendering и пробелы в проверках
 версионируются в `VideoInterface.json`; `docs_video.py` выводит живые decoder,
 client, script, rendering, raw-copy, dependency и test evidence и строит
 [справочник video](../Docs/ru/reference/video/index.md). Руководство по интеграции
@@ -208,7 +208,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 - `docs_image_format.py` проверяет `ImageFormatInterface.json` по ImageBaker, FOFRM/import sources, стандартному client factory/sheet/atlas/cache behavior и tests, затем записывает/проверяет `Docs/generated/image-format.json`, канонические английские страницы в `Docs/en/reference/image-format/` и совместимые маршруты в `Docs/generated/image-format/`.
 - `docs_particle_format.py` проверяет `ParticleFormatInterface.json` по raw-copy settings, SPARK XML/registry/descriptors, Engine renderer, ParticleEditor, client runtime, script/model integrations и tests, затем записывает/проверяет `Docs/generated/particle-format.json` вместе со страницами XML, object, renderer, tooling, runtime, integration и validation.
 - `docs_audio.py` проверяет `AudioInterface.json` по conversion/passthrough `AudioBaker`, indexing и Vorbis decoding `AudioManager`, script playback handles/spatial updates, frontend conversion/mixing, headless behavior и native-test inventory, затем записывает/проверяет `Docs/generated/audio.json` вместе со страницами format, delivery, decoding, playback и validation.
-- `docs_video.py` проверяет `VideoInterface.json` по raw-copy settings, декодированию Ogg/Theora, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies и native-test inventory, затем записывает/проверяет `Docs/generated/video.json` вместе со страницами format, delivery, decoding, fullscreen, embedded и validation.
+- `docs_video.py` проверяет `VideoInterface.json` по raw-copy settings, декодированию Ogg/Theora, управляемому скриптом воспроизведению, renderer behavior, dependencies и native-test inventory, затем записывает/проверяет `Docs/generated/video.json` вместе со страницами format, delivery, decoding, embedded и validation.
 - `docs_agent_protocol.py` проверяет `AgentProtocol.json` по reference client и константам нативного agent host, затем записывает/проверяет `Docs/generated/agent-protocol.json` вместе со страницами wire, method, scope/event, security и integration/validation.
 - `docs_package.py` проверяет документационную модель package и исполняемый parser `package.py`, затем записывает/проверяет `Docs/generated/package.json` вместе со страницами package reference.
 - `docs_examples.py` проверяет `Examples/PublicRepositories.json` и governance overlay, записывает/проверяет `Docs/generated/public-examples.json` и его registry page, материализует source-ready example в новом чистом candidate directory и проверяет metadata внешнего repository, точные gitlink pins, обязательные файлы и байты provenance file.

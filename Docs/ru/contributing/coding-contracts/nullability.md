@@ -417,7 +417,7 @@ int m = maybeItem == null ? 0 : maybeItem.Id;            // else-branch narrowed
 **Область проверки:** проверяется каждый **скриптовый handle**, который пересекает границу между скриптом и нативным кодом. Конкретно кодогенерация создаёт проверку, если метатип — один из следующих:
 - имя `///@ ExportEntity` (`Critter`, `Item`, `Map`, `Location`, `Player`, `Game`, `ImGui`) или общий `Entity`,
 - родственный тип сущности (`Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>` — сейчас это `AbstractItem`, `ProtoCritter`, `ProtoItem`, `ProtoLocation`, `ProtoMap`, `StaticItem`),
-- класс `///@ ExportRefType` (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `FogLayer`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
+- класс `///@ ExportRefType` (`MovingContext`, `MapSpriteHolder`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
 
 На стороне движка в C++ сюда входят все соответствующие формы указателей (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …). Принадлежность типа проверяет `is_validated_pointer_meta_type(...)` в [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), и только она принимает это решение: кодогенерация считает экспортированные handle `ptr<T>` ненулевыми, а `nptr<T>` — допускающими null. Сырые указатели на handle отвергаются до регистрации.
 

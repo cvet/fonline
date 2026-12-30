@@ -195,7 +195,7 @@ TEST_CASE("AngelScriptClientEngineGlobalScriptBindings")
     int32_t rejection_count {0};
     REQUIRE(client->CallFunc(client->Hashes.to_hashed_string("ClientEngineTest::UnitTestGetClientRejectionCount"), rejection_count));
     // Only five probes must reject; the rest legitimately answer instead of throwing, reporting a bool or a zero
-    // sound handle, queueing nothing, or accepting a pack that resolves to no entries
+    // sound handle, or accepting a pack that resolves to no entries
     CHECK(rejection_count == 8 + 16 + 128 + 256 + 512);
 }
 

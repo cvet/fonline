@@ -1605,7 +1605,7 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
 #endif
 
     // The viewer lays its controls out in child windows, so each press is addressed to the owning child
-    for (string_view toggle : {"Root", "Name level", "Draw rect", "View rect"}) {
+    for (string_view toggle : {"Root", "Draw rect", "View rect"}) {
         INFO(toggle);
         REQUIRE(ImGuiTestHarness::ActivateChildItem("Animation Viewer", {"Preview"}, toggle));
 
@@ -1695,9 +1695,9 @@ TEST_CASE("MapperViewerAndParticleEditorPanelsDrawHeadlessly")
     REQUIRE_NOTHROW(particle_viewer.SaveSettings());
 
 #if FO_SPARK_PARTICLES || FO_EFFEKSEER_PARTICLES
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 8);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + numeric_cast<int32_t>(PRESSED_CONTROLS.size()) + 7);
 #else
-    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 8);
+    CHECK(ImGui::GetFrameCount() >= VIEWER_FRAMES + 7);
 #endif
 }
 
@@ -2354,9 +2354,18 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         ignore_unused(critter->IsAnimPlaying());
         ignore_unused(critter->IsMoving());
 
-        ipos32 name_pos {};
-        ignore_unused(critter->GetNameTextPos(name_pos));
-        ignore_unused(critter->GetViewRect());
+        // The screen position is the middle of the view rect's top edge without any offset
+        irect32 view_rect {critter->GetViewRect()};
+        ipos32 expected_top_pos {map_ptr->MapToScreenPos({view_rect.x + view_rect.width / 2, view_rect.y})};
+        ipos32 top_pos {};
+        CHECK(critter->GetTopScreenPos(top_pos));
+        CHECK(top_pos == expected_top_pos);
+
+        // A hidden sprite keeps its place on the map
+        critter->SetSpriteVisiblity(false);
+        ipos32 hidden_top_pos {};
+        CHECK(critter->GetTopScreenPos(hidden_top_pos));
+        CHECK(hidden_top_pos == expected_top_pos);
     }
 
     SECTION("LightSourcesSurviveRebuildsAndMoves")
@@ -2426,7 +2435,7 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         REQUIRE_NOTHROW(map_ptr->SetScreenSize(isize32 {1024, 768}));
     }
 
-    SECTION("TheMapDrawsWithLightsAndFog")
+    SECTION("TheMapDrawsWithLights")
     {
         REQUIRE(ImGui::GetCurrentContext() == nullptr);
         ImGuiExt::Init();
@@ -2444,8 +2453,6 @@ TEST_CASE("MapViewLightingAndViewportOperations")
         io.DeltaTime = 1.0f / 60.0f;
         io.IniFilename = nullptr;
         io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-
-        map_ptr->AddFog(mpos {8, 8}, DrawOrderType::Light, nullptr);
 
         for (int32_t frame {0}; frame < 3; frame++) {
             ImGui::NewFrame();
@@ -3890,10 +3897,10 @@ TEST_CASE("CritterAnimationPreservesProjectSelectionWhileMoving")
 
     SECTION("MapperPropertyTextEditInvokesPostSetterWithCommittedValue")
     {
-        int16_t observed_offset {};
-        critter->GetPropertyNameOffset()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { observed_offset = critter->GetNameOffset(); });
-        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyNameOffset(), "7"));
-        CHECK(observed_offset == 7);
+        int32_t observed_scale {};
+        critter->GetPropertyScaleFactor()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { observed_scale = critter->GetScaleFactor(); });
+        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyScaleFactor(), "7"));
+        CHECK(observed_scale == 7);
     }
 }
 
@@ -3914,13 +3921,13 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         REQUIRE(other_map);
         auto critter {map->GetCritters().front()};
         bool callback_ran {false};
-        critter->GetPropertyNameOffset()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
+        critter->GetPropertyScaleFactor()->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
             callback_ran = true;
             CHECK(mapper->IsMapDirty(map));
             mapper->ShowMap(other_map);
         });
 
-        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyNameOffset(), "7"));
+        CHECK(mapper->ApplyEntityPropertyText(critter, critter->GetPropertyScaleFactor(), "7"));
         CHECK(callback_ran);
         CHECK(mapper->GetCurMap() == other_map);
         CHECK(mapper->IsMapDirty(map));
@@ -3932,7 +3939,7 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         // Retain the map while checking its terminal state after the callback unloads it
         auto held_map {map.hold_ref()};
         ptr<CritterHexView> critter {map->GetCritters().front()};
-        auto prop {critter->GetPropertyNameOffset()};
+        auto prop {critter->GetPropertyScaleFactor()};
         bool callback_ran {false};
         prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) {
             callback_ran = true;
@@ -4004,7 +4011,7 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
     {
         auto held_map {map.hold_ref()};
         ptr<CritterHexView> critter {map->GetCritters().front()};
-        auto prop {critter->GetPropertyNameOffset()};
+        auto prop {critter->GetPropertyScaleFactor()};
         mapper->ShowProps = {prop};
         mapper->InspectorSelectedLine = 3;
         mapper->InspectorSelectedLineInitialValue = "0";

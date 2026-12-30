@@ -106,13 +106,14 @@ FootstepL:L_Toes@0.4;FootstepR:R_Toes@0.833;Shot@0.25
 
 До событий доходит только текущий трек контроллера; трек, затухающий при
 переходе, их не испускает, поэтому смена клипа не повторяет событие. Пока играет
-movement-слой (модель с `RotationBone`), событие с костью из `Render.LegBones`
-приходит от трека передвижения, потому что ноги следуют его позе; остальные
-события приходят от трека тела. Поэтому то же событие ноги в клипе тела не
-повторяется, а шаг приходит и тогда, когда тело играет другое действие. Экземпляр
-модели сообщает о достигнутых событиях своих клипов через callback событий
-анимации; клиент передаёт события моделей криттеров в скриптовое событие
-`OnCritterAnimationEvent`.
+movement-слой (модель с `RotationBone`), клип движения задаёт позу костей вне
+поворачиваемой части: тех, что сами не являются костью поворота и не лежат ниже
+неё. Обычно это таз и ноги. Событие такой кости приходит от трека движения, а все
+остальные события, включая события без кости, — от трека тела. Поэтому то же
+событие ноги в клипе тела не повторяется, а шаг приходит и тогда, когда тело
+играет другое действие. Экземпляр модели сообщает о достигнутых событиях своих
+клипов через callback событий анимации; клиент передаёт события моделей криттеров
+в скриптовое событие `OnCritterAnimationEvent`.
 
 Отрицательный шаг сохраняет прежний обратный ход часов и вычисление событий
 на конечной точке; удалённые события не восстанавливаются, а события клипа не
@@ -244,6 +245,42 @@ timespan cycle = Game.GetModelAnimDuration(
 доходит до авторского события; `boneName` пуст у события без точки. Положение события даёт `Critter.GetBonePos` с этой
 костью, направление отрисованного тела — `Critter.GetBodyAngle`, который уже учитывает разворот модели, идущей спиной.
 
+`Game.OnCritterAnimationDrivenBone(cr, boneName, elapsed, bodyTurn, angle&)` запрашивает угол
+[ведомой кости](model-format.md#посадка-ik-и-ведомые-кости) (`DrivenBone`). Событие срабатывает на клиенте и в Mapper
+для собственной модели криттера: по разу на каждую ведомую кость в порядке описания, перед каждой позой, которая
+продвигает время. `angle` задаётся в градусах, у новой модели начинается с нуля, а затем хранит последнее значение;
+предел из описания действует только на позу, а бесконечное или нечисловое значение считается ошибкой. `bodyTurn` —
+поворот, который корпусу ещё осталось сделать до нового направления, в градусах, положительный влево. У моделей в
+AnimationViewer и других предпросмотрах, у картинок предметов и присоединённых дочерних моделей нет криттера, для
+которого можно запросить угол, поэтому их ведомые кости остаются в позе клипа. Так же ведут себя кости криттера, если
+ни один обработчик не задаёт угол.
+
+Большую часть поворота корпус проходит за доли секунды. Руль, который повторял бы оставшийся поворот, только
+дёргался бы, поэтому пусть он быстро следует за растущим поворотом и медленно возвращается:
+
+```csharp
+[ModuleInit]
+internal static void InitVehicleSteering()
+{
+    Game.OnCritterAnimationDrivenBone.Subscribe(OnCritterAnimationDrivenBone);
+}
+
+// The wheel closes the gap to the body turn with a time constant, short for a growing turn and long for the return
+[Event]
+internal static void OnCritterAnimationDrivenBone([RequiresCover] Critter cr, hstring boneName, timespan elapsed, float bodyTurn, ref float angle)
+{
+    bool growing = MathF.Abs(bodyTurn) > MathF.Abs(angle) || bodyTurn * angle < 0.0f;
+    float responseSeconds = growing ? 0.05f : 0.3f;
+    float elapsedSeconds = elapsed.nanoseconds / 1_000_000_000.0f;
+
+    angle += (bodyTurn - angle) * (1.0f - MathF.Exp(-elapsedSeconds / responseSeconds));
+}
+```
+
+Подписывайтесь в коде, который собирается для клиента и Mapper (в C# — `#if CLIENT || MAPPER`). Считайте шаг по
+`elapsed`, потому что время между позами меняется. Если кости одной модели ведут себя по-разному, выбирайте закон по
+`boneName`. Если угол не зависит от поворота корпуса, как у башни, которая следит за целью, читайте свойства криттера.
+
 Доступный только в client/mapper метод `Critter.GetModelAnimDuration(state, action)` относится к другой границе. Он обращается к текущему загруженному 3D model instance, использует converted runtime clip/controller metadata и может продолжить lookup через настроенный на клиенте cross-model animation substitute path. Метод возвращает ноль для non-model critter или unresolved animation и выбрасывает исключение, если 3D support не собран. Используйте общий метод `Game`, когда серверу и клиенту нужна одинаковая baked duration локальной модели; используйте метод `Critter`, когда коду нужен именно результат rendered instance на клиенте.
 
 ## Матрица приёмки времени
@@ -315,6 +352,7 @@ Engine владеет token parsing, проверкой source/dependencies и c
 - one-step alias lookup, materialization duration, bounds output, pack distribution или startup registration;
 - `Game.GetModelAnimDuration`, `Critter.GetModelAnimDuration`, substitutions или zero-result behavior;
 - грамматика `AnimationEvents`, хранение событий в rig или metadata, испускание событий или `OnCritterAnimationEvent`;
+- кости поворота и ведомые кости, набор костей, которым movement-слой задаёт позу, или `OnCritterAnimationDrivenBone`;
 - pinned revision Last Frontier или TLA, меняющая cited evidence files.
 
 До редактирования prose заново запускайте source-derived checks. Входящий project commit может быть evidence практики или потребности миграции, но сам по себе никогда не является достаточным доказательством behavior Engine.

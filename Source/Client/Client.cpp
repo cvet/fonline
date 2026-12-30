@@ -235,7 +235,6 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
         }};
 
         set_callback(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), MapView::RemovedStaticItemIds_RegIndex, wrap_post_setter(&ClientEngine::OnSetMapRemovedStaticItems));
-        set_callback(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), CritterView::LookDistance_RegIndex, wrap_post_setter(&ClientEngine::OnSetCritterLookDistance));
         set_callback(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), CritterView::ModelName_RegIndex, wrap_post_setter(&ClientEngine::OnSetCritterModelName));
         set_callback(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), CritterView::HideSprite_RegIndex, wrap_post_setter(&ClientEngine::OnSetCritterHideSprite));
         set_callback(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), CritterView::Elevation_RegIndex, wrap_post_setter(&ClientEngine::OnSetCritterElevation));
@@ -630,8 +629,6 @@ void ClientEngine::MainLoop()
         // render-target stack but not this list — an abandoned surface would fail EndScene on every following frame
         ReleaseAbandonedOffscreenSurfaces();
 
-        ProcessVideo();
-
         SprMngr.EndScene();
         abort_scene_on_fail.release();
     }
@@ -722,12 +719,6 @@ void ClientEngine::ProcessInputEvents()
 
 void ClientEngine::ProcessInputEvent(const InputEvent& ev)
 {
-    if (_video && !_video->Clip.IsStopped() && _videoCanInterrupt) {
-        if (ev.Type == InputEvent::EventType::KeyDownEvent || ev.Type == InputEvent::EventType::MouseDownEvent || ev.Type == InputEvent::EventType::TouchDownEvent || ev.Type == InputEvent::EventType::TouchMoveEvent || ev.Type == InputEvent::EventType::TouchUpEvent || ev.Type == InputEvent::EventType::TouchTapEvent || ev.Type == InputEvent::EventType::TouchDoubleTapEvent || ev.Type == InputEvent::EventType::TouchScrollEvent || ev.Type == InputEvent::EventType::TouchZoomEvent) {
-            _video->Clip.Stop();
-        }
-    }
-
     if (ev.Type == InputEvent::EventType::KeyDownEvent) {
         auto key_code {ev.KeyDown.Code};
         // Windows turns Alt+numpad into an OS text-input event whose payload can be a bare C0 control character
@@ -1314,10 +1305,6 @@ void ClientEngine::Net_OnAddCritter()
         }
 #endif
 
-        if (is_chosen) {
-            map->RebuildFog();
-        }
-
         hex_cr->RefreshView(true);
         hex_cr->RefreshOffs();
 
@@ -1645,10 +1632,6 @@ void ClientEngine::Net_OnCritterPos()
 
     if (cr->GetHex() != hex) {
         map->MoveCritter(cr, hex, true);
-
-        if (cr->GetIsChosen()) {
-            map->RebuildFog();
-        }
     }
 
     auto cr_hex_offset {cr->GetHexOffset()};
@@ -1810,7 +1793,6 @@ void ClientEngine::Net_OnChosenAddItem()
     if (_curMap) {
         auto map {GetCurMap()};
         FO_VERIFY_AND_THROW(map, "Map is null");
-        map->RebuildFog();
 
         if (auto hex_chosen {chosen.dyn_cast<CritterHexView>()}) {
             hex_chosen->RefreshView();
@@ -1903,12 +1885,6 @@ void ClientEngine::Net_OnRemoveItemFromMap()
 
     if (item) {
         OnItemMapOut.Fire(item);
-
-        // Refresh borders
-        if (!item->GetShootThru()) {
-            map->RebuildFog();
-        }
-
         item->Finish();
     }
 }
@@ -2830,18 +2806,6 @@ void ClientEngine::OnSetMapRemovedStaticItems(ptr<Entity> entity, ptr<const Prop
     map->ApplyStaticItemRemovals();
 }
 
-void ClientEngine::OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop)
-{
-    ignore_unused(prop);
-
-    if (auto cr {entity.dyn_cast<CritterHexView>()}) {
-        if (cr->GetIsChosen()) {
-            auto map {cr->GetMap()};
-            map->RebuildFog();
-        }
-    }
-}
-
 void ClientEngine::OnSetCritterModelName(ptr<Entity> entity, ptr<const Property> prop)
 {
     ignore_unused(prop);
@@ -2918,17 +2882,12 @@ void ClientEngine::OnSetItemFlags(ptr<Entity> entity, ptr<const Property> prop)
             item->RefreshAlpha();
             item->RefreshSprite();
         }
-        else if (prop == shoot_thru_prop) {
-            auto map {item->GetMap()};
-            map->RebuildFog();
-            rebuild_cache = true;
-        }
         else if (prop == light_thru_prop) {
             auto map {item->GetMap()};
             map->UpdateHexLightSources(item->GetHex());
             rebuild_cache = true;
         }
-        else if (prop == no_block_prop) {
+        else if (prop == shoot_thru_prop || prop == no_block_prop) {
             rebuild_cache = true;
         }
 
@@ -3532,68 +3491,6 @@ void ClientEngine::CritterLookTo(ptr<CritterHexView> cr, mdir dir)
     }
 }
 
-void ClientEngine::PlayVideo(string_view video_name, bool can_interrupt, bool enqueue)
-{
-    FO_TRACE_ZONE(Render);
-
-    if (_video && enqueue) {
-        _videoQueue.emplace_back(string(video_name), can_interrupt);
-        return;
-    }
-
-    _video.reset();
-    _videoQueue.clear();
-    _videoCanInterrupt = can_interrupt;
-
-    if (video_name.empty()) {
-        return;
-    }
-
-    auto names {strex(video_name).split('|')};
-    FO_VERIFY_AND_THROW(!names.empty(), "Video playback request produced no resource candidates after splitting the video name", video_name, can_interrupt);
-    auto file {Resources.ReadFile(names.front())};
-
-    if (!file) {
-        return;
-    }
-
-    VideoClip video_clip {file.GetData()};
-    auto video_tex {SprMngr.GetRender().CreateTexture(video_clip.GetSize(), true, false)};
-    _video.emplace(std::move(video_clip), std::move(video_tex));
-
-    if (names.size() > 1) {
-        AudioMngr.StopMusic();
-
-        if (!names[1].empty()) {
-            AudioMngr.PlayMusic(names[1], timespan::zero);
-        }
-    }
-}
-
-void ClientEngine::ProcessVideo()
-{
-    FO_TRACE_ZONE(Render);
-
-    if (_video) {
-        _video->Tex->UpdateTextureRegion({}, _video->Tex->Size, _video->Clip.RenderFrame());
-        SprMngr.DrawTexture(_video->Tex, false);
-
-        if (_video->Clip.IsStopped()) {
-            _video.reset();
-            AudioMngr.StopMusic();
-        }
-    }
-
-    if (!_video && !_videoQueue.empty()) {
-        auto queue {copy(_videoQueue)};
-
-        PlayVideo(std::get<0>(queue.front()), std::get<1>(queue.front()), false);
-
-        queue.erase(queue.begin());
-        _videoQueue = queue;
-    }
-}
-
 void ClientEngine::ReleaseAbandonedOffscreenSurfaces() noexcept
 {
     // Hands a surface the frame could not present back to the pool and unbinds it, so the render-target stack and this
@@ -3633,9 +3530,6 @@ void ClientEngine::SetEffect(EffectType effectType, int64_t effectSubtype, strin
     if ((eff_type & static_cast<uint32_t>(EffectType::RoofSprite)) != 0) {
         EffectMngr.Effects.Roof = EffectMngr.ResolveEffect(EffectMngr.Effects.RoofDefault, effectPath);
     }
-    if ((eff_type & static_cast<uint32_t>(EffectType::RainSprite)) != 0) {
-        EffectMngr.Effects.Rain = EffectMngr.ResolveEffect(EffectMngr.Effects.RainDefault, effectPath);
-    }
 
 #if FO_ENABLE_3D
     if ((eff_type & static_cast<uint32_t>(EffectType::SkinnedMesh)) != 0) {
@@ -3660,9 +3554,6 @@ void ClientEngine::SetEffect(EffectType effectType, int64_t effectSubtype, strin
     if ((eff_type & static_cast<uint32_t>(EffectType::Light)) != 0) {
         EffectMngr.Effects.Light = EffectMngr.ResolveEffect(EffectMngr.Effects.LightDefault, effectPath);
     }
-    if ((eff_type & static_cast<uint32_t>(EffectType::Fog)) != 0) {
-        EffectMngr.Effects.Fog = EffectMngr.ResolveEffect(EffectMngr.Effects.FogDefault, effectPath);
-    }
 
     if ((eff_type & static_cast<uint32_t>(EffectType::FlushRenderTarget)) != 0) {
         EffectMngr.Effects.FlushRenderTarget = EffectMngr.ResolveEffect(EffectMngr.Effects.FlushRenderTargetDefault, effectPath);
@@ -3675,9 +3566,6 @@ void ClientEngine::SetEffect(EffectType effectType, int64_t effectSubtype, strin
     }
     if ((eff_type & static_cast<uint32_t>(EffectType::FlushLight)) != 0) {
         EffectMngr.Effects.FlushLight = EffectMngr.ResolveEffect(EffectMngr.Effects.FlushLightDefault, effectPath);
-    }
-    if ((eff_type & static_cast<uint32_t>(EffectType::FlushFog)) != 0) {
-        EffectMngr.Effects.FlushFog = EffectMngr.ResolveEffect(EffectMngr.Effects.FlushFogDefault, effectPath);
     }
 
     if ((eff_type & static_cast<uint32_t>(EffectType::Offscreen)) != 0) {
@@ -3796,9 +3684,6 @@ auto ClientEngine::ResolveEffectScriptValueTarget(EffectType effectType, int64_t
     case EffectType::RoofSprite:
         return EffectMngr.Effects.Roof;
 
-    case EffectType::RainSprite:
-        return EffectMngr.Effects.Rain;
-
 #if FO_ENABLE_3D
     case EffectType::SkinnedMesh:
         return EffectMngr.Effects.SkinnedModel;
@@ -3820,9 +3705,6 @@ auto ClientEngine::ResolveEffectScriptValueTarget(EffectType effectType, int64_t
     case EffectType::Light:
         return EffectMngr.Effects.Light;
 
-    case EffectType::Fog:
-        return EffectMngr.Effects.Fog;
-
     case EffectType::FlushRenderTarget:
         return EffectMngr.Effects.FlushRenderTarget;
 
@@ -3834,9 +3716,6 @@ auto ClientEngine::ResolveEffectScriptValueTarget(EffectType effectType, int64_t
 
     case EffectType::FlushLight:
         return EffectMngr.Effects.FlushLight;
-
-    case EffectType::FlushFog:
-        return EffectMngr.Effects.FlushFog;
 
     case EffectType::Offscreen:
         if (effectSubtype < 0 || effectSubtype > std::numeric_limits<int32_t>::max()) {

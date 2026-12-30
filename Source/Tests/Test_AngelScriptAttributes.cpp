@@ -1119,36 +1119,6 @@ void CallDirect()
 }
 )"};
 
-    static constexpr string_view ItemTriggerDirectCallScript {R"(
-namespace ItemTriggerTest
-{
-[[ItemTrigger]]
-void Triggered()
-{
-}
-
-void CallDirect()
-{
-    Triggered();
-}
-}
-)"};
-
-    static constexpr string_view ItemStaticDirectCallScript {R"(
-namespace ItemStaticTest
-{
-[[ItemStatic]]
-void StaticCall()
-{
-}
-
-void CallDirect()
-{
-    StaticCall();
-}
-}
-)"};
-
     static constexpr string_view AdminRemoteCallWrongSignatureScript {R"(
     [[AdminRemoteCall]]
     void Run(Player@+ player, int arg0, uint8 arg1)
@@ -2376,48 +2346,6 @@ void TakesIntPlease(int? value)
         CHECK(!usage_error.empty());
         CHECK(usage_error.find("void RemoteCallTest::Activate(int)") != string::npos);
         CHECK(usage_error.find("void RemoteCallTest::CallDirect()") != string::npos);
-        CHECK(usage_error.find("cannot be called") != string::npos);
-    }
-
-    SECTION("RejectsDirectCallsToItemTriggerFunctions")
-    {
-        auto parsed {ParseScript("ItemTriggerDirectCall.fos", ItemTriggerDirectCallScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-
-        auto mod {BuildModule(engine, "ItemTriggerDirectCall", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string usage_error {ValidateAttributedFunctionUsage(mod)};
-        CHECK(!usage_error.empty());
-        CHECK(usage_error.find("void ItemTriggerTest::Triggered()") != string::npos);
-        CHECK(usage_error.find("void ItemTriggerTest::CallDirect()") != string::npos);
-        CHECK(usage_error.find("cannot be called") != string::npos);
-    }
-
-    SECTION("RejectsDirectCallsToItemStaticFunctions")
-    {
-        auto parsed {ParseScript("ItemStaticDirectCall.fos", ItemStaticDirectCallScript)};
-        REQUIRE(parsed.Errors.empty());
-
-        ScriptMessages messages {};
-        auto engine_holder {MakeEngine(messages)};
-        ptr<asIScriptEngine> engine {engine_holder.get()};
-
-        auto mod {BuildModule(engine, "ItemStaticDirectCall", parsed.Source, messages)};
-        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
-        INFO(bind_error);
-        REQUIRE(bind_error.empty());
-
-        string usage_error {ValidateAttributedFunctionUsage(mod)};
-        CHECK(!usage_error.empty());
-        CHECK(usage_error.find("void ItemStaticTest::StaticCall()") != string::npos);
-        CHECK(usage_error.find("void ItemStaticTest::CallDirect()") != string::npos);
         CHECK(usage_error.find("cannot be called") != string::npos);
     }
 

@@ -690,7 +690,6 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
         not_logged_in_player->SetName("LoginDisconnect");
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
         (void)server->LoginPlayerToNewRecord(not_logged_in_player);
 

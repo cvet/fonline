@@ -1150,6 +1150,31 @@ namespace TestEntityComponentProps
         CHECK(std::ranges::count(property_it->second, vector<string> {"Critter", "Server", "int32", "Marker.Step"}) == 1);
     }
 
+    SECTION("serializes the script function type of an entity property")
+    {
+        rig.AddSourceFile("Scripts/TestScriptFuncTypeProps.fos", R"(
+namespace TestScriptFuncTypeProps
+{
+///@ FixedType Server ServerMarker
+///@ Property Item Server hstring Callback ScriptFuncType = callback(bool, Critter, StaticItem, ServerMarker, any) Mutable Persistent
+}
+)");
+
+        MetadataBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        // The client and the Mapper do not know the marker type, so their bakes leave a server callback unresolved
+        vector<string> expected {"Item", "Server", "hstring", "Callback", "ScriptFuncType", "=", "callback", "(", "bool", ",", "Critter", ",", "StaticItem", ",", "ServerMarker", ",", "any", ")", "Mutable", "Persistent"};
+
+        for (string_view side : {"server", "client", "mapper"}) {
+            string output_name {strex("TestPack.fometa-{}", side)};
+            REQUIRE(rig.Outputs.contains(output_name));
+
+            auto tags {read_baked_tags(rig.Outputs.at(output_name))};
+            CHECK(std::ranges::count(tags["Property"], expected) == 1);
+        }
+    }
+
     SECTION("rejects invalid entity properties")
     {
         vector<pair<string_view, string_view>> cases {
@@ -1176,6 +1201,14 @@ namespace TestEntityComponentProps
             {"///@ Property Critter Server int32 Value NullGetterForProto", "null getter can only be on virtual property"},
             {"///@ Property Critter Server int32 Value Nullable", "Nullable can only be used on FixedType or Proto entity properties"},
             {"///@ Property Critter Client int32 Value Mutable Persistent", "persistent property can't be client only"},
+            {"///@ Property Critter Server hstring Value ScriptFuncType = callback(void, MissingType)", "cannot resolve script function type"},
+            {"///@ Property Critter Common hstring Value ScriptFuncType = callback(void, Critter, )", "cannot resolve script function type"},
+            {"\n///@ Property Critter Server hstring Value ScriptFuncType = ItemInit", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"///@ Property Critter Server int32 Value Mutable Historical", "unknown tag\n- Critter\n- Value\n- Historical"},
+            {"///@ Property Critter Server int32 Value Quest = Intro", "unknown tag\n- Critter\n- Value\n- Quest"},
+            {"\n///@ Property Critter Server int32 Value Mutabel", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"\n///@ Property Critter Server hstring[] Value ScriptFuncType = callback(void, Critter)", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"\n///@ Property Critter Server int32 Value Mutable Mutable", "BrokenMetadata.fos\n- 2\n- Value"},
         };
 
         for (const auto& [script, message] : cases) {

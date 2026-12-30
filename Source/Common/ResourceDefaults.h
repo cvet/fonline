@@ -144,12 +144,10 @@ namespace EffectDefaults
     inline constexpr string_view NoDepth2D {"Effects/2D_NoDepth.fofx"};
     inline constexpr string_view Primitive {"Effects/Primitive_Default.fofx"};
     inline constexpr string_view Light {"Effects/Primitive_Light.fofx"};
-    inline constexpr string_view Fog {"Effects/Primitive_Fog.fofx"};
     inline constexpr string_view FlushRenderTarget {"Effects/Flush_RenderTarget.fofx"};
     inline constexpr string_view FlushPrimitive {"Effects/Flush_Primitive.fofx"};
     inline constexpr string_view FlushMap {"Effects/Flush_Map.fofx"};
     inline constexpr string_view FlushLight {"Effects/Flush_Light.fofx"};
-    inline constexpr string_view FlushFog {"Effects/Flush_Fog.fofx"};
     inline constexpr string_view SkinnedModel {"Effects/3D_Skinned.fofx"};
     inline constexpr string_view ModelShadowBlur {"Effects/ModelShadow_Blur.fofx"};
 
@@ -165,12 +163,10 @@ namespace EffectDefaults
         NoDepth2D,
         Primitive,
         Light,
-        Fog,
         FlushRenderTarget,
         FlushPrimitive,
         FlushMap,
         FlushLight,
-        FlushFog,
         ViewAreaFog,
 #if FO_ENABLE_3D
         SkinnedModel,

@@ -117,7 +117,8 @@ Model Props/Crate.obj
 
 ```text
 Model Characters/Human.fbx
-RotationBone Spine
+RotationBone Spine 0.6
+RotationBone Head 0.4
 
 Anim CritterStateAnim.Unarmed CritterActionAnim.Idle ModelFile Idle
 Anim CritterStateAnim.Unarmed CritterActionAnim.Walk ModelFile Walk
@@ -246,7 +247,7 @@ Attach ArmorTorso.fbx
 
 У direct attachment нет description-level коррекции scale. Maximum-axis extent его static bounds должен оставаться в диапазоне `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; иначе bake завершается ошибкой с измеренным extent и limit. Используйте child `.fo3d`, если composition требует явного scale. Mesh nodes с отрицательным transform determinant раньше отклоняет `ModelMeshBaker`: reset/freeze mirrored geometry к положительному transform до export, не рассчитывая на переворот normals и winding в baker-е.
 
-## Посадка, IK и руление
+## Посадка, IK и ведомые кости
 
 Описание машины или верхового животного объявляет, где может сидеть живая модель другого криттера и какие конечности
 седока она тянет; описание седока объявляет его конечности. Движок рисует обе модели в одном кадре атласа с одной
@@ -257,7 +258,7 @@ Attach ArmorTorso.fbx
 Seat Seat
 SeatIk Seat HandL Grip_L
 SeatIk Seat HandR Grip_R
-SteerBone Steer Z 30
+DrivenBone Steer Z 30
 
 # Rider body
 IkChain HandL L_UpperArm L_Forearm L_Hand
@@ -270,16 +271,18 @@ IkChain HandR R_UpperArm R_Forearm R_Hand
   Начало конечной кости приходит в цель; плоскость сгиба и сторона локтя берутся из оценённой позы; недосягаемая
   цель вытягивает конечность в её сторону. Седок без такой цепочки сохраняет анимированную конечность.
 - `IkChain <name> <start> <mid> <end>` называет конечность из двух костей; кости спускаются от start к mid и к end.
-- `SteerBone <bone> <axis> <max-degrees>` поворачивает кость вокруг собственной оси на угол руления модели,
-  ограниченный пределом кости. Угол руления следует за курсом, который модели ещё нужно довернуть до направления
-  движения: растёт за несколько сотых секунды, пока поворот нарастает, и успокаивается примерно за треть секунды.
-  Не больше шести костей руления на модель; кость руления не может быть `RotationBone`.
+- `DrivenBone <bone> <axis> <max-degrees>` позволяет клиентским скриптам поворачивать кость вокруг собственной оси
+  поверх играющего клипа: руль, передние колёса, башню. Ось — `X`, `Y` или `Z`; минус перед ней меняет направление
+  поворота. Угол даёт событие [`Game.OnCritterAnimationDrivenBone`](model-animation.md#runtime-и-script-lookup), а
+  поза ограничивает его максимумом, значением из `(0, 180]`. Без обработчика кость остаётся в позе клипа. В описании
+  не больше восьми записей `DrivenBone` и [`RotationBone`](#прочие-флаги) вместе, и кость называется только в одной
+  из них.
 
 Клиентские скрипты сажают и снимают седоков вызовами `Critter.MountCritter(rider, seatBone)` и
 `Critter.UnmountCritter(rider)`. Посадить можно только криттера, прикреплённого к этому криттеру; посадка снимается
 сама, когда кончается прикрепление или любой из двух уходит с карты. Пока седок сидит, его собственный спрайт карты
 скрыт, анимация, слои и колбэки анимации работают на посаженной модели, а `Critter.GetBonePos` у обоих криттеров
-находит кости в кадре машины. `Critter.IsMounted()` и `Critter.GetSteerAngle()` показывают состояние. Посадка —
+находит кости в кадре машины. `Critter.IsMounted()` показывает состояние. Посадка —
 только представление: позиции, прикрепление и все правила сервера остаются за системой прикреплений.
 
 ## Присоединение частиц
@@ -530,7 +533,7 @@ source transforms, animation reach, attachments и `Render.ModelProjFactor`, а
   задаёт настройка `Render.ModelShadowBlur`; см. [Frontend и рендеринг](../../explanation/rendering/#геометрия-atlas-спрайтов-и-моделей).
 - `DisableAnimationInterpolation` выбирает nearest-key sampling.
 - `DisableBackwardAnim` всегда сообщает контекст анимации `Moving` и никогда `MovingBack`, а также совмещает look direction с движением.
-- `RotationBone <bone>` включает movement overlay controller и directional rotation torso/head.
+- `RotationBone <bone> <share>` включает movement overlay controller и поворачивает проверенную кость тела от направления корпуса к направлению взгляда на долю, из `(0, 1]`, угла между ними, вокруг оси X родительского сустава. Повторите директиву, чтобы распределить поворот по нескольким костям. Доли вдоль одной цепочки складываются: при `0.6` у позвоночника и `0.4` у головы туловище проходит 0,6 угла, а голова — весь угол. Кости вне поворачиваемой части получают позу из клипа движения; см. [Runtime-таймлиния и фазовые callbacks](model-animation.md#runtime-таймлиния-и-фазовые-callbacks).
 - `FastTransitionBone <bone>` сбрасывает transition state нового child на указанной link bone.
 
 ## Граница анимации
@@ -550,7 +553,7 @@ AnimLayerValue <state> <action> <layer> <value>
 StateAnimEqual <from> <to>
 ActionAnimEqual <from> <to>
 FastTransitionBone <bone>
-RotationBone <bone>
+RotationBone <bone> <share>
 DisableAnimationInterpolation
 DisableBackwardAnim
 ```
@@ -588,7 +591,7 @@ Descriptions и meshes кешируются по имени. Clips, remaps, bind
 
 ## Поведение при ошибках
 
-`ModelInfoBaker` отклоняет или сообщает: отсутствующий `Model`; недоступные, устаревшие или malformed baked meshes и sources; primary mesh без drawable geometry; отсутствующие textures/effects/particles/children/cuts; неверные layer/texture indices; нулевые layer values для `Root`/`Attach`; отсутствующие bones или meshes; malformed includes; invalid/non-finite numbers; отрицательный `Speed`; неположительный `AnimSpeed`; неизвестные enums, clips или несовместимые skeleton; attached FBX с clips; внешнюю animation geometry без точного временного исключения; mirrored mesh nodes; direct FBX/OBJ attachments вне настроенного диапазона Engine world units; неверные layers у cut, отсутствующие или неклассифицируемые cut shapes и отсутствующие кости sever; неизвестные tokens.
+`ModelInfoBaker` отклоняет или сообщает: отсутствующий `Model`; недоступные, устаревшие или malformed baked meshes и sources; primary mesh без drawable geometry; отсутствующие textures/effects/particles/children/cuts; неверные layer/texture indices; нулевые layer values для `Root`/`Attach`; отсутствующие bones или meshes; больше восьми костей поворота и ведомых костей, повтор одной кости среди них, долю или предел вне диапазона; malformed includes; invalid/non-finite numbers; отрицательный `Speed`; неположительный `AnimSpeed`; неизвестные enums, clips или несовместимые skeleton; attached FBX с clips; внешнюю animation geometry без точного временного исключения; mirrored mesh nodes; direct FBX/OBJ attachments вне настроенного диапазона Engine world units; неверные layers у cut, отсутствующие или неклассифицируемые cut shapes и отсутствующие кости sever; неизвестные tokens.
 
 Runtime повторяет критические binary и range checks. Runtime exception означает повреждённые или устаревшие baked data либо пробел в validation; не ловите её для тихой подстановки несвязанной модели.
 

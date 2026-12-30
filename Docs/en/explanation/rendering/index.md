@@ -12,7 +12,7 @@ permalink: /Docs/en/explanation/rendering/
 
 The `ViewMap` packet carries a focal hex and signed 32-bit radius. Zero preserves a full map view; a positive radius initially centers the camera on that hex while keeping the visibility area anchored to it. Manual and automatic camera scrolling remain available and respect authored scroll boundaries, including after zoom and screen-size changes. Resizing clamps the current camera position instead of returning it to the focal hex. Moving the camera does not move or expand the visibility area.
 
-After map sprites and fog, before the final map flush, `MapView` draws the bounded-view fog with `Effects/Primitive_ViewAreaFog.fofx`. The core effect smoothly fades inward from the inclusive hex boundary and stays opaque outside, independently of regular fog settings, under both direct and offscreen map drawing. An embedding project may override the same effect path. Vertex color red encodes the hex radius fraction (zero at the center, one at the boundary and outside); texture coordinates encode the normalized ellipse position; egg coordinates encode absolute world pixels for camera-independent edge noise. Any override must preserve full opacity outside the hex boundary. Dynamic subject visibility is enforced separately by the server; static baked resources remain in the client package. Hex and item screen queries exclude cells outside the radius. Ordinary map item lookup APIs filter by the item's origin; `GetVisibleItemOnHex` instead checks the requested occupied cell and its actual visible sprite copy. These restrictions also apply to statically baked items.
+After the map sprites and `Game.OnRenderMap_AfterSprites`, before the final map flush, `MapView` draws the bounded-view fog with `Effects/Primitive_ViewAreaFog.fofx`. The core effect smoothly fades inward from the inclusive hex boundary and stays opaque outside under both direct and offscreen map drawing. An embedding project may override the same effect path. Vertex color red encodes the hex radius fraction (zero at the center, one at the boundary and outside); texture coordinates encode the normalized ellipse position; egg coordinates encode absolute world pixels for camera-independent edge noise. Any override must preserve full opacity outside the hex boundary. Dynamic subject visibility is enforced separately by the server; static baked resources remain in the client package. Hex and item screen queries exclude cells outside the radius. Ordinary map item lookup APIs filter by the item's origin; `GetVisibleItemOnHex` instead checks the requested occupied cell and its actual visible sprite copy. These restrictions also apply to statically baked items.
 
 For an independent holder on an item's visible bitmap copy, use
 `Item.GetSpriteMapAnchor` with its contact hex. SpriteManager shares the actual
@@ -20,9 +20,8 @@ rotation/projected transform with the query; the returned integer offset and
 depth correction belong to that submitted plane. Direct scene sprites have no
 bitmap plane for this query. See [particle anchors](../../how-to/content/particle-format.md#integration).
 
-For the experimental Ogg/Theora decoder, fullscreen draw order, embedded
-`RenderIface` presentation, texture upload, aspect behavior, and visible
-acceptance boundary, see [Video](../../how-to/content/video.md). This page owns the generic
+For the experimental Ogg/Theora decoder, `RenderIface` presentation, texture
+upload, aspect behavior, and visible acceptance boundary, see [Video](../../how-to/content/video.md). This page owns the generic
 frontend and renderer infrastructure, not project cinematic policy.
 
 > Engine-owned documentation. This page describes the reusable application, input, audio, window, and rendering abstractions under `Source/Frontend/` plus the client render-target bridge in `Source/Client/`.
@@ -422,8 +421,9 @@ grow the name rectangle across a whole clip. Selected child models do contribute
 through their baked link envelopes. `SelectModelViewBounds` substitutes the
 complete current animation-plus-link envelope only when its projected top is
 lower than the preview view, so prone/corpse configurations can lower the name while
-raised weapons do not lift it. A project can still apply an authored
-`NameOffset` for presentation policy.
+raised weapons do not lift it. `Critter.GetTopScreenPos` returns the screen
+position of the middle of this rectangle's top edge; a project that draws text
+there adds its own offsets.
 
 It does follow the animation **downwards**, which `SelectModelViewBounds` decides: when
 the active clip's baked box tops out lower than the idle box after the same model-base
@@ -847,13 +847,82 @@ The manager owns every target it creates; a `MapView` borrows its map, light and
 
 `MapView::DestroyRenderTargets()` is shared by unload and the construction-failure guard; retained script handles do not delay target retirement. `ClientMapUnloadReleasesRenderTargetsWithRetainedHandles` and `ClientMapConstructionFailureReleasesRenderTargets` cover both boundaries. Immediate native buffer/pool retirement is described in [client lifetime](../runtime/client.md#map-unload-and-native-storage-lifetime).
 
-When a local map is loaded, `View.MapRenderTargetScale` fixes the map, light, and indoor-mask target dimensions to the logical screen size multiplied by that scale. The engine clamps the size to the renderer's texture limit; views beyond the resulting target use multiple chunks.
+When a local map is loaded, `View.MapRenderTargetScale` fixes the map, light, and indoor-mask target dimensions to the logical screen size multiplied by that scale (a value below `1` counts as `1`), plus a padding of one hex width and two hex lines. The engine clamps the size to the renderer's texture limit; views beyond the resulting target use multiple chunks.
 
-The light target is composited only over the current chunk's drawn area, expanded by render-target padding and a one-eighth-chunk margin for shake and refractive sampling. `MapView::GetMapCompositeRect` supplies that bound to both ordinary `FlushLight` and the custom fog-slot path. In a zoomed-in view this avoids flushing the entire oversized light target while retaining the edge pixels the effects may read.
+The light target is composited only over the current chunk's drawn area, expanded by render-target padding and a one-eighth-chunk margin for shake and refractive sampling. `MapView::GetMapCompositeRect` supplies that bound to `FlushLight` and to [project layers](#map-drawing-order-and-project-layers) with a target of their own. In a zoomed-in view this avoids flushing the entire oversized light target while retaining the edge pixels the effects may read.
 
 GUI hit testing is not part of the Engine. The project GUI library owns it together with any cache of its results; see [GUI Integration Boundary](../../how-to/runtime/gui.md).
 
 Model-attached SPARK particle systems keep already spawned particles in their simulation space while the emitter follows the model attachment point. A non-identity root transform in the particle resource selects the position-plus-facing path instead of inheriting the full bone matrix; this keeps lingering particles world-stable during model movement while new particles spawn at the current attachment point. The model movement offset is subtracted in particle model space before camera rotation and projection so the setup-time positive offset and draw-time negative offset cancel for newly emitted particles.
+
+### Map drawing order and project layers
+
+The project decides when the map is drawn: a handler of `Game.OnRenderIface`
+calls `Map.DrawMap()`, and `MapView::DrawMap` goes through the stages below.
+Every event passes the map and the draw area, the rectangle in map pixels that
+the pass covers. A view larger than the map render target is drawn in chunks,
+and each chunk repeats all stages with its own draw area.
+
+| Stage | What is drawn | Events |
+| --- | --- | --- |
+| Tiles | Layers `Tile` through `PreLight` into the cleared map target: floor tiles, static flat items, the hex grid | `OnRenderMap_BeforeTiles`, `OnRenderMap_AfterTiles` |
+| Lighting | Light primitives into the light target, then that target over the map with `FlushLight` | `OnRenderMap_BeforeLighting`, `OnRenderMap_AfterLighting` |
+| Flat sprites | Layers `AfterLight` through `FlatEnd` | `OnRenderMap_BeforeFlatSprites`, `OnRenderMap_AfterFlatSprites` |
+| Standing sprites and roofs | Layers `NormalBegin` through `NormalEnd`, then `Roof` through `Last` | `OnRenderMap_BeforeSprites`, `OnRenderMap_AfterSprites` |
+| Bounded-view fog | The mask of a [bounded view](#bounded-map-view-presentation), when the map has one | None |
+| Map flush | The map target to the screen with `FlushMap` | `OnRenderMap_BeforeFlushMap`, `OnRenderMap_AfterFlushMap` |
+
+`View.DisableLighting` skips the lighting stage together with its events. With
+`View.MapDirectDraw` the map goes straight to the scene target, so the flush
+stage and its events are absent. `OnRenderMap_Rebuild` is not a stage: it follows
+a rebuild of the visible hexes, after which scripts attach their own map sprites
+again.
+
+Handlers of one event run from the highest priority to the lowest, so a later
+handler paints over an earlier one. Until the flush, a position in the bound
+target is the map position from `Map.GetHexMapPos` minus the origin of the draw
+area.
+
+Fog of war and other overlays of the whole view belong to the project. A client
+[native extension](../../how-to/native-extensions.md) builds such a layer from
+these parts:
+
+- **Event.** A layer drawn in `Game.OnRenderMap_AfterFlatSprites` covers the lit
+  ground and stays under standing sprites and
+  [ground bands](#ground-bands-of-flattened-sprites). A layer drawn in
+  `Game.OnRenderMap_AfterSprites` covers the whole map, roofs included, and stays
+  under the bounded-view fog. With `Low` priority it also covers what handlers of
+  normal priority draw in this event.
+- **Render target.** Draw the shape into a target of the layer's own, so that
+  overlapping primitives merge there and the effect gets the finished shape.
+  `SpriteManager::GetRtMngr()` provides `CreateRenderTarget`, `PushRenderTarget`,
+  `ClearCurrentRenderTarget` and `PopRenderTarget`. The target needs the size of
+  the one bound in the event (`GetCurrentRenderTarget()`, `ResizeRenderTarget`),
+  because the composite uses one rectangle for both. `SpriteManager::DrawPoints`
+  takes the draw area of the event and converts map positions itself.
+- **Composite.** `MapView::GetMapCompositeRect(draw_area, target_size)` returns
+  the part of the target that the flush of the chunk can show, with the margin for
+  shake and refraction. Pass it to `SpriteManager::DrawRenderTarget` as both the
+  source and the destination, with alpha blending on. A composite of the whole
+  target shades pixels that never reach the screen.
+- **Effects.** The project ships its `.fofx` files in its own resource pack. Load
+  them with `EffectManager::LoadEffect`, as `EffectUsage::Primitive` for the shape
+  and `EffectUsage::QuadSprite` for the composite, or take a composite effect that
+  a script registered under an `EffectType.Offscreen` subtype
+  (`ClientEngine::GetOffscreenEffect`). `RenderTarget::SetCustomDrawEffect`
+  selects it. One path is one shared effect, so write the script values of a layer
+  (`EffectManager::SetEffectScriptValues`) right before its composite.
+- **Lifetime.** Delete the target (`DeleteRenderTarget`) in `Game.OnFinish` at the
+  latest, while `SpriteManager` is alive; doing it in `Game.OnMapUnload` frees the
+  memory between maps. A [departed map](../runtime/client.md#departed-map) fires
+  the same events when it is drawn, and `MapView::IsDeparted()` tells it from the
+  current one.
+
+Scripts can draw such a layer without an extension while the draw area fits the
+logical screen: `Game.ActivateOffscreenSurface` binds a surface of the screen
+size, and the rectangle form of `Game.PresentOffscreenSurface` composites it with
+an offscreen effect. With `View.MapRenderTargetScale` above `1` the draw area of a
+zoomed-out view is larger than that surface.
 
 ## Screen size, resolution, and letterboxing
 
@@ -911,7 +980,7 @@ frontend/render pipeline.
 
 `EffectManager` in `Source/Client/EffectManager.h` loads minimal/default effects, resolves script-selected effects, writes script-value buffers, and performs per-frame updates. Scripts can write one `ScriptValueBuf` float with `Game.SetEffectScriptValue(...)`, or write a contiguous range with `Game.SetEffectScriptValues(effectType, effectSubtype, valueStartIndex, values, valuesOffset = 0, valuesCount = -1)` to avoid repeated native calls when updating shader parameter blocks. Both APIs validate the selected effect, require the shader to declare `ScriptValueBuf`, and enforce the configured `EFFECT_SCRIPT_VALUES` range.
 
-**Shader time is session-relative and wrapped.** `TimeBuf` (`FrameTime.x` / `GameTime.x`, seconds) is rebased to the first rendered frame and wrapped at 8192 s by `EffectManager::PerFrameEffectUpdate` — it is a periodic animation-phase input, not an absolute clock. The raw steady-clock time is seconds since OS boot (days-scale on long-running machines), and even session-relative time reaches 10^5–10^6 s on clients embedded into long-running servers; at such magnitudes fp32 `fract()`/hash/`sin` math degrades into visible stepping (high-frequency phases like `sin(t * 76)` break within a day) and the clock granularity eventually exceeds the frame delta. The fp32-exact wrap keeps granularity under 1 ms for any session length at the cost of a once-per-~2.3h phase pop, which consumers must keep on noisy/ambient math. Effects that feed the time into hash lattices should still wrap locally (`mod(p, period)` noise lattices in the fog effects); script-side accumulated effect clocks (e.g. weather anim clocks passed through `ScriptValueBuf`) need the same treatment — an fp32 accumulator that only grows will first quantize and then freeze once its ulp exceeds the per-tick increment.
+**Shader time is session-relative and wrapped.** `TimeBuf` (`FrameTime.x` / `GameTime.x`, seconds) is rebased to the first rendered frame and wrapped at 8192 s by `EffectManager::PerFrameEffectUpdate` — it is a periodic animation-phase input, not an absolute clock. The raw steady-clock time is seconds since OS boot (days-scale on long-running machines), and even session-relative time reaches 10^5–10^6 s on clients embedded into long-running servers; at such magnitudes fp32 `fract()`/hash/`sin` math degrades into visible stepping (high-frequency phases like `sin(t * 76)` break within a day) and the clock granularity eventually exceeds the frame delta. The fp32-exact wrap keeps granularity under 1 ms for any session length at the cost of a once-per-~2.3h phase pop, which consumers must keep on noisy/ambient math. Effects that feed the time into hash lattices should still wrap locally (`mod(p, period)` over the noise lattice); script-side accumulated effect clocks (e.g. weather anim clocks passed through `ScriptValueBuf`) need the same treatment — an fp32 accumulator that only grows will first quantize and then freeze once its ulp exceeds the per-tick increment.
 
 When adding an effect feature, document whether the change belongs in:
 
@@ -927,7 +996,7 @@ The engine ships a fixed set of base effects under `Resources/Core/Effects/` (lo
 
 These base shaders are deliberately written for the optional Direct3D feature level 9.3 profile: no `gl_FragCoord` / position-semantic reads, screen-space derivatives (`dFdx`/`dFdy`/`fwidth`), texture-size queries, or dynamic array/vector indexing. The baker emits GLSL 330, GLSL ES 300, Metal, and HLSL Shader Model 4.0, then compiles HLSL to `-dxbc` bytecode; an opt-in 9.3 bake adds `Aon9` for non-model effects. Keep an engine base effect minimal, as its `Profile: minimal` header records. The standard Direct3D path remains feature level 10.0 or newer.
 
-Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter`/`Rain` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `Fog` → `Primitive_Fog`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushFog`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `MapView` loads `Primitive_ViewAreaFog` itself for a bounded view area. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
+Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `MapView` loads `Primitive_ViewAreaFog` itself for a bounded view area. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
 
 `FlushMap` is the boundary between the intermediate map render target and the completed viewport layer. Its RGB is already alpha-composited, so a map flush effect must neither multiply RGB by the render-target alpha nor propagate that intermediate coverage into the completed frame. Both `Flush_Map` and the optional `Flush_Map_BlackWhite` therefore write opaque output alpha (`1.0`); embedding-project `FlushMap` overrides must preserve the same contract. Generic `FlushRenderTarget` remains an RGBA-preserving blit because model, particle, GUI, and other offscreen surfaces still need their authored alpha.
 
@@ -992,10 +1061,10 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
   door flaps and frames still follow sub-layer before X within the item layer.
   `Test_MapSprite.cpp` pins these cases; visual acceptance must still check the
   actual scene.
-- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor now lives on the `BaseTile` prototype's `Offset`, not on the former per-side `Geometry.MapTileOffs*`/`MapRoofOffs*` settings (removed); the roof-particle and mapper tile-preview paths read the same `Elevation` instead of the old 2D roof offset. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpritesWithFog` draws `NormalBegin..NormalEnd` with the `Generic` effect first and `Roof..Last` with the `Roof` effect last): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
+- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor now lives on the `BaseTile` prototype's `Offset`, not on the former per-side `Geometry.MapTileOffs*`/`MapRoofOffs*` settings (removed); the roof-particle and mapper tile-preview paths read the same `Elevation` instead of the old 2D roof offset. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpriteLayers` draws `NormalBegin..NormalEnd` with the `Generic` effect first and `Roof..Last` with the `Roof` effect last): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
 - Particle effects (`Particles_*.fofx`) declare `DepthFunc = LessEqual` + `DepthWrite = False`: tested against scene depth so they are occluded by closer geometry, without occluding each other. The colour variants (`Particles_Color*.fofx`) additionally declare `DepthVariants = True`, because a particle runtime whose format stores depth-test/depth-write per emitter node selects the matching variant per draw. All colour and distortion `*Atlas` fragments discard final alpha at or below `1/255`, so a node that opts into depth writing cannot turn transparent or filter-fringe atlas texels into invisible occluders. They also read `ParticleSamplingBuf`, whose `.x` snaps the sampled coordinate to the texel centre: filtering is a per-atlas property here (`Render.AtlasLinearFiltration` applies to every atlas) but a per-node one in particle formats, and a bilinear fetch at a texel centre returns exactly that texel, so a node can get true point sampling from a linearly filtered atlas without a second atlas. The `*Atlas` variants additionally read `SpriteBorderBuf` and address the whole coordinate inside that atlas sub-rectangle, tiling or clamping as `ParticleSamplingBuf.y` says: neither a hardware wrap mode nor hardware clamping can serve a shared atlas, because both would reach into neighbouring entries. A runtime whose format supplies raw per-node coordinates therefore draws through the `*Atlas` variants exclusively; the non-atlas variants are for SPARK, which supplies final atlas coordinates and explicitly binds the neutral sampling buffer before every draw.
 - Model effects (`3D_*.fofx`) use `DepthFunc = LessEqual` + `DepthWrite = True` inside the model's scratch frame, where the mesh occludes itself; on the map the model is the atlas quad of a standing sprite.
-- `OnRenderMap_AfterSpritesAndFog` fires after the sprite/fog map pass and before the map target is flushed. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
+- `OnRenderMap_AfterSprites` fires after the last sprite pass, before the bounded-view fog and the map flush; [the drawing order](#map-drawing-order-and-project-layers) lists every stage with its events. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
 - **Entity contours/outlines are script-driven, not native.** There is no engine contour pass. The Engine ships the `MapSprite_Contour_2px.fofx` effect; the `Contour` colour property and the drawing script belong to the embedding project. Such a script, compiled for the client and the mapper, keeps a cache of entities whose `Contour` is non-zero and, on `OnRenderMap_AfterSprites`, draws each via `Map.DrawEntitySprite(entity, contourEffectSubtype, colour, padding)` (a dilated silhouette in the contour effect, then the sprite on top so only the rim shows). The mapper's selection outline uses the same path — it sets the selected entity's `Contour` property (the property is registered for the mapper because `Client` entity registration includes the mapper target) rather than any native call.
 
 The ordinary map pass skips a sprite whose current alpha is zero, while `Map.DrawEntitySprite` can still draw that sprite with an independent effect and color. Explicitly hidden sprites remain hidden in both paths. Alpha changes therefore do not leave a recreated sprite permanently hidden.
@@ -1443,8 +1512,7 @@ drawn under the pointer, so a body is hit with the order of the strip drawn ther
 ### Ground bands of flattened sprites
 
 Map rendering draws the range from `AfterLight` through `FlatEnd` once,
-between `BeforeFlatSprites` and `AfterFlatSprites`. Fog at a draw-order
-boundary follows the sprites up to that boundary. Ground bands of dynamic
+between `BeforeFlatSprites` and `AfterFlatSprites`. Ground bands of dynamic
 items belong to the subsequent normal sprite stage, so an effect on such
 an item should shade its own sprite to follow the same occlusion rules.
 
@@ -1523,9 +1591,9 @@ open.
 
 A static flat item stays whole in `FlatItemPreLight`, under the light pass,
 because the light render target already lights it. Script `MapSpriteHolder`
-sprites keep the order they ask for and are never cut. A fog layer added at
-`FlatCritter` or `FlatItemAfterLight` is drawn before the ground bands, so
-corpses and loot paint over it.
+sprites keep the order they ask for and are never cut. An overlay drawn in
+`OnRenderMap_AfterFlatSprites` lies under the ground bands, so corpses and loot
+paint over it.
 
 ## Validation checklist
 

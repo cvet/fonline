@@ -2275,16 +2275,6 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         if (GetStaticItem(static_item->GetId()) != static_item) {
             continue;
         }
-        if (static_item->TriggerScriptFunc) {
-            static_item->TriggerScriptFunc.Call(cr, static_item, false, dir);
-
-            if (is_trigger_context_changed()) {
-                return;
-            }
-            if (GetStaticItem(static_item->GetId()) != static_item) {
-                continue;
-            }
-        }
 
         ValidateEntityAccess(static_item);
         ValidateEntityAccess(cr);
@@ -2299,16 +2289,6 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     for (auto static_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
         if (GetStaticItem(static_item->GetId()) != static_item) {
             continue;
-        }
-        if (static_item->TriggerScriptFunc) {
-            static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
-
-            if (is_trigger_context_changed()) {
-                return;
-            }
-            if (GetStaticItem(static_item->GetId()) != static_item) {
-                continue;
-            }
         }
 
         ValidateEntityAccess(static_item);

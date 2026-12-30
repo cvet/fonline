@@ -306,14 +306,6 @@ FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<C
     map_mngr.RegroupOffMap(self, groupCr->GetId());
 }
 
-// Recompute this critter's visible critters and items
-///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_RefreshView(ptr<Critter> self)
-{
-    self->GetEngine()->MapMngr.ProcessVisibleCritters(self);
-    self->GetEngine()->MapMngr.ProcessVisibleItems(self);
-}
-
 // Change this critter's direction and broadcast it when the direction differs
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_SetDir(ptr<Critter> self, mdir dir)
@@ -821,14 +813,7 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetAttachedCritters(ptr<Critte
     return vector<ptr<Critter>>(attached_critters.begin(), attached_critters.end());
 }
 
-// Return the offline duration of this critter's player link
-///@ ExportMethod
-FO_SCRIPT_API timespan Server_Critter_GetPlayerOfflineTime(ptr<Critter> self)
-{
-    return self->GetOfflineTime();
-}
-
-// Recompute this critter's visible critters and items
+// Recompute which critters and items this critter sees and which critters see it
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_RefreshVisibility(ptr<Critter> self)
 {

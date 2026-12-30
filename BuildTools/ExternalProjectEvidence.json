@@ -2363,7 +2363,7 @@
         "runtime"
       ],
       "promotion_gate": "Four scenes run in the sandbox, including blocked legs, a stop-event count and a restart re-arm.",
-      "decision": "The Engine owns the patrol recipe and the statement that LookDistance limits awareness only through a project visibility hook; routes and behavior stay project policy."
+      "decision": "The Engine owns the patrol recipe and the statement that only a project visibility hook limits awareness; routes and behavior stay project policy."
     },
     {
       "id": "mechanics-long-action",

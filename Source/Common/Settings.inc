@@ -174,7 +174,6 @@ SETTING(bool, View, MapZoomEnabled); // Map view zooming
 SETTING(bool, View, MapDirectDraw); // Draw map directly to main framebuffer (speed up rendering but disables zooming and make scrolling jumpy)
 SETTING(float32_t, View, MapRenderTargetScale, 1.0f); // Fixed map/light/indoor-mask render-target scale relative to the logical screen; clamped to the device texture limit
 SETTING(bool, View, DisableLighting); // Disables lighting for more performance
-SETTING(bool, View, DisableFog); // Disables fog for more performance
 SETTING(bool, View, DisableIndoorMask, false); // If true, MapView skips the _rtIndoorMask render pass (saves a sprite-draw + RT swap per frame). Use for projects without weather, or to debug-see weather through hidden roofs.
 SETTING_GROUP_END(View);
 
@@ -213,8 +212,6 @@ SETTING_GROUP_END(Animation);
 SETTING_GROUP(Render, virtual ViewSettings, virtual GeometrySettings, virtual AnimationSettings)
 SETTING(int32_t, Render, Animation3dSmoothTime, 150); // 3D animation smooth time in milliseconds
 SETTING(int32_t, Render, Animation3dFPS, 30); // 3D animation frames per second
-SETTING(string, Render, HeadBone); // Head bone name (Todo: move HeadBone to fo3d settings)
-SETTING(vector<string>, Render, LegBones); // Leg bone names (Todo: move LegBones to fo3d settings)
 SETTING(vector<string>, Render, ModelLayerProperties); // Critter properties feeding model layers, as "<PropertyName>=<LayerIndex>" pairs; tools use them to dress a prototype the way the game does
 SETTING(bool, Render, WindowCentered, true); // If true, window is centered
 SETTING(bool, Render, WindowResizable, false); // If true, window is resizable
@@ -236,9 +233,7 @@ SETTING(bool, Render, Fullscreen, false); // If true, fullscreen mode is enabled
 SETTING(int32_t, Render, Brightness, 0); // Brightness value
 SETTING(int32_t, Render, Sleep, -1); // Per-frame sleep in milliseconds when FixedFPS is 0 (0 yields, -1 to disable)
 SETTING(int32_t, Render, FixedFPS, 100); // Frame rate cap, takes precedence over Sleep (0 to disable)
-SETTING(float32_t, Render, CritterTurnAngle, 100.0f); // Critter turn angle
-SETTING(float32_t, Render, CritterBodyTurnFactor, 0.6f); // Critter body turn factor
-SETTING(float32_t, Render, CritterHeadTurnFactor, 0.4f); // Critter head turn factor
+SETTING(float32_t, Render, CritterTurnAngle, 100.0f); // Degrees between the look and the body of a standing 3D critter, past which it turns its body in place; used by models with rotation bones
 SETTING(float32_t, Render, ModelProjFactor, 40.0f); // Screen px per 3D world unit (1 unit = 1 hex = 1 m); scales 3D models and in-scene particles
 SETTING(int32_t, Render, ModelSpriteMaxTextureWidth, 2048); // Max GPU scratch-texture width a 3D model sprite may allocate; larger envelopes clamp and draw cropped
 SETTING(int32_t, Render, ModelSpriteMaxTextureHeight, 2048); // Max GPU scratch-texture height a 3D model sprite may allocate; larger envelopes clamp and draw cropped
@@ -333,12 +328,7 @@ SETTING(vector<string>, Baking, BootstrapGameSettings); // Game settings an embe
 SETTING_GROUP_END(Baking);
 
 ///@ ExportSettings Client
-SETTING_GROUP(CritterView, virtual ViewSettings, virtual GeometrySettings, virtual TimerSettings)
-SETTING(int32_t, CritterView, NameOffset, 0); // Name offset value
-SETTING_GROUP_END(CritterView);
-
-///@ ExportSettings Client
-SETTING_GROUP(Hex, virtual ViewSettings, virtual GeometrySettings, virtual CritterViewSettings)
+SETTING_GROUP(Hex, virtual ViewSettings, virtual GeometrySettings)
 SETTING(int32_t, Hex, ScrollFixedDt, 10); // Scroll fixed delta time in milliseconds
 SETTING(int32_t, Hex, ScrollSpeed, 1200); // Scroll speed in pixels per second
 SETTING(int32_t, Hex, ZoomSpeed, 100); // Speed of zooming
@@ -398,7 +388,7 @@ SETTING(string, Mapper, SparkEditorSource, ""); // Raw .spark source opened dire
 SETTING_GROUP_END(Mapper);
 
 ///@ ExportSettings Client
-SETTING_GROUP(Client, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ClientNetworkSettings, virtual AudioSettings, virtual ViewSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual HexSettings, virtual InputSettings, virtual CritterViewSettings, virtual MapperSettings, virtual WebSettings, virtual AgentSettings)
+SETTING_GROUP(Client, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ClientNetworkSettings, virtual AudioSettings, virtual ViewSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual HexSettings, virtual InputSettings, virtual MapperSettings, virtual WebSettings, virtual AgentSettings)
 SETTING(int32_t, Client, UpdaterInfoDelay, 1000); // Updater info delay in milliseconds
 SETTING(int32_t, Client, UpdaterInfoPos, 0); // Updater info position (<1 - top, 0 - center, >1 - bottom)
 SETTING(string, Client, DefaultSplash); // Default splash screen

@@ -104,13 +104,14 @@ per missed cycle.
 
 Only the current track of a controller reaches events; a track fading out during a
 transition does not, so a clip change never repeats an event. While the movement
-overlay plays (a model with `RotationBone`), an event whose bone is one of
-`Render.LegBones` comes from the movement track, because the legs follow its pose;
-every other event comes from the body track. The same leg event of a body clip is
-therefore not repeated, and a step still arrives while the body plays another
-action. A model instance reports the reached events of its own clips through its
-animation-event callback; the client forwards those of critter models to the
-script event `OnCritterAnimationEvent`.
+overlay plays (a model with `RotationBone`), the movement clip poses the bones
+outside the turned part: those that are neither a rotation bone nor below one,
+normally the pelvis and the legs. An event of such a bone comes from the movement
+track; every other event, including one without a bone, comes from the body track.
+The same leg event of a body clip is therefore not repeated, and a step still
+arrives while the body plays another action. A model instance reports the reached
+events of its own clips through its animation-event callback; the client forwards
+those of critter models to the script event `OnCritterAnimationEvent`.
 
 A negative elapsed step retains the existing backward clock and endpoint event
 evaluation; it does not reconstruct removed events or reach clip events.
@@ -243,6 +244,41 @@ authored event; `boneName` is empty for an event without a point. Use `Critter.G
 event position, and `Critter.GetBodyAngle` for the drawn body direction, which already includes the turn of a model
 walking backwards.
 
+`Game.OnCritterAnimationDrivenBone(cr, boneName, elapsed, bodyTurn, angle&)` asks for the angle of a
+[`DrivenBone`](model-format.md#mounted-riders-ik-and-driven-bones). It runs on the client and in the Mapper for the
+own model of a critter, once per driven bone in the order of the description, before every pose that advances time.
+`angle` is in degrees, starts at zero for a new model and then keeps its last value; the limit from the description
+applies only to the pose, and a non-finite value is an error. `bodyTurn` is the turn that the body still has to make
+toward its new direction, in degrees, positive to the left. Models in AnimationViewer and other previews, item pictures
+and attached child models have no critter to ask for, so their driven bones keep the clip pose. So do the bones of a
+critter when no handler sets the angle.
+
+The body makes most of its turn in a fraction of a second. A wheel that copied the remaining turn would only flick, so
+let it follow a growing turn quickly and return slowly:
+
+```csharp
+[ModuleInit]
+internal static void InitVehicleSteering()
+{
+    Game.OnCritterAnimationDrivenBone.Subscribe(OnCritterAnimationDrivenBone);
+}
+
+// The wheel closes the gap to the body turn with a time constant, short for a growing turn and long for the return
+[Event]
+internal static void OnCritterAnimationDrivenBone([RequiresCover] Critter cr, hstring boneName, timespan elapsed, float bodyTurn, ref float angle)
+{
+    bool growing = MathF.Abs(bodyTurn) > MathF.Abs(angle) || bodyTurn * angle < 0.0f;
+    float responseSeconds = growing ? 0.05f : 0.3f;
+    float elapsedSeconds = elapsed.nanoseconds / 1_000_000_000.0f;
+
+    angle += (bodyTurn - angle) * (1.0f - MathF.Exp(-elapsedSeconds / responseSeconds));
+}
+```
+
+Subscribe in code compiled for the client and the Mapper (`#if CLIENT || MAPPER` in C#). Step by `elapsed`, because the
+time between poses varies. Choose the law by `boneName` when the bones of one model move differently, and read
+properties of the critter when the angle does not depend on the body turn, as for a turret that follows a target.
+
 The client/mapper-only `Critter.GetModelAnimDuration(state, action)` is a different boundary. It asks the currently loaded 3D model instance, uses the converted runtime clip/controller metadata, and may continue through the client's configured cross-model animation-substitute path. It returns zero for a non-model critter or unresolved animation and throws when 3D support is not built. Use the common `Game` method when server and client need the same baked local-model duration; use the `Critter` method when code specifically needs the rendered instance's client result.
 
 ## Timing acceptance matrix
@@ -314,6 +350,7 @@ Update this guide, its focused test, the documentation manifest, and external ev
 - one-step alias lookup, duration materialization, bounds output, pack distribution, or startup registration;
 - `Game.GetModelAnimDuration`, `Critter.GetModelAnimDuration`, substitutions, or zero-result behavior;
 - the `AnimationEvents` grammar, event storage in the rig or metadata, event emission or `OnCritterAnimationEvent`;
+- rotation and driven bones, the set of bones that the movement overlay poses, or `OnCritterAnimationDrivenBone`;
 - a pinned Last Frontier or TLA revision that changes the cited evidence files.
 
 Re-run the source-derived checks before editing prose. An incoming project commit may be evidence of a practice or migration need, but it is never sufficient proof of Engine behavior by itself.

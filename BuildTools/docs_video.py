@@ -29,7 +29,6 @@ PAGE_DEFINITIONS = (
     ("formats.md", "generated-video-formats", "Video Resource Formats"),
     ("delivery.md", "generated-video-delivery", "Video Resource Delivery"),
     ("decoding.md", "generated-video-decoding", "Video Decoding Contract"),
-    ("fullscreen.md", "generated-video-fullscreen", "Fullscreen Video Contract"),
     ("embedded.md", "generated-video-embedded", "Embedded Video Contract"),
     ("validation.md", "generated-video-validation", "Video Validation Contract"),
 )
@@ -47,12 +46,11 @@ COLLECTION_KINDS = {
     "formats": "format",
     "delivery_rules": "delivery",
     "decoding_rules": "decoding",
-    "fullscreen_rules": "fullscreen",
     "embedded_rules": "embedded",
     "validation_rules": "validation",
 }
 ENTRY_ID_PATTERN = re.compile(
-    r"^video\.(format|delivery|decoding|fullscreen|embedded|validation)\."
+    r"^video\.(format|delivery|decoding|embedded|validation)\."
     r"[A-Za-z0-9][A-Za-z0-9.-]*$"
 )
 VALID_STABILITY = {"stable", "experimental", "deprecated", "internal"}
@@ -142,7 +140,6 @@ def _validate_sources(root: Path, raw: object) -> dict[str, object]:
     file_fields = (
         "video_clip",
         "video_clip_header",
-        "client",
         "client_header",
         "client_global_scripts",
         "sprite_manager",
@@ -180,7 +177,6 @@ def _require_markers(text: str, label: str, markers: tuple[str, ...]) -> None:
 
 def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]:
     video = (root / str(sources["video_clip"])).read_text(encoding="utf-8")
-    client = (root / str(sources["client"])).read_text(encoding="utf-8")
     scripts = (root / str(sources["client_global_scripts"])).read_text(
         encoding="utf-8"
     )
@@ -206,18 +202,6 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
         ),
     )
     _require_markers(
-        client,
-        "fullscreen playback",
-        (
-            "strex(video_name).split('|')",
-            "Resources.ReadFile(names.front())",
-            "AudioMngr.PlayMusic(names[1]",
-            "SprMngr.DrawTexture(_video->Tex, false)",
-            "OnRenderIface.Fire()",
-            "ProcessVideo()",
-        ),
-    )
-    _require_markers(
         scripts,
         "embedded playback",
         (
@@ -229,7 +213,7 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
     )
     _require_markers(
         sprite,
-        "fullscreen target drawing",
+        "target rectangle drawing",
         ("region_to ? *region_to : irect32 {}", "copy.To.width > 0 ? copy.To : irect32(0, 0, width_to_i, height_to_i)"),
     )
     _require_markers(
@@ -265,8 +249,6 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
         "output_alpha": int("FF", 16),
         "whole_resource_buffered": True,
         "container_audio_decoded": "vorbis" in video.lower(),
-        "fullscreen_path_separator": "|",
-        "fullscreen_stretches_to_target": True,
         "script_draw_event": "RenderIface",
         "runtime_side": "client",
         "native_test_files": native_test_files,
@@ -425,8 +407,8 @@ def _header(document_id: str, title: str) -> list[str]:
         "`python BuildTools/docs_video.py --write`.",
         "",
         "[Index](index.md) | [Formats](formats.md) | [Delivery](delivery.md) | "
-        "[Decoding](decoding.md) | [Fullscreen](fullscreen.md) | "
-        "[Embedded](embedded.md) | [Validation](validation.md) | "
+        "[Decoding](decoding.md) | [Embedded](embedded.md) | "
+        "[Validation](validation.md) | "
         "[Canonical JSON](../../../generated/video.json) | "
         "[Guide](../../how-to/content/video.md)",
         "",
@@ -561,11 +543,6 @@ def _render_index(model: dict[str, object]) -> str:
                 "Ogg/Theora decode, frame clock, color, and failure rules.",
             ),
             (
-                "[Fullscreen](fullscreen.md)",
-                str(summary["fullscreen_rule_count"]),
-                "Replacement, queue, input, music, drawing, and status.",
-            ),
-            (
                 "[Embedded](embedded.md)",
                 str(summary["embedded_rule_count"]),
                 "Script-owned playback and RenderIface drawing.",
@@ -598,7 +575,7 @@ def _render_rules(
 
 
 def _render_validation(model: dict[str, object]) -> str:
-    lines = _header(*PAGE_DEFINITIONS[6][1:])
+    lines = _header(*PAGE_DEFINITIONS[5][1:])
     docs_cli._table(
         lines,
         ("Stable ID", "Rule", "Requirement", "Why", "Source"),
@@ -616,9 +593,9 @@ def _render_validation(model: dict[str, object]) -> str:
             "",
             "Test_VideoClip.cpp covers only malformed Ogg input; there is no "
             "focused native video decoder/playback fixture. A visible "
-            "client must prove first frame, sustained motion, completion, skip, "
-            "queue transitions, resizing, paired music behavior, cleanup, and "
-            "multi-cycle looping for every exact asset and claimed platform.",
+            "client must prove first frame, sustained motion, completion, "
+            "resizing, cleanup, and multi-cycle looping for every exact asset "
+            "and claimed platform.",
             "",
         ]
     )
@@ -630,7 +607,6 @@ RUSSIAN_TITLES = {
     "Video Resource Formats": "Форматы видеоресурсов",
     "Video Resource Delivery": "Доставка видеоресурсов",
     "Video Decoding Contract": "Контракт декодирования видео",
-    "Fullscreen Video Contract": "Контракт полноэкранного видео",
     "Embedded Video Contract": "Контракт встроенного видео",
     "Video Validation Contract": "Контракт проверки видео",
 }
@@ -638,8 +614,8 @@ RUSSIAN_TITLES = {
 RUSSIAN_REPLACEMENTS = {
     "> Generated reference. Do not edit directly. Update `BuildTools/VideoInterface.json`, then run `python BuildTools/docs_video.py --write`.":
         "> Сгенерированный справочник. Не редактируйте его источник напрямую. Обновите `BuildTools/VideoInterface.json`, затем выполните `python BuildTools/docs_video.py --write`.",
-    "[Index](index.md) | [Formats](formats.md) | [Delivery](delivery.md) | [Decoding](decoding.md) | [Fullscreen](fullscreen.md) | [Embedded](embedded.md) | [Validation](validation.md) | [Canonical JSON](../../../generated/video.json) | [Guide](../../how-to/content/video.md)":
-        "[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Полный экран](fullscreen.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)",
+    "[Index](index.md) | [Formats](formats.md) | [Delivery](delivery.md) | [Decoding](decoding.md) | [Embedded](embedded.md) | [Validation](validation.md) | [Canonical JSON](../../../generated/video.json) | [Guide](../../how-to/content/video.md)":
+        "[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)",
     "This reference describes the revision-pinned Engine video primitive. It is experimental: a game cinematic system, subtitles, policy, asset ownership, and acceptance evidence remain project concerns.":
         "Этот справочник описывает привязанный к ревизии видеопримитив Engine. Он имеет статус experimental: игровая система роликов, субтитры, политика, владение ресурсами и приёмочные доказательства остаются задачами проекта.",
     "## Contract status": "## Статус контракта",
@@ -658,8 +634,6 @@ RUSSIAN_REPLACEMENTS = {
     "Raw-copy, exact paths, runtime ownership, and memory.": "Raw copy, точные пути, владение среды выполнения и память.",
     "[Decoding](decoding.md)": "[Декодирование](decoding.md)",
     "Ogg/Theora decode, frame clock, color, and failure rules.": "Декодирование Ogg/Theora, часы кадров, цвет и правила ошибок.",
-    "[Fullscreen](fullscreen.md)": "[Полный экран](fullscreen.md)",
-    "Replacement, queue, input, music, drawing, and status.": "Замена, очередь, ввод, музыка, рисование и состояние.",
     "[Embedded](embedded.md)": "[Встроенное](embedded.md)",
     "Script-owned playback and RenderIface drawing.": "Управляемое скриптом воспроизведение и рисование RenderIface.",
     "[Validation](validation.md)": "[Проверка](validation.md)",
@@ -668,8 +642,8 @@ RUSSIAN_REPLACEMENTS = {
     "Included:": "Включено:",
     "Excluded:": "Исключено:",
     "## Validation commands": "## Команды проверки",
-    "Test_VideoClip.cpp covers only malformed Ogg input; there is no focused native video decoder/playback fixture. A visible client must prove first frame, sustained motion, completion, skip, queue transitions, resizing, paired music behavior, cleanup, and multi-cycle looping for every exact asset and claimed platform.":
-        "Test_VideoClip.cpp покрывает только некорректный ввод Ogg; сфокусированный нативный fixture декодера/воспроизведения видео отсутствует. Видимый клиент должен доказать первый кадр, устойчивое движение, завершение, пропуск, переходы очереди, изменение размера, поведение связанной музыки, очистку и многоцикловое зацикливание для каждого точного ресурса и заявленной платформы.",
+    "Test_VideoClip.cpp covers only malformed Ogg input; there is no focused native video decoder/playback fixture. A visible client must prove first frame, sustained motion, completion, resizing, cleanup, and multi-cycle looping for every exact asset and claimed platform.":
+        "Test_VideoClip.cpp покрывает только некорректный ввод Ogg; сфокусированный нативный fixture декодера/воспроизведения видео отсутствует. Видимый клиент должен доказать первый кадр, устойчивое движение, завершение, изменение размера, очистку и многоцикловое зацикливание для каждого точного ресурса и заявленной платформы.",
 }
 
 RUSSIAN_TABLE_HEADERS = {
@@ -735,11 +709,8 @@ def generate_reference_pages(
         f"{DEFAULT_OUTPUT_DIR}/decoding.md": _render_rules(
             model, 3, "decoding_rules"
         ),
-        f"{DEFAULT_OUTPUT_DIR}/fullscreen.md": _render_rules(
-            model, 4, "fullscreen_rules"
-        ),
         f"{DEFAULT_OUTPUT_DIR}/embedded.md": _render_rules(
-            model, 5, "embedded_rules"
+            model, 4, "embedded_rules"
         ),
         f"{DEFAULT_OUTPUT_DIR}/validation.md": _render_validation(model),
     }
@@ -755,11 +726,8 @@ def generate_reference_pages(
         f"{DEFAULT_OUTPUT_DIR}/decoding.md": _render_rules(
             localized_model, 3, "decoding_rules"
         ),
-        f"{DEFAULT_OUTPUT_DIR}/fullscreen.md": _render_rules(
-            localized_model, 4, "fullscreen_rules"
-        ),
         f"{DEFAULT_OUTPUT_DIR}/embedded.md": _render_rules(
-            localized_model, 5, "embedded_rules"
+            localized_model, 4, "embedded_rules"
         ),
         f"{DEFAULT_OUTPUT_DIR}/validation.md": _render_validation(localized_model),
     }
@@ -850,7 +818,6 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "Generated video documentation is current: "
         f"{summary['entry_count']} entries, "
-        f"{summary['fullscreen_rule_count']} fullscreen rules, "
         f"{summary['embedded_rule_count']} embedded rules"
     )
     return 0

@@ -1394,7 +1394,7 @@ TEST_CASE("ModelInfoBakerOrchestration")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/TEMPLATE_Final.fo3d", "Model %Model%\nRotationBone Model\n", 5);
+        rig.AddSourceFile("Critters/TEMPLATE_Final.fo3d", "Model %Model%\nRotationBone Model 0.6\n", 5);
         rig.AddSourceFile("Critters/Test.fo3d", "Model Superseded.fbx\nInclude TEMPLATE_Final.fo3d Model Body.fbx\nAnim 0 1 Selected.fbx Idle\nAnim 0 1 Duplicate.fbx Idle\n", 7);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Body.fbx", "Model", {}), 30);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Selected.fbx", "Model", {"Idle"}), 40);
@@ -1685,7 +1685,6 @@ TEST_CASE("ModelInfoBakerOrchestration")
         (void)reader.read<int32_t>(); // DrawHeight
         (void)reader.read<int32_t>(); // ViewWidth
         (void)reader.read<int32_t>(); // ViewHeight
-        (void)ReadSavedModelInfoString(reader); // RotationBone
         CHECK_FALSE(ReadSavedModelInfoLink(reader).Bounds);
 
         REQUIRE(reader.read<uint32_t>() == 1);
@@ -1798,7 +1797,6 @@ ActionAnimEqual 4 6
         (void)reader.read<int32_t>(); // DrawHeight
         (void)reader.read<int32_t>(); // ViewWidth
         (void)reader.read<int32_t>(); // ViewHeight
-        CHECK(ReadSavedModelInfoString(reader).empty());
         (void)ReadSavedModelInfoLink(reader);
 
         REQUIRE(reader.read<uint32_t>() == 1);
@@ -1929,32 +1927,87 @@ TEST_CASE("ModelInfoBakerValidations")
         CHECK_THROWS_AS(cached.BakeFiles(rig.GetAllSourceFiles(), "Critters/Test.fo3d"), ModelInfoBakerException);
     }
 
-    SECTION("Saves steer bones with their axis and limit")
+    SECTION("Saves rotation and driven bones with their parameters")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 0 1 ModelFile Idle\nSteerBone Hand -Y 35\n", 7);
+        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 0 1 ModelFile Idle\nRotationBone Body 0.6\nDrivenBone Hand -Y 35\n", 7);
         AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
         rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
 
         CHECK_NOTHROW(BakeModelInfoFiles(rig));
         REQUIRE(rig.Outputs.count("Critters/Test.fo3d") == 1);
+
+        const vector<uint8_t>& output {rig.Outputs.at("Critters/Test.fo3d")};
+        data_reader reader {{output.data(), output.size()}};
+        ReadSavedModelInfoHeader(reader);
+        (void)ReadSavedModelInfoString(reader); // Model
+        (void)reader.read_bytes(3); // DisableAnimationInterpolation, DisableBackwardAnim, ShadowDisabled
+        (void)reader.read_bytes(4 * sizeof(int32_t)); // Reserved sizes
+        (void)ReadSavedModelInfoLink(reader);
+        REQUIRE(reader.read<uint32_t>() == 0); // Links
+        REQUIRE(reader.read<uint32_t>() == 1); // Animation entries
+        (void)reader.read_bytes(2 * sizeof(int32_t));
+        (void)ReadSavedModelInfoString(reader);
+        (void)ReadSavedModelInfoString(reader);
+
+        // Animation speeds and layer values, fast-transition bones, animation aliases, IK chains, seats and their targets
+        for (size_t i {0}; i < 8; i++) {
+            REQUIRE(reader.read<uint32_t>() == 0);
+        }
+
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ReadSavedModelInfoString(reader) == "Body");
+        CHECK(reader.read<float32_t>() == 0.6f);
+
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ReadSavedModelInfoString(reader) == "Hand");
+        CHECK(reader.read<float32_t>() == 0.0f);
+        CHECK(reader.read<float32_t>() == -1.0f);
+        CHECK(reader.read<float32_t>() == 0.0f);
+        CHECK(reader.read<float32_t>() == 35.0f);
+
+        uint64_t animation_rig_data_size {reader.read<uint64_t>()};
+        CHECK(animation_rig_data_size != 0);
+        (void)reader.read_bytes(numeric_cast<size_t>(animation_rig_data_size));
+        CHECK_NOTHROW(reader.verify_end());
     }
 
-    SECTION("Rejects invalid mounting and steering tokens")
+    SECTION("Accepts rotation and driven bones at the edges of their ranges")
     {
-        array<pair<string_view, string_view>, 11> cases {{
-            {"IkChain HandL Body Hand Hand\n", "three distinct bones"},
-            {"IkChain HandL Body Hand Missing\n", "Bone for token not found"},
-            {"SeatIk Body HandL Hand\n", "undeclared seat"},
-            {"Seat Missing\n", "Bone for token not found"},
-            {"Seat Hand\nSeat Hand\n", "Seat is declared twice"},
-            {"Seat Hand\nSeatIk Hand HandL Body\nSeatIk Hand HandL Hand\n", "declared twice for one chain"},
-            {"SteerBone Hand W 30\n", "Invalid axis"},
-            {"SteerBone Hand Z 0\n", "maximum angle"},
-            {"SteerBone Hand Z 91\n", "maximum angle"},
-            {"SteerBone Hand Z 30\nSteerBone Hand X 30\n", "Steer bone is declared twice"},
-            {"RotationBone Hand\nSteerBone Hand Z 30\n", "cannot also be the rotation bone"},
+        array<string_view, 4> cases {{
+            "RotationBone Hand 1\n",
+            "RotationBone Body 0.6\nRotationBone Hand 0.4\n",
+            "DrivenBone Hand Z 180\nDrivenBone Body -X 0.5\n",
+            "DrivenBone Hand Z 30\nRotationBone Body 0.01\n",
+        }};
+
+        for (string_view description : cases) {
+            CAPTURE(description);
+
+            TestRig rig {};
+            AddModelInfoMetadata(rig);
+            rig.AddSourceFile("Critters/Test.fo3d", strex("Model Body.fbx\nAnim 0 1 ModelFile Idle\n{}", description).str(), 7);
+            AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
+            rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
+
+            CHECK_NOTHROW(BakeModelInfoFiles(rig));
+            CHECK(rig.Outputs.count("Critters/Test.fo3d") == 1);
+        }
+    }
+
+    SECTION("Rejects invalid arguments of rotation and driven bones")
+    {
+        array<pair<string_view, string_view>, 9> cases {{
+            {"RotationBone Hand\n", "Missing argument for token"},
+            {"RotationBone Hand 0\n", "Rotation bone share must be in (0, 1]"},
+            {"RotationBone Hand 1.5\n", "Rotation bone share must be in (0, 1]"},
+            {"RotationBone Hand Half\n", "Invalid float value for token"},
+            {"DrivenBone Hand Z\n", "Missing argument for token"},
+            {"DrivenBone Hand W 30\n", "Invalid axis for token"},
+            {"DrivenBone Hand Z 0\n", "Driven bone maximum angle must be in (0, 180] degrees"},
+            {"DrivenBone Hand Z 181\n", "Driven bone maximum angle must be in (0, 180] degrees"},
+            {"SteerBone Hand Z 30\n", "Unknown token in file"},
         }};
 
         for (const auto& [description, message] : cases) {
@@ -1966,8 +2019,47 @@ TEST_CASE("ModelInfoBakerValidations")
             AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
             rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
 
-            // Parse errors keep their own message; validation errors reach the caller through the aggregated bake error
-            CHECK_THROWS_WITH(BakeModelInfoFiles(rig), Catch::Matchers::ContainsSubstring(std::string(message)) || Catch::Matchers::ContainsSubstring("Errors during model description baking"));
+            CHECK_THROWS_WITH(BakeModelInfoFiles(rig), Catch::Matchers::ContainsSubstring(std::string(message)));
+        }
+    }
+
+    SECTION("Rejects descriptions with inconsistent mounting and procedural bones")
+    {
+        string too_many_bones {};
+
+        for (size_t i {0}; i < MODEL_MAX_PROCEDURAL_JOINTS; i++) {
+            too_many_bones += "DrivenBone Hand Z 30\n";
+        }
+
+        too_many_bones += "RotationBone Body 0.6\n";
+
+        array<pair<string_view, string_view>, 12> cases {{
+            {"IkChain HandL Body Hand Hand\n", "IK chain needs three distinct bones"},
+            {"IkChain HandL Body Hand Missing\n", "Bone for token not found"},
+            {"SeatIk Body HandL Hand\n", "SeatIk refers to an undeclared seat"},
+            {"Seat Missing\n", "Bone for token not found"},
+            {"Seat Hand\nSeat Hand\n", "Seat is declared twice"},
+            {"Seat Hand\nSeatIk Hand HandL Body\nSeatIk Hand HandL Hand\n", "SeatIk target is declared twice for one chain"},
+            {"RotationBone Missing 0.6\n", "Bone for token not found"},
+            {"DrivenBone Missing Z 30\n", "Bone for token not found"},
+            {"RotationBone Hand 0.6\nRotationBone Hand 0.4\n", "Rotation or driven bone is declared twice"},
+            {"DrivenBone Hand Z 30\nDrivenBone Hand X 30\n", "Rotation or driven bone is declared twice"},
+            {"RotationBone Hand 0.6\nDrivenBone Hand Z 30\n", "Rotation or driven bone is declared twice"},
+            {too_many_bones, "Model declares more rotation and driven bones than supported"},
+        }};
+
+        for (const auto& [description, message] : cases) {
+            CAPTURE(description);
+
+            TestRig rig {};
+            AddModelInfoMetadata(rig);
+            rig.AddSourceFile("Critters/Test.fo3d", strex("Model Body.fbx\nAnim 0 1 ModelFile Idle\n{}", description).str(), 7);
+            AddTestModelSource(rig, MakeTestModelSourceWithChild("Critters/Body.fbx", "Body", "Hand", 3.0f, {"Idle"}));
+            rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModelWithChildBone("Body", "Hand"));
+
+            string diagnostic {CaptureModelInfoBakingError(rig)};
+            CAPTURE(diagnostic);
+            CHECK(diagnostic.find(message) != string::npos);
         }
     }
 
@@ -2047,16 +2139,6 @@ TEST_CASE("ModelInfoBakerValidations")
         TestRig rig {};
         AddModelInfoMetadata(rig);
         rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nViewSize 10 0\n", 1);
-        AddTestModel(rig, "Critters/Body.fbx", "Body", true);
-
-        CHECK_THROWS_AS(BakeModelInfoFiles(rig), ModelInfoBakerException);
-    }
-
-    SECTION("Rejects missing rotation bones")
-    {
-        TestRig rig {};
-        AddModelInfoMetadata(rig);
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nRotationBone MissingBone\n", 1);
         AddTestModel(rig, "Critters/Body.fbx", "Body", true);
 
         CHECK_THROWS_AS(BakeModelInfoFiles(rig), ModelInfoBakerException);
@@ -2508,7 +2590,6 @@ TEST_CASE("ModelInfoBakerValidations")
         ReadSavedModelInfoHeader(reader);
         (void)ReadSavedModelInfoString(reader);
         (void)reader.read_bytes(3 * sizeof(uint8_t) + 4 * sizeof(int32_t));
-        (void)ReadSavedModelInfoString(reader);
         (void)ReadSavedModelInfoLink(reader);
         REQUIRE(reader.read<uint32_t>() == 1);
 
@@ -2560,7 +2641,6 @@ TEST_CASE("ModelInfoBakerValidations")
         (void)reader.read<uint8_t>();
         (void)reader.read<uint8_t>();
         (void)reader.read_bytes(4 * sizeof(int32_t));
-        (void)ReadSavedModelInfoString(reader);
 
         SavedModelInfoLink default_link {ReadSavedModelInfoLink(reader)};
         REQUIRE(default_link.CutVolumeCount == 2);
@@ -2592,7 +2672,7 @@ TEST_CASE("ModelInfoBakerValidations")
 
         TestRig child_bone_rig {};
         AddModelInfoMetadata(child_bone_rig);
-        child_bone_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nRotationBone Child\n", 1);
+        child_bone_rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nRotationBone Child 0.6\n", 1);
         AddTestModelWithChildBone(child_bone_rig, "Critters/Body.fbx", "Body", "Child");
         CHECK_NOTHROW(BakeModelInfoFiles(child_bone_rig));
 
@@ -2633,7 +2713,7 @@ Subset LegacySubset
 Root Link Body Mesh Body Texture 0 Body.tga Effect Effects/Test.fofx
 RotX 1 RotY+ 2 RotZ* 3 MoveX 4 MoveY+ 5 MoveZ* 6 Scale 2 Scale+ 0.5 ScaleX* 2 ScaleY 7 ScaleZ+ 8 Scale* 2 Speed 1.25 Speed+ 0.75 Speed* 2
 DisableLayer 2-3 DisableMesh All-Body CutVolume Cut.fbx All CutShape Sever Body All
-RotationBone Body
+RotationBone Body 0.6
 FastTransitionBone Body
 DisableShadow
 DisableAnimationInterpolation
@@ -2676,7 +2756,6 @@ Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Bod
         CHECK(reader.read<int32_t>() == 0);
         CHECK(reader.read<int32_t>() == 0);
         CHECK(reader.read<int32_t>() == 0);
-        CHECK(ReadSavedModelInfoString(reader) == "Body");
 
         SavedModelInfoLink default_link {ReadSavedModelInfoLink(reader)};
         CHECK(default_link.LinkBone.empty());
@@ -2765,6 +2844,9 @@ Layer 3 Value 4 Attach Hat.fbx Link Body Texture 0 Parent_Body Effect Parent_Bod
         CHECK(ReadSavedModelInfoString(reader) == "Body");
         CHECK(ReadSavedModelInfoString(reader) == "HandL");
         CHECK(ReadSavedModelInfoString(reader) == "Body");
+        REQUIRE(reader.read<uint32_t>() == 1);
+        CHECK(ReadSavedModelInfoString(reader) == "Body");
+        CHECK(reader.read<float32_t>() == 0.6f);
         REQUIRE(reader.read<uint32_t>() == 0);
 
         uint64_t animation_rig_data_size {reader.read<uint64_t>()};

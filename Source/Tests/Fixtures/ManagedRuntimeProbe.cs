@@ -458,9 +458,6 @@ public static class ManagedRuntimeProbe
         0 => Game.GetCritters(CritterFindType.Any),
         1 => Game.GetCritters(CritterFindType.Players),
         2 => Game.GetCritters(CritterFindType.NonPlayers),
-        3 => Game.GetAllNpc(),
-        4 => Game.GetAllNpc("UnitTestRat".hstr()),
-        5 => Game.GetAllNpc(Game.GetProtoCritter("UnitTestRat".hstr())),
         _ => throw new InvalidOperationException("Unknown registry fixture query"),
     };
 

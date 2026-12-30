@@ -906,53 +906,6 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInPat
     return MakeMutableScriptHandleVector<Critter>(trace_critters);
 }
 
-// Return critters whose look distance covers the hex
-///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersWhoSeeHex(ptr<Map> self, mpos hex, CritterFindType findType)
-{
-    vector<ptr<Critter>> critters {};
-
-    for (ptr<Critter> cr : self->GetCritters(findType)) {
-        if (GeometryHelper::CheckDist(cr->GetHex(), hex, cr->GetLookDistance())) {
-            critters.emplace_back(cr);
-        }
-    }
-
-    return critters;
-}
-
-// Return critters whose look distance plus radius covers the hex
-///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersWhoSeeHex(ptr<Map> self, mpos hex, int32_t radius, CritterFindType findType)
-{
-    vector<ptr<Critter>> critters {};
-
-    for (ptr<Critter> cr : self->GetCritters(findType)) {
-        if (GeometryHelper::CheckDist(cr->GetHex(), hex, cr->GetLookDistance() + radius)) {
-            critters.emplace_back(cr);
-        }
-    }
-
-    return critters;
-}
-
-// Return critters whose look circle intersects the path
-///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersWhoSeePath(ptr<Map> self, mpos fromHex, mpos toHex, CritterFindType findType)
-{
-    vector<ptr<Critter>> critters {};
-
-    for (ptr<Critter> cr : self->GetCritters(findType)) {
-        mpos hex {cr->GetHex()};
-
-        if (GeometryHelper::IntersectCircleLine(hex.x, hex.y, cr->GetLookDistance(), fromHex.x, fromHex.y, toHex.x, toHex.y)) {
-            critters.emplace_back(cr);
-        }
-    }
-
-    return critters;
-}
-
 // Trace a path and write the last hex before the first blocker
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Map_GetHexInPath(ptr<Map> self, mpos fromHex, mpos& toHex, float32_t angle, int32_t dist)
