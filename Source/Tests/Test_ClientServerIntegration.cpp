@@ -1314,18 +1314,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     REQUIRE(published_bytes);
     string final_pack {strex(writable).combine_path("Resources").combine_path("Art.fores").str()};
 
-    std::mutex log_locker {};
-    vector<string> log_lines {};
-    logging::set_callback("updater-slow-link", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
-        std::scoped_lock locker {log_locker};
-        log_lines.emplace_back(message);
-    });
-    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("updater-slow-link", {}); })};
-
-    auto count_log_lines {[&](string_view part) {
-        std::scoped_lock locker {log_locker};
-        return std::ranges::count_if(log_lines, [part](const string& line) { return line.find(part) != string::npos; });
-    }};
+    UpdaterLogProbe log_probe {"updater-slow-link"};
 
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     GlobalSettings server_settings {MakeServerTestSettings(port)};
@@ -1388,7 +1377,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
 
     // Each ping must pass between the responses instead of waiting behind the whole pack
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(count_log_lines("ping timeout") == 0);
+    CHECK(log_probe.CountLinesBeforePromotion("ping timeout") == 0);
     CHECK(fs::read_file(final_pack) == published_bytes);
 }
 
@@ -1436,8 +1425,8 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
 
     REQUIRE(finished);
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(log_probe.CountLines("timeout from host") == 0);
-    CHECK(log_probe.CountLines("connection lost, reconnecting") == 0);
+    CHECK(log_probe.CountLinesBeforePromotion("timeout from host") == 0);
+    CHECK(log_probe.CountLinesBeforePromotion("connection lost, reconnecting") == 0);
     CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
 }
 

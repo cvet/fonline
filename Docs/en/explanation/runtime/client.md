@@ -435,10 +435,12 @@ overlapping coordinates, discards removed fields, and may invalidate field
 addresses. Unload releases the tables and every block.
 
 Each field carries its own `Light`, the strongest colour of the light sources
-applied to it. `MapView::SetupSpriteLight()` points a map sprite at the light of
-its hex and the two neighbours its corner type reads, writing those fields so
-that later light changes reach the stored addresses. Light storage therefore
-follows the touched fields instead of the map area.
+applied to it. A map sprite keeps pointers to the light of its hex and two
+neighbours so later changes reach it directly. `MapView::SetupSpriteLight()`
+normally selects the neighbours by corner type. At a shared edge of two
+[item strips](../rendering/index.md#strips-of-items-with-sprite-geometry),
+each strip uses the other strip's hex as its neighbour. Light storage grows
+with the fields touched.
 
 Only sprites drawn after the light pass take this per-hex light. Sprites below
 `DrawOrderType::PreLight` (tiles and flat static items) are composited under the

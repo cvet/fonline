@@ -2226,13 +2226,13 @@ TEST_CASE("FullMapSpectatorsReceiveCritterEntryWithoutRecipientCover", "[server]
         ptr<ServerConnection> distant_connection {distant->GetConnection()};
 
         for (ptr<ServerConnection> connection : {full_connection, bounded_connection, distant_connection}) {
-            auto out_buf {connection->WriteBuf()};
+            ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
             out_buf->ResetBuf();
         }
 
         auto check_message = [](ptr<ServerConnection> connection, NetMessage expected, string_view observer) {
             INFO(observer);
-            auto out_buf {connection->WriteBuf()};
+            ServerConnection::OutBufAccessor out_buf {connection, std::nullopt};
             NetInBuffer packet {8};
             packet.AddData(out_buf->GetData());
             REQUIRE(packet.NeedProcess());
@@ -2263,7 +2263,7 @@ TEST_CASE("FullMapSpectatorsReceiveCritterEntryWithoutRecipientCover", "[server]
         check_message(full_connection, NetMessage::AddCritter, "full-map entry");
         check_message(bounded_connection, NetMessage::AddCritter, "bounded entry");
         {
-            auto out_buf {distant_connection->WriteBuf()};
+            ServerConnection::OutBufAccessor out_buf {distant_connection, std::nullopt};
             CHECK(out_buf->IsEmpty());
         }
 
@@ -2274,7 +2274,7 @@ TEST_CASE("FullMapSpectatorsReceiveCritterEntryWithoutRecipientCover", "[server]
         check_message(full_connection, NetMessage::RemoveCritter, "full-map removal");
         check_message(bounded_connection, NetMessage::RemoveCritter, "bounded removal");
         {
-            auto out_buf {distant_connection->WriteBuf()};
+            ServerConnection::OutBufAccessor out_buf {distant_connection, std::nullopt};
             CHECK(out_buf->IsEmpty());
         }
     }));
