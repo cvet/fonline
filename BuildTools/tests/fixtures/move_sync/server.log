@@ -1,17 +1,51 @@
 [07/11/26] [12:30:01] Start server
-[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4812041000 st=1778140800041 cr=1001 player=Actor client_start=100,100 server_hex=100,100 steps=4 bridge=0 joined=0 truncated=0 speed=70 late_ms=0 rtt_ms=80
-[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4812041000 st=1778140800041 cr=1001 uid=7 start=100,100 end=104,100 whole_ms=1200 offset_ms=40 lease_ms=0 speed=70 was_moving=0 initiator=Actor
-[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=send t=4812041000 st=1778140800041 cr=1001 to=Observer own=0 kind=move hex=100,100 end=104,100 offset_ms=40
-[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812306000 st=1778140800306 cr=1001 uid=7 hex=101,100 elapsed_ms=305 runtime_ms=305
-[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812606000 st=1778140800606 cr=1001 uid=7 hex=102,100 elapsed_ms=605 runtime_ms=605
-[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812906000 st=1778140800906 cr=1001 uid=7 hex=103,100 elapsed_ms=905 runtime_ms=905
-[07/11/26] [12:30:08] [ServerPool-0] MOVESYNC side=srv ev=step t=4813206000 st=1778140801206 cr=1001 uid=7 hex=104,100 elapsed_ms=1205 runtime_ms=1205
-[07/11/26] [12:30:08] [ServerPool-1] MOVESYNC side=srv ev=finish_req t=4813243000 st=1778140801243 cr=1001 reported_end=104,100 client_hex=104,100 server_hex=104,100 remaining_ms=-1 allowed_ms=-1 rtt_ms=80 outcome=not_moving
-[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4816041000 st=1778140804041 cr=1001 player=Actor client_start=104,100 server_hex=104,100 steps=3 bridge=0 joined=0 truncated=0 speed=70 late_ms=0 rtt_ms=80
-[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4816041000 st=1778140804041 cr=1001 uid=8 start=104,100 end=107,100 whole_ms=900 offset_ms=40 lease_ms=0 speed=70 was_moving=0 initiator=Actor
-[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=send t=4816041000 st=1778140804041 cr=1001 to=Observer own=0 kind=move hex=104,100 end=107,100 offset_ms=40
-[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=step t=4816306000 st=1778140804306 cr=1001 uid=8 hex=105,100 elapsed_ms=305 runtime_ms=305
-[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=stop t=4816610000 st=1778140804610 cr=1001 uid=8 reason=8 hex=105,100 broadcast=all
-[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=send t=4816610000 st=1778140804610 cr=1001 to=Actor own=1 kind=pos hex=105,100
-[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=send t=4816610000 st=1778140804610 cr=1001 to=Observer own=0 kind=pos hex=105,100
-[07/11/26] [12:30:14] Server stopped
+[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4812041000 st=1778140800041 cr=1001 player=Actor client_start=100,100 server_hex=100,100 steps=4 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=40 rtt_ms=80
+[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4812041000 st=1778140800041 cr=1001 revision=7 start=100,100 end=104,100 start_off=0,0 end_off=0,0 whole_ms=1200 offset_ms=40 lease_ms=0 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:07] [ServerPool-1] MOVESYNC side=srv ev=send t=4812041000 st=1778140800041 cr=1001 to=Observer own=0 kind=move hex=100,100 end=104,100 offset_ms=40 order=0 refusal=0
+[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812306000 st=1778140800306 cr=1001 revision=7 hex=101,100 elapsed_ms=305 runtime_ms=305 observed=1
+[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812606000 st=1778140800606 cr=1001 revision=7 hex=102,100 elapsed_ms=605 runtime_ms=605 observed=1
+[07/11/26] [12:30:07] [ServerPool-0] MOVESYNC side=srv ev=step t=4812906000 st=1778140800906 cr=1001 revision=7 hex=103,100 elapsed_ms=905 runtime_ms=905 observed=1
+[07/11/26] [12:30:08] [ServerPool-0] MOVESYNC side=srv ev=step t=4813206000 st=1778140801206 cr=1001 revision=7 hex=104,100 elapsed_ms=1205 runtime_ms=1205 observed=1
+[07/11/26] [12:30:08] [ServerPool-1] MOVESYNC side=srv ev=finish_req t=4813243000 st=1778140801243 cr=1001 reported_end=104,100 client_hex=104,100 server_hex=104,100 remaining_ms=-1 allowed_ms=-1 claim_ms=-1 rtt_ms=80 outcome=not_moving
+[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4816041000 st=1778140804041 cr=1001 player=Actor client_start=104,100 server_hex=104,100 steps=3 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=40 rtt_ms=80
+[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4816041000 st=1778140804041 cr=1001 revision=9 start=104,100 end=107,100 start_off=0,0 end_off=0,0 whole_ms=900 offset_ms=40 lease_ms=0 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:11] [ServerPool-1] MOVESYNC side=srv ev=send t=4816041000 st=1778140804041 cr=1001 to=Observer own=0 kind=move hex=104,100 end=107,100 offset_ms=40 order=0 refusal=0
+[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=step t=4816306000 st=1778140804306 cr=1001 revision=9 hex=105,100 elapsed_ms=305 runtime_ms=305 observed=1
+[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=stop t=4816610000 st=1778140804610 cr=1001 revision=9 reason=8 hex=105,100 off=12,0 broadcast=all elapsed_ms=600 runtime_ms=609
+[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=send t=4816610000 st=1778140804610 cr=1001 to=Actor own=1 kind=pos hex=105,100 off=12,0 order=2 refusal=0
+[07/11/26] [12:30:11] [ServerPool-0] MOVESYNC side=srv ev=send t=4816610000 st=1778140804610 cr=1001 to=Observer own=0 kind=pos hex=105,100 off=12,0 order=0 refusal=0
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4819041000 st=1778140807041 cr=1001 player=Actor client_start=105,100 server_hex=105,100 steps=6 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=0 rtt_ms=80
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4819041000 st=1778140807041 cr=1001 revision=11 start=105,100 end=111,100 start_off=12,0 end_off=0,0 whole_ms=1800 offset_ms=0 lease_ms=600 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=send t=4819041000 st=1778140807041 cr=1001 to=Observer own=0 kind=move hex=105,100 end=111,100 offset_ms=0 order=0 refusal=0
+[07/11/26] [12:30:14] [ServerPool-0] MOVESYNC side=srv ev=step t=4819346000 st=1778140807346 cr=1001 revision=11 hex=106,100 elapsed_ms=300 runtime_ms=305 observed=1
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=lease_req t=4819351000 st=1778140807351 cr=1001 revision=11 seq=3 lease_ms=1200 late_ms=0 catchup_ms=0 elapsed_ms=300
+[07/11/26] [12:30:14] [ServerPool-0] MOVESYNC side=srv ev=step t=4819646000 st=1778140807646 cr=1001 revision=11 hex=107,100 elapsed_ms=600 runtime_ms=605 observed=1
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=speed_change t=4819761000 st=1778140807761 cr=1001 revision=11 old_speed=107 speed=214 hex=107,100 elapsed_ms=600 runtime_ms=720 rebased_ms=300 whole_ms=900
+[07/11/26] [12:30:14] [ServerPool-0] MOVESYNC side=srv ev=step t=4819851000 st=1778140807851 cr=1001 revision=11 hex=108,100 elapsed_ms=450 runtime_ms=450 observed=1
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=stopmove_req t=4819901000 st=1778140807901 cr=1001 client_hex=108,100 server_hex=108,100 reconciled=1 final_hex=108,100 after_end=0 claim_ms=40 accepted=1 late_ms=0 rtt_ms=80
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=stop t=4819901000 st=1778140807901 cr=1001 revision=11 reason=14 hex=108,100 off=-15,0 broadcast=custom elapsed_ms=460 runtime_ms=500
+[07/11/26] [12:30:14] [ServerPool-1] MOVESYNC side=srv ev=send t=4819901000 st=1778140807901 cr=1001 to=Observer own=0 kind=pos hex=108,100 off=-15,0 order=0 refusal=0
+[07/11/26] [12:30:17] [ServerPool-1] MOVESYNC side=srv ev=send t=4822041000 st=1778140810041 cr=1001 to=Actor own=1 kind=pos hex=108,100 off=-15,0 order=5 refusal=1
+[07/11/26] [12:30:17] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4822540000 st=1778140810540 cr=1001 player=Actor client_start=108,100 server_hex=108,100 steps=4 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=0 rtt_ms=80
+[07/11/26] [12:30:17] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4822540000 st=1778140810540 cr=1001 revision=13 start=108,100 end=104,100 start_off=-15,0 end_off=0,0 whole_ms=1200 offset_ms=0 lease_ms=0 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:17] [ServerPool-1] MOVESYNC side=srv ev=send t=4822540000 st=1778140810540 cr=1001 to=Observer own=0 kind=move hex=108,100 end=104,100 offset_ms=0 order=0 refusal=0
+[07/11/26] [12:30:17] [ServerPool-1] MOVESYNC side=srv ev=send t=4822640000 st=1778140810640 cr=1001 to=Actor own=1 kind=move hex=108,100 end=104,100 offset_ms=100 order=7 refusal=2
+[07/11/26] [12:30:17] [ServerPool-0] MOVESYNC side=srv ev=step t=4822845000 st=1778140810845 cr=1001 revision=13 hex=107,100 elapsed_ms=300 runtime_ms=305 observed=1
+[07/11/26] [12:30:18] [ServerPool-1] MOVESYNC side=srv ev=stopmove_req t=4823040000 st=1778140811040 cr=1001 client_hex=107,100 server_hex=107,100 reconciled=0 final_hex=107,100 after_end=0 claim_ms=80 accepted=0 late_ms=0 rtt_ms=80
+[07/11/26] [12:30:18] [ServerPool-1] MOVESYNC side=srv ev=stop t=4823040000 st=1778140811040 cr=1001 revision=13 reason=14 hex=107,100 off=-8,0 broadcast=all elapsed_ms=500 runtime_ms=500
+[07/11/26] [12:30:18] [ServerPool-1] MOVESYNC side=srv ev=send t=4823040000 st=1778140811040 cr=1001 to=Actor own=1 kind=pos hex=107,100 off=-8,0 order=8 refusal=0
+[07/11/26] [12:30:18] [ServerPool-1] MOVESYNC side=srv ev=send t=4823040000 st=1778140811040 cr=1001 to=Observer own=0 kind=pos hex=107,100 off=-8,0 order=0 refusal=0
+[07/11/26] [12:30:20] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4825041000 st=1778140813041 cr=1001 player=Actor client_start=107,100 server_hex=107,100 steps=2 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=0 rtt_ms=80
+[07/11/26] [12:30:20] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4825041000 st=1778140813041 cr=1001 revision=15 start=107,100 end=105,100 start_off=-8,0 end_off=0,0 whole_ms=600 offset_ms=0 lease_ms=0 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:20] [ServerPool-1] MOVESYNC side=srv ev=send t=4825041000 st=1778140813041 cr=1001 to=Observer own=0 kind=move hex=107,100 end=105,100 offset_ms=0 order=0 refusal=0
+[07/11/26] [12:30:20] [ServerPool-0] MOVESYNC side=srv ev=step t=4825346000 st=1778140813346 cr=1001 revision=15 hex=106,100 elapsed_ms=300 runtime_ms=305 observed=1
+[07/11/26] [12:30:20] [ServerPool-1] MOVESYNC side=srv ev=finish_req t=4825632000 st=1778140813632 cr=1001 reported_end=105,100 client_hex=105,100 server_hex=106,100 remaining_ms=9 allowed_ms=90 claim_ms=9 rtt_ms=80 outcome=over_allowance
+[07/11/26] [12:30:20] [ServerPool-0] MOVESYNC side=srv ev=step t=4825646000 st=1778140813646 cr=1001 revision=15 hex=105,100 elapsed_ms=600 runtime_ms=605 observed=1
+[07/11/26] [12:30:20] [ServerPool-0] MOVESYNC side=srv ev=stop t=4825646000 st=1778140813646 cr=1001 revision=15 reason=1 hex=105,100 off=0,0 broadcast=custom elapsed_ms=600 runtime_ms=605
+[07/11/26] [12:30:20] [ServerPool-1] MOVESYNC side=srv ev=send t=4825990000 st=1778140813990 cr=1001 to=Actor own=1 kind=pos hex=105,100 off=0,0 order=9 refusal=0
+[07/11/26] [12:30:21] [ServerPool-1] MOVESYNC side=srv ev=move_req t=4826040000 st=1778140814040 cr=1001 player=Actor client_start=105,100 server_hex=105,100 steps=2 bridge=0 caught_up=0 claim_ms=0 joined=0 truncated=0 speed=107 late_ms=0 catchup_ms=0 rtt_ms=80
+[07/11/26] [12:30:21] [ServerPool-1] MOVESYNC side=srv ev=move_start t=4826040000 st=1778140814040 cr=1001 revision=17 start=105,100 end=107,100 start_off=0,0 end_off=0,0 whole_ms=600 offset_ms=0 lease_ms=0 speed=107 was_moving=0 initiator=Actor observed=1
+[07/11/26] [12:30:21] [ServerPool-1] MOVESYNC side=srv ev=send t=4826040000 st=1778140814040 cr=1001 to=Observer own=0 kind=move hex=105,100 end=107,100 offset_ms=0 order=0 refusal=0
+[07/11/26] [12:30:21] [ServerPool-1] MOVESYNC side=srv ev=send t=4826200000 st=1778140814200 cr=1001 to=Actor own=1 kind=teleport hex=140,100 moving=0
+[07/11/26] [12:30:21] [ServerPool-1] MOVESYNC side=srv ev=send t=4826200000 st=1778140814200 cr=1001 to=Observer own=0 kind=teleport hex=140,100 moving=0
+[07/11/26] [12:30:23] Server stopped

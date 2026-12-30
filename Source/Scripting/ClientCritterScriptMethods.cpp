@@ -589,6 +589,16 @@ FO_SCRIPT_API void Client_Critter_HoldDirectMove(ptr<CritterView> self)
     engine->HoldDirectMove(hex_cr);
 }
 
+// Lets go of a direction held through MoveToDir. The movement made for it stops here, like StopMove, while one the server
+// has ordered since plays on. Does nothing without a held direction; throws when the critter is off-map
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_ReleaseDirectMove(ptr<CritterView> self)
+{
+    auto hex_cr {RequireHexCritter(self)};
+    auto engine {self->GetEngine()};
+    engine->ReleaseDirectMove(hex_cr);
+}
+
 // Stops the current client-side movement of this map critter; throws when the critter is not on the loaded map
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Critter_StopMove(ptr<CritterView> self)

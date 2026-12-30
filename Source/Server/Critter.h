@@ -54,7 +54,10 @@ public:
     [[nodiscard]] auto GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>;
     [[nodiscard]] auto GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&;
     [[nodiscard]] auto IsMoving() const noexcept -> bool;
+    [[nodiscard]] auto HasMovementObservers() -> bool;
     [[nodiscard]] auto GetMovingRevision() const noexcept -> uint64_t;
+    // Changes with every stop the game makes, of a standing critter too. The end of a way and a blocked hex leave it alone
+    [[nodiscard]] auto GetStopRevision() const noexcept -> uint64_t { return _stopRevision; }
     [[nodiscard]] auto GetLastMovingRevision() const noexcept -> uint64_t;
     [[nodiscard]] auto GetMoving() const noexcept -> nptr<const MovingContext>;
     [[nodiscard]] auto GetMoving() noexcept -> nptr<MovingContext>;
@@ -64,9 +67,13 @@ public:
     [[nodiscard]] auto GetReservedMoveDestination() const noexcept -> optional<mpos>;
     [[nodiscard]] auto GetMoveDestinations() const -> small_vector<mpos, 2>;
     [[nodiscard]] auto GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>;
+    [[nodiscard]] auto GetMovingOrFinished() noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanMoving(uint32_t plan_seq) noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanDistanceShift() const noexcept -> float32_t { return _playerPlanDistanceShift; }
     [[nodiscard]] auto GetPlayerMovingPlayerId() const noexcept -> ident_t { return _playerMovingPlayerId; }
+    [[nodiscard]] auto GetStandingSince() const noexcept -> nanotime { return _standingSince; }
+    // Whether the game has put a standing critter where it is, on the map it was on already
+    [[nodiscard]] auto IsPlacedByGame() const noexcept -> bool { return _placedByGame; }
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
@@ -89,6 +96,9 @@ public:
     void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
     auto TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool;
     void StopMoving(MovingState reason = MovingState::Stopped);
+    void SetStandingSince(nanotime time);
+    void MarkPlacedByGame();
+    void UnmarkPlacedByGame();
     void SetReservedMoveDestination(optional<mpos> hex);
     void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
@@ -164,6 +174,7 @@ private:
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
     uint64_t _movingRevision {};
     uint64_t _lastMovingRevision {};
+    uint64_t _stopRevision {};
     uint64_t _playerMovingRevision {};
     ident_t _playerMovingPlayerId {};
     ident_t _playerMovingActorId {};
@@ -176,6 +187,9 @@ private:
     float32_t _playerPlanDistanceShift {};
     timespan _moveCatchUpDebt {};
     nanotime _moveCatchUpTime {};
+    // When a standing critter came to its place, by walking there or by being put there
+    nanotime _standingSince {};
+    bool _placedByGame {};
     refcount_nptr<MovingContext> _moving {};
     refcount_nptr<MovingContext> _lastMoving {};
     // A script-owned move destination that the map index reports beside the end hex of the active movement

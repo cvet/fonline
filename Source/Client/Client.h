@@ -145,6 +145,8 @@ public:
     // path to a point far ahead; see ProcessDirectMove
     void CritterMoveTo(ptr<CritterHexView> cr, variant<tuple<mpos, ipos16, int32_t>, mdir> pos_or_dir, int32_t speed);
     void HoldDirectMove(ptr<CritterHexView> cr);
+    // Lets go of a held direction. The movement made for it ends here; one the server has ordered since plays on
+    void ReleaseDirectMove(ptr<CritterHexView> cr);
     void CritterLookTo(ptr<CritterHexView> cr, mdir dir);
     void CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex);
     // Writes one client-side MOVESYNC line tagged with this client's chosen critter as the viewer, so several
@@ -402,6 +404,9 @@ protected:
         ipos16 RayHexOffset {};
     };
 
+    // Whether the player has given the critter a newer order than a state of its movement takes into account. The server
+    // still carries that order out or refuses it, so what it said before changes nothing here
+    auto IsMoveStateOutdated(ptr<const CritterHexView> cr, string_view kind, uint32_t order_seq) -> bool;
     auto IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool;
     void SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed);
     void ProcessDirectMove();
@@ -521,7 +526,9 @@ protected:
     optional<nanotime> _departedMapReleaseTime {};
     refcount_nptr<CritterView> _chosen {};
     optional<DirectMoveIntent> _directMove {};
-    uint32_t _directPlanSeq {};
+    // Orders are numbered, and every movement state of the server names the newest one it takes into account
+    uint32_t _moveOrderSeq {};
+    uint32_t _moveRefusals {};
     // Frames per trace window, so a movement measurement taken on a starved machine can tell itself apart
     nanotime _frameHealthStart {};
     nanotime _frameHealthLast {};

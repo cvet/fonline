@@ -657,7 +657,8 @@ TEST_CASE("ServerOutgoingMessageFailurePreservesCompletedFrames")
         whole_time = timespan {std::chrono::milliseconds {2147483648LL}};
     }
 
-    auto moving {safe_alloc::make_refcounted<MovingContext>(msize {40, 40}, uint16_t {100}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, nanotime {}, elapsed, mpos {20, 20}, ipos16 {}, ipos16 {}, whole_time)};
+    auto moving {safe_alloc::make_refcounted<MovingContext>(msize {40, 40}, uint16_t {100}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, nanotime {}, elapsed, mpos {20, 20}, ipos16 {}, ipos16 {})};
+    moving->SetWholeTime(whole_time);
     REQUIRE_NOTHROW(moving->ValidateRuntimeState());
 
     {

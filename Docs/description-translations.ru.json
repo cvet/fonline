@@ -4550,6 +4550,10 @@
           "source_sha256": "b37d96d3988fac4e412a1333201420ad831577dc72e50079a6365a72aaec2b14",
           "translation": "Повторно применяет масштаб и представление движения существа на карте и обновляет его базовую визуальную анимацию при отсутствии активной явной анимации; выбрасывает исключение вне карты."
         },
+        "/symbols/@id=script.method.client.Critter.ReleaseDirectMove/description": {
+          "source_sha256": "76e7c16a9c93764c9216279b0b7ad4df9f9db785d11183874307754e7144cef4",
+          "translation": "Отпускает направление, удерживаемое через MoveToDir. Начатое ради него движение останавливается здесь же, как при StopMove, а заказанное с тех пор сервером продолжается. Без удерживаемого направления ничего не делает; выбрасывает исключение, если существо вне карты."
+        },
         "/symbols/@id=script.method.client.Critter.RunParticle/description": {
           "source_sha256": "f4c3c7c151a7c5a26e6e1b25b281988aa0d971d169ca8241483998e256e6a747",
           "translation": "Запускает именованную частицу на кости загруженной 3D-модели существа с заданным смещением; ничего не делает для 2D или сборок без 3D и выбрасывает исключение вне карты."
@@ -5345,6 +5349,10 @@
         "/symbols/@id=script.method.client.Game.SimulateKeyboardPress/description": {
           "source_sha256": "9aea84818f0faccff563c08b950f1e18e896af2ff4fdaa1c4cd0ef01d14cb217",
           "translation": "Внедряет нажатие key1, полное нажатие и отпускание key2, затем отпускание key1, пропуская каждое значение KeyCode::None и ничего не делая, если оба значения равны None."
+        },
+        "/symbols/@id=script.method.client.Game.SimulateLinkDelay/description": {
+          "source_sha256": "1a42961ff392feb49e90b652e628bf5723a0c1a70dbfd547b2c866f1bbc1b9c9",
+          "translation": "Задерживает сообщения работающего соединения в обе стороны до следующего вызова: каждое на время от половины до полного delayMs и ещё не больше чем на jitterMs."
         },
         "/symbols/@id=script.method.client.Game.SimulateMouseClick/description": {
           "source_sha256": "42e30d4db63add47ae22faeefa3bf20a4770ae1ae9e66f357ebd70621f43e244",
@@ -10087,8 +10095,8 @@
           "translation": "Число гексов впереди игрока, до которых сервер и наблюдатели могут проиграть план удерживаемого направления; ограничивает движение при зависании линии игрока"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetImmediateAngle/description": {
-          "source_sha256": "1442855107c6090697512226f1fb446c283b3acf03788eb9e994aec5566b61aa",
-          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу"
+          "source_sha256": "21418397484a124486851e2316e2a83f7fadde9bef835f406a5fb49cad60c99a",
+          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу; меньший, в том числе на 45 градусов между соседними клавишами, ждёт DirectMoveRetargetMinMs"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetMinMs/description": {
           "source_sha256": "94737c867ab89b4a2fe6bc33e3b24a10e0c072cdfa8cb5f1a6e177e9b5956bca",
@@ -10803,8 +10811,8 @@
           "translation": "Пользовательская версия метаданных для имитации клиента, запечённого отдельно от сервера"
         },
         "/symbols/@id=setting.common.Network.LinkDelayRebaseMs/description": {
-          "source_sha256": "d09c6a0d9130b6c07624952994d85b23a317abe493f66c3682f4a82fcafdd776",
-          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, новое время прохода становится обычным"
+          "source_sha256": "0913d57043a66d2239533b542d5a989c0a3d82c26ab81c53e65c13bb21686a3d",
+          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, линия замедлилась насовсем, и новое время прохода становится обычным. Для сервера сообщение клиента опаздывает не больше, чем дольше всего молчало его соединение за это же время"
         },
         "/symbols/@id=setting.common.Network.LinkDelayWindowMs/description": {
           "source_sha256": "737a152857a726f9fda6b4709b9d4d3f85fff46db0e27ff53edbbec52897f775",
@@ -11235,8 +11243,8 @@
           "translation": "Максимальное число строк серверного лога в UI"
         },
         "/symbols/@id=setting.server.Server.MoveBridgeCatchUpMaxMs/description": {
-          "source_sha256": "f356e84be3026336bc50b3451d36ff13a66699860c35d0e3b12cbddc04c46e2b",
-          "translation": "Сколько времени ходьбы в миллисекундах существо может выиграть сразу, когда его переносят к началу нового плана игрока; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит этот путь в составе плана"
+          "source_sha256": "937592a76c25c7a5a14b3959210381e35a55f6bec69d936e4470f7d306578e5e",
+          "translation": "На сколько миллисекунд ходьбы приказы, остановки и прибытия игрока могут переставить существо с места, куда его привело его движение; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит путь к началу нового плана в составе плана, останавливается там, где оно находится на сервере, а раннее сообщение о прибытии не засчитывается"
         },
         "/symbols/@id=setting.server.Server.MoveBridgeReportHexes/description": {
           "source_sha256": "739cabff521eafd8c2911bb72cb1602a2ecd294e3efecabf96de3fd345dd5171",

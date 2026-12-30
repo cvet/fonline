@@ -123,6 +123,18 @@ auto Critter::IsMoving() const noexcept -> bool
     return !!_moving;
 }
 
+auto Critter::HasMovementObservers() -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    // Include the controlling player even when its predicted route needs no echo
+    if (HasPlayer() || std::ranges::any_of(_visibleCrWhoSeeMe, [](ptr<Critter> viewer) { return viewer->HasPlayer(); })) {
+        return true;
+    }
+
+    return !GetMapSpectators().empty();
+}
+
 auto Critter::GetMovingRevision() const noexcept -> uint64_t
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -201,6 +213,14 @@ auto Critter::GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>
     }
 
     return _lastMoving;
+}
+
+// The plan that tells where the critter has been lately: the one it walks, or its player's last one as long as nothing
+// has moved or stopped the critter since that ran out
+auto Critter::GetMovingOrFinished() noexcept -> nptr<MovingContext>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    return _moving ? nptr<MovingContext> {_moving} : GetFinishedPlayerMoving();
 }
 
 // The plan the controlling player started under this number, while the critter still walks it
@@ -422,6 +442,7 @@ void Critter::SetMoving(refcount_ptr<MovingContext> moving)
 
     _moving = std::move(moving);
     _movingRevision = _engine->NextRevision();
+    _placedByGame = false;
     RefreshMapMoveDestinations();
     SetMovingSpeed(numeric_cast<int32_t>(_moving->GetSpeed()));
 }
@@ -443,8 +464,8 @@ void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_
     _playerPlanDistanceShift = plan_distance_shift;
 }
 
-// Time the critter was brought ahead by was never seen walked. It is given back slower than it passes, so a client that
-// keeps claiming to stand further on cannot outrun its speed for long
+// Time the critter was brought ahead by was never seen walked. It is given back at a quarter of real time, so whatever
+// a client claims, its critter gains no more than that on its speed once the allowance is spent
 auto Critter::TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -474,18 +495,54 @@ void Critter::StopMoving(MovingState reason)
         _playerMovingActorId = {};
         _playerPlanSeq = 0;
     }
+    if (reason != MovingState::Success && reason != MovingState::HexBusy) {
+        _stopRevision = _engine->NextRevision();
+    }
 
+    // What the game does to a standing critter ends the time an order may be dated back into
     if (!_moving) {
+        if (reason != MovingState::Success) {
+            _standingSince = _engine->GameTime.GetFrameTime();
+        }
+
         return;
     }
 
     _moving->Complete(reason);
+
+    // The plan's clock may have come to this place some time ago: at its end, at its lease or where its player stopped
+    nanotime current_time {_engine->GameTime.GetFrameTime()};
+    timespan stood_time {_moving->GetUnheldElapsedTime(current_time) - std::min(_moving->GetElapsedTime(), _moving->GetWholeTime())};
+    _standingSince = current_time - std::max(stood_time, timespan::zero);
+
     _lastMoving = _moving;
     _lastMovingRevision = _movingRevision;
     _moving.reset();
     _movingRevision = _engine->NextRevision();
     RefreshMapMoveDestinations();
     SetMovingSpeed(0);
+}
+
+void Critter::SetStandingSince(nanotime time)
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    _standingSince = time;
+}
+
+void Critter::MarkPlacedByGame()
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    _standingSince = _engine->GameTime.GetFrameTime();
+    _placedByGame = true;
+}
+
+void Critter::UnmarkPlacedByGame()
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    _placedByGame = false;
 }
 
 void Critter::SetReservedMoveDestination(optional<mpos> hex)
@@ -540,9 +597,8 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!GetIsAttached(), "Is attached is already set");
     FO_VERIFY_AND_THROW(!HasAttachedCritters(), "Has attached critters is already set");
 
-    if (IsMoving()) {
-        StopMoving(MovingState::Stopped);
-    }
+    // A standing critter leaves its finished way too: from here on it is where the other one carries it
+    StopMoving(MovingState::Stopped);
 
     cr->AddAttachedCritter(this);
     _attachmentRevision = _engine->NextRevision();
@@ -566,6 +622,7 @@ void Critter::DetachFromCritter(bool publish)
 
     cr->RemoveAttachedCritter(this);
     _attachmentRevision = _engine->NextRevision();
+    _standingSince = _engine->GameTime.GetFrameTime();
     SetIsAttached(false);
     SetAttachMaster({});
 

@@ -23820,6 +23820,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.305-dev, Changed and Migration.",
       "compatibility": "The key and saved enum names stay valid with those declarations. The Engine no longer resets the value of a new item or of an item that leaves an inventory. Verify text overrides, a saved nonzero value and a missing key separately.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.e21b978a9a38b93c",
+      "baseline_contract_sha256": "5625b9d7b3b4e93685de29ccc2df639792b148dc434f7829865b1fe1f620ae62",
+      "current_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the client methods Critter.ReleaseDirectMove and Game.SimulateLinkDelay. Its symbol count changes from 2655 to 2657.",
+      "migration": "Regenerate the API catalog and native bindings and rebuild all roles. No existing call needs rewriting.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Added.",
+      "compatibility": "Both methods are additive. Recompile scripts, rebake and ship server and client together at compatibility marker 0 0 105.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.9b982d6581a1f446",
+      "baseline_contract_sha256": "5625b9d7b3b4e93685de29ccc2df639792b148dc434f7829865b1fe1f620ae62",
+      "current_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "classification": "breaking",
+      "rationale": "Movement orders carry a number and the time they were given, and the movement messages name the newest order that they take into account. An old endpoint would misread these payloads.",
+      "migration": "Advance MigrationRule Version from 0 0 104 to 0 0 105. Rebuild, rebake and deploy or revert the matching binaries and resources together.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Changed and Migration.",
+      "compatibility": "An old endpoint must fail the compatibility check before reading the new payloads. The updater version is unchanged.",
+      "owner": "networking"
     }
   ]
 }

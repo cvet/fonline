@@ -479,7 +479,8 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             }
 
             move.Write(ipos16 {});
-            move.Write<uint32_t>(1);
+            move.Write<uint32_t>(1); // Order number
+            move.Write<uint32_t>(0); // Known refusals
             move.Write(lease_distance);
             move.Write(move_stamp);
             move.EndMsg();
@@ -520,6 +521,8 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             }
 
             if (msg == NetMessage::SendStopCritterMove) {
+                dir.Write<uint32_t>(1); // Order number
+                dir.Write<uint32_t>(0); // Known refusals
                 dir.Write(now_ms);
             }
 
@@ -1434,6 +1437,12 @@ TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
     failed = false;
     (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
     CHECK_FALSE(failed);
+
+    // The pings have shown the usual transit of the link. A message about something older says how old it is: the server
+    // answers for its own stamps, so the whole time counts
+    timespan late_time {connection->RegisterSenderTime((nanotime::now() - std::chrono::seconds {4}).milliseconds(), nanotime::now())};
+    CHECK(late_time >= timespan {std::chrono::milliseconds {3500}});
+    CHECK(late_time <= timespan {std::chrono::milliseconds {4500}});
 }
 
 TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")

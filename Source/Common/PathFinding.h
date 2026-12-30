@@ -117,6 +117,10 @@ namespace PathFinding
     // Return the worst result in Blocked > DeferCritter > DeferGag > Passable order
     auto CheckHexWithMultihex(mpos hex, mdir dir, int32_t multihex, msize map_size, const function<HexBlockResult(mpos)>& check_hex) -> HexBlockResult;
 
+    // Names the place a standing critter is drawn at by the hex it lies in, unless the critter could not step into that hex
+    // from its own one. Return false and leave the place as it is then, and when the place is off the map
+    auto NormalizeStandingPlace(mpos& hex, ipos16& hex_offset, int32_t multihex, msize map_size, const function<bool(mpos)>& is_movable) -> bool;
+
     // Core pathfinding algorithm (A* with deferred routing through gags/critters)
     auto FindPath(const FindPathInput& input) -> FindPathOutput;
 
