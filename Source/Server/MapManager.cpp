@@ -456,7 +456,7 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>
 
         auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_ids[i], item_proto, make_nptr(&item_props))};
         item->SetEntityLock(nullptr);
-        BindStaticItemScripts(source_item->GetSourceMap().as_str(), item);
+        BindStaticItemScripts(source_item->GetSourceMap(), item);
         items.emplace_back(std::move(item));
     }
 
@@ -528,15 +528,17 @@ void MapManager::PrepareMapItems(ptr<Map> map, vector<ptr<StaticItem>>& dynamic_
 {
     FO_TRACE_ZONE(Map);
 
-    // Regeneration keeps permanent removals and leaves independently loaded runtime layers alone
-    vector<ptr<StaticItem>> static_items {};
+    // The baked span is stable across callbacks. Only prior removals require a separate snapshot
+    const_span<ptr<StaticItem>> initial_statics {map->GetStaticMap()->GetStaticItems()};
+    vector<ptr<StaticItem>> visible_statics {};
 
-    for (auto item : map->GetStaticMap()->GetStaticItems()) {
-        if (map->GetStaticItem(item->GetId())) {
-            static_items.emplace_back(item);
-        }
+    if (map->HasRemovedStaticItems()) {
+        visible_statics.assign(initial_statics.begin(), initial_statics.end());
+        std::erase_if(visible_statics, [map](ptr<StaticItem> item) { return !map->GetStaticItem(item->GetId()); });
+        initial_statics = visible_statics;
     }
 
+    vector<ptr<StaticItem>> static_items {initial_statics.begin(), initial_statics.end()};
     _engine->OnMapGenerate.Fire(map, static_items, dynamic_items);
     FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Map destroyed during generation");
 
@@ -551,9 +553,7 @@ void MapManager::PrepareMapItems(ptr<Map> map, vector<ptr<StaticItem>>& dynamic_
         }
     }
 
-    const_span<ptr<StaticItem>> baked {map->GetStaticMap()->GetStaticItems()};
-
-    if (std::ranges::equal(baked, static_items)) {
+    if (std::ranges::equal(initial_statics, static_items)) {
         return;
     }
 
@@ -574,7 +574,7 @@ void MapManager::PrepareMapItems(ptr<Map> map, vector<ptr<StaticItem>>& dynamic_
     vector<ident_t> removed {map->GetRemovedStaticItemIds()};
     size_t initial_count {removed.size()};
 
-    for (auto item : baked) {
+    for (auto item : initial_statics) {
         if (!retained.contains(item->GetId()) && map->GetStaticItem(item->GetId())) {
             removed.emplace_back(item->GetId());
         }

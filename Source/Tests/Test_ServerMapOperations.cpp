@@ -576,6 +576,10 @@ TEST_CASE("MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning", "[map]")
             NativeDataCaller::ReturnArg<Items&>(call.ArgsData[1], *call.Accessor, static_storage);
             NativeDataCaller::ReturnArg<Items&>(call.ArgsData[2], *call.Accessor, dynamic_storage);
         }
+        else if (calls == 3) {
+            statics.clear();
+            NativeDataCaller::ReturnArg<Items&>(call.ArgsData[1], *call.Accessor, static_storage);
+        }
 
         return Entity::EventResult::ContinueChain;
     };
@@ -629,11 +633,23 @@ TEST_CASE("MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning", "[map]")
     CHECK(map->IsRuntimeStaticItem(other_ids.front()));
     CHECK_FALSE(map->IsHexMovable(mpos {8, 8}));
 
-    REQUIRE(map->RemoveStaticItem(ident_t {32}));
-    CHECK(std::ranges::is_permutation(map->GetRemovedStaticItemIds(), original_static));
+    // An unchanged selection on regeneration sees only the surviving baked placement
     server->MapMngr.RegenerateMap(map);
-
     REQUIRE(calls == 2);
+    CHECK(static_ids == vector<ident_t> {ident_t {32}});
+    CHECK(map->GetRemovedStaticItemIds() == vector<ident_t> {ident_t {31}});
+    CHECK(map->GetStaticItem(ident_t {32}));
+    CHECK(map->IsRuntimeStaticItem(other_ids.front()));
+
+    // Clearing that selection removes only the survivor and preserves the independent layer
+    server->MapMngr.RegenerateMap(map);
+    REQUIRE(calls == 3);
+    CHECK(static_ids == vector<ident_t> {ident_t {32}});
+    CHECK(std::ranges::is_permutation(map->GetRemovedStaticItemIds(), original_static));
+    CHECK(map->IsRuntimeStaticItem(other_ids.front()));
+
+    server->MapMngr.RegenerateMap(map);
+    REQUIRE(calls == 4);
     CHECK(before_spawn);
     CHECK(static_ids.empty());
     CHECK(std::ranges::is_permutation(dynamic_ids, original_dynamic));
