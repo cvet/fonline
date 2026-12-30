@@ -145,6 +145,7 @@ void DataBaseSQLite::InitializeRuntime()
 
 // Ids one batch read binds to a single `key IN (...)` statement, far below SQLITE_MAX_VARIABLE_NUMBER
 static constexpr size_t SQLITE_BATCH_READ_SIZE {1000};
+static constexpr int32_t SQLITE_BUSY_TIMEOUT_MS {5000};
 
 class DbSQLite final : public DataBaseImpl
 {
@@ -297,6 +298,10 @@ protected:
 
         VerifyCollection(collection_name);
 
+        // Another process can change the same record between the read and the write, so both share one transaction
+        Execute("BEGIN IMMEDIATE", collection_name);
+        auto rollback {scope_fail([&]() FO_TSA_REQUIRES(_storageLocker) noexcept { RollbackTransaction(collection_name); })};
+
         auto actual_doc {GetRecordUnlocked(collection_name, id)};
 
         if (actual_doc.Empty()) {
@@ -311,6 +316,7 @@ protected:
         string sql {strex("UPDATE {} SET value = ?2 WHERE key = ?1", QuoteIdentifier(collection_name.as_str())).str()};
 
         WriteDocument(sql, collection_name, id, key, actual_doc);
+        Execute("COMMIT", collection_name);
     }
 
     void DeleteRecord(hstring collection_name, const DataBaseKey& id) override
@@ -330,6 +336,33 @@ protected:
         while (stmt.Step()) {
             // No rows are produced; drain for symmetry with the other statements
         }
+    }
+
+    auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool override
+    {
+        FO_TRACE_ZONE(Database);
+
+        scoped_lock locker {_storageLocker};
+
+        VerifyCollection(collection_name);
+
+        // The write lock is taken before the read, so no other process can change the record in between
+        Execute("BEGIN IMMEDIATE", collection_name);
+        auto rollback {scope_fail([&]() FO_TSA_REQUIRES(_storageLocker) noexcept { RollbackTransaction(collection_name); })};
+
+        auto doc {GetRecordUnlocked(collection_name, id)};
+
+        if (!ExchangeDocumentField(doc, key, expected, desired)) {
+            Execute("ROLLBACK", collection_name);
+            return false;
+        }
+
+        auto storage_key {MakeSqliteKey(id, GetCollectionKeyType(collection_name))};
+        string sql {strex("INSERT OR REPLACE INTO {} (key, value) VALUES (?, ?)", QuoteIdentifier(collection_name.as_str())).str()};
+
+        WriteDocument(sql, collection_name, id, storage_key, doc);
+        Execute("COMMIT", collection_name);
+        return true;
     }
 
     auto CreateSnapshotData() -> vector<uint8_t> override
@@ -551,6 +584,9 @@ private:
             _db = nullptr;
         })};
 
+        // Server processes can share one file; without a timeout a write that meets another writer fails at once
+        (void)sqlite3_busy_timeout(_db.get(), SQLITE_BUSY_TIMEOUT_MS);
+
         // WAL keeps readers from blocking the writer, which matches the commit-thread model
         Execute("PRAGMA journal_mode = WAL", hstring());
         // NORMAL pairs with WAL: a crash may lose the last transactions but cannot corrupt the database, and
@@ -582,6 +618,16 @@ private:
         while (stmt.Step()) {
             // Drain any rows a PRAGMA may return
         }
+    }
+
+    void RollbackTransaction(hstring context) const noexcept FO_TSA_REQUIRES(_storageLocker)
+    {
+        safe_call([&]() FO_TSA_REQUIRES(_storageLocker) {
+            // SQLite ends the transaction itself on some failures
+            if (sqlite3_get_autocommit(GetHandle().get()) == 0) {
+                Execute("ROLLBACK", context);
+            }
+        });
     }
 
     void WriteDocument(string_view sql, hstring collection_name, const DataBaseKey& id, const vector<uint8_t>& key, const AnyData::Document& doc) FO_TSA_REQUIRES(_storageLocker)

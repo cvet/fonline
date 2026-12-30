@@ -123,7 +123,7 @@ public static class Building
 
 ### Script statics: FOSTATIC001
 
-The script load context is not collectible, so a script static roots its object graph for the life of the process. At shutdown `ScriptStaticCleanup` clears every static reference field of the script and dynamic assemblies outside the `FOnline` namespace. It cannot reach three shapes, and the rule reports them: a static of a generic type (including types nested in one), a `[ThreadStatic]` field or field-like event, and a static value type that can hold a reference. Constants, unmanaged value types and computed properties have no reachable storage and are not reported. Types in `FOnline` and its child namespaces are outside both the sweep and the rule.
+The script load context is not collectible, so a script static roots its object graph for the life of the process. At shutdown `ScriptStaticCleanup` clears every static reference field of the script and dynamic assemblies outside the `FOnline` namespace. It cannot reach three shapes, and the rule reports them: a static of a generic type (including types nested in one), a `[ThreadStatic]` field or field-like event, and a static value type that can hold a reference. Constants, unmanaged value types and computed properties have no reachable storage and are not reported. An init-only string holds no reference, so the sweep skips it. Types in `FOnline` and its child namespaces are outside both the sweep and the rule.
 
 ```csharp
 // Violation: FOSTATIC001

@@ -557,7 +557,7 @@
       "name": "Decoder diagnostics",
       "stability": "experimental",
       "requirement": "Treat AudioBaker exceptions and Ogg open/decode/device-conversion diagnostics as authoring or packaging failures; do not bless a zero playback handle as content validation.",
-      "rationale": "WAV and passthrough Ogg are rejected at bake time, while a resource that exists but cannot decode at runtime logs and enters the debugger instead of becoming silent success.",
+      "rationale": "Malformed WAV and passthrough Ogg inputs are rejected at bake time, while a resource that exists but cannot decode at runtime logs and enters the debugger instead of becoming silent success.",
       "source": [
         {
           "path": "Source/Tools/AudioBaker.cpp",

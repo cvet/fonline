@@ -135,6 +135,28 @@ protected:
         collection.erase(it);
     }
 
+    auto CompareExchangeRecord(hstring collection_name, const DataBaseKey& id, string_view key, string_view expected, string_view desired) -> bool override
+    {
+        FO_TRACE_ZONE(Database);
+
+        scoped_lock locker {_storageLocker};
+
+        auto& collection {_collections.at(collection_name)};
+
+        if (auto it {collection.find(id)}; it != collection.end()) {
+            return ExchangeDocumentField(it->second, key, expected, desired);
+        }
+
+        AnyData::Document doc {};
+
+        if (!ExchangeDocumentField(doc, key, expected, desired)) {
+            return false;
+        }
+
+        collection.emplace(id, std::move(doc));
+        return true;
+    }
+
     void DrawGui() override
     {
         FO_TRACE_ZONE(Gui);

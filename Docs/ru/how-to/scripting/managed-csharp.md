@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"dce23d96f3f1bbb4aefc4f27d1ba782acb82b17f3001cb531b312f45a2ad761e"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"5cde19ee89646359f98b082464d2fdf3364322363d05c85fdbab60e4373a207f"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -100,6 +100,8 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 `<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll` зависят от роли. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
 
 Каждая цель компилируется с `TRACE` и символом своей роли, `SERVER`, `CLIENT` или `MAPPER`, поэтому `#if SERVER` не пускает серверный код в клиентскую assembly. `ManagedScript.DefineConstants` перечисляет символы проекта, которые каждая цель определяет дополнительно. Поставочный sub-config может очистить такой символ, например охраняющий инструменты разработки, и тогда охраняемый код не попадёт ни в одну из трёх assemblies. Запись должна быть идентификатором C# и не может повторять `TRACE` или символ роли; managed host этих символов не получает.
+
+`ManagedScript.CompilerFeatures` передаёт флаги функций Roslyn одной цели записями `target,feature`, где target — `Server`, `Client` или `Mapper`. .NET ограничивает строковые литералы одной сборки 16 МБ, и больший набор останавливает сборку ошибкой `CS8103`. `Server,experimental-data-section-string-literals=200` выносит из этой кучи серверные литералы от 200 символов. В компиляторе этот флаг экспериментальный, поэтому включайте его в профилях с тестами, а в поставочном sub-config оставляйте настройку пустой. Незнакомую функцию компилятор игнорирует. Managed host этих флагов не получает.
 
 Каждая цель встраивает свой portable PDB, поэтому кадры скриптов несут файл и строку. Клиентская assembly попадает к игрокам, поэтому её цель никогда не несёт ссылок SourceLink на репозиторий, встроенных неотслеживаемых исходников и ревизии исходников в informational version. `ManagedScript.ClientDebugSymbols = False` дополнительно собирает её с отдельным portable PDB, который не попадает ни в один resource pack, и в поставляемом клиенте не остаётся путей к исходникам, имён локальных переменных и номеров строк; сервер и маппер свои символы сохраняют. Тогда её кадры выглядят как `<pack>.Client!0x<token>+IL_0x<offset>`, а MVID сборки попадает в таблицу `Modules:` trace. Bake пишет PDB и копию assembly в `Assemblies/ClientSymbols-server/`, server package хранит их в `ClientSymbols/Managed/`, а [`symbolize_stack.py`](../../reference/helper-cli/commands.md#entry-helper-cli-symbolize-stack-3fc5a73901) разрешает кадры до метода, файла и строки.
 

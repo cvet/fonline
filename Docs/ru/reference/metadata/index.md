@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"b37bb40c97574358de3e4233751851d28f20ea2b954c4fabaebcf4149153aa48"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"1a0403017580c31f947c333fbcc945ce18ff129c6eb39a72c1e7f5cd07b06248"} -->
 # Сгенерированный API и метаданные
 
 ## Какой API вы меняете?
@@ -884,7 +884,7 @@ Aggregate diff записывает `Workspace/contract-diff.json` и `.md`; CI 
 
 ## Проектное дополнение remote calls
 
-Remote calls объявляются в project script sources (`.fos` для AngelScript или `.cs` для Managed C#) и разбираются `Source/Tools/MetadataBaker.cpp`, поэтому параллельный source parser не должен добавлять их в `api.json`. После project bake инструмент `BuildTools/docs_metadata.py` строго декодирует authoritative outputs `Metadata.fometa-server` и `Metadata.fometa-client`, проверяет совпадение сигнатур и пределов аргументов на обеих сторонах и создаёт project-owned каталог JSON/Markdown. Backend-specific binding и текущее покрытие типов описаны в [Remote Calls](../scripting/remote-calls.md).
+Проекты объявляют удалённые вызовы в сценариях AngelScript (`.fos`), Managed C# (`.cs`) или нативных модулях (`.cppm`, `.ixx`). Объявления разбирает `Source/Tools/MetadataBaker.cpp`. Не добавляйте их в `api.json` с помощью отдельного анализатора исходников. После запекания проекта инструмент `BuildTools/docs_metadata.py` строго декодирует `Metadata.fometa-server` и `Metadata.fometa-client`, сверяет сигнатуры и ограничения аргументов с обеих сторон и создаёт каталог проекта в форматах JSON и Markdown. Привязка обработчиков и поддерживаемые типы описаны в разделе [Удалённые вызовы](../scripting/remote-calls.md).
 
 Из корня встраиваемого проекта:
 

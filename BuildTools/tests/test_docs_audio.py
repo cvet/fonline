@@ -75,6 +75,15 @@ class AudioDocumentationTests(unittest.TestCase):
             {"DisableAudio": False, "SoundVolume": 100, "MusicVolume": 100},
         )
 
+    def test_decoder_diagnostics_reject_only_malformed_inputs(self) -> None:
+        rule = next(
+            entry
+            for entry in self.model["validation_rules"]
+            if entry["id"] == "audio.validation.decoder-diagnostics"
+        )
+
+        self.assertTrue(rule["rationale"].startswith("Malformed WAV and passthrough Ogg inputs"))
+
     def test_baker_and_runtime_decoder_boundary_is_explicit(self) -> None:
         baker = (ENGINE_ROOT / "Source/Tools/AudioBaker.cpp").read_text(
             encoding="utf-8"

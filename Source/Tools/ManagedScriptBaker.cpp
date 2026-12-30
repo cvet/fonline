@@ -75,6 +75,7 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
 static auto CollectManagedProjectInputs(string_view project, bool analyzer = false) -> vector<string>;
 static auto ParseManagedAnalyzerPackages(const vector<string>& entries) -> vector<pair<string, string>>;
 static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector<string>;
+static auto ParseManagedCompilerFeatures(const vector<string>& entries) -> vector<pair<string, string>>;
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>;
 static auto MakeRelativeProjectPath(const std::filesystem::path& project_dir, const std::filesystem::path& path) -> string;
 static auto MakeSolutionProjectPath(const std::filesystem::path& project_dir, const std::filesystem::path& path) -> string;
@@ -1351,6 +1352,18 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
 
         file << "</DefineConstants>\n";
 
+        string compiler_features {};
+
+        for (const auto& [feature_target, feature] : analysis.CompilerFeatures) {
+            if (feature_target == target) {
+                compiler_features += strex(";{}", feature).str();
+            }
+        }
+
+        if (!compiler_features.empty()) {
+            file << "    <Features>$(Features)" << EscapeXml(compiler_features) << "</Features>\n";
+        }
+
         // A library copies nothing of the packages a referenced project depends on, and the entry assembly of this
         // target does not load without them; satellite resources would only add same-named assemblies in subfolders
         if (auto it {references.find(string(target))}; it != references.end() && std::ranges::any_of(it->second, [](const string& reference) { return IsManagedProjectReference(reference); })) {
@@ -2169,6 +2182,7 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
         .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
         .DefineConstants = ParseManagedDefineConstants(settings.ManagedScript.DefineConstants),
+        .CompilerFeatures = ParseManagedCompilerFeatures(settings.ManagedScript.CompilerFeatures),
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),
         .AdditionalFiles = ResolveManagedPaths(config_dir, settings.ManagedScript.AdditionalFiles),
@@ -2283,6 +2297,44 @@ static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector
     }
 
     return symbols;
+}
+
+// The compiler ignores a feature it does not know, so only the entry shape and the target are checked here
+static auto ParseManagedCompilerFeatures(const vector<string>& entries) -> vector<pair<string, string>>
+{
+    vector<pair<string, string>> features {};
+    features.reserve(entries.size());
+
+    for (const string& raw_entry : entries) {
+        string entry {TrimString(raw_entry)};
+
+        if (entry.empty()) {
+            continue;
+        }
+
+        size_t target_sep {entry.find(',')};
+
+        if (target_sep == string::npos) {
+            throw ManagedScriptBakerException("Managed compiler feature entry must be 'target,feature'", entry);
+        }
+
+        string target {TrimString(entry.substr(0, target_sep))};
+        string feature {TrimString(entry.substr(target_sep + 1))};
+
+        if (std::ranges::find(MANAGED_TARGETS, string_view {target}) == MANAGED_TARGETS.end()) {
+            throw ManagedScriptBakerException("Managed compiler feature names an unknown target", entry, target);
+        }
+
+        bool is_feature {!feature.empty() && std::ranges::all_of(feature, [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '-' || ch == '_' || ch == '.' || ch == '='; })};
+
+        if (!is_feature) {
+            throw ManagedScriptBakerException("Managed compiler feature is not a single 'name' or 'name=value'", entry, feature);
+        }
+
+        features.emplace_back(std::move(target), std::move(feature));
+    }
+
+    return features;
 }
 
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>

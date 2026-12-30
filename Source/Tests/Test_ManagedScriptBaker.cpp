@@ -2316,6 +2316,35 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
         ManagedScriptBaker baker {rig.MakeContext()};
         REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed define constant"));
     }
+
+    SECTION("CompilerFeaturesReachOnlyTheirTarget")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.CompilerFeatures, vector<string> {" Server , experimental-data-section-string-literals=200 ", "", "Server,strict", "Mapper,strict"});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+        string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
+        size_t server_pos {project.find("== 'Server|AnyCPU'")};
+        size_t client_pos {project.find("== 'Client|AnyCPU'")};
+        size_t mapper_pos {project.find("== 'Mapper|AnyCPU'")};
+        REQUIRE(server_pos < client_pos);
+        REQUIRE(client_pos < mapper_pos);
+        REQUIRE(mapper_pos != string::npos);
+
+        CHECK(project.substr(server_pos, client_pos - server_pos).find("<Features>$(Features);experimental-data-section-string-literals=200;strict</Features>") != string::npos);
+        CHECK(project.substr(client_pos, mapper_pos - client_pos).find("<Features>") == string::npos);
+        CHECK(project.substr(mapper_pos).find("<Features>$(Features);strict</Features>") != string::npos);
+
+        string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
+        CHECK(managed_host_project.find("<Features>") == string::npos);
+    }
+
+    SECTION("RejectsMalformedCompilerFeatures")
+    {
+        string_view rejected_entry {GENERATE("strict", "Baker,strict", ",strict", "Server,", "Server,strict;nullable", "Server,strict nullable")};
+        OverrideSetting(rig.Settings.ManagedScript.CompilerFeatures, vector<string> {string(rejected_entry)});
+        ManagedScriptBaker baker {rig.MakeContext()};
+        REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed compiler feature"));
+    }
 #endif
 }
 

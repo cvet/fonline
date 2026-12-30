@@ -75,6 +75,10 @@ namespace EntityLifecycleTests
             return index == 0 ? _firstSentTrackedMessage.load(std::memory_order_relaxed) : _secondSentTrackedMessage.load(std::memory_order_relaxed);
         }
 
+        [[nodiscard]] auto ReceivedFinalCall() const noexcept -> bool { return _receivedFinalCall.load(std::memory_order_acquire); }
+
+        void SetSendPaused(bool paused) { _sendPaused.store(paused, std::memory_order_release); }
+
         [[nodiscard]] auto GetSentTrackedCritterId(size_t index) const -> ident_t
         {
             FO_VERIFY_AND_THROW(index < 2, "Invalid tracked outgoing message index", index);
@@ -112,6 +116,10 @@ namespace EntityLifecycleTests
     protected:
         void DispatchImpl() override
         {
+            if (_sendPaused.load(std::memory_order_acquire)) {
+                return;
+            }
+
             // Held across the pull and the decode, so frames are opened in the order the server sealed them
             scoped_lock locker {_clientChannelLocker};
 
@@ -180,6 +188,12 @@ namespace EntityLifecycleTests
                         _sentTimeSyncCount.fetch_add(1, std::memory_order_relaxed);
                     }
 
+                    if (message == NetMessage::Disconnect && _previousMessage == NetMessage::RemoteCall) {
+                        _receivedFinalCall.store(true, std::memory_order_release);
+                    }
+
+                    _previousMessage = message;
+
                     if (message == NetMessage::AddCritter || message == NetMessage::RemoveCritter) {
                         FO_VERIFY_AND_THROW(message_size >= header_size + sizeof(ident_t), "Truncated outgoing critter message", message_size);
 
@@ -205,6 +219,9 @@ namespace EntityLifecycleTests
         void DisconnectImpl() override { }
 
     private:
+        std::atomic_bool _sendPaused {};
+        std::atomic_bool _receivedFinalCall {};
+        NetMessage _previousMessage {};
         std::atomic<size_t> _sentPacketCount {};
         std::atomic<size_t> _sentAddCritterCount {};
         std::atomic<size_t> _sentRemoveCritterCount {};

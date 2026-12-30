@@ -47,6 +47,18 @@ class ParticleFormatDocumentationTests(unittest.TestCase):
         self.assertEqual(self.model["summary"]["format_count"], 4)
         self.assertEqual(self.model["summary"]["graph_object_count"], 37)
 
+    def test_particle_cadence_and_activity_use_current_runtime_contract(self) -> None:
+        rules = {entry["id"]: entry for entry in self.model["runtime_rules"]}
+
+        self.assertIn(
+            "rounded 1000 / Render.Animation3dFPS",
+            rules["particle-format.runtime.update-cadence"]["requirement"],
+        )
+        self.assertIn(
+            "selected backend active state",
+            rules["particle-format.runtime.sprite-semantics"]["requirement"],
+        )
+
     def test_formats_distinguish_authored_and_generated_resources(self) -> None:
         formats = {
             entry["format"]: entry

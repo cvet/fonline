@@ -32,6 +32,7 @@ Persistent entity-holder properties describe durable ownership. `ServerEngine::S
 - enumeration: `GetAllIds()`, `GetAllIntIds()`, `GetAllStringIds()`;
 - reads: `Get()`, `GetMany()`, `Valid()`;
 - writes: `Insert()`, `TryInsert()`, `Update()`, `UpdateFields()` (several fields of one record as one change), `CompareExchange()`, `Delete()`;
+- exchange in shared storage: `CompareExchangeStored()`;
 - commit control: `StartCommitChanges()`, `WaitCommitChanges()`, `ClearChanges()`;
 - backend snapshot: `CreateSnapshot()` and `RestoreSnapshot(bytes)`;
 - debug UI: `DrawGui()`.
@@ -50,9 +51,43 @@ Active readers share a record generation, with each backend request capturing it
 
 `TryInsert(collection, id, document)` returns `false` when the logical record already exists. `CompareExchange(collection, id, key, expected, desired)` changes an existing field only when its typed value equals `expected`; a missing record, missing field or mismatch returns `false` without queuing a write. Both include pending inserts, updates and deletes in the condition. Invalid collection/key types, empty insert documents and non-finite desired values still throw.
 
-One producer mutex per `DataBaseImpl` holds the condition check and enqueue together and serializes them with ordinary inserts/updates/deletes, `RestoreSnapshot()` and `ClearChanges()`. The commit thread takes only its existing queue/backend locks. A `true` result means an operation entered the logical queue, not that it was durably committed: `StartCommitChanges()` enables processing and `WaitCommitChanges()` retains its existing failure/recovery limits. This is neither a cross-instance/cross-process transaction nor a backend-native Mongo/SQLite compare-and-swap. Consumers must keep a single owning instance for records needing this guarantee.
+One producer mutex per `DataBaseImpl` holds the condition check and enqueue together and serializes them with ordinary inserts/updates/deletes, `RestoreSnapshot()` and `ClearChanges()`. The commit thread takes only its existing queue/backend locks. A `true` result means an operation entered the logical queue, not that it was durably committed: `StartCommitChanges()` enables processing and `WaitCommitChanges()` retains its existing failure/recovery limits. This is neither a cross-instance/cross-process transaction nor a backend-native Mongo/SQLite compare-and-swap. Consumers must keep a single owning instance for records needing this guarantee, or use the stored exchange below.
 
 Server scripts expose `Game.DbTryInsertRecord(collection, id, keyValues)` and `Game.DbCompareExchangeRecordString(collection, id, key, expected, desired)` for both integer and string ids. These string-field methods validate collection/id, nonempty insert values/key and UTF-8 before delegating to the shared database path. They require no live entity cover. Existing `DbInsertRecord` duplicate-error behavior is unchanged.
+
+### Exchange between server processes
+
+`CompareExchangeStored(collection, id, key, expected, desired)` replaces one string field in the storage itself. Use it when several server processes share one database and a record must have a single owner. `true` means the storage holds `desired`. `false` means the storage holds another value and nothing changed.
+
+An empty `expected` matches a missing record, a missing field and an empty string. The exchange creates a missing record. An empty `desired` releases the owner and keeps the record. A field of another type never matches.
+
+The call first waits until every change queued before it reaches the storage. A process that sees a released owner therefore also sees all data written before the release. The exchange itself never enters the commit queue or the operation log. A replay after a failure would overwrite an exchange made meanwhile by another process.
+
+The call throws `DataBaseException` before `StartCommitChanges()`, on a failed backend and on a storage error. After a storage error the outcome is unknown and the database enters its normal failure and recovery path. Read the record again after recovery before relying on either value.
+
+Mongo decides the winner in one server-side update. SQLite uses a `BEGIN IMMEDIATE` transaction and waits up to five seconds for another writer. JSON and Memory exchange atomically only inside one process, so one process must own such storage.
+
+The exchange protects the field, not the rest of the data. Each process must still write only the records it owns, and entity ids must not collide between processes.
+
+Server scripts call `Game.DbCompareExchangeStoredString(collection, id, key, expected, desired)` with an integer or string id. The call blocks until the storage answers, so keep it out of frequent paths.
+
+### Servers sharing one database
+
+Several server processes may use one Mongo or SQLite database when each owns a separate part of it. Three settings separate them:
+
+| Setting | Meaning |
+| --- | --- |
+| `Server.GameRecordId` | Record of the `Game` collection that holds the global properties and the inner entities of `Game`. Default `1`. |
+| `Server.EntityIdFloor` | Lowest entity id of the server. Default `0`. |
+| `Server.EntityIdLimit` | Exclusive upper bound of its entity ids. `0` leaves the range open. |
+
+Give every process its own `GameRecordId` and a range that does not overlap the others. Set `Server.EntityStartId` inside the range. Startup fails with `ServerInitException` when `GameRecordId` is not positive or `EntityStartId` lies outside the range. The record id and the range must not change after the server has stored data.
+
+A server allocates ids only inside its range and throws when the range is exhausted. It loads persistent locations only inside the range, so each process restores its own world. An entity of another range that a script loads by id keeps that id and does not move the allocation.
+
+On startup a server reads the other `Game` records and takes the latest stored synchronized time. A world therefore never reads a time written by another world as the future at the moment it starts. History record ids start above `EntityIdFloor`. A snapshot restore skips both steps.
+
+The settings separate identities only. Database collections stay shared. The project decides which process writes each record, for example with the [exchange above](#exchange-between-server-processes).
 
 ## Collections and keys
 
@@ -81,7 +116,8 @@ Core types:
 - `GetRecord()`;
 - `InsertRecord()`;
 - `UpdateRecord()`;
-- `DeleteRecord()`.
+- `DeleteRecord()`;
+- `CompareExchangeRecord()`, atomic against other processes when the storage allows it. The default field rule is shared as `ExchangeDocumentField()`.
 
 Backends can override:
 
@@ -227,6 +263,8 @@ Relevant tests include:
 - backend-specific tests when enabled by build options.
 
 The hidden `MongoDataBaseRecoversAfterIsolatedServerRestart` test requires `FO_TEST_MONGO_URI` (loopback) and `FO_TEST_MONGO_CONTROL` (an isolated writable directory). A coordinator waits for `ready`, stops its owned mongod, writes `stopped`, waits for `spilled`, restarts that instance and writes `restarted`; `complete` confirms replay and reopen.
+
+The hidden `MongoDataBaseExchangeHasOneWinnerAcrossConnections` test requires only `FO_TEST_MONGO_URI` of a disposable instance.
 
 ## Change routing
 

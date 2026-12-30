@@ -91,6 +91,11 @@ internal static class ScriptStaticCleanup
             return;
         }
 
+        // A string holds no reference to release, and the compiler keeps every data-section literal in such a field
+        if (field.IsInitOnly && field.FieldType == typeof(string)) {
+            return;
+        }
+
         object? value = field.GetValue(null);
 
         if (value == null) {

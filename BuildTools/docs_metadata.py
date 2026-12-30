@@ -21,6 +21,16 @@ METADATA_FILE_MAGIC = 0x46444D46
 METADATA_FILE_VERSION = 8
 VALID_TARGETS = {"Server": "server", "Client": "client"}
 OPPOSITE_SIDE = {"server": "client", "client": "server"}
+# Keep native binding names in sync with MakeCppIdentifier in NativeScriptBaker.cpp
+NATIVE_KEYWORDS = frozenset(
+    "alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class "
+    "compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype "
+    "default delete do double dynamic_cast else enum explicit export extern false float for friend goto if import "
+    "inline int long module mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected "
+    "public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct "
+    "switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void "
+    "volatile wchar_t while xor xor_eq".split()
+)
 # Mirrors REMOTE_CALL_LIMIT_SELECTORS in Source/Common/Common.h: the selectors and their canonical order
 ARGUMENT_LIMIT_SELECTORS = (
     "MaxBytes",
@@ -254,9 +264,17 @@ def _argument_declaration(argument: dict[str, object]) -> str:
     return prefix + _argument_signature(argument)
 
 
+def _native_identifier(name: str) -> str:
+    # The baker escapes each non-identifier byte of the UTF-8 name before adding the operation prefix
+    name = re.sub(rb"[^a-zA-Z0-9_]", b"_", name.encode("utf-8")).decode("ascii")
+    if name[0].isdigit():
+        name = "_" + name
+    return name + "_" if name in NATIVE_KEYWORDS else name
+
+
 def _handler_signature(record: _RemoteCallRecord, backend: str) -> str:
     if backend == "native-cpp":
-        return f"NativeApi::ModuleContext::Bind_{record.name}(fn)"
+        return f"NativeApi::ModuleContext::Bind_{_native_identifier(record.name)}(fn)"
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":
         arguments = "Player player" + (f", {arguments}" if arguments else "")
@@ -289,9 +307,10 @@ def _handler_attribute_syntax(attribute: str, backend: str) -> str:
 def _caller_surfaces(record: _RemoteCallRecord, backend: str) -> list[str]:
     if backend == "native-cpp":
         arguments = "".join(f", {argument['name']}" for argument in record.arguments)
-        surfaces = [f"NativeApi::ModuleContext::Send_{record.name}(target{arguments})"]
+        name = _native_identifier(record.name)
+        surfaces = [f"NativeApi::ModuleContext::Send_{name}(target{arguments})"]
         if record.target == "client":
-            surfaces.append(f"NativeApi::ModuleContext::SendToObservers_{record.name}(critter{arguments})")
+            surfaces.append(f"NativeApi::ModuleContext::SendToObservers_{name}(critter{arguments})")
         return surfaces
     arguments = ", ".join(_argument_signature(argument) for argument in record.arguments)
     if record.target == "server":

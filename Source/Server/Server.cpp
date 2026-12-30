@@ -239,7 +239,7 @@ void ServerEngine::FlushExactSyncTime()
     _persistedSyncTimeMark = GameTime.GetSynchronizedTime();
     ptr<const Property> prop {GetPropertySynchronizedTime()};
     auto value {AnyData::Value {numeric_cast<int64_t>(_persistedSyncTimeMark.milliseconds())}};
-    DbStorage.Update(GameCollectionName, ident_t {1}, prop->GetName(), value);
+    DbStorage.Update(GameCollectionName, _gameRecordId, prop->GetName(), value);
 }
 
 void ServerEngine::ScheduleDelayedCallback(timespan delay, function<void()> body)
@@ -313,6 +313,8 @@ auto ServerEngine::RpcWatchdogJob() -> std::optional<timespan>
     }
 
     nanotime now {nanotime::now()};
+
+    CloseRetiredConnections(now, false);
 
     for (auto& state : states) {
         safe_call([&] { ServerConnection::CheckRuntimeState(state, now); });
@@ -553,6 +555,21 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
         register_collection(Hashes.to_hashed_string(collection_name), key_type);
     }};
 
+    int64_t game_record_id {Settings->Server.GameRecordId};
+    int64_t entity_id_start {Settings->Server.EntityStartId};
+    int64_t entity_id_floor {Settings->Server.EntityIdFloor};
+    int64_t entity_id_limit {Settings->Server.EntityIdLimit};
+
+    if (game_record_id <= 0) {
+        throw ServerInitException("Server.GameRecordId must be positive", game_record_id);
+    }
+    if (entity_id_floor < 0 || entity_id_start < entity_id_floor || (entity_id_limit != 0 && entity_id_start >= entity_id_limit)) {
+        throw ServerInitException("Server.EntityStartId is outside the server entity id range", entity_id_start, entity_id_floor, entity_id_limit);
+    }
+
+    // Fixed for the process lifetime: a later settings override must not move the global state to another record
+    _gameRecordId = ident_t {game_record_id};
+
     register_collection(GameCollectionName, DataBaseKeyType::IntId);
     register_collection(HistoryCollectionName, DataBaseKeyType::IntId);
 
@@ -766,12 +783,12 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
     try {
         // Globals
-        auto globals_doc {DbStorage.Get(GameCollectionName, ident_t {1})};
+        auto globals_doc {DbStorage.Get(GameCollectionName, _gameRecordId)};
 
         if (globals_doc.Empty()) {
             AnyData::Document doc {};
             doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string("Globals"));
-            DbStorage.Insert(GameCollectionName, ident_t {1}, doc);
+            DbStorage.Insert(GameCollectionName, _gameRecordId, doc);
             SetSynchronizedTime(synctime(std::chrono::milliseconds {1}));
         }
         else {
@@ -779,7 +796,7 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             (void)PropertiesSerializer::MigrateDocument(GetProperties()->GetRegistrar(), globals_doc, &updates);
 
             if (!updates.Empty()) {
-                DbStorage.UpdateFields(GameCollectionName, ident_t {1}, updates);
+                DbStorage.UpdateFields(GameCollectionName, _gameRecordId, updates);
             }
 
             if (!PropertiesSerializer::LoadFromDocument(GetPropertiesForEdit(), globals_doc, Hashes, *this)) {
@@ -797,6 +814,11 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
             if (GetLastEntityId() != _restoreSnapshot->State.LastEntityId) {
                 throw ServerInitException("Snapshot entity id boundary does not match its database payload", GetLastEntityId(), _restoreSnapshot->State.LastEntityId);
             }
+        }
+
+        // A restored snapshot keeps the exact clock and counters of the database it replaced
+        if (!_restoreSnapshot) {
+            AlignWithOtherGameRecords();
         }
 
         // Before any script can create an entity: a generated world, like a restored one, must never hand out
@@ -1304,6 +1326,7 @@ void ServerEngine::Shutdown()
 
     _shutdownInProgress.store(true, std::memory_order_release);
     _rpcWatchdog.clear();
+    CloseRetiredConnections(nanotime::now(), true);
 
     // Shutdown runs on a caller thread with no SyncContext, so one is stood up here to satisfy the invariant
     // that any entity touch happens under a primary context
@@ -1406,6 +1429,8 @@ void ServerEngine::Shutdown()
         backend->StopEntityFinalizerReleases();
     }
 #endif
+
+    CloseRetiredConnections(nanotime::now(), true);
 
     // Teardown is single-threaded from here, so the whole world is taken into the shutdown context and every
     // remaining stage runs covered
@@ -2715,6 +2740,44 @@ void ServerEngine::StartConnectionServer(string_view what, const function<unique
     }
 }
 
+void ServerEngine::RetireConnection(shared_ptr<ServerConnection> connection)
+{
+    if (!connection->IsGracefulDisconnected() || connection->IsHardDisconnected()) {
+        connection->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+        return;
+    }
+
+    // Keep an explicitly queued disconnect and all earlier messages until the peer closes or the service deadline expires
+    connection->RetireAfterReconnect();
+    nanotime deadline {nanotime::now() + std::chrono::seconds {5}};
+
+    scoped_lock locker {_rpcStatesLocker};
+    _retiringConnections.emplace_back(RetiringConnection {std::move(connection), deadline});
+}
+
+void ServerEngine::CloseRetiredConnections(nanotime now, bool shutdown)
+{
+    vector<shared_ptr<ServerConnection>> closing {};
+
+    {
+        scoped_lock locker {_rpcStatesLocker};
+
+        for (auto it {_retiringConnections.begin()}; it != _retiringConnections.end();) {
+            if (!shutdown && now < it->Deadline && !it->Connection->IsHardDisconnected()) {
+                ++it;
+                continue;
+            }
+
+            closing.emplace_back(std::move(it->Connection));
+            it = _retiringConnections.erase(it);
+        }
+    }
+
+    for (auto& connection : closing) {
+        connection->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+    }
+}
+
 void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_connection)
 {
     FO_TRACE_ZONE(Network);
@@ -2774,6 +2837,11 @@ void ServerEngine::OnNewConnection(shared_ptr<NetworkServerConnection> net_conne
             cur_players = EntityMngr.GetPlayersCount();
             cur_pre_login = _notLoggedInPlayers.size();
             cur_connections = cur_pre_login + cur_players;
+        }
+
+        {
+            scoped_lock locker {_rpcStatesLocker};
+            cur_connections += _retiringConnections.size();
         }
 
         if (!ShouldAcceptConnection(cur_connections, cur_players, cur_pre_login, Settings->ServerNetwork.MaxConnections, Settings->ServerNetwork.MaxPlayers, Settings->ServerNetwork.MaxPreLoginConnections)) {
@@ -2922,7 +2990,7 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
             }
             case NetMessage::RemoteCall:
                 Process_RemoteCall(not_logged_in_player);
-                break;
+                return;
             case NetMessage::UnresolvedHash:
                 Process_UnresolvedHash(connection);
                 break;
@@ -3021,6 +3089,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         }
 
         auto msg {in_buf->ReadMsg()};
+        processed_msgs++;
 
         in_buf.Unlock();
 
@@ -3047,7 +3116,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
             break;
         case NetMessage::RemoteCall:
             Process_RemoteCall(player);
-            break;
+            continue;
         case NetMessage::SendProperty:
             Process_Property(player);
             break;
@@ -3065,8 +3134,6 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         in_buf->ShrinkReadBuf();
 
         connection->RegisterActivity(nanotime::now());
-
-        processed_msgs++;
     }
 }
 
@@ -3943,7 +4010,11 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
     bool destroy_not_logged_in_after_login {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
-        if (reconnect_swapped && player) {
+        if (not_logged_in_player->IsDestroyed()) {
+            return;
+        }
+
+        if (reconnect_swapped && player && !player->IsDestroyed()) {
             safe_call([&] { player->SwapConnection(not_logged_in_player); });
         }
 
@@ -4023,10 +4094,25 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Existing player was destroyed before reconnect");
         FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed(), "NotLoggedIn player was destroyed before reconnect");
 
-        // Kick previous
+        auto previous {player->HoldConnection()};
+        auto incoming {not_logged_in_player->HoldConnection()};
+        FO_VERIFY_AND_THROW(!incoming->IsHardDisconnected() && !incoming->IsGracefulDisconnected(), "Incoming connection closed before reconnect");
+
+        EventResult before_reconnect {OnPlayerBeforeReconnect.Fire(player, not_logged_in_player)};
+
+        FO_VERIFY_AND_THROW(before_reconnect != EventResult::StopChain, "Player reconnect rejected by OnPlayerBeforeReconnect");
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !player->IsDestroying() && !not_logged_in_player->IsDestroyed() && !not_logged_in_player->IsDestroying(), "Player disappeared during reconnect");
+        ValidateEntityAccess(player);
+        ValidateEntityAccess(not_logged_in_player);
+
+        FO_VERIFY_AND_THROW(player->GetConnection() == previous.get() && not_logged_in_player->GetConnection() == incoming.get() && !not_logged_in_player->GetLoggedIn(), "Connection changed during reconnect");
+        FO_VERIFY_AND_THROW(!incoming->IsHardDisconnected() && !incoming->IsGracefulDisconnected(), "Incoming connection closed during reconnect");
+
         player->SwapConnection(not_logged_in_player);
         reconnect_swapped = true;
-        not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ReplacedByReconnect);
+        RetireConnection(std::move(previous));
+
+        auto reconnect_cr {player->GetControlledCritter().try_hold_ref()};
         player->Send_LoginSuccess();
 
         ValidateEntityAccess(player);
@@ -4045,9 +4131,12 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
             throw GenericException("Player reconnect rejected by OnPlayerLogin");
         }
 
+        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !player->IsDestroying(), "Player disappeared during reconnect login");
+
+        // A newly attached actor received initial information through SwitchPlayerCritter
         auto cr {player->GetControlledCritter()};
 
-        if (cr) {
+        if (cr && player->GetConnection() == incoming.get() && cr == reconnect_cr.get()) {
             SendCritterInitialInfo(cr, nullptr);
         }
 
@@ -5087,7 +5176,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
 
     auto log_stale_update {[&]() { logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id); }};
     auto is_unavailable {[](const auto& target) noexcept -> bool { return !target || target->IsDestroying() || target->IsDestroyed(); }};
-    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed(); }};
+    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed() || player->GetConnection() != connection || connection->IsHardDisconnected() || connection->IsGracefulDisconnected(); }};
     auto ctx {RequireCurrentSyncContext()};
     auto sync_with_player {[&](auto&... targets) {
         small_vector<ptr<ServerEntity>, 4> sync_entities {player, targets.as_ptr()...};
@@ -5288,7 +5377,7 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
         }
     }
     else {
-        entry_id = ident_t {1};
+        entry_id = _gameRecordId;
     }
 
     auto value {PropertiesSerializer::SavePropertyToValue(entity->GetProperties(), prop, Hashes, *this)};
@@ -5323,6 +5412,37 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
     }
 }
 
+// Servers sharing a database keep one clock and separate history ids, so neither reads the other's stored times as future
+void ServerEngine::AlignWithOtherGameRecords()
+{
+    ptr<const Property> time_prop {GetPropertySynchronizedTime()};
+    string time_key {time_prop->GetName()};
+    synctime latest_time {GetSynchronizedTime()};
+
+    for (ident_t record_id : DbStorage.GetAllIntIds(GameCollectionName)) {
+        if (record_id == _gameRecordId) {
+            continue;
+        }
+
+        auto record_doc {DbStorage.Get(GameCollectionName, record_id)};
+
+        if (record_doc.Contains(time_key)) {
+            synctime record_time {std::chrono::milliseconds {record_doc[time_key].AsInt64()}};
+            latest_time = std::max(latest_time, record_time);
+        }
+    }
+
+    if (latest_time != GetSynchronizedTime()) {
+        SetSynchronizedTime(latest_time);
+    }
+
+    int64_t entity_id_floor {Settings->Server.EntityIdFloor};
+
+    if (GetHistoryRecordsId().underlying_value() < entity_id_floor) {
+        SetHistoryRecordsId(ident_t {entity_id_floor});
+    }
+}
+
 void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop)
 {
     // Throttles DB writes by persisting `live + lead`, so the stored value carries headroom and the next write
@@ -5333,7 +5453,7 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
     if (!GameTime.IsTimeSynchronized()) {
         // Init / external pin path: persist the exact property value
         auto value {PropertiesSerializer::SavePropertyToValue(entity->GetProperties(), prop, Hashes, *this)};
-        DbStorage.Update(entity->GetTypeName(), ident_t {1}, prop->GetName(), value);
+        DbStorage.Update(entity->GetTypeName(), _gameRecordId, prop->GetName(), value);
         return;
     }
 
@@ -5345,7 +5465,7 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
 
     _persistedSyncTimeMark = time + SyncTimePersistLead;
     auto ahead_value {AnyData::Value {numeric_cast<int64_t>(_persistedSyncTimeMark.milliseconds())}};
-    DbStorage.Update(entity->GetTypeName(), ident_t {1}, prop->GetName(), ahead_value);
+    DbStorage.Update(entity->GetTypeName(), _gameRecordId, prop->GetName(), ahead_value);
 }
 
 void ServerEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)
@@ -6334,6 +6454,11 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
 
     in_buf->Pop(remote_call_data.data(), remote_call_payload_size);
 
+    // Login can hand this connection to another worker during dispatch. Finish this frame and its activity
+    // update now so the original worker never finalizes a frame already opened by the new owner
+    in_buf->ShrinkReadBuf();
+    connection->RegisterActivity(nanotime::now());
+
     in_buf.Unlock();
 
     ServerConnection::InboundCall call {connection->BeginRemoteCall(remote_call_name, player->GetId())};
@@ -6346,6 +6471,11 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
 
     auto ctx {RequireCurrentSyncContext()};
     ctx->SyncEntity(player);
+
+    // Sync can drop the previous cover while the account moves to another connection
+    if (player->IsDestroyed() || player->IsDestroying() || player->GetConnection() != connection || connection->IsHardDisconnected() || connection->IsGracefulDisconnected()) {
+        return;
+    }
 
     HandleInboundRemoteCall(remote_call_name, player, remote_call_data, std::move(call.Completion));
 }

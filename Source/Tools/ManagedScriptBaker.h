@@ -22,6 +22,7 @@ struct ManagedProjectAnalysis
     bool DisableAnalyzers {false};
     bool ClientDebugSymbols {true};
     vector<string> DefineConstants {};
+    vector<pair<string, string>> CompilerFeatures {};
     vector<string> AnalyzerProjects {};
     vector<pair<string, string>> AnalyzerPackages {};
     vector<string> AdditionalFiles {};

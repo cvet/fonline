@@ -52,6 +52,27 @@ class ModelFormatDocumentationTests(unittest.TestCase):
             )
         )
 
+    def test_layer_zero_and_attach_particles_have_current_contract(self) -> None:
+        tokens = {entry["id"]: entry for entry in self.model["tokens"]}
+        rules = {entry["id"]: entry for entry in self.model["rules"]}
+
+        for token_id in ("model-format.token.layer", "model-format.token.value"):
+            self.assertIn("Root, Attach, or AttachParticles", tokens[token_id]["description"])
+        self.assertIn(
+            "Root with no selected Layer configures the default link",
+            rules["model-format.rule.layer-zero"]["requirement"],
+        )
+
+        dispositions = json.loads(
+            (ENGINE_ROOT / "Docs/contract-change-dispositions.json").read_text(encoding="utf-8")
+        )
+        disposition = next(
+            entry
+            for entry in dispositions["entries"]
+            if entry["change_id"] == "model-format-change.modified.5f1f37cedf060ada"
+        )
+        self.assertIn("Root has no selected Layer", disposition["rationale"])
+
     def test_token_contract_preserves_stateful_and_legacy_boundaries(self) -> None:
         tokens = {
             entry["id"]: entry for entry in self.model["tokens"]

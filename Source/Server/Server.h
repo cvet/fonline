@@ -240,6 +240,9 @@ public:
     FO_ENTITY_EVENT(OnPlayerPreLogin, ptr<Player> /*notLoggedInPlayer*/);
     // Native gate before each complete logged-in message; StopChain disconnects and stops dispatch
     FO_ENTITY_EVENT(OnPlayerPreProcess, ptr<Player> /*player*/);
+    // Runs with both players before replacing a live connection. StopChain rejects the incoming session
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnPlayerBeforeReconnect, ptr<Player> /*player*/, ptr<Player> /*incoming*/);
     // Runs after login success is sent and before post-login setup; `notLoggedInPlayer` is present only during reconnect, and `StopChain` rejects the login
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnPlayerLogin, ptr<Player> /*player*/, nptr<Player> /*notLoggedInPlayer*/);
@@ -387,6 +390,12 @@ private:
         vector<float32_t> CpuCoreLoads {};
     };
 
+    struct RetiringConnection
+    {
+        shared_ptr<ServerConnection> Connection {};
+        nanotime Deadline {};
+    };
+
     struct PlayerMovementAuthority
     {
         refcount_ptr<Player> Initiator;
@@ -411,6 +420,8 @@ private:
     auto CollectSnapshotBlockers() -> vector<ServerSnapshotBlocker>;
 
     void StartConnectionServer(string_view what, const function<unique_ptr<NetworkServer>()>& start);
+    void RetireConnection(shared_ptr<ServerConnection> connection);
+    void CloseRetiredConnections(nanotime now, bool shutdown);
     void OnNewConnection(shared_ptr<NetworkServerConnection> net_connection);
     void SyncPlayerInput(ptr<Player> player);
     void ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, ptr<ServerConnection> connection);
@@ -439,6 +450,7 @@ private:
 
     void OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property> prop);
+    void AlignWithOtherGameRecords();
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);
@@ -511,11 +523,13 @@ private:
     work_thread _rpcWatchdog {"ServerRpcWatchdog"};
     mutex _rpcStatesLocker {};
     vector<weak_ptr<ServerConnection::RuntimeState>> _rpcStates FO_TSA_GUARDED_BY(_rpcStatesLocker) {};
+    vector<RetiringConnection> _retiringConnections FO_TSA_GUARDED_BY(_rpcStatesLocker) {};
     string _healthFileName {};
     optional<WorkerPool> _workerPool {};
     std::atomic<uint64_t> _completedServerStatsJobs {};
     std::atomic<uint64_t> _revisionCounter {};
 
+    ident_t _gameRecordId {1};
     synctime _persistedSyncTimeMark {};
     static constexpr auto SyncTimePersistLead {std::chrono::seconds {10}};
 

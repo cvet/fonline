@@ -4346,6 +4346,10 @@
           "source_sha256": "8ee3fbb4da996bc616a29bfff19187b69bb947185983be577dd481d5fd6404a3",
           "translation": "Выполняется перед тем, как существо покинет свою группу вне карты."
         },
+        "/symbols/@id=script.event.server.Game.OnPlayerBeforeReconnect/description": {
+          "source_sha256": "6769476000cea8e77994218dc4142ad85adc94bf724a45c2d6240ea04670cdc6",
+          "translation": "Вызывается для обоих игроков до замены действующего соединения. StopChain отклоняет входящий сеанс"
+        },
         "/symbols/@id=script.event.server.Game.OnPlayerCritterSwitched/description": {
           "source_sha256": "cfcca92a5b48d6d5ed72a43f3b4756dca360650711f0ad27ffbdde64429e78a2",
           "translation": "Выполняется после переключения игрока с `prevCr` на `cr` и отправки исходной информации о существе."
@@ -7854,6 +7858,14 @@
           "source_sha256": "a76b5708bef0fc4204170fe38e4a831353148e360bf1c85e70c01d51af635201",
           "translation": "Сравнивает и заменяет одно строковое поле записи базы данных со строковым ключом"
         },
+        "/symbols/@id=script.method.server.Game.DbCompareExchangeStoredString%2328dbc09a155eeea9/description": {
+          "source_sha256": "08e392ce101fdec2d00248c9f2bc425a57e447f4e0cbf6310f95e477318cd95d",
+          "translation": "Сравнивает и заменяет одно строковое поле прямо в хранилище, общем для серверных процессов, по целочисленному идентификатору. Пустое ожидаемое значение совпадает и с отсутствующей записью или полем. Ждёт сохранения всех предыдущих изменений базы"
+        },
+        "/symbols/@id=script.method.server.Game.DbCompareExchangeStoredString%23d7c0eb9e97e0795d/description": {
+          "source_sha256": "de945e184b03860727ebd9cfaf3cb77c9882b8d8cf4a826d5dca6d358df09efa",
+          "translation": "Сравнивает и заменяет одно строковое поле прямо в хранилище, общем для серверных процессов, по строковому ключу. Пустое ожидаемое значение совпадает и с отсутствующей записью или полем. Ждёт сохранения всех предыдущих изменений базы"
+        },
         "/symbols/@id=script.method.server.Game.DbGetAllRecordIds/description": {
           "source_sha256": "ae302ca6f7d723b2fc6fb1343121525ef27c8f4df47368005a494f0f56512df5",
           "translation": "Возвращает все целочисленные идентификаторы записей коллекции базы данных"
@@ -10682,6 +10694,10 @@
           "source_sha256": "3abbca1aa2f68a82b6ff63909121efa573e271d84c23b13af7f4ec4d817f5fdf",
           "translation": "Если true, клиент применяет патчи скриптов, присланные его сервером; каждый клиент читает собственную конфигурацию."
         },
+        "/symbols/@id=setting.common.ManagedScript.CompilerFeatures/description": {
+          "source_sha256": "01376fb80466d217e1c7c7ce0c37a95265c0a8e5196e76193ed16c30d65b8e84",
+          "translation": "Флаги функций компилятора Roslyn для одной цели скриптов в виде записей target,feature, например Server,experimental-data-section-string-literals=200 для сборки, строковые литералы которой не помещаются в кучу метаданных на 16 МБ."
+        },
         "/symbols/@id=setting.common.ManagedScript.DeepTrackEntityWrappers/description": {
           "source_sha256": "45e85cf0088313e8edd5772f232059f2c27f5bdef65e9baf64262b418c41f5bd",
           "translation": "Дополнительно отслеживает каждую managed-обёртку сущности слабой ссылкой, чтобы при завершении назвать обёртки, всё ещё удерживающие нативную сущность; это стоит одной записи в словарь на обёртку, а число живых обёрток для отчёта сохраняется всегда."
@@ -11210,9 +11226,21 @@
           "source_sha256": "3d958f0ce097b31e3ca850bab3a4a636bdb7fe5af270a438b009c9ade7fff843",
           "translation": "Число ID сущностей, резервируемых при каждом увеличении сохраняемого счетчика, чтобы создание каждой сущности не требовало записи маркера последнего ID в базу данных"
         },
+        "/symbols/@id=setting.server.Server.EntityIdFloor/description": {
+          "source_sha256": "d5ac85a6dd7c64c554f3c2ddfa7a1cdec68318e7ff60fcaa7f185f7b710dbbd5",
+          "translation": "Наименьший id сущности этого сервера: локации ниже него принадлежат другому серверу общей базы и не загружаются"
+        },
+        "/symbols/@id=setting.server.Server.EntityIdLimit/description": {
+          "source_sha256": "277b0b56bf3bda684136f65c5a65909d2cb294ea0884ba6a0c45951d2c117e81",
+          "translation": "Верхняя граница id сущностей, которые сервер выдаёт и из которых загружает локации, не включая саму границу; 0 оставляет диапазон открытым"
+        },
         "/symbols/@id=setting.server.Server.EntityStartId/description": {
           "source_sha256": "50b79c4e96d6befe77bb00c5fa1c0cc86a114eb5e44fd428ca6192e2ec2de5e1",
           "translation": "Начальный ID сущности"
+        },
+        "/symbols/@id=setting.server.Server.GameRecordId/description": {
+          "source_sha256": "9d2bef74203d95c5dc6d0fcf941f85b0abe05723a8bea5a643e395326bd41638",
+          "translation": "Запись коллекции Game с глобальным состоянием этого сервера; серверам с общей базой нужны разные записи"
         },
         "/symbols/@id=setting.server.Server.FrameTimePeriodNs/description": {
           "source_sha256": "b3d1da8b9372e257bf3cc19c78490f7c140463f4e9bd1149e6ca043efae2abb4",
@@ -11784,8 +11812,8 @@
           "translation": "Диагностика декодера"
         },
         "/validation_rules/@id=audio.validation.decoder-diagnostics/rationale": {
-          "source_sha256": "1c6419235429cf947b3190dfe7a83c01b86309839c1acd332f766a55a6f9a24e",
-          "translation": "WAV и Ogg без перекодирования отклоняются во время запекания, а существующий ресурс, который нельзя декодировать в runtime, записывает ошибку и входит в debugger вместо незаметного успеха с тишиной."
+          "source_sha256": "de1712e4eee1b011a154e0a540acf3d5d60695278326eed07b73546e133acbe8",
+          "translation": "Некорректные WAV и Ogg без перекодирования отклоняются во время запекания, а существующий ресурс, который нельзя декодировать во время выполнения, записывает ошибку и входит в отладчик вместо незаметного успеха с тишиной."
         },
         "/validation_rules/@id=audio.validation.decoder-diagnostics/requirement": {
           "source_sha256": "02c368a5026bb90220fc6e7b53d52f8b9d6861046dc4efacf13a9ac65e389d39",
@@ -17950,12 +17978,12 @@
           "translation": "Нулевой layer value неактивен"
         },
         "/rules/@id=model-format.rule.layer-zero/rationale": {
-          "source_sha256": "d14a520aacb01091515ebf829cdfba99efbb3740fedb2d440f4c39ccaf8413cf",
-          "translation": "Composition loop пропускает ноль, baker запрещает links с нулём."
+          "source_sha256": "dad724f0ff6ca2bbd92e1826224f5282e83a50bd829927f8cec2f06cc9703681",
+          "translation": "Цикл композиции пропускает нулевые значения слоёв, а подсистема запекания отклоняет выбираемые по слою связи, созданные с нулевым значением."
         },
         "/rules/@id=model-format.rule.layer-zero/requirement": {
-          "source_sha256": "e76ca9aa1c843fac4e416a21bfc8fb8f4e3027478524b641532426db77b97598",
-          "translation": "Runtime value 0 не выбирает link; authored Root и Attach требуют ненулевого Value."
+          "source_sha256": "5b939fb5270608f688757e2406932359043f5faa43520a96419c04d6e17ad9b8",
+          "translation": "Значение слоя 0 во время выполнения не выбирает ни одной связи. Root с выбранным Layer, а также Attach/AttachParticles требуют ненулевого Value; Root без выбранного Layer настраивает связь по умолчанию."
         },
         "/rules/@id=model-format.rule.lexical-syntax/name": {
           "source_sha256": "ec76a0e45019e46944cf387de4dcddb1bdd3f99efc0d3972a233ee95633ef2b4",
@@ -18272,8 +18300,8 @@
           "translation": "Included directives становятся частью concrete description до validation и baking."
         },
         "/tokens/@id=model-format.token.layer/description": {
-          "source_sha256": "508962b52c2010ff9582869bf61a4c6216e043cc790ea37cf4b3ca96107b8511",
-          "translation": "Выбирает compile-time layer slot. Очищает mesh selector и переводит modifiers на dummy link, пока Root или Attach не создаст active link."
+          "source_sha256": "d0bcef0ba9692fb7d971f66331e94c90f6124cfe0e2579981bb947b25b4700f0",
+          "translation": "Выбирает задаваемый при компиляции слот слоя. Очищает селектор сетки и переводит последующие модификаторы на фиктивную связь, пока Root, Attach или AttachParticles не создаст активную связь."
         },
         "/tokens/@id=model-format.token.layer/runtime_effect": {
           "source_sha256": "0340bde4644bb4d80c7e235092b49f48ba6b6300038ac35e79304c99398a20bf",
@@ -18424,8 +18452,8 @@
           "translation": "Ненулевые values умножают model transform или speed chain; ноль не даёт вклада."
         },
         "/tokens/@id=model-format.token.value/description": {
-          "source_sha256": "e548c9f028ef335d7c3302800fa7f2a37750cca8794eb6b6bb5ea7e1725f36d1",
-          "translation": "Выбирает точное ненулевое значение, активирующее следующую entry Root или Attach; также очищает mesh selector и current link."
+          "source_sha256": "64129c47edaa68829b18ad42ca55007414490f9b1af2b1fd34ddb08b66c1ca01",
+          "translation": "Выбирает точное ненулевое значение, активирующее следующую запись Root, Attach или AttachParticles; также очищает селектор сетки и текущую связь."
         },
         "/tokens/@id=model-format.token.value/runtime_effect": {
           "source_sha256": "6f3a50d8f41b23b705aa2b3916b125b2f9630805b57079a058e9518a594a3aa6",
@@ -20051,12 +20079,12 @@
           "translation": "Семантика анимации ParticleSprite"
         },
         "/runtime_rules/@id=particle-format.runtime.sprite-semantics/rationale": {
-          "source_sha256": "e7197c480a5d0df54a5034bca58cd3e065526aff70f257105ab2159170f88262",
-          "translation": "Универсальные элементы управления анимацией Sprite не соответствуют временной шкале SPARK или выбору направления."
+          "source_sha256": "f1c92bafd83635407e67b0be037b487afb0be839600b8fc88d8c06625c8f0918",
+          "translation": "Универсальные элементы управления анимацией Sprite не соответствуют временной шкале частиц или выбору направления."
         },
         "/runtime_rules/@id=particle-format.runtime.sprite-semantics/requirement": {
-          "source_sha256": "34f5c8fbd28837f1751c7e6649c24b49093ff6648a02e5b3f6b91f108e0d8578",
-          "translation": "ParticleSprite нельзя копировать и он никогда не участвует в hit test; Play пересоздаёт систему, Stop ничего не делает, SetTime и SetDir игнорируются, а IsPlaying отражает активное состояние SPARK."
+          "source_sha256": "63b4e732637f50f950e4a51c63eeba26c2a220786fb9e3bb38bf831c3dd7839a",
+          "translation": "ParticleSprite нельзя копировать и он никогда не проверяет попадание указателя; Play пересоздаёт систему, Stop ничего не делает, SetTime и SetDir игнорируются, а IsPlaying отражает активное состояние выбранной подсистемы."
         },
         "/runtime_rules/@id=particle-format.runtime.update-cadence/name": {
           "source_sha256": "fcf4ceb9053d713e20dd4bde9b336fcc9a7cebc8f8ca0f5d87f6c74ec14b7cda",
@@ -20067,8 +20095,8 @@
           "translation": "Симуляция частиц использует общую настройку 3D-анимации, а не отдельный FPS частиц."
         },
         "/runtime_rules/@id=particle-format.runtime.update-cadence/requirement": {
-          "source_sha256": "61829bdc1bb9b2f5b748de3b1325ceca4b78676413e87bf57adeeae3eb9d8829",
-          "translation": "Render.Animation3dFPS задаёт порог обновления частиц в миллисекундах; ноль оставляет нулевой порог и тем самым допускает обновление каждый кадр."
+          "source_sha256": "d8964dcc3e067d7584ea624c4ea050dc9d81871cd0f479c2be08e303306ef267",
+          "translation": "Render.Animation3dFPS задаёт частоту, по которой вычисляется порог обновления частиц в миллисекундах; при ненулевой частоте это округлённое значение 1000 / Render.Animation3dFPS. Ноль оставляет нулевой порог и тем самым допускает обновление каждый кадр."
         },
         "/runtime_rules/@id=particle-format.runtime.world-rebase/name": {
           "source_sha256": "775d7b45f5d2704e466ce0ce561098563989c0a138139bbaa379de489d6b2c64",

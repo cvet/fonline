@@ -2664,6 +2664,12 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-dbcompareexchangerecordstring-d7c0eb9e97e0795d-445d4fff95"></a>
 - [`symbol-script-method-server-game-dbcompareexchangerecordstring-d7c0eb9e97e0795d-445d4fff95`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-dbcompareexchangerecordstring-d7c0eb9e97e0795d-445d4fff95)
 
+<a id="symbol-script-method-server-game-dbcompareexchangestoredstring-28dbc09a155eeea9-8e331f3bb4"></a>
+- [`symbol-script-method-server-game-dbcompareexchangestoredstring-28dbc09a155eeea9-8e331f3bb4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-dbcompareexchangestoredstring-28dbc09a155eeea9-8e331f3bb4)
+
+<a id="symbol-script-method-server-game-dbcompareexchangestoredstring-d7c0eb9e97e0795d-bc6731ce49"></a>
+- [`symbol-script-method-server-game-dbcompareexchangestoredstring-d7c0eb9e97e0795d-bc6731ce49`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-dbcompareexchangestoredstring-d7c0eb9e97e0795d-bc6731ce49)
+
 <a id="symbol-script-method-server-game-dbgetallrecordids-00fbe0ef19"></a>
 - [`symbol-script-method-server-game-dbgetallrecordids-00fbe0ef19`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-dbgetallrecordids-00fbe0ef19)
 

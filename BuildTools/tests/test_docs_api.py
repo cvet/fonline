@@ -434,7 +434,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 21)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2655)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2662)
         direct_hold = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.client.Critter.HoldDirectMove"
@@ -454,6 +454,13 @@ class DocumentationApiModelTests(unittest.TestCase):
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
+        by_id = {symbol["id"]: symbol for symbol in model["symbols"]}
+        for identifier, signature in (
+            ("script.event.server.Game.OnPlayerBeforeReconnect", "event Game.OnPlayerBeforeReconnect(Player player, Player incoming)"),
+        ):
+            with self.subTest(server_endpoint=identifier):
+                self.assertEqual(by_id[identifier]["runtime_sides"], ["server"])
+                self.assertEqual(by_id[identifier]["signature"], signature)
         trigger_policy = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.property.Item.TriggerPolicy"
@@ -468,7 +475,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2654, "internal": 1},
+            {"experimental": 2661, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

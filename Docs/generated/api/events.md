@@ -325,6 +325,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-game-onoffmapcritterout-ac16bad26b"></a>
 - [`symbol-script-event-server-game-onoffmapcritterout-ac16bad26b`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onoffmapcritterout-ac16bad26b)
 
+<a id="symbol-script-event-server-game-onplayerbeforereconnect-a247805b3d"></a>
+- [`symbol-script-event-server-game-onplayerbeforereconnect-a247805b3d`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onplayerbeforereconnect-a247805b3d)
+
 <a id="symbol-script-event-server-game-onplayercritterswitched-f55489ed2e"></a>
 - [`symbol-script-event-server-game-onplayercritterswitched-f55489ed2e`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onplayercritterswitched-f55489ed2e)
 

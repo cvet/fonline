@@ -14,6 +14,30 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-30
 
+### Added
+
+- `DataBase::CompareExchangeStored` and `Game.DbCompareExchangeStoredString` replace one string field directly in the storage. Several server processes sharing a Mongo or SQLite database agree on one winner. The exchange waits for all earlier writes of its process and never enters the operation log. See [persistence](../explanation/persistence/index.md#exchange-between-server-processes).
+- `Server.GameRecordId`, `Server.EntityIdFloor` and `Server.EntityIdLimit` let several server processes share one database: each keeps its own global record and entity id range and restores only its own persistent locations. At startup a server takes the latest synchronized time of all global records. See [servers sharing one database](../explanation/persistence/index.md#servers-sharing-one-database).
+- `Game.OnPlayerBeforeReconnect` runs after admission and before a live connection changes hands. `StopChain` rejects the incoming session. See [server admission](../explanation/runtime/server.md).
+- `ManagedScript.CompilerFeatures` passes Roslyn compiler feature flags to one script target as `target,feature` entries. `Server,experimental-data-section-string-literals=200` keeps a server assembly with many tests under the 16 MB limit on string literals (`CS8103`). Add `ManagedScript.CompilerFeatures =` to the main config: the config baker reports a setting the main config does not define. See [managed C#](../how-to/scripting/managed-csharp.md).
+
+### Changed
+
+- SQLite storage waits up to five seconds for another process that is writing to the same file. Record updates read and write inside one transaction.
+- A connection displaced by a reconnect drops further input. A graceful disconnect already queued on it can still finish within five seconds.
+
+### Fixed
+
+- The server finishes the frame of an inbound remote call before dispatch. When a login hands the connection to another worker, the original worker cannot clear a message opened by the new session.
+- The project remote-call catalog spells `Bind_<Name>` and `Send_<Name>` of native modules the way the baker does when a call name contains a C++ keyword, a leading digit or a non-identifier character.
+
+### Migration
+
+- From `2026.1.306-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 104` are unchanged.
+- Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
+
+## 2026.1.306-dev - 2026-12-30
+
 ### Fixed
 
 - The [container example](../how-to/mechanics/container-transfer.md) shows `TryPut` and `TryTake` as two excerpts. They were printed as one block after another function had appeared between them in the source, so the recipe check failed.

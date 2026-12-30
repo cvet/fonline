@@ -236,6 +236,38 @@ class DocumentationMetadataTests(unittest.TestCase):
             self.assertNotIn("ServerRemoteCall", markdown)
             self.assertNotIn("Probe::RequestInfo", markdown)
 
+    def test_native_identifier_spelling_matches_the_baker(self) -> None:
+        baker = (BUILDTOOLS_DIR.parent / "Source/Tools/NativeScriptBaker.cpp").read_text(encoding="utf-8")
+        keywords = baker.split("constexpr auto CPP_KEYWORDS {", 1)[1].split(";", 1)[0]
+        self.assertEqual(docs_metadata.NATIVE_KEYWORDS, set(re.findall(r'"([a-z0-9_]+)"', keywords)))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            for name, binding in (("class", "class_"), ("9Lives", "_9Lives"), ("A-é", "A___")):
+                with self.subTest(name=name):
+                    server = _write_metadata(root, "Server", [[name, "Probe.IXX", "In"]])
+                    client = _write_metadata(root, "Client", [[name, "Probe.IXX", "Out"]])
+                    symbol, = docs_metadata.generate_remote_call_model(root, [client, server])["symbols"]
+                    self.assertEqual(symbol["handler_signature"], f"NativeApi::ModuleContext::Bind_{binding}(fn)")
+                    self.assertEqual(symbol["caller_surfaces"], [f"NativeApi::ModuleContext::Send_{binding}(target)"])
+
+    def test_native_hints_and_argument_limits_must_match_on_both_sides(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            payload = ["string", "", "label", "1", "MaxBytes"]
+            server = _write_metadata(root, "Server", [["Probe", "Probe.cppm", "In", *payload, "12"]])
+            for hint, limit in (("Probe.ixx", "12"), ("cs", "12"), ("Probe.cppm", "8")):
+                with self.subTest(hint=hint, limit=limit):
+                    client = _write_metadata(root, "Client", [["Probe", hint, "Out", *payload, limit]])
+                    with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "differs between"):
+                        docs_metadata.generate_remote_call_model(root, [server, client])
+
+            for hint in ("Probe.cpp", "Probe.cppm.bak", "Scripts/Probe.ixx", "Probe.ixx.cs"):
+                with self.subTest(hint=hint):
+                    server = _write_metadata(root, "Server", [["Probe", hint, "In"]])
+                    client = _write_metadata(root, "Client", [["Probe", hint, "Out"]])
+                    with self.assertRaisesRegex(docs_metadata.MetadataDecodeError, "subsystem hint"):
+                        docs_metadata.generate_remote_call_model(root, [server, client])
+
     def test_unknown_subsystem_hint_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

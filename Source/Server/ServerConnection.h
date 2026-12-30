@@ -183,6 +183,7 @@ public:
 
     void HardDisconnect(DisconnectReason reason);
     void GracefulDisconnect();
+    void RetireAfterReconnect();
 
 private:
     struct ActivityState
@@ -244,6 +245,7 @@ private:
     UpdateFileTransferState _updateFileTransfer {};
     DataArrivedCallback _dataArrivedCallback {};
     bool _gracefulDisconnected {};
+    bool _retired FO_TSA_GUARDED_BY(_inBufLocker) {};
     std::atomic<bool> _inputRejected {};
     std::atomic<int32_t> _hashReportLogs {};
     shared_ptr<RuntimeState> _runtimeState {};

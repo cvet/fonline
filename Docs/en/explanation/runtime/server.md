@@ -217,7 +217,7 @@ alive through fatal error reporting. Removing logging callbacks can flush pendin
 repeat summaries into that buffer. A failure while flushing is reported before the
 original startup or frame error terminates the process.
 
-`InitGameLogicJob()` calls `EntityManager::InitEntityIdBoundary()` as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore retains its exact stored boundary. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
+`InitGameLogicJob()` calls `EntityManager::InitEntityIdBoundary()` as soon as the globals document is loaded, before `OnInit` and before either world generation or persisted-world restoration. A generated world draws the next id above `max(stored LastEntityId, Server.EntityStartId)`; an explicit snapshot restore retains its exact stored boundary. [Servers sharing one database](../persistence/index.md#servers-sharing-one-database) keep separate id ranges and global records. Keep `Server.EntityStartId` above every map-authored id, because static and runtime items share the client item index and an id collision would replace authored scenery.
 
 [Release Operations](../../how-to/release/operations.md) turns these startup/error/shutdown states, log markers, and optional health-file output into a deployment readiness and rollback procedure. It does not make process existence or an open listener equivalent to readiness.
 
@@ -381,6 +381,16 @@ Native `EntityManager::LoadCritter(cr_id, for_player, stored_map_id, is_error)` 
 `ServerEngine::OnPlayerPreLogin` and `ServerEngine::OnPlayerPreProcess` are native extension hooks, not exported script events. With no subscribers they add no admission policy. `OnPlayerPreLogin(notLoggedInPlayer)` runs for new records, offline records, reconnects and temporary sessions before registration, database work, connection replacement, login success or `OnPlayerLogin`. `StopChain` rejects the login and, while the candidate connection is still active, sends `NetLoginScriptFail` followed by graceful disconnect. A candidate destroyed, marked for destruction, logged in, or disconnected by the callback cannot continue through the outer login path, even if it returned `ContinueChain`. Rejected reconnects leave the original session and connection untouched.
 
 `OnPlayerPreProcess(player)` runs once before reading each complete queued message of a logged-in player, with the input-buffer lock released. It does not fire for an empty queue, connection service work or pre-login messages. `StopChain` gracefully disconnects an active connection and stops dispatch; destruction, disconnection or replacement of the player's connection in the callback also stops the pass. Messages already buffered behind the refused message do not reach their handlers. Admission and per-message authorization remain separate hooks; the embedding extension owns its policy.
+
+### Live reconnects
+
+When a candidate passes `OnPlayerPreLogin` and the account already has a live player, the server fires the exported `Game.OnPlayerBeforeReconnect(player, incoming)` before swapping connections. Both players are covered and keep their original connections. Check all admission conditions first. Returning `StopChain` rejects the candidate. The engine cannot undo side effects of earlier callbacks.
+
+The controlled critter and the spectator view stay with the player. To continue with another critter, call `player.SwitchCritter(null)` under the required entity cover before returning and select the next one in `OnPlayerLogin`.
+
+To notify the displaced client, queue the notification on `player` and call `player.Disconnect()` in the same synchronous callback. The old channel stops accepting input and can send its queued frames in order until the peer closes or the five-second deadline expires. Network failure can prevent delivery. Without a graceful disconnect request the old channel closes immediately.
+
+The server checks the connection again after acquiring entity cover for incoming remote calls and property writes. A script already running can outlive a reconnect. For work tied to one session, keep a server-side session revision and check it under cover after resuming asynchronous work.
 
 ## Entity synchronization and locking
 
