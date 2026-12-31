@@ -7,6 +7,8 @@
 
 #include "CacheStorage.h"
 #include "ClientConnection.h"
+#include "ContentUpdateTransport.h"
+#include "ContentUpdater.h"
 #include "DiskSpace.h"
 #include "EffectManager.h"
 #include "FileSystem.h"
@@ -15,6 +17,7 @@
 #include "ResourcePack.h"
 #include "Settings.h"
 #include "SpriteManager.h"
+#include "UpdaterFastClient.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -59,6 +62,7 @@ auto MakeClientRuntimeBootstrapPath(string_view user_writable_path) -> optional<
 auto ResolveClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_view expected_runtime_file_name, string_view fallback_runtime_path) -> string;
 auto ReadClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_view expected_runtime_file_name) -> optional<string>;
 auto WriteClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_view runtime_path, string_view expected_runtime_file_name) -> bool;
+auto MakeClientRuntimeAuthorizationPath(string_view runtime_live_path) -> string;
 auto GetCurrentClientRuntimeLibraryName() -> string;
 void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept;
 // Moves a staged runtime over the live one, which may be the library this process runs from. True without a staged one
@@ -109,15 +113,27 @@ public:
     [[nodiscard]] auto IsRestartPromptShown() const noexcept -> bool { return _restartPrompt; }
 
 private:
+    enum class FinalizeResult : uint8_t
+    {
+        Succeeded,
+        IntegrityMismatch,
+        FileSystemFailure,
+    };
+
     struct UpdateFile
     {
         int32_t Index {};
+        size_t ManifestIndex {};
         string Name {};
         uint64_t Size {};
         uint64_t RemaningSize {};
         uint64_t Hash {};
+        Sha256Digest Sha256 {};
+        size_t NextExternalSource {};
         bool IsClientBinary {};
-        bool RetriedWholeFile {};
+        bool UseFastUpdate {};
+        bool DirectRetryAttempted {};
+        bool Sha256AlreadyVerified {};
         bool TryPatch {true};
         ResourcePackHeader PackHeader {};
     };
@@ -180,21 +196,38 @@ private:
     void ProcessResourceVerification();
     void FinishPackVerification(const PackVerification& verification);
     void GetNextFile();
-    void RemoveUpdatedFile();
+    void CompleteCurrentFile();
     void FinishResourcesUpdate();
     void RebuildResourceIndex() const;
     auto ReadLocalMetadataVersion() const -> string;
     void RecoverInterruptedReplacements() const;
     void RemoveStaleTempPacks() const;
+    void ProcessExternalUpdate();
+    auto TryStartExternalUpdate(UpdateFile& update_file) -> bool;
+    void FallbackFromExternalUpdate(UpdateFile& update_file, ContentUpdateSourceResult result, string_view reason);
+    void ReportExternalSourceResult(const UpdateFile& update_file, const ContentUpdateSource& source, ContentUpdateSourceResult result);
+    void ProcessFastUpdate();
+    void FallbackFromFastUpdate(UpdateFile& update_file, string_view reason);
+    void ExcludeFastUpdate(UpdateFile& update_file);
     void RequestUpdateFile(const UpdateFile& update_file);
     void RequestResourceRange();
     void FinishResourceRange();
     void AdvanceResourcePatch();
     auto IsLocalResourceCurrent(const UpdateFile& file) const -> bool;
+    auto IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool;
     auto IsIdentityVerified(string_view path, const VerifiedFileIdentity& identity) const -> bool;
     void RecordVerifiedIdentity(string_view path, const VerifiedFileIdentity& identity);
     void RecordVerifiedBase(string_view base_path);
     void RecordVerifiedPatch(string_view pack_name);
+
+    auto FinalizeCurrentFile() -> FinalizeResult;
+    auto MakeFileOutputDir(const UpdateFile& update_file) const -> string;
+    auto MakeTempPath(const UpdateFile& update_file) const -> string;
+    auto MakeExternalCandidatePath(const UpdateFile& update_file, size_t source_index) const -> string;
+    void CleanupStaleTempFiles(const UpdateFile& update_file, string_view current_temp_path) const;
+    auto MakeLivePath(const UpdateFile& update_file) const -> string;
+    auto MakeFinalPath(const UpdateFile& update_file) const -> string;
+    auto TryPromoteStagedBinary(const UpdateFile& update_file, string_view staged_path) -> bool;
 
     void Net_OnConnect(ClientConnection::ConnectResult result);
     void Net_OnDisconnect();
@@ -204,7 +237,8 @@ private:
     void Net_OnUpdateFileData();
 
     auto IsDiskFileHashMatch(string_view file_path, uint64_t expected_size, uint64_t expected_hash) -> bool;
-    auto IsDownloadedFileHashMatch(string_view file_path, const UpdateFile& update_file) -> bool;
+    auto IsDiskFileSha256Match(string_view file_path, uint64_t expected_size, const Sha256Digest& expected_sha256) const -> bool;
+    auto IsExternalSourceExpired(const ContentUpdateSource& source) const -> bool;
 
     static auto ReadBaseIdentity(string_view base_path) -> optional<VerifiedFileIdentity>;
     static auto ReadPatchIdentity(string_view patch_path, string_view base_path) -> optional<VerifiedFileIdentity>;
@@ -238,6 +272,7 @@ private:
     unordered_map<string, LocalDamage> _damagedPacks {};
     vector<UpdateFile> _filesToUpdate {};
     vector<UpdateFile> _resourceTargets {};
+    map<string, Sha256Digest> _completedFiles {};
     unique_nptr<ResourcePatchWriter> _patchWriter {};
     ResourceRange _resourceRange {ResourceRange::None};
     uint64_t _rangeOffset {};
@@ -257,6 +292,16 @@ private:
     ResourceManager _resMngr;
     FontManager _fontMngr;
     nanotime _startTime {};
+    ContentUpdateManifest _updateManifest {};
+    vector<uint8_t> _signedUpdateDescriptor {};
+    ContentUpdateTransportRegistry _contentUpdateTransports {};
+    unique_nptr<ContentUpdateTransportDownload> _externalUpdate {};
+    optional<size_t> _activeExternalSourceIndex {};
+    string _externalCandidatePath {};
+    set<string> _failedExternalProviders {};
+    set<string> _failedExternalTransports {};
+    set<string> _failedFastUpdateFiles {};
+    optional<UpdaterFastClient> _fastUpdateClient {};
     shared_ptr<Sprite> _splashPic {};
     size_t _bytesRealReceivedCheckpoint {};
 };

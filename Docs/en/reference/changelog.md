@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-31
 
+### Added
+
+- Add signed content-update manifests, external artifact sources and their server script API, an extensible transport hook, UDP fast downloads, SHA-256 integrity checks with resumable transfers, and incremental `.fores` resource patches. See the [client updater](../explanation/runtime/client-updater.md) contract.
+- Server scripts can steer external update sources: `Game.OnContentUpdateSourceDegraded` reports a source that clients failed to use, `Game.GetContentUpdateSource` returns its state and feedback counters, and `Game.OnContentUpdateSourceSelect` narrows and orders the providers offered to one connecting player. Direct server delivery stays available in every case.
+- Command-line logs and the agent settings tool always mask `ServerNetwork.UpdateManifestSigningKey`, even when a project replaces `Common.SecretSettingTokens`.
+- A client that loses the server connection while it downloads from a mirror or over UDP keeps the transfer, reconnects and finishes the update. An error right after such a transfer ends the update as failed instead of closing the client.
+- The update screen lines about mirrors, the fast channel and the update list can be translated with new keys of the `Updater` collection.
+
+### Migration
+
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 106` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+
+## 2026.1.309-dev - 2026-12-31
+
 ### Fixed
 
 - `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.

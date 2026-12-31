@@ -30,7 +30,7 @@ The exact umbrella order is `BasicCore`, `GlobalData`, `StackTrace`,
 `BaseLogging`, `FatalError`, `FunctionObjects`, `SmartPointers`, `MemorySystem`,
 `StringObject`, `DequeObject`, `Containers`, `StringUtils`, `WinApi`, `Posix`,
 `Platform`, `ExceptionHandling`, `RandomGenerator`, `Threading`, `SafeArithmetics`,
-`DataSerialization`, `HashedString`, `StrongType`, `TimeRelated`,
+`Sha256`, `DataSerialization`, `HashedString`, `StrongType`, `TimeRelated`,
 `ExtendedTypes`, `Compressor`, `Cryptography`, `WorkThread`, `Logging`, `DiskFileSystem`,
 `CommonHelpers`, and `NetSockets`.
 Do not reorder that list to repair a cycle. Move reverse dependency pressure
@@ -99,6 +99,8 @@ not bypass the contract-change gate.
 - `Source/Essentials/Threading.cpp`
 - `Source/Essentials/SafeArithmetics.h`
 - `Source/Essentials/SafeArithmetics.cpp`
+- `Source/Essentials/Sha256.h`
+- `Source/Essentials/Sha256.cpp`
 - `Source/Essentials/DataSerialization.h`
 - `Source/Essentials/DataSerialization.cpp`
 - `Source/Essentials/HashedString.h`
@@ -157,7 +159,7 @@ with the global mathematical function used unqualified by vendored headers.
 
 `Source/Essentials/Essentials.h` is the umbrella include. Its exact include order is the dependency order for the foundation layer:
 
-`BasicCore` → `GlobalData` → `StackTrace` → `BaseLogging` → `FatalError` → `FunctionObjects` → `SmartPointers` → `MemorySystem` → `StringObject` → `DequeObject` → `Containers` → `StringUtils` → `WinApi` → `Posix` → `Platform` → `ExceptionHandling` → `RandomGenerator` → `Threading` → `SafeArithmetics` → `DataSerialization` → `HashedString` → `StrongType` → `TimeRelated` → `ExtendedTypes` → `Compressor` → `Cryptography` → `WorkThread` → `Logging` → `DiskFileSystem` → `CommonHelpers` → `NetSockets`.
+`BasicCore` → `GlobalData` → `StackTrace` → `BaseLogging` → `FatalError` → `FunctionObjects` → `SmartPointers` → `MemorySystem` → `StringObject` → `DequeObject` → `Containers` → `StringUtils` → `WinApi` → `Posix` → `Platform` → `ExceptionHandling` → `RandomGenerator` → `Threading` → `SafeArithmetics` → `Sha256` → `DataSerialization` → `HashedString` → `StrongType` → `TimeRelated` → `ExtendedTypes` → `Compressor` → `Cryptography` → `WorkThread` → `Logging` → `DiskFileSystem` → `CommonHelpers` → `NetSockets`.
 
 This list is intentionally exact rather than thematic. `Essentials.h` defines a strict dependency DAG: every Essentials header and its `.cpp` may include and call only modules that appear earlier in the umbrella block. Declaring an API early but defining it in a later `.cpp` is still a reverse link dependency. `BuildTools/tests/test_essentials_layering.py` checks direct includes and namespace-level external-definition ownership. Do not reorder the list to hide a cycle; move data through parameters or split the responsibility at the correct layer.
 
@@ -410,6 +412,8 @@ growth uses the same deterministic terminate-on-OOM policy as other engine
 storage.
 
 `DataSerialization.*` supplies binary network/persistence/resource/test I/O. `data_reader::read<T>()` and `data_writer::write<T>()` copy standard-layout bytes independently of alignment. Zero-copy `read_ptr<T>(size)` accepts only raw byte/string views (`uint8_t`, `char`, `void`); aligned typed values use `read<T>()` or `read_ptr(destination, size)`. `StringUtils.*`, `HashedString.*`, `StrongType.*`, `ExtendedTypes.*`, `SafeArithmetics.*` and `TimeRelated.*` own primitive values. `synctime` stores signed int64 milliseconds; its ms/seconds getters avoid nanosecond overflow. `iround` rejects non-finite/out-of-int64 input before `std::llround`. `hash_storage::set_resolve_hash_failure_handler` observes unresolved hashes on throwing and flagged no-throw paths; higher layers own recovery.
+
+`Sha256.*` computes SHA-256 and HMAC-SHA-256 for content-update integrity: `Sha256Hasher` hashes a stream incrementally, `ComputeSha256` and `ComputeHmacSha256` hash one span, and `Sha256DigestToHex` / `TryParseSha256Digest` convert the hexadecimal form without throwing on malformed input.
 
 `timespan::to_ms/to_sec` retain fractions for floating T; integers truncate toward zero.
 Use `div<T>` for ratios. Numeric file/config/wire units need explicit adapters.

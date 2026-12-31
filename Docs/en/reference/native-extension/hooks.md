@@ -108,6 +108,25 @@ FO_END_NAMESPACE
 
 Default: No-op before standalone or embedded client startup.
 
+<a id="entry-native-extension-hook-setupcontentupdatetransportshook-636657cd42"></a>
+## `SetupContentUpdateTransportsHook`
+
+Register project-owned external content update transports for each updater instance.
+
+- Stable ID: `native-extension.hook.SetupContentUpdateTransportsHook`
+- Role: `CLIENT`
+- Compatibility-hashed presence: `yes`
+- Call sites: [Source/Client/Updater.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/Updater.cpp)
+
+```cpp
+FO_BEGIN_NAMESPACE
+///@ EngineHook
+FO_SCRIPT_API void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings);
+FO_END_NAMESPACE
+```
+
+Default: Register no external content update transports; the updater uses engine delivery only.
+
 <a id="entry-native-extension-hook-setupbakershook-a30d9e9944"></a>
 ## `SetupBakersHook`
 

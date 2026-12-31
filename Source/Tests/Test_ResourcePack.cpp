@@ -152,6 +152,39 @@ TEST_CASE("ResourcePack")
 
         CHECK(fs::remove_file(pack_path));
     }
+    SECTION("ParsesHeaderBytesWithFileLayoutChecks")
+    {
+        string pack_path {MakeTempPackPath("header_bytes")};
+
+        {
+            ResourcePackWriter writer {pack_path};
+            writer.AddFile("Payload.bin", MakePackBytes("payload"));
+            writer.Finish();
+        }
+
+        auto pack_bytes {fs::read_file(pack_path)};
+        REQUIRE(pack_bytes.has_value());
+        REQUIRE(pack_bytes->size() > RESOURCE_PACK_HEADER_SIZE);
+
+        ResourcePackHeader file_header {};
+        REQUIRE(ReadResourcePackHeader(pack_path, file_header));
+
+        auto header_bytes {MakePackBytes(string_view {*pack_bytes}.substr(0, RESOURCE_PACK_HEADER_SIZE))};
+        uint64_t pack_size {numeric_cast<uint64_t>(pack_bytes->size())};
+        ResourcePackHeader bytes_header {};
+        REQUIRE(ParseResourcePackHeader(header_bytes, pack_size, bytes_header));
+        CHECK(bytes_header.PackHash == file_header.PackHash);
+        CHECK(bytes_header.IndexOffset == file_header.IndexOffset);
+        CHECK(bytes_header.IndexStoredSize == file_header.IndexStoredSize);
+
+        // A valid header still fails when the bytes it came with describe a pack of another size
+        ResourcePackHeader ignored_header {};
+        CHECK_FALSE(ParseResourcePackHeader(header_bytes, pack_size - 1, ignored_header));
+        CHECK_FALSE(ParseResourcePackHeader(header_bytes, pack_size + 1, ignored_header));
+        CHECK_FALSE(ParseResourcePackHeader(header_bytes, RESOURCE_PACK_HEADER_SIZE - 1, ignored_header));
+
+        CHECK(fs::remove_file(pack_path));
+    }
     SECTION("RejectsMalformedPacks")
     {
         string pack_path {MakeTempPackPath("malformed")};

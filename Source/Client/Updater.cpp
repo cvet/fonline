@@ -38,6 +38,11 @@ static constexpr UpdaterMessage MsgMetadataMismatch {.Key = "MetadataMismatch", 
 static constexpr UpdaterMessage MsgServerUnavailable {.Key = "ServerUnavailable", .DefaultText = "Can't connect to the server. It may be offline or restarting, please try again later."};
 static constexpr UpdaterMessage MsgWaitingForAnotherClient {.Key = "WaitingForAnotherClient", .DefaultText = "Waiting for another game window to finish its update"};
 static constexpr UpdaterMessage MsgCheckLocalFiles {.Key = "CheckLocalFiles", .DefaultText = "Checking local game files"};
+static constexpr UpdaterMessage MsgUpdateDescriptorError {.Key = "UpdateDescriptorError", .DefaultText = "Update list error!"};
+static constexpr UpdaterMessage MsgMirrorDownload {.Key = "MirrorDownload", .DefaultText = "Downloading from a mirror"};
+static constexpr UpdaterMessage MsgMirrorFallback {.Key = "MirrorFallback", .DefaultText = "Mirror failed, trying another source"};
+static constexpr UpdaterMessage MsgFastDownload {.Key = "FastDownload", .DefaultText = "Downloading over a fast channel"};
+static constexpr UpdaterMessage MsgFastFallback {.Key = "FastFallback", .DefaultText = "Fast channel failed, downloading from the server"};
 static constexpr UpdaterMessage MsgMegabytesUnit {.Key = "MegabytesUnit", .DefaultText = "MB"};
 static constexpr string_view StrErrorMessageCaption {""};
 
@@ -58,6 +63,10 @@ static auto MakeVerifiedIdentityKey(string_view path) -> string;
 static auto UpdaterResultToString(UpdaterResult result) noexcept -> string_view;
 static void ReportUpdaterFailure(UpdaterResult result, string_view target_name) noexcept;
 static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeader& advertised) -> bool;
+static auto RetireSupersededResourcePatch(string_view base_path) -> bool;
+static auto VerifyStagedBinaryAuthorization(string_view runtime_live_path, string_view staged_path) -> bool;
+
+extern void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings);
 
 auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>
 {
@@ -121,6 +130,16 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     logging::write("Client updater: created for {}:{}, compatibility {}, binary dir {}, resources {}", _settings->ClientNetwork.ServerHost, _settings->Network.ServerPort, _settings->Network.CompatibilityVersion, _binaryDir, _settings->Common.ResourcesPath);
 
+    try {
+        SetupContentUpdateTransportsHook(_contentUpdateTransports, *settings);
+    }
+    catch (const std::exception&) {
+        logging::write(logging::type::warning, "External updater transports are unavailable for this session: setup failure");
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
     _startTime = nanotime::now();
 
     _resources.AddPackSource(settings->Common.Packaged, settings->Common.Packaged ? settings->Common.ResourcesPath : settings->Baking.BakeOutput, EMBEDDED_PACK_NAME);
@@ -160,11 +179,15 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
         _splashPic->PlayDefault();
     }
 
-    _sprMngr.BeginScene();
+    {
+        auto abort_scene_on_fail {scope_fail([this]() noexcept { _sprMngr.AbortScene(); })};
 
-    DrawSplash();
+        _sprMngr.BeginScene();
 
-    _sprMngr.EndScene();
+        DrawSplash();
+
+        _sprMngr.EndScene();
+    }
 
     // Load font
     _fontMngr.BindDefaultFont(true);
@@ -231,7 +254,13 @@ auto Updater::Process() -> bool
             uint64_t cur_bytes {update_file.Size - update_file.RemaningSize};
             uint64_t total_bytes {update_file.Size};
 
-            if (&update_file == &_filesToUpdate.front() && _resourceRange != ResourceRange::None) {
+            if (&update_file == &_filesToUpdate.front() && _externalUpdate) {
+                cur_bytes = _externalUpdate->GetDownloadedBytes();
+            }
+            else if (&update_file == &_filesToUpdate.front() && _fastUpdateClient) {
+                cur_bytes = _fastUpdateClient->GetReceivedBytes();
+            }
+            else if (&update_file == &_filesToUpdate.front() && _resourceRange != ResourceRange::None) {
                 total_bytes = update_file.PackHeader.IndexStoredSize;
                 cur_bytes = _rangeData.size();
 
@@ -280,27 +309,35 @@ auto Updater::Process() -> bool
 
     _effectMngr.UpdateEffects(_gameTime);
     _fontMngr.FrameUpdate();
-    _sprMngr.BeginScene();
 
-    DrawSplash();
+    {
+        auto abort_scene_on_fail {scope_fail([this]() noexcept { _sprMngr.AbortScene(); })};
 
-    if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
-        auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
+        _sprMngr.BeginScene();
 
-        if (_settings->Client.UpdaterInfoPos < 0) {
-            _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+        DrawSplash();
+
+        if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
+            auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
+
+            if (_settings->Client.UpdaterInfoPos < 0) {
+                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+            }
+            else if (_settings->Client.UpdaterInfoPos == 0) {
+                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height}, update_text, Color::TextWhite, text_format);
+            }
+            else {
+                _fontMngr.DrawText(irect32 {0, _sprMngr.GetScreenSize().height / 2, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
+            }
         }
-        else if (_settings->Client.UpdaterInfoPos == 0) {
-            _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height}, update_text, Color::TextWhite, text_format);
-        }
-        else {
-            _fontMngr.DrawText(irect32 {0, _sprMngr.GetScreenSize().height / 2, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
-        }
+
+        _sprMngr.EndScene();
     }
 
-    _sprMngr.EndScene();
-
     try {
+        ProcessExternalUpdate();
+        ProcessFastUpdate();
+
         if (_stage == Stage::WaitingForDirectory && nanotime::now() >= _nextDirectoryAttempt) {
             TryStart();
         }
@@ -314,7 +351,8 @@ auto Updater::Process() -> bool
         _conn.Process();
 
         // Handled only after a clean pass: a handler's failure also disconnects, and that one ends the update
-        if (_connectionLost) {
+        // An external source and the UDP mirror deliver without this connection, so their transfer ends first
+        if (_connectionLost && !_externalUpdate && !_fastUpdateClient && !_aborted && !IsFinished()) {
             HandleConnectionLoss();
         }
     }
@@ -404,6 +442,17 @@ void Updater::Abort(UpdaterResult result, const UpdaterMessage& message)
     _conn.Disconnect();
 
     _tempFile.close();
+
+    if (_fastUpdateClient) {
+        _fastUpdateClient->Cleanup();
+        _fastUpdateClient.reset();
+    }
+
+    if (_externalUpdate) {
+        _externalUpdate->Cancel();
+        _externalUpdate.reset();
+    }
+
     _patchWriter.reset();
     _verifications.clear();
     _directoryLock.reset();
@@ -672,6 +721,288 @@ void Updater::FinishPackVerification(const PackVerification& verification)
     }
 }
 
+void Updater::ProcessExternalUpdate()
+{
+    FO_TRACE_ZONE(Core);
+
+    if (!_externalUpdate || _filesToUpdate.empty()) {
+        return;
+    }
+
+    auto& update_file = _filesToUpdate.front();
+    auto& download = *_externalUpdate;
+
+    try {
+        download.Process();
+    }
+    catch (const std::exception&) {
+        FallbackFromExternalUpdate(update_file, ContentUpdateSourceResult::TransportFailure, "transport processing failed");
+        return;
+    }
+    catch (...) {
+        FO_UNKNOWN_EXCEPTION();
+    }
+
+    const ContentUpdateTransportStatus status = download.GetStatus();
+
+    if (status == ContentUpdateTransportStatus::InProgress) {
+        return;
+    }
+
+    if (status == ContentUpdateTransportStatus::Failed) {
+        FallbackFromExternalUpdate(update_file, ContentUpdateSourceResult::TransportFailure, "transport failed");
+        return;
+    }
+
+    if (!IsDiskFileSha256Match(_externalCandidatePath, update_file.Size, update_file.Sha256)) {
+        FallbackFromExternalUpdate(update_file, ContentUpdateSourceResult::IntegrityFailure, "candidate size or SHA-256 mismatch");
+        return;
+    }
+
+    const auto& source = _updateManifest.Files[update_file.ManifestIndex].Sources[*_activeExternalSourceIndex];
+    const string file_name = update_file.Name;
+    const string provider = source.Provider;
+    const string source_key = source.SourceKey;
+    const string temp_path = MakeTempPath(update_file);
+
+    ReportExternalSourceResult(update_file, source, ContentUpdateSourceResult::Success);
+
+    download.Cancel();
+    _externalUpdate.reset();
+    _activeExternalSourceIndex.reset();
+
+    if (!ReplaceFileSafely(_externalCandidatePath, temp_path)) {
+        logging::write(logging::type::warning, "External updater could not promote candidate for '{}' from provider '{}' source '{}'", update_file.Name, provider, source_key);
+        (void)fs::remove_file(_externalCandidatePath);
+        _externalCandidatePath.clear();
+        Abort(UpdaterResult::Failed, MsgFilesystemError);
+        return;
+    }
+
+    _externalCandidatePath.clear();
+    update_file.RemaningSize = 0;
+    update_file.Sha256AlreadyVerified = true;
+
+    const FinalizeResult finalize_result = FinalizeCurrentFile();
+
+    if (finalize_result == FinalizeResult::FileSystemFailure) {
+        AbortFailedWrite(MakeFileOutputDir(update_file), 0);
+        return;
+    }
+    if (finalize_result != FinalizeResult::Succeeded) {
+        Abort(UpdaterResult::Failed, MsgUpdateDescriptorError);
+        return;
+    }
+
+    logging::write("External updater completed for '{}' from provider '{}' source '{}'", file_name, provider, source_key);
+    GetNextFile();
+}
+
+auto Updater::TryStartExternalUpdate(UpdateFile& update_file) -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    const auto& file_info = _updateManifest.Files[update_file.ManifestIndex];
+
+    while (update_file.NextExternalSource < file_info.Sources.size()) {
+        const size_t source_index = update_file.NextExternalSource++;
+        const auto& source = file_info.Sources[source_index];
+
+        if (_failedExternalProviders.contains(source.Provider) || _failedExternalTransports.contains(source.Transport)) {
+            continue;
+        }
+
+        if (IsExternalSourceExpired(source)) {
+            logging::write("External updater skipped expired provider '{}' source '{}' for '{}'", source.Provider, source.SourceKey, update_file.Name);
+            continue;
+        }
+
+        if (!_contentUpdateTransports.IsRegistered(source.Transport)) {
+            logging::write("External updater skipped unsupported transport '{}' from provider '{}' source '{}' for '{}'", source.Transport, source.Provider, source.SourceKey, update_file.Name);
+            _failedExternalTransports.emplace(source.Transport);
+            continue;
+        }
+
+        const string candidate_path = MakeExternalCandidatePath(update_file, source_index);
+        const string candidate_dir = strex(candidate_path).extract_dir().str();
+
+        if (!candidate_dir.empty() && !fs::create_directories(candidate_dir)) {
+            AbortFailedWrite(candidate_dir, update_file.Size);
+            return false;
+        }
+
+        unique_nptr<ContentUpdateTransportDownload> download;
+
+        try {
+            const ContentUpdateTransportRequest request {source, file_info, candidate_path};
+            download = _contentUpdateTransports.Create(source.Transport, request);
+        }
+        catch (const std::exception&) {
+            logging::write(logging::type::warning, "External updater transport '{}' failed to create for provider '{}' source '{}'", source.Transport, source.Provider, source.SourceKey);
+            _failedExternalProviders.emplace(source.Provider);
+            (void)fs::remove_file(candidate_path);
+            continue;
+        }
+        catch (...) {
+            FO_UNKNOWN_EXCEPTION();
+        }
+
+        if (!download) {
+            logging::write(logging::type::warning, "External updater transport '{}' declined provider '{}' source '{}' for '{}'", source.Transport, source.Provider, source.SourceKey, update_file.Name);
+            (void)fs::remove_file(candidate_path);
+            continue;
+        }
+
+        _externalCandidatePath = candidate_path;
+        _activeExternalSourceIndex = source_index;
+        _externalUpdate = std::move(download);
+        AddMessage(MsgMirrorDownload);
+        logging::write("External updater started for '{}' from provider '{}' source '{}' using '{}'", update_file.Name, source.Provider, source.SourceKey, source.Transport);
+        _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
+        return true;
+    }
+
+    return false;
+}
+
+void Updater::FallbackFromExternalUpdate(UpdateFile& update_file, ContentUpdateSourceResult result, string_view reason)
+{
+    FO_TRACE_ZONE(Core);
+
+    FO_VERIFY_AND_THROW(_externalUpdate && _activeExternalSourceIndex, "External update must be active for fallback");
+
+    const auto& source = _updateManifest.Files[update_file.ManifestIndex].Sources[*_activeExternalSourceIndex];
+    logging::write(logging::type::warning, "External updater failed for '{}' from provider '{}' source '{}': {}", update_file.Name, source.Provider, source.SourceKey, reason);
+    AddMessage(MsgMirrorFallback);
+    _failedExternalProviders.emplace(source.Provider);
+    ReportExternalSourceResult(update_file, source, result);
+
+    _externalUpdate->Cancel();
+    _externalUpdate.reset();
+    _activeExternalSourceIndex.reset();
+    (void)fs::remove_file(_externalCandidatePath);
+    _externalCandidatePath.clear();
+
+    GetNextFile();
+}
+
+void Updater::ReportExternalSourceResult(const UpdateFile& update_file, const ContentUpdateSource& source, ContentUpdateSourceResult result)
+{
+    FO_TRACE_ZONE(Core);
+
+    // A report is bound to the session that issued its token, so nothing is kept for the next connection
+    if (_connectionLost || _updateManifest.CatalogGeneration == 0 || IsContentUpdateSourceReportTokenEmpty(source.ReportToken)) {
+        return;
+    }
+
+    _conn.OutBuf->StartMsg(NetMessage::ReportUpdateSource);
+    _conn.OutBuf->Write(_updateManifest.CatalogGeneration);
+    _conn.OutBuf->Write(update_file.Index);
+    _conn.OutBuf->Push(source.ReportToken);
+    _conn.OutBuf->Write(result);
+    _conn.OutBuf->EndMsg();
+}
+
+void Updater::ProcessFastUpdate()
+{
+    FO_TRACE_ZONE(Core);
+
+    if (!_fastUpdateClient || _filesToUpdate.empty()) {
+        return;
+    }
+
+    auto& update_file = _filesToUpdate.front();
+    _fastUpdateClient->Process();
+
+    if (_fastUpdateClient->IsFinished()) {
+        const auto temp_path = MakeTempPath(update_file);
+
+        if (!_fastUpdateClient->AssembleFile(temp_path)) {
+            FallbackFromFastUpdate(update_file, "assembled file validation failed");
+            return;
+        }
+
+        logging::write("Fast updater completed for '{}'", update_file.Name);
+        _fastUpdateClient.reset();
+        update_file.RemaningSize = 0;
+
+        const FinalizeResult finalize_result = FinalizeCurrentFile();
+
+        if (finalize_result == FinalizeResult::IntegrityMismatch) {
+            // Segment hashes find damage but do not stop a forger, so wrong content costs the mirror this file, not the update
+            logging::write(logging::type::warning, "Fast updater delivered wrong content for '{}', downloading it from the server", update_file.Name);
+            AddMessage(MsgFastFallback);
+            (void)fs::remove_file(temp_path);
+            ExcludeFastUpdate(update_file);
+            update_file.RemaningSize = update_file.Size;
+            GetNextFile();
+            return;
+        }
+
+        if (finalize_result != FinalizeResult::Succeeded) {
+            AbortFailedWrite(MakeFileOutputDir(update_file), 0);
+            return;
+        }
+
+        GetNextFile();
+        return;
+    }
+
+    if (!_fastUpdateClient->IsFailed()) {
+        return;
+    }
+
+    FallbackFromFastUpdate(update_file, _fastUpdateClient->GetError());
+}
+
+void Updater::FallbackFromFastUpdate(UpdateFile& update_file, string_view reason)
+{
+    FO_TRACE_ZONE(Core);
+
+    FO_VERIFY_AND_THROW(_fastUpdateClient, "Fast update client must be active for the fallback");
+
+    logging::write(logging::type::warning, "Fast updater failed for '{}': {}", update_file.Name, reason);
+    AddMessage(MsgFastFallback);
+
+    const auto temp_path = MakeTempPath(update_file);
+    const auto dir = strex(temp_path).extract_dir().str();
+    uint64_t resumed_bytes = 0;
+
+    (void)fs::remove_file(temp_path);
+
+    if (!dir.empty() && !fs::create_directories(dir)) {
+        AbortFailedWrite(dir, update_file.Size);
+        return;
+    }
+
+    _tempFile = fs::disk_write_file {temp_path, fs::disk_write_mode::create};
+
+    if (!_tempFile || !_fastUpdateClient->WriteContiguousData(_tempFile, resumed_bytes)) {
+        AbortFailedWrite(dir, update_file.Size, _tempFile.is_out_of_space());
+        return;
+    }
+
+    _fastUpdateClient.reset();
+    ExcludeFastUpdate(update_file);
+    update_file.RemaningSize = update_file.Size - resumed_bytes;
+
+    // The next session resumes from the prefix that was just written
+    if (_connectionLost) {
+        return;
+    }
+
+    RequestUpdateFile(update_file);
+    _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
+}
+
+void Updater::ExcludeFastUpdate(UpdateFile& update_file)
+{
+    FO_TRACE_ZONE(Core);
+
+    _failedFastUpdateFiles.emplace(update_file.Name);
+    update_file.UseFastUpdate = false;
+}
+
 void Updater::FinishResourcesUpdate()
 {
     FO_TRACE_ZONE(FileSystem);
@@ -821,76 +1152,141 @@ void Updater::GetNextFile()
 {
     FO_TRACE_ZONE(Network);
 
-    auto file_uses_binary_dir {[&](const UpdateFile& f) { return f.IsClientBinary; }};
-    auto file_output_dir {[&](const UpdateFile& f) -> string { return file_uses_binary_dir(f) ? _binaryDir : GetClientWritableResourceDir(*_settings); }};
-    auto make_temp_path {[&](const UpdateFile& f) -> string { return strex(file_output_dir(f)).combine_path(strex("~{}", f.Name)).str(); }};
-    auto make_live_path {[&](const UpdateFile& f) -> string { return strex(file_output_dir(f)).combine_path(f.Name).str(); }};
-    auto make_final_path {[&](const UpdateFile& f) -> string {
-        string live_path {make_live_path(f)};
-        return file_uses_binary_dir(f) ? strex("{}{}", live_path, ClientBinaryStagingSuffix).str() : live_path;
-    }};
+    if (static_cast<bool>(_tempFile)) {
+        const FinalizeResult finalize_result = FinalizeCurrentFile();
 
-    auto try_promote_staged_binary {[&](const UpdateFile& f, string_view staged_path) {
-        if (file_uses_binary_dir(f)) {
-            ReplaceFileSafely(staged_path, make_live_path(f));
-        }
-    }};
+        if (finalize_result == FinalizeResult::IntegrityMismatch && !_filesToUpdate.front().DirectRetryAttempted) {
+            auto& update_file = _filesToUpdate.front();
+            const string temp_path = MakeTempPath(update_file);
+            const string dir = strex(temp_path).extract_dir().str();
 
-    if (_tempFile) {
-        auto& prev_update_file {_filesToUpdate.front()};
+            logging::write(logging::type::warning, "Client updater: direct transfer integrity check failed for '{}', retrying once from zero", update_file.Name);
+            (void)fs::remove_file(temp_path);
 
-        if (!_tempFile.flush()) {
-            AbortFailedWrite(file_output_dir(prev_update_file), 0, _tempFile.is_out_of_space());
-            return;
-        }
-
-        _tempFile.close();
-        string prev_path_str {make_final_path(prev_update_file)};
-        string temp_path_str {make_temp_path(prev_update_file)};
-
-        if (!IsDownloadedFileHashMatch(temp_path_str, prev_update_file)) {
-            logging::write(logging::type::warning, "Client updater: downloaded file hash mismatch, temp {}, file {}", temp_path_str, prev_update_file.Name);
-
-            if (prev_update_file.IsClientBinary && !prev_update_file.RetriedWholeFile) {
-                if (!fs::remove_file(temp_path_str)) {
-                    Abort(UpdaterResult::Failed, MsgFilesystemError);
-                    return;
-                }
-
-                prev_update_file.RetriedWholeFile = true;
-                prev_update_file.RemaningSize = prev_update_file.Size;
-                logging::write("Client updater: retrying native download from the beginning after verification failure, file {}, size {}", prev_update_file.Name, prev_update_file.Size);
-                GetNextFile();
+            if (!dir.empty() && !fs::create_directories(dir)) {
+                AbortFailedWrite(dir, update_file.Size);
                 return;
             }
 
-            Abort(UpdaterResult::Failed, MsgFilesystemError);
+            _tempFile = fs::disk_write_file {temp_path, fs::disk_write_mode::create};
+
+            if (!_tempFile) {
+                AbortFailedWrite(dir, update_file.Size, _tempFile.is_out_of_space());
+                return;
+            }
+
+            update_file.DirectRetryAttempted = true;
+            update_file.RemaningSize = update_file.Size;
+            RequestUpdateFile(update_file);
+            _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
             return;
         }
 
-        if (!ReplaceFileSafely(temp_path_str, prev_path_str)) {
-            logging::write(logging::type::warning, "Client updater: failed to promote downloaded file from {} to {}, installed file present {}", temp_path_str, prev_path_str, fs::exists(prev_path_str));
-            AbortFailedWrite(file_output_dir(prev_update_file), 0);
+        if (finalize_result == FinalizeResult::FileSystemFailure) {
+            AbortFailedWrite(MakeFileOutputDir(_filesToUpdate.front()), 0, _tempFile.is_out_of_space());
             return;
         }
-
-        logging::write("Client updater: promoted downloaded file to {}, binary {}", prev_path_str, prev_update_file.IsClientBinary ? "yes" : "no");
-        try_promote_staged_binary(prev_update_file, prev_path_str);
-
-        if (!prev_update_file.IsClientBinary) {
-            string superseded_patch {GetResourcePatchPath(prev_path_str)};
-            bool patch_removed {!fs::exists(superseded_patch) || fs::remove_file(superseded_patch)};
-            FO_VERIFY_AND_THROW(patch_removed, "Can't remove superseded resource patch", prev_path_str);
-            bool removal_persisted {fs::sync_parent(prev_path_str)};
-            FO_VERIFY_AND_THROW(removal_persisted, "Can't persist resource patch removal", prev_path_str);
-            RecordVerifiedBase(prev_path_str);
+        if (finalize_result != FinalizeResult::Succeeded) {
+            Abort(UpdaterResult::Failed, MsgUpdateDescriptorError);
+            return;
         }
-
-        RemoveUpdatedFile();
     }
 
     if (!_filesToUpdate.empty()) {
-        auto& next_update_file {_filesToUpdate.front()};
+        auto& next_update_file = _filesToUpdate.front();
+        const auto final_path = MakeFinalPath(next_update_file);
+        const auto temp_path = MakeTempPath(next_update_file);
+
+        FO_VERIFY_AND_THROW(!_externalUpdate && !_activeExternalSourceIndex, "External updater state must be idle before selecting a source");
+        _fastUpdateClient.reset();
+        CleanupStaleTempFiles(next_update_file, temp_path);
+
+        const auto temp_file_size = GetDiskFileSize(temp_path);
+        bool can_start_fast_update = next_update_file.UseFastUpdate;
+
+        if (temp_file_size.has_value()) {
+            if (*temp_file_size > next_update_file.Size) {
+                logging::write("Client updater: temp file {} is too large, size {}, expected {}", temp_path, *temp_file_size, next_update_file.Size);
+                (void)fs::remove_file(temp_path);
+                next_update_file.RemaningSize = next_update_file.Size;
+            }
+            else if (*temp_file_size == next_update_file.Size) {
+                if (!IsDiskFileHashMatch(temp_path, next_update_file.Size, next_update_file.Hash) || !IsDiskFileSha256Match(temp_path, next_update_file.Size, next_update_file.Sha256)) {
+                    logging::write("Client updater: complete temp file {} has wrong hash or SHA-256, restarting download", temp_path);
+                    (void)fs::remove_file(temp_path);
+                    next_update_file.RemaningSize = next_update_file.Size;
+                }
+                else {
+                    if (!ReplaceFileSafely(temp_path, final_path)) {
+                        logging::write("Client updater: failed to promote existing temp file from {} to {}", temp_path, final_path);
+                        AbortFailedWrite(MakeFileOutputDir(next_update_file), 0);
+                        return;
+                    }
+
+                    logging::write("Client updater: promoted existing temp file to {}, binary {}", final_path, next_update_file.IsClientBinary ? "yes" : "no");
+
+                    if (!TryPromoteStagedBinary(next_update_file, final_path)) {
+                        Abort(UpdaterResult::Failed, MsgFilesystemError);
+                        return;
+                    }
+
+                    if (!next_update_file.IsClientBinary) {
+                        if (!RetireSupersededResourcePatch(final_path)) {
+                            Abort(UpdaterResult::Failed, MsgFilesystemError);
+                            return;
+                        }
+
+                        RecordVerifiedBase(final_path);
+                    }
+
+                    CompleteCurrentFile();
+                    GetNextFile();
+                    return;
+                }
+            }
+            else if (!next_update_file.IsClientBinary && !IsResumablePackPrefix(temp_path, next_update_file.PackHeader)) {
+                logging::write(logging::type::warning, "Client updater: temp file {} was started from another server build, restarting download", temp_path);
+                (void)fs::remove_file(temp_path);
+                next_update_file.RemaningSize = next_update_file.Size;
+            }
+            else {
+                next_update_file.RemaningSize = next_update_file.Size - *temp_file_size;
+                can_start_fast_update = can_start_fast_update && *temp_file_size == 0;
+                logging::write("Client updater: resuming temp file {}, downloaded {}, remaining {}", temp_path, *temp_file_size, next_update_file.RemaningSize);
+            }
+        }
+
+        if (TryStartExternalUpdate(next_update_file)) {
+            return;
+        }
+
+        if (_aborted) {
+            return;
+        }
+
+        if (can_start_fast_update) {
+            (void)fs::remove_file(temp_path);
+            AddMessage(MsgFastDownload);
+            logging::write("Fast updater started for '{}'", next_update_file.Name);
+            _fastUpdateClient.emplace(*_settings, _updateManifest, _updateManifest.Files[next_update_file.ManifestIndex], temp_path);
+
+            if (!_fastUpdateClient->IsFailed()) {
+                _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
+                return;
+            }
+
+            logging::write(logging::type::warning, "Fast updater failed to start for '{}': {}", next_update_file.Name, _fastUpdateClient->GetError());
+            AddMessage(MsgFastFallback);
+            ExcludeFastUpdate(next_update_file);
+            _fastUpdateClient->Cleanup();
+            _fastUpdateClient.reset();
+        }
+
+        // Everything below needs the server
+        if (_connectionLost) {
+            return;
+        }
+
         if (!next_update_file.IsClientBinary && next_update_file.TryPatch) {
             next_update_file.TryPatch = false;
             string base_path {GetClientResourcePackPath(*_settings, string_view(next_update_file.Name).substr(0, next_update_file.Name.size() - 6))};
@@ -906,81 +1302,7 @@ void Updater::GetNextFile()
             }
         }
 
-        if (!next_update_file.IsClientBinary) {
-            string directory {GetClientWritableResourceDir(*_settings)};
-            bool directory_created {fs::create_directories(directory)};
-
-            if (!directory_created) {
-                ThrowIfDiskWriteLackedSpace(directory, next_update_file.RemaningSize);
-            }
-
-            FO_VERIFY_AND_THROW(directory_created, "Can't create writable resource directory", directory);
-        }
-
-        string prev_path_str {make_final_path(next_update_file)};
-        string temp_path {make_temp_path(next_update_file)};
-        auto temp_file_size {GetDiskFileSize(temp_path)};
-
-        if (temp_file_size.has_value()) {
-            if (*temp_file_size > next_update_file.Size) {
-                logging::write(logging::type::warning, "Client updater: temp file {} is too large, size {}, expected {}", temp_path, *temp_file_size, next_update_file.Size);
-
-                if (!fs::remove_file(temp_path) && next_update_file.IsClientBinary) {
-                    Abort(UpdaterResult::Failed, MsgFilesystemError);
-                    return;
-                }
-
-                next_update_file.RetriedWholeFile = next_update_file.IsClientBinary;
-                next_update_file.RemaningSize = next_update_file.Size;
-            }
-            else if (*temp_file_size == next_update_file.Size) {
-                if (!IsDownloadedFileHashMatch(temp_path, next_update_file)) {
-                    logging::write(logging::type::warning, "Client updater: complete temp file {} has wrong hash, restarting download", temp_path);
-
-                    if (!fs::remove_file(temp_path) && next_update_file.IsClientBinary) {
-                        Abort(UpdaterResult::Failed, MsgFilesystemError);
-                        return;
-                    }
-
-                    next_update_file.RetriedWholeFile = next_update_file.IsClientBinary;
-                    next_update_file.RemaningSize = next_update_file.Size;
-                }
-                else {
-                    if (!ReplaceFileSafely(temp_path, prev_path_str)) {
-                        logging::write(logging::type::warning, "Client updater: failed to promote existing temp file from {} to {}, installed file present {}", temp_path, prev_path_str, fs::exists(prev_path_str));
-                        AbortFailedWrite(file_output_dir(next_update_file), 0);
-                        return;
-                    }
-
-                    logging::write("Client updater: promoted existing temp file to {}, binary {}", prev_path_str, next_update_file.IsClientBinary ? "yes" : "no");
-                    try_promote_staged_binary(next_update_file, prev_path_str);
-
-                    if (!next_update_file.IsClientBinary) {
-                        string superseded_patch {GetResourcePatchPath(prev_path_str)};
-                        bool patch_removed {!fs::exists(superseded_patch) || fs::remove_file(superseded_patch)};
-                        FO_VERIFY_AND_THROW(patch_removed, "Can't remove superseded resource patch", prev_path_str);
-                        bool removal_persisted {fs::sync_parent(prev_path_str)};
-                        FO_VERIFY_AND_THROW(removal_persisted, "Can't persist resource patch removal", prev_path_str);
-                        RecordVerifiedBase(prev_path_str);
-                    }
-
-                    RemoveUpdatedFile();
-                    GetNextFile();
-                    return;
-                }
-            }
-            else if (!next_update_file.IsClientBinary && !IsResumablePackPrefix(temp_path, next_update_file.PackHeader)) {
-                logging::write(logging::type::warning, "Client updater: temp file {} was started from another server build, restarting download", temp_path);
-                (void)fs::remove_file(temp_path);
-                next_update_file.RemaningSize = next_update_file.Size;
-            }
-            else {
-                next_update_file.RemaningSize = next_update_file.Size - *temp_file_size;
-                logging::write("Client updater: resuming temp file {}, downloaded {}, remaining {}", temp_path, *temp_file_size, next_update_file.RemaningSize);
-            }
-        }
-
-        string dir {strex(temp_path).extract_dir().str()};
+        const auto dir = strex(temp_path).extract_dir().str();
 
         if (!dir.empty()) {
             if (!fs::create_directories(dir)) {
@@ -1005,7 +1327,7 @@ void Updater::GetNextFile()
             return;
         }
 
-        logging::write("Client updater: requesting file {}, binary {}, size {}, remaining {}, temp {}, final {}", next_update_file.Name, next_update_file.IsClientBinary ? "yes" : "no", next_update_file.Size, next_update_file.RemaningSize, temp_path, prev_path_str);
+        logging::write("Client updater: requesting file {}, binary {}, size {}, remaining {}, temp {}, final {}", next_update_file.Name, next_update_file.IsClientBinary ? "yes" : "no", next_update_file.Size, next_update_file.RemaningSize, temp_path, final_path);
         RequestUpdateFile(next_update_file);
     }
     else {
@@ -1022,10 +1344,18 @@ void Updater::GetNextFile()
     _bytesRealReceivedCheckpoint = _conn.GetUnpackedBytesReceived();
 }
 
-void Updater::RemoveUpdatedFile()
+void Updater::CompleteCurrentFile()
 {
+    FO_TRACE_ZONE(Core);
+
+    FO_VERIFY_AND_THROW(!_filesToUpdate.empty(), "No update file to complete");
+
+    const auto& update_file = _filesToUpdate.front();
+    _completedFiles.insert_or_assign(update_file.Name, update_file.Sha256);
+    _reconnectAttempts = 0;
+
     // A list received again after a reconnect must not replace a repaired pack once more
-    _damagedPacks.erase(strex(_filesToUpdate.front().Name).erase_file_extension().str());
+    _damagedPacks.erase(strex(update_file.Name).erase_file_extension().str());
     _filesToUpdate.erase(_filesToUpdate.begin());
 }
 
@@ -1043,7 +1373,21 @@ void Updater::RequestUpdateFile(const UpdateFile& update_file)
 
 auto Updater::IsLocalResourceCurrent(const UpdateFile& file) const -> bool
 {
-    return IsClientResourcePackCurrent(*_settings, strex(file.Name).erase_file_extension().str(), file.PackHeader.ContentHash);
+    if (file.PackHeader.PackHash == file.Hash) {
+        return IsClientResourcePackCurrent(*_settings, strex(file.Name).erase_file_extension().str(), file.PackHeader.ContentHash);
+    }
+
+    const string resource_path {GetClientResourcePackPath(*_settings, strex(file.Name).erase_file_extension().str())};
+    return VerifyResourcePackFile(resource_path, file.Hash);
+}
+
+auto Updater::IsFileCompleted(string_view local_name, const Sha256Digest& sha256) const -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    // A staged binary and a repaired pack still look outdated to the local checks, so a repeated plan asks this run
+    const auto it = _completedFiles.find(string(local_name));
+    return it != _completedFiles.end() && it->second == sha256;
 }
 
 void Updater::RequestResourceRange()
@@ -1146,7 +1490,7 @@ void Updater::AdvanceResourcePatch()
     RecordVerifiedPatch(strex(_filesToUpdate.front().Name).erase_file_extension().str());
 
     _resourceRange = ResourceRange::None;
-    RemoveUpdatedFile();
+    CompleteCurrentFile();
     GetNextFile();
 }
 
@@ -1226,6 +1570,10 @@ void Updater::Net_OnDisconnect()
     if (!_aborted && (!_fileListReceived || !_filesToUpdate.empty())) {
         // A drop while the transfer was still in flight is the link or the server going away, not this client failing
         _connectionLost = true;
+
+        if (_externalUpdate || _fastUpdateClient) {
+            logging::write("Client updater: connection was lost while '{}' is delivered without it, continuing", _filesToUpdate.front().Name);
+        }
     }
 }
 
@@ -1235,8 +1583,13 @@ void Updater::Net_OnInitData()
 
     auto data_size {_conn.InBuf->Read<uint32_t>()};
 
-    FO_VERIFY_AND_THROW(data_size <= _conn.InBuf->GetUnreadSize(), "Update descriptor exceeds its message", data_size);
-    vector<uint8_t> data {};
+    if (data_size > ContentUpdateMaxDescriptorSize || numeric_cast<size_t>(data_size) > _conn.InBuf->GetUnreadSize()) {
+        logging::write(logging::type::warning, "Rejected invalid content update descriptor length: {} bytes, {} bytes remain, maximum {}", data_size, _conn.InBuf->GetUnreadSize(), ContentUpdateMaxDescriptorSize);
+        Abort(UpdaterResult::Failed, MsgUpdateDescriptorError);
+        return;
+    }
+
+    vector<uint8_t> data;
     data.resize(data_size);
 
     _conn.InBuf->Pop(data.data(), data_size);
@@ -1268,7 +1621,49 @@ void Updater::Net_OnInitData()
     }
 
     // Parsed and validated whole before anything acts on it, so a malformed list changes nothing on disk
-    vector<UpdateDescriptorEntry> entries {ReadUpdateDescriptor(data)};
+    try {
+        if (_settings->Network.UpdateManifestSignatureRequired) {
+            if (_settings->Network.UpdateManifestMinimumReleaseSequence <= 0) {
+                throw ContentUpdaterException("Content update minimum release sequence must be positive", _settings->Network.UpdateManifestMinimumReleaseSequence);
+            }
+
+            vector<ContentUpdateTrustedPublicKey> trusted_keys;
+            trusted_keys.reserve(_settings->Network.UpdateManifestTrustedPublicKeys.size());
+
+            for (const auto& trusted_key_entry : _settings->Network.UpdateManifestTrustedPublicKeys) {
+                ContentUpdateTrustedPublicKey trusted_key;
+
+                if (!TryParseContentUpdateTrustedPublicKey(trusted_key_entry, trusted_key)) {
+                    throw ContentUpdaterException("Invalid trusted content update public key entry");
+                }
+                if (std::ranges::any_of(trusted_keys, [&trusted_key](const ContentUpdateTrustedPublicKey& key) { return key.KeyId == trusted_key.KeyId; })) {
+                    throw ContentUpdaterException("Duplicate trusted content update public key id", trusted_key.KeyId);
+                }
+
+                trusted_keys.emplace_back(trusted_key);
+            }
+
+            const uint64_t minimum_release_sequence = numeric_cast<uint64_t>(_settings->Network.UpdateManifestMinimumReleaseSequence);
+            const VerifiedContentUpdateManifest verified = VerifyContentUpdateManifestDescriptor(data, GetCurrentBinaryUpdateTargetName(), minimum_release_sequence, trusted_keys);
+
+            if (!AcceptContentUpdateReleaseSequence(_settings->Common.UserWritablePath, verified.ReleaseSequence, minimum_release_sequence)) {
+                throw ContentUpdaterException("Content update release sequence was rolled back or could not be persisted", verified.ReleaseSequence);
+            }
+
+            _updateManifest = verified.Manifest;
+            _signedUpdateDescriptor = data;
+        }
+        else {
+            _updateManifest = DeserializeContentUpdateManifest(data);
+            _signedUpdateDescriptor.clear();
+        }
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Invalid content update descriptor: {}", ex.what());
+        Abort(UpdaterResult::Failed, MsgUpdateDescriptorError);
+        return;
+    }
+
     string runtime_local_prefix {_binariesMode ? GetCurrentClientRuntimeLibraryName() : string {}};
     string runtime_server_prefix {};
 
@@ -1296,17 +1691,18 @@ void Updater::Net_OnInitData()
         return strex("{}{}", runtime_local_prefix, rest).str();
     }};
 
-    for (const UpdateDescriptorEntry& entry : entries) {
-        const string& fname {entry.Name};
-        uint64_t size {entry.Size};
-        uint64_t hash {entry.Hash};
-        UpdateFileTarget target {entry.Target};
-        uint32_t data_index {entry.FileIndex};
-        ResourcePackHeader pack_header {entry.PackHeader.value_or(ResourcePackHeader {})};
+    for (size_t manifest_index = 0; manifest_index < _updateManifest.Files.size(); manifest_index++) {
+        const auto& file_info = _updateManifest.Files[manifest_index];
+        const auto& fname = file_info.Name;
+        const auto size = file_info.Size;
+        const auto hash = file_info.Hash;
+        const auto target = file_info.Target;
+        const auto data_index = file_info.FileIndex;
 
-        string local_name {fname};
-        bool is_client_binary {false};
+        string local_name = fname;
+        bool is_client_binary = false;
         bool try_patch {true};
+        ResourcePackHeader pack_header {file_info.PackHeader};
 
         if (target == UpdateFileTarget::ClientBinaries) {
             if (!_binariesMode) {
@@ -1330,7 +1726,7 @@ void Updater::Net_OnInitData()
             logging::write("Client updater: matched binary entry {}, local {}, size {}, hash {}", fname, local_name, size, hash);
             is_client_binary = true;
 
-            if (IsDiskFileHashMatch(file_path, size, hash)) {
+            if (IsFileCompleted(local_name, file_info.Sha256) || IsDiskFileHashMatch(file_path, size, hash)) {
                 logging::write("Client updater: binary already matches {}", file_path);
                 continue;
             }
@@ -1345,10 +1741,14 @@ void Updater::Net_OnInitData()
             resource.Hash = hash;
             resource.PackHeader = pack_header;
             _resourceTargets.push_back(resource);
+
+            if (IsFileCompleted(local_name, file_info.Sha256)) {
+                continue;
+            }
+
             auto damage {_damagedPacks.find(strex(fname).erase_file_extension().str())};
 
             if (damage != _damagedPacks.end()) {
-                // A damaged base is replaced whole; a damaged patch payload is fetched again by the next append
                 logging::write(logging::type::warning, "Client updater: repairing damaged local pack {}", fname);
                 try_patch = damage->second == LocalDamage::Patch;
             }
@@ -1360,8 +1760,6 @@ void Updater::Net_OnInitData()
             continue;
         }
 
-        // Everything the updater does afterwards - the promotion, the sweeps, the next run's comparison -
-        // looks inside the directory it owns, so a name that resolves outside it is never seen again
         if (!fs::is_contained_relative_path(local_name)) {
             logging::write(logging::type::warning, "Client updater: server listed a file the client cannot place, name {}, local {}", fname, local_name);
             Abort(UpdaterResult::Failed, MsgUpdateFailed);
@@ -1370,13 +1768,16 @@ void Updater::Net_OnInitData()
 
         UpdateFile update_file {};
         update_file.Index = numeric_cast<int32_t>(data_index);
+        update_file.ManifestIndex = manifest_index;
         update_file.Name = local_name;
         update_file.Size = size;
         update_file.RemaningSize = size;
         update_file.Hash = hash;
+        update_file.Sha256 = file_info.Sha256;
         update_file.IsClientBinary = is_client_binary;
         update_file.TryPatch = try_patch;
         update_file.PackHeader = pack_header;
+        update_file.UseFastUpdate = _settings->Network.FastUpdateEnabled && _updateManifest.FastUpdateEnabled && !_updateManifest.Endpoints.empty() && _updateManifest.ChunkSize != 0 && _updateManifest.ChunkSize <= ContentUpdateMaxChunkPayloadSize && !file_info.SegmentHashes.empty() && !_failedFastUpdateFiles.contains(local_name);
         _filesToUpdate.emplace_back(std::move(update_file));
     }
 
@@ -1509,6 +1910,156 @@ void Updater::Net_OnUpdateFileData()
     }
 }
 
+auto Updater::FinalizeCurrentFile() -> FinalizeResult
+{
+    FO_TRACE_ZONE(Core);
+
+    FO_VERIFY_AND_THROW(!_filesToUpdate.empty(), "No update file to finalize");
+
+    if (_tempFile) {
+        if (!_tempFile.flush()) {
+            return FinalizeResult::FileSystemFailure;
+        }
+
+        _tempFile.close();
+    }
+
+    const auto& update_file = _filesToUpdate.front();
+    const auto final_path = MakeFinalPath(update_file);
+    const auto temp_path = MakeTempPath(update_file);
+
+    if (!IsDiskFileHashMatch(temp_path, update_file.Size, update_file.Hash) || (!update_file.Sha256AlreadyVerified && !IsDiskFileSha256Match(temp_path, update_file.Size, update_file.Sha256))) {
+        logging::write("Client updater: downloaded file hash or SHA-256 mismatch, temp {}, file {}", temp_path, update_file.Name);
+        return FinalizeResult::IntegrityMismatch;
+    }
+
+    if (!ReplaceFileSafely(temp_path, final_path)) {
+        logging::write("Client updater: failed to promote downloaded file from {} to {}", temp_path, final_path);
+        return FinalizeResult::FileSystemFailure;
+    }
+
+    logging::write("Client updater: promoted downloaded file to {}, binary {}", final_path, update_file.IsClientBinary ? "yes" : "no");
+
+    if (!TryPromoteStagedBinary(update_file, final_path)) {
+        return FinalizeResult::FileSystemFailure;
+    }
+
+    if (!update_file.IsClientBinary) {
+        if (!RetireSupersededResourcePatch(final_path)) {
+            return FinalizeResult::FileSystemFailure;
+        }
+
+        RecordVerifiedBase(final_path);
+    }
+
+    CompleteCurrentFile();
+    return FinalizeResult::Succeeded;
+}
+
+auto Updater::MakeFileOutputDir(const UpdateFile& update_file) const -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    return update_file.IsClientBinary ? _binaryDir : GetClientWritableResourceDir(*_settings);
+}
+
+auto Updater::MakeTempPath(const UpdateFile& update_file) const -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    return strex(MakeFileOutputDir(update_file)).combine_path(strex("~{}", update_file.Name)).str();
+}
+
+auto Updater::MakeExternalCandidatePath(const UpdateFile& update_file, size_t source_index) const -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    return strex("{}.__external.{}", MakeTempPath(update_file), source_index).str();
+}
+
+void Updater::CleanupStaleTempFiles(const UpdateFile& update_file, string_view current_temp_path) const
+{
+    FO_TRACE_ZONE(Core);
+
+    const string legacy_temp_path = strex(MakeFileOutputDir(update_file)).combine_path(strex("~{}", update_file.Name)).str();
+    const std::filesystem::path legacy_path {fs::make_path(legacy_temp_path)};
+    const std::filesystem::path current_path {fs::make_path(current_temp_path)};
+    const std::filesystem::path directory = legacy_path.parent_path();
+
+    if (directory.empty()) {
+        return;
+    }
+
+    const string legacy_name = fs::path_to_string(legacy_path.filename());
+    const string current_name = fs::path_to_string(current_path.filename());
+    const string digest_prefix = strex("{}.__sha256.", legacy_name).str();
+    const string legacy_external_prefix = strex("{}.__external.", legacy_name).str();
+    const string legacy_fast_prefix = strex("{}.__fastupd.", legacy_name).str();
+    std::error_code error;
+    std::filesystem::directory_iterator entry {directory, error};
+    const std::filesystem::directory_iterator end;
+
+    while (!error && entry != end) {
+        std::error_code type_error;
+
+        if (entry->is_regular_file(type_error)) {
+            const string name = fs::path_to_string(entry->path().filename());
+            const bool stale_digest_file = name != current_name && name.starts_with(digest_prefix);
+            const bool stale_legacy_file = name != current_name && (name == legacy_name || name.starts_with(legacy_external_prefix) || name.starts_with(legacy_fast_prefix));
+
+            if (stale_digest_file || stale_legacy_file) {
+                (void)fs::remove_file(fs::path_to_string(entry->path()));
+            }
+        }
+
+        entry.increment(error);
+    }
+}
+
+auto Updater::MakeLivePath(const UpdateFile& update_file) const -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    return strex(MakeFileOutputDir(update_file)).combine_path(update_file.Name).str();
+}
+
+auto Updater::MakeFinalPath(const UpdateFile& update_file) const -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    const auto live_path = MakeLivePath(update_file);
+    return update_file.IsClientBinary ? strex("{}{}", live_path, ClientBinaryStagingSuffix).str() : live_path;
+}
+
+auto Updater::TryPromoteStagedBinary(const UpdateFile& update_file, string_view staged_path) -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    if (!update_file.IsClientBinary) {
+        return true;
+    }
+
+    const string live_path = MakeLivePath(update_file);
+    const bool is_runtime = fs::resolve_path(live_path) == fs::resolve_path(GetRuntimeLivePath());
+    string authorization_path;
+
+    if (is_runtime && _settings->Network.UpdateManifestSignatureRequired) {
+        authorization_path = MakeClientRuntimeAuthorizationPath(live_path);
+
+        if (_signedUpdateDescriptor.empty() || !fs::write_file(authorization_path, _signedUpdateDescriptor)) {
+            logging::write(logging::type::warning, "Client updater: failed to persist signed authorization for staged runtime {}", staged_path);
+            (void)fs::remove_file(staged_path);
+            return false;
+        }
+    }
+
+    if (ReplaceFileSafely(staged_path, live_path) && !authorization_path.empty()) {
+        (void)fs::remove_file(authorization_path);
+    }
+
+    return true;
+}
+
 auto Updater::IsDiskFileHashMatch(string_view file_path, uint64_t expected_size, uint64_t expected_hash) -> bool
 {
     FO_TRACE_ZONE(FileSystem);
@@ -1517,6 +2068,10 @@ auto Updater::IsDiskFileHashMatch(string_view file_path, uint64_t expected_size,
 
     if (!local_size.has_value() || *local_size != expected_size) {
         return false;
+    }
+
+    if (IsResourcePackName(file_path)) {
+        return VerifyResourcePackFile(file_path, expected_hash);
     }
 
     struct CachedHash
@@ -1557,6 +2112,27 @@ auto Updater::IsDiskFileHashMatch(string_view file_path, uint64_t expected_size,
     _cache.SetData(cache_key, const_span<uint8_t> {make_ptr(&entry).reinterpret_as<uint8_t>().get(), sizeof(CachedHash)});
 
     return *local_hash == expected_hash;
+}
+
+auto Updater::IsDiskFileSha256Match(string_view file_path, uint64_t expected_size, const Sha256Digest& expected_sha256) const -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    const auto local_size = fs::file_size(file_path);
+
+    if (!local_size.has_value() || *local_size != expected_size) {
+        return false;
+    }
+
+    const auto local_sha256 = fs::sha256_file(file_path);
+    return local_sha256.has_value() && *local_sha256 == expected_sha256;
+}
+
+auto Updater::IsExternalSourceExpired(const ContentUpdateSource& source) const -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+    return source.ExpiresAt != 0 && source.ExpiresAt <= _gameTime.GetSynchronizedTime().milliseconds();
 }
 
 auto Updater::IsIdentityVerified(string_view path, const VerifiedFileIdentity& identity) const -> bool
@@ -1713,37 +2289,6 @@ void Updater::RemoveStaleTempPacks() const
         logging::write("Client updater: removing stale temp pack {}", stale_path);
         (void)fs::remove_file(stale_path);
     }
-}
-
-auto Updater::IsDownloadedFileHashMatch(string_view file_path, const UpdateFile& update_file) -> bool
-{
-    FO_TRACE_ZONE(FileSystem);
-
-    if (IsResourcePackName(update_file.Name)) {
-        auto local_size {fs::file_size(file_path)};
-
-        if (!local_size || *local_size != update_file.Size || !VerifyResourcePackFile(file_path, update_file.Hash)) {
-            return false;
-        }
-
-        try {
-            ResourcePackSource resource {file_path};
-            return resource.GetContentHash() == update_file.PackHeader.ContentHash;
-        }
-        catch (const std::exception& ex) {
-            logging::write(logging::type::warning, "Client updater: invalid downloaded resource catalog {}, {}", file_path, ex.what());
-            return false;
-        }
-    }
-
-    auto local_size {fs::file_size(file_path)};
-
-    if (!local_size || *local_size != update_file.Size) {
-        return false;
-    }
-
-    auto local_hash {fs::hash_file(file_path)};
-    return local_hash.has_value() && *local_hash == update_file.Hash;
 }
 
 auto Updater::IsResourcePackName(string_view file_name) noexcept -> bool
@@ -2020,6 +2565,13 @@ auto WriteClientRuntimeBootstrapTarget(string_view bootstrap_file_path, string_v
     return fs::write_file(bootstrap_file_path, strex("{}\n", normalized_path.value()).str());
 }
 
+auto MakeClientRuntimeAuthorizationPath(string_view runtime_live_path) -> string
+{
+    FO_TRACE_ZONE(Core);
+
+    return strex("{}.auth", MakeClientRuntimeStagingPath(runtime_live_path)).str();
+}
+
 void PromoteStagedRuntimeCompanions(string_view binary_dir) noexcept
 {
     FO_TRACE_ZONE(FileSystem);
@@ -2073,7 +2625,25 @@ auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool
 
     if (!fs::exists(staged_path)) {
         logging::write("Client runtime: no staged DLL at {}", staged_path);
+        (void)fs::remove_file(MakeClientRuntimeAuthorizationPath(runtime_live_path));
         PromoteStagedRuntimeCompanions(binary_dir);
+        return true;
+    }
+
+    if (!VerifyStagedBinaryAuthorization(runtime_live_path, staged_path)) {
+        logging::write(logging::type::warning, "Client runtime: staged DLL authorization rejected for {}", staged_path);
+        string runtime_base_path {strex(runtime_live_path).erase_file_extension().str()};
+        (void)fs::remove_file(staged_path);
+        (void)fs::remove_file(MakeClientRuntimeAuthorizationPath(runtime_live_path));
+        (void)fs::remove_file(MakeClientRuntimeStagingPath(strex("{}.pdb", runtime_live_path).str()));
+        (void)fs::remove_file(MakeClientRuntimeStagingPath(strex("{}.pdb", runtime_base_path).str()));
+
+        if (fs::exists(staged_path)) {
+            logging::write(logging::type::warning, "Client runtime: failed to discard unauthorized staged DLL {}", staged_path);
+            return false;
+        }
+
+        logging::write("Client runtime: discarded unauthorized staged DLL, the trusted live runtime stays");
         return true;
     }
 
@@ -2103,10 +2673,87 @@ auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool
         (void)fs::remove_file(backup_path);
     }
 
+    (void)fs::remove_file(MakeClientRuntimeAuthorizationPath(runtime_live_path));
     PromoteStagedRuntimeCompanions(binary_dir);
     logging::write("Client runtime: promoted staged DLL to {}", final_path);
 
     return true;
+}
+
+static auto VerifyStagedBinaryAuthorization(string_view runtime_live_path, string_view staged_path) -> bool
+{
+    FO_TRACE_ZONE(Core);
+
+#if FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED
+    const string authorization_path = MakeClientRuntimeAuthorizationPath(runtime_live_path);
+    const auto descriptor = fs::read_file(authorization_path);
+
+    if (!descriptor.has_value() || descriptor->empty() || descriptor->size() > ContentUpdateMaxDescriptorSize) {
+        return false;
+    }
+
+    vector<ContentUpdateTrustedPublicKey> trusted_keys;
+    const auto append_trusted_keys = [&trusted_keys](string_view configured_keys) -> bool {
+        if (configured_keys.empty()) {
+            return true;
+        }
+
+        size_t key_pos = 0;
+
+        while (key_pos <= configured_keys.size()) {
+            const size_t separator = configured_keys.find(',', key_pos);
+            const string_view key_entry = separator == string_view::npos ? configured_keys.substr(key_pos) : configured_keys.substr(key_pos, separator - key_pos);
+            ContentUpdateTrustedPublicKey key;
+
+            if (key_entry.empty() || !TryParseContentUpdateTrustedPublicKey(key_entry, key) || std::ranges::any_of(trusted_keys, [&key](const ContentUpdateTrustedPublicKey& trusted_key) { return trusted_key.KeyId == key.KeyId; })) {
+                return false;
+            }
+
+            trusted_keys.emplace_back(key);
+
+            if (separator == string_view::npos) {
+                break;
+            }
+
+            key_pos = separator + 1;
+        }
+
+        return true;
+    };
+
+    if (!append_trusted_keys(FO_UPDATE_MANIFEST_TRUSTED_PUBLIC_KEYS) || trusted_keys.empty()) {
+        return false;
+    }
+
+    // The host decides before any settings exist, so it takes the packaged state from the name built into the binary
+    const string packaged_runtime_name {GetPackagedRuntimeName()};
+
+    if ((packaged_runtime_name.empty() || FO_UPDATE_MANIFEST_ALLOW_PACKAGED_DEVELOPMENT_KEYS) && !append_trusted_keys(FO_UPDATE_MANIFEST_DEVELOPMENT_PUBLIC_KEYS)) {
+        return false;
+    }
+
+    try {
+        const auto staged_size = fs::file_size(staged_path);
+        const auto staged_sha256 = fs::sha256_file(staged_path);
+
+        if (!staged_size.has_value() || !staged_sha256.has_value()) {
+            return false;
+        }
+
+        const string local_runtime_file_name = strex(runtime_live_path).extract_file_name().str();
+        const string packaged_runtime_file_name = packaged_runtime_name.empty() ? string {} : strex("{}{}", packaged_runtime_name, GetClientRuntimeLibraryExtension()).str();
+        return VerifyContentUpdateStagedBinaryAuthorization({make_ptr(descriptor->data()).reinterpret_as<const uint8_t>().get(), descriptor->size()}, GetCurrentBinaryUpdateTargetName(), FO_UPDATE_MANIFEST_MIN_RELEASE_SEQUENCE, trusted_keys, local_runtime_file_name, packaged_runtime_file_name, *staged_size, *staged_sha256);
+    }
+    catch (const std::exception& ex) {
+        logging::write(logging::type::warning, "Client runtime: invalid staged authorization: {}", ex.what());
+    }
+
+    return false;
+#else
+    ignore_unused(runtime_live_path);
+    ignore_unused(staged_path);
+    return true;
+#endif
 }
 
 auto PublishStagedClientRuntime(string_view user_writable_path, string_view runtime_live_path) -> bool
@@ -2312,6 +2959,26 @@ static auto IsResumablePackPrefix(string_view temp_path, const ResourcePackHeade
     fs::disk_read_file file {temp_path};
     vector<uint8_t> prefix {vector<uint8_t>(numeric_cast<size_t>(std::min<uint64_t>(file.get_size(), expected.size())))};
     return file && file.read_at(0, prefix) && std::equal(prefix.begin(), prefix.end(), expected.begin());
+}
+
+static auto RetireSupersededResourcePatch(string_view base_path) -> bool
+{
+    FO_TRACE_ZONE(FileSystem);
+
+    // A full pack replaces the base the old patch was built against, so that patch must be gone durably before
+    // the new base is recorded as verified, otherwise the next mount layers it over the wrong base
+    string superseded_patch {GetResourcePatchPath(base_path)};
+
+    if (fs::exists(superseded_patch) && !fs::remove_file(superseded_patch)) {
+        logging::write(logging::type::warning, "Client updater: can't remove superseded resource patch {}", superseded_patch);
+        return false;
+    }
+    if (!fs::sync_parent(base_path)) {
+        logging::write(logging::type::warning, "Client updater: can't persist removal of superseded resource patch {}", superseded_patch);
+        return false;
+    }
+
+    return true;
 }
 
 FO_END_NAMESPACE

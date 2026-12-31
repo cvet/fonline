@@ -549,15 +549,19 @@ TEST_CASE("Settings")
         char arg6[] {"custom-only"};
         char arg7[] {"--Server.DbStorage"};
         char arg8[] {"Mongo mongodb://user:database-password-canary@database.invalid/test World"};
-        char* argv[] {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8};
+        char arg9[] {"--ServerNetwork.UpdateManifestSigningKey"};
+        char arg10[] {"1:public-key:signing-seed-canary"};
+        char* argv[] {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10};
 
-        settings.ApplyCommandLine(CommandLineArgs {9, argv});
+        settings.ApplyCommandLine(CommandLineArgs {11, argv});
 
-        // Token matches and the fixed DbStorage classification are masked even when this pass replaces the list
+        // Token matches and the fixed names of the storage and the signing key are masked even when this pass replaces the list
         CHECK(captured.find("Set Probe.AccessToken to ***") != string::npos);
         CHECK(captured.find("Set Server.DbStorage to ***") != string::npos);
         CHECK(captured.find("super-secret-value") == string::npos);
+        CHECK(captured.find("Set ServerNetwork.UpdateManifestSigningKey to ***") != string::npos);
         CHECK(captured.find("database-password-canary") == string::npos);
+        CHECK(captured.find("signing-seed-canary") == string::npos);
 
         // Non-secret values are logged verbatim, while every override is still applied
         CHECK(captured.find("Set Common.GameName to RedactionProbe") != string::npos);
@@ -565,6 +569,7 @@ TEST_CASE("Settings")
         CHECK(settings.Common.GameName == "RedactionProbe");
         CHECK(settings.Common.SecretSettingTokens == vector<string> {"custom-only"});
         CHECK(settings.Server.DbStorage == arg8);
+        CHECK(settings.ServerNetwork.UpdateManifestSigningKey == arg10);
     }
 
     SECTION("ApplyCommandLineAppendAccumulatesPerCall")

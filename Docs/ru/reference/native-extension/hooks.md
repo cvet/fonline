@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"945c4f067bea0b1da0048265c9766bc7b31c2229a1ea6117ca20f1d18e4dec4f"} -->
+<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"3252b865355993b4946fa28a461e4e259b3c31ba0e5ecc1c7e890d68f3241169"} -->
 
 # Хуки движка
 
@@ -109,6 +109,25 @@ FO_END_NAMESPACE
 ```
 
 По умолчанию: Ничего не делает перед запуском отдельного или встроенного клиента.
+
+<a id="entry-native-extension-hook-setupcontentupdatetransportshook-636657cd42"></a>
+## `SetupContentUpdateTransportsHook`
+
+Регистрирует проектные внешние транспорты обновления контента для каждого экземпляра updater.
+
+- Стабильный ID: `native-extension.hook.SetupContentUpdateTransportsHook`
+- Роль: `CLIENT`
+- Наличие входит в хеш совместимости: `yes`
+- Места вызова: [Source/Client/Updater.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/Updater.cpp)
+
+```cpp
+FO_BEGIN_NAMESPACE
+///@ EngineHook
+FO_SCRIPT_API void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings);
+FO_END_NAMESPACE
+```
+
+По умолчанию: Не регистрирует внешние транспорты обновления контента; updater использует только доставку движка.
 
 <a id="entry-native-extension-hook-setupbakershook-a30d9e9944"></a>
 ## `SetupBakersHook`

@@ -156,6 +156,18 @@
       "description": "Adjust per-client startup settings, including embedded multi-client instances."
     },
     {
+      "id": "native-extension.hook.SetupContentUpdateTransportsHook",
+      "name": "SetupContentUpdateTransportsHook",
+      "role": "CLIENT",
+      "signature": "void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& registry, GlobalSettings& settings)",
+      "call_sites": ["Source/Client/Updater.cpp"],
+      "stub_declarations": ["class ContentUpdateTransportRegistry;", "struct GlobalSettings;"],
+      "stub_definition": "void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&) { /* Stub */ }",
+      "default_behavior": "Register no external content update transports; the updater uses engine delivery only.",
+      "compatibility_hashed": true,
+      "description": "Register project-owned external content update transports for each updater instance."
+    },
+    {
       "id": "native-extension.hook.SetupBakersHook",
       "name": "SetupBakersHook",
       "role": "BAKER",

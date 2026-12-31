@@ -1179,7 +1179,7 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
 
 auto GlobalSettings::IsSecretSettingName(string_view name) const -> bool
 {
-    if (name == SettingNames::Server_DbStorage) {
+    if (name == SettingNames::Server_DbStorage || name == SettingNames::ServerNetwork_UpdateManifestSigningKey) {
         return true;
     }
 

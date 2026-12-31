@@ -50,9 +50,25 @@ Continue with the [canonical English explanation](en/explanation/runtime/client-
 
 Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#init-data).
 
+### Signed descriptor envelope
+
+Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#signed-descriptor-envelope).
+
+### Manifest format
+
+Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#manifest-format).
+
+### External distribution transports
+
+Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#external-distribution-transports).
+
 ### Resumable file transfer
 
 Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#resumable-file-transfer).
+
+### Fast UDP transfer
+
+Continue with the [canonical English explanation](en/explanation/runtime/client-updater.md#fast-udp-transfer).
 
 ## Server-side: `UpdaterBackend`
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"b37bb40c97574358de3e4233751851d28f20ea2b954c4fabaebcf4149153aa48"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"0175e80b1715892bd9bdb3db525ea4de528a9c6fcdccbce53854211979a1ac87"} -->
 # Сгенерированный API и метаданные
 
 ## Какой API вы меняете?
@@ -929,6 +929,7 @@ Hand-authored declarations находятся в `Source/Common/MetadataRegistra
 - `ServerInitHook(ServerEngine*)`
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
+- `SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&)`
 - `SetupBakersHook(...)`
 
 Политика видимости не является hook времени линковки: сервер спрашивает её через `ServerEngine::Hooks`, владельцем которого становится нативный скриптовый модуль или `ServerInitHook`.

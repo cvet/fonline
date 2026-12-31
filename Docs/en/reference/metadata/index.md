@@ -939,6 +939,7 @@ Project/native extension code can mark selected C++ functions with `///@ EngineH
 - `ServerInitHook(ServerEngine*)`
 - `ClientInitHook(ClientEngine*)`
 - `ClientStartupSettingsHook(GlobalSettings&, int32_t clientIndex, bool embedded)`
+- `SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry&, GlobalSettings&)`
 - `SetupBakersHook(...)`
 
 Visibility policy is not a link-time hook: the server asks it through `ServerEngine::Hooks`, which a native script module or `ServerInitHook` owns.

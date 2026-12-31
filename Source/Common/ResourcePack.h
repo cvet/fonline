@@ -116,6 +116,8 @@ auto EncodeResourceBlob(const_span<uint8_t> data, const ResourcePackWriteSetting
 // Reads only the header, without touching the index or the payloads
 auto ReadResourcePackHeader(string_view path, ResourcePackHeader& header) noexcept -> bool;
 auto ReadResourcePackHeader(const fs::disk_read_file& file, ResourcePackHeader& header) noexcept -> bool;
+// Applies the same layout checks to header bytes already taken from a pack of the given total size
+auto ParseResourcePackHeader(const_span<uint8_t> data, uint64_t pack_size, ResourcePackHeader& header) noexcept -> bool;
 // The one place a pack body is hashed: after a download, to prove the file carries the hash it was fetched
 // for. The header hash is trusted from then on, so a startup never pays this over gigabytes
 auto VerifyResourcePackFile(string_view path, uint64_t expected_pack_hash) noexcept -> bool;

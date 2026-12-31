@@ -485,6 +485,11 @@ static auto IsPackaged() -> bool
     return !PackagedBuildName.empty();
 }
 
+auto GetPackagedRuntimeName() noexcept -> string_view
+{
+    return PackagedBuildName;
+}
+
 static auto ReadPackagedBuildName() -> string
 {
     string raw {strex().assignVolatile(PACKAGED_BUILD_NAME, sizeof(PACKAGED_BUILD_NAME)).str()};
