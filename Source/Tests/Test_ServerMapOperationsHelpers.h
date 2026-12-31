@@ -1542,6 +1542,17 @@ namespace MapOpsTest
         map.RemoveStaticItem(unknownId);
     }
 
+    void TestStaticItemWriteThrows()
+    {
+        ProtoMap? mapProto = Game.GetProtoMap("StaticMap".hstr());
+        if (mapProto is null) {
+            return;
+        }
+
+        StaticItem item = Game.GetStaticItemsForProtoMap(mapProto)[0];
+        item.SetAsInt(ItemProperty::LightDistance, item.GetAsInt(ItemProperty::LightDistance) + 1);
+    }
+
     int TestGameStaticMapQueries()
     {
         ProtoMap? mapProto = Game.GetProtoMap("TestMap".hstr());
@@ -5011,25 +5022,24 @@ namespace MapOpsTest
 
         rig.AddBakedFile("ContentMapScripts.fos-bin-server", script_blob);
 #endif
-        string source {
-            "[ProtoMap]\n"
-            "$Name = ContentMap\n"
-            "[$Name/Critter]\n"
-            "$Id = 11\n"
-            "$Proto = TestStaticCritter\n"
-            "Hex = 6 7\n"
-            "[$Name/Item]\n"
-            "$Id = 31\n"
-            "$Proto = TestStaticItem\n"
-            "Hex = 2 3\n"
-            "[$Name/Item]\n"
-            "$Id = 32\n"
-            "$Proto = TestStaticHiddenItem\n"
-            "Hex = 15 15\n"
-            "[$Name/Item]\n"
-            "$Id = 33\n"
-            "$Proto = TestItem\n"
-            "Hex = 4 5\n"};
+        string source {"[ProtoMap]\n"
+                       "$Name = ContentMap\n"
+                       "[$Name/Critter]\n"
+                       "$Id = 11\n"
+                       "$Proto = TestStaticCritter\n"
+                       "Hex = 6 7\n"
+                       "[$Name/Item]\n"
+                       "$Id = 31\n"
+                       "$Proto = TestStaticItem\n"
+                       "Hex = 2 3\n"
+                       "[$Name/Item]\n"
+                       "$Id = 32\n"
+                       "$Proto = TestStaticHiddenItem\n"
+                       "Hex = 15 15\n"
+                       "[$Name/Item]\n"
+                       "$Id = 33\n"
+                       "$Proto = TestItem\n"
+                       "Hex = 4 5\n"};
         source += extra_items;
         rig.AddSourceFile("ContentMap.fomap", source);
 
@@ -5087,7 +5097,7 @@ namespace MapOpsTest
         return BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, type_name, item_protos);
     }
 
-    // A 50x50 map with the geometry-only static item 41 at 20 20 facing 60
+    // A 50x50 map with two geometry-only items facing 60: the static item 41 at 20 20 and the dynamic item 42 at 30 30
     inline auto MakeGeometryStaticMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
@@ -5119,6 +5129,11 @@ namespace MapOpsTest
             "$Id = 41\n"
             "$Proto = TestGeometryStaticItem\n"
             "Hex = 20 20\n"
+            "Dir = 60\n"
+            "[$Name/Item]\n"
+            "$Id = 42\n"
+            "$Proto = TestGeometryItem\n"
+            "Hex = 30 30\n"
             "Dir = 60\n");
 
         MapBaker baker {rig.MakeContext("Maps")};

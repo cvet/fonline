@@ -281,7 +281,7 @@ public:
     // Runs while a location is being finished, before its maps are destroyed
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnLocationFinish, ptr<Location> /*location*/);
-    // Edit the static and dynamic placement lists before a new or regenerated map receives its contents
+    // Choose the static and dynamic placements of a new or regenerated map; critters and items that a handler itself puts on the map go with the old content
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnMapGenerate, ptr<Map> /*map*/, vector<ptr<StaticItem>>& /*staticItems*/, vector<ptr<StaticItem>>& /*dynamicItems*/);
     // Runs once before a map's own initialization script; `firstTime` distinguishes creation from restore

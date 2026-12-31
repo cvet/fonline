@@ -5,7 +5,7 @@ document_id: map-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/map-format.html
 ---
-<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"de10b563b66fa451dc77bc50f032c1e7ba002f9abe4a370ffd635a8d3fd00edc"} -->
+<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"bb0578b7ecc53f8ff47c946c5a1fc15be96932c595c93f1969146634fa6985ce"} -->
 # Формат карт FOnline
 
 В файле карты задают границы игровой области и размещают объекты, которые должны появляться в каждом новом экземпляре карты. Расширение файла (обычно `.fomap`) должно входить в `Baking.ProtoFileExtensions`. По умолчанию в списке только `fopro`. Общие свойства объектов описаны в [формате прототипов](prototype-format.md), а приёмы редактирования карты — в [руководстве по Mapper](../tools/mapper-interactive.md).
@@ -41,7 +41,8 @@ permalink: /Docs/ru/how-to/content/map-format.html
 исключите декорации из `staticItems`, а контейнер с припасами — из
 `dynamicItems`. Содержимое отсутствующего контейнера сервер пропустит.
 Исключённый статический предмет исходной карты исчезнет до конца жизни
-этого экземпляра.
+этого экземпляра. Заготовки общие для всех карт прототипа и доступны только
+для чтения. Свойства созданных предметов меняйте в `OnMapInit`.
 
 Для добавления размещений с другой карты получите статические предметы через
 `Game.GetStaticItemsForProtoMap(proto)`, а динамические — через

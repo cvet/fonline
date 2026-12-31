@@ -12,6 +12,37 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- The server event `Game.OnMapGenerate(map, staticItems, dynamicItems)` runs before a new or regenerated map receives its critters and items. A handler edits two lists of placement templates, so one map asset can produce differently furnished instances and the server creates only what was chosen. Placements of other maps can join the lists. See [item selection during generation](../explanation/maps-and-movement.md#item-selection-during-generation).
+- `Game.GetDynamicItemBilletsForProtoMap(proto)` returns the dynamic placements of a map prototype, including inventories and container contents.
+
+### Changed
+
+- `Map.RemovedStaticItemIds` also records the static items that a generation left out. They stay away after regeneration and restoration.
+- `Map.Regenerate()` clears the map after the new selection is accepted, not before, and throws when a handler calls it from inside a running generation of the same map. `Location.Regenerate()` skips a map that a script destroyed on the way.
+- `Game.UnloadStaticMap(mapPid)` also returns `false` while any map is being created or is choosing its items.
+- Entity lists in Managed event arguments cross as one block of pointers. A handler of a list with 2,000 items needs four crossings where it needed more than 2,000.
+
+### Fixed
+
+- A script can no longer change a `StaticItem`. Every map of the prototype shares it, so one property write changed them all. Property writes, `SetupScript` and `AddItem` now throw `Static item is shared between maps and cannot be changed`, and `MakePersistent` refuses such an item too.
+- The edits of one event handler to mutable collection arguments apply together or not at all in Managed and native C++, and in AngelScript when the engine or another backend fires the event. A Managed handler that threw used to leave the edits it had made so far, and one bad collection did not stop the others.
+- An entry that does not fit the native list of an event is refused before the list changes: a null where the list holds non-null handles, or an entity of another type. It used to enter the list, and the server then used it as a valid item.
+- A restored map hides its removed static items before `OnLocationInit` runs. They used to stay visible until the map's own initialization, and removing one of them again saved its ID twice.
+- `Map.Regenerate()` no longer ends the server process when a finish handler of a critter or an item standing on the map destroys the map or keeps filling it. The call throws instead. If a handler moves the critters and items still to be cleared to another map, they survive; they used to be destroyed there.
+- `Game.DestroyMap` and `Game.DestroyLocation` can be called from `OnItemFinish` of an item that lies on the map. This used to end the server process.
+- `Map.RemoveStaticItem(staticItem)` rejects an item of another map even when both maps use the same ID. It used to remove this map's own item.
+- `Game.UnloadStaticMap` can no longer free map content that `Game.GetStaticItemsForProtoMap` or `Game.GetProtoCrittersForProtoMap` is reading on another thread.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that takes over this entry. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
+- **Detection.** Search server scripts for property writes and `SetupScript`, `AddItem` or `MakePersistent` calls on a `StaticItem`: results of `Game.GetStaticItemsForProtoMap` and the `Map.GetStaticItem*` methods, and the first argument of static item callbacks. Search event handlers for lists of entities that may hold null or, in AngelScript and native C++, an entity of another type. Search exit, finish and init handlers for `Map.Regenerate()` calls that can run while the same map is being regenerated. All three cases compile and fail at run time.
+- **Steps.** Change live items instead of templates. To vary one placement per map, leave it out in `OnMapGenerate` and create an ordinary item in `OnMapInit`. Remove such entries before a handler returns. Start a nested regeneration from a time event. Then rebuild the server, client, Mapper and baker from one revision and rebake all resources.
+- **Data, network and rollback.** Saved maps need no conversion: the removal list keeps its format. Items left out during generation stay absent after a rollback, because the older server reads the same list. The generated compatibility hash changes, so deploy all roles together.
+- **Acceptance.** `MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning`, `MapGenerateRejectsSelectionBeforeChangingTheMap`, `MapRegenerationNeedsLocationCoverOnlyForHandlers`, `MapRegenerationToleratesFinishHandlers`, `MapRemovesOnlyItsOwnStaticItems` and `ManagedEventListsCrossAsBlocksAndApplyTogether` pass.
+
 ## Current - 2026-12-30
 
 ### Fixed

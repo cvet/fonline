@@ -1792,7 +1792,7 @@ FO_SCRIPT_API bool Server_Game_IsStaticMapLoaded(ptr<ServerEngine> server, hstri
     return server->MapMngr.IsStaticMapLoaded(proto);
 }
 
-// Free the cached baked content of a prototype map and return whether it is unloaded; it stays while being read or used by a map
+// Free the cached baked content of a prototype map and return whether it is unloaded; it stays while being read, used by a map, or while any map is being created or choosing its items
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_UnloadStaticMap(ptr<ServerEngine> server, hstring mapPid)
 {
@@ -1805,27 +1805,40 @@ FO_SCRIPT_API bool Server_Game_UnloadStaticMap(ptr<ServerEngine> server, hstring
     return server->MapMngr.UnloadStaticMap(proto);
 }
 
+// The items leave with references of their own, because the content of an unused map can be unloaded at any moment
+static auto HoldStaticItems(const_span<ptr<StaticItem>> items) -> vector<refcount_ptr<StaticItem>>
+{
+    vector<refcount_ptr<StaticItem>> result {};
+    result.reserve(items.size());
+
+    for (ptr<StaticItem> item : items) {
+        result.emplace_back(item.hold_ref());
+    }
+
+    return result;
+}
+
 // Return the static items of a prototype map
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<StaticItem>> Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
+FO_SCRIPT_API vector<refcount_ptr<StaticItem>> Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
 {
-    auto static_map {server->MapMngr.GetStaticMap(proto)};
-    auto static_items {static_map->GetStaticItems()};
-    return {static_items.begin(), static_items.end()};
+    shared_ptr<StaticMap> static_map {server->MapMngr.AcquireStaticMap(proto)};
+    return HoldStaticItems(static_map->GetStaticItems());
 }
 
 // Return the immutable dynamic placements of a prototype map, including inventories and container contents
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<StaticItem>> Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
+FO_SCRIPT_API vector<refcount_ptr<StaticItem>> Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
 {
-    return server->MapMngr.GetStaticMap(proto)->GetDynamicItemBillets();
+    shared_ptr<StaticMap> static_map {server->MapMngr.AcquireStaticMap(proto)};
+    return HoldStaticItems(static_map->GetDynamicItemBillets());
 }
 
 // Return the critter prototypes placed in a prototype map
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<ProtoCritter>> Server_Game_GetProtoCrittersForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
 {
-    auto static_map {server->MapMngr.GetStaticMap(proto)};
+    shared_ptr<StaticMap> static_map {server->MapMngr.AcquireStaticMap(proto)};
     vector<ptr<const ProtoCritter>> proto_critters {};
     auto critter_billets {static_map->GetCritterBillets()};
     proto_critters.reserve(critter_billets.size());

@@ -56,29 +56,9 @@ auto StaticMap::GetOwnedItemBillets() const noexcept -> const_span<OwnedItemBill
     return _ownedItemBillets;
 }
 
-auto StaticMap::GetDynamicItemBillets() const -> vector<ptr<StaticItem>>
+auto StaticMap::GetDynamicItemBillets() const noexcept -> const_span<ptr<StaticItem>>
 {
-    vector<ptr<StaticItem>> items {};
-    items.reserve(_hexItemBillets.size() + _childItemBillets.size());
-
-    for (auto item : _hexItemBillets | std::views::values) {
-        items.emplace_back(item);
-    }
-    for (auto item : _childItemBillets | std::views::values) {
-        items.emplace_back(item);
-    }
-
-    return items;
-}
-
-auto StaticMap::GetHexItemBillets() const noexcept -> const_span<ItemBillet>
-{
-    return _hexItemBillets;
-}
-
-auto StaticMap::GetChildItemBillets() const noexcept -> const_span<ItemBillet>
-{
-    return _childItemBillets;
+    return _dynamicItemBillets;
 }
 
 void StaticMap::ForEachItemHex(ident_t static_item_id, const function<void(mpos)>& callback) const
@@ -126,8 +106,7 @@ void StaticMap::ReserveItems(size_t item_count)
 {
     // The record count is the upper bound for each list, because one item lands in exactly one of them
     _ownedItemBillets.reserve(item_count);
-    _hexItemBillets.reserve(item_count);
-    _childItemBillets.reserve(item_count);
+    _dynamicItemBillets.reserve(item_count);
     _staticItems.reserve(item_count);
     _staticItemsById.reserve(item_count);
 }
@@ -153,14 +132,9 @@ void StaticMap::AddStaticItem(ident_t item_id, ptr<StaticItem> item)
     });
 }
 
-void StaticMap::AddHexItemBillet(ident_t item_id, ptr<StaticItem> item)
+void StaticMap::AddDynamicItemBillet(ptr<StaticItem> item)
 {
-    _hexItemBillets.emplace_back(item_id, item);
-}
-
-void StaticMap::AddChildItemBillet(ident_t item_id, ptr<StaticItem> item)
-{
-    _childItemBillets.emplace_back(item_id, item);
+    _dynamicItemBillets.emplace_back(item);
 }
 
 void StaticMap::MarkScrollBlocked(mpos hex)
@@ -175,8 +149,7 @@ void StaticMap::ShrinkToFit()
 {
     _critterBillets.shrink_to_fit();
     _ownedItemBillets.shrink_to_fit();
-    _hexItemBillets.shrink_to_fit();
-    _childItemBillets.shrink_to_fit();
+    _dynamicItemBillets.shrink_to_fit();
     _staticItems.shrink_to_fit();
 }
 

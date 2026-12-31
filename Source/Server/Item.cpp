@@ -317,4 +317,11 @@ StaticItem::StaticItem(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoItem
 {
 }
 
+void StaticItem::LockForPropertyAccess()
+{
+    FO_VALIDATE_ENTITY(NONE);
+
+    throw ScriptException("Static item is shared between maps and cannot be changed", GetId(), GetProtoId());
+}
+
 FO_END_NAMESPACE

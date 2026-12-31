@@ -101,6 +101,8 @@ public:
     virtual void AddDictElement(ptr<void> /*data*/, ptr<void> /*key*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
     virtual auto ReadArrayRaw(ptr<void> /*data*/, span<uint8_t> /*dest*/) const -> bool { return false; }
     virtual auto WriteArrayRaw(ptr<void> /*data*/, const_span<uint8_t> /*src*/) const -> bool { return false; }
+    // Whether the array can hold a value. A backend asks for all new values before it clears the old content
+    [[nodiscard]] virtual auto AcceptsArrayElement(ptr<void> /*data*/, ptr<void> /*value*/) const -> bool { return true; }
     virtual ~DataAccessor() = default;
 };
 
@@ -179,6 +181,25 @@ struct FuncCallData
 
 namespace NativeDataProvider
 {
+    // A script list holds any entity and may hold an empty handle, while a native element is typed and only nptr is ever empty
+    template<typename HandleT>
+    auto IsHandleAccepted(ptr<void> slot) noexcept -> bool
+    {
+        using object_t = std::remove_const_t<typename HandleT::element_type>;
+
+        if (*slot.reinterpret_as<void*>() == nullptr) {
+            return specialization_of<HandleT, nptr>;
+        }
+
+        if constexpr (std::is_base_of_v<Entity, object_t>) {
+            nptr<Entity> entity {*slot.reinterpret_as<Entity*>()};
+            return !!entity.template dyn_cast<object_t>();
+        }
+        else {
+            return true;
+        }
+    }
+
     class ArrayDataProxy
     {
     public:
@@ -187,10 +208,24 @@ namespace NativeDataProvider
             requires(vector_collection<T>)
         explicit ArrayDataProxy(T& cont)
         {
+            using value_t = typename T::value_type;
+
             _sizeCallback = [&]() { return cont.size(); };
             _getCallback = [&](size_t index) -> ptr<void> { return make_ptr(&cont[index]).void_cast(); };
             _clearCallback = [&]() FO_DEFERRED { cont.clear(); };
-            _addCallback = [&](ptr<void> value) FO_DEFERRED { cont.emplace_back(*cast_from_void<typename T::value_type*>(value.get())); };
+            _addCallback = [&](ptr<void> value) FO_DEFERRED {
+                if constexpr (specialization_of<value_t, ptr>) {
+                    if (*value.reinterpret_as<void*>() == nullptr) {
+                        throw ScriptException("Null entry in a native array of non-null handles");
+                    }
+                }
+
+                cont.emplace_back(*cast_from_void<value_t*>(value.get()));
+            };
+
+            if constexpr (specialization_of<value_t, ptr> || specialization_of<value_t, nptr>) {
+                _acceptsHandle = &IsHandleAccepted<value_t>;
+            }
         }
 
         // Const array
@@ -207,6 +242,9 @@ namespace NativeDataProvider
         [[nodiscard]] auto Size() const noexcept -> size_t { return _sizeCallback(); }
         [[nodiscard]] auto Get(size_t index) const noexcept -> ptr<void> { return _getCallback(index); }
 
+        // Asked once for every entry a script may have chosen, before the first of them is added
+        [[nodiscard]] auto Accepts(ptr<void> value) const noexcept -> bool { return _acceptsHandle == nullptr || _acceptsHandle(value); }
+
         void Add(ptr<void> value) { _addCallback(value); }
         void Clear() { _clearCallback(); }
 
@@ -215,6 +253,7 @@ namespace NativeDataProvider
         function<ptr<void>(size_t)> _getCallback {};
         function<void()> _clearCallback {};
         function<void(ptr<void>)> _addCallback {};
+        bool (*_acceptsHandle)(ptr<void> slot) noexcept {};
     };
 
     class DictDataProxy
@@ -309,6 +348,7 @@ namespace NativeDataProvider
         [[nodiscard]] auto GetDictSize(ptr<void> data) const -> size_t override { return cast_from_void<DictDataProxy*>(data.get())->Size(); }
         [[nodiscard]] auto GetDictElement(ptr<void> data, size_t index) const -> pair<ptr<void>, ptr<void>> override { return cast_from_void<DictDataProxy*>(data.get())->Get(index); }
         [[nodiscard]] auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<ScriptFuncDesc> override { throw NotSupportedException(FO_LINE_STR); }
+        [[nodiscard]] auto AcceptsArrayElement(ptr<void> data, ptr<void> value) const -> bool override { return cast_from_void<ArrayDataProxy*>(data.get())->Accepts(value); }
 
         void ClearArray(ptr<void> data) const override { cast_from_void<ArrayDataProxy*>(data.get())->Clear(); }
         void AddArrayElement(ptr<void> data, ptr<void> value) const override { cast_from_void<ArrayDataProxy*>(data.get())->Add(value); }

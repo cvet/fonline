@@ -41,6 +41,8 @@ immutable `StaticItem` templates. For example, to omit a campfire and its
 supplies, remove the scenery from `staticItems` and the supply container
 from `dynamicItems`. The server skips the contents of a missing container.
 Omitting a baked static item removes it for the life of this map instance.
+The templates are shared by all maps of the prototype and are read-only. Adjust
+the live items in `OnMapInit`.
 
 To add placements from another map, take static entries from
 `Game.GetStaticItemsForProtoMap(proto)` and dynamic entries from

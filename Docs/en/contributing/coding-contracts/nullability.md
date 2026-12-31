@@ -222,6 +222,8 @@ MethodDesc::Call(call)
 
 Array parameters and returns are not blanket-scanned at this boundary. Script arrays can intentionally contain null handle cells (for sparse grids, nullable-element arrays, or caller-owned filtering), and the native export metadata currently has no per-element nullability bit that can distinguish `array<T>` from `array<T?>` for generated C++ wrappers. If a particular API requires non-null elements, enforce that invariant in the API-specific producer/consumer and document it there; do not rely on a global codegen check that would reject legitimate nullable arrays.
 
+A mutable array argument of a native event is checked on its way back, because there the native type tells the two apart. `ptr<T>` cannot represent null, so an array held as `vector<ptr<T>>` refuses a null entry before the old content is cleared (`DataAccessor::AcceptsArrayElement`). An array of `nptr<T>` accepts it. Both refuse an entity of another type, for example a prototype in a list of static items, because a script list can hold any entity.
+
 Doing scalar checks at the `MethodDesc::Call` boundary means **every** caller of an `///@ ExportMethod` is covered — the AngelScript, Managed C#, and native C++ script backends and native test harnesses alike. Scalar checks cost a single pointer compare.
 
 Violation surface: `ScriptException`, propagated to the calling script. Three distinct messages:

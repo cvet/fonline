@@ -243,7 +243,14 @@ auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<vo
 auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> value) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        return AllocateHandle(NativeDataProvider::ReadTypedHandleSlot<Entity>(value));
+        nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(value)};
+
+        // A returned list may be the last owner of its entities, and it is gone before the copy is encoded
+        if (entity) {
+            _heldEntities.emplace_back(entity.as_ptr().hold_ref());
+        }
+
+        return AllocateHandle(entity);
     }
     if (IsNativeScriptFieldRefType(type)) {
         nptr<DynamicRefTypeInstance> instance {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value)};
@@ -476,30 +483,34 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
 
 void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage)
 {
+    ptr<void> value {DecodeNativeScriptValueFor(reader, type, destination, accessor, storage)};
+    AssignNativeScriptValue(type, value, destination, accessor);
+}
+
+auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage) -> ptr<void>
+{
+    const BaseTypeDesc& base_type {type.BaseType};
+
     switch (type.Kind) {
     case ComplexTypeKind::Simple:
-        AssignNativeScriptSimpleValue(type.BaseType, storage.Decode(reader, type), destination);
-        return;
+        if (!IsNativeScriptHandleType(base_type) && !base_type.IsString && !base_type.IsHashedString && !base_type.IsPrimitive && !base_type.IsEnum && !base_type.IsStruct) {
+            throw NativeScriptValueException("Native script result type is not supported", base_type.Name);
+        }
+
+        return storage.Decode(reader, type);
     case ComplexTypeKind::Array: {
-        auto array {storage.Decode(reader, type).reinterpret_as<NativeScriptArrayData>()};
-        accessor.ClearArray(destination);
+        ptr<void> value {storage.Decode(reader, type)};
 
-        for (ptr<void> element : array->Elements) {
-            accessor.AddArrayElement(destination, element);
+        for (ptr<void> element : value.reinterpret_as<NativeScriptArrayData>()->Elements) {
+            if (!accessor.AcceptsArrayElement(destination, element)) {
+                throw NativeScriptValueException("Native script left an entry that does not fit the native array: it is null or an entity of another type", base_type.Name);
+            }
         }
 
-        return;
+        return value;
     }
-    case ComplexTypeKind::Dict: {
-        auto dict {storage.Decode(reader, type).reinterpret_as<NativeScriptDictData>()};
-        accessor.ClearDict(destination);
-
-        for (const auto& [key, value] : dict->Entries) {
-            accessor.AddDictElement(destination, key, value);
-        }
-
-        return;
-    }
+    case ComplexTypeKind::Dict:
+        return storage.Decode(reader, type);
     case ComplexTypeKind::DictOfArray:
     case ComplexTypeKind::Callback:
     case ComplexTypeKind::None:
@@ -507,6 +518,27 @@ void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& typ
     }
 
     throw NativeScriptValueException("Native script result type is not supported", MakeScriptTypeSignature(type));
+}
+
+void AssignNativeScriptValue(const ComplexTypeDesc& type, ptr<void> value, ptr<void> destination, const DataAccessor& accessor)
+{
+    if (type.Kind == ComplexTypeKind::Array) {
+        accessor.ClearArray(destination);
+
+        for (ptr<void> element : value.reinterpret_as<NativeScriptArrayData>()->Elements) {
+            accessor.AddArrayElement(destination, element);
+        }
+    }
+    else if (type.Kind == ComplexTypeKind::Dict) {
+        accessor.ClearDict(destination);
+
+        for (const auto& [key, element] : value.reinterpret_as<NativeScriptDictData>()->Entries) {
+            accessor.AddDictElement(destination, key, element);
+        }
+    }
+    else {
+        AssignNativeScriptSimpleValue(type.BaseType, value, destination);
+    }
 }
 
 static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> source, ptr<void> destination)
@@ -520,11 +552,8 @@ static void AssignNativeScriptSimpleValue(const BaseTypeDesc& type, ptr<void> so
     else if (type.IsHashedString) {
         *destination.reinterpret_as<hstring>() = *source.reinterpret_as<hstring>();
     }
-    else if (type.IsPrimitive || type.IsEnum || type.IsStruct) {
-        memory::copy(destination, source, type.Size);
-    }
     else {
-        throw NativeScriptValueException("Native script result type is not supported", type.Name);
+        memory::copy(destination, source, type.Size);
     }
 }
 
