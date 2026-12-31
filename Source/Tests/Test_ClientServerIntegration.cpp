@@ -1241,6 +1241,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
 
     // A client frame acknowledges at most a couple of packets, so the pack needs seconds: several ping intervals
     for (int32_t i {0}; i < 3000 && !finished; i++) {
+        log_probe.MarkClientFrame();
         finished = updater.Process();
 
         if (!finished) {
@@ -1254,7 +1255,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
 
     // Each ping must pass between the responses instead of waiting behind the whole pack
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(log_probe.CountLinesBeforePromotion("ping timeout") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("ping timeout") == 0);
     CHECK(fs::read_file(final_pack) == published_bytes);
 }
 
@@ -1292,6 +1293,7 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
 
     // The link collapses in the middle of the pack: even the smallest response now outlasts both watchdogs
     while (!finished && nanotime::now() < deadline) {
+        log_probe.MarkClientFrame();
         finished = updater.Process();
 
         if (!finished) {
@@ -1302,8 +1304,8 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
 
     REQUIRE(finished);
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(log_probe.CountLinesBeforePromotion("timeout from host") == 0);
-    CHECK(log_probe.CountLinesBeforePromotion("connection lost, reconnecting") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("timeout from host") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("connection lost, reconnecting") == 0);
     CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
 }
 

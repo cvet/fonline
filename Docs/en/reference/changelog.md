@@ -16,6 +16,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Changed
 
+- The slow-link updater tests no longer fail on a slow disk. They count server timeouts up to the client frame that finishes the pack. That frame checks the pack and moves it into place without answering pings, and on a busy Windows machine it took longer than the short timeout of the test.
+- The movement tests hold on a busy machine. They wait for the walk in the game time of the player, not only in real time, and compare the drawn places with each other instead of requiring the server to keep the same pace.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.313-dev` and concerns only the Engine's own unit tests.
+- **Steps.** None.
+- **Rollback.** Count timeouts up to the `promoted downloaded file` log line again.
+- **Acceptance.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` and the tests tagged `[movement]` pass.
+
+## 2026.1.313-dev - 2026-12-31
+
+### Changed
+
 - The `validate` jobs that run the unit tests stop after 150 minutes. A test that never ended held the workflow until the six-hour limit of GitHub, and every push in that time cancelled the run that waited behind it, so several versions stayed unchecked.
 
 ### Fixed

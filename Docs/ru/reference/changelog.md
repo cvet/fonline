@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"f63750c98899617074cc6de57aef5732dcb61b4371bbe3ecd868a1e287d4b4cb"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"7c5f7cb8ac33ca34f97c07956d06712663f69f47949d0e0c7e8596ad157ced33"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-31
+
+### Изменено
+
+- Тесты обновления по медленной связи больше не падают из-за медленного диска. Они считают таймауты сервера до того кадра клиента, который завершает пак. В этом кадре клиент проверяет пак и ставит его на место, не отвечая на ping, и на загруженной машине с Windows это заняло больше короткого срока теста.
+- Тесты движения устойчивы на загруженной машине. Они ждут пройденный путь по игровому времени игрока, а не только по реальному, и сравнивают нарисованные положения между собой, а не требуют от сервера идти в том же темпе.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.313-dev` и касается только собственных модульных тестов движка.
+- **Шаги.** Не требуются.
+- **Откат.** Снова считайте таймауты до строки журнала `promoted downloaded file`.
+- **Приёмка.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` и тесты с тегом `[movement]` проходят.
+
+## 2026.1.313-dev - 2026-12-31
 
 ### Изменено
 
