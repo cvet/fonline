@@ -37,9 +37,16 @@ namespace
         mpos StartHex {};
         vector<hdir> Steps {};
         vector<uint16_t> ControlSteps {};
+        ipos16 StartHexOffset {};
         ipos16 EndHexOffset {};
         uint64_t MovingRevision {};
         float32_t LeaseDistance {};
+        float32_t ProgressDistance {};
+        mpos Hex {}; // The place a CritterPos names
+        ipos16 HexOffset {};
+        bool OwnOrder {};
+        uint32_t OrderSeq {};
+        uint32_t RefusalSeq {};
         int64_t SenderMs {};
         nanotime ReceiveTime {};
     };
@@ -99,40 +106,7 @@ namespace
                     continue;
                 }
 
-                NetInBuffer packet {numeric_cast<size_t>(_settings->Network.NetBufferSize)};
-                packet.AddData(received.Data);
-                REQUIRE(packet.ReadMsg() == message);
-                REQUIRE(packet.Read<ident_t>() == cr_id);
-
-                if (message == NetMessage::CritterMove) {
-                    (void)packet.Read<uint32_t>();
-                    (void)packet.Read<uint32_t>();
-                    (void)packet.Read<uint16_t>();
-                    (void)packet.Read<mpos>();
-
-                    uint16_t steps_count {packet.Read<uint16_t>()};
-
-                    for (uint16_t i {0}; i < steps_count; i++) {
-                        (void)packet.Read<hdir>();
-                    }
-
-                    uint16_t control_steps_count {packet.Read<uint16_t>()};
-
-                    for (uint16_t i {0}; i < control_steps_count; i++) {
-                        (void)packet.Read<uint16_t>();
-                    }
-
-                    (void)packet.Read<ipos16>();
-                    (void)packet.Read<uint64_t>();
-                    (void)packet.Read<float32_t>();
-                }
-                else {
-                    REQUIRE(message == NetMessage::CritterMoveLease);
-                    (void)packet.Read<uint64_t>();
-                    (void)packet.Read<float32_t>();
-                }
-
-                return packet.Read<int64_t>();
+                return DecodeTransportPacket(message, const_span<uint8_t> {received.Data}.subspan(MESSAGE_HEADER_SIZE), nanotime {}, 0).SenderMs;
             }
 
             FO_VERIFY_AND_THROW(false, "Movement message was not received", message, cr_id);
@@ -156,6 +130,7 @@ namespace
             scoped_lock locker {_clientChannelLocker};
 
             _receivedMovement.clear();
+            _moveStates.clear();
         }
 
         [[nodiscard]] auto GetReceivedAttachmentSnapshots() -> vector<CritterAttachmentSnapshot>
@@ -170,6 +145,40 @@ namespace
             scoped_lock locker {_clientChannelLocker};
 
             return _receivedCritterMessages;
+        }
+
+        // What the server has told this player of a critter's movement: plans, places and changes of speed, oldest first
+        [[nodiscard]] auto GetReceivedMoveStates(ident_t cr_id) -> vector<TransportPacketSnapshot>
+        {
+            scoped_lock locker {_clientChannelLocker};
+            vector<TransportPacketSnapshot> states {};
+            std::ranges::copy_if(_moveStates, std::back_inserter(states), [cr_id](const TransportPacketSnapshot& state) { return state.CrId == cr_id; });
+
+            return states;
+        }
+
+        [[nodiscard]] auto GetLastMoveOrder() -> uint32_t
+        {
+            scoped_lock locker {_clientChannelLocker};
+
+            return _moveOrderSeq;
+        }
+
+        void SetKnownRefusals(uint32_t known_refusals)
+        {
+            scoped_lock locker {_clientChannelLocker};
+
+            _knownRefusals = known_refusals;
+        }
+
+        // Numbers an order and names the refusals received so far, as the client does
+        [[nodiscard]] auto TakeMoveOrder(uint32_t order_seq) -> pair<uint32_t, uint32_t>
+        {
+            scoped_lock locker {_clientChannelLocker};
+
+            _moveOrderSeq = order_seq != 0 ? order_seq : _moveOrderSeq + 1;
+
+            return {_moveOrderSeq, _knownRefusals};
         }
 
         [[nodiscard]] auto GetReceivedTransportPackets() -> vector<TransportPacketSnapshot>
@@ -229,6 +238,8 @@ namespace
         void DisconnectImpl() override { }
 
     private:
+        static constexpr size_t MESSAGE_HEADER_SIZE {sizeof(uint32_t) + sizeof(uint32_t) + sizeof(NetMessage)};
+
         struct ReceivedMovement
         {
             NetMessage Message {};
@@ -250,7 +261,7 @@ namespace
                 data = _unpackedData;
             }
 
-            constexpr size_t header_size {sizeof(uint32_t) + sizeof(uint32_t) + sizeof(NetMessage)};
+            constexpr size_t header_size {MESSAGE_HEADER_SIZE};
             size_t offset {0};
 
             while (offset < data.size()) {
@@ -282,7 +293,7 @@ namespace
                     _receivedMovement.push_back(ReceivedMovement {.Message = message, .CritterId = cr_id, .Data = vector<uint8_t>(message_data.begin(), message_data.end())});
                 }
 
-                if (message == NetMessage::CritterMove || message == NetMessage::CritterPos || message == NetMessage::CritterDir || message == NetMessage::CritterAttachments || message == NetMessage::AddCritter) {
+                if (message == NetMessage::CritterMove || message == NetMessage::CritterPos || message == NetMessage::CritterDir || message == NetMessage::CritterTeleport || message == NetMessage::CritterAttachments || message == NetMessage::AddCritter) {
                     FO_VERIFY_AND_THROW(message_size >= header_size + sizeof(ident_t), "Truncated outgoing movement message", message_size);
 
                     ident_t cr_id {};
@@ -293,6 +304,13 @@ namespace
                 if (message == NetMessage::Ping || message == NetMessage::CritterMove || message == NetMessage::CritterMoveLease) {
                     const_span<uint8_t> payload {data.subspan(offset + header_size, message_size - header_size)};
                     _transportPackets.emplace_back(DecodeTransportPacket(message, payload, nanotime::now(), message_size));
+                }
+
+                if (message == NetMessage::CritterMove || message == NetMessage::CritterPos || message == NetMessage::CritterMoveSpeed) {
+                    const_span<uint8_t> payload {data.subspan(offset + header_size, message_size - header_size)};
+                    TransportPacketSnapshot state {DecodeTransportPacket(message, payload, nanotime::now(), message_size)};
+                    _knownRefusals = state.RefusalSeq != 0 ? state.RefusalSeq : _knownRefusals;
+                    _moveStates.emplace_back(std::move(state));
                 }
 
                 if (message == NetMessage::CritterAttachments) {
@@ -311,7 +329,7 @@ namespace
             pos += sizeof(T);
         }
 
-        // Payloads of Player::Send_Ping, Player::SendCritterMoving and Player::Send_MovingLease in their wire order
+        // Payloads of Player's senders of pings and movement in their wire order
         [[nodiscard]] static auto DecodeTransportPacket(NetMessage message, const_span<uint8_t> payload, nanotime receive_time, uint32_t frame_bytes) -> TransportPacketSnapshot
         {
             TransportPacketSnapshot snapshot {};
@@ -330,7 +348,22 @@ namespace
                 ReadTransportField(payload, pos, snapshot.CrId);
                 ReadTransportField(payload, pos, snapshot.MovingRevision);
                 ReadTransportField(payload, pos, snapshot.LeaseDistance);
+                ReadTransportField(payload, pos, snapshot.ProgressDistance);
                 ReadTransportField(payload, pos, snapshot.SenderMs);
+                break;
+            case NetMessage::CritterPos: {
+                mdir dir {};
+                ReadTransportField(payload, pos, snapshot.CrId);
+                ReadTransportField(payload, pos, snapshot.Hex);
+                ReadTransportField(payload, pos, snapshot.HexOffset);
+                ReadTransportField(payload, pos, dir);
+                ReadTransportField(payload, pos, snapshot.OrderSeq);
+                ReadTransportField(payload, pos, snapshot.RefusalSeq);
+            } break;
+            case NetMessage::CritterMoveSpeed:
+                ReadTransportField(payload, pos, snapshot.CrId);
+                ReadTransportField(payload, pos, snapshot.Speed);
+                ReadTransportField(payload, pos, snapshot.OrderSeq);
                 break;
             case NetMessage::CritterMove: {
                 ReadTransportField(payload, pos, snapshot.CrId);
@@ -357,9 +390,13 @@ namespace
                     ReadTransportField(payload, pos, snapshot.ControlSteps[i]);
                 }
 
+                ReadTransportField(payload, pos, snapshot.StartHexOffset);
                 ReadTransportField(payload, pos, snapshot.EndHexOffset);
                 ReadTransportField(payload, pos, snapshot.MovingRevision);
                 ReadTransportField(payload, pos, snapshot.LeaseDistance);
+                ReadTransportField(payload, pos, snapshot.OwnOrder);
+                ReadTransportField(payload, pos, snapshot.OrderSeq);
+                ReadTransportField(payload, pos, snapshot.RefusalSeq);
                 ReadTransportField(payload, pos, snapshot.SenderMs);
             } break;
             default:
@@ -418,6 +455,9 @@ namespace
         vector<pair<NetMessage, ident_t>> _receivedCritterMessages {};
         vector<CritterAttachmentSnapshot> _receivedAttachmentSnapshots {};
         vector<TransportPacketSnapshot> _transportPackets {};
+        vector<TransportPacketSnapshot> _moveStates {};
+        uint32_t _moveOrderSeq {};
+        uint32_t _knownRefusals {};
         bool _dispatchHeld {};
     };
 
@@ -560,9 +600,10 @@ namespace
         connection->Receive(packet.GetData());
     }
 
-    void SendStopCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, mpos client_hex, ipos16 client_hex_offset, mdir client_dir)
+    void SendStopCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, timespan age = {})
     {
         NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
+        auto [order_seq, known_refusals] {connection->TakeMoveOrder(0)};
 
         packet.StartMsg(NetMessage::SendStopCritterMove);
         packet.Write(map_id);
@@ -570,15 +611,19 @@ namespace
         packet.Write(client_hex);
         packet.Write(client_hex_offset);
         packet.Write(client_dir);
-        packet.Write(nanotime::now().milliseconds());
+        packet.Write(order_seq);
+        packet.Write(known_refusals);
+        packet.Write((nanotime::now() - age).milliseconds());
         packet.EndMsg();
 
         connection->Receive(packet.GetData());
     }
 
-    void SendCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, uint16_t speed, mpos start_hex, const vector<mdir>& steps, int64_t sender_ms, uint32_t plan_seq = 0, float32_t lease_time = 0.0f)
+    // Without control steps of its own the plan leads straight to its end
+    void SendCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ident_t map_id, ident_t cr_id, uint16_t speed, mpos start_hex, const vector<mdir>& steps, int64_t sender_ms, uint32_t plan_seq = 0, float32_t lease_time = 0.0f, const vector<uint16_t>& control_steps = {}, ipos16 end_hex_offset = {})
     {
         NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
+        auto [order_seq, known_refusals] {connection->TakeMoveOrder(plan_seq)};
 
         packet.StartMsg(NetMessage::SendCritterMove);
         packet.Write(map_id);
@@ -591,10 +636,21 @@ namespace
             packet.Write(step.hex());
         }
 
-        packet.Write(uint16_t {1});
-        packet.Write(numeric_cast<uint16_t>(steps.size()));
-        packet.Write(ipos16 {});
-        packet.Write(plan_seq);
+        if (control_steps.empty()) {
+            packet.Write(uint16_t {1});
+            packet.Write(numeric_cast<uint16_t>(steps.size()));
+        }
+        else {
+            packet.Write(numeric_cast<uint16_t>(control_steps.size()));
+
+            for (uint16_t control_step : control_steps) {
+                packet.Write(control_step);
+            }
+        }
+
+        packet.Write(end_hex_offset);
+        packet.Write(order_seq);
+        packet.Write(known_refusals);
         packet.Write(lease_time * numeric_cast<float32_t>(speed) / 1000.0f);
         packet.Write(sender_ms);
         packet.EndMsg();
@@ -628,6 +684,16 @@ namespace
         packet.EndMsg();
 
         connection->Receive(packet.GetData());
+    }
+
+    // A message the link carried as fast as it usually does, the given time ago: what a late one after it is measured by.
+    // The connection counts as silent since then, so the next messages may be as late as that
+    void PlantUsualTransit(ptr<Player> player, timespan ago)
+    {
+        nanotime time {nanotime::now() - ago};
+
+        player->GetConnection()->RegisterMessage(time);
+        REQUIRE(player->GetConnection()->RegisterSenderTime(time.milliseconds(), time) == timespan::zero);
     }
 
     void SendCritterMove(ptr<MoveReconciliationConnection> connection, ptr<ServerEngine> server, ptr<Critter> cr, uint16_t speed)
@@ -700,6 +766,315 @@ namespace
 
         return condition();
     }
+
+    // A player who walks and another who watches, each behind a connection that records what the server tells it. The
+    // walker's way leads from START_HEX straight to the east
+    class WalkRig final
+    {
+    public:
+        static constexpr uint16_t SPEED {300};
+        static constexpr mpos START_HEX {120, 100};
+        static constexpr float64_t HEX_WIDTH {GameSettings::MAP_HEX_WIDTH};
+
+        explicit WalkRig(const function<void(GlobalSettings&)>& adjust_settings = {}) :
+            _settings {MakeSettings()}
+        {
+            if (adjust_settings) {
+                adjust_settings(_settings);
+            }
+
+            // The walker sees as far as the test allows it, everyone else sees the whole map
+            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(), std::nullopt, [this](ServerHooks& hooks) {
+                hooks.SetCritterVisibility("WalkRig", [this](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) {
+                    if (observer == _walker && GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) > _walkerSight) {
+                        return CritterVisibilityMode::None;
+                    }
+
+                    return CritterVisibilityMode::Full;
+                });
+            });
+        }
+        WalkRig(const WalkRig&) = delete;
+        WalkRig(WalkRig&&) noexcept = delete;
+        auto operator=(const WalkRig&) = delete;
+        auto operator=(WalkRig&&) noexcept = delete;
+        ~WalkRig()
+        {
+            safe_call([this] {
+                if (_locked) {
+                    _server->Unlock();
+                }
+            });
+            safe_call([this] {
+                if (_server->IsStarted()) {
+                    _server->Shutdown();
+                }
+            });
+        }
+
+        [[nodiscard]] auto GetServer() -> ptr<ServerEngine> { return _server.as_ptr(); }
+        [[nodiscard]] auto GetMap() -> ptr<Map> { return _map.as_ptr(); }
+        [[nodiscard]] auto GetWalker() -> ptr<Critter> { return _walker.as_ptr(); }
+        [[nodiscard]] auto GetPlayer() -> ptr<Player> { return _player.as_ptr(); }
+        [[nodiscard]] auto GetNet() -> ptr<MoveReconciliationConnection> { return _net.as_ptr(); }
+        [[nodiscard]] auto GetWatcherNet() -> ptr<MoveReconciliationConnection> { return _watcherNet.as_ptr(); }
+        [[nodiscard]] auto GetWalkedSteps() -> int32_t { return GeometryHelper::GetDistance(START_HEX, _walker->GetHex()); }
+        [[nodiscard]] auto GetStopsCount() const -> int32_t { return _stopsCount; }
+
+        [[nodiscard]] auto GetWayHex(size_t steps) -> mpos
+        {
+            mpos hex {START_HEX};
+
+            for (size_t i {0}; i < steps; i++) {
+                REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir {hdir::East}, _map->GetSize()));
+            }
+
+            return hex;
+        }
+
+        // The walker may be put some way down the road its orders begin at the start of
+        void Start(size_t walker_steps = 0)
+        {
+            string startup_error {WaitForStart(GetServer())};
+            INFO(startup_error);
+            REQUIRE(startup_error.empty());
+            REQUIRE(_server->Lock(timespan {std::chrono::seconds {10}}));
+            _locked = true;
+
+            auto fn {[this](string_view name) { return _server->Hashes.to_hashed_string(name); }};
+            _net = safe_alloc::make_shared<MoveReconciliationConnection>(_server->Settings);
+            _watcherNet = safe_alloc::make_shared<MoveReconciliationConnection>(_server->Settings);
+            _player = CreateLoggedPlayer(GetServer(), _net, "Walker").hold_ref();
+            _watcherPlayer = CreateLoggedPlayer(GetServer(), _watcherNet, "Watcher").hold_ref();
+            _loc = _server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")}).hold_ref();
+            _map = _loc->GetMapByIndex(0).try_hold_ref();
+            REQUIRE(_map);
+
+            _watcher = _server->CreateCritter(fn("TestCritter"), true).hold_ref();
+            _walker = _server->CreateCritter(fn("TestCritter"), true).hold_ref();
+            _server->MapMngr.TransferToMap(_watcher.as_ptr(), _map, mpos {100, 120}, mdir {}, std::nullopt);
+            _server->MapMngr.TransferToMap(_walker.as_ptr(), _map, GetWayHex(walker_steps), mdir {}, std::nullopt);
+            _server->SwitchPlayerCritter(GetPlayer(), _walker);
+            _server->SwitchPlayerCritter(_watcherPlayer.as_ptr(), _watcher);
+            REQUIRE(_watcher->IsSeeCritter(_walker->GetId()));
+            PlantUsualTransit(GetPlayer(), std::chrono::seconds {10});
+
+            Entity::EventCallbackData moved {};
+            moved.Callback = [this](FuncCallData& call) {
+                if (nptr<Entity> {*cast_from_void<Entity**>(call.ArgsData[0])} == _walker) {
+                    _enteredHexes.emplace_back(*cast_from_void<mpos*>(call.ArgsData[1]), _walker->GetHex());
+
+                    if (_stepActionHex == _walker->GetHex()) {
+                        _stepActionHex.reset();
+                        _stepAction();
+                    }
+                }
+
+                return Entity::EventResult::ContinueChain;
+            };
+            moved.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            _server->OnCritterMoved.Subscribe(std::move(moved));
+
+            Entity::EventCallbackData stopped {};
+            stopped.Callback = [this](FuncCallData&) {
+                _stopsCount++;
+                return Entity::EventResult::ContinueChain;
+            };
+            stopped.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            _server->OnCritterStopMoving.Subscribe(std::move(stopped));
+
+            Entity::EventCallbackData policy {};
+            policy.Callback = [this](FuncCallData& call) {
+                int32_t& speed {*cast_from_void<int32_t*>(call.ArgsData[2])};
+                speed = std::min(speed, _speedLimit);
+
+                if (_nextOrderTeleport) {
+                    mpos hex {_nextOrderTeleport.value()};
+                    _nextOrderTeleport.reset();
+                    _server->MapMngr.TransferToMap(GetWalker(), _map, hex, mdir {}, std::nullopt);
+                }
+
+                return _movesRefused ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
+            };
+            policy.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            _server->OnPlayerMoveCritter.Subscribe(std::move(policy));
+
+            Entity::EventCallbackData authority {};
+            authority.Callback = [this](FuncCallData& call) {
+                bool& allowed {*cast_from_void<bool*>(call.ArgsData[2])};
+                allowed = allowed && !_controlTaken;
+                return Entity::EventResult::ContinueChain;
+            };
+            authority.SubscriptionPtr = reinterpret_cast<uintptr_t>(this);
+            _server->OnPlayerMovementAuthority.Subscribe(std::move(authority));
+
+            _enteredHexes.clear();
+            _stopsCount = 0;
+            ForgetStates();
+        }
+
+        // What the game says to the player's orders: no move at all, a lower speed, that the critter is not theirs to move,
+        // or that it is elsewhere by now
+        void RefuseMoves(bool refused) { _movesRefused = refused; }
+        void LimitSpeed(int32_t speed) { _speedLimit = speed; }
+        void TakeControl(bool taken) { _controlTaken = taken; }
+        void TeleportOnNextOrder(mpos hex) { _nextOrderTeleport = hex; }
+
+        // What the game does with the critter as soon as it steps on the hex
+        void ActAtHex(mpos hex, function<void()> action)
+        {
+            _stepActionHex = hex;
+            _stepAction = std::move(action);
+        }
+
+        // The player's client comes back over a new connection and counts its orders anew
+        void Reconnect()
+        {
+            auto next_net {safe_alloc::make_shared<MoveReconciliationConnection>(_server->Settings)};
+            auto candidate {_server->CreateNotLoggedInPlayer(next_net).hold_ref()};
+            small_vector<ptr<ServerEntity>, 8> entities {GetPlayer(), _watcherPlayer.as_ptr(), GetWalker(), _watcher.as_ptr(), GetMap(), _loc.as_ptr(), candidate};
+            _server->RequireCurrentSyncContext()->SyncEntities(entities);
+            REQUIRE(_server->LoginPlayerToExistentRecord(candidate, _player->GetId()) == _player);
+            _net = std::move(next_net);
+            PlantUsualTransit(GetPlayer(), std::chrono::seconds {10});
+            ForgetStates();
+        }
+
+        // A route under way for the given time that no movement job has walked yet
+        auto StartRoute(const vector<mdir>& steps, const vector<uint16_t>& control_steps, timespan overdue, timespan lease = {}, uint16_t speed = SPEED, uint32_t order_seq = 7) -> ptr<MovingContext>
+        {
+            nanotime start_time {_server->GameTime.GetFrameTime() - overdue};
+            auto moving {safe_alloc::make_refcounted<MovingContext>(_map->GetSize(), speed, steps, control_steps, start_time, timespan::zero, START_HEX, ipos16 {}, ipos16 {})};
+
+            if (lease > timespan::zero) {
+                (void)moving->SetLeaseTime(lease, start_time);
+            }
+
+            _server->StartCritterMoving(GetWalker(), moving, GetPlayer(), order_seq);
+            ForgetStates();
+
+            return moving;
+        }
+
+        auto StartOverdueRoute(size_t steps, timespan overdue, timespan lease = {}, uint16_t speed = SPEED, uint32_t order_seq = 7) -> ptr<MovingContext> { return StartRoute(vector<mdir>(steps, mdir {hdir::East}), {numeric_cast<uint16_t>(steps)}, overdue, lease, speed, order_seq); }
+
+        void Move(mpos start_hex, size_t steps, float64_t lease_steps = 0.0, timespan age = {}) { SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, vector<mdir>(steps, mdir {hdir::East}), (nanotime::now() - age).milliseconds(), 0, numeric_cast<float32_t>(GetWalkTime(lease_steps).to_ms<float64_t>())); }
+
+        // Any way, any split of it and any end, as a client that is not ours may order it
+        void Order(mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps = {}, ipos16 end_hex_offset = {}, timespan age = {}) { SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, steps, (nanotime::now() - age).milliseconds(), 0, 0.0f, control_steps, end_hex_offset); }
+
+        void Renew(float64_t lease_steps, uint32_t order_seq) { SendCritterMoveLease(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), order_seq, numeric_cast<float32_t>(GetWalkTime(lease_steps).to_ms<float64_t>()), SPEED); }
+        void Stop(mpos hex, ipos16 hex_offset = {}, timespan age = {}) { SendStopCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), hex, hex_offset, mdir {}, age); }
+        void Arrive(mpos end_hex, mdir dir = {}) { SendCritterMoveFinished(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), end_hex, end_hex, ipos16 {}, dir); }
+
+        [[nodiscard]] static auto GetWalkTime(float64_t steps) -> timespan { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<float64_t> {steps * HEX_WIDTH / SPEED}); }
+
+        auto WaitUntil(const function<bool()>& condition, std::chrono::milliseconds timeout = std::chrono::milliseconds {3000}) -> bool
+        {
+            return WaitForUnlockedServerCondition(
+                GetServer(), _locked,
+                [this, &condition] {
+                    small_vector<ptr<ServerEntity>, 6> entities {GetPlayer(), _watcherPlayer.as_ptr(), GetWalker(), _watcher.as_ptr(), GetMap(), _loc.as_ptr()};
+                    _server->RequireCurrentSyncContext()->SyncEntities(entities);
+                    return condition();
+                },
+                timeout);
+        }
+
+        // Every order sent so far has been carried out or refused
+        auto WaitForOrders() -> bool
+        {
+            return WaitUntil([this] { return _player->GetLastMoveOrder() == _net->GetLastMoveOrder(); });
+        }
+
+        // What the server has told the walker and the watcher of the walker's movement since the last call
+        auto TakeStates(ptr<MoveReconciliationConnection> net) -> vector<TransportPacketSnapshot>
+        {
+            net->Dispatch();
+            vector<TransportPacketSnapshot> states {net->GetReceivedMoveStates(_walker->GetId())};
+            net->ClearReceivedMovement();
+            return states;
+        }
+
+        void ForgetStates()
+        {
+            (void)TakeStates(GetNet());
+            (void)TakeStates(GetWatcherNet());
+        }
+
+        // No more hexes entered since then than the time for them and the allowance make up for
+        void CheckWalkedNoFasterThan(nanotime begin_time)
+        {
+            float64_t walk_time {numeric_cast<float64_t>(_enteredHexes.size()) * HEX_WIDTH / SPEED};
+            float64_t passed_time {(nanotime::now() - begin_time).to_sec<float64_t>()};
+            CHECK(walk_time <= passed_time * 1.25 + 2.5);
+        }
+
+        // The walker's claims since the start have taken no more than that out of its allowance
+        auto IsAllowanceLeft(timespan claimed_time) -> bool
+        {
+            timespan limit {std::chrono::milliseconds {_server->Settings->ServerMovement.BridgeCatchUpMaxMs}};
+            return _walker->TakeMoveCatchUp(limit - claimed_time, limit, _server->GameTime.GetFrameTime());
+        }
+
+        // Closes the way at the given step and for the given number of hexes to both sides of it
+        void BuildWallAcrossWay(size_t steps, int32_t side_hexes)
+        {
+            _map->SetHexManualBlock(GetWayHex(steps), true, false);
+
+            for (pair<hdir, hdir> side : {pair {hdir::NorthEast, hdir::NorthWest}, pair {hdir::SouthEast, hdir::SouthWest}}) {
+                mpos hex {GetWayHex(steps)};
+
+                for (int32_t i {0}; i < side_hexes; i++) {
+                    REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir {i % 2 == 0 ? side.first : side.second}, _map->GetSize()));
+                    _map->SetHexManualBlock(hex, true, false);
+                }
+            }
+        }
+
+        // Something else than its own steps has brought the walker to where it is
+        void ForgetSteps() { _enteredHexes.clear(); }
+
+        void LimitWalkerSight(int32_t distance)
+        {
+            _walkerSight = distance;
+            _server->MapMngr.ProcessVisibleCritters(GetWalker());
+        }
+
+        void CheckEveryStep()
+        {
+            for (size_t i {0}; i < _enteredHexes.size(); i++) {
+                CHECK(GeometryHelper::GetDistance(_enteredHexes[i].first, _enteredHexes[i].second) == 1);
+                CHECK((i == 0 || _enteredHexes[i].first == _enteredHexes[i - 1].second));
+            }
+
+            CHECK((_enteredHexes.empty() || _enteredHexes.back().second == _walker->GetHex()));
+        }
+
+        [[nodiscard]] auto GetEnteredHexes() const -> const vector<pair<mpos, mpos>>& { return _enteredHexes; }
+
+    private:
+        GlobalSettings _settings;
+        refcount_nptr<ServerEngine> _server {};
+        bool _locked {};
+        shared_ptr<MoveReconciliationConnection> _net {};
+        shared_ptr<MoveReconciliationConnection> _watcherNet {};
+        refcount_nptr<Player> _player {};
+        refcount_nptr<Player> _watcherPlayer {};
+        refcount_nptr<Location> _loc {};
+        refcount_nptr<Map> _map {};
+        refcount_nptr<Critter> _walker {};
+        refcount_nptr<Critter> _watcher {};
+        vector<pair<mpos, mpos>> _enteredHexes {};
+        int32_t _stopsCount {};
+        int32_t _walkerSight {100};
+        int32_t _speedLimit {std::numeric_limits<int32_t>::max()};
+        bool _movesRefused {};
+        bool _controlTaken {};
+        optional<mpos> _nextOrderTeleport {};
+        optional<mpos> _stepActionHex {};
+        function<void()> _stepAction {};
+    };
 }
 
 TEST_CASE("ServerCritterMovePositionReconciliation")
@@ -947,6 +1322,9 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
 
         auto request_move {[&mover](mpos hex, int32_t speed) { return refcount_ptr<MovingContext>::from_adopted_ref(Server_Critter_MoveToHex(mover, hex, 0, speed, {}).get()); }};
 
+        CHECK(observer->HasMovementObservers());
+        CHECK(mover->HasMovementObservers());
+
         // The server keeps the critter where it is, so the observer must be told to stop playing the route it last
         // received; left alone, its client walks the critter to the end of that route and leaves it there
         auto refuse_mid_route {[&](mpos hex, int32_t speed, MovingState refusal) {
@@ -989,6 +1367,9 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
 
         server->StopCritterMoving(mover);
         server->SwitchPlayerCritter(player, nullptr);
+        CHECK_FALSE(observer->HasMovementObservers());
+        CHECK_FALSE(mover->HasMovementObservers());
+
         observer->UnmarkIsForPlayer();
         server->CrMngr.DestroyCritter(mover);
         server->CrMngr.DestroyCritter(observer);
@@ -1176,7 +1557,8 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
             REQUIRE(player->GetControlledCritter() == cr.get());
 
             vector<mdir> move_steps {vector<mdir>(12, mdir {hdir::East})};
-            SendPing(test_connection, server, nanotime::now().milliseconds());
+            PlantUsualTransit(player, std::chrono::seconds {10});
+            cr->SetStandingSince(server->GameTime.GetFrameTime() - std::chrono::seconds {10});
             SendCritterMove(test_connection, server, map->GetId(), cr->GetId(), uint16_t {20}, server_hex, move_steps, nanotime::now().milliseconds() - delay_ms);
 
             REQUIRE(WaitForUnlockedServerCondition(server, server_locked, [&server, &cr] {
@@ -1535,6 +1917,1495 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
     }
 }
 
+// Whatever a player's client says of the way it has walked, the server walks it step by step, and no more of it than the
+// player can have walked in the time it had
+TEST_CASE("ServerWalksWhatThePlayerCouldHaveWalked")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+
+    SECTION("LatePlanIsWalkedHexByHex")
+    {
+        walker->SetStandingSince(server->GameTime.GetFrameTime() - std::chrono::seconds {10});
+        rig.Move(WalkRig::START_HEX, 100, 0.0, std::chrono::milliseconds {1500});
+        REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 13; }));
+    }
+
+    SECTION("SpeedChangeKeepsTheWayStillOwed")
+    {
+        auto moving {rig.StartOverdueRoute(100, std::chrono::seconds {1})};
+        server->ChangeCritterMovingSpeed(walker, WalkRig::SPEED / 2);
+
+        // A second at the old speed is two at the new one
+        CHECK(moving->GetRuntimeElapsedTime(server->GameTime.GetFrameTime()) >= timespan {std::chrono::milliseconds {1990}});
+        CHECK(rig.GetWalkedSteps() == 0);
+
+        REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 9; }));
+    }
+
+    SECTION("StopCannotClaimAWayNotWalkedYet")
+    {
+        rig.StartOverdueRoute(100, {});
+        rig.Stop(rig.GetWayHex(100));
+        REQUIRE(rig.WaitForOrders());
+
+        // The whole way takes ten seconds, and the player is told where the critter really stands
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(rig.GetWalkedSteps() < 30);
+        vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().Hex == walker->GetHex());
+    }
+
+    // The offset leads from the end of the way back to where the critter is, but into a hex it cannot stand in, so the
+    // place belongs to the far hex after all
+    SECTION("StopCannotNameAFarHexByAnOffsetBackFromIt")
+    {
+        mpos near_hex {rig.GetWayHex(1)};
+        REQUIRE(GeometryHelper::MoveHexByDir(near_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        rig.GetMap()->SetHexManualBlock(near_hex, true, false);
+
+        rig.StartOverdueRoute(100, {});
+        mpos far_hex {rig.GetWayHex(100)};
+        ipos32 way_back {GeometryHelper::GetHexOffset(far_hex, near_hex)};
+        rig.Stop(far_hex, ipos16 {numeric_cast<int16_t>(way_back.x), numeric_cast<int16_t>(way_back.y)});
+        REQUIRE(rig.WaitForOrders());
+
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(rig.GetWalkedSteps() < 30);
+        vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Hex == walker->GetHex());
+    }
+
+    // The way leads along one side of a wall and back along the other. The place named lies between the two, nearer in
+    // hexes to the lane the critter has not come to yet
+    SECTION("StopBetweenTwoLanesStaysOnTheOneWalked")
+    {
+        vector<mdir> steps(30, mdir {hdir::East});
+        steps.insert(steps.end(), 3, mdir {hdir::SouthEast});
+        steps.insert(steps.end(), 30, mdir {hdir::West});
+        timespan lease {WalkRig::GetWalkTime(10.0)};
+        auto route {rig.StartRoute(steps, {30, 33, 63}, lease, lease)};
+        REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+        REQUIRE(rig.GetWalkedSteps() == 10);
+
+        mpos between_hex {rig.GetWayHex(10)};
+        REQUIRE(GeometryHelper::MoveHexByDir(between_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(between_hex, mdir {hdir::SouthWest}, rig.GetMap()->GetSize()));
+        vector<mpos> way_hexes {route->EvaluatePathHexes(WalkRig::START_HEX)};
+        REQUIRE(std::ranges::any_of(way_hexes, [between_hex](mpos hex) { return GeometryHelper::GetDistance(hex, between_hex) == 1; }));
+        REQUIRE(GeometryHelper::GetDistance(rig.GetWayHex(10), between_hex) == 2);
+
+        rig.Stop(between_hex, ipos16 {0, numeric_cast<int16_t>(-GameSettings::MAP_HEX_LINE_HEIGHT / 2)});
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == between_hex);
+        CHECK(rig.GetEnteredHexes().size() <= 10 + 4);
+        CHECK(rig.TakeStates(rig.GetNet()).empty());
+    }
+
+    SECTION("StopALittleAheadIsTaken")
+    {
+        rig.StartOverdueRoute(100, {});
+        rig.Stop(rig.GetWayHex(4));
+        REQUIRE(rig.WaitForOrders());
+
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == rig.GetWayHex(4));
+        CHECK(rig.TakeStates(rig.GetNet()).empty());
+    }
+
+    // The game speeds the critter up while its stop is carried out, and the plan is shorter than its player's place then
+    SECTION("StopOutlivesASpeedRaisedOnItsWay")
+    {
+        rig.StartOverdueRoute(5, {});
+        rig.ActAtHex(rig.GetWayHex(1), [&] { server->ChangeCritterMovingSpeed(walker, WalkRig::SPEED * 4); });
+        rig.Stop(rig.GetWayHex(4));
+        REQUIRE(rig.WaitForOrders());
+
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == rig.GetWayHex(4));
+    }
+
+    // Such a step ends where it has begun and takes no time at all. The way from there to the stop still does
+    SECTION("StopsBesideAPlanWithoutLengthCostTheirWay")
+    {
+        nanotime begin_time {nanotime::now()};
+
+        for (size_t i {0}; i < 20; i++) {
+            mpos aside_hex {walker->GetHex()};
+
+            for (int32_t step {0}; step < 4; step++) {
+                REQUIRE(GeometryHelper::MoveHexByDir(aside_hex, mdir {hdir::East}, rig.GetMap()->GetSize()));
+            }
+
+            rig.Order(walker->GetHex(), {mdir {hdir::NorthEast}}, {}, ipos16 {-8, 8});
+            rig.Stop(aside_hex, ipos16 {8, -4});
+            REQUIRE(rig.WaitForOrders());
+        }
+
+        rig.CheckWalkedNoFasterThan(begin_time);
+        // Claims within the allowance are taken
+        CHECK(rig.GetEnteredHexes().size() >= 8);
+    }
+
+    // The end of each step is drawn back towards its beginning, yet the next hex is no nearer for that
+    SECTION("StepsWithTheirEndDrawnBackTakeTheirTime")
+    {
+        constexpr size_t steps {12};
+        nanotime begin_time {nanotime::now()};
+
+        for (size_t i {0}; i < steps; i++) {
+            mpos next_hex {walker->GetHex()};
+            REQUIRE(GeometryHelper::MoveHexByDir(next_hex, mdir {hdir::NorthEast}, rig.GetMap()->GetSize()));
+            rig.Order(walker->GetHex(), {mdir {hdir::NorthEast}}, {}, ipos16 {-GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_HEIGHT / 2});
+            REQUIRE(rig.WaitUntil([&] { return walker->GetHex() == next_hex && !walker->IsMoving(); }));
+        }
+
+        CHECK(nanotime::now() - begin_time >= WalkRig::GetWalkTime(numeric_cast<float64_t>(steps) - 1.0));
+    }
+
+    // One claim a little ahead of the server is transit, a chain of them is a way to outrun the critter's speed. All the
+    // ways to claim draw on one allowance, so neither repeating nor mixing them gains more
+    SECTION("ChainedClaimsRunOutOfAllowance")
+    {
+        enum class Claim
+        {
+            Arrival,
+            Stop,
+            StartAhead,
+            Lateness,
+        };
+
+        vector<Claim> claims {};
+
+        SECTION("Arrivals")
+        {
+            claims = {Claim::Arrival};
+        }
+        SECTION("Stops")
+        {
+            claims = {Claim::Stop};
+        }
+        SECTION("PlansStartedAhead")
+        {
+            claims = {Claim::StartAhead};
+        }
+        SECTION("LatePlans")
+        {
+            claims = {Claim::Lateness};
+        }
+        SECTION("AllInTurn")
+        {
+            claims = {Claim::Arrival, Claim::Stop, Claim::StartAhead};
+        }
+
+        // Its player may have left the hex long ago, and may say so
+        walker->SetStandingSince(server->GameTime.GetFrameTime() - std::chrono::seconds {10});
+        PlantConnectionRoundTrip(rig.GetPlayer(), server, std::chrono::milliseconds {600});
+        nanotime begin_time {nanotime::now()};
+        size_t claimed_steps {0};
+
+        for (size_t i {0}; i < 24; i++) {
+            Claim claim {claims[i % claims.size()]};
+            // An arrival is taken only when no more of the way is left than the link accounts for
+            size_t plan_steps {claim == Claim::Arrival ? size_t {3} : size_t {4}};
+            size_t next_steps {claimed_steps + plan_steps};
+
+            // Each plan begins where the one before it claims to have ended
+            if (claim == Claim::StartAhead) {
+                rig.Move(rig.GetWayHex(next_steps), plan_steps);
+            }
+            else {
+                rig.Move(rig.GetWayHex(claimed_steps), plan_steps, 0.0, claim == Claim::Lateness ? timespan {std::chrono::seconds {1}} : timespan {});
+            }
+
+            if (claim == Claim::Arrival) {
+                rig.Arrive(rig.GetWayHex(next_steps));
+            }
+            else if (claim == Claim::Stop) {
+                rig.Stop(rig.GetWayHex(next_steps));
+            }
+            else if (claim == Claim::Lateness) {
+                // No order can be later than the one before it is old
+                (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {50});
+                CHECK((i != 0 || rig.GetWalkedSteps() == 4));
+            }
+
+            claimed_steps = next_steps;
+        }
+
+        REQUIRE(rig.WaitForOrders());
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {300});
+
+        float64_t walk_time {rig.GetWalkedSteps() * WalkRig::HEX_WIDTH / WalkRig::SPEED};
+        float64_t passed_time {(nanotime::now() - begin_time).to_sec<float64_t>()};
+        // The first late plan was given before the count began
+        float64_t first_age {claims.front() == Claim::Lateness ? 1.0 : 0.0};
+        CHECK(walk_time <= passed_time * 1.25 + 2.5 + first_age);
+        // Claims within the allowance are taken
+        CHECK(rig.GetWalkedSteps() >= 12);
+    }
+
+    // The critter has only just come here, so its player cannot have left five seconds ago
+    SECTION("LatenessCannotReachBeforeTheCritterStoodThere")
+    {
+        rig.Move(WalkRig::START_HEX, 100, 0.0, std::chrono::seconds {5});
+        REQUIRE(rig.WaitUntil([&] { return walker->IsMoving(); }));
+
+        CHECK(walker->GetMoving()->GetRuntimeElapsedTime(server->GameTime.GetFrameTime()) < timespan {std::chrono::milliseconds {2500}});
+    }
+
+    // It has stood here for long, but the game has held it, so its player cannot have left while it was held
+    SECTION("LatenessCannotReachBeforeTheGameLetTheCritterGo")
+    {
+        walker->SetStandingSince(server->GameTime.GetFrameTime() - std::chrono::seconds {10});
+        server->StopCritterMoving(walker);
+        rig.Move(WalkRig::START_HEX, 100, 0.0, std::chrono::seconds {5});
+        REQUIRE(rig.WaitUntil([&] { return walker->IsMoving(); }));
+
+        CHECK(walker->GetMoving()->GetRuntimeElapsedTime(server->GameTime.GetFrameTime()) < timespan {std::chrono::milliseconds {2500}});
+    }
+
+    // The clock of a slowed plan tells of a longer walk than there has been, and an order dated back into it would gain
+    // the difference
+    SECTION("LatenessCannotReachBehindAChangeOfSpeed")
+    {
+        rig.StartOverdueRoute(100, std::chrono::seconds {1});
+        REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 9; }));
+
+        nanotime change_time {server->GameTime.GetFrameTime()};
+        server->ChangeCritterMovingSpeed(walker, WalkRig::SPEED / 2);
+        uint64_t route_revision {walker->GetMovingRevision()};
+        rig.Move(rig.GetWayHex(5), 60, 0.0, std::chrono::seconds {1});
+        REQUIRE(rig.WaitUntil([&] { return walker->IsMoving() && walker->GetMovingRevision() != route_revision; }));
+
+        nanotime now {server->GameTime.GetFrameTime()};
+        CHECK(walker->GetMoving()->GetRuntimeElapsedTime(now) <= now - change_time);
+    }
+
+    // The steps the critter has already walked along a way a late plan orders anew are part of the time the plan is late by
+    SECTION("LatePlanOfTheSameWayIsNotAdvancedTwice")
+    {
+        nanotime route_start_time {server->GameTime.GetFrameTime() - std::chrono::milliseconds {800}};
+        rig.StartOverdueRoute(100, std::chrono::milliseconds {800});
+        REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 5; }));
+
+        // The player ordered the same way anew three hexes in, and the order was held back on the link since then
+        timespan late_time {server->GameTime.GetFrameTime() - route_start_time - WalkRig::GetWalkTime(3.0)};
+        uint64_t route_revision {walker->GetMovingRevision()};
+        rig.Move(rig.GetWayHex(3), 80, 0.0, late_time);
+        REQUIRE(rig.WaitUntil([&] { return walker->IsMoving() && walker->GetMovingRevision() != route_revision; }));
+
+        nanotime now {server->GameTime.GetFrameTime()};
+        auto moving {walker->GetMoving()};
+        float64_t due_steps {(now - route_start_time).to_sec<float64_t>() * WalkRig::SPEED / WalkRig::HEX_WIDTH};
+        float64_t plan_steps {GeometryHelper::GetDistance(WalkRig::START_HEX, moving->GetStartHex()) + moving->GetRuntimeElapsedTime(now).to_sec<float64_t>() * WalkRig::SPEED / WalkRig::HEX_WIDTH};
+        CHECK(std::abs(plan_steps - due_steps) <= 1.0);
+    }
+
+    // The critter has waited at its lease since before the order, so the order finds it where it was then
+    SECTION("LatePlanIsJoinedWhereTheCritterHasWaited")
+    {
+        timespan lease {WalkRig::GetWalkTime(5.0)};
+        auto route {rig.StartOverdueRoute(40, lease + timespan {std::chrono::seconds {2}}, lease)};
+        REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+        rig.Move(rig.GetWayHex(3), 20, 0.0, std::chrono::seconds {1});
+        REQUIRE(rig.WaitForOrders());
+
+        REQUIRE(walker->IsMoving());
+        CHECK(walker->GetMoving()->GetStartHex() == rig.GetWayHex(5));
+        CHECK(walker->GetMoving()->GetSteps().size() == 18);
+    }
+
+    // The line of a way between two directions cuts the corners of hexes its steps pass by. The player was drawn in such a
+    // hex when it turned off, and what the critter has walked since then is not its claim
+    SECTION("AHexTheLineOfTheWayCutsIsAsNearAsTheLine")
+    {
+        constexpr uint16_t speed {70};
+        constexpr timespan overdue {std::chrono::seconds {6}};
+        vector<mdir> steps {};
+
+        for (size_t i {0}; i < 40; i++) {
+            steps.emplace_back(i % 2 == 0 ? hdir::East : hdir::NorthEast);
+        }
+
+        auto route {rig.StartRoute(steps, {numeric_cast<uint16_t>(steps.size())}, overdue, {}, speed)};
+        nanotime route_start_time {server->GameTime.GetFrameTime() - overdue};
+        REQUIRE(rig.WaitUntil([&] { return walker->GetHex() != WalkRig::START_HEX && walker->GetHex() == route->EvaluateProgressAt(overdue).Hex; }));
+
+        // The last corner cut at least two and a half seconds ago, and the moment the line leaves it
+        vector<mpos> way_hexes {route->EvaluatePathHexes(WalkRig::START_HEX)};
+        optional<mpos> corner_hex {};
+        timespan corner_time {};
+
+        for (timespan time {}; time < overdue - timespan {std::chrono::milliseconds {2500}}; time += std::chrono::milliseconds {5}) {
+            MovingProgress progress {route->EvaluateProgressAt(time)};
+            REQUIRE(GeometryHelper::NormalizeHexOffset(progress.Hex, progress.HexOffset, rig.GetMap()->GetSize()));
+
+            if (std::ranges::find(way_hexes, progress.Hex) == way_hexes.end()) {
+                corner_hex = progress.Hex;
+                corner_time = time;
+            }
+        }
+
+        REQUIRE(corner_hex.has_value());
+
+        // An uneven link lets the server think of a moment a little later
+        timespan age {nanotime::now() - (route_start_time + corner_time + timespan {std::chrono::milliseconds {200}})};
+        vector<mdir> new_steps(30, mdir {hdir::NorthWest});
+        SendCritterMove(rig.GetNet(), server, rig.GetMap()->GetId(), walker->GetId(), speed, corner_hex.value(), new_steps, (nanotime::now() - age).milliseconds());
+        REQUIRE(rig.WaitForOrders());
+
+        REQUIRE(walker->IsMoving());
+        CHECK(walker->GetMoving()->GetStartHex() == corner_hex.value());
+        CHECK(walker->GetMoving()->GetSteps().size() == new_steps.size());
+        CHECK(rig.TakeStates(rig.GetNet()).empty());
+        CHECK(rig.IsAllowanceLeft(std::chrono::milliseconds {400}));
+    }
+
+    // A wall has come up across the way since, and the order begins behind it. The route leads there in a few steps, but the
+    // critter has to walk round the wall
+    SECTION("AWallAcrossTheWayIsWalkedRoundInItsTime")
+    {
+        bool beside_way {GENERATE(false, true)};
+        CAPTURE(beside_way);
+        timespan lease {WalkRig::GetWalkTime(5.0)};
+        auto route {rig.StartOverdueRoute(40, lease, lease)};
+        REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+        rig.BuildWallAcrossWay(7, 30);
+        rig.ForgetSteps();
+
+        mpos start_hex {rig.GetWayHex(9)};
+
+        if (beside_way) {
+            REQUIRE(GeometryHelper::MoveHexByDir(start_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        }
+
+        nanotime begin_time {nanotime::now()};
+        rig.Move(start_hex, 10);
+        REQUIRE(rig.WaitForOrders());
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {300});
+
+        CHECK(walker->IsMoving());
+        CHECK_FALSE(rig.GetEnteredHexes().empty());
+        rig.CheckWalkedNoFasterThan(begin_time);
+    }
+
+    // The way before has left the critter drawn two and a half steps along the new one, and it still makes every step
+    SECTION("PlanFromAPlaceFarAheadEntersEveryHex")
+    {
+        constexpr size_t plan_steps {10};
+        ipos32 way {GeometryHelper::GetHexOffset(WalkRig::START_HEX, rig.GetWayHex(5))};
+        walker->SetHexOffset(ipos16 {numeric_cast<int16_t>(way.x / 2), numeric_cast<int16_t>(way.y / 2)});
+        rig.Move(WalkRig::START_HEX, plan_steps);
+        REQUIRE(rig.WaitForOrders());
+        REQUIRE(rig.WaitUntil([&] { return !walker->IsMoving(); }));
+        CHECK(rig.GetEnteredHexes().size() == plan_steps);
+        CHECK(walker->GetHex() == rig.GetWayHex(plan_steps));
+    }
+
+    // The player walked on while the critter waited at its lease, and that wait is all there is to make up
+    SECTION("LateRenewalGivesBackTheWaitAtTheLease")
+    {
+        nanotime route_start_time {server->GameTime.GetFrameTime() - std::chrono::milliseconds {700}};
+        auto moving {rig.StartOverdueRoute(100, std::chrono::milliseconds {700}, std::chrono::milliseconds {200})};
+        REQUIRE(rig.WaitUntil([&] { return moving->IsHeldByLease(); }));
+
+        NetOutBuffer packet {numeric_cast<size_t>(server->Settings->Network.NetBufferSize)};
+        packet.StartMsg(NetMessage::SendCritterMoveLease);
+        packet.Write(rig.GetMap()->GetId());
+        packet.Write(walker->GetId());
+        packet.Write(uint32_t {7});
+        packet.Write(numeric_cast<float32_t>(WalkRig::SPEED) * 9.0f);
+        packet.Write((nanotime::now() - std::chrono::seconds {4}).milliseconds());
+        packet.EndMsg();
+        rig.GetNet()->Receive(packet.GetData());
+        REQUIRE(rig.WaitUntil([&] { return moving->GetLeaseTime() > timespan {std::chrono::seconds {8}}; }));
+
+        nanotime now {server->GameTime.GetFrameTime()};
+        timespan due_time {now - route_start_time};
+        timespan plan_time {moving->GetRuntimeElapsedTime(now)};
+        CHECK(plan_time <= due_time);
+        CHECK(plan_time >= due_time - timespan {std::chrono::milliseconds {5}});
+    }
+
+    rig.CheckEveryStep();
+}
+
+// A player's client carries its orders out by itself, so it has to hear of each one the server does not, and to tell from
+// the answer whether an order still on its way has made it out of date
+TEST_CASE("ServerAnswersOrdersItDoesNotCarryOut")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    auto net {rig.GetNet()};
+
+    SECTION("AnOrderCarriedOutAsGivenIsNotAnswered")
+    {
+        rig.Move(WalkRig::START_HEX, 20, 4.0);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(rig.TakeStates(net).empty());
+        CHECK(rig.TakeStates(rig.GetWatcherNet()).size() == 1);
+
+        rig.Stop(rig.GetWayHex(2));
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(rig.TakeStates(net).empty());
+        CHECK(rig.TakeStates(rig.GetWatcherNet()).size() == 1);
+    }
+
+    SECTION("ARefusalNamesTheOrderAndWhatTheCritterDoesInstead")
+    {
+        rig.RefuseMoves(true);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().Hex == WalkRig::START_HEX);
+        CHECK(states.front().OrderSeq == net->GetLastMoveOrder());
+        CHECK(states.front().RefusalSeq == 1);
+
+        // The way ordered before goes on, and the player gets it back
+        rig.RefuseMoves(false);
+        rig.Move(WalkRig::START_HEX, 40);
+        REQUIRE(rig.WaitForOrders());
+        uint64_t route_revision {walker->GetMovingRevision()};
+        CHECK(rig.TakeStates(net).empty());
+
+        rig.RefuseMoves(true);
+        rig.Move(WalkRig::START_HEX, 10);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(walker->GetMovingRevision() == route_revision);
+
+        states = rig.TakeStates(net);
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK(states.front().Steps.size() == 40);
+        CHECK(states.front().OwnOrder);
+        CHECK(states.front().OrderSeq == net->GetLastMoveOrder());
+        CHECK(states.front().RefusalSeq == 2);
+    }
+
+    SECTION("ASpeedOfNothingIsARefusal")
+    {
+        rig.LimitSpeed(0);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().RefusalSeq == 1);
+    }
+
+    // The critter has been brought to the start of the plan before the plan turned out to lead nowhere
+    SECTION("ARefusedOrderTellsTheOthersWhereItHasLedTheCritter")
+    {
+        bool on_the_way {GENERATE(false, true)};
+        CAPTURE(on_the_way);
+
+        mpos start_hex {rig.GetWayHex(3)};
+        mpos blocked_hex {start_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(blocked_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        rig.GetMap()->SetHexManualBlock(blocked_hex, true, false);
+
+        if (on_the_way) {
+            rig.StartOverdueRoute(40, {});
+        }
+
+        rig.Order(start_hex, vector<mdir>(5, mdir {hdir::SouthEast}));
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == start_hex);
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE_FALSE(states.empty());
+        CHECK(states.back().Message == NetMessage::CritterPos);
+        CHECK(states.back().Hex == start_hex);
+        CHECK(states.back().RefusalSeq == 1);
+
+        states = rig.TakeStates(rig.GetWatcherNet());
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().Hex == start_hex);
+    }
+
+    // The player has left the held direction with the refused order, and no renewal of it will come
+    SECTION("ARefusedOrderEndsTheDirectionHeldBeforeIt")
+    {
+        rig.StartOverdueRoute(40, {}, WalkRig::GetWalkTime(20.0));
+        rig.RefuseMoves(true);
+        rig.Move(rig.GetWayHex(1), 10, 4.0);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().RefusalSeq == 1);
+
+        states = rig.TakeStates(rig.GetWatcherNet());
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().RefusalSeq == 0);
+    }
+
+    // The refusal makes the player's client drop whatever it plays, the orders given after the refused one included
+    SECTION("AnOrderGivenBeforeItsPlayerHeardOfARefusalIsConfirmed")
+    {
+        rig.RefuseMoves(true);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(rig.TakeStates(net).size() == 1);
+
+        rig.RefuseMoves(false);
+        net->SetKnownRefusals(0);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK(states.front().OwnOrder);
+        CHECK(states.front().OrderSeq == net->GetLastMoveOrder());
+        CHECK(states.front().RefusalSeq == 0);
+
+        rig.Stop(rig.GetWayHex(2));
+        REQUIRE(rig.WaitForOrders());
+
+        states = rig.TakeStates(net);
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().Hex == rig.GetWayHex(2));
+        CHECK(states.front().RefusalSeq == 0);
+
+        // From here on the player knows, and its orders are its own business again
+        net->SetKnownRefusals(1);
+        rig.Move(rig.GetWayHex(2), 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(rig.TakeStates(net).empty());
+    }
+
+    SECTION("EveryStateNamesTheNewestOrderOfItsReceiver")
+    {
+        rig.Move(WalkRig::START_HEX, 40);
+        REQUIRE(rig.WaitForOrders());
+        rig.ForgetStates();
+        server->ChangeCritterMovingSpeed(walker, WalkRig::SPEED / 2);
+        server->StopCritterMoving(walker);
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 2);
+        CHECK(states[0].Message == NetMessage::CritterMoveSpeed);
+        CHECK(states[0].Speed == WalkRig::SPEED / 2);
+        CHECK(states[1].Message == NetMessage::CritterPos);
+
+        for (const TransportPacketSnapshot& state : states) {
+            CHECK(state.OrderSeq == net->GetLastMoveOrder());
+            CHECK(state.RefusalSeq == 0);
+        }
+
+        states = rig.TakeStates(rig.GetWatcherNet());
+        REQUIRE(states.size() == 2);
+        CHECK(states[0].OrderSeq == 0);
+        CHECK(states[1].OrderSeq == 0);
+    }
+
+    // The order was given from the old place, before the player saw its critter put elsewhere
+    SECTION("AnOrderGivenBeforeATeleportDoesNotLeadTheCritterBack")
+    {
+        mpos new_hex {60, 60};
+        server->MapMngr.TransferToMap(walker, rig.GetMap(), new_hex, mdir {}, std::nullopt);
+        rig.ForgetStates();
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == new_hex);
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Hex == new_hex);
+        CHECK(states.front().RefusalSeq == 1);
+
+        rig.Move(new_hex, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(rig.TakeStates(net).empty());
+    }
+
+    // The refused order began where the game has put the critter, so by then its player knew. The next one goes on from
+    // the way the client has played until it hears of the refusal
+    SECTION("AnOrderFromTheNewPlaceShowsThatItIsKnown")
+    {
+        mpos new_hex {60, 60};
+        mpos played_hex {new_hex};
+        REQUIRE(GeometryHelper::MoveHexByDir(played_hex, mdir {hdir::East}, rig.GetMap()->GetSize()));
+        server->MapMngr.TransferToMap(walker, rig.GetMap(), new_hex, mdir {}, std::nullopt);
+        rig.ForgetStates();
+
+        rig.RefuseMoves(true);
+        rig.Move(new_hex, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(rig.TakeStates(net).size() == 1);
+        CHECK_FALSE(walker->IsMoving());
+
+        rig.RefuseMoves(false);
+        rig.Move(played_hex, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(walker->GetMoving()->GetEndHex() != new_hex);
+    }
+
+    // The game sends the critter elsewhere because of the very order that would lead it on from the old place
+    SECTION("AnOrderDuringWhichTheGameMovesTheCritterIsVoid")
+    {
+        mpos new_hex {60, 60};
+        rig.TeleportOnNextOrder(new_hex);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == new_hex);
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE_FALSE(states.empty());
+        CHECK(states.back().Hex == new_hex);
+        CHECK(states.back().OrderSeq == net->GetLastMoveOrder());
+
+        rig.Move(new_hex, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+    }
+
+    // Another critter has carried this one away, so what its player orders from the old place costs the whole way back
+    SECTION("ARideLeavesNoFreeWayBack")
+    {
+        rig.StartOverdueRoute(2, WalkRig::GetWalkTime(2.0));
+        REQUIRE(rig.WaitUntil([&] { return walker->GetHex() == rig.GetWayHex(2) && !walker->IsMoving(); }));
+
+        auto carrier {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false)};
+        server->MapMngr.TransferToMap(carrier, rig.GetMap(), rig.GetWayHex(3), mdir {}, std::nullopt);
+        walker->AttachToCritter(carrier);
+        server->StartCritterMoving(carrier, uint16_t {3000}, vector<mdir>(40, mdir {hdir::East}), vector<uint16_t> {40}, ipos16 {}, nullptr);
+        mpos ride_end_hex {rig.GetWayHex(43)};
+        REQUIRE(rig.WaitUntil([&] { return walker->GetHex() == ride_end_hex; }));
+
+        small_vector<ptr<ServerEntity>, 5> entities {rig.GetPlayer(), walker, carrier, rig.GetMap()};
+        server->RequireCurrentSyncContext()->SyncEntities(entities);
+        walker->DetachFromCritter();
+        rig.ForgetSteps();
+        rig.ForgetStates();
+
+        rig.Move(rig.GetWayHex(2), 10);
+        REQUIRE(rig.WaitForOrders());
+        REQUIRE(walker->IsMoving());
+        CHECK(walker->GetMoving()->GetStartHex() == ride_end_hex);
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), ride_end_hex) <= 3);
+    }
+
+    SECTION("ANewConnectionCountsItsOrdersAnew")
+    {
+        rig.RefuseMoves(true);
+        rig.Move(WalkRig::START_HEX, 20);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(rig.GetPlayer()->GetMoveRefusals() == 2);
+
+        rig.RefuseMoves(false);
+        rig.Reconnect();
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(rig.GetPlayer()->GetLastMoveOrder() == 1);
+        CHECK(rig.TakeStates(rig.GetNet()).empty());
+
+        server->StopCritterMoving(walker);
+        vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().OrderSeq == 1);
+        CHECK(states.front().RefusalSeq == 0);
+    }
+
+    SECTION("AnOrderIsAnsweredWhileTheGameKeepsTheCritter")
+    {
+        rig.TakeControl(true);
+        rig.Move(WalkRig::START_HEX, 20);
+        REQUIRE(rig.WaitForOrders());
+        CHECK_FALSE(walker->IsMoving());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Hex == WalkRig::START_HEX);
+        CHECK(states.front().RefusalSeq == 1);
+
+        // The game leads the critter itself, and the player's stop is answered with the way it is led
+        server->StartCritterMoving(walker, WalkRig::SPEED, vector<mdir>(20, mdir {hdir::East}), vector<uint16_t> {20}, ipos16 {}, nullptr);
+        rig.ForgetStates();
+        rig.Stop(WalkRig::START_HEX);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+
+        states = rig.TakeStates(net);
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK_FALSE(states.front().OwnOrder);
+        CHECK(states.front().RefusalSeq == 2);
+    }
+
+    // Walking does not turn a player's critter on the server, so an arrival tells how it faces even when it comes after
+    // the server's own
+    SECTION("AnArrivalAfterTheServersOwnTurnsTheCritter")
+    {
+        rig.Move(WalkRig::START_HEX, 2);
+        REQUIRE(rig.WaitUntil([&] { return walker->GetHex() == rig.GetWayHex(2) && !walker->IsMoving(); }));
+        rig.ForgetStates();
+
+        // A report about another way turns nobody
+        rig.Arrive(rig.GetWayHex(1), mdir {hdir::West});
+        CHECK_FALSE(rig.WaitUntil([&] { return walker->GetDir() == mdir {hdir::West}; }, std::chrono::milliseconds {300}));
+
+        rig.Arrive(rig.GetWayHex(2), mdir {hdir::East});
+        REQUIRE(rig.WaitUntil([&] { return walker->GetDir() == mdir {hdir::East}; }));
+        CHECK(rig.TakeStates(net).empty());
+    }
+
+    // An arrival the server does not take yet is walked out here, but no other report will tell how the critter faces
+    SECTION("AnArrivalReportedTooEarlyTurnsTheCritter")
+    {
+        constexpr size_t steps {20};
+        rig.Move(WalkRig::START_HEX, steps);
+        rig.Arrive(rig.GetWayHex(steps), mdir {hdir::East});
+        REQUIRE(rig.WaitUntil([&] { return walker->GetDir() == mdir {hdir::East}; }));
+        CHECK(walker->IsMoving());
+        CHECK(walker->GetHex() != rig.GetWayHex(steps));
+    }
+
+    // Another critter is not this player's to order about, and one out of its sight is not to be found out by asking
+    SECTION("AnOrderToAnotherCritterIsAnsweredOnlyInSight")
+    {
+        auto stranger {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false)};
+        mpos stranger_hex {110, 110};
+        server->MapMngr.TransferToMap(stranger, rig.GetMap(), stranger_hex, mdir {}, std::nullopt);
+        REQUIRE(walker->IsSeeCritter(stranger->GetId()));
+
+        auto order_stranger {[&] {
+            rig.ForgetStates();
+            SendCritterMove(net, server, rig.GetMap()->GetId(), stranger->GetId(), WalkRig::SPEED, stranger->GetHex(), vector<mdir>(5, mdir {hdir::East}), nanotime::now().milliseconds());
+            REQUIRE(rig.WaitForOrders());
+            net->Dispatch();
+            return net->GetReceivedMoveStates(stranger->GetId());
+        }};
+
+        vector<TransportPacketSnapshot> states {order_stranger()};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Hex == stranger_hex);
+        CHECK(states.front().RefusalSeq == 1);
+
+        rig.LimitWalkerSight(1);
+        REQUIRE_FALSE(walker->IsSeeCritter(stranger->GetId()));
+        CHECK(order_stranger().empty());
+        CHECK_FALSE(rig.GetPlayer()->GetConnection()->IsHardDisconnected());
+    }
+
+    rig.CheckEveryStep();
+}
+
+// The job that walks the critter hardly ever runs here, so an order itself leads it along the way before the order
+TEST_CASE("OrderMeetsWhatBecomesOfTheWayBeforeIt")
+{
+    constexpr mpos teleport_hex {60, 60};
+
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000); }};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    auto net {rig.GetNet()};
+
+    auto start_old_way {[&] {
+        rig.StartOverdueRoute(20, {});
+        // The job runs once as soon as the route begins
+        REQUIRE(rig.WaitUntil([] { return true; }));
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {500});
+        REQUIRE(rig.GetWalkedSteps() < 2);
+        rig.ForgetStates();
+    }};
+
+    // Whichever of them meets the obstacle first, the job or the order, the player's newest wish is carried out
+    SECTION("AnObstacleEndsOnlyTheOldWay")
+    {
+        start_old_way();
+        rig.GetMap()->SetHexManualBlock(rig.GetWayHex(3), true, false);
+
+        vector<mdir> new_steps(5, mdir {hdir::SouthEast});
+        SendCritterMove(net, server, rig.GetMap()->GetId(), walker->GetId(), WalkRig::SPEED, rig.GetWayHex(2), new_steps, nanotime::now().milliseconds());
+        REQUIRE(rig.WaitForOrders());
+        REQUIRE(walker->IsMoving());
+        CHECK(walker->GetMoving()->GetStartHex() == rig.GetWayHex(2));
+        CHECK(walker->GetMoving()->GetSteps().size() == new_steps.size());
+
+        // The player has left the old way, and its end is no news of the new one
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().OrderSeq < net->GetLastMoveOrder());
+        CHECK(states.front().RefusalSeq == 0);
+
+        states = rig.TakeStates(rig.GetWatcherNet());
+        REQUIRE(states.size() == 2);
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.back().Message == NetMessage::CritterMove);
+        rig.CheckEveryStep();
+    }
+
+    SECTION("WhatTheGameDoesOnTheWayVoidsTheOrder")
+    {
+        // Along the old way, or from where the critter stands to where its player has gone on
+        bool standing {GENERATE(false, true)};
+        CAPTURE(standing);
+        bool teleported {GENERATE(false, true)};
+        CAPTURE(teleported);
+
+        if (!standing) {
+            start_old_way();
+        }
+
+        rig.ActAtHex(rig.GetWayHex(2), [&] {
+            if (teleported) {
+                server->MapMngr.TransferToMap(walker, rig.GetMap(), teleport_hex, mdir {}, std::nullopt);
+            }
+            else {
+                server->StopCritterMoving(walker);
+            }
+        });
+        rig.Move(rig.GetWayHex(4), 10);
+        REQUIRE(rig.WaitForOrders());
+
+        mpos expected_hex {teleported ? teleport_hex : rig.GetWayHex(2)};
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == expected_hex);
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE_FALSE(states.empty());
+        CHECK(states.back().Message == NetMessage::CritterPos);
+        CHECK(states.back().Hex == expected_hex);
+        CHECK(states.back().OrderSeq == net->GetLastMoveOrder());
+        CHECK(states.back().RefusalSeq == 1);
+
+        // Whoever watches has been told as well, though nobody hears of the way a critter is led to a plan. A teleport from
+        // the old way tells of itself
+        states = rig.TakeStates(rig.GetWatcherNet());
+        CHECK(rig.GetWatcherNet()->CountReceivedCritterMessage(NetMessage::CritterTeleport, walker->GetId()) == (teleported ? 1 : 0));
+
+        if (!teleported || standing) {
+            REQUIRE_FALSE(states.empty());
+            CHECK(states.back().Message == NetMessage::CritterPos);
+            CHECK(states.back().Hex == expected_hex);
+        }
+
+        // From there on the player goes where it likes
+        rig.Move(expected_hex, 10);
+        REQUIRE(rig.WaitForOrders());
+        CHECK(walker->IsMoving());
+        CHECK(rig.TakeStates(net).empty());
+    }
+}
+
+// The order has led the critter on before it turns out that nothing can come of it. The stop this makes is told to the game,
+// and the game may take the critter away from it
+TEST_CASE("RefusalOutlivesACritterTheGameDestroys")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    timespan lease {WalkRig::GetWalkTime(5.0)};
+    auto route {rig.StartOverdueRoute(20, lease, lease)};
+    REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+    rig.GetMap()->SetHexManualBlock(rig.GetWayHex(8), true, false);
+
+    Entity::EventCallbackData stopped {};
+    stopped.Callback = [&](FuncCallData&) {
+        server->SwitchPlayerCritter(rig.GetPlayer(), nullptr);
+        walker->UnmarkIsForPlayer();
+        server->CrMngr.DestroyCritter(walker);
+        return Entity::EventResult::ContinueChain;
+    };
+    stopped.SubscriptionPtr = reinterpret_cast<uintptr_t>(&rig);
+    server->OnCritterStopMoving.Subscribe(std::move(stopped));
+
+    rig.Move(rig.GetWayHex(7), 10);
+    REQUIRE(rig.WaitForOrders());
+    CHECK(walker->IsDestroyed());
+    CHECK(rig.GetEnteredHexes().size() == 7);
+
+    // The connection goes on
+    rig.Move(WalkRig::START_HEX, 10);
+    REQUIRE(rig.WaitForOrders());
+    CHECK_FALSE(rig.GetPlayer()->IsDestroyed());
+}
+
+// The way leads to a turn and back over the same hexes. By its clock the critter is on the way back, but none of its steps
+// has been made yet, and a stop there leads it round the turn
+TEST_CASE("StopPastATurnIsWalkedRoundIt")
+{
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000); }};
+    rig.Start();
+
+    vector<mdir> steps(4, mdir {hdir::East});
+    steps.insert(steps.end(), 4, mdir {hdir::West});
+    rig.StartRoute(steps, {4, 8}, WalkRig::GetWalkTime(5.5));
+    rig.Stop(rig.GetWayHex(2));
+    REQUIRE(rig.WaitForOrders());
+
+    CHECK_FALSE(rig.GetWalker()->IsMoving());
+    CHECK(rig.GetWalker()->GetHex() == rig.GetWayHex(2));
+    CHECK(rig.GetEnteredHexes().size() == 6);
+    CHECK(rig.TakeStates(rig.GetNet()).empty());
+    rig.CheckEveryStep();
+}
+
+// A step handler ends the way right after the step, and whoever rides on the critter has made that step with it
+TEST_CASE("RidersStayWithACarrierStoppedOnItsWay")
+{
+    // By the plan itself, or led to where the plan begins
+    bool led {GENERATE(false, true)};
+    CAPTURE(led);
+
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    auto rider {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false)};
+    server->MapMngr.TransferToMap(rider, rig.GetMap(), WalkRig::START_HEX, mdir {}, std::nullopt);
+    rider->AttachToCritter(walker);
+
+    mpos stop_hex {rig.GetWayHex(3)};
+    rig.ActAtHex(stop_hex, [&] { server->StopCritterMoving(walker); });
+    rig.Move(led ? rig.GetWayHex(5) : WalkRig::START_HEX, 10);
+    REQUIRE(rig.WaitForOrders());
+    REQUIRE(rig.WaitUntil([&] { return walker->GetHex() == stop_hex && !walker->IsMoving(); }));
+
+    small_vector<ptr<ServerEntity>, 5> entities {rig.GetPlayer(), walker, rider, rig.GetMap()};
+    server->RequireCurrentSyncContext()->SyncEntities(entities);
+    CHECK(rider->GetHex() == stop_hex);
+}
+
+// The player sees its critter at the start of the plan already. A way there of a few hexes is made up on the run, a long
+// one would show everybody else another walk than the player's
+TEST_CASE("LongWayToThePlanIsToldOrRefused")
+{
+    constexpr size_t way_steps {6};
+    constexpr size_t plan_steps {12};
+    bool held {GENERATE(false, true)};
+    CAPTURE(held);
+
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, 0); }};
+    rig.Start(way_steps);
+
+    auto walker {rig.GetWalker()};
+    rig.Move(WalkRig::START_HEX, plan_steps, held ? 5.0 : 0.0);
+    REQUIRE(rig.WaitForOrders());
+
+    vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+    vector<TransportPacketSnapshot> watcher_states {rig.TakeStates(rig.GetWatcherNet())};
+    REQUIRE(states.size() == 1);
+
+    if (held) {
+        CHECK_FALSE(walker->IsMoving());
+        CHECK(walker->GetHex() == rig.GetWayHex(way_steps));
+        CHECK(states.front().Message == NetMessage::CritterPos);
+        CHECK(states.front().RefusalSeq == 1);
+        CHECK(watcher_states.empty());
+    }
+    else {
+        CHECK(walker->IsMoving());
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK(states.front().OwnOrder);
+        CHECK(states.front().RefusalSeq == 0);
+        CHECK(states.front().Steps.size() == way_steps + plan_steps);
+        CHECK(watcher_states.size() == 1);
+    }
+}
+
+// Each click along the way names the hex the critter is drawn in by then. What the server's own count of the steps differs
+// from that by must not add up from order to order
+TEST_CASE("OrdersRepeatedAlongTheWayDoNotDriveTheCritterOn")
+{
+    constexpr uint16_t speed {70};
+    constexpr size_t way_steps {40};
+    constexpr float64_t lead_limit {12.0};
+
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    msize map_size {rig.GetMap()->GetSize()};
+    vector<mdir> steps(way_steps, mdir {hdir::East});
+    float64_t way_sign {GeometryHelper::GetHexOffset(WalkRig::START_HEX, rig.GetWayHex(1)).x > 0 ? 1.0 : -1.0};
+
+    // What the player's own client plays
+    auto play_way {[&](mpos hex, ipos16 hex_offset) { return safe_alloc::make_refcounted<MovingContext>(map_size, speed, steps, vector<uint16_t> {numeric_cast<uint16_t>(way_steps)}, nanotime::now(), timespan::zero, hex, hex_offset, ipos16 {}); }};
+    auto order_way {[&](mpos hex) { SendCritterMove(rig.GetNet(), server, rig.GetMap()->GetId(), walker->GetId(), speed, hex, steps, nanotime::now().milliseconds()); }};
+    auto drawn_way {[&](const MovingProgress& place) { return way_sign * numeric_cast<float64_t>(GeometryHelper::GetHexOffset(WalkRig::START_HEX, place.Hex).x + place.HexOffset.x); }};
+
+    auto played {play_way(WalkRig::START_HEX, {})};
+    order_way(WalkRig::START_HEX);
+
+    for (int32_t i {0}; i < 24; i++) {
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {120});
+        MovingProgress place {played->EvaluateProgressAt(played->GetRuntimeElapsedTime(nanotime::now()))};
+        REQUIRE(GeometryHelper::NormalizeHexOffset(place.Hex, place.HexOffset, map_size));
+        played = play_way(place.Hex, place.HexOffset);
+        order_way(place.Hex);
+    }
+
+    REQUIRE(rig.WaitForOrders());
+    REQUIRE(walker->IsMoving());
+    auto moving {walker->GetMoving()};
+    // The clock of the server's frame is never ahead of this one, so a busy machine can only lessen the lead
+    float64_t server_way {drawn_way(moving->EvaluateProgressAt(moving->GetRuntimeElapsedTime(server->GameTime.GetFrameTime())))};
+    float64_t player_way {drawn_way(played->EvaluateProgressAt(played->GetRuntimeElapsedTime(nanotime::now())))};
+    CHECK(server_way - player_way <= lead_limit);
+    CHECK(rig.TakeStates(rig.GetNet()).empty());
+    rig.CheckEveryStep();
+}
+
+// The player orders the way on each time its critter has come into the next hex, and lets the server end every other plan.
+// The hexes entered have to keep to the way walked, or each order would gain a little
+TEST_CASE("OrdersFromEachNewHexDoNotOutrunTheCritter")
+{
+    enum class PlanEnd
+    {
+        NextOrder,
+        RefusedOrder,
+        RefusedStop,
+    };
+
+    constexpr size_t orders {24};
+    constexpr size_t plan_steps {40};
+    PlanEnd plan_end {GENERATE(PlanEnd::NextOrder, PlanEnd::RefusedOrder, PlanEnd::RefusedStop)};
+    CAPTURE(static_cast<int32_t>(plan_end));
+
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 10); }};
+    rig.Start();
+
+    auto walker {rig.GetWalker()};
+    nanotime begin_time {nanotime::now()};
+
+    for (size_t i {0}; i < orders; i++) {
+        CAPTURE(i);
+        mpos hex {walker->GetHex()};
+        rig.Move(hex, plan_steps, plan_end == PlanEnd::RefusedOrder ? 100.0 : 0.0);
+        REQUIRE(rig.WaitForOrders());
+        REQUIRE(rig.WaitUntil([&] { return walker->GetHex() != hex; }));
+
+        if (plan_end == PlanEnd::RefusedOrder) {
+            rig.RefuseMoves(true);
+            rig.Move(walker->GetHex(), 10);
+            REQUIRE(rig.WaitForOrders());
+            CHECK_FALSE(walker->IsMoving());
+            rig.RefuseMoves(false);
+        }
+        else if (plan_end == PlanEnd::RefusedStop) {
+            rig.Stop(rig.GetWayHex(100));
+            REQUIRE(rig.WaitForOrders());
+            CHECK_FALSE(walker->IsMoving());
+        }
+    }
+
+    float64_t walked_time {WalkRig::GetWalkTime(numeric_cast<float64_t>(rig.GetWalkedSteps())).to_sec<float64_t>()};
+    float64_t passed_time {(nanotime::now() - begin_time).to_sec<float64_t>()};
+    CHECK(rig.GetWalkedSteps() >= numeric_cast<int32_t>(orders));
+    // An offset is told in whole pixels, so a plan may begin one of them ahead
+    CHECK(walked_time <= passed_time * 1.1 + WalkRig::GetWalkTime(1.0).to_sec<float64_t>());
+    rig.CheckEveryStep();
+}
+
+// The game ends the way on the very step into a hex, and the critter stays where it was drawn then: at the edge it has
+// come over
+TEST_CASE("StopOnAStepLeavesTheCritterAtTheEdge")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    int32_t way_sign {GeometryHelper::GetHexOffset(WalkRig::START_HEX, rig.GetWayHex(1)).x > 0 ? 1 : -1};
+    mpos stop_hex {rig.GetWayHex(5)};
+
+    rig.ActAtHex(stop_hex, [&] { server->StopCritterMoving(walker); });
+    rig.Move(WalkRig::START_HEX, 20);
+    REQUIRE(rig.WaitForOrders());
+    REQUIRE(rig.WaitUntil([&] { return !walker->IsMoving(); }));
+
+    CHECK(walker->GetHex() == stop_hex);
+    CHECK(walker->GetHexOffset().x * way_sign <= -GameSettings::MAP_HEX_WIDTH / 2 + 2);
+    CHECK(walker->GetHexOffset().x * way_sign >= -GameSettings::MAP_HEX_WIDTH / 2);
+
+    // Everyone is told that place
+    for (auto net : {rig.GetNet(), rig.GetWatcherNet()}) {
+        vector<TransportPacketSnapshot> states {rig.TakeStates(net)};
+        REQUIRE_FALSE(states.empty());
+        CHECK(states.back().Message == NetMessage::CritterPos);
+        CHECK(states.back().Hex == stop_hex);
+        CHECK(states.back().HexOffset == walker->GetHexOffset());
+    }
+}
+
+// What a silence of the link has held back comes in a few portions. More orders than that, each of them as late as the
+// silence was long and taking back the way of the one before, would let the critter be in two places by turns
+TEST_CASE("OneSilenceDoesNotExcuseEveryOrderAfterIt")
+{
+    constexpr size_t excused_orders {4};
+    constexpr timespan lateness {std::chrono::seconds {1}};
+    constexpr timespan allowance {std::chrono::milliseconds {300}};
+
+    // Pays for an order that reaches the server late in the test itself, but not for the way back
+    WalkRig rig {[allowance](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, numeric_cast<int32_t>(allowance.milliseconds())); }};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    rig.StartOverdueRoute(100, lateness);
+    REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 9; }));
+
+    for (size_t i {0}; i < excused_orders * 2; i++) {
+        CAPTURE(i);
+        auto route {walker->GetMoving()};
+        REQUIRE(route);
+
+        // Off to the other side from where the critter was that long ago
+        mpos start_hex {route->EvaluateProgressAt(route->GetElapsedTimeBefore(server->GameTime.GetFrameTime(), lateness)).Hex};
+        size_t entered_before {rig.GetEnteredHexes().size()};
+        nanotime order_time {nanotime::now()};
+        rig.Order(start_hex, vector<mdir>(60, mdir {i % 2 == 0 ? hdir::West : hdir::East}), {}, {}, lateness);
+        REQUIRE(rig.WaitForOrders());
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {60});
+
+        // The critter's steps lag by up to a period of their job, and the order brings them up
+        size_t entered {rig.GetEnteredHexes().size() - entered_before};
+        timespan steps_lag {std::chrono::milliseconds {server->Settings->ServerMovement.UpdatePeriodMs}};
+        float64_t walkable {(nanotime::now() - order_time + steps_lag + allowance).to_sec<float64_t>() * WalkRig::SPEED / WalkRig::HEX_WIDTH};
+
+        if (i < excused_orders) {
+            CHECK(entered >= 9);
+        }
+        else {
+            CHECK(numeric_cast<float64_t>(entered) <= walkable + 2.0);
+        }
+    }
+
+    rig.CheckEveryStep();
+}
+
+// A stall lets go of several orders at once, and between two of them the job leads the critter on to where the first puts it
+// by now. Each of them is given by a player on the way the ones before it told of, and none claims more than that way
+TEST_CASE("OrdersOfOneStallAreDatedByTheWayOfTheirPlayer")
+{
+    constexpr uint16_t speed {70};
+    constexpr timespan route_age {std::chrono::seconds {5}};
+    constexpr timespan first_order_age {std::chrono::milliseconds {1200}};
+    constexpr timespan order_interval {std::chrono::milliseconds {250}};
+
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    msize map_size {rig.GetMap()->GetSize()};
+    rig.StartOverdueRoute(40, route_age, {}, speed);
+    nanotime route_start_time {server->GameTime.GetFrameTime() - route_age};
+    REQUIRE(rig.WaitUntil([&] { return rig.GetWalkedSteps() >= 10; }));
+
+    // What the player's own client has played meanwhile
+    auto play {[&](mpos hex, ipos16 hex_offset, mdir dir, nanotime start_time) { return safe_alloc::make_refcounted<MovingContext>(map_size, speed, vector<mdir>(40, dir), vector<uint16_t> {40}, start_time, timespan::zero, hex, hex_offset, ipos16 {}); }};
+    auto played {play(WalkRig::START_HEX, {}, mdir {hdir::East}, route_start_time)};
+    nanotime order_time {nanotime::now() - first_order_age};
+    auto get_played_place {[&] {
+        MovingProgress place {played->EvaluateProgressAt(played->GetRuntimeElapsedTime(order_time))};
+        REQUIRE(GeometryHelper::NormalizeHexOffset(place.Hex, place.HexOffset, map_size));
+        return place;
+    }};
+
+    // The direction held on, two turns and the release
+    for (hdir dir : {hdir::East, hdir::NorthEast, hdir::East}) {
+        MovingProgress place {get_played_place()};
+        played = play(place.Hex, place.HexOffset, mdir {dir}, order_time);
+        SendCritterMove(rig.GetNet(), server, rig.GetMap()->GetId(), walker->GetId(), speed, place.Hex, vector<mdir>(40, mdir {dir}), order_time.milliseconds());
+        REQUIRE(rig.WaitForOrders());
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {100});
+        order_time += order_interval;
+    }
+
+    MovingProgress stop_place {get_played_place()};
+    rig.Stop(stop_place.Hex, stop_place.HexOffset, nanotime::now() - order_time);
+    REQUIRE(rig.WaitForOrders());
+
+    CHECK_FALSE(walker->IsMoving());
+    CHECK(walker->GetHex() == stop_place.Hex);
+    CHECK(walker->GetHexOffset() == stop_place.HexOffset);
+    CHECK(rig.TakeStates(rig.GetNet()).empty());
+    CHECK(rig.IsAllowanceLeft(std::chrono::milliseconds {400}));
+    rig.CheckEveryStep();
+}
+
+// A stamp is only the player's word. What it claims counts as far as the connection itself has been silent
+TEST_CASE("OrderIsNoLaterThanItsConnectionWasSilent")
+{
+    timespan silence {std::chrono::milliseconds {GENERATE(0, 500)}};
+    CAPTURE(silence.milliseconds());
+
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Network.LinkDelayRebaseMs, 300); }};
+    rig.Start();
+
+    rig.GetWalker()->SetStandingSince(rig.GetServer()->GameTime.GetFrameTime() - std::chrono::seconds {10});
+
+    // Talks until the silence before it is forgotten
+    nanotime talk_since {nanotime::now()};
+
+    for (int32_t i {0}; i < 30; i++) {
+        SendPing(rig.GetNet(), rig.GetServer(), nanotime::now().milliseconds());
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {20});
+    }
+
+    if (silence > timespan::zero) {
+        (void)rig.WaitUntil([] { return false; }, std::chrono::milliseconds {silence.milliseconds()});
+    }
+
+    rig.Move(WalkRig::START_HEX, 60, 0.0, std::chrono::seconds {5});
+    REQUIRE(rig.WaitForOrders());
+
+    auto moving {rig.GetWalker()->GetMoving()};
+    REQUIRE(moving);
+    timespan played {moving->GetRuntimeElapsedTime(rig.GetServer()->GameTime.GetFrameTime())};
+    CHECK(played <= nanotime::now() - talk_since);
+    // A busy machine may have read the last word of the talk some time into the silence
+    CHECK(played >= timespan {std::chrono::milliseconds {silence.milliseconds() / 2}});
+}
+
+// One pass over a connection reads only so much. Nothing new has to come for the rest to be read before older work
+TEST_CASE("OrdersLeftByAPassGoAheadOfOlderWork")
+{
+    constexpr int32_t work_count {40};
+    // Written by the server's worker, so it outlives the server
+    std::atomic_int32_t finished_work {0};
+
+    WalkRig rig {[](GlobalSettings& settings) {
+        BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, true);
+        BakerTests::OverrideSetting(settings.ServerNetwork.ConnectionProcessPeriodMs, 10);
+        BakerTests::OverrideSetting(settings.ServerNetwork.MaxMessagesPerProcessPass, 1);
+    }};
+    rig.Start();
+
+    for (int32_t i {0}; i < work_count; i++) {
+        rig.GetServer()->ScheduleDelayedCallback(timespan::zero, [&finished_work]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds {10});
+            finished_work.fetch_add(1);
+        });
+    }
+
+    rig.Move(WalkRig::START_HEX, 20);
+    rig.Stop(WalkRig::START_HEX);
+    rig.Move(WalkRig::START_HEX, 10);
+    REQUIRE(rig.WaitForOrders());
+    CHECK(finished_work.load() < work_count / 2);
+    REQUIRE(rig.WaitUntil([&] { return finished_work.load() == work_count; }));
+}
+
+// The walker waits five hexes into its way, so where the server has it is known exactly
+TEST_CASE("StopOnTheWayIsToldToThoseWhoNeedIt")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto server {rig.GetServer()};
+    auto walker {rig.GetWalker()};
+    timespan lease {WalkRig::GetWalkTime(5.0)};
+    auto route {rig.StartOverdueRoute(12, lease, lease)};
+    REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+    REQUIRE(rig.GetWalkedSteps() == 5);
+    rig.ForgetStates();
+
+    mpos server_hex {rig.GetWayHex(5)};
+    mpos client_hex {server_hex};
+    bool taken {true};
+
+    SECTION("OneHexBehind")
+    {
+        client_hex = rig.GetWayHex(4);
+    }
+    SECTION("OneHexAhead")
+    {
+        client_hex = rig.GetWayHex(6);
+    }
+    SECTION("TwoHexesPastTheLease")
+    {
+        client_hex = rig.GetWayHex(7);
+    }
+    SECTION("AtTheVeryPlace")
+    {
+    }
+    SECTION("TwoHexesAside")
+    {
+        REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+    }
+    SECTION("TooFarAside")
+    {
+        for (int32_t i {0}; i < 5; i++) {
+            REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        }
+
+        taken = false;
+    }
+    SECTION("InsideAnObstacle")
+    {
+        REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));
+        rig.GetMap()->SetHexManualBlock(client_hex, true, false);
+        taken = false;
+    }
+
+    rig.Stop(client_hex);
+    REQUIRE(rig.WaitForOrders());
+
+    CHECK_FALSE(walker->IsMoving());
+    CHECK(rig.GetStopsCount() == 1);
+
+    if (taken) {
+        CHECK(walker->GetHex() == client_hex);
+    }
+    else {
+        // It stays on its own way, at most a step nearer to the place it cannot stand at
+        vector<mpos> way_hexes {route->EvaluatePathHexes(WalkRig::START_HEX)};
+        CHECK(std::ranges::find(way_hexes, walker->GetHex()) != way_hexes.end());
+        CHECK(GeometryHelper::GetDistance(walker->GetHex(), server_hex) <= 1);
+        CHECK(walker->GetHexOffset() == ipos16 {});
+    }
+
+    vector<TransportPacketSnapshot> watcher_states {rig.TakeStates(rig.GetWatcherNet())};
+    REQUIRE(watcher_states.size() == 1);
+    CHECK(watcher_states.front().Message == NetMessage::CritterPos);
+    CHECK(watcher_states.front().Hex == walker->GetHex());
+
+    // The player stands there already, unless the server did not take its word
+    vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+    CHECK(states.size() == (taken ? 0 : 1));
+    CHECK((states.empty() || states.front().Hex == walker->GetHex()));
+    rig.CheckEveryStep();
+}
+
+// The critter has walked a little into the new plan before it arrives, or the player has not said yet that it is there
+TEST_CASE("PlanGoesOnFromWhereTheCritterStands")
+{
+    constexpr size_t plan_steps {10};
+    size_t walked_steps {GENERATE(size_t {0}, size_t {1}, size_t {2}, size_t {3}, size_t {4})};
+    CAPTURE(walked_steps);
+    bool bridged {GENERATE(false, true)};
+    CAPTURE(bridged);
+
+    WalkRig rig {[bridged](GlobalSettings& settings) {
+        if (bridged) {
+            BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, 0);
+        }
+    }};
+    rig.Start(walked_steps);
+
+    auto walker {rig.GetWalker()};
+    rig.Move(WalkRig::START_HEX, plan_steps, 5.0);
+    REQUIRE(rig.WaitUntil([&] { return walker->IsMoving(); }));
+
+    auto route {walker->GetMoving().try_hold_ref()};
+    CHECK(route->GetEndHex() == rig.GetWayHex(plan_steps));
+
+    // The first few hexes of the plan are left out rather than walked back to; past them the way back is walked
+    if (walked_steps <= numeric_cast<size_t>(rig.GetServer()->Settings->Movement.PlanJoinMaxSteps)) {
+        CHECK(route->GetStartHex() == rig.GetWayHex(walked_steps));
+        CHECK(route->GetSteps().size() == plan_steps - walked_steps);
+    }
+    else {
+        CHECK(route->GetStartHex() == rig.GetWayHex(bridged ? walked_steps : 0));
+        CHECK(route->GetSteps().size() == plan_steps + (bridged ? walked_steps : 0));
+    }
+
+    // The lease ends at the same place of the player's way, wherever the critter has set off
+    REQUIRE(rig.WaitUntil([&] { return route->IsHeldByLease(); }));
+    CHECK(rig.GetWalkedSteps() == 5);
+    rig.Renew(8.0, rig.GetNet()->GetLastMoveOrder());
+    REQUIRE(rig.WaitUntil([&] { return route->GetLeaseTime() > timespan::zero && route->IsHeldByLease() && rig.GetWalkedSteps() > 5; }));
+    CHECK(rig.GetWalkedSteps() == 8);
+    CHECK(rig.TakeStates(rig.GetNet()).empty());
+    rig.CheckEveryStep();
+}
+
+TEST_CASE("ShortenedOrSlowedPlanIsTold")
+{
+    WalkRig rig {};
+    rig.Start();
+
+    auto walker {rig.GetWalker()};
+
+    SECTION("AnObstacleShortensThePlan")
+    {
+        rig.GetMap()->SetHexManualBlock(rig.GetWayHex(6), true, false);
+        rig.Move(WalkRig::START_HEX, 10, 4.0);
+        REQUIRE(rig.WaitForOrders());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK(states.front().Steps.size() == 5);
+        CHECK(states.front().LeaseDistance == 0.0f);
+        CHECK(states.front().OwnOrder);
+        CHECK(states.front().OrderSeq == rig.GetNet()->GetLastMoveOrder());
+        CHECK(states.front().RefusalSeq == 0);
+        CHECK(rig.TakeStates(rig.GetWatcherNet()).size() == 1);
+
+        // The plan runs to its end by itself, and what the player says of its own one no longer matters
+        rig.Renew(8.0, rig.GetNet()->GetLastMoveOrder());
+        REQUIRE(rig.WaitUntil([&] { return !walker->IsMoving(); }));
+        CHECK(rig.GetWalkedSteps() == 5);
+        rig.GetWatcherNet()->Dispatch();
+        CHECK(rig.GetWatcherNet()->CountReceivedMovement(NetMessage::CritterMoveLease, walker->GetId()) == 0);
+    }
+
+    SECTION("TheGameSlowsThePlan")
+    {
+        rig.LimitSpeed(WalkRig::SPEED / 2);
+        rig.Move(WalkRig::START_HEX, 10);
+        REQUIRE(rig.WaitForOrders());
+
+        vector<TransportPacketSnapshot> states {rig.TakeStates(rig.GetNet())};
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMoveSpeed);
+        CHECK(states.front().Speed == WalkRig::SPEED / 2);
+        CHECK(states.front().OrderSeq == rig.GetNet()->GetLastMoveOrder());
+
+        states = rig.TakeStates(rig.GetWatcherNet());
+        REQUIRE(states.size() == 1);
+        CHECK(states.front().Message == NetMessage::CritterMove);
+        CHECK(states.front().Speed == WalkRig::SPEED / 2);
+    }
+}
+
 TEST_CASE("ServerMovementAuthority")
 {
     auto settings {MakeSettings()};
@@ -1828,7 +3699,19 @@ TEST_CASE("ServerMovementAuthority")
         uint64_t revision {vehicle->GetMovingRevision()};
         mpos held {vehicle->GetHex()};
         timespan lease {moving->GetLeaseTime()};
+
+        // The first renewal that is not the passenger's to give is answered, and the next one says nothing new
+        passenger_net->Dispatch();
+        passenger_net->ClearReceivedMovement();
         SendCritterMoveLease(passenger_net, server, map->GetId(), vehicle->GetId(), 7, 5000.0f);
+        drain(passenger_net);
+        vector<TransportPacketSnapshot> answers {passenger_net->GetReceivedMoveStates(vehicle->GetId())};
+        REQUIRE(answers.size() == 1);
+        CHECK(answers.front().RefusalSeq == 1);
+        SendCritterMoveLease(passenger_net, server, map->GetId(), vehicle->GetId(), 8, 5000.0f);
+        drain(passenger_net);
+        CHECK(passenger_net->GetReceivedMoveStates(vehicle->GetId()).size() == 1);
+
         SendStopCritterMove(passenger_net, server, map->GetId(), vehicle->GetId(), held, ipos16 {}, mdir {180});
         SendCritterMoveFinished(passenger_net, server, map->GetId(), vehicle->GetId(), moving->GetEndHex(), held, ipos16 {}, mdir {180});
         send_dir(passenger_net, mdir {180});
@@ -1987,6 +3870,30 @@ TEST_CASE("ServerMovementAuthority")
             };
 
             SendCritterMove(net, server, map->GetId(), vehicle->GetId(), uint16_t {300}, start, vector<mdir>(6, mdir {hdir::East}), nanotime::now().milliseconds());
+            drain(net);
+
+            CHECK(vehicle->IsDestroyed());
+        }
+
+        SECTION("TargetOfARenewalDestroyed")
+        {
+            vector<mdir> steps(12, mdir {hdir::East});
+            auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, steps, vector<uint16_t> {12}, server->GameTime.GetFrameTime(), timespan {}, start, ipos16 {}, ipos16 {})};
+            moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
+            server->StartCritterMoving(vehicle, moving, player, 7);
+            REQUIRE(wait([&] { return vehicle->GetMoving()->IsHeldByLease(); }));
+
+            // The job of the plan asks for the same grant, and it is the renewal that has to meet the destruction
+            BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000);
+            (void)WaitForUnlockedServerCondition(server, locked, [] { return false; }, std::chrono::milliseconds {150});
+            cover();
+
+            mutate_target = [&] {
+                cover();
+                server->CrMngr.DestroyCritter(vehicle);
+            };
+
+            SendCritterMoveLease(net, server, map->GetId(), vehicle->GetId(), 7, 2000.0f);
             drain(net);
 
             CHECK(vehicle->IsDestroyed());
@@ -2364,7 +4271,8 @@ TEST_CASE("ServerMovementAuthorityAfterCommitPilot")
         SendCritterMove(net, server, map_id, actor_id, uint16_t {300}, start, vector<mdir> {hdir::East}, nanotime::now().milliseconds());
     }
     else {
-        server->StartCritterMoving(actor, uint16_t {1}, vector<mdir>(3, mdir {hdir::East}), vector<uint16_t> {3}, ipos16 {}, player);
+        // Slow enough to be in the first hex when the stop comes, fast enough for the hex the stop names to be within reach
+        server->StartCritterMoving(actor, uint16_t {20}, vector<mdir>(3, mdir {hdir::East}), vector<uint16_t> {3}, ipos16 {}, player);
         SendStopCritterMove(net, server, map_id, actor_id, first_hex, ipos16 {}, mdir {});
     }
 
@@ -2557,10 +4465,13 @@ TEST_CASE("ServerAttachedMasterMovementAuthority")
     SECTION("ScriptCanRefuseMastersLease")
     {
         start_master_lease();
+        auto original_plan {master->GetMoving().hold_ref()};
         on_move = [] { return Entity::EventResult::StopChain; };
         SendCritterMoveLease(test_connection, server, map->GetId(), master->GetId(), 7, 1000.0f, uint16_t {1});
         REQUIRE(wait_move_calls(1));
-        CHECK(master->GetMoving()->GetLeaseTime() == timespan {std::chrono::duration<float64_t, std::milli> {200.0f}});
+        CHECK(original_plan->GetLeaseTime() == timespan {std::chrono::duration<float64_t, std::milli> {200.0f}});
+        // The player's client gives the refused direction up, so nothing would ever renew it
+        CHECK_FALSE(master->IsMoving());
     }
 
     SECTION("DetachmentDuringLeasePermissionCheckInvalidatesTheRenewal")
@@ -3287,7 +5198,8 @@ TEST_CASE("ServerMovementTransportClock")
         vector<uint16_t> control_steps {12};
         auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {300}, move_steps, control_steps, server->GameTime.GetFrameTime(), timespan {std::chrono::milliseconds {100}}, start_hex, ipos16 {}, ipos16 {})};
         moving->SetLeaseTime(timespan {std::chrono::milliseconds {200}}, server->GameTime.GetFrameTime());
-        server->StartCritterMoving(cr, moving, player, 7);
+        // A direction another player holds: the plan of its own one is never sent back to it
+        server->StartCritterMoving(cr, moving, nullptr);
         REQUIRE(cr->IsMoving());
 
         uint64_t expected_moving_revision {cr->GetMovingRevision()};
@@ -3491,7 +5403,7 @@ TEST_CASE("ServerMovementTransportClock")
 }
 
 // A stop between two steps leaves a lag offset that can reach into the next hex. The client re-homes such an offset to
-// that hex, so the server drops it and keeps its own hex; an offset inside the hex is the critter's own and stays
+// that hex, so the server cuts it to the edge of its own; an offset inside the hex is the critter's own and stays
 TEST_CASE("ServerStopSettlesHexOffset")
 {
     auto settings {MakeSettings()};
@@ -3548,7 +5460,11 @@ TEST_CASE("ServerStopSettlesHexOffset")
 
         stop_with_offset(lag_offset);
         CHECK(cr->GetHex() == start_hex);
-        CHECK(cr->GetHexOffset() == ipos16 {});
+        mpos kept_hex {start_hex};
+        ipos16 kept_offset {cr->GetHexOffset()};
+        CHECK(kept_offset != ipos16 {});
+        CHECK(GeometryHelper::NormalizeHexOffset(kept_hex, kept_offset, map->GetSize()));
+        CHECK(kept_hex == start_hex);
 
         ipos16 own_offset {3, 2};
         mpos own_hex {start_hex};

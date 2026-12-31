@@ -220,6 +220,8 @@ public:
     void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
     void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, function<void()> customSend = nullptr);
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
+    // A player has come to see the critter, so what is left of its walk goes ahead of unseen work
+    void MarkCritterMovementObserved(ptr<const Critter> cr);
     // Writes one server-side MOVESYNC line. Call sites test Movement.SyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
@@ -396,6 +398,22 @@ private:
         uint64_t AttachmentRevision {};
     };
 
+    // Where a player says its critter was, against where the critter's own movement had it at that moment
+    struct ReportedMovePlace
+    {
+        mpos Hex {}; // The hex the reported place lies in, or the reported one when the critter cannot enter that
+        ipos16 HexOffset {};
+        timespan PlanTime {}; // Plan time of the place on the route nearest to the reported one
+        timespan ClaimTime {}; // Walking time between the two places
+        bool Accepted {}; // The allowance has covered it
+    };
+
+    struct PlanStartCatchUp
+    {
+        size_t WalkedSteps {};
+        timespan ClaimTime {}; // Walking time between the place the critter had and the one the plan starts from
+    };
+
     void SyncPoint();
     void SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Player>> additional_players = {});
     void SuspendSimulationWork() FO_TSA_REQUIRES(_quiescenceLocker);
@@ -454,10 +472,15 @@ private:
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
     auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority = {});
-    auto ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, const function<bool()>& validate_authority) -> bool;
+    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority);
+    void RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr);
+    void RefuseUnauthorizedOrder(PlayerMovementAuthority& authority);
+    auto TurnCritterByPlayer(string_view request_name, PlayerMovementAuthority& authority, mdir dir) -> bool;
+    auto TakeOrderAge(ptr<ServerConnection> connection, ptr<Critter> cr, timespan late_time, nanotime current_time) const -> timespan;
+    auto TakeReportedPlace(ptr<Critter> cr, ptr<Map> map, ptr<const MovingContext> moving, mpos hex, ipos16 hex_offset, timespan report_age, nanotime current_time) const -> ReportedMovePlace;
+    auto ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, const ReportedMovePlace& place, mdir client_dir, const function<bool()>& validate_authority) -> bool;
     auto MoveCritterAlongStopCorrectionPath(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, mpos target_hex, int32_t max_hex_distance, const function<bool()>& validate_authority) -> bool;
-    auto CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos start_hex, uint16_t speed, const function<bool()>& validate_authority) -> size_t;
+    auto CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos start_hex, uint16_t speed, timespan order_age, const function<bool()>& validate_authority) -> PlanStartCatchUp;
     auto MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool;
     void SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr);
 
@@ -498,6 +521,7 @@ private:
     auto NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std::optional<timespan>;
     void OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_in_player);
     auto PlayerJob(ptr<Player> player) -> std::optional<timespan>;
+    void KeepConnectionTurn(WorkerJobKey key, ptr<ServerConnection> connection);
     void RejectMalformedInput(ptr<ServerConnection> connection, const NetBufferException& ex);
     auto CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>;
     auto WrapJobWithSync(work_thread::job body) -> work_thread::job;

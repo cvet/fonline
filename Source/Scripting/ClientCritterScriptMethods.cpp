@@ -271,7 +271,7 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Critter_GetItems(ptr<CritterView> sel
     return items;
 }
 
-///@ ApiContract script.method.client.Critter.GetTopScreenPos experimental Since=2026.1.308-dev
+///@ ApiContract script.method.client.Critter.GetTopScreenPos experimental Since=2026.1.309-dev
 // Writes the screen position of the middle of the view rectangle's top edge and returns true, or false when no valid map sprite is available; throws when the critter is off-map
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_GetTopScreenPos(ptr<CritterView> self, ipos32& pos)
@@ -569,6 +569,16 @@ FO_SCRIPT_API void Client_Critter_HoldDirectMove(ptr<CritterView> self)
     auto hex_cr {RequireHexCritter(self)};
     auto engine {self->GetEngine()};
     engine->HoldDirectMove(hex_cr);
+}
+
+// Lets go of a direction held through MoveToDir. The movement made for it stops here, like StopMove, while one the server
+// has ordered since plays on. Does nothing without a held direction; throws when the critter is off-map
+///@ ExportMethod
+FO_SCRIPT_API void Client_Critter_ReleaseDirectMove(ptr<CritterView> self)
+{
+    auto hex_cr {RequireHexCritter(self)};
+    auto engine {self->GetEngine()};
+    engine->ReleaseDirectMove(hex_cr);
 }
 
 // Stops the current client-side movement of this map critter; throws when the critter is not on the loaded map

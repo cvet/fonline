@@ -3,19 +3,54 @@
 [07/11/26] [12:30:05] MOVESYNC side=cl ev=in t=4810010000 st=1778140797970 viewer=1001 cr=1002 own=0 hex=98,101 moving=0
 [07/11/26] [12:30:06] MOVESYNC side=cl ev=frames t=4811500000 st=1778140799460 viewer=1001 n=60 ms=1000 max_ms=21
 [07/11/26] [12:30:07] MOVESYNC side=cl ev=mark t=4812000000 st=1778140799960 viewer=1001 label=begin:walk
-[07/11/26] [12:30:07] MOVESYNC side=cl ev=move_send t=4812001000 st=1778140799961 viewer=1001 cr=1001 start=100,100 end=104,100 steps=4 speed=70 whole_ms=1200
+[07/11/26] [12:30:07] MOVESYNC side=cl ev=move_send t=4812001000 st=1778140799961 viewer=1001 cr=1001 order=1 start=100,100 end=104,100 steps=4 speed=107 whole_ms=1200
 [07/11/26] [12:30:07] MOVESYNC side=cl ev=step t=4812301000 st=1778140800261 viewer=1001 cr=1001 own=1 hex=101,100 elapsed_ms=300
 [07/11/26] [12:30:07] MOVESYNC side=cl ev=frames t=4812500000 st=1778140800460 viewer=1001 n=61 ms=1000 max_ms=19
 [07/11/26] [12:30:07] MOVESYNC side=cl ev=step t=4812601000 st=1778140800561 viewer=1001 cr=1001 own=1 hex=102,100 elapsed_ms=600
 [07/11/26] [12:30:07] MOVESYNC side=cl ev=step t=4812901000 st=1778140800861 viewer=1001 cr=1001 own=1 hex=103,100 elapsed_ms=900
 [07/11/26] [12:30:08] MOVESYNC side=cl ev=step t=4813201000 st=1778140801161 viewer=1001 cr=1001 own=1 hex=104,100 elapsed_ms=1200
-[07/11/26] [12:30:08] MOVESYNC side=cl ev=arrive t=4813201000 st=1778140801161 viewer=1001 cr=1001 own=1 end=104,100 hex=104,100
+[07/11/26] [12:30:08] MOVESYNC side=cl ev=arrive t=4813201000 st=1778140801161 viewer=1001 cr=1001 own=1 end=104,100 off_before=0,0 hex=104,100 off_after=0,0
 [07/11/26] [12:30:08] MOVESYNC side=cl ev=finish_send t=4813202000 st=1778140801162 viewer=1001 cr=1001 end=104,100 hex=104,100
 [07/11/26] [12:30:08] MOVESYNC side=cl ev=frames t=4813500000 st=1778140801460 viewer=1001 n=60 ms=1000 max_ms=20
 [07/11/26] [12:30:10] MOVESYNC side=cl ev=mark t=4815000000 st=1778140802960 viewer=1001 label=end:walk
 [07/11/26] [12:30:11] MOVESYNC side=cl ev=mark t=4816000000 st=1778140803960 viewer=1001 label=begin:blocked
-[07/11/26] [12:30:11] MOVESYNC side=cl ev=move_send t=4816001000 st=1778140803961 viewer=1001 cr=1001 start=104,100 end=107,100 steps=3 speed=70 whole_ms=900
+[07/11/26] [12:30:11] MOVESYNC side=cl ev=move_send t=4816001000 st=1778140803961 viewer=1001 cr=1001 order=2 start=104,100 end=107,100 steps=3 speed=107 whole_ms=900
 [07/11/26] [12:30:11] MOVESYNC side=cl ev=step t=4816301000 st=1778140804261 viewer=1001 cr=1001 own=1 hex=105,100 elapsed_ms=300
 [07/11/26] [12:30:11] MOVESYNC side=cl ev=step t=4816601000 st=1778140804561 viewer=1001 cr=1001 own=1 hex=106,100 elapsed_ms=600
-[07/11/26] [12:30:11] MOVESYNC side=cl ev=pos_recv t=4816651000 st=1778140804611 viewer=1001 cr=1001 own=1 hex=105,100 prev_hex=106,100 jump=1 err_px=32 was_moving=1
+[07/11/26] [12:30:11] MOVESYNC side=cl ev=pos_recv t=4816651000 st=1778140804611 viewer=1001 cr=1001 own=1 hex=105,100 off=12,0 prev_hex=106,100 prev_off=12,0 jump=1 err_px=32 was_moving=1 order=2 refusal=0
 [07/11/26] [12:30:13] MOVESYNC side=cl ev=mark t=4818000000 st=1778140805960 viewer=1001 label=end:blocked
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=mark t=4819000000 st=1778140806960 viewer=1001 label=begin:held
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=input t=4819000000 st=1778140806960 viewer=1001 state=D pattern_ms=0
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=dir_plan t=4819001000 st=1778140806961 viewer=1001 cr=1001 reason=start dir=90 speed=107 steps=6 slid=0 hex=105,100
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=move_send t=4819001000 st=1778140806961 viewer=1001 cr=1001 order=3 start=105,100 end=111,100 steps=6 speed=107 whole_ms=1800
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=step t=4819301000 st=1778140807261 viewer=1001 cr=1001 own=1 hex=106,100 elapsed_ms=300
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=lease_send t=4819311000 st=1778140807271 viewer=1001 cr=1001 seq=3 lease_dist=128
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=frames t=4819500000 st=1778140807460 viewer=1001 n=60 ms=1000 max_ms=20
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=step t=4819601000 st=1778140807561 viewer=1001 cr=1001 own=1 hex=107,100 elapsed_ms=600
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=speed_recv t=4819801000 st=1778140807761 viewer=1001 cr=1001 own=1 old_speed=107 speed=214 hex=107,100 elapsed_ms=800 rebased_ms=400 whole_ms=900
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=step t=4819851000 st=1778140807811 viewer=1001 cr=1001 own=1 hex=108,100 elapsed_ms=450
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=input t=4819860000 st=1778140807820 viewer=1001 state=- pattern_ms=860
+[07/11/26] [12:30:14] MOVESYNC side=cl ev=stop_send t=4819861000 st=1778140807821 viewer=1001 cr=1001 order=4 hex=108,100 offset=-15,0
+[07/11/26] [12:30:15] MOVESYNC side=cl ev=frames t=4820500000 st=1778140808460 viewer=1001 n=60 ms=1000 max_ms=20
+[07/11/26] [12:30:16] MOVESYNC side=cl ev=mark t=4821000000 st=1778140808960 viewer=1001 label=end:held
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=mark t=4822000000 st=1778140809960 viewer=1001 label=begin:refused
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=move_send t=4822001000 st=1778140809961 viewer=1001 cr=1001 order=5 start=108,100 end=111,100 steps=3 speed=107 whole_ms=900
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=pos_recv t=4822081000 st=1778140810041 viewer=1001 cr=1001 own=1 hex=108,100 off=-15,0 prev_hex=108,100 prev_off=-6,0 jump=0 err_px=9 was_moving=1 order=5 refusal=1
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=move_send t=4822500000 st=1778140810460 viewer=1001 cr=1001 order=6 start=108,100 end=104,100 steps=4 speed=107 whole_ms=1200
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=frames t=4822510000 st=1778140810470 viewer=1001 n=60 ms=1000 max_ms=20
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=move_send t=4822600000 st=1778140810560 viewer=1001 cr=1001 order=7 start=108,100 end=108,98 steps=2 speed=107 whole_ms=600
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=move_recv t=4822680000 st=1778140810640 viewer=1001 cr=1001 own=1 start=108,100 end=104,100 start_off=-15,0 end_off=0,0 prev_hex=108,100 offset_ms=100 whole_ms=1200 joined=0 lease_ms=0 late_ms=0 ahead_ms=0 catchup_ms=0 smooth_ms=0 order=7 refusal=2
+[07/11/26] [12:30:17] MOVESYNC side=cl ev=step t=4822880000 st=1778140810840 viewer=1001 cr=1001 own=1 hex=107,100 elapsed_ms=300
+[07/11/26] [12:30:18] MOVESYNC side=cl ev=stop_send t=4823000000 st=1778140810960 viewer=1001 cr=1001 order=8 hex=107,100 offset=0,0
+[07/11/26] [12:30:18] MOVESYNC side=cl ev=pos_recv t=4823080000 st=1778140811040 viewer=1001 cr=1001 own=1 hex=107,100 off=-8,0 prev_hex=107,100 prev_off=0,0 jump=0 err_px=8 was_moving=0 order=8 refusal=0
+[07/11/26] [12:30:19] MOVESYNC side=cl ev=mark t=4824000000 st=1778140811960 viewer=1001 label=end:refused
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=mark t=4825000000 st=1778140812960 viewer=1001 label=begin:crossed
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=move_send t=4825001000 st=1778140812961 viewer=1001 cr=1001 order=9 start=107,100 end=105,100 steps=2 speed=107 whole_ms=600
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=step t=4825301000 st=1778140813261 viewer=1001 cr=1001 own=1 hex=106,100 elapsed_ms=300
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=step t=4825601000 st=1778140813561 viewer=1001 cr=1001 own=1 hex=105,100 elapsed_ms=600
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=arrive t=4825601000 st=1778140813561 viewer=1001 cr=1001 own=1 end=105,100 off_before=0,0 hex=105,100 off_after=0,0
+[07/11/26] [12:30:20] MOVESYNC side=cl ev=finish_send t=4825602000 st=1778140813562 viewer=1001 cr=1001 end=105,100 hex=105,100
+[07/11/26] [12:30:21] MOVESYNC side=cl ev=move_send t=4826000000 st=1778140813960 viewer=1001 cr=1001 order=10 start=105,100 end=107,100 steps=2 speed=107 whole_ms=600
+[07/11/26] [12:30:21] MOVESYNC side=cl ev=outdated_recv t=4826030000 st=1778140813990 viewer=1001 cr=1001 kind=pos order=9 last_order=10
+[07/11/26] [12:30:21] MOVESYNC side=cl ev=teleport_recv t=4826240000 st=1778140814200 viewer=1001 cr=1001 own=1 hex=140,100 prev_hex=105,100 was_moving=1
+[07/11/26] [12:30:22] MOVESYNC side=cl ev=mark t=4827500000 st=1778140815460 viewer=1001 label=end:crossed

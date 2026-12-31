@@ -478,6 +478,7 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ClientEngine.cpp`
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
 - `Source/Tests/Test_ClientServerIntegration.cpp`
+- `Source/Tests/Test_ClientServerMovement.cpp` — a real server and two clients, one walking and one watching. The cases compare where all three show the critter after clicks, held directions, delays, stalls, refusals and teleports, and check that nobody is drawn jumping on the way.
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
@@ -492,6 +493,7 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ServerEventContracts.cpp`
 - `Source/Tests/Test_ServerItems.cpp` — `ServerItemDetachedMoves` changes a live property before cloning, checks the copy and original independently, and verifies that refusing a clone or a cyclic move leaves nested items with their holders.
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerMoveReconciliation.cpp` — the server's answers to single movement messages: plan starts, stops, arrivals, lease renewals and orders it refuses.
 - `Source/Tests/Test_SecureChannel.cpp`
 
 ### Scripting and script-visible APIs

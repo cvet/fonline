@@ -926,6 +926,49 @@ TEST_CASE("NormalizeHexOffset")
     }
 }
 
+// Whoever is told the place has to name the same hex for it, wherever in its hex the critter stands
+TEST_CASE("ClampHexOffset")
+{
+    constexpr msize map_size {200, 200};
+    // Hexes are laid out differently in even and odd columns
+    mpos hex {GENERATE(mpos {100, 100}, mpos {101, 100}, mpos {100, 101}, mpos {101, 101})};
+    CAPTURE(hex);
+
+    auto lies_in_hex {[&](ipos32 offset) {
+        mpos drawn_hex {hex};
+        ipos16 drawn_offset {numeric_cast<int16_t>(offset.x), numeric_cast<int16_t>(offset.y)};
+        return GeometryHelper::NormalizeHexOffset(drawn_hex, drawn_offset, map_size) && drawn_hex == hex;
+    }};
+
+    int32_t moved_inside {};
+    int32_t left_outside {};
+    int32_t cut_too_deep {};
+
+    for (int32_t y {-GameSettings::MAP_HEX_HEIGHT}; y <= GameSettings::MAP_HEX_HEIGHT; y++) {
+        for (int32_t x {-GameSettings::MAP_HEX_WIDTH}; x <= GameSettings::MAP_HEX_WIDTH; x++) {
+            ipos32 offset {x, y};
+            ipos32 inner {ipos32(GeometryHelper::ClampHexOffset(hex, offset))};
+
+            if (!lies_in_hex(inner)) {
+                left_outside++;
+            }
+            if (lies_in_hex(offset)) {
+                moved_inside += inner != offset ? 1 : 0;
+            }
+            // A place just outside is brought no further than its edge, a few pixels away
+            else if (std::abs(x) <= GameSettings::MAP_HEX_WIDTH / 2 && std::abs(y) <= GameSettings::MAP_HEX_HEIGHT / 2 && std::abs(x - inner.x) + std::abs(y - inner.y) > GameSettings::MAP_HEX_WIDTH / 3) {
+                cut_too_deep++;
+            }
+        }
+    }
+
+    CHECK(moved_inside == 0);
+    CHECK(left_outside == 0);
+    CHECK(cut_too_deep == 0);
+    CHECK(GeometryHelper::ClampHexOffset(hex, ipos32 {}) == ipos16 {});
+    CHECK(lies_in_hex(ipos32(GeometryHelper::ClampHexOffset(hex, ipos32 {1000000, -1000000}))));
+}
+
 TEST_CASE("FindNearestHexes")
 {
     constexpr mpos A {10, 10};

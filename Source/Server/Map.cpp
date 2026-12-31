@@ -520,6 +520,12 @@ void Map::RefreshSpectatorCritter(ptr<Player> player, shared_ptr<SpectatorArea> 
     else if (old_mode == CritterVisibilityMode::None) {
         area->VisibleEntities.emplace(cr->GetId());
         area->CritterModes.emplace(cr->GetId(), mode);
+
+        // A walk that started out of sight goes on ahead of unseen work from here
+        if (cr->IsMoving()) {
+            _engine->MarkCritterMovementObserved(cr);
+        }
+
         player->Send_AddObservedCritter(cr, mode);
     }
     else {
@@ -1204,8 +1210,8 @@ auto Map::IsHexMovable(mpos hex) const noexcept -> bool
 }
 
 // A stopped critter keeps the lag offset of its plan, which can reach into the next hex; the client re-homes it there
-// unless that hex is blocked. Only an offset inside its own hex or one the client declines is settled
-auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset) const -> bool
+// unless it cannot step there. Only an offset inside its own hex or one the client declines is settled
+auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset, int32_t multihex) const -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
@@ -1213,7 +1219,7 @@ auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset) const -> bool
     ipos16 normalized_offset {hex_offset};
     auto is_movable {[this](mpos check_hex) { return IsHexMovable(check_hex); }};
 
-    return !GeometryHelper::NormalizeHexOffset(normalized_hex, normalized_offset, GetSize(), is_movable) || normalized_hex == hex;
+    return !PathFinding::NormalizeStandingPlace(normalized_hex, normalized_offset, multihex, GetSize(), is_movable) || normalized_hex == hex;
 }
 
 auto Map::IsHexShootable(mpos hex) const noexcept -> bool

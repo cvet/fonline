@@ -475,7 +475,7 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 22)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2553)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2555)
         direct_hold = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.client.Critter.HoldDirectMove"
@@ -507,7 +507,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2552, "internal": 1},
+            {"experimental": 2554, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -581,7 +581,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(fade["contract"]["selector"], fade_id)
         self.assertEqual(fade["signature"], "void Item.CompleteFade()")
         top_screen_pos = next(symbol for symbol in experimental_symbols if symbol["id"] == top_screen_pos_id)
-        self.assertEqual(top_screen_pos["since"], "2026.1.308-dev")
+        self.assertEqual(top_screen_pos["since"], "2026.1.309-dev")
         self.assertEqual(top_screen_pos["signature"], "bool Critter.GetTopScreenPos(ipos& pos)")
         preview = next(symbol for symbol in experimental_symbols if symbol["id"] == preview_id)
         self.assertEqual(preview["since"], "2026.1.246-dev")

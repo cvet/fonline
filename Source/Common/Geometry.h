@@ -181,6 +181,7 @@ namespace GeometryHelper
     auto GetHexPosCoord(ipos32 pos, nptr<ipos32> hex_offset = nullptr) -> ipos32;
     auto NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size) -> bool;
     auto NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, const function<bool(mpos)>& is_movable) -> bool;
+    auto ClampHexOffset(mpos hex, ipos32 hex_offset) -> ipos16;
     auto GetHexOffset(mpos from_hex, mpos to_hex) -> ipos32;
     auto GetHexOffset(ipos32 from_raw_hex, ipos32 to_raw_hex) -> ipos32;
     auto GetAxialHexes(mpos from_hex, mpos to_hex, msize map_size) -> vector<mpos>;

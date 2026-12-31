@@ -928,6 +928,29 @@ auto GeometryHelper::NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map
     return true;
 }
 
+// An offset that leads out of its hex is drawn back towards the centre until the place lies in the hex
+auto GeometryHelper::ClampHexOffset(mpos hex, ipos32 hex_offset) -> ipos16
+{
+    constexpr int32_t half_w {GameSettings::MAP_HEX_WIDTH / 2};
+    constexpr int32_t half_h {GameSettings::MAP_HEX_HEIGHT / 2};
+
+    ipos32 raw_hex {ipos32(hex)};
+    ipos32 hex_pos {GetHexPos(raw_hex)};
+    int32_t ox {std::clamp(hex_offset.x, -half_w, half_w)};
+    int32_t oy {std::clamp(hex_offset.y, -half_h, half_h)};
+    int32_t length {std::max(std::abs(ox), std::abs(oy))};
+
+    for (int32_t part {length}; part > 0; part--) {
+        ipos32 place {ox * part / length, oy * part / length};
+
+        if (GetHexPosCoord(hex_pos + place) == raw_hex) {
+            return {numeric_cast<int16_t>(place.x), numeric_cast<int16_t>(place.y)};
+        }
+    }
+
+    return {};
+}
+
 auto GeometryHelper::GetHexOffset(ipos32 from_raw_hex, ipos32 to_raw_hex) -> ipos32
 {
     constexpr int32_t w {GameSettings::MAP_HEX_WIDTH};

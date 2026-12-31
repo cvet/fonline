@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"3db3614c0f7802296194c83f03ad847ec1cd319ada79a31b2e9dbf59a8fffd90"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"b3f6b78b0a3920c81863483a8e67f7d4cf4a443969ac4147bbcdf333bc0b2d8f"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -214,6 +214,9 @@ Mapper, Editor, tests и package flows используют разные flags �
 находится в `Application.cpp` и `ApplicationHeadless.cpp`; `ApplicationInit.cpp`
 отвечает за раннее определение режима и установку exception callback.
 `Window.Hidden` скрывает графическое окно и не выбирает headless-реализацию frontend.
+Скрытое окно никогда не получает фокус от системы, поэтому движок считает его активным:
+клавиша, которую держит инструмент агента, остаётся нажатой, а указатель стоит там, куда
+его поставил инструмент, а не там, где системный курсор.
 
 Средствам автоматизированного запуска графических приложений следует явно передавать `--Common.NonInteractive True`.
 Инициализация читает этот параметр до конфигурации, поэтому отсутствующий или

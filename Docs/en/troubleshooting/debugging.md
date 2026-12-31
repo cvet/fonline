@@ -358,9 +358,11 @@ The current Engine suite does not open the AngelScript TCP/UDP endpoint, attach 
 
 `ClientNetwork.ArtificialLagMs` (milliseconds, `0` disables) delays both inbound and outbound client batches in `ClientConnection::ProcessConnection`. Each batch independently samples a delay between half of this value and the whole; `ClientNetwork.ArtificialLagJitterMs` adds another `0 .. jitter` milliseconds. The emulation delays delivery but does not throttle the network pump.
 
+The client reads both settings when it creates its connection. To change the delay of a live client, for example for one step of a test, call `Game.SimulateLinkDelay(delayMs, jitterMs)` in a client script. The new values stay in force until the next call, through a reconnect too, and zeros remove the delay.
+
 Both directions are required to reproduce authority divergence. Inbound delay makes the client learn server state late; outbound delay makes the server learn client actions late. Because related messages receive independent samples, their delay difference produces divergence even though a truly fixed equal delay would cancel. Use a modest base and larger jitter to model occasional stalls.
 
-Server-to-client movement includes an `offset_time`, allowing the client to fast-forward a late movement. Client-to-server movement carries the sender's clock. `Process_Move` starts a plan that came with the usual delay at the server's current frame time, so the authoritative critter trails the client by roughly one-way delay while walking. A plan that arrives at least `Network.LinkDelayLateMs` later than usual starts from where it would be by now, at most `Movement.LateCatchUpMaxMs` ahead. Settings participate in the generated compatibility hash; adding or renaming one does not require a manual compatibility-marker edit.
+Server-to-client movement includes an `offset_time`, allowing the client to fast-forward a late movement. A client's order carries the time it was given. `Process_Move` starts an order that the link's usual transit has delayed from the server's current frame time, so the authoritative critter trails the client by roughly one-way delay while walking. An order later than that by at least `Network.LinkDelayLateMs` starts with its age on the clock. Settings participate in the generated compatibility hash; adding or renaming one does not require a manual compatibility-marker edit.
 
 ## AngelScript debugger
 

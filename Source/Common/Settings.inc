@@ -91,7 +91,7 @@ SETTING(int32_t, Network, UdpMaxResendTimeoutMs, 5000); // Longest time in milli
 SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data that fits the send window
 SETTING(int32_t, Network, UpdateFileMaxPortionSize, 1000000); // Maximum size in bytes of one portion of an update file the server sends
 SETTING(int32_t, Network, LinkDelayWindowMs, 30000); // How far back in milliseconds the usual transit of a link is remembered; a message's lateness is its transit over the median usual one
-SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one
+SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one. For the server a client's message is late by no more than its connection's longest silence within this time
 SETTING(int32_t, Network, LinkDelayLateMs, 150); // A message that arrived later than the link's usual transit by at least this many milliseconds is late: it does not count as usual unless the whole link stays late for LinkDelayRebaseMs, and a movement plan it carries is played from where it would be by now
 SETTING(string, Network, CompatibilityVersion); // Read only. Compatibility version of this build
 SETTING(string, Network, ForceCompatibilityVersion, ""); // Compatibility version to present instead of the one of this build, for testing the update path
@@ -167,7 +167,7 @@ SETTING_GROUP_END(Movement);
 SETTING_GROUP(ServerMovement, virtual MovementSettings)
 SETTING(int32_t, ServerMovement, UpdatePeriodMs, 50); // Critter movement-step job period in milliseconds
 SETTING(int32_t, ServerMovement, FinishCatchUpMaxMs, 300); // Upper bound in milliseconds on the movement remainder a client-reported arrival may fast-forward; the effective allowance is the smaller of it and half the round trip, plus UpdatePeriodMs
-SETTING(int32_t, ServerMovement, BridgeCatchUpMaxMs, 2000); // How much walking time in milliseconds a critter may be brought ahead by at once to where its player's new plan starts; the amount used comes back at a quarter of real time. 0 makes the critter walk that way as part of the plan
+SETTING(int32_t, ServerMovement, BridgeCatchUpMaxMs, 2000); // How much walking time in milliseconds a player's orders, stops and arrivals may place a critter away from where its movement had it; the amount used comes back at a quarter of real time. 0 makes the critter walk the way to a new plan's start as part of the plan, leaves stops where the server has them and passes over arrivals reported early
 SETTING(int32_t, ServerMovement, BridgeReportHexes, 2); // Hexes the server has to add in front of a player's new plan to reach its start, walked at once or as part of the plan, from which the divergence is logged; 0 disables the report
 SETTING_GROUP_END(ServerMovement);
 
@@ -178,7 +178,7 @@ SETTING(int32_t, ClientMovement, DirectMoveExtendAheadSteps, 4); // A held direc
 SETTING(int32_t, ClientMovement, DirectMoveLeaseSteps, 4); // Hexes ahead of the player the server and the other players may run a held direction's plan; this bounds how far they walk on when the player's link stalls
 SETTING(int32_t, ClientMovement, DirectMoveLeaseRenewSteps, 2); // The lease is renewed once at most this many of its steps are left ahead of the player; must be below DirectMoveLeaseSteps
 SETTING(int32_t, ClientMovement, DirectMoveRetargetMinMs, 100); // Minimum time in milliseconds between re-plans of a held direction for turns smaller than DirectMoveRetargetImmediateAngle, and between attempts to leave a blocked hex
-SETTING(int32_t, ClientMovement, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees, like a key change, is planned at once
+SETTING(int32_t, ClientMovement, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees is planned at once; smaller ones, the 45 degrees between adjacent keys included, wait out DirectMoveRetargetMinMs
 SETTING(bool, ClientMovement, DirectMoveSlide, true); // If true, a held direction blocked ahead steps along the obstacle toward the direction instead of stopping at it
 SETTING(float32_t, ClientMovement, CatchUpRate, 3.0f); // Playback rate at which another critter's late plan catches up with where it would be by now, instead of jumping there; must be above 1
 SETTING(int32_t, ClientMovement, CatchUpSmoothMaxMs, 1500); // Largest lateness in milliseconds caught up smoothly; the rest of a later plan is skipped at once

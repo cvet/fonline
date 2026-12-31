@@ -10,6 +10,9 @@ FO_BEGIN_NAMESPACE
 
 using namespace EntityLifecycleTests;
 
+// So slow a critter is still in its hex when the stop arrives, and a stop one hex away is within what its player may claim
+static constexpr uint16_t SLOW_WALK_SPEED {20};
+
 // Same declaration shape as the other script exports driven directly from native tests
 bool Server_Critter_MapTransfersLocked(ptr<Critter> self);
 void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, ptr<Critter> groupCr);
@@ -1204,7 +1207,7 @@ TEST_CASE("PlayerRegistrationNativeApi")
 
         vector<mdir> move_steps {hdir::East, hdir::East, hdir::East};
         vector<uint16_t> control_steps {3};
-        server->StartCritterMoving(cr.get(), uint16_t {1}, move_steps, control_steps, ipos16 {}, player);
+        server->StartCritterMoving(cr.get(), SLOW_WALK_SPEED, move_steps, control_steps, ipos16 {}, player);
         REQUIRE(cr->IsMoving());
 
         test_connection->ResetSentPacketCount();
@@ -1265,7 +1268,7 @@ TEST_CASE("PlayerRegistrationNativeApi")
 
         vector<mdir> move_steps {hdir::East, hdir::East, hdir::East};
         vector<uint16_t> control_steps {3};
-        server->StartCritterMoving(cr, uint16_t {1}, move_steps, control_steps, ipos16 {}, player);
+        server->StartCritterMoving(cr, SLOW_WALK_SPEED, move_steps, control_steps, ipos16 {}, player);
         REQUIRE(cr->IsMoving());
 
         test_connection->ResetSentPacketCount();
@@ -1324,7 +1327,7 @@ TEST_CASE("PlayerRegistrationNativeApi")
 
         vector<mdir> move_steps {hdir::East, hdir::East, hdir::East};
         vector<uint16_t> control_steps {3};
-        server->StartCritterMoving(cr, uint16_t {1}, move_steps, control_steps, ipos16 {}, player);
+        server->StartCritterMoving(cr, SLOW_WALK_SPEED, move_steps, control_steps, ipos16 {}, player);
         REQUIRE(cr->IsMoving());
 
         test_connection->ResetSentPacketCount();

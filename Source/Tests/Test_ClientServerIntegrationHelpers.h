@@ -1319,14 +1319,19 @@ namespace ClientServerIntegrationClient
         return resources;
     }
 
-    inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
+    // The test may add hooks of its own next to the common ones
+    inline auto MakeServerEngine(GlobalSettings& settings, function<void(ServerHooks& hooks)> set_test_hooks = {}) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerTestResources(), std::nullopt, [](ServerHooks& hooks) {
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerTestResources(), std::nullopt, [set_test_hooks = std::move(set_test_hooks)](ServerHooks& hooks) {
             hooks.SetInventoryItemVisibility("IntegrationTest", [](ptr<const Item> item) {
                 auto mark {item->GetProperties()->GetRegistrar()->FindProperty("InventoryMark")};
                 FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
                 return item->GetProperties()->GetValue<int32_t>(mark) > 0;
             });
+
+            if (set_test_hooks) {
+                set_test_hooks(hooks);
+            }
         });
     }
 
