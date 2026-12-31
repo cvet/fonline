@@ -1218,7 +1218,7 @@ void ManagedScriptBackend::EnableDeepEntityWrapperTracking()
     // engine behind its metadata (the baker's) has no settings to read and stays counting only, naming being a running-game diagnostic
     nptr<GlobalSettings> settings {GetBackendSettings(this)};
 
-    if (!settings || !settings->ManagedScript.DeepTrackEntityWrappers) {
+    if (!settings || !settings->Script.ManagedDeepTrackEntityWrappers) {
         return;
     }
 
@@ -1402,13 +1402,13 @@ static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend,
 }
 
 // Every native entry into script code runs its synchronization context here, so one place measures it against
-// ManagedScript.OverrunReportTime; a run that throws is reported by its exception instead
+// Script.OverrunReportMs; a run that throws is reported by its exception instead
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback)
 {
     FO_TRACE_ZONE(Script);
 
     // In a browser every clock read leaves the module, so a disabled report spares both of them
-    if (engine->Settings->ManagedScript.OverrunReportTime == 0) {
+    if (engine->Settings->Script.OverrunReportMs == 0) {
         (void)engine->RunScriptContext(callback);
         return;
     }
@@ -1421,7 +1421,7 @@ static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEng
 // The same two measurements AngelScriptContextManager::RunContext reports, so both backends read alike in a log
 static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, const function<MonoObject*()>& get_entry)
 {
-    timespan overrun_time {std::chrono::milliseconds(engine->Settings->ManagedScript.OverrunReportTime)};
+    timespan overrun_time {std::chrono::milliseconds(engine->Settings->Script.OverrunReportMs)};
 
     if (!overrun_time || is_run_in_debugger() || engine->IsStartingUp()) {
         return;
@@ -9282,7 +9282,7 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
 
                 // The baker's backend has no settings and always takes the platform's own execution mode
                 nptr<GlobalSettings> settings {GetBackendSettings(this)};
-                bool interpreter_only {settings && settings->ManagedScript.InterpreterOnly};
+                bool interpreter_only {settings && settings->Script.ManagedInterpreterOnly};
 
                 ConfigureManagedRuntime(*runtime_dir, interpreter_only);
 

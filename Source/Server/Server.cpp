@@ -463,9 +463,11 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize >= 0, "ServerNetwork.MaxBufferedInputSize must not be negative", Settings->ServerNetwork.MaxBufferedInputSize);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxRemoteCallPayloadSize >= 0, "ServerNetwork.MaxRemoteCallPayloadSize must not be negative", Settings->ServerNetwork.MaxRemoteCallPayloadSize);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxPropertyDataSize >= 0, "ServerNetwork.MaxPropertyDataSize must not be negative", Settings->ServerNetwork.MaxPropertyDataSize);
+    FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxMessagesPerProcessPass >= 0, "ServerNetwork.MaxMessagesPerProcessPass must not be negative", Settings->ServerNetwork.MaxMessagesPerProcessPass);
+    FO_VERIFY_AND_THROW(Settings->ServerNetwork.PingPeriodMs > 0, "ServerNetwork.PingPeriodMs must be above 0", Settings->ServerNetwork.PingPeriodMs);
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningTimeMs >= 0, "ServerNetwork.RemoteCallWarningTimeMs must not be negative");
-    FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallDisconnectTimeMs >= 0, "ServerNetwork.RemoteCallDisconnectTimeMs must not be negative");
-    FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningIntervalMs >= 0, "ServerNetwork.RemoteCallWarningIntervalMs must not be negative");
+    FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallTimeoutMs >= 0, "ServerNetwork.RemoteCallTimeoutMs must not be negative");
+    FO_VERIFY_AND_THROW(Settings->ServerNetwork.RemoteCallWarningPeriodMs >= 0, "ServerNetwork.RemoteCallWarningPeriodMs must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxPendingRemoteCalls >= 0, "ServerNetwork.MaxPendingRemoteCalls must not be negative");
     FO_VERIFY_AND_THROW(Settings->ServerNetwork.MaxBufferedInputSize == 0 || Settings->ServerNetwork.MaxMessageSize == 0 || Settings->ServerNetwork.MaxBufferedInputSize >= Settings->ServerNetwork.MaxMessageSize, "ServerNetwork.MaxBufferedInputSize must be zero or at least ServerNetwork.MaxMessageSize", Settings->ServerNetwork.MaxBufferedInputSize, Settings->ServerNetwork.MaxMessageSize);
     VerifyInboundRemoteCallLimits();
@@ -474,7 +476,7 @@ auto ServerEngine::InitNetworkingJob() -> std::optional<timespan>
     _channelIdentity.emplace(ParseSecureChannelKey(Settings->ServerNetwork.ChannelSecretKey, SettingNames::ServerNetwork_ChannelSecretKey));
     logging::write("Secure channel public key {}", crypto::format_key(_channelIdentity->GetPublicKey()));
 
-    if (!Settings->Network.DisableInterthreadCommunication) {
+    if (!Settings->ServerNetwork.DisableInterthreadTransport) {
         unique_ptr<NetworkServer> interthread_server {NetworkServer::StartInterthreadServer(Settings, [this](shared_ptr<NetworkServerConnection> net_connection) FO_DEFERRED { OnNewConnection(std::move(net_connection)); })};
         _connectionServers.emplace_back(std::move(interthread_server));
     }
@@ -562,7 +564,7 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
         register_custom_collection(entry);
     }
 
-    DbStorage = ConnectToDataBase(Settings, Settings->Server.DbStorage, collection_schemas, [] {
+    DbStorage = ConnectToDataBase(Settings, Settings->DataBase.Storage, collection_schemas, [] {
         FO_VERIFY_AND_THROW(IsAppInitialized(), "App is not initialized");
         GetApp()->RequestQuit(false);
     });
@@ -712,7 +714,7 @@ auto ServerEngine::InitLanguageJob() -> std::optional<timespan>
     _serverTextCollections = FindServerTextCollections(Resources);
 
     if (!_serverTextCollections.empty()) {
-        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Baking.BakeLanguages)};
+        BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(Settings->Common.Languages)};
 
         for (const string& lang_name : bake_languages.Languages) {
             auto texts {safe_alloc::make_shared<TextPack>(&Hashes)};
@@ -761,6 +763,9 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
     FO_TRACE_ZONE(Engine);
 
     logging::write("Start game logic");
+
+    // The frame-time job repeats itself after this period, so a zero one would never let the main worker rest
+    FO_VERIFY_AND_THROW(Settings->Server.FrameTimePeriodUs > 0, "Server.FrameTimePeriodUs must be above 0", Settings->Server.FrameTimePeriodUs);
 
     try {
         // Globals
@@ -1013,7 +1018,7 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     TracyPlot("Server jobs per second", numeric_cast<int64_t>(_stats.JobsPerSecond));
 #endif
 
-    return std::chrono::milliseconds {Settings->Server.SyncPeriodMs};
+    return std::chrono::milliseconds {Settings->Server.SyncPointPeriodMs};
 }
 
 auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
@@ -1029,7 +1034,7 @@ auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
         throw;
     }
 
-    return std::chrono::nanoseconds {Settings->Server.FrameTimePeriodNs};
+    return std::chrono::microseconds {Settings->Server.FrameTimePeriodUs};
 }
 
 // The engine already logs overruns with repeat summaries; the server drains the records so that an agent watching the
@@ -1103,7 +1108,7 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
         return std::nullopt;
     }
 
-    return std::chrono::milliseconds {Settings->Server.ConnectionProcessPeriodMs};
+    return std::chrono::milliseconds {Settings->ServerNetwork.ConnectionProcessPeriodMs};
 }
 
 void ServerEngine::OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_in_player)
@@ -1154,7 +1159,7 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
         return std::nullopt;
     }
 
-    return std::chrono::milliseconds {Settings->Server.ConnectionProcessPeriodMs};
+    return std::chrono::milliseconds {Settings->ServerNetwork.ConnectionProcessPeriodMs};
 }
 
 // A peer's broken framing is dropped with its connection, not reported: headless reports end the whole application
@@ -2158,8 +2163,8 @@ void ServerEngine::DrawGui()
         return;
     }
 
-    if (Settings->Server.LockMaxWaitTime != 0) {
-        timespan max_wait_time {timespan {std::chrono::milliseconds {Settings->Server.LockMaxWaitTime}}};
+    if (Settings->ServerWindow.LockTimeoutMs != 0) {
+        timespan max_wait_time {timespan {std::chrono::milliseconds {Settings->ServerWindow.LockTimeoutMs}}};
 
         if (!Lock(max_wait_time)) {
             ImGui::TextUnformatted(strex("Server hanged (no response more than {})", max_wait_time).c_str());
@@ -2680,8 +2685,8 @@ void ServerEngine::StartConnectionServer(string_view what, const function<unique
 {
     FO_TRACE_ZONE(Engine);
 
-    std::chrono::milliseconds retry_delay {std::max(Settings->ServerNetwork.ListenRetryDelay, 1)};
-    nanotime deadline {nanotime::now() + std::chrono::milliseconds {std::max(Settings->ServerNetwork.ListenRetryTime, 0)}};
+    std::chrono::milliseconds retry_delay {std::max(Settings->ServerNetwork.ListenRetryPeriodMs, 1)};
+    nanotime deadline {nanotime::now() + std::chrono::milliseconds {std::max(Settings->ServerNetwork.ListenRetryTimeoutMs, 0)}};
 
     for (int32_t attempt {1};; attempt++) {
         try {
@@ -2695,7 +2700,7 @@ void ServerEngine::StartConnectionServer(string_view what, const function<unique
         }
         catch (const std::exception& ex) {
             if (nanotime::now() >= deadline) {
-                logging::write("Listener {} did not start within {} ms of retries", what, std::max(Settings->ServerNetwork.ListenRetryTime, 0));
+                logging::write("Listener {} did not start within {} ms of retries", what, std::max(Settings->ServerNetwork.ListenRetryTimeoutMs, 0));
                 throw;
             }
 
@@ -4291,7 +4296,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
     // A plan sent from where the client stood often arrives after the server's critter has walked on along the same
     // way, a transit's worth further: the plan is joined where the critter stands instead of walking back to its start
     if (cr_hex != start_hex) {
-        joined_steps = FindPathPrefixSteps(start_hex, steps, cr_hex, map->GetSize(), numeric_cast<size_t>(Settings->Network.MovePlanJoinMaxSteps));
+        joined_steps = FindPathPrefixSteps(start_hex, steps, cr_hex, map->GetSize(), numeric_cast<size_t>(Settings->Movement.PlanJoinMaxSteps));
 
         if (joined_steps != 0 && joined_steps < steps.size()) {
             DropPathPrefix(steps, control_steps, joined_steps);
@@ -4351,7 +4356,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
     // The divergence the client walked while the message travelled, logged past a threshold so the one-hex skew of an
     // ordinary chained move does not drown the live distribution
-    int32_t bridge_report_hexes {Settings->Server.MoveBridgeReportHexes};
+    int32_t bridge_report_hexes {Settings->ServerMovement.BridgeReportHexes};
 
     if (bridge_report_hexes > 0 && caught_up_steps + bridge_steps >= numeric_cast<size_t>(bridge_report_hexes)) {
         logging::write("Process_Move: async fix bridged a client/server divergence, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, caught_up {}, held_direction {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), server_hex.x, server_hex.y, start_hex.x, start_hex.y, caught_up_steps + bridge_steps, caught_up_steps, lease_distance > 0.0f, late_time.milliseconds(), round_trip.milliseconds());
@@ -4416,13 +4421,13 @@ void ServerEngine::Process_Move(ptr<Player> player)
     int16_t clamped_end_hex_ox {std::clamp(end_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2))};
     int16_t clamped_end_hex_oy {std::clamp(end_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2))};
 
-    if (Settings->Network.MoveSyncTrace) {
+    if (Settings->Movement.SyncTrace) {
         TraceMoveSync("move_req", strex("cr={} player={} client_start={},{} server_hex={},{} steps={} bridge={} caught_up={} joined={} truncated={} speed={} late_ms={} rtt_ms={}", cr_id, player->GetName(), client_start_hex.x, client_start_hex.y, server_hex.x, server_hex.y, steps.size(), bridge_steps, caught_up_steps, joined_steps, path_truncated ? 1 : 0, corrected_speed, late_time.milliseconds(), round_trip.milliseconds()).strv());
     }
 
     // A plan a stall held back is played from where the player has walked it by now rather than from its start:
     // the server then stands where the player does, instead of replaying the way seconds late
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
+    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {Settings->Movement.LateCatchUpMaxMs})};
 
     auto server_moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(corrected_speed), steps, control_steps, GameTime.GetFrameTime(), catch_up_time, cr_hex, cr->GetHexOffset(), ipos16 {clamped_end_hex_ox, clamped_end_hex_oy})};
     float32_t plan_distance_shift {0.0f};
@@ -4540,13 +4545,13 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
     moving->SetLeaseTime(server_lease_time, GameTime.GetFrameTime());
 
     // A renewal a stall held back finds the critter waiting at the old lease while the player walked on
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
+    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {Settings->Movement.LateCatchUpMaxMs})};
 
     if (catch_up_time > timespan::zero) {
         moving->FastForward(catch_up_time);
     }
 
-    if (Settings->Network.MoveSyncTrace) {
+    if (Settings->Movement.SyncTrace) {
         TraceMoveSync("lease_req", strex("cr={} revision={} seq={} lease_ms={} late_ms={} catchup_ms={} elapsed_ms={}", cr_id, cr->GetMovingRevision(), plan_seq, iround<int32_t>(server_lease_time.to_ms<float64_t>()), late_time.milliseconds(), catch_up_time.milliseconds(), iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>())).strv());
     }
 
@@ -4671,7 +4676,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
 
     bool stop_position_reconciled {ReconcileCritterStopPosition("Process_StopMove", player, cr, map, stop_moving, client_hex, client_hex_offset, client_dir, [this, &authority] { return CheckPlayerMovementAuthority(*authority); })};
 
-    if (Settings->Network.MoveSyncTrace && !cr->IsDestroyed()) {
+    if (Settings->Movement.SyncTrace && !cr->IsDestroyed()) {
         mpos reconciled_hex {cr->GetHex()};
 
         TraceMoveSync("stopmove_req", strex("cr={} client_hex={},{} server_hex={},{} reconciled={} final_hex={},{} after_end={} late_ms={} rtt_ms={}", cr_id, client_hex.x, client_hex.y, stop_server_hex.x, stop_server_hex.y, stop_position_reconciled ? 1 : 0, reconciled_hex.x, reconciled_hex.y, was_moving ? 0 : 1, late_time.milliseconds(), round_trip.milliseconds()).strv());
@@ -4762,7 +4767,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
     // Every exit past this point is an outcome the analysis tooling counts, so each one says which it was
     auto trace_finish {[&](string_view outcome) {
-        if (!Settings->Network.MoveSyncTrace || cr->IsDestroyed()) {
+        if (!Settings->Movement.SyncTrace || cr->IsDestroyed()) {
             return;
         }
 
@@ -4792,7 +4797,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
     // A client may fast-forward only what transport plausibly cost it: half the measured round trip, capped, plus the
     // movement job period by which the server's own arrival can lag; a larger claim is refused
-    int64_t allowed_catch_up_ms {std::min<int64_t>(round_trip.milliseconds() / 2, Settings->Server.MoveFinishCatchUpMaxMs) + Settings->Server.CritterMovingPeriodMs};
+    int64_t allowed_catch_up_ms {std::min<int64_t>(round_trip.milliseconds() / 2, Settings->ServerMovement.FinishCatchUpMaxMs) + Settings->ServerMovement.UpdatePeriodMs};
 
     trace_remaining_ms = iround<int64_t>(remaining_time.to_ms<float64_t>());
     trace_allowed_ms = allowed_catch_up_ms;
@@ -5609,7 +5614,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
                     return;
                 }
 
-                if (Settings->Network.MoveSyncTrace) {
+                if (Settings->Movement.SyncTrace) {
                     TraceMoveSync("step", strex("cr={} revision={} hex={},{} elapsed_ms={} runtime_ms={}", cr->GetId(), cr->GetMovingRevision(), target_hex.x, target_hex.y, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>()), iround<int32_t>(moving->GetRuntimeElapsedTime(current_time).to_ms<float64_t>())).strv());
                 }
 
@@ -5891,7 +5896,7 @@ auto ServerEngine::CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos
     vector<mdir> steps {find_result.Steps};
     auto way {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(find_result.Steps), std::move(find_result.ControlSteps), GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), ipos16 {}, ipos16 {})};
 
-    if (!cr->TakeMoveCatchUp(way->GetWholeTime(), std::chrono::milliseconds {Settings->Server.MoveBridgeCatchUpMaxMs}, GameTime.GetFrameTime())) {
+    if (!cr->TakeMoveCatchUp(way->GetWholeTime(), std::chrono::milliseconds {Settings->ServerMovement.BridgeCatchUpMaxMs}, GameTime.GetFrameTime())) {
         return 0;
     }
 
@@ -6058,7 +6063,7 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
     cr->SetMovingSpeed(moving_context->GetSpeed());
     FO_VERIFY_AND_THROW(validate_start(), "Movement owner or target changed while preparing movement");
 
-    if (Settings->Network.MoveSyncTrace) {
+    if (Settings->Movement.SyncTrace) {
         mpos start_hex {moving_context->GetStartHex()};
         mpos end_hex {moving_context->GetEndHex()};
         string_view initiator_name {initiator ? initiator->GetName() : string_view {"none"}};
@@ -6155,7 +6160,7 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
         return std::nullopt;
     }
 
-    return std::chrono::milliseconds {Settings->Server.CritterMovingPeriodMs};
+    return std::chrono::milliseconds {Settings->ServerMovement.UpdatePeriodMs};
 }
 
 void ServerEngine::StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time)
@@ -6179,7 +6184,7 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, functi
     auto key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = static_cast<size_t>(cr->GetId().underlying_value())}};
     _workerPool->Cancel(key);
 
-    if (Settings->Network.MoveSyncTrace) {
+    if (Settings->Movement.SyncTrace) {
         mpos hex {cr->GetHex()};
 
         ipos16 hex_offset {cr->GetHexOffset()};
@@ -6243,7 +6248,7 @@ void ServerEngine::ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed)
 
     // ChangeSpeed rebases the plan on the last stored progress, so the gap between that and the live runtime is
     // progress the change discards; the clients rebase on theirs one delivery later
-    if (Settings->Network.MoveSyncTrace) {
+    if (Settings->Movement.SyncTrace) {
         mpos hex {cr->GetHex()};
 
         TraceMoveSync("speed_change", strex("cr={} revision={} old_speed={} speed={} hex={},{} elapsed_ms={} runtime_ms={} rebased_ms={} whole_ms={}", cr->GetId(), cr->GetMovingRevision(), old_speed, speed, hex.x, hex.y, iround<int32_t>(old_elapsed.to_ms<float64_t>()), iround<int32_t>(old_runtime.to_ms<float64_t>()), iround<int32_t>(moving_context->GetElapsedTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>())).strv());

@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"020e65b0d676c94d97de04009e40e0a386147ff810fd8ee78eff9ab7f99239ad"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"c872b1cacf61caa37e07abe1ee8a202b802af90ce55c2a825ac717eac5c6eecf"} -->
 # Модель сущностей
 
 Если вы выбираете между свойством, каталогом и отдельной сущностью, начните с [модели данных](choosing-a-representation.md). Выбрав сущность, определите для каждого свойства, [кто может читать и менять его](#runtime-свойств), [каким клиентам оно передаётся](../authority-and-networking/index.md#связь-с-состоянием-сущностей-и-свойств) и [что сохранится после перезапуска](../persistence/index.md#связь-с-состоянием-сущности).
@@ -248,7 +248,7 @@ Holder lock предоставляет инициатор публикации. 
 
 `StartTimeEvent()` отклоняет и destroyed, и destroying entities, поэтому finish или cancellation callback не могут повторно запланировать работу после начала уничтожения сущности.
 
-Внешний dispatcher может измерять запланированную задержку по часам, которые идут не так, как engine frame clock, например когда `DeltaTimeCap` ограничивает время кадра при работе под debugger или без сети. `TimeEventManager::FireAndAdvance()` повторно сверяет сохранённый engine-clock `FireTime` перед вызовом script; при раннем пробуждении dispatcher получает оставшуюся задержку, а callback остаётся запланированным.
+Внешний dispatcher может измерять запланированную задержку по часам, которые идут не так, как engine frame clock, например когда `Common.DebugFrameTimeCapMs` ограничивает время кадра при работе под debugger или без сети. `TimeEventManager::FireAndAdvance()` повторно сверяет сохранённый engine-clock `FireTime` перед вызовом script; при раннем пробуждении dispatcher получает оставшуюся задержку, а callback остаётся запланированным.
 
 ## Снятие явного запроса persistence у critter
 

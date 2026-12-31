@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"6047e4cfcd66da3a8e321ba4e52aa007ee975ec85b7873c9477f48f69f87c2e7"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"4b434d261d7d298ca4957712d0475f06918368e0a3e71cc6c57725565e6a8948"} -->
 
 # Форматы изображений и спрайтов
 
@@ -429,7 +429,7 @@ geometry, footer и trailing data. Затем factory проверяет инв�
 
 Конкретные RGBA-кадры размещаются в запрошенном `AtlasType`. Factory требует
 положительные размеры, загружает изображение, дублирует однопиксельные края для
-linear filtering и создаёт hit mask из alpha через `Render.SpriteHitValue`.
+linear filtering и создаёт hit mask из alpha через `Render.SpriteHitAlphaThreshold`.
 Тип атласа также входит в ключ cache копируемых спрайтов, поэтому один путь
 может иметь отдельные экземпляры interface/map/one-image.
 

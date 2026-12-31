@@ -110,7 +110,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         preview = (
             ENGINE_ROOT / "Source/Client/CritterPreviewSprite.cpp"
         ).read_text(encoding="utf-8")
-        self.assertIn("Render.ModelLayerProperties", preview)
+        self.assertIn("Mapper.CritterLayerProperties", preview)
 
         header = (
             ENGINE_ROOT / "Source/Tools/AnimationViewer.h"

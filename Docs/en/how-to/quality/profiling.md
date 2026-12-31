@@ -377,7 +377,7 @@ times as an upper bound and compare like-for-like captures rather than comparing
 them directly with `RelWithDebInfo`.
 
 To measure the cost that an interpreter-only target such as Web pays, set
-`ManagedScript.InterpreterOnly = True` and profile the desktop application.
+`Script.ManagedInterpreterOnly = True` and profile the desktop application.
 The setting is off by default, and the absolute times are not browser times.
 
 The profiler-hook lifecycle, image filter, tail-call exclusion, and shared method

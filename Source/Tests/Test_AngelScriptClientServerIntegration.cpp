@@ -876,7 +876,7 @@ TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentString
 
     auto server_settings {MakeServerTestSettings(port)};
     // Linux debug stack traces for the expected script exception below can outlive the default ping window
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 120000);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.PingPeriodMs, 120000);
     auto client_settings {MakeClientTestSettings(port)};
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};

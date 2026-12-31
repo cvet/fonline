@@ -264,7 +264,7 @@ The client scenario starts the server with the `RecipeNetworkTests` sub-config, 
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "long_action."
 ```
 
-For the restart pair use `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` with the filters `long_action_restart_write.` and then `long_action_restart_verify.` on the same directory.
+For the restart pair use `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` with the filters `long_action_restart_write.` and then `long_action_restart_verify.` on the same directory.
 
 ## Managed C#
 

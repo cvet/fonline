@@ -1584,12 +1584,6 @@ class DocumentationValidatorTests(unittest.TestCase):
                 for extension in audio_outputs["raw_copy_extensions"]
             )
             + ");\n"
-            + "SETTING(vector<string>, Audio, SoundFileExtensions, "
-            + ", ".join(
-                f'"{extension}"'
-                for extension in audio_outputs["indexed_extensions"]
-            )
-            + ");\n"
             f'SETTING(bool, Audio, DisableAudio, {str(audio_outputs["audio_settings"]["DisableAudio"]).lower()})\n'
             f'SETTING(int32_t, Audio, SoundVolume, {audio_outputs["audio_settings"]["SoundVolume"]})\n'
             f'SETTING(int32_t, Audio, MusicVolume, {audio_outputs["audio_settings"]["MusicVolume"]})\n'

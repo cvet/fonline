@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Патрулирование NPC с наблюдением
-<!-- docs-translation: {"document_id":"recipe-npc-patrol","locale":"ru","source_path":"Docs/en/how-to/mechanics/npc-patrol.md","source_sha256":"34d6cd778b682af76c5c68a0f1d8782d1e66b54ba95d378fa9e0350e887be15c"} -->
+<!-- docs-translation: {"document_id":"recipe-npc-patrol","locale":"ru","source_path":"Docs/en/how-to/mechanics/npc-patrol.md","source_sha256":"1ad3a0e7352fc63a0a1459ee4dda701c93469c7cf6d665970dd6f9e86a304f8b"} -->
 Этот рецепт строит стража, который идёт по сохранённому маршруту от точки к точке, останавливается, когда в поле зрения появляется нарушитель, и потом продолжает путь. Ходьба асинхронна: `MoveToHex` возвращается сразу, а сам путь занимает реальное серверное время, поэтому рецепт — цепочка коротких time events, по одному на отрезок, а событие остановки движка толкает цепочку вперёд. Маршрут и его индекс — сохраняемые данные; таймеры и подписки на события — состояние среды выполнения, которое `InitScript` стража пересоздаёт после каждой загрузки.
 
 | Backend | Статус |
@@ -249,12 +249,12 @@ npc_patrol_saw critter=
 Ходьба занимает реальное серверное время, поэтому каждый тест запускает патруль, а повторяющийся опрос оценивает его состояние. Пара перезапуска использует sub-config `RecipeRestart`; раннер подменяет путь к его базе данных каталогом, которым управляет сам:
 
 ```ini
-# Two-phase restart tests; the runner passes its own JSON directory with -Server.DbStorage
+# Two-phase restart tests; the runner passes its own JSON directory with -DataBase.Storage
 [SubConfig]
 Name = RecipeRestart
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = JSON RecipeRestartDb
+DataBase.Storage = JSON RecipeRestartDb
 ```
 
 Чтобы запустить набор внутри процесса на готовой сборке ресурсов, из каталога сборки (PowerShell; в Linux используйте `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
@@ -263,7 +263,7 @@ Server.DbStorage = JSON RecipeRestartDb
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "npc_patrol."
 ```
 
-Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` с фильтрами `npc_patrol_restart_write.` и затем `npc_patrol_restart_verify.` на одном каталоге.
+Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` с фильтрами `npc_patrol_restart_write.` и затем `npc_patrol_restart_verify.` на одном каталоге.
 
 ## Managed C#
 

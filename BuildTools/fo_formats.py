@@ -40,7 +40,7 @@ CONFIG_SPACE = ' \t\r\n\f\v'
 ENGINE_SETTING_DEFAULTS = {
     'Baking.ProtoFileExtensions': 'fopro',
     'Baking.AllowRepeatedProtoParents': 'True',
-    'Baking.BakeLanguages': 'engl',
+    'Common.Languages': 'engl',
     'Baking.ProtoTextPacks': 'Item:Items Critter:Critters Map:Maps Location:Locations',
     'Baking.IgnoreInputDirs': '',
 }
@@ -383,7 +383,7 @@ def resolve_setting_value(name: str, value: str, config_dir: str | Path, *, baki
         end_pos = value.find('}', start)
 
         if end_pos == -1:
-            raise FormatError(f'Not closed $ tag in settings: {name} = {value}')
+            raise FormatError(f'Not closed $ tag in settings: {name}')
 
         directive_name = value[start:end_pos]
         substitution: str | None = None
@@ -1606,7 +1606,7 @@ class BakeLanguages:
         """Port of walking `TextPack::GetFallbackLanguage`: the languages `language` falls back through, nearest
         first; empty for the base language."""
         if language not in self.languages:
-            raise FormatError(f'Fallback is requested for a language absent from BakeLanguages: {language}')
+            raise FormatError(f'Fallback is requested for a language absent from Common.Languages: {language}')
 
         chain: list[str] = []
         while language != self.default:
@@ -1618,7 +1618,7 @@ class BakeLanguages:
 def parse_bake_languages(declarations: Sequence[str]) -> BakeLanguages:
     """Port of `TextPack::ParseBakeLanguages`: `language` or `language:parent`, parents declared first."""
     if not declarations:
-        raise FormatError('BakeLanguages must contain at least one language declaration')
+        raise FormatError('Common.Languages must contain at least one language declaration')
 
     languages: list[str] = []
     fallbacks: dict[str, str] = {}
@@ -1978,11 +1978,11 @@ def project_text_packs(config: ProjectConfig) -> list[PackFile]:
 
 def project_text_baker_packs(config: ProjectConfig, *, rules: TextBakingRules | None = None) -> list[TextFile]:
     """The entries TextBaker loads from `project_text_packs`, selected by `text_baker_entries` with the project
-    `rules` and `Baking.BakeLanguages`; `bake_text_packs` assembles them into packs. A resource pack that also
+    `rules` and `Common.Languages`; `bake_text_packs` assembles them into packs. A resource pack that also
     requests ProtoText leaves the entries of the `Baking.ProtoTextPacks` collections and the prototype texts to
     ProtoTextBaker; otherwise a prototype text is PROTO_TEXT_WITHOUT_BAKER."""
     output_packs = set(project_proto_text_packs(config).values())
-    languages = parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
+    languages = parse_bake_languages(config.setting_list('Common.Languages'))
     return [text_baker_entries(read_fotxt(pack_file.file), delegated, rules, delegated_packs=output_packs if delegated else (), languages=languages)
             for pack_file, delegated in _text_baker_files(config)]
 
@@ -2025,7 +2025,7 @@ def load_project_prototype_texts(config: ProjectConfig, prototypes: PrototypeSet
     if migrations is None:
         migrations = load_project_migrations(config)
 
-    languages = parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
+    languages = parse_bake_languages(config.setting_list('Common.Languages'))
     raw_files = [read_fotxt(pack_file.file) for pack_file in project_prototype_text_packs(config)]
     texts = collect_prototype_texts(prototypes, raw_files, languages, text_packs=project_proto_text_packs(config), rules=rules,
                                     migrations=migrations)

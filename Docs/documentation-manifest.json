@@ -211,7 +211,8 @@
         "script-methods-map",
         "buildtools-readme",
         "documentation-site-publication",
-        "script-owned-sprite-animations"
+        "script-owned-sprite-animations",
+        "engine-settings-migration"
       ]
     },
     "public_manifest": {
@@ -348,6 +349,7 @@
           "engine-versioning",
           "engine-changelog",
           "script-owned-sprite-animations",
+          "engine-settings-migration",
           "buildtools-pipeline",
           "configuration-data-sources",
           "resource-pack-format",
@@ -3329,6 +3331,34 @@
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Source/Tests/Test_SpriteSheet.cpp",
         "Source/Tests/Test_ClientEngine.cpp",
+        "VERSION"
+      ]
+    },
+    "Docs/en/how-to/migration/engine-settings.md": {
+      "id": "engine-settings-migration",
+      "title": "Migrate Engine Settings",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "content-data",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/migration/engine-settings.md",
+      "sources": [
+        "Source/Common/Settings.inc",
+        "Source/Common/Settings.cpp",
+        "Source/Frontend/ApplicationInit.cpp",
+        "Source/Tools/ConfigBaker.cpp",
+        "BuildTools/package.py",
         "VERSION"
       ]
     },

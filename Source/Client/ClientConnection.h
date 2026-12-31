@@ -79,7 +79,7 @@ private:
     void SendData();
     auto IsInboundLagged() -> bool;
     auto IsOutboundLagged() -> bool;
-    auto IsArtificalLagPending(optional<nanotime>& deadline, bool has_data) -> bool;
+    auto IsArtificialLagPending(optional<nanotime>& deadline, bool has_data) -> bool;
     auto TryFallbackToTcp() -> bool;
 
     void Net_SendHandshake();
@@ -109,8 +109,8 @@ private:
     size_t _bytesReceived {};
     size_t _bytesRealReceived {};
     unordered_map<NetMessage, MessageCallback> _handlers {};
-    optional<nanotime> _artificalInboundLagTime {};
-    optional<nanotime> _artificalOutboundLagTime {};
+    optional<nanotime> _artificialInboundLagTime {};
+    optional<nanotime> _artificialOutboundLagTime {};
     optional<nanotime> _inboundDeadline {};
     random_generator _randomGenerator {};
     int32_t _ping {};

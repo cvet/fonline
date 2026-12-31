@@ -64,7 +64,7 @@ class PackagingMatrixTests(unittest.TestCase):
             {setting.name for setting in settings} - managed,
             emitted_keys - {"Name", "InputDirs", "IncludePatterns", "Bakers", "ServerOnly", "PackageSmoke.Automation"},
         )
-        self.assertIn("Web.BackgroundColor = rgb(0, 0, 0)", rendered)
+        self.assertIn("Packaging.WebBackgroundColor = rgb(0, 0, 0)", rendered)
 
     def test_fixture_packages_host_roles_and_runs_embedded_configs(self) -> None:
         cmake = (FIXTURE_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")

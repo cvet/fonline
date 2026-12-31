@@ -148,7 +148,7 @@ Applications built with their role in `FO_AGENT_INTERFACE_ROLES` and started wit
 - Embedded clients of `ServerApp.cpp` and `ServerHeadlessApp.cpp`: a client host per
   client. The server sets the one-based `Agent.EmbeddedIndex` before
   `ClientStartupSettingsHook`, and a fixed `Agent.Port` is offset by
-  `Agent.EmbeddedIndex * Agent.PortStride`.
+  that index.
 - `MapperApp.cpp`: a host with the `Mapper` role; main-loop calls run once per frame
   before `OnLoop`.
 - `AnimationViewerApp.cpp`, `ParticleViewerApp.cpp` and `GeometryViewerApp.cpp`: a host

@@ -572,9 +572,9 @@ void AnimationViewer::PlayIdle(bool instant)
         return;
     }
 
-    // The project chooses the resting preview pair shown between clips
-    auto idle_entry {AnimationEntry {.StateAnim = _engine->Settings->Animation.PreviewStateAnim, .ActionAnim = _engine->Settings->Animation.PreviewActionAnim, .Label = {}}};
-    PlayAnimation(idle_entry, true, instant);
+    // The resting pose stands between clips
+    auto [state_anim, action_anim] {CritterPreviewSprite::GetRestingAnimation(*_engine, _engine->Hashes.to_hashed_string(_selectedModelName))};
+    PlayAnimation(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = {}}, true, instant);
 }
 
 void AnimationViewer::PrewarmModel()
@@ -583,7 +583,7 @@ void AnimationViewer::PrewarmModel()
         return;
     }
 
-    // Settle the preview and warm the particle systems, so the first shown frame is the configured pose
+    // Settle the preview and warm the particle systems, so the first shown frame is the resting pose
     // with its effects already emitting
     PlayIdle(true);
     _previewSprite->Prewarm();

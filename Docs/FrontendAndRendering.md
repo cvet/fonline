@@ -94,10 +94,6 @@ Continue with the [canonical English explanation](en/explanation/rendering/#open
 
 Continue with the [canonical English explanation](en/explanation/rendering/#direct3d-renderer).
 
-### Direct Metal placeholder
-
-Continue with the [canonical English explanation](en/explanation/rendering/#direct-metal-placeholder).
-
 ### Vulkan renderer
 
 Continue with the [canonical English explanation](en/explanation/rendering/#vulkan-renderer).

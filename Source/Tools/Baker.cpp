@@ -486,7 +486,7 @@ void MasterBaker::BakeAllInternal()
     logging::write("Start baking");
     VerifyNotCancelled();
 
-    FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because BakeOutput is empty", _settings->GetResourcePacks().size());
+    FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because Baking.BakeOutput is empty", _settings->GetResourcePacks().size());
 
     size_t packs_total {_settings->GetResourcePacks().size()};
     ReportProgress("prepare", 0, 0, packs_total);
@@ -577,13 +577,12 @@ auto MasterBaker::MakeContentSelection() const -> string
     append_list("ExcludeContent", baking.ExcludeContent);
     append_list("RawCopyFileExtensions", baking.RawCopyFileExtensions);
     append_list("ProtoFileExtensions", baking.ProtoFileExtensions);
-    append_list("BakeLanguages", baking.BakeLanguages);
+    append_list("Languages", _settings->Common.Languages);
     append_list("ProtoTextPacks", baking.ProtoTextPacks);
     append_list("ClientTextCollections", baking.ClientTextCollections);
-    std::format_to(std::back_inserter(selection), "AllowRepeatedProtoParents={}\nAudioVorbisQuality={}\nDirect3DLevel9Shaders={}\n", baking.AllowRepeatedProtoParents, baking.AudioVorbisQuality, baking.Direct3DLevel9Shaders);
+    std::format_to(std::back_inserter(selection), "AllowRepeatedProtoParents={}\nAudioVorbisQuality={}\nDirect3DLevel9={}\nFootprintCoverage={}\n", baking.AllowRepeatedProtoParents, baking.AudioVorbisQuality, _settings->Render.Direct3DLevel9, baking.FootprintCoverage);
 #if FO_ENABLE_3D
-    std::format_to(std::back_inserter(selection), "ModelBounds={} {} {}\n", baking.PreciseModelBounds, baking.ModelAttachmentMinExtent, baking.ModelAttachmentMaxExtent);
-    std::format_to(std::back_inserter(selection), "PreviewAnimation={} {}\n", static_cast<int32_t>(_settings->Animation.PreviewStateAnim), static_cast<int32_t>(_settings->Animation.PreviewActionAnim));
+    std::format_to(std::back_inserter(selection), "ModelBounds={} {} {}\n", baking.PreciseModelBounds, baking.ModelMinExtent, baking.ModelMaxExtent);
 #endif
 
     return selection;
@@ -1221,13 +1220,15 @@ auto MasterBaker::CreateResourceUsageManifest(const vector<unique_ptr<PackBakeCo
     if (_settings->Baking.FilterResources) {
         usage->CollectReferences(resources);
 
-        for (string_view name : {"Render.ImGuiDefaultEffect", "Render.CritterStubSpriteName", "Render.ItemStubSpriteName"}) {
-            auto value {_settings->FindSettingValue(name)};
-
-            if (value && !value->empty() && resources.IsFileExists(*value)) {
-                usage->AddReference(*value, strex("Setting {}", name));
+        auto add_setting_reference {[&](string_view name, const string& path) {
+            if (!path.empty() && resources.IsFileExists(path)) {
+                usage->AddReference(path, strex("Setting {}", name));
             }
-        }
+        }};
+
+        add_setting_reference(SettingNames::Render_ImGuiDefaultEffect, _settings->Render.ImGuiDefaultEffect);
+        add_setting_reference(SettingNames::Render_CritterStubSpriteName, _settings->Render.CritterStubSpriteName);
+        add_setting_reference(SettingNames::Render_ItemStubSpriteName, _settings->Render.ItemStubSpriteName);
     }
 
     map<string, ptr<const PackBakeContext>> packs {};

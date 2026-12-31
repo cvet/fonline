@@ -114,7 +114,7 @@ def test_comment_does_not_break_a_setting_group() -> None:
     lines = [
         "Packaging.CodeSigningHook = ",
         "# Windows MSI installer settings follow.",
-        "Packaging.AppIcon = Resources/Game.ico",
+        "Packaging.MsiIcon = Resources/Game.ico",
         "Packaging.MsiUpgradeCode = GUID",
         "WorldTime.Multiplier = 20",
     ]
@@ -122,7 +122,7 @@ def test_comment_does_not_break_a_setting_group() -> None:
     assert fomain_lines(lines) == [
         "Packaging.CodeSigningHook =",
         "# Windows MSI installer settings follow.",
-        "Packaging.AppIcon = Resources/Game.ico",
+        "Packaging.MsiIcon = Resources/Game.ico",
         "Packaging.MsiUpgradeCode = GUID",
         "",
         "WorldTime.Multiplier = 20",

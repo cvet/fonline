@@ -220,7 +220,7 @@ public:
     void StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time = {});
     void StopCritterMoving(ptr<Critter> cr, MovingState reason = MovingState::Stopped, function<void()> customSend = nullptr);
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
-    // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
+    // Writes one server-side MOVESYNC line. Call sites test Movement.SyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
 

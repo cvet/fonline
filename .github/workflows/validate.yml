@@ -182,6 +182,7 @@ jobs:
         BuildTools/tests/test_android_sdl_java_glue.py
         BuildTools/tests/test_apple_archive_diagnostics.py
         BuildTools/tests/test_apple_managed_architecture.py
+        BuildTools/tests/test_client_setting_reads.py
         BuildTools/tests/test_codecoverage_llvm_objects.py
         BuildTools/tests/test_console_interrupt.py
         BuildTools/tests/test_essentials_layering.py
@@ -240,6 +241,7 @@ jobs:
         BuildTools/tests/test_package_file_modes.py
         BuildTools/tests/test_package_include.py
         BuildTools/tests/test_package_internal_config.py
+        BuildTools/tests/test_package_settings.py
         BuildTools/tests/test_package_web_resources.py
         BuildTools/tests/test_package_windows_arch_variants.py
         BuildTools/tests/test_package_wix_installer.py

@@ -429,7 +429,7 @@ namespace
         settings.ApplyAutoSettings({});
 
         BakerTests::ApplySelfContainedServerSettings(settings);
-        BakerTests::OverrideSetting(settings.Server.DbStorage, string {"Memory"});
+        BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
         BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
         BakerTests::OverrideSetting(settings.Common.Packaged, false);
         BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
@@ -842,9 +842,9 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         REQUIRE(static_cast<bool>(moving));
         mpos end_hex {moving->GetEndHex()};
 
-        // The allowance is min(round trip / 2, MoveFinishCatchUpMaxMs) + CritterMovingPeriodMs. This movement
+        // The allowance is min(round trip / 2, FinishCatchUpMaxMs) + UpdatePeriodMs of ServerMovement. This movement
         // is authored to fit inside it, and the guard fails loudly if the hex metric or the defaults change
-        int32_t allowed_catch_up_ms {std::min(400, server->Settings->Server.MoveFinishCatchUpMaxMs) + server->Settings->Server.CritterMovingPeriodMs};
+        int32_t allowed_catch_up_ms {std::min(400, server->Settings->ServerMovement.FinishCatchUpMaxMs) + server->Settings->ServerMovement.UpdatePeriodMs};
         REQUIRE(moving->GetWholeTime().to_ms<float64_t>() < numeric_cast<float32_t>(allowed_catch_up_ms));
 
         // Reporting arrival one hex in must settle the critter there, short of where the plan ends. Left to
@@ -2086,7 +2086,7 @@ TEST_CASE("ServerMovementSessionIdentity")
     auto settings {MakeSettings()};
 
     // Keep the first submitted plan alive across logout/login without racing its next movement tick
-    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources())};
 
     auto shutdown {scope_exit([&server]() noexcept {
@@ -2197,7 +2197,7 @@ TEST_CASE("ServerMovementAuthorityAfterCommitPilot")
     auto settings {MakeSettings()};
 
     if (route == 1) {
-        BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+        BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     }
 
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(true))};
@@ -3358,9 +3358,9 @@ TEST_CASE("ServerMovementTransportClock")
         TransportPacketSnapshot expected_move {packets[1]};
         TransportPacketSnapshot expected_lease {packets[2]};
 
-        timespan catch_up_min {std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMinMs}};
-        timespan catch_up_max {std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMaxMs}};
-        auto make_estimator {[&server] { return LinkDelayEstimator {std::chrono::milliseconds {server->Settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayRebaseMs}}; }};
+        timespan catch_up_min {std::chrono::milliseconds {server->Settings->Network.LinkDelayLateMs}};
+        timespan catch_up_max {std::chrono::milliseconds {server->Settings->Movement.LateCatchUpMaxMs}};
+        auto make_estimator {[&server] { return LinkDelayEstimator {std::chrono::milliseconds {server->Settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayRebaseMs}}; }};
         auto evaluate_catch_up {[&](timespan late) { return EvaluateLateCatchUp(late, catch_up_min, catch_up_max); }};
         auto check_move_payload {[&](const TransportPacketSnapshot& actual, const TransportPacketSnapshot& expected) {
             CHECK(actual.Message == NetMessage::CritterMove);

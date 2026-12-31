@@ -724,7 +724,7 @@ void AngelScriptBackend::BindRequiredStuff()
     if (HasGameEngine()) {
         auto engine {GetGameEngine()};
 
-        auto overrun_report_time {std::chrono::milliseconds(_settings->AngelScript.OverrunReportTime)};
+        auto overrun_report_time {std::chrono::milliseconds(engine->Settings->Script.OverrunReportMs)};
 
         _contextMngr.emplace(_asEngine, engine, overrun_report_time, [this](string_view reason, string_view text, string_view source_path, std::optional<uint32_t> line, string_view function_name) {
             if (_debuggerEndpointServer) {

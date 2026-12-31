@@ -249,12 +249,12 @@ npc_patrol_saw critter=
 Walking takes real server time, so each test starts a patrol and a repeating poll judges its state. The restart pair uses the `RecipeRestart` sub-config; the runner overrides its database path with a directory it controls:
 
 ```ini
-# Two-phase restart tests; the runner passes its own JSON directory with -Server.DbStorage
+# Two-phase restart tests; the runner passes its own JSON directory with -DataBase.Storage
 [SubConfig]
 Name = RecipeRestart
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = JSON RecipeRestartDb
+DataBase.Storage = JSON RecipeRestartDb
 ```
 
 To run the in-process suite against an existing bake, from the build directory (PowerShell; on Linux use `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
@@ -263,7 +263,7 @@ To run the in-process suite against an existing bake, from the build directory (
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "npc_patrol."
 ```
 
-For the restart pair use `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` with the filters `npc_patrol_restart_write.` and then `npc_patrol_restart_verify.` on the same directory.
+For the restart pair use `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` with the filters `npc_patrol_restart_write.` and then `npc_patrol_restart_verify.` on the same directory.
 
 ## Managed C#
 

@@ -38,7 +38,7 @@ ModelInstance::ModelInstance(ptr<ModelManager> model_mngr, ptr<ModelInformation>
     _moveDirAngle = _lookDirAngle;
     _targetMoveDirAngle = _moveDirAngle;
     _childChecker = true;
-    _matRot = glm::rotate(mat44 {1.0f}, _modelMngr->_settings->Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f});
+    _matRot = glm::rotate(mat44 {1.0f}, GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f});
     _worldMatrices.assign(_modelInfo->_poseJointRuntimeNames.size(), mat44 {1.0f});
     _drivenAngles.resize(_modelInfo->_drivenJoints.size());
 
@@ -145,7 +145,7 @@ void ModelInstance::AddMoveOffset(ipos32 offset)
 
     // The map already moves the sprite, and its scheduler refreshes the pose. Only the fixed mode, which has no
     // scheduler, and world-space particles, which must compensate for the motion, need a new image at every step
-    if (_modelMngr->_settings->Render.ModelQuality == MODEL_QUALITY_FIXED || HasParticlesInTree()) {
+    if (_modelMngr->GetQuality() == MODEL_QUALITY_FIXED || HasParticlesInTree()) {
         RequestRedraw();
     }
 }
@@ -714,6 +714,8 @@ auto ModelInstance::PlayAnim(CritterStateAnim state_anim, CritterActionAnim acti
                 InvalidateCombinedMeshes();
 
                 std::erase_if(_modelParticles, [child](const ModelParticleSystem& particle) { return particle.Owner == child; });
+                // A pose that is running may still hold the model
+                child->_parent = nullptr;
                 it = _children.erase(it);
             }
             else {
@@ -935,7 +937,7 @@ void ModelInstance::RefreshMoveAnimation()
 
         float32_t angle_diff {GeometryHelper::GetDirAngleDiffSided(target_angle, _lookDirAngle)};
 
-        if (std::abs(angle_diff) > _modelMngr->_settings->Render.CritterTurnAngle) {
+        if (std::abs(angle_diff) > _modelMngr->_settings->Model.BodyTurnThreshold) {
             target_angle = _lookDirAngle;
             context = angle_diff < 0.0f ? CritterAnimationContext::TurnRight : CritterAnimationContext::TurnLeft;
             turning = true;
@@ -1158,7 +1160,7 @@ auto ModelInstance::GetShadowBlur() const noexcept -> float32_t
         return 0.0f;
     }
 
-    return ResolveModelShadowBlur(_modelMngr->_settings->Render.ModelShadowBlur);
+    return ResolveModelShadowBlur(_modelMngr->_settings->Model.ShadowBlur);
 }
 
 auto ModelInstance::GetSpriteBounds() const -> optional<ModelSpriteBounds>
@@ -1971,7 +1973,7 @@ void ModelInstance::EmitAnimationEvents(const ModelAnimationController& controll
 
 auto ModelInstance::IsSpriteShadowEnabled() const noexcept -> bool
 {
-    return !_shadowDisabled && !_modelInfo->_shadowDisabled && !_modelMngr->_settings->Render.ModelDisableShadows;
+    return !_shadowDisabled && !_modelInfo->_shadowDisabled && !_modelMngr->_settings->Model.DisableShadows;
 }
 
 auto ModelInstance::HasParticlesInTree() const noexcept -> bool
@@ -2493,7 +2495,7 @@ void ModelInstance::SetupFrame(isize32 draw_size, ipos32 frame_pivot)
 
     // Projection
     float32_t frame_ratio {numeric_cast<float32_t>(frame_size.width) / numeric_cast<float32_t>(frame_size.height)};
-    float32_t proj_height {numeric_cast<float32_t>(frame_size.height) * (1.0f / _modelMngr->_settings->Render.ModelProjFactor)};
+    float32_t proj_height {numeric_cast<float32_t>(frame_size.height) * (1.0f / _modelMngr->_settings->Geometry.WorldUnitPixels)};
     float32_t proj_width {proj_height * frame_ratio};
     mat44 frame_proj {_modelMngr->_render->CreateOrthoMatrix(0.0f, proj_width, 0.0f, proj_height, -10.0f, 10.0f)};
 
@@ -2551,9 +2553,9 @@ void ModelInstance::RefreshFrameLayout()
 
     mat44 post_direction_transform {_matTransBase * _matRot};
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
-    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
+    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Model.MaxSpriteTextureSize, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     ModelBounds3D draw_bounds {CollectActiveAnimationBounds()};
-    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, IsSpriteShadowEnabled(), true, max_logical_frame, GetShadowBlur())};
+    optional<ModelSpriteLayout> draw_layout {CalculateModelSpriteLayout(draw_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Geometry.WorldUnitPixels, IsSpriteShadowEnabled(), true, max_logical_frame, GetShadowBlur())};
     FO_STRONG_ASSERT(draw_layout, "Model sprite layout could not be calculated", _modelInfo->_fileName, draw_bounds.Min.x, draw_bounds.Min.y, draw_bounds.Min.z, draw_bounds.Max.x, draw_bounds.Max.y, draw_bounds.Max.z);
     isize32 layout_draw_size {draw_layout->DrawSize};
     irect32 draw_rect {draw_layout->DrawRect};
@@ -2561,7 +2563,7 @@ void ModelInstance::RefreshFrameLayout()
     // Lighting uses the aggregate envelope, not the current clip. A zoom that misses the texture cap is cropped to
     // that cap rather than terminating, so what is left here is bounds the bake gate already rejects
     const ModelBounds3D& lighting_bounds {_modelInfo->_modelBounds};
-    optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(lighting_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
+    optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(lighting_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Geometry.WorldUnitPixels, false, true, max_logical_frame)};
     FO_STRONG_ASSERT(lighting_layout, "Model sprite lighting layout could not be calculated", _modelInfo->_fileName, lighting_bounds.Min.x, lighting_bounds.Min.y, lighting_bounds.Min.z, lighting_bounds.Max.x, lighting_bounds.Max.y, lighting_bounds.Max.z);
     isize32 lighting_draw_size {lighting_layout->DrawSize};
 
@@ -2608,10 +2610,10 @@ void ModelInstance::RefreshConfigurationLayout()
 
     mat44 post_direction_transform {_matTransBase * _matRot};
     mat44 pre_direction_transform {_matRotBase * _matScale * _matScaleBase};
-    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Render.ModelSpriteMaxTextureWidth, _modelMngr->_settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
-    optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(*_configurationModelBounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
+    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_modelMngr->_settings->Model.MaxSpriteTextureSize, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
+    optional<ModelSpriteLayout> lighting_layout {CalculateModelSpriteLayout(*_configurationModelBounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Geometry.WorldUnitPixels, false, true, max_logical_frame)};
 
-    ModelBounds3D view_bounds {SelectModelViewBounds(_modelInfo->_viewBounds, current_model_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, max_logical_frame)};
+    ModelBounds3D view_bounds {SelectModelViewBounds(_modelInfo->_viewBounds, current_model_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Geometry.WorldUnitPixels, max_logical_frame)};
 
     // Fit both logical silhouettes in the same model space after posing the seat. The full draw bounds
     // reserve room for moving attachments and can dwarf the preview. A model in the world keeps its own view
@@ -2631,7 +2633,7 @@ void ModelInstance::RefreshConfigurationLayout()
         view_bounds = *combined;
     }
 
-    optional<ModelSpriteLayout> view_layout {CalculateModelSpriteLayout(view_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Render.ModelProjFactor, false, true, max_logical_frame)};
+    optional<ModelSpriteLayout> view_layout {CalculateModelSpriteLayout(view_bounds, post_direction_transform, pre_direction_transform, _modelMngr->_settings->Geometry.WorldUnitPixels, false, true, max_logical_frame)};
 
     if (!lighting_layout || !view_layout) {
         return;
@@ -2984,7 +2986,7 @@ auto ModelInstance::GetBonePos(hstring bone_name, vec3 local_offset, nptr<float3
     }
 
     if (view_depth) {
-        float32_t depth {pos.z * _modelMngr->_settings->Render.ModelProjFactor / const_numeric_cast<float32_t>(FRAME_SCALE)};
+        float32_t depth {pos.z * _modelMngr->_settings->Geometry.WorldUnitPixels / const_numeric_cast<float32_t>(FRAME_SCALE)};
 
         if (!std::isfinite(depth)) {
             return std::nullopt;

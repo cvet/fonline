@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/content/model-animation.html
 ---
 
 # Метаданные и длительность анимаций моделей
-<!-- docs-translation: {"document_id":"model-animation","locale":"ru","source_path":"Docs/en/how-to/content/model-animation.md","source_sha256":"dba405e030270bf1bdd7adfe4e1a5207c10b36347638876becc020a51230b335"} -->
+<!-- docs-translation: {"document_id":"model-animation","locale":"ru","source_path":"Docs/en/how-to/content/model-animation.md","source_sha256":"f67d771c4883fe27179f5a2596233f2eb95b9896d03e194af146b9f22eabaf9f"} -->
 Это руководство описывает переиспользуемый контракт FOnline, который преобразует исходные анимации моделей, события их клипов и пары `(state, action)` в клиентский runtime rig и общие метаданные эффективного цикла. Оно следует текущим реализациям source loader, converter, `ModelInfoBaker`, клиентского lookup, регистрации общих метаданных, script exports и тестов движка. Подключающий проект может определять свои имена моделей, правила использования animation enum, игровое время и fallback policy, но не должен повторно реализовывать lookup движка или разбирать приватные baked payloads.
 
 ## Статус контракта
@@ -34,7 +34,7 @@ permalink: /Docs/ru/how-to/content/model-animation.html
 
 Native-перечисления `CritterStateAnim` и `CritterActionAnim` объявляют только `None = 0`. Остальные значения, имена и игровой смысл принадлежат метаданным проекта; числовые пары в примерах заданы проектом.
 
-`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` независимо выбирает идентификаторы и параметры проигрывания. `CritterAnimationContext` передаёт Default, Moving, MovingBack, TurnLeft, TurnRight, Action или Preview; редакторский предпросмотр использует настроенную пару непосредственно. Направление и поворот тела остаются общей геометрией. Движок не подставляет именованные walk/run/idle/death по идентификатору или состоянию существа.
+`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` независимо выбирает идентификаторы и параметры проигрывания. `CritterAnimationContext` передаёт Default, Moving, MovingBack, TurnLeft, TurnRight или Action. Инструменты показывают существо вне карты в [позе покоя](#поза-покоя), не вызывая подписчика. Направление и поворот тела остаются общей геометрией. Движок не подставляет именованные walk/run/idle/death по идентификатору или состоянию существа.
 
 `movingSpeed` — скорость плана движения, делённая на масштаб модели для 3D. Сетевая компенсация задержки отдельно ускоряет время движения. `CritterAnimationFlags::Freeze` удерживает `normalizedPosition` в [0,1]; `Movement` согласует 2D-кадры и визуальные смещения с мировым движением независимо от номера действия. Freeze имеет приоритет. Скорость должна быть конечной и положительной; она умножает скорость авторского клипа и поправки экземпляра/глобального проигрывания. Замороженное действие в очереди сохраняется до явной остановки; обычное действие проигрывается один раз. Позы по состоянию существа и пороги ходьбы/бега выбирает подписчик проекта.
 
@@ -45,8 +45,6 @@ Native-перечисления `CritterStateAnim` и `CritterActionAnim` объ
 Во время смены направления callback выбора анимации также может выгрузить карту или заменить модель. Персонаж и модель остаются живыми до возврата callback, а прерванная смена направления не вызывает повторный выбор для уничтоженного персонажа.
 
 Незамороженный поворот завершается по оставшейся длительности клипа от выбранного нормализованного начала. Изменение скорости пересчитывает срок завершения от текущей позиции.
-
-`Animation.PreviewStateAnim` и `Animation.PreviewActionAnim` по умолчанию равны 0/0. Mapper и AnimationViewer используют именно эту пару. `ModelInfoBaker` предпочитает её bounds, затем bounds первого доступного клипа (или статические bounds при отсутствии клипов); ни одна числовая пара не считается позой покоя. Отчёт baking считает точные совпадения в `viewBoundsPreview`. Проект должен явно настроить нужную пару предпросмотра.
 
 ## Авторские события клипа
 
@@ -158,6 +156,14 @@ effective_duration_ms = round((clip_duration_seconds / AnimSpeed) * 1000)
 
 Например, clip длительностью 1 секунда с `AnimSpeed ... 2` даёт `500 ms`. Результат до округления должен быть конечным, больше нуля и не превышать signed 32-bit millisecond maximum. Положительный результат меньше миллисекунды, который округляется до нуля, отклоняется. Runtime movement-speed scaling применяется отдельно во время воспроизведения animation клиентом и не запекается в это значение.
 
+### Поза покоя
+
+Первая запись `Anim` с положительной длительностью клипа задаёт позу покоя модели. Записи шаблона считаются на месте его `Include`. Этот клип показывают предпросмотр существ в Mapper, Animation Viewer между клипами и фигура в Geometry Viewer. Ни одна числовая пара не считается позой покоя. Описание без клипов показывает bind pose. Существо на карте играет клипы, которые выбирает проект, и в Mapper, и в игре.
+
+Baker записывает bounds клипа покоя как view bounds модели, а если клипов нет — bounds статической геометрии. По ним модель вписывается в кадр интерфейса и ставится имя над её головой.
+
+Объявляйте клип покоя первым. Если описание объявляет клипы выше `Include` своего шаблона, повторите клип покоя над ними: из одинаковых tuples действует первый.
+
 ### Преобразование source и исключения для geometry
 
 `ModelInfoBaker` загружает выбранные source assets через один `ModelSourceAssetCache` на bake, проверяет freshness source и baked mesh, анализирует skeleton compatibility и преобразует выбранные clips в canonical runtime rig. Animation-only joints могут добавлять совместимые canonical joints, не становясь physical mesh bones. Несовместимые roots, parents, transforms, names, limits или clip data приводят к ошибке до записи output.
@@ -210,7 +216,7 @@ ActionAnimEqual 4 6
 4. materializes input tuples по одношаговым правилам aliases;
 5. записывает model sections в детерминированном порядке source paths.
 
-Generated metadata file содержит по одной section на каждый конкретный model path. Параллельные массивы `StateAnimations`, `ActionAnimations` и `DurationsMs` хранят effective durations, а `Events` — события клипа каждой пары с долями её цикла. Bounds schema version 2 также хранит aggregate model bounds, project-selected preview view bounds и параллельные per-animation bounds arrays. И это представление, и byte streams model-info/rig являются приватными baker/runtime contracts. Game scripts должны использовать typed engine methods, а не читать их.
+Generated metadata file содержит по одной section на каждый конкретный model path. Параллельные массивы `StateAnimations`, `ActionAnimations` и `DurationsMs` хранят effective durations, а `Events` — события клипа каждой пары с долями её цикла. Bounds schema version 2 также хранит aggregate model bounds, view bounds [клипа покоя](#поза-покоя) и параллельные per-animation bounds arrays в порядке записей `Anim`. И это представление, и byte streams model-info/rig являются приватными baker/runtime contracts. Game scripts должны использовать typed engine methods, а не читать их.
 
 Поведение не ветвится по resource `PackName`: любой resource pack, выбирающий `ModelInfo`, может создать таблицу. Размещайте результирующий pack на каждой runtime side, вызывающей общий duration API. Распространённая конфигурация отправляет metadata моделей серверу и клиенту, но оставляет mesh, texture и rendering assets только в client packs.
 

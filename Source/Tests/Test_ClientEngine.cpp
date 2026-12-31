@@ -3,6 +3,7 @@
 
 #include "Common.h"
 
+#include "CritterPreviewSprite.h"
 #include "EffekseerCompiler.h"
 #include "EffekseerExtension.h"
 #include "ItemHexView.h"
@@ -1888,7 +1889,7 @@ TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
     model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -1953,7 +1954,7 @@ TEST_CASE("MountedRiderReservesItsAttachmentsForThePlayingClipOnly")
     model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, attached_path, &attached_blob, true, {}, 0.0f, nullptr, description));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 64.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 64.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -2065,11 +2066,11 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
     REQUIRE(shadowless_bounds);
 
     constexpr float32_t blur {6.0f};
-    BakerTests::OverrideSetting(settings.Render.ModelShadowBlur, blur);
+    BakerTests::OverrideSetting(settings.Model.ShadowBlur, blur);
 
     // The project-wide switch reserves nothing for the shadow either, blur margin included
     {
-        BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
+        BakerTests::OverrideSetting(settings.Model.DisableShadows, true);
         auto client {MakeClientEngine(settings, MakeClientTestResources(model_resources))};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
         auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -2085,7 +2086,7 @@ TEST_CASE("ModelSpriteBoundsGrowWithTheShadowBlurAndTheBlurredShadowDraws")
         CHECK(disabled_bounds->Pivot == shadowless_bounds->Pivot);
     }
 
-    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, false);
+    BakerTests::OverrideSetting(settings.Model.DisableShadows, false);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -2321,7 +2322,7 @@ TEST_CASE("ModelDefaultLinkDisablesItsOwnMeshes")
     // Guard the fixture: the layout must come from the declared +/-1 bounds, or the far triangle is already
     // inside the frame and the check below would pass without proving anything
     isize32 layout_size {model->GetDrawSize()};
-    int32_t bounds_span_limit {iround<int32_t>(6.0f * client->Settings->Render.ModelProjFactor)};
+    int32_t bounds_span_limit {iround<int32_t>(6.0f * client->Settings->Geometry.WorldUnitPixels)};
     REQUIRE(layout_size.width <= bounds_span_limit);
     REQUIRE(layout_size.height <= bounds_span_limit);
 
@@ -2393,7 +2394,7 @@ TEST_CASE("BoneMapAnchorPreservesTheCarrierAndModelDepth")
     resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh, {}, {}, nullptr, false, {}, 0.0f, nullptr, DESCRIPTION));
     resources.emplace_back("AnchorSprite.png", BakerTests::MakeMinimalBakedSprite(8, 8));
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     ProtoMap proto {client->Hashes.to_hashed_string("BoneAnchorMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
@@ -2643,8 +2644,7 @@ TEST_CASE("ModelBoneDepthKeepsThePosedPoint")
     resources.emplace_back(string {MESH_PATH}, mesh);
     resources.emplace_back(string {MODEL_PATH}, MakeRuntimeModelDescription(MODEL_PATH, MESH_PATH, mesh, {}, {}, nullptr, false, {}, 0.0f, nullptr, DESCRIPTION));
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
-    BakerTests::OverrideSetting(settings.Geometry.MapCameraAngle, GameSettings::MAP_CAMERA_ANGLE);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -2793,7 +2793,7 @@ TEST_CASE("ModelParticleEmitsAtItsBoneBeforeAnotherPose")
     resources.emplace_back(string {particle_path}, std::move(particle.Binary));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -3823,22 +3823,22 @@ TEST_CASE("ModelSpriteHitTestReadsItsMaskFromTheAtlas")
     CHECK_FALSE(model_spr->IsHitTest({model_spr->GetSize().width, 0}));
 }
 
+// Counts the indices of each combined mesh the model effect draws, which is the only public trace of the geometry
+class RecordingModelEffect final : public RenderEffect
+{
+public:
+    RecordingModelEffect() :
+        RenderEffect(EffectUsage::Model, "Effects/Test_RecordingModel.fofx", [](string_view name) -> string { return name.ends_with("-info") ? "[EffectInfo]\n" : "[Effect]\nPasses = 1\n"; })
+    {
+    }
+
+    void DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t, optional<size_t>, nptr<const RenderTexture>) override { IndexCounts.emplace_back(dbuf->IndCount); }
+
+    vector<size_t> IndexCounts {};
+};
+
 TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
 {
-    // Counts the indices of each combined mesh the model effect draws, which is the only public trace of the geometry
-    class RecordingModelEffect final : public RenderEffect
-    {
-    public:
-        RecordingModelEffect() :
-            RenderEffect(EffectUsage::Model, "Effects/Test_RecordingModel.fofx", [](string_view name) -> string { return name.ends_with("-info") ? "[EffectInfo]\n" : "[Effect]\nPasses = 1\n"; })
-        {
-        }
-
-        void DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t, optional<size_t>, nptr<const RenderTexture>) override { IndexCounts.emplace_back(dbuf->IndCount); }
-
-        vector<size_t> IndexCounts {};
-    };
-
     struct GeometryCase
     {
         size_t Medium {};
@@ -3880,8 +3880,8 @@ TEST_CASE("ModelSpriteSwitchesQualityWithoutMovingTheAtlasCrop")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
-    BakerTests::OverrideSetting(settings.Render.ModelDisableShadows, true);
+    BakerTests::OverrideSetting(settings.Model.Quality, "Automatic");
+    BakerTests::OverrideSetting(settings.Model.DisableShadows, true);
     RecordingModelEffect effect {};
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -3945,7 +3945,7 @@ TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
+    BakerTests::OverrideSetting(settings.Model.Quality, "Automatic");
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
@@ -3980,8 +3980,8 @@ TEST_CASE("ModelSpriteQualitySwitchKeepsTheAccumulatedLightingFrame")
 TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
 {
     // Neither the fixed nor the performance mode ever draws the detail level, so an unreadable detail file cannot affect them
-    int32_t mode {GENERATE(MODEL_QUALITY_FIXED, MODEL_QUALITY_PERFORMANCE)};
-    CAPTURE(mode);
+    string_view quality {GENERATE(as<string_view> {}, "Fixed", "Performance")};
+    CAPTURE(quality);
 
     constexpr string_view mesh_path {"Models/NoDetail.fbx"};
     constexpr string_view model_path {"Models/NoDetail.fo3d"};
@@ -3993,7 +3993,7 @@ TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelQuality, mode);
+    BakerTests::OverrideSetting(settings.Model.Quality, quality);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto sprite {client->ResMngr.LoadSprite(client->Hashes.to_hashed_string(model_path), AtlasType::MapSprites, true).dyn_cast<ModelSprite>()};
@@ -4005,7 +4005,124 @@ TEST_CASE("ModelQualityModesWithoutCloseUpsIgnoreTheDetailFile")
 
     // The fixed mode has no scheduler, so every movement step still brings a new pose
     model->AddMoveOffset(ipos32 {4, 2});
-    CHECK(model->NeedForceDraw() == (mode == MODEL_QUALITY_FIXED));
+    CHECK(model->NeedForceDraw() == (quality == "Fixed"));
+}
+
+TEST_CASE("ModelQualityIsSelectedByItsWord")
+{
+    using Catch::Matchers::ContainsSubstring;
+    using Catch::Matchers::MessageMatches;
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    auto resolve {[&](string_view word) -> int32_t {
+        BakerTests::OverrideSetting(settings.Model.Quality, word);
+        ModelSpriteFactory factory {&client->SprMngr, &client->ResMngr, client->Settings, client, &client->EffectMngr, &client->GameTime, client};
+        return factory.GetModelMngr()->GetQuality();
+    }};
+
+    SECTION("EveryWordThatTheBakerAcceptsSelectsItsOwnMode")
+    {
+        // The baker checks a configuration against this list, so the two may not disagree
+        const_span<string_view> words {GlobalSettings::GetSettingWords(SettingNames::Model_Quality)};
+        map<string_view, int32_t> modes {};
+
+        for (string_view word : words) {
+            CAPTURE(word);
+            modes.emplace(word, resolve(word));
+        }
+
+        CHECK(modes == map<string_view, int32_t> {{"Fixed", MODEL_QUALITY_FIXED}, {"Automatic", MODEL_QUALITY_AUTOMATIC}, {"Maximum", MODEL_QUALITY_MAXIMUM}, {"Balanced", MODEL_QUALITY_BALANCED}, {"Performance", MODEL_QUALITY_PERFORMANCE}});
+    }
+
+    SECTION("EmptyWordIsTheFixedMode")
+    {
+        CHECK(resolve("") == MODEL_QUALITY_FIXED);
+    }
+
+    SECTION("UnknownWordIsRefusedWithTheAllowedOnes")
+    {
+        for (string_view word : {"1", "automatic", "Fixed Balanced"}) {
+            CAPTURE(word);
+            CHECK_THROWS_MATCHES(resolve(word), SettingsException, MessageMatches(ContainsSubstring("expected Fixed, Automatic, Maximum, Balanced or Performance") && ContainsSubstring("Model.Quality") && ContainsSubstring(std::string {word})));
+        }
+    }
+}
+
+TEST_CASE("CritterPreviewRestsInTheFirstClipOfItsModel")
+{
+    constexpr string_view mesh_path {"Models/RuntimeInstance.fbx"};
+    constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
+    constexpr string_view ordered_clips {"BoundsActionAnimations = 1 3 5 17"};
+    auto mesh_blob {MakeRuntimeModelTriangleMesh()};
+    auto default_info {MakeUnitTestModelAnimationInfo(model_path)};
+    string animation_info {default_info.begin(), default_info.end()};
+    size_t clips_pos {animation_info.find(ordered_clips)};
+    REQUIRE(clips_pos != string::npos);
+    animation_info.replace(clips_pos, ordered_clips.size(), "BoundsActionAnimations = 3 1 5 17");
+
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, vector<uint8_t> {animation_info.begin(), animation_info.end()});
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto proto {client->GetProtoCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"))};
+    REQUIRE(proto);
+
+    auto preview {CritterPreviewSprite::LoadIdle(*client, client->ResMngr, client->CritterFrames, *proto, mdir {int16_t {210}}).dyn_cast<ModelSprite>()};
+    REQUIRE(preview);
+    CHECK(preview->GetModel()->GetStateAnim() == static_cast<CritterStateAnim>(1));
+    CHECK(preview->GetModel()->GetActionAnim() == static_cast<CritterActionAnim>(3));
+
+    // Only a model description orders its clips, so a critter of sprite frames rests in the empty pair
+    CHECK(CritterPreviewSprite::GetRestingAnimation(*client, client->Hashes.to_hashed_string("Critters/Frames.fofrm")) == std::make_pair(CritterStateAnim::None, CritterActionAnim::None));
+}
+
+TEST_CASE("MapperModeStartsTheModelOfEveryAddedCritter")
+{
+    constexpr string_view mesh_path {"Models/RuntimeInstance.fbx"};
+    constexpr string_view model_path {"Models/RuntimeInstance.fo3d"};
+    auto mesh_blob {MakeRuntimeModelTriangleMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob));
+
+    auto settings {MakeClientTestSettings()};
+    RecordingModelEffect effect {};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    client->EffectMngr.Effects.SkinnedModel = &effect;
+    client->EffectMngr.Effects.SkinnedModelDefault = &effect;
+    ProtoMap proto {client->Hashes.to_hashed_string("StartMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {16, 16});
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, make_ptr(&proto), isize32 {320, 200}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    SECTION("CritterOfAMapFile")
+    {
+        map->LoadFromFile("StartMap", "StartMap.fomap", "[ProtoMap]\nSize = 16 16\n\n[$Name/Critter]\n$Id = 1\n$Proto = UnitTestModelCritter\nDir = 0\nHex = 8 8\n");
+    }
+    SECTION("CritterPlacedByTheUser")
+    {
+        (void)map->AddMapperCritter(client->Hashes.to_hashed_string("UnitTestModelCritter"), mpos {8, 8}, mdir {0}, nullptr);
+    }
+
+    REQUIRE(map->GetCritters().size() == 1);
+    auto model {map->GetCritters().front()->GetModel()};
+    REQUIRE(model);
+
+    // A model draws nothing until its meshes are generated
+    model->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
+    model->PoseSpriteFrame(true);
+    model->DrawSpriteFrame(ModelSpritePasses::Body);
+    CHECK_FALSE(effect.IndexCounts.empty());
 }
 
 TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
@@ -4020,7 +4137,7 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, {}, nullptr, true, {}, 0.0f, nullptr, description));
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     BakerTests::OverrideSetting(settings.View.MapZoomEnabled, true);
 
     auto make_map {[](ptr<ClientEngine> client, ptr<const ProtoMap> proto) -> refcount_ptr<MapView> {
@@ -4051,9 +4168,9 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
     {
         // The performance mode fixes the level and target rate of every group whatever the population is.
         // Walkers on screen share both with actors, and walkers off screen with idle critters on screen
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_PERFORMANCE);
+        BakerTests::OverrideSetting(settings.Model.Quality, "Performance");
         // A capped step advances the game by 40 ms and a fraction, so 25 of them cover one second on a machine of any speed
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 40);
         constexpr int32_t steps {25};
 
         auto client {make_client()};
@@ -4146,8 +4263,8 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 
     SECTION("OnlyVisibleCrittersCountAndACloseViewGainsALevel")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+        BakerTests::OverrideSetting(settings.Model.Quality, "Automatic");
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 10);
 
         auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -4188,8 +4305,8 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 
     SECTION("OffScreenCrittersDoNotFollowTheRateOfAQuietView")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 10);
+        BakerTests::OverrideSetting(settings.Model.Quality, "Automatic");
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 10);
 
         auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -4232,9 +4349,14 @@ TEST_CASE("MapSchedulesModelSpritesByWhatTheirCrittersDo")
 
     SECTION("AKnownFrameCapIsNotLoad")
     {
-        BakerTests::OverrideSetting(settings.Render.ModelQuality, MODEL_QUALITY_AUTOMATIC);
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 40);
-        BakerTests::OverrideSetting(settings.Render.FixedFPS, 30);
+        BakerTests::OverrideSetting(settings.Model.Quality, "Automatic");
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 40);
+
+        // A script changes the cap of the running application, while the setting keeps the value of the start
+        int32_t start_cap {GetApp()->GetFrameRateCap()};
+        auto restore_cap {scope_exit([start_cap]() noexcept { GetApp()->SetFrameRateCap(start_cap); })};
+        GetApp()->SetFrameRateCap(30);
+        REQUIRE(settings.Render.FrameRateCap != 30);
 
         auto client {make_client()};
         auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -4376,8 +4498,8 @@ TEST_CASE("ClientCritterAttachedIdsSnapshotIncludesUnloadedIdsAndSurvivesListCha
 TEST_CASE("ClientDirectMoveHoldPreservesPlaybackUntilTheNextFrame", "[client][movement]")
 {
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 5);
-    BakerTests::OverrideSetting(settings.Client.MoveCatchUpRate, 2.0f);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 5);
+    BakerTests::OverrideSetting(settings.ClientMovement.CatchUpRate, 2.0f);
     auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -5708,7 +5830,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
     auto resources {MakeBoneChainModelResources({{string {model_path}, "RotationBone Nozzle 0.6\nSeat Limb\nAnim 401 509 ModelFile Base\n"}})};
     auto settings {MakeClientTestSettings()};
     constexpr int32_t frame_cap {650};
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, frame_cap);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -5724,9 +5846,9 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
     // A stalled machine must not move the animations past the compared poses
     auto advance_short_frame {[&](int32_t max_frame_ms) {
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, max_frame_ms);
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, max_frame_ms);
         client->GameTime.FrameAdvance(true);
-        BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, frame_cap);
     }};
     auto pose {[&] {
         coarse_sleep(std::chrono::milliseconds {5});
@@ -6637,7 +6759,7 @@ TEST_CASE("ModelAnimationUsesProjectLocomotionAndFrozenPose")
 
     SECTION("NestedInitializerDirectionWinsOverTheOuterSelection")
     {
-        float32_t turn_threshold {client->Settings->Render.CritterTurnAngle};
+        float32_t turn_threshold {client->Settings->Model.BodyTurnThreshold};
         CAPTURE(turn_threshold);
         REQUIRE(std::isfinite(turn_threshold));
         REQUIRE(turn_threshold >= 0.0f);
@@ -7004,7 +7126,7 @@ TEST_CASE("DrivenBoneEventServesEveryAdvancedPose")
     auto resources {MakeBoneChainModelResources({{"Models/RuntimeInstance.fo3d", "DrivenBone Nozzle Z 30\nDrivenBone Limb Z 30\nSeat Limb\nAnim 401 509 ModelFile Base\n"}})};
     auto settings {MakeClientTestSettings()};
     constexpr int32_t frame_cap {10};
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, frame_cap);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -7395,7 +7517,7 @@ TEST_CASE("MovementClipOwnsTheBonesOutsideTheTurnedPart")
     })};
     auto settings {MakeClientTestSettings()};
     constexpr int32_t frame_cap {250};
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, frame_cap);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -7512,7 +7634,7 @@ TEST_CASE("MountedModelMayLeaveItsSeatDuringItsOwnPose")
     auto resources {MakeBoneChainModelResources({{"Models/RuntimeInstance.fo3d", "RotationBone Nozzle 0.6\nDrivenBone Limb Z 30\nSeat Limb\nAnim 401 509 ModelFile Base\n"}})};
     auto settings {MakeClientTestSettings()};
     constexpr int32_t frame_cap {80};
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, frame_cap);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, frame_cap);
 
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -7658,6 +7780,71 @@ TEST_CASE("MountedModelMayLeaveItsSeatDuringItsOwnPose")
     CHECK_NOTHROW(rider->GetModel()->GetRoot()->PoseSpriteFrame(true));
 }
 
+TEST_CASE("AttachmentMayLeaveItsCarrierDuringThePoseOfARider")
+{
+    constexpr string_view mesh_path {"Models/CarrierAttachment.fbx"};
+    constexpr string_view attached_path {"Models/CarrierAttachmentItem.fbx"};
+    constexpr string_view model_path {"Models/CarrierAttachment.fo3d"};
+    constexpr string_view description {"Model CarrierAttachment.fbx\nSeat Limb\nDrivenBone Limb Z 30\nLayer 3\nValue 1 Attach CarrierAttachmentItem.fbx Link Limb\nAnim 1 1 CarrierAttachment.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto attached_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> resources {};
+    resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    resources.emplace_back(string {mesh_path}, mesh_blob);
+    resources.emplace_back(string {attached_path}, attached_blob);
+    resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, attached_path, &attached_blob, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    RecordingModelEffect effect {};
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    client->EffectMngr.Effects.SkinnedModel = &effect;
+    client->EffectMngr.Effects.SkinnedModelDefault = &effect;
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+
+    auto play {[](ptr<ModelInstance> model, bool with_attachment) {
+        int32_t layers[MODEL_LAYERS_COUNT] {};
+        layers[3] = with_attachment ? 1 : 0;
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), layers, 0.0f, ModelAnimFlags::None);
+    }};
+
+    // The rider joins first, so the pose of the carrier reaches the attachment after it
+    auto carrier {factory->GetModelMngr()->CreateModel(model_path)};
+    REQUIRE(carrier);
+    carrier->StartMeshGeneration();
+    carrier->SetupFrame(isize32 {128, 128}, ipos32 {64, 96});
+    auto rider {carrier->MountModel(client->Hashes.to_hashed_string(model_path), client->Hashes.to_hashed_string("Limb"))};
+    play(rider, false);
+    play(carrier.as_ptr(), true);
+
+    auto count_drawn_indices {[&]() -> size_t {
+        effect.IndexCounts.clear();
+        carrier->DrawSpriteFrame(ModelSpritePasses::Body);
+        return std::accumulate(effect.IndexCounts.begin(), effect.IndexCounts.end(), size_t {0});
+    }};
+
+    carrier->PoseSpriteFrame(true);
+    size_t indices_with_attachment {count_drawn_indices()};
+
+    bool armed {true};
+    rider->SetDrivenAngleCallback([&](hstring, timespan, float32_t, float32_t&) {
+        if (std::exchange(armed, false)) {
+            play(carrier.as_ptr(), false);
+        }
+    });
+
+    coarse_sleep(std::chrono::milliseconds {5});
+    client->GameTime.FrameAdvance(true);
+    carrier->PoseSpriteFrame(true);
+    CHECK_FALSE(armed);
+
+    // The dropped model is released after the pose and leaves the meshes of the carrier alone
+    size_t indices_without_attachment {count_drawn_indices()};
+    CHECK(indices_without_attachment > 0);
+    CHECK(indices_without_attachment < indices_with_attachment);
+}
+
 #endif
 
 TEST_CASE("ClientUserConfigUsesTheLoadedLocalSettingsSource", "[client][settings]")
@@ -7667,14 +7854,14 @@ TEST_CASE("ClientUserConfigUsesTheLoadedLocalSettingsSource", "[client][settings
     auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
     string config_path {strex(root).combine_path("Startup.fomain").str()};
     // The saved languages must be baked, or the saved-language fallback replaces them
-    REQUIRE(fs::write_file(config_path, "Common.CachePath = CacheA\nClient.Language = russ\nBaking.BakeLanguages = russ engl ru18:russ en18:engl\n"));
+    REQUIRE(fs::write_file(config_path, "Common.CachePath = CacheA\nClient.Language = russ\nCommon.Languages = russ engl ru18:russ en18:engl\n"));
     CacheStorage original_cache {fs::make_writable_path(root, "CacheA")};
     original_cache.SetString(LOCAL_CONFIG_NAME, "Common.CachePath = CacheB\nClient.Language = ru18\n");
 
     auto settings {MakeClientTestSettings()};
     settings.ApplyWritableRoot(root);
     settings.SetSettingValue(SettingNames::Common_CachePath, "CacheA");
-    settings.SetSettingValue(SettingNames::Baking_BakeLanguages, "russ engl ru18:russ en18:engl");
+    settings.SetSettingValue(SettingNames::Common_Languages, "russ engl ru18:russ en18:engl");
     char program[] {"client_settings_test"};
     vector<CommandLineArg> local_args {program};
     ApplyAppSettingsOverrides(settings, CommandLineArgs {local_args});
@@ -7769,6 +7956,36 @@ TEST_CASE("ClientUserConfigReportsFailedWrites", "[client][settings]")
     }
 
     CHECK(fs::is_dir(strex(cache_path).combine_path(LOCAL_CONFIG_NAME).str()));
+}
+
+TEST_CASE("ClientUserConfigRefusesRetiredNames", "[client][settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    constexpr auto refusal {"View.ScreenWidth is retired: write Window.Width"};
+    bool map_options {GENERATE(false, true)};
+    string root {MakeTempClientResourceDir("user_config_retired_name")};
+    auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+    auto settings {MakeClientTestSettings()};
+    settings.ApplyWritableRoot(root);
+    settings.SetSettingValue(SettingNames::Common_CachePath, "CacheA");
+
+    CacheStorage cache {fs::make_writable_path(root, "CacheA")};
+    cache.SetString(LOCAL_CONFIG_NAME, "Client.Language = engl\n");
+
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+
+    if (map_options) {
+        map<string, string> options {{"Client.Language", "russ"}, {"View.ScreenWidth", "1024"}};
+        CHECK_THROWS_WITH(Client_Game_SetUserConfig(client, options), Catch::Matchers::ContainsSubstring(refusal));
+    }
+    else {
+        vector<string> options {"Client.Language", "russ", "View.ScreenWidth", "1024"};
+        CHECK_THROWS_WITH(Client_Game_SetUserConfig(client, options), Catch::Matchers::ContainsSubstring(refusal));
+    }
+
+    CHECK(cache.GetString(LOCAL_CONFIG_NAME) == "Client.Language = engl\n");
 }
 
 TEST_CASE("ClientQueued2DActionCanBeCanceledDuringFrameResolution")

@@ -232,8 +232,8 @@ void CapturingRenderEffect::DrawBuffer(ptr<RenderDrawBuffer> dbuf, size_t start_
 CapturingAppRender::CapturingAppRender(ptr<GlobalSettings> settings) :
     _capture {safe_alloc::make_shared<EffekseerDrawCapture>()}
 {
-    _screen.Size = {settings->View.ScreenWidth, settings->View.ScreenHeight};
-    _screen.Fullscreen = settings->Render.Fullscreen;
+    _screen.Size = {settings->Window.Width, settings->Window.Height};
+    _screen.Fullscreen = settings->Window.Fullscreen;
     _renderer.Init(*settings, &_screen, nullptr);
 }
 
@@ -955,6 +955,44 @@ TEST_CASE("A particle sprite drops scene lighting when switched to the atlas", "
     sprite.SetDrawInScene(false);
     sprite.DrawToAtlas();
     CHECK(first_color() == authored);
+}
+
+// The rig adds these resources after the effect, so the file with the same path takes its place
+static auto MakeEffekseerFixtureWithBounds(const vec3& position_min, const vec3& position_max, float32_t billboard_radius) -> map<string, vector<uint8_t>>
+{
+    vector<uint8_t> effect_data {ParticleTests::MakeSimpleSpriteFixedYAxisEffect()};
+    AppendEffekseerBoundsTrailer(effect_data, position_min, position_max, billboard_radius);
+
+    map<string, vector<uint8_t>> resources {};
+    resources.emplace(EffekseerFixturePath, std::move(effect_data));
+    return resources;
+}
+
+TEST_CASE("Particle facade takes the sprite frame from the baked bounds", "[particle][effekseer-runtime][particle-sprites]")
+{
+    EffekseerRuntimeTestSettings settings {};
+
+    SECTION("TheFrameHoldsTheTiltedBoxWithItsBillboardsAndMargin")
+    {
+        EffekseerRuntimeTestRig rig {EffekseerFixturePath, ParticleTests::MakeSimpleSpriteFixedYAxisEffect(), MakeEffekseerFixtureWithBounds({-1.0f, 0.0f, 0.0f}, {3.0f, 2.0f, 0.0f}, 0.5f)};
+        optional<ParticleSystem> system {rig.CreateManagedSystem()};
+        REQUIRE(system);
+
+        ParticleSpriteFrame frame {system->ComputeSpriteFrame(settings)};
+        float32_t unit_pixels {settings.Geometry.WorldUnitPixels};
+        float32_t tilted_height {2.0f * std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+        CHECK(frame.DrawSize == isize32 {iround<int32_t>(5.0f * unit_pixels) + 4, iround<int32_t>((tilted_height + 1.0f) * unit_pixels) + 4});
+        CHECK(frame.Offset == ipos32 {iround<int32_t>(unit_pixels), iround<int32_t>(0.5f * unit_pixels) + 2});
+    }
+
+    SECTION("DamagedBoundsAreAnError")
+    {
+        EffekseerRuntimeTestRig rig {EffekseerFixturePath, ParticleTests::MakeSimpleSpriteFixedYAxisEffect(), MakeEffekseerFixtureWithBounds(vec3 {1.0f}, vec3 {-1.0f}, 0.5f)};
+        optional<ParticleSystem> system {rig.CreateManagedSystem()};
+        REQUIRE(system);
+
+        CHECK_THROWS_AS(system->ComputeSpriteFrame(settings), VerificationException);
+    }
 }
 
 TEST_CASE("Particle facade reapplies scale to an active Effekseer runtime", "[particle][effekseer-runtime]")
@@ -3642,7 +3680,7 @@ TEST_CASE("NestedModelParticleUsesRootAtlasProjection", "[model-child-pose-parti
     vector<uint8_t> parent {MakeRuntimeModelDescription(parent_path, mesh_path, mesh, {}, child_path, &child, true, {}, 0.0f, &animation_info, "Model NestedParticle.fbx\nAnim 1 1 ModelFile Base\nLayer 3\nValue 1 Attach NestedParticleChild.fo3d\n", particle_bake_resources, "Model NestedParticle.fbx\nLayer 3\nValue 1 AttachParticles Particles/NestedParticle.efk Link Limb\n")};
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NestedParticleProjection")};
     AddEffekseerRuntimeTestResources(*source, particle_path, std::move(raw_particle));
     source->AddFile("Effects/3D_Skinned.fofx-1-info", "[EffectInfo]\nProjBuf = 0\nModelBuf = 1\nModelAnimBuf = 2\n");
@@ -3720,7 +3758,7 @@ TEST_CASE("LinkedChildNozzleFollowsParentJoint", "[model-child-pose-particles]")
     vector<uint8_t> parent {MakeRuntimeModelDescription(parent_path, mesh_path, mesh, {}, child_mesh_path, &child_mesh, true, {}, 0.0f, &animation_info, "Model NestedParticle.fbx\nAnim 1 1 ModelFile Base\nLayer 3\nValue 1 Attach NestedParticleEquipment.fbx\n", particle_bake_resources)};
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("NestedParticleProjection")};
     AddEffekseerRuntimeTestResources(*source, particle_path, std::move(raw_particle));
     source->AddFile("Effects/3D_Skinned.fofx-1-info", "[EffectInfo]\nProjBuf = 0\nModelBuf = 1\nModelAnimBuf = 2\n");
@@ -3792,7 +3830,7 @@ TEST_CASE("ModelPrewarmPlacesWorldParticlesAtTheirAttachmentBone", "[model-child
     vector<uint8_t> parent {MakeRuntimeModelDescription(parent_path, mesh_path, mesh, {}, {}, nullptr, true, {}, 0.0f, &animation_info, "Model PrewarmParticle.fbx\nAnim 1 1 ModelFile Base\nLayer 3\nValue 1 AttachParticles Particles/PrewarmParticle.efk Link Limb\n", particle_bake_resources)};
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PrewarmParticlePlacement")};
     AddEffekseerRuntimeTestResources(*source, particle_path, std::move(raw_particle));
     source->AddFile("Effects/3D_Skinned.fofx-1-info", "[EffectInfo]\nProjBuf = 0\nModelBuf = 1\nModelAnimBuf = 2\n");
@@ -3867,7 +3905,7 @@ TEST_CASE("ModelChildPoseParticleRegressionCallbackBirthReplayAndFiniteRetiremen
     using namespace ClientEngineTests;
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
 
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ChildProjectionRegressionLifecycle")};
     vector<pair<string, vector<uint8_t>>> resources {};
@@ -4123,7 +4161,7 @@ TEST_CASE("ModelChildPoseParticleRegressionChildRemovalAndParentReuse", "[model-
     using namespace ClientEngineTests;
 
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
 
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ChildProjectionRegressionRemoval")};
     vector<pair<string, vector<uint8_t>>> resources {};

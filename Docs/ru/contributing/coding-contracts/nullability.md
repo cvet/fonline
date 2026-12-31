@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/nullability.html
 ---
 
 # Nullable-типы
-<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"f493b820dc93551a0b3a21d2de7d6bdf80aaa7cbddcc601f945e02bcf9b9747b"} -->
+<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"2744944bcb0500ee237b1461acdd582562d0c00f442ea61299b29dd942558d0e"} -->
 > Документация принадлежит движку. Эта страница задаёт переиспользуемый контракт компилятора, среды выполнения и нативной границы. Анализаторы на стороне проекта могут вводить более строгие правила написания кода, но частью контракта движка они не являются.
 
 Здесь описаны соглашение о значениях, допускающих null, и его проверка во время выполнения в AngelScript, Managed C#, нативных скриптах C++ и на границе с нативным кодом движка. О скриптовой среде выполнения в целом см. [Скриптовый runtime](../../explanation/scripting-runtime/); о том, каким файлам принадлежат экспортированные нативные методы, см. [Карту методов скриптового API](../../reference/script-api/method-ownership.md).

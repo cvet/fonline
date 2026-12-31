@@ -66,7 +66,7 @@ $Text engl Name = Ignored
     SECTION("BakesProtoTextPacksByTypeLanguageAndInheritedParents")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         OverrideSetting(local_rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
         OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Item:Items", "Critter:Critters", "Map:Maps", "Location:Locations", "Gizmo:Protos"});
         local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}}}}));
@@ -131,7 +131,7 @@ $Text engl Name = Custom gizmo name
     SECTION("NearestLevelWithTextAlongFallbackChainSuppliesValue")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Critters/Raiders.fopro", R"([ProtoCritter]
 $Name = Gunner
@@ -215,7 +215,7 @@ $Text russ Desc = Scout desc ru
     SECTION("NearestLevelAlongFallbackChainCoversRawTextEntries")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"russ", "engl", "ru18:russ", "en18:engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/Fallback.fopro", R"([ProtoItem]
 $Name = FallbackBase
@@ -278,7 +278,7 @@ $Parent = FallbackOverlayParent
     // a display name can silently disagree with the properties beside it
     auto bake_text_diamond {[](string_view child_parents, bool allow_repeated) {
         auto local_rig {safe_alloc::make_unique<TestRig>()};
-        OverrideSetting(local_rig->Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig->Settings.Common.Languages, vector<string> {"engl"});
         OverrideSetting(local_rig->Settings.Baking.AllowRepeatedProtoParents, allow_repeated);
         local_rig->AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig->AddSourceFile("Items/TextDiamond.fopro",
@@ -330,7 +330,7 @@ $Parent = )")
     {
         auto bake_cycle {[](bool allow_repeated) {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
             OverrideSetting(local_rig.Settings.Baking.AllowRepeatedProtoParents, allow_repeated);
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Items/TextCycle.fopro", R"([ProtoItem]
@@ -355,7 +355,7 @@ $Parent = TextCycleA
     SECTION("AcceptsFixedTypeSections")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"FixedType", {{"Blueprint"}}}}));
         local_rig.AddSourceFile("Protos/Blueprint.fopro", R"([Blueprint]
 $Name = VaultDoorBlueprint
@@ -372,7 +372,7 @@ $Text engl Name = Blueprint name
     SECTION("BakeCheckerCanSkipAllProtoTextTargets")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/Checked.fopro", R"([ProtoItem]
 $Name = CheckedItem
@@ -397,7 +397,7 @@ $Text engl Name = Checked
     SECTION("MergesRawTextFilesWithPrototypeText")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/MergedItems.fopro", R"([ProtoItem]
 $Name = MergedItem
@@ -440,7 +440,7 @@ $Text engl Name = Proto name
     SECTION("BakesRawTextFilesWithoutPrototypes")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Texts/Locations.engl.fotxt", "[Locations engl]\nOutpost = \"Outpost\"\n");
 
@@ -458,7 +458,7 @@ $Text engl Name = Proto name
     {
         auto bake_collision {[](string_view raw_text) {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Items/Collision.fopro", R"([ProtoItem]
 $Name = CollisionBase
@@ -488,7 +488,7 @@ $Text engl Name = Base
     {
         auto bake_two_files {[](string_view other_text) {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Texts/Items.engl.fotxt", "[Items engl]\nLoose = \"First file\"\n");
             local_rig.AddSourceFile("Texts/Other.fotxt", string(other_text));
@@ -505,7 +505,7 @@ $Text engl Name = Base
     {
         auto bake_raw {[](string_view raw_text) {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Items/Kept.fopro", R"([ProtoItem]
 $Name = KeptItem
@@ -532,7 +532,7 @@ $Name = KeptItem
     SECTION("RawTextInheritsAlongPrototypeParents")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/Inherit.fopro", R"([ProtoItem]
 $Name = InheritBase
@@ -573,7 +573,7 @@ Item InheritChild Desc = "Child description"
     SECTION("BakeCheckerSeesRawTextWriteTime")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/Timed.fopro", R"([ProtoItem]
 $Name = TimedItem
@@ -597,7 +597,7 @@ $Text engl Name = Timed
     SECTION("RoutesBoundTextsByConfiguredPacks")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Item : Gear", "Location:World", "Map:World"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Content/Routed.fopro", R"([ProtoItem]
@@ -629,7 +629,7 @@ $Name = RoutedLocation
     {
         auto bake_with_packs {[](vector<string> packs, string_view proto_source, string_view raw_text = {}, bool bind_every_entry = false) {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
             OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, std::move(packs));
             local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}}}}));
             local_rig.AddSourceFile("Content/Packs.fopro", string(proto_source));
@@ -675,7 +675,7 @@ $Name = RoutedLocation
     SECTION("FollowsTheBinderOfTheRules")
     {
         TestRig local_rig {};
-        OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+        OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
         local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
         local_rig.AddSourceFile("Items/Bound.fopro", R"([ProtoItem]
 $Name = BoundItem
@@ -809,7 +809,7 @@ $Text engl Name Extra Overflow = Too many
 
         {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {});
             local_rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
             local_rig.AddSourceFile("Items/NoLanguages.fopro", R"([ProtoItem]
 $Name = NoLanguagesItem
@@ -839,7 +839,7 @@ $Text engl Name = Child
 
         {
             TestRig local_rig {};
-            OverrideSetting(local_rig.Settings.Baking.BakeLanguages, vector<string> {"engl"});
+            OverrideSetting(local_rig.Settings.Common.Languages, vector<string> {"engl"});
             OverrideSetting(local_rig.Settings.Baking.ProtoTextPacks, vector<string> {"Gizmo:Protos", "Widget:Protos"});
             local_rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Entity", {{"Gizmo", "HasProtos"}, {"Widget", "HasProtos"}}}}));
             local_rig.AddSourceFile("Custom/Intersections.fopro", R"([ProtoGizmo]

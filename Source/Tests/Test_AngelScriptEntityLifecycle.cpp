@@ -811,7 +811,7 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         REQUIRE(cr->GetPlayer() == player);
 
         // Let the first movement job run before testing the stop request, then keep its next tick outside the test
-        BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+        BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
         mpos start_hex {cr->GetHex()};
         vector<mdir> move_steps(12, mdir {hdir::East});
         vector<uint16_t> control_steps {12};

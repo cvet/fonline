@@ -2062,6 +2062,31 @@ TEST_CASE("MapperProcessesInputEventsAndDrawsFrame")
         mapper->SetCurMode(MapperEngine::CUR_MODE_DEFAULT);
     }
 
+    SECTION("SwitchingEdgeScrollOffStopsTheMap")
+    {
+        ptr<MapView> cur_map {mapper->GetCurMap()};
+        mapper->WindowedMouseScroll = true;
+        mapper->MousePos = {0, 10};
+        REQUIRE(mapper->BeginMapperFrameInput());
+        CHECK(mapper->ScrollMouseLeft);
+        CHECK(cur_map->IsManualScrolling());
+
+        // The cursor stays at the edge, only the switch changes
+        mapper->WindowedMouseScroll = false;
+        REQUIRE(mapper->BeginMapperFrameInput());
+        CHECK_FALSE(mapper->ScrollMouseLeft);
+        CHECK_FALSE(cur_map->IsManualScrolling());
+
+        mapper->WindowedMouseScroll = true;
+        REQUIRE(mapper->BeginMapperFrameInput());
+        CHECK(mapper->ScrollMouseLeft);
+
+        mapper->SetInputLocked(true);
+        REQUIRE(mapper->BeginMapperFrameInput());
+        CHECK_FALSE(mapper->ScrollMouseLeft);
+        CHECK_FALSE(cur_map->IsManualScrolling());
+    }
+
     SECTION("FullEditorFrameRenders")
     {
         // DrawMapperFrame drives the whole editor frame: map draw, interface events and every panel
@@ -3236,13 +3261,9 @@ TEST_CASE("AnimationViewerListsAnimationsInTableOrderSortedAndSearched")
     }
 }
 
-TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
+TEST_CASE("AnimationViewerRestsACritterOfFramesInTheEmptyPair")
 {
-    auto preview_action {static_cast<CritterActionAnim>(GENERATE(509, 600))};
-    auto preview_state {static_cast<CritterStateAnim>(401)};
     auto settings {MakeMapperTestSettings()};
-    BakerTests::OverrideSetting(settings.Animation.PreviewStateAnim, preview_state);
-    BakerTests::OverrideSetting(settings.Animation.PreviewActionAnim, preview_action);
     auto resources {MakeMapperTestResources("Policy.fofrm")};
     auto source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("PreviewPolicyResources")};
     source->AddFile("Policy.fofrm", BakerTests::MakeMultiFrameBakedSprite(5, 2, 2, 100));
@@ -3260,14 +3281,15 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
     auto sprite {mapper->ResMngr.LoadSprite("Policy.fofrm", AtlasType::MapSprites).dyn_cast<SpriteSheet>()};
     REQUIRE(sprite);
     uint32_t sprite_id {mapper->AnimAdd(sprite)};
-    bool requested_preview {false};
+    bool requested_rest {false};
     Entity::EventCallbackData resolution {};
     resolution.Callback = [&](FuncCallData& call) {
         auto state {*cast_from_void<CritterStateAnim*>(call.ArgsData[1])};
         auto action {*cast_from_void<CritterActionAnim*>(call.ArgsData[2])};
-        requested_preview |= state == preview_state && action == preview_action;
 
-        if (state == preview_state && action == static_cast<CritterActionAnim>(509)) {
+        // The animation list probes only pairs of real identifiers, so the empty one belongs to the resting pose
+        if (state == CritterStateAnim::None && action == CritterActionAnim::None) {
+            requested_rest = true;
             *cast_from_void<uint32_t*>(call.ArgsData[3]) = sprite_id;
         }
 
@@ -3295,7 +3317,7 @@ TEST_CASE("AnimationViewerRequestsTheConfiguredOpaquePreviewPair")
         ImGui::Render();
     }
 
-    CHECK(requested_preview);
+    CHECK(requested_rest);
     CHECK(io.MetricsRenderVertices > 0);
 }
 

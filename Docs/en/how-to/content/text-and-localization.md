@@ -228,7 +228,7 @@ reported; write its section by hand. Line numbers of the entries move down by on
 
 ## Language normalization
 
-`Baking.BakeLanguages` is ordered and must not be empty. Each entry is either a
+`Common.Languages` is ordered and must not be empty. Each entry is either a
 bare `language` or `child:parent`. The first entry is the default base language;
 an explicit parent must appear earlier, and language names must be unique. A
 bare later language falls back to the first language. For example,
@@ -244,7 +244,7 @@ declares for the same collection and language fails the bake with
 base language, otherwise the bake fails with
 `Text collection has no entries in the default language`. For example, with
 `russ engl ru18:russ en18:engl`, both `Game` and `Notes` need `russ` entries.
-Entries of a language outside `Baking.BakeLanguages` are warned about and skipped.
+Entries of a language outside `Common.Languages` are warned about and skipped.
 
 On every run, `TextBaker` registers one output per configured language for
 each collection. Even without `Game en18` entries, the `en18` pack remains in
@@ -258,7 +258,7 @@ checks require a rebake.
 `TextPack::FixPacks` then normalizes every non-base language against its explicit
 parent, or against the first language when no parent is declared:
 
-1. remove languages not listed in `Baking.BakeLanguages`;
+1. remove languages not listed in `Common.Languages`;
 2. add missing configured languages;
 3. remove packs that do not exist in the selected fallback language;
 4. copy packs missing from the child language;
@@ -303,7 +303,7 @@ $Text [Language] [Key2] [Key3] = Value
 
 There may be at most four key tokens including `$Text`. The prototype id
 becomes `Key1`. When `Language` is omitted, the field uses the first
-`Baking.BakeLanguages` entry. Values pass through
+`Common.Languages` entry. Values pass through
 `StringEscaping::DecodeString`, so sequences such as `\n` become actual
 newlines.
 
@@ -450,7 +450,7 @@ The merge contract:
   `Raw text entries of pack <Pack> language <language> repeat keys of another text source`.
   Pack entries of other collections belong to `TextBaker`.
 - **Languages and rebakes.** Raw entries of a language outside
-  `Baking.BakeLanguages` are warned about and skipped. The write time of every raw file
+  `Common.Languages` are warned about and skipped. The write time of every raw file
   of the resource pack takes part in the incremental output check. Editing only a
   raw file therefore rebakes the prototype text packs, and so does a change of an
   excluded file. A change of the binder's code alone does not: force the bake
@@ -520,12 +520,14 @@ state. `ChangeLanguage` validates no identifier and calls no GUI refresh callbac
 Projects own selection, persistence and GUI refresh/rebuild.
 
 A `Client.Language` read from the player's local config (`LocalSettings.focfg`)
-is applied only when `Baking.BakeLanguages` declares it. Otherwise the client
-logs a warning and falls back to the first `Baking.BakeLanguages` language, so a
+is applied only when `Common.Languages` declares it. Otherwise the client
+logs a warning and falls back to the first `Common.Languages` language, so a
 saved code the build no longer carries cannot start the client without texts.
-The command line overrides the local config afterwards and is not checked.
+The other [saved options](../../reference/settings/configuration-and-data-sources.md#options-saved-by-a-player)
+are checked as well.
+The command line overrides the local config afterwards, and its language is not checked.
 
-The server initializes its default language from `Client.Language`. If there are server-only collections, that language must be in `Baking.BakeLanguages` or `ServerEngine::InitLanguageJob` fails. Server `Game.IsTextPresent` and `Game.GetTextCount` query the default pack even when a particular connection selects another language. There is no server-side `Game.GetText` overload.
+The server initializes its default language from `Client.Language`. If there are server-only collections, that language must be in `Common.Languages` or `ServerEngine::InitLanguageJob` fails. Server `Game.IsTextPresent` and `Game.GetTextCount` query the default pack even when a particular connection selects another language. There is no server-side `Game.GetText` overload.
 
 On the client, `Game.GetText(key)`, `GetText(key, index)`, `GetTextCount` and
 `IsTextPresent` read the baked packs of the current language first and the
@@ -641,7 +643,7 @@ refresh behavior require project tests rather than Engine fixtures.
 Before baking, an embedding project lints its raw `.fotxt` files with
 `BuildTools/check_text_packs.py`. It parses each file as `ParseFotxt` does,
 assembles the packs of a root as `TextBaker` does, simulates the language
-normalization above for the ordered `Baking.BakeLanguages` list, and reports parse
+normalization above for the ordered `Common.Languages` list, and reports parse
 errors, unknown languages, keys repeated by another file, duplicates, letters of a disallowed script, and keys or packs that the fallback
 would drop or copy; see
 [Text Pack, Move Sync and Managed Project Tools](../project/content-and-diagnostics-tools.md#lint-text-packs-before-baking).

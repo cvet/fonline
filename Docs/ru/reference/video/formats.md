@@ -5,13 +5,13 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-video-formats","locale":"ru","source_path":"Docs/en/reference/video/formats.md","source_sha256":"d227025cb75fb2c4245acd9a4883e56236ed0f9b1c8e4c96fd6a560512fd7415"} -->
+<!-- docs-translation: {"document_id":"generated-video-formats","locale":"ru","source_path":"Docs/en/reference/video/formats.md","source_sha256":"35d9b897e89c76c83d88a60c55206003d74a5d6b1b4c94b1ff79b6c6e38eb7a3"} -->
 
 # Форматы видеоресурсов
 
 > Сгенерированный справочник. Не редактируйте его источник напрямую. Обновите `BuildTools/VideoInterface.json`, затем выполните `python BuildTools/docs_video.py --write`.
 
-[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Полный экран](fullscreen.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
+[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
 
 | Стабильный ID | Правило | Требование | Причина | Источник |
 | --- | --- | --- | --- | --- |

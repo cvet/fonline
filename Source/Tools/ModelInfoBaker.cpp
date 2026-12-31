@@ -203,8 +203,6 @@ struct ModelAnimationInfoBakingStats
     uint64_t AnimationBounds {};
     uint64_t BoundsCalculations {};
     uint64_t BoundsCacheHits {};
-    uint64_t ViewBoundsPreview {};
-    uint64_t ViewBoundsFallback {};
     array<uint64_t, 6> AnimationBoundsMaxExtent {};
 };
 
@@ -1365,11 +1363,11 @@ static void ValidateModelWorldExtent(const BakingSettings& settings, const Model
 {
     float32_t extent {GetModelBoundsMaxAbsExtent(bounds)};
 
-    if (extent > settings.Baking.ModelAttachmentMaxExtent) {
-        throw ModelInfoBakerException(too_large_message, what, fname, extent, settings.Baking.ModelAttachmentMaxExtent);
+    if (extent > settings.Baking.ModelMaxExtent) {
+        throw ModelInfoBakerException(too_large_message, what, fname, extent, settings.Baking.ModelMaxExtent);
     }
-    if (extent < settings.Baking.ModelAttachmentMinExtent) {
-        throw ModelInfoBakerException(too_small_message, what, fname, extent, settings.Baking.ModelAttachmentMinExtent);
+    if (extent < settings.Baking.ModelMinExtent) {
+        throw ModelInfoBakerException(too_small_message, what, fname, extent, settings.Baking.ModelMinExtent);
     }
 }
 
@@ -2668,8 +2666,6 @@ static void BakeModelAnimationInfo(const BakingContext& ctx, const FileCollectio
         stats.AnimationBounds += section.Stats.AnimationBounds;
         stats.BoundsCalculations += section.Stats.BoundsCalculations;
         stats.BoundsCacheHits += section.Stats.BoundsCacheHits;
-        stats.ViewBoundsPreview += section.Stats.ViewBoundsPreview;
-        stats.ViewBoundsFallback += section.Stats.ViewBoundsFallback;
 
         for (size_t i {0}; i < stats.AnimationBoundsMaxExtent.size(); i++) {
             stats.AnimationBoundsMaxExtent[i] += section.Stats.AnimationBoundsMaxExtent[i];
@@ -2685,8 +2681,6 @@ static void BakeModelAnimationInfo(const BakingContext& ctx, const FileCollectio
     ctx.AddBakingReportCounter("animationBounds", stats.AnimationBounds);
     ctx.AddBakingReportCounter("boundsCalculations", stats.BoundsCalculations);
     ctx.AddBakingReportCounter("boundsCacheHits", stats.BoundsCacheHits);
-    ctx.AddBakingReportCounter("viewBoundsPreview", stats.ViewBoundsPreview);
-    ctx.AddBakingReportCounter("viewBoundsFallback", stats.ViewBoundsFallback);
 
     constexpr array<string_view, 6> extent_buckets {"<1", "1-2", "2-3", "3-5", "5-10", "10+"};
 
@@ -2724,8 +2718,6 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
     ModelMeshData model_mesh {ReadBakedModelMeshForBounds(*ctx.GetBakedFiles(), description, file.GetPath())};
     DescriptionBoundsSampler sampler {model_mesh, description, measurement};
     optional<ModelBounds3D> model_bounds {};
-    optional<ModelBounds3D> view_bounds {};
-    int32_t view_bounds_priority {-1};
 
     for (const auto& [from, to] : description.StateAnimEquals) {
         state_anim_equals.try_emplace(from, to);
@@ -2748,14 +2740,6 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
 
         bool bounds_included {IncludeModelBounds(model_bounds, *bounds)};
         FO_VERIFY_AND_THROW(bounds_included, "Calculated model animation bounds are invalid", file.GetPath(), entry.StateAnim, entry.ActionAnim);
-
-        bool preview {entry.StateAnim == static_cast<int32_t>(ctx.GetSettings()->Animation.PreviewStateAnim) && entry.ActionAnim == static_cast<int32_t>(ctx.GetSettings()->Animation.PreviewActionAnim)};
-        int32_t view_priority {preview ? 1 : 0};
-
-        if (view_priority > view_bounds_priority) {
-            view_bounds = *bounds;
-            view_bounds_priority = view_priority;
-        }
 
         stats.AnimationBounds++;
         bounds_states += strex(" {}", entry.StateAnim);
@@ -2829,24 +2813,15 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
 
     if (!model_bounds) {
         model_bounds = sampler.CalculateStaticBounds(file.GetPath());
-        view_bounds = model_bounds;
     }
 
-    if (!view_bounds) {
-        throw ModelInfoBakerException("Model view bounds were not selected", file.GetPath());
-    }
+    // The first clip of a description is the resting pose of its model, so it gives the view frame
+    const ModelBounds3D& view_bounds {entries.empty() ? *model_bounds : *clip_bounds[entries.front().ClipIndex]};
 
     ValidateAggregateModelBoundsExtent(*ctx.GetSettings(), *model_bounds, file.GetPath());
 
     stats.ModelSections++;
     stats.ModelBounds++;
-
-    if (view_bounds_priority >= 1) {
-        stats.ViewBoundsPreview++;
-    }
-    else {
-        stats.ViewBoundsFallback++;
-    }
 
     string& config_text {section.ConfigText};
     config_text += strex("[{}]\n", file.GetPath());
@@ -2857,12 +2832,12 @@ static auto BakeModelAnimationInfoSection(const BakingContext& ctx, const FileCo
     config_text += strex("ModelBoundsMaxX = {}\n", model_bounds->Max.x);
     config_text += strex("ModelBoundsMaxY = {}\n", model_bounds->Max.y);
     config_text += strex("ModelBoundsMaxZ = {}\n", model_bounds->Max.z);
-    config_text += strex("ViewBoundsMinX = {}\n", view_bounds->Min.x);
-    config_text += strex("ViewBoundsMinY = {}\n", view_bounds->Min.y);
-    config_text += strex("ViewBoundsMinZ = {}\n", view_bounds->Min.z);
-    config_text += strex("ViewBoundsMaxX = {}\n", view_bounds->Max.x);
-    config_text += strex("ViewBoundsMaxY = {}\n", view_bounds->Max.y);
-    config_text += strex("ViewBoundsMaxZ = {}\n", view_bounds->Max.z);
+    config_text += strex("ViewBoundsMinX = {}\n", view_bounds.Min.x);
+    config_text += strex("ViewBoundsMinY = {}\n", view_bounds.Min.y);
+    config_text += strex("ViewBoundsMinZ = {}\n", view_bounds.Min.z);
+    config_text += strex("ViewBoundsMaxX = {}\n", view_bounds.Max.x);
+    config_text += strex("ViewBoundsMaxY = {}\n", view_bounds.Max.y);
+    config_text += strex("ViewBoundsMaxZ = {}\n", view_bounds.Max.z);
 
     if (!states.empty()) {
         config_text += strex("StateAnimations ={}\n", states);

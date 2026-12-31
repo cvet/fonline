@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "ResourceDefaults.h"
 
 #include "vorbis/codec.h"
 #include "vorbis/vorbisfile.h"
@@ -438,8 +439,8 @@ void AudioManager::IndexFiles()
 {
     FO_TRACE_ZONE(Audio);
 
-    for (const string& sound_ext : _settings->Audio.SoundFileExtensions) {
-        for (const auto& file_header : _resources->FilterFiles(sound_ext)) {
+    for (string_view audio_format : ResourceExtensions::AudioFormats) {
+        for (const auto& file_header : _resources->FilterFiles(audio_format)) {
             _soundNames.emplace_back(file_header.GetPath());
         }
     }

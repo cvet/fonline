@@ -36,6 +36,7 @@ static_assert(offsetof(ModelMeshVertexData, Color) == offsetof(Vertex3D, Color))
 
 ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resources, ptr<const EngineMetadata> engine_metadata, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<GameTimer> game_time, ptr<AnimationResolver> anim_name_resolver, TextureLoader tex_loader, TextureLoader particle_tex_loader, ParticleWireframeQuery draw_wireframe) :
     _settings {settings},
+    _quality {ParseQuality(settings->Model.Quality)},
     _resources {resources},
     _engineMetadata {engine_metadata},
     _effectMngr {effect_mngr},
@@ -45,15 +46,36 @@ ModelManager::ModelManager(ptr<RenderSettings> settings, ptr<FileSystem> resourc
     _textureLoader {std::move(tex_loader)},
     _particleMngr(settings, effect_mngr, render, resources, game_time, std::move(particle_tex_loader), std::move(draw_wireframe))
 {
-    FO_VERIFY_AND_THROW(settings->Render.ModelQuality >= MODEL_QUALITY_FIXED && settings->Render.ModelQuality <= MODEL_QUALITY_PERFORMANCE, "Invalid Render.ModelQuality", settings->Render.ModelQuality);
-    _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Render.Animation3dSmoothTime, 1)};
+    _moveTransitionTime = std::chrono::milliseconds {std::max(_settings->Model.AnimationBlendTimeMs, 1)};
 
-    if (_settings->Render.Animation3dFPS != 0) {
-        _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(_settings->Render.Animation3dFPS))};
+    if (_settings->Render.ModelAndParticleFPS != 0) {
+        _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(_settings->Render.ModelAndParticleFPS))};
     }
 }
 
 ModelManager::~ModelManager() = default;
+
+auto ModelManager::ParseQuality(string_view word) -> int32_t
+{
+    // A packaged application starts from empty values, so an empty word is the default one
+    if (word.empty() || word == "Fixed") {
+        return MODEL_QUALITY_FIXED;
+    }
+    if (word == "Automatic") {
+        return MODEL_QUALITY_AUTOMATIC;
+    }
+    if (word == "Maximum") {
+        return MODEL_QUALITY_MAXIMUM;
+    }
+    if (word == "Balanced") {
+        return MODEL_QUALITY_BALANCED;
+    }
+    if (word == "Performance") {
+        return MODEL_QUALITY_PERFORMANCE;
+    }
+
+    throw SettingsException("Unknown model quality; expected Fixed, Automatic, Maximum, Balanced or Performance", SettingNames::Model_Quality, word);
+}
 
 auto ModelManager::GetBoneHashedString(string_view name) const -> hstring
 {
@@ -106,7 +128,7 @@ auto ModelManager::LoadModel(string_view fname) -> nptr<ModelBone>
         }
     }()};
 
-    if (UsesModelDetail(_settings->Render.ModelQuality) && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
+    if (UsesModelDetail(_quality) && fname.ends_with(".fbx") && !fname.ends_with("_Lod0.fbx")) {
         string path {strex("{}_Lod0.fbx", fname.substr(0, fname.size() - 4)).str()};
 
         if (_resources->IsFileExists(path)) {

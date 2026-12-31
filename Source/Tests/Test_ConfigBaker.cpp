@@ -36,6 +36,103 @@ static auto MakeConfigBakerConfigWithGameSetting(string_view name, string_view v
 
     return config;
 }
+
+// Who receives every group of engine settings: a new group has to be named here, and a changed recipient changed here
+static constexpr array<string_view, 17> PLAYER_SETTING_GROUPS {"Common", "Script", "AngelScript", "Network", "Movement", "Geometry", "Agent", "ClientNetwork", "ClientMovement", "Window", "View", "Model", "Render", "Audio", "Web", "Updater", "Client"};
+static constexpr array<string_view, 10> SERVER_SETTING_GROUPS {"ManagedScript", "NativeScript", "ServerNetwork", "ServerMovement", "SpriteMesh", "Baking", "DataBase", "ServerWindow", "Server", "Mapper"};
+static constexpr array<string_view, 2> PACKAGER_SETTING_GROUPS {"Packaging", "Android"};
+
+struct ConfigBakerRecipientProbe
+{
+    string Config {};
+    vector<string> PlayerNames {};
+    vector<string> ServerNames {};
+    vector<string> PackagerNames {};
+};
+
+// Gives the setting a nonzero value, because a zero one is left out of every profile and would prove nothing
+template<typename T>
+static void AddConfigBakerRecipient(ConfigBakerRecipientProbe& probe, string_view group, string_view name)
+{
+    // These have no line in any config
+    if (!GlobalSettings::GetReadOnlySettingSource(name).empty() || name == SettingNames::Common_UserWritablePath) {
+        return;
+    }
+
+    bool is_player_group {vec_exists(PLAYER_SETTING_GROUPS, group)};
+    bool is_server_group {vec_exists(SERVER_SETTING_GROUPS, group)};
+    bool is_packager_group {vec_exists(PACKAGER_SETTING_GROUPS, group)};
+    INFO(group);
+    REQUIRE((is_player_group || is_server_group || is_packager_group));
+
+    string_view value {"1"};
+
+    if (auto words {GlobalSettings::GetSettingWords(name)}; !words.empty()) {
+        value = words.front();
+    }
+    else if (name == SettingNames::Baking_BootstrapGameSettings) {
+        value = "Probe.Bootstrap";
+    }
+    else if constexpr (std::same_as<T, string> || std::same_as<T, vector<string>>) {
+        value = is_player_group ? "player-value" : (is_server_group ? "server-value" : "packager-value");
+    }
+
+    probe.Config += strex("{} = {}\n", name, value);
+
+    vector<string>& names {is_player_group ? probe.PlayerNames : (is_server_group ? probe.ServerNames : probe.PackagerNames)};
+    names.emplace_back(name);
+}
+
+static auto MakeConfigBakerRecipientProbe() -> ConfigBakerRecipientProbe
+{
+    ConfigBakerRecipientProbe probe {};
+
+#define SETTING(type, group, name, ...) AddConfigBakerRecipient<type>(probe, #group, SettingNames::group##_##name)
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#include "Settings.inc"
+
+    return probe;
+}
+
+// The listed names a profile has a value of, or has none of
+static auto SelectConfigBakerNames(const ConfigFile& profile, const vector<string>& names, bool present) -> string
+{
+    vector<string> selected {};
+    std::ranges::copy_if(names, std::back_inserter(selected), [&](const string& name) { return profile.HasKey("", name) == present; });
+
+    return strex(" ").join(selected);
+}
+
+static auto BakeConfigBakerProfiles(string_view config, const vector<uint8_t>& server_metadata, const vector<uint8_t>& client_metadata) -> unordered_map<string, string>
+{
+    string temp_dir {MakeConfigBakerTempDir()};
+    auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(temp_dir); })};
+    bool config_written {fs::write_file(strex(temp_dir).combine_path("Test.fomain").str(), config)};
+    FO_VERIFY_AND_THROW(config_written, "Probe config is not written", temp_dir);
+
+    BakerTests::TestRig rig {"Test.fomain", temp_dir};
+    rig.AddBakedFile("Metadata.fometa-server", server_metadata);
+    rig.AddBakedFile("Metadata.fometa-client", client_metadata);
+
+    ConfigBaker baker {rig.MakeContext("ConfigPack")};
+    baker.BakeFiles(BakerTests::TestRig::MakeEmptyFiles(), "");
+
+    unordered_map<string, string> profiles {};
+
+    for (const auto& [path, data] : rig.Outputs) {
+        profiles.emplace(path, string {data.begin(), data.end()});
+    }
+
+    return profiles;
+}
+
+static auto BakeConfigBakerProfiles(string_view config) -> unordered_map<string, string>
+{
+    auto metadata {BakerTests::MakeEmptyMetadataBlob()};
+
+    return BakeConfigBakerProfiles(config, metadata, metadata);
+}
 #endif
 
 TEST_CASE("BakerRootConfigUsesZeroBase")
@@ -46,21 +143,21 @@ TEST_CASE("BakerRootConfigUsesZeroBase")
     string directory {MakeConfigBakerTempDir()};
     auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(directory); })};
     REQUIRE(fs::create_directories(directory));
-    REQUIRE(fs::write_file(strex(directory).combine_path("Root.fomain").str(), "Render.Sleep=7\n"));
+    REQUIRE(fs::write_file(strex(directory).combine_path("Root.fomain").str(), "Audio.MixRate=48000\n"));
 
     SECTION("FreshSettings")
     {
         GlobalSettings settings {true};
         settings.SetupConfigAtPath("Root.fomain", directory);
-        CHECK(settings.Render.Sleep == 7);
-        CHECK_FALSE(settings.Client.ClientPropertiesPackData);
+        CHECK(settings.Audio.MixRate == 48000);
+        CHECK_FALSE(settings.Client.PropertyOverlay);
     }
 
     SECTION("BakerFixture")
     {
         TestRig rig {"Root.fomain", directory};
-        CHECK(rig.Settings.Render.Sleep == 7);
-        CHECK_FALSE(rig.Settings.Client.ClientPropertiesPackData);
+        CHECK(rig.Settings.Audio.MixRate == 48000);
+        CHECK_FALSE(rig.Settings.Client.PropertyOverlay);
     }
 #endif
 }
@@ -381,29 +478,29 @@ TEST_CASE("ConfigBaker")
 
         CHECK(server_config.find("Common.GameName=FOnline\n") != string::npos);
         CHECK(client_config.find("Common.GameName=FOnline\n") != string::npos);
-        CHECK(server_config.find("ServerNetwork.ClientPingTime=10000\n") != string::npos);
-        CHECK(client_config.find("ServerNetwork.ClientPingTime=") == string::npos);
+        CHECK(server_config.find("ServerNetwork.PingPeriodMs=10000\n") != string::npos);
+        CHECK(client_config.find("ServerNetwork.PingPeriodMs=") == string::npos);
         CHECK(client_config.find("ClientNetwork.ServerHost=127.0.0.1\n") != string::npos);
         CHECK(server_config.find("Common.AsyncLogWrite=") == string::npos);
 
         // Embedded server carries the native server and client halves; embedded client carries its own half
-        CHECK(embedded_server_config.find("ServerNetwork.ClientPingTime=10000\n") != string::npos);
+        CHECK(embedded_server_config.find("ServerNetwork.PingPeriodMs=10000\n") != string::npos);
         CHECK(embedded_server_config.find("ClientNetwork.ServerHost=127.0.0.1\n") != string::npos);
         CHECK(embedded_client_config.find("ClientNetwork.ServerHost=127.0.0.1\n") != string::npos);
-        CHECK(embedded_client_config.find("ServerNetwork.ClientPingTime=") == string::npos);
+        CHECK(embedded_client_config.find("ServerNetwork.PingPeriodMs=") == string::npos);
 
         // A nonempty array must keep its full default contents in both client profiles
-        CHECK(client_config.find("Audio.SoundFileExtensions=wav ogg\n") != string::npos);
-        CHECK(embedded_client_config.find("Audio.SoundFileExtensions=wav ogg\n") != string::npos);
+        CHECK(client_config.find("Common.SecretSettingTokens=secret token password apikey\n") != string::npos);
+        CHECK(embedded_client_config.find("Common.SecretSettingTokens=secret token password apikey\n") != string::npos);
 
         // Nonzero reference defaults have to travel in full, while typed zero reference defaults stay absent
-        CHECK(server_config.find("Render.WindowCentered=1\n") != string::npos);
-        CHECK(server_config.find("Geometry.MapSmoothPath=1\n") != string::npos);
+        CHECK(server_config.find("Window.Centered=1\n") != string::npos);
+        CHECK(server_config.find("Network.DisableTcpNagle=1\n") != string::npos);
         CHECK(client_config.find("Audio.MixRate=44100\n") != string::npos);
-        CHECK(client_config.find("View.ScreenWidth=1024\n") != string::npos);
-        CHECK(client_config.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(client_config.find("Window.Width=1024\n") != string::npos);
+        CHECK(client_config.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(server_config.find("Network.UdpPortOffset=") == string::npos);
-        CHECK(server_config.find("Render.WindowResizable=") == string::npos);
+        CHECK(server_config.find("Window.Resizable=") == string::npos);
         CHECK(server_config.find("Render.ImGuiColorStyle=") == string::npos);
         CHECK(client_config.find("ClientNetwork.ChannelServerKeys=") == string::npos);
 
@@ -444,7 +541,7 @@ TEST_CASE("ConfigBaker")
 
         // Embedded profiles keep native engine settings and drop nonbootstrap game and unknown values
         CHECK(embedded_server_config.find("Common.GameName=FOnline\n") != string::npos);
-        CHECK(embedded_server_config.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(embedded_server_config.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(embedded_client_config.find("Common.GameName=FOnline\n") != string::npos);
         CHECK(embedded_server_config.find("Server.CustomEnabled=") == string::npos);
         CHECK(embedded_server_config.find("Client.CustomTitle=") == string::npos);
@@ -627,13 +724,13 @@ TEST_CASE("ConfigBaker")
 
         // Embedded server keeps both native halves; embedded client keeps only its own
         CHECK(embedded_server_config.find("Common.GameName=FOnline\n") != string::npos);
-        CHECK(embedded_server_config.find("ServerNetwork.ClientPingTime=10000\n") != string::npos);
+        CHECK(embedded_server_config.find("ServerNetwork.PingPeriodMs=10000\n") != string::npos);
         CHECK(embedded_server_config.find("ClientNetwork.ServerHost=127.0.0.1\n") != string::npos);
-        CHECK(embedded_server_config.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(embedded_server_config.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(embedded_client_config.find("Common.GameName=FOnline\n") != string::npos);
         CHECK(embedded_client_config.find("ClientNetwork.ServerHost=127.0.0.1\n") != string::npos);
-        CHECK(embedded_client_config.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
-        CHECK(embedded_client_config.find("ServerNetwork.ClientPingTime=") == string::npos);
+        CHECK(embedded_client_config.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(embedded_client_config.find("ServerNetwork.PingPeriodMs=") == string::npos);
 
         // Embedded profiles keep the bootstrap values present in their full sibling
         CHECK(embedded_server_config.find("Server.BootstrapValue=bootstrap-server\n") != string::npos);
@@ -674,7 +771,7 @@ TEST_CASE("ConfigBaker")
                 "Server.BootstrapZero = 0\n"
                 "Server.BootstrapEnv = $TARGET_ENV{CONFIG_BAKER_EMBEDDED}\n"
                 "Client.BootstrapText = false\n"
-                "Client.UpdaterInfoDelay = 0\n"));
+                "Updater.InfoDelayMs = 0\n"));
 
         TestRig rig {"Test.fomain", temp_dir};
         rig.AddBakedFile("Metadata.fometa-server", BakerTests::MakeMetadataBlob({{"Setting", {{"Server.BootstrapFlag", "bool"}, {"Server.BootstrapZero", "int32"}, {"Server.BootstrapEnv", "string"}}}}));
@@ -695,7 +792,7 @@ TEST_CASE("ConfigBaker")
         CHECK(embedded_server_config.find("Client.BootstrapText=false\n") != string::npos);
         CHECK(embedded_client_config.find("Client.BootstrapText=false\n") != string::npos);
         CHECK(embedded_client_config.find("Server.BootstrapFlag=") == string::npos);
-        CHECK(embedded_client_config.find("Client.UpdaterInfoDelay=") == string::npos);
+        CHECK(embedded_client_config.find("Updater.InfoDelayMs=") == string::npos);
 
         std::error_code ec {};
         std::filesystem::remove_all(fs::make_path(temp_dir), ec);
@@ -881,8 +978,8 @@ TEST_CASE("ConfigBaker")
         auto cleanup {scope_exit([&temp_dir]() noexcept { safe_call([&temp_dir] { (void)fs::remove_dir_tree(temp_dir); }); })};
         string config_path {static_cast<string&&>(strex(temp_dir).combine_path("Test.fomain"))};
         string config {MakeCompleteConfigBakerConfig() +
-            "Client.Language=\nClient.DirectMoveSlide=false\n"
-            "Client.DirectMoveRetargetMinMs=0\nServerNetwork.ChannelSecretKey=private-server-value\n"
+            "Client.Language=\nClientMovement.DirectMoveSlide=false\n"
+            "ClientMovement.DirectMoveRetargetMinMs=0\nServerNetwork.ChannelSecretKey=private-server-value\n"
             "[ResourcePack]\nName=Metadata\nBakers=Config ClientConfig\n"
             "[SubConfig]\nName=Child\nCommon.GameVersion=1.2.3\n"};
         bool written {fs::write_file(config_path, config)};
@@ -902,16 +999,16 @@ TEST_CASE("ConfigBaker")
         string child {rig.GetOutputText("Child.fomain-client")};
         string child_embedded {rig.GetOutputText("Child.fomain-embedded-client")};
         CHECK(root.find("Client.Language=") == string::npos);
-        CHECK(root.find("Client.DirectMoveSlide=") == string::npos);
-        CHECK(root.find("Client.DirectMoveRetargetMinMs=") == string::npos);
-        CHECK(root.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(root.find("ClientMovement.DirectMoveSlide=") == string::npos);
+        CHECK(root.find("ClientMovement.DirectMoveRetargetMinMs=") == string::npos);
+        CHECK(root.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(root.find("Common.GameName=FOnline\n") != string::npos);
         CHECK(root.find("ServerNetwork.") == string::npos);
         CHECK(root.find("private-server-value") == string::npos);
         CHECK(child.find("Common.GameVersion=1.2.3\n") != string::npos);
         ConfigFile profile {child};
         CHECK(profile.GetAsStr("", "Common.GameVersion") == "1.2.3");
-        CHECK(root_embedded.find("Client.DirectMoveTraceSteps=24\n") != string::npos);
+        CHECK(root_embedded.find("ClientMovement.DirectMoveTraceSteps=24\n") != string::npos);
         CHECK(root_embedded.find("Common.GameName=FOnline\n") != string::npos);
         CHECK(root_embedded.find("ServerNetwork.") == string::npos);
         CHECK(root_embedded.find("private-server-value") == string::npos);
@@ -979,12 +1076,12 @@ TEST_CASE("ConfigBaker")
         REQUIRE(fs::write_file(config_path,
             MakeCompleteConfigBakerConfig() +
                 "Client.Language = 0\n"
-                "Client.DefaultSplash = false\n"
-                "Client.UpdaterInfoDelay = 0\n"
-                "View.MapCameraAngle = 0\n"
-                "Client.DirectMoveSlide = false\n"
+                "Updater.Splash = false\n"
+                "Updater.InfoDelayMs = 0\n"
+                "Model.BodyTurnThreshold = 0\n"
+                "ClientMovement.DirectMoveSlide = false\n"
                 "View.MapRenderTargetScale = 0.0001\n"
-                "Audio.SoundFileExtensions =\n"
+                "Agent.Scopes =\n"
                 "Common.SecretSettingTokens = 0\n"
                 "Baking.ProtoFileExtensions = 0\n"
                 "Baking.RawCopyFileExtensions = 0 false\n"
@@ -1005,23 +1102,21 @@ TEST_CASE("ConfigBaker")
 
         // A native string is zero only when empty, so literal 0 and false values survive as strings
         CHECK(client_config.find("Client.Language=0\n") != string::npos);
-        CHECK(client_config.find("Client.DefaultSplash=false\n") != string::npos);
+        CHECK(client_config.find("Updater.Splash=false\n") != string::npos);
 
         // Native typed zeros are omitted, including false, integer zero, empty strings and empty arrays
-        CHECK(client_config.find("Client.UpdaterInfoDelay=") == string::npos);
-        CHECK(client_config.find("View.MapCameraAngle=") == string::npos);
-        CHECK(client_config.find("Client.DirectMoveSlide=") == string::npos);
-        CHECK(client_config.find("Render.WindowResizable=") == string::npos);
+        CHECK(client_config.find("Updater.InfoDelayMs=") == string::npos);
+        CHECK(client_config.find("Model.BodyTurnThreshold=") == string::npos);
+        CHECK(client_config.find("ClientMovement.DirectMoveSlide=") == string::npos);
+        CHECK(client_config.find("Window.Resizable=") == string::npos);
         CHECK(client_config.find("Render.ImGuiColorStyle=") == string::npos);
         CHECK(client_config.find("Common.AsyncLogWrite=") == string::npos);
-        CHECK(client_config.find("Audio.SoundFileExtensions=") == string::npos);
-        CHECK(client_config.find("Animation.PreviewActionAnim=") == string::npos);
-        CHECK(client_config.find("Animation.PreviewStateAnim=") == string::npos);
+        CHECK(client_config.find("Agent.Scopes=") == string::npos);
 
         // Nonzero reference defaults are written in full
-        CHECK(client_config.find("Render.WindowCentered=1\n") != string::npos);
+        CHECK(client_config.find("Window.Centered=1\n") != string::npos);
         CHECK(client_config.find("Audio.MixRate=44100\n") != string::npos);
-        CHECK(server_config.find("Geometry.MapSmoothPath=1\n") != string::npos);
+        CHECK(server_config.find("Network.DisableTcpNagle=1\n") != string::npos);
 
         // A tiny nonzero native float is not rounded down to zero in the profile
         string_view render_scale {client_profile.GetAsStr("", "View.MapRenderTargetScale")};
@@ -1031,9 +1126,8 @@ TEST_CASE("ConfigBaker")
 
         // Arrays are zero only when empty, even when every element is zero
         CHECK(client_config.find("Common.SecretSettingTokens=0\n") != string::npos);
-        CHECK(client_config.find("Baking.ProtoFileExtensions=0\n") != string::npos);
+        CHECK(server_config.find("Baking.ProtoFileExtensions=0\n") != string::npos);
         CHECK(server_config.find("Baking.RawCopyFileExtensions=0 false\n") != string::npos);
-        CHECK(client_config.find("Baking.RawCopyFileExtensions=0 false\n") != string::npos);
 
         // Unknown settings have no declared type, so their literals are never interpreted as zero or false
         CHECK(server_config.find("Unknown.CustomZero=0\n") != string::npos);
@@ -1043,14 +1137,12 @@ TEST_CASE("ConfigBaker")
 
         // Embedded profiles use the same typed-zero rules and omit unknown settings entirely
         CHECK(embedded_client_config.find("Client.Language=0\n") != string::npos);
-        CHECK(embedded_client_config.find("Client.DefaultSplash=false\n") != string::npos);
-        CHECK(embedded_client_config.find("Client.UpdaterInfoDelay=") == string::npos);
-        CHECK(embedded_client_config.find("View.MapCameraAngle=") == string::npos);
-        CHECK(embedded_client_config.find("Client.DirectMoveSlide=") == string::npos);
+        CHECK(embedded_client_config.find("Updater.Splash=false\n") != string::npos);
+        CHECK(embedded_client_config.find("Updater.InfoDelayMs=") == string::npos);
+        CHECK(embedded_client_config.find("Model.BodyTurnThreshold=") == string::npos);
+        CHECK(embedded_client_config.find("ClientMovement.DirectMoveSlide=") == string::npos);
         CHECK(embedded_client_config.find("Common.SecretSettingTokens=0\n") != string::npos);
-        CHECK(embedded_client_config.find("Baking.ProtoFileExtensions=0\n") != string::npos);
         CHECK(embedded_server_config.find("Baking.RawCopyFileExtensions=0 false\n") != string::npos);
-        CHECK(embedded_client_config.find("Baking.RawCopyFileExtensions=0 false\n") != string::npos);
         CHECK(embedded_server_config.find("Unknown.CustomZero=") == string::npos);
         CHECK(embedded_server_config.find("Unknown.CustomFalse=") == string::npos);
         CHECK(embedded_client_config.find("Unknown.CustomZero=") == string::npos);
@@ -1214,6 +1306,104 @@ TEST_CASE("ConfigBaker")
         REQUIRE(bakers.size() == 1);
         CHECK(bakers.front()->GetName() == ConfigBaker::NAME);
         CHECK(bakers.front()->GetOrder() == 2);
+    }
+#endif
+}
+
+TEST_CASE("ConfigBakerWritesASettingOnlyWhereItIsRead")
+{
+#if FO_ANGELSCRIPT_SCRIPTING || FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    // The packager also reads open names, which scripts may declare as settings of their own
+    ConfigBakerRecipientProbe probe {MakeConfigBakerRecipientProbe()};
+    probe.Config += "Probe.Bootstrap = bootstrap-value\n"
+                    "Android.GradleDependency.Probe = packager-value\n"
+                    "Android.ManifestMetaData.Probe = script-value\n";
+    probe.PackagerNames.emplace_back("Android.GradleDependency.Probe");
+
+    // An engine setting of the packager stays with it even when a script declares the name
+    auto server_metadata {MakeMetadataBlob({{"Setting", {{"Probe.Bootstrap", "string"}, {"Android.ManifestMetaData.Probe", "string"}, {"Android.KeystorePassword", "string"}}}})};
+    auto client_metadata {MakeMetadataBlob({{"Setting", {{"Android.KeystorePassword", "string"}}}})};
+    auto profiles {BakeConfigBakerProfiles(probe.Config, server_metadata, client_metadata)};
+    REQUIRE(profiles.size() == 4);
+
+    for (string_view role : {"server", "embedded-server", "client", "embedded-client"}) {
+        INFO(role);
+        string text {profiles.at(strex("(Root).fomain-{}", role).str())};
+        ConfigFile profile {text};
+        bool is_server {role.ends_with("server")};
+
+        CHECK(SelectConfigBakerNames(profile, probe.PlayerNames, false) == "");
+        CHECK(SelectConfigBakerNames(profile, probe.ServerNames, !is_server) == "");
+        CHECK(SelectConfigBakerNames(profile, probe.PackagerNames, true) == "");
+        CHECK((text.find("server-value") != string::npos) == is_server);
+        CHECK(text.find("packager-value") == string::npos);
+        CHECK(profile.HasKey("", "Android.ManifestMetaData.Probe") == (role == "server"));
+
+        GlobalSettings settings {false};
+        CHECK_NOTHROW(settings.SetupResourceConfig(text));
+    }
+#endif
+}
+
+TEST_CASE("ConfigBakerChecksTheWordOfAChoice")
+{
+#if FO_ANGELSCRIPT_SCRIPTING || FO_MANAGED_SCRIPTING
+    using Catch::Matchers::ContainsSubstring;
+
+    string config {BakerTests::MakeCompleteConfigBakerConfig()};
+
+    SECTION("WrongWordOfTheRootConfig")
+    {
+        config += "Render.Backend = DirectX\n";
+        CHECK_THROWS_WITH(BakeConfigBakerProfiles(config), ContainsSubstring("Setting does not accept this word\n- Render.Backend\n- DirectX\n- Expected: OpenGL, Direct3D, Vulkan, SDLGpu\n- (Root)"));
+    }
+
+    SECTION("WrongWordOfASubConfig")
+    {
+        config += "[SubConfig]\nName = Child\nServer.ProtoMapGridType = static\n";
+        CHECK_THROWS_WITH(BakeConfigBakerProfiles(config), ContainsSubstring("Setting does not accept this word\n- Server.ProtoMapGridType\n- static\n- Expected: Static, Chunked, Dynamic\n- Child"));
+    }
+
+    SECTION("EmptyWordAndTargetReference")
+    {
+        config += "Model.Quality =\nClientNetwork.ProxyType = $TARGET_ENV{CONFIG_BAKER_PROXY}\nUpdater.SplashLayout = $TARGET_FILE{layout.txt}\n";
+        string profile {BakeConfigBakerProfiles(config).at("(Root).fomain-client")};
+        CHECK(profile.find("Model.Quality=") == string::npos);
+        CHECK(profile.find("ClientNetwork.ProxyType=$TARGET_ENV{CONFIG_BAKER_PROXY}\n") != string::npos);
+        CHECK(profile.find("Updater.SplashLayout=$TARGET_FILE{layout.txt}\n") != string::npos);
+    }
+#endif
+}
+
+TEST_CASE("ConfigBakerReportsSettingsByName")
+{
+#if FO_ANGELSCRIPT_SCRIPTING || FO_MANAGED_SCRIPTING
+    string captured {};
+    logging::set_callback("config-baker-names", [&captured](logging::type, string_view message, nptr<const stack_trace::catched_data>) { captured += strex("{}\n", message); });
+    auto remove_callback {scope_exit([]() noexcept { logging::set_callback("config-baker-names", {}); })};
+
+    string config {BakerTests::MakeCompleteConfigBakerConfig()};
+
+    SECTION("MissingMapperSettingStopsTheBake")
+    {
+        string line {"Mapper.ConsoleHistorySize = 100\n"};
+        size_t pos {config.find(line)};
+        REQUIRE(pos != string::npos);
+        config.erase(pos, line.length());
+
+        CHECK_THROWS_AS(BakeConfigBakerProfiles(config), ConfigBakerException);
+        CHECK(captured.find("Uninitialized mapper setting Mapper.ConsoleHistorySize") != string::npos);
+    }
+
+    SECTION("UnknownSettingIsNamedWithoutItsValue")
+    {
+        config += "Probe.Door = opens-with-this\n";
+
+        CHECK(BakeConfigBakerProfiles(config).at("(Root).fomain-server").find("Probe.Door=opens-with-this\n") != string::npos);
+        CHECK(captured.find("Unknown setting Probe.Door") != string::npos);
+        CHECK(captured.find("opens-with-this") == string::npos);
     }
 #endif
 }

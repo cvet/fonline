@@ -525,12 +525,6 @@ void CritterHexView::RefreshModel()
 
             _model->SetLookDir(GetDir());
             _model->SetMoveDir(GetDir(), false);
-
-            if (_map->IsMapperMode()) {
-                _model->PlayAnim(_engine->Settings->Animation.PreviewStateAnim, _engine->Settings->Animation.PreviewActionAnim, GetModelLayersData(), 0.0f, ModelAnimFlags::None);
-                _model->PrewarmParticles();
-                _model->StartMeshGeneration();
-            }
         }
         else {
             break_into_debugger();
@@ -878,7 +872,7 @@ void CritterHexView::ProcessMoving()
     // would be instead of appearing there
     if (_movingCatchUpLeft > timespan::zero) {
         nanotime frame_time {_engine->GameTime.GetFrameTime()};
-        float32_t extra_rate {std::max(_engine->Settings->Client.MoveCatchUpRate, 1.0f) - 1.0f};
+        float32_t extra_rate {std::max(_engine->Settings->ClientMovement.CatchUpRate, 1.0f) - 1.0f};
         timespan frame_extra {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>((frame_time - _movingCatchUpTime).nanoseconds()) * extra_rate)}};
         timespan extra {std::min(_movingCatchUpLeft, frame_extra)};
         _movingCatchUpTime = frame_time;
@@ -896,7 +890,7 @@ void CritterHexView::ProcessMoving()
     bool moved {cur_hex != prev_hex};
     auto hex_offset {GetHexOffset()};
 
-    if (moved && _engine->Settings->Network.MoveSyncTrace) {
+    if (moved && _engine->Settings->Movement.SyncTrace) {
         _engine->TraceMoveSync("step", strex("cr={} own={} hex={},{} elapsed_ms={}", GetId(), GetIsChosen() ? 1 : 0, cur_hex.x, cur_hex.y, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>())).strv());
     }
 
@@ -940,7 +934,7 @@ void CritterHexView::ProcessMoving()
         _movingHeld = !_movingHeld;
         RefreshView();
 
-        if (_engine->Settings->Network.MoveSyncTrace) {
+        if (_engine->Settings->Movement.SyncTrace) {
             _engine->TraceMoveSync("hold", strex("cr={} own={} on={} elapsed_ms={}", GetId(), GetIsChosen() ? 1 : 0, _movingHeld ? 1 : 0, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>())).strv());
         }
     }
@@ -955,7 +949,7 @@ void CritterHexView::ProcessMoving()
         StopMoving();
         RefreshView();
 
-        if (_engine->Settings->Network.MoveSyncTrace) {
+        if (_engine->Settings->Movement.SyncTrace) {
             mpos stop_hex {GetHex()};
             ipos16 stop_offset {GetHexOffset()};
 

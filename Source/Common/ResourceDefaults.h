@@ -40,13 +40,24 @@ namespace ResourceExtensions
     inline constexpr string Bam {"bam"};
 #endif
 
-    // Audio and models
+    // Audio
     inline constexpr string Wav {"wav"};
     inline constexpr string Ogg {"ogg"};
 #if FO_AUDIO_ACM
     inline constexpr string Acm {"acm"};
 #endif
+
+    // Every audio format the baker takes; a baked sound keeps its authored name, so the client finds sounds by these too
+    inline constexpr auto AudioFormats {std::to_array<string_view>({
+        Wav,
+        Ogg,
+#if FO_AUDIO_ACM
+        Acm,
+#endif
+    })};
+
 #if FO_ENABLE_3D
+    // Models
     inline constexpr string Fo3d {"fo3d"};
     inline constexpr string Fbx {"fbx"};
     inline constexpr string Dae {"dae"};

@@ -246,7 +246,7 @@ Only a callback with an explicit result decides the chain: it stops it by return
 
 `StartTimeEvent()` rejects both destroyed and destroying entities, so finish or cancellation callbacks cannot re-arm work after entity teardown has started.
 
-External dispatchers may measure a scheduled delay with a clock that advances differently from the engine frame clock, for example while `DeltaTimeCap` clamps a debugger or no-networking run. `TimeEventManager::FireAndAdvance()` rechecks the stored engine-clock `FireTime` before invoking script; an early dispatcher wake returns the remaining delay and keeps the callback pending.
+External dispatchers may measure a scheduled delay with a clock that advances differently from the engine frame clock, for example while `Common.DebugFrameTimeCapMs` clamps the frame time of a debugger or no-networking run. `TimeEventManager::FireAndAdvance()` rechecks the stored engine-clock `FireTime` before invoking script; an early dispatcher wake returns the remaining delay and keeps the callback pending.
 
 ## Releasing explicit critter persistence
 

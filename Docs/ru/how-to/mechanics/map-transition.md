@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Триггер, отправляющий персонажа на другую карту
-<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"9ee7fced8a18a6f7f05c529347be8563b58f5ce9e2c2697b28eb3498e5e59275"} -->
+<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"e5f95e492c157e66c5fc12076b5d1bf44dd561210f61041c01405e44198ea67e"} -->
 Этот рецепт строит площадку выхода: статический предмет на полу одной карты, который отправляет каждое наступившее на него существо на гекс другой карты. Площадка несёт пункт назначения как данные, а ключ может её запирать. Перенос нельзя выполнять внутри callback триггера: движок вызывает триггер, когда покрыта только карта, по которой идёт существо; рецепт запускает time event с нулевой задержкой, который покрывает существо, обе карты и локацию назначения и только потом вызывает `TransferToMap`. Песочница хранит вариант с переносом внутри триггера как отрицательный контроль и показывает его сбой.
 
 | Backend | Статус |
@@ -248,7 +248,7 @@ error=GenericException: Critter data base loading error
 error=GenericException: Cannot restore critter on stored map
 ```
 
-Сценарий с клиентом запускает сервер с sub-config `RecipeNetworkTests` (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `Server.DbStorage = Memory`), ждёт `map_transition_waiting_for_client` и запускает клиент без графического интерфейса с sub-config `RecipeClient`. Тест ждёт существа игрока на дворе, ведёт его к площадке зала и требует двух переносов, второй — со двора, и сообщения клиента `map_transition_client_map_loaded`.
+Сценарий с клиентом запускает сервер с sub-config `RecipeNetworkTests` (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `DataBase.Storage = Memory`), ждёт `map_transition_waiting_for_client` и запускает клиент без графического интерфейса с sub-config `RecipeClient`. Тест ждёт существа игрока на дворе, ведёт его к площадке зала и требует двух переносов, второй — со двора, и сообщения клиента `map_transition_client_map_loaded`.
 
 Чтобы запустить набор внутри процесса на готовой сборке ресурсов, из каталога сборки (PowerShell; в Linux используйте `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
 
@@ -256,7 +256,7 @@ error=GenericException: Cannot restore critter on stored map
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "map_transition."
 ```
 
-Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` с фильтрами `map_transition_restart_write.` и затем `map_transition_restart_verify.` на одном каталоге.
+Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` с фильтрами `map_transition_restart_write.` и затем `map_transition_restart_verify.` на одном каталоге.
 
 ## Managed C#
 

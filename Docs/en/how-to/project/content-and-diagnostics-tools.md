@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/project/content-and-diagnostics-tools.html
 
 # Text Pack, Move Sync and Managed Project Tools
 
-This guide covers three small Engine tools that a game project runs from its own tasks and CI: `check_text_packs.py` lints raw `.fotxt` text packs before baking, `move_sync_analysis.py` turns `Network.MoveSyncTrace` log lines into per-scenario movement synchronization reports, and `buildtools.py managed-project-path` prints where the Managed C# baker writes the generated project and solution. Each section gives the commands, exit codes and configuration, then shows how a project adds its own rules on top without copying the tool.
+This guide covers three small Engine tools that a game project runs from its own tasks and CI: `check_text_packs.py` lints raw `.fotxt` text packs before baking, `move_sync_analysis.py` turns `Movement.SyncTrace` log lines into per-scenario movement synchronization reports, and `buildtools.py managed-project-path` prints where the Managed C# baker writes the generated project and solution. Each section gives the commands, exit codes and configuration, then shows how a project adds its own rules on top without copying the tool.
 
 All three read only Engine-defined formats: the text-pack grammar, the `MOVESYNC` trace lines and the `ManagedScript` settings. Language choices, scenario harnesses, acceptance thresholds and IDE automation stay in the project.
 
@@ -49,15 +49,15 @@ All three read only Engine-defined formats: the text-pack grammar, the `MOVESYNC
 
 | Tool | Reads | Run it when |
 | --- | --- | --- |
-| `Engine/BuildTools/check_text_packs.py` | Raw `.fotxt` files and `Baking.BakeLanguages` | Text or translations change; before every bake in CI |
-| `Engine/BuildTools/move_sync_analysis.py` | Server and client logs with `MOVESYNC` lines | After a playtest or capture with `Network.MoveSyncTrace` enabled |
+| `Engine/BuildTools/check_text_packs.py` | Raw `.fotxt` files and `Common.Languages` | Text or translations change; before every bake in CI |
+| `Engine/BuildTools/move_sync_analysis.py` | Server and client logs with `MOVESYNC` lines | After a playtest or capture with `Movement.SyncTrace` enabled |
 | `Engine/BuildTools/buildtools.py managed-project-path` | The main `.fomain` and an optional sub-config | Opening the generated C# solution, or a tool needs its path |
 
 The commands below run from the project root of a repository that embeds the Engine at `Engine/`. On a standalone Engine checkout drop the `Engine/` prefix. Exact usage and help text are in the [helper command reference](../../reference/helper-cli/commands.md) and the [BuildTools command reference](../../reference/buildtools/commands.md). The Linux commands were exercised through a POSIX shell on Windows; macOS is unobserved.
 
 ## Lint text packs before baking
 
-The lint parses every `.fotxt` file under each root, whatever its name, exactly as `ParseFotxt` does (see [raw syntax](../content/text-and-localization.md#raw-fotxt-syntax)), assembles the entries of all files of the root into packs by collection and language as `TextBaker` does, and simulates the language normalization of `TextPack::FixPacks` for the ordered `Baking.BakeLanguages` list (see [language normalization](../content/text-and-localization.md#language-normalization)). Each root is one resource-pack input; packs in different roots are not compared.
+The lint parses every `.fotxt` file under each root, whatever its name, exactly as `ParseFotxt` does (see [raw syntax](../content/text-and-localization.md#raw-fotxt-syntax)), assembles the entries of all files of the root into packs by collection and language as `TextBaker` does, and simulates the language normalization of `TextPack::FixPacks` for the ordered `Common.Languages` list (see [language normalization](../content/text-and-localization.md#language-normalization)). Each root is one resource-pack input; packs in different roots are not compared.
 
 | Rule | Meaning | What baking would do |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ python3 Engine/BuildTools/check_text_packs.py Texts --config MyGame.fomain \
     --baseline Tools/TextPacks/text-pack-baseline.json
 ```
 
-`--config` reads `Baking.BakeLanguages` from the main section and, with `--sub-config`, from that sub-config and its parents; `--languages 'engl russ'` passes the declarations directly instead. Each finding is one line, `path:line: rule: key detail`, where the key is the complete key, `Collection Language Key1 [Key2 [Key3]]` (`Collection Language` for a pack finding), and line `0` marks a finding that belongs to a whole file or to a missing pack or key rather than to a line. `--json <file>` also writes the remaining findings for a report or for drafting a first baseline.
+`--config` reads `Common.Languages` from the main section and, with `--sub-config`, from that sub-config and its parents; `--languages 'engl russ'` passes the declarations directly instead. Each finding is one line, `path:line: rule: key detail`, where the key is the complete key, `Collection Language Key1 [Key2 [Key3]]` (`Collection Language` for a pack finding), and line `0` marks a finding that belongs to a whole file or to a missing pack or key rather than to a line. `--json <file>` also writes the remaining findings for a report or for drafting a first baseline.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -123,16 +123,16 @@ Unknown fields, unknown rules, empty reasons and duplicate exemptions are usage 
 
 ## Analyse movement synchronization traces
 
-With `Network.MoveSyncTrace` enabled, the server and every client write one `MOVESYNC` line per movement synchronization event; the event and field list is in [Movement synchronization trace](../../explanation/authority-and-networking/index.md#movement-synchronization-trace). The analyzer merges several logs, cuts them into scenarios and compares where the server holds a critter, where its own client draws it and where each other client sees it.
+With `Movement.SyncTrace` enabled, the server and every client write one `MOVESYNC` line per movement synchronization event; the event and field list is in [Movement synchronization trace](../../explanation/authority-and-networking/index.md#movement-synchronization-trace). The analyzer merges several logs, cuts them into scenarios and compares where the server holds a critter, where its own client draws it and where each other client sees it.
 
 ### Record a trace
 
-Enable the setting only for diagnostic runs, for example in a sub-config selected with `-ApplySubConfig MoveSyncTrace` (see [precedence](../build/project-configuration.md#understand-precedence)), or as the command-line override `-Network.MoveSyncTrace True`:
+Enable the setting only for diagnostic runs, for example in a sub-config selected with `-ApplySubConfig MovementTrace` (see [precedence](../build/project-configuration.md#understand-precedence)), or as the command-line override `-Movement.SyncTrace True`:
 
 ```ini
 [SubConfig]
-Name = MoveSyncTrace
-Network.MoveSyncTrace = True
+Name = MovementTrace
+Movement.SyncTrace = True
 ```
 
 Scenarios are delimited by lines that the project writes itself from a script or test harness through its logging call, in the same format as the Engine lines:
@@ -142,7 +142,7 @@ MOVESYNC side=cl ev=mark t=<monotonic microseconds> st=<synchronized millisecond
 MOVESYNC side=cl ev=mark t=<monotonic microseconds> st=<synchronized milliseconds> viewer=<chosen critter id> label=end:<name>
 ```
 
-The `viewer` of the begin mark is the acting critter. `t` must come from the same monotonic clock as the Engine lines; a script's frame time is that clock at the start of the frame, minus any pause or `Timer.DeltaTimeCap` offset. Labels cannot contain spaces. An optional `ev=input` line with `viewer`, `state` and `pattern_ms` records a scripted input change and feeds the input-to-send latency. Without marks, `--actor <critter id>` analyses the whole trace as one scenario.
+The `viewer` of the begin mark is the acting critter. `t` must come from the same monotonic clock as the Engine lines; a script's frame time is that clock at the start of the frame, minus any pause or `Common.DebugFrameTimeCapMs` offset. Labels cannot contain spaces. An optional `ev=input` line with `viewer`, `state` and `pattern_ms` records a scripted input change and feeds the input-to-send latency. Without marks, `--actor <critter id>` analyses the whole trace as one scenario.
 
 ### Run the analyzer
 

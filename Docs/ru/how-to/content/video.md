@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/content/video.html
 ---
 
 # Видеоресурсы и воспроизведение
-<!-- docs-translation: {"document_id":"video-guide","locale":"ru","source_path":"Docs/en/how-to/content/video.md","source_sha256":"3d2d2dc3ff49ea30ae6de37c4e733dd5a25a34ce5b2d6a9bdab149ffa86defd4"} -->
+<!-- docs-translation: {"document_id":"video-guide","locale":"ru","source_path":"Docs/en/how-to/content/video.md","source_sha256":"5dd5873a12cdc9ad65a9694910c212978c96a8a569720a35bb165aefb057d4f2"} -->
 > Документация, принадлежащая движку. В этом руководстве описаны привязанный
 > к ревизии декодер Ogg/Theora и примитивы показа из `cvet/fonline`. Игра
 > отвечает за каталог роликов, триггеры, получателей, правила пропуска,

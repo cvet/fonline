@@ -785,7 +785,7 @@ TEST_CASE("EffectBakerBakesDirect3DLevel9Code")
     using namespace BakerTests;
 
     TestRig rig {};
-    OverrideSetting(rig.Settings.Baking.Direct3DLevel9Shaders, true);
+    OverrideSetting(rig.Settings.Render.Direct3DLevel9, true);
     rig.AddSourceFile("Effects/Level9.fofx", EFFECT_FOR_LEVEL9);
     rig.AddSourceFile("Effects/3D_Level9.fofx", EFFECT_FOR_LEVEL9);
 
@@ -854,7 +854,7 @@ TEST_CASE("EffectBakerRejectsEffectsBeyondDirect3DLevel9")
     SECTION("FailsTheBakeWhenLevel9IsRequested")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.Direct3DLevel9Shaders, true);
+        OverrideSetting(rig.Settings.Render.Direct3DLevel9, true);
         rig.AddSourceFile("Effects/Beyond.fofx", EFFECT_BEYOND_LEVEL9);
 
         EffectBaker baker {rig.MakeContext()};

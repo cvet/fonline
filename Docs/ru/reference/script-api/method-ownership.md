@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/script-api/method-ownership.html
 ---
 
 # Карта методов скриптового API
-<!-- docs-translation: {"document_id":"script-methods-map","locale":"ru","source_path":"Docs/en/reference/script-api/method-ownership.md","source_sha256":"948220776546c2a495bb21489e4f09b391017efe7692b3f8b761df964091e32d"} -->
+<!-- docs-translation: {"document_id":"script-methods-map","locale":"ru","source_path":"Docs/en/reference/script-api/method-ownership.md","source_sha256":"fa94ed85a3f06241d23b2d7218dea3a5c8514c88be22b2a3757d1af8375e8925"} -->
 > Документация движка. Эта страница сопоставляет нативные файлы `///@ ExportMethod` в `Source/Scripting/` с их обязанностями в скриптовом интерфейсе. Она дополняет страницу [Скриптовый runtime](../../explanation/scripting-runtime/), но не является полным сгенерированным справочником API.
 
 ## Назначение

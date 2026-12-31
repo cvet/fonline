@@ -5,7 +5,7 @@ locale: ru
 document_id: first-content-tutorial
 permalink: /Docs/ru/tutorials/first-content.html
 ---
-<!-- docs-translation: {"document_id":"first-content-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-content.md","source_sha256":"c80273aa1ec65b1f6416c8ab4eaa8e5f6a8b04922603d7cc119a8f95c362f14d"} -->
+<!-- docs-translation: {"document_id":"first-content-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-content.md","source_sha256":"d83b7bf67f89506b496acd99e69f796b4d608c0b9e23c7cd30780ff05ec52f50"} -->
 # Первое изменение контента
 
 Измените название предмета на двух языках, сохранив идентификатор и
@@ -41,7 +41,7 @@ $Text engl = "Emergency cache"
 $Text russ = "Аварийный контейнер"
 ```
 
-При `Baking.BakeLanguages = engl russ` основой нормализации служит английский.
+При `Common.Languages = engl russ` основой нормализации служит английский.
 Строки `engl` и `russ` — идентификаторы языков этого проекта.
 В [`tutorial-smoke.json`](../../../Examples/MinimalMultiplayer/tutorial-smoke.json)
 и [`package-smoke.json`](../../../Examples/MinimalMultiplayer/package-smoke.json)

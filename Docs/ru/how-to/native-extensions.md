@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/native-extensions.html
 ---
 
 # Нативные расширения
-<!-- docs-translation: {"document_id":"native-extensions-guide","locale":"ru","source_path":"Docs/en/how-to/native-extensions.md","source_sha256":"9991cd1b8f812b3b708e75d3e0a0712596aaa4c649e7c1a4eba0bb5202ac863e"} -->
+<!-- docs-translation: {"document_id":"native-extensions-guide","locale":"ru","source_path":"Docs/en/how-to/native-extensions.md","source_sha256":"d415bd69267cf5c0ddab3dc4266d2b3be9403349872f43e343823de22c4c8641"} -->
 Нативные расширения позволяют подключающему проекту добавлять код на C++ в FOnline, не перенося игровую логику в репозиторий переиспользуемого движка. Они компилируются из исходного кода в составе общей сборки, проходят через тот же конвейер метаданных и кодогенерации и линкуются с библиотеками выбранных ролей движка.
 
 Это руководство описывает архитектуру, разработку и проверку. Точные актуальные объявления приведены в сгенерированных справочниках [ролей](../reference/native-extension/roles.md), [хуков](../reference/native-extension/hooks.md), [правил биндинга](../reference/native-extension/bindings.md) и в [канонической JSON-модели](../../generated/native-extension.json).

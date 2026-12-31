@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Собственное сохраняемое состояние персонажа
-<!-- docs-translation: {"document_id":"recipe-persistent-state","locale":"ru","source_path":"Docs/en/how-to/mechanics/persistent-state.md","source_sha256":"b14d1d5090a657ed9ae99382d1bba15b4d73c11cbf858e19413727d5efc30890"} -->
+<!-- docs-translation: {"document_id":"recipe-persistent-state","locale":"ru","source_path":"Docs/en/how-to/mechanics/persistent-state.md","source_sha256":"adea6364faf89a05ab898c019915065da53798ab28d5910a6bd8e9802bfb192e"} -->
 Этот рецепт добавляет значение, которым владеет сервер, которое сохраняется вместе с персонажем и возвращается после переподключения или перезапуска сервера: счётчик визитов, помеченный один раз при создании и изменяемый через одного писателя. Рецепт показывает, какие флаги свойств это обеспечивают, какой hook движка выполняется на каком пути восстановления, какие записи движок удаляет без запроса и какой двухфазный тест доказывает перезапуск.
 
 | Backend | Статус |
@@ -50,7 +50,7 @@ recipe_kind: primitive
 | `script.method.server.Game.UnloadCritter` | сервер | Убирает живое существо; вместе с `Game.LoadCritter` воспроизводит восстановление в одном процессе |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | сервер | `Critter Game.LoadCritter(ident crId, bool forPlayer, Map map)` восстанавливает сохранённое существо на его карту |
 | `script.method.server.Game.GetLocations#8eb7a49e747de27a` | сервер | Находит сохранённую локацию после перезапуска |
-| `setting.server.Server.DbStorage` | серверная настройка | `Memory` для тестов внутри процесса, `JSON <directory>` для перезапуска |
+| `setting.server.DataBase.Storage` | серверная настройка | `Memory` для тестов внутри процесса, `JSON <directory>` для перезапуска |
 
 Строки `///@ Property` — метаданные проекта, а `[[ModuleInit]]`, `[[Event]]`, `Game.OnCritterInit.Subscribe`, `Entity.Id` и `ZERO_SYNCTIME` — встроенные средства backend; ни то, ни другое не входит в модель API. События сохранения нет: сохраняемое свойство сохраняемой сущности ставится в очередь записи в базу данных, когда меняется его значение (`ServerEngine::OnSaveEntityValue` в `Source/Server/Server.cpp`). `Game.OnCritterPreLoad` существует, но это [hook миграции для сохранённых существ](../scripting/lifecycle-and-concurrency.md#граница-preload-персистентности), а не место для игровой инициализации.
 
@@ -162,7 +162,7 @@ $Text russ = "Постоянный посетитель"
 
 ## Ловушки и антипаттерны
 
-- База данных в памяти ничего не доказывает о перезапуске. При `Server.DbStorage = Memory` записи живут, пока живёт процесс; сохранение доказывает только второй процесс на том же `JSON <directory>` или той же базе данных, как [Протестируйте миграцию](../project/data-migrations.md#протестируйте-миграцию) требует для любого сохраняемого изменения.
+- База данных в памяти ничего не доказывает о перезапуске. При `DataBase.Storage = Memory` записи живут, пока живёт процесс; сохранение доказывает только второй процесс на том же `JSON <directory>` или той же базе данных, как [Протестируйте миграцию](../project/data-migrations.md#протестируйте-миграцию) требует для любого сохраняемого изменения.
 - Если существо останется временным, его счётчик пропадёт. Тест `new_critter_is_temporary_until_made_persistent` проверяет переход на временной карте. Если меняете начальное значение счётчика в прототипе, [проверьте и отсутствие ключа, и явно записанный ноль](../../explanation/persistence/index.md#почему-изменение-прототипа-может-повлиять-на-старое-сохранение).
 - При уходе с сохраняемой карты запись может исчезнуть. `Map::RemoveCritter` отменяет унаследованное сохранение, даже если на следующей карте запись создастся заново. Если существу нужна собственная запись при переходах, вызовите `MakePersistent(true)`. `Game.UnloadCritter` перед снятием с карты делает унаследованное сохранение явным. `Game.LoadCritter` тоже явно запрашивает сохранение. Чтобы снова следовать режиму текущей карты, см. [снятие явного запроса](../../explanation/entity-and-property-model/index.md#снятие-явного-запроса-persistence-у-critter).
 - При `FO_PERSISTENT_CRITTER_POSITION=OFF` сервер никогда не сохраняет `Hex`, `HexOffset`, `Elevation` и `Dir` существа и игнорирует такие сохранённые ключи при загрузке: тег `CritterPosition` в `Source/Common/EntityProperties.h` превращается во флаг свойства `NoDataBase`, который учитывают только документы базы данных. Движение тогда ничего не пишет в базу данных, но существо, восстановленное вместе с сохраняемой картой, загружается в позиции по умолчанию. Выбирайте этот режим, только если карты пересоздаются, а не восстанавливаются, и размещайте загруженное существо явно.
@@ -172,7 +172,7 @@ $Text russ = "Постоянный посетитель"
 
 ## Маршрут проверки
 
-Подконфигурации выбирают базу данных. Тесты внутри процесса используют память; пара перезапуска использует каталог JSON, который runner заменяет своим через `-Server.DbStorage`:
+Подконфигурации выбирают базу данных. Тесты внутри процесса используют память; пара перезапуска использует каталог JSON, который runner заменяет своим через `-DataBase.Storage`:
 
 ```ini
 # In-process recipe tests on an in-memory database
@@ -180,14 +180,14 @@ $Text russ = "Постоянный посетитель"
 Name = RecipeTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 
-# Two-phase restart tests; the runner passes its own JSON directory with -Server.DbStorage
+# Two-phase restart tests; the runner passes its own JSON directory with -DataBase.Storage
 [SubConfig]
 Name = RecipeRestart
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = JSON RecipeRestartDb
+DataBase.Storage = JSON RecipeRestartDb
 ```
 
 Фаза 1 требует пустую базу данных, создаёт существо, записывает три визита, делает локацию сохраняемой и проверяет `cr.IsPersistent()`. Фаза 2 — новый процесс сервера на том же каталоге. Она читает то, что вернуло восстановление мира, и считает hooks:
@@ -223,8 +223,8 @@ Server.DbStorage = JSON RecipeRestartDb
 Для ручной проверки сначала [запустите песочницу](index.md#запуск-песочницы), чтобы собрать ресурсы и создать локальные тестовые ключи. Команды PowerShell выполняйте из каталога сборки. Вместо `<sandbox>` укажите корень песочницы, вместо `<restart-directory>` — отдельный пустой каталог для теста. Дождитесь успешного завершения первой фазы и выхода процесса. **Оставьте записанные файлы на месте** и запустите вторую фазу с тем же каталогом. В Linux исполняемый файл сервера — `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`.
 
 ```powershell
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_write."
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_verify."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -DataBase.Storage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_write."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -DataBase.Storage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_verify."
 ```
 
 ## Managed C#

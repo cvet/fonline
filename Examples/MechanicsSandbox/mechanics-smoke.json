@@ -47,7 +47,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/persistent-state",
             "-Testing.Filter",
             "persistent_state_restart_write."
@@ -71,7 +71,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/persistent-state",
             "-Testing.Filter",
             "persistent_state_restart_verify."
@@ -167,7 +167,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/timed-effect",
             "-Testing.Filter",
             "timed_effect_restart_write."
@@ -191,7 +191,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/timed-effect",
             "-Testing.Filter",
             "timed_effect_restart_verify."
@@ -244,7 +244,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/data-driven-item",
             "-Testing.Filter",
             "data_driven_item_restart_write."
@@ -268,7 +268,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/data-driven-item",
             "-Testing.Filter",
             "data_driven_item_restart_verify."
@@ -431,7 +431,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/derived-stats",
             "-Testing.Filter",
             "derived_stats_restart_write."
@@ -455,7 +455,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/derived-stats",
             "-Testing.Filter",
             "derived_stats_restart_verify."
@@ -553,7 +553,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/container-transfer",
             "-Testing.Filter",
             "container_transfer_restart_write."
@@ -577,7 +577,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/container-transfer",
             "-Testing.Filter",
             "container_transfer_restart_verify."
@@ -672,7 +672,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/map-transition",
             "-Testing.Filter",
             "map_transition_restart_write."
@@ -696,7 +696,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/map-transition",
             "-Testing.Filter",
             "map_transition_restart_verify."
@@ -753,7 +753,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/npc-patrol",
             "-Testing.Filter",
             "npc_patrol_restart_write."
@@ -777,7 +777,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/npc-patrol",
             "-Testing.Filter",
             "npc_patrol_restart_verify."
@@ -877,7 +877,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/long-action",
             "-Testing.Filter",
             "long_action_restart_write."
@@ -901,7 +901,7 @@
             "{config}",
             "-ApplySubConfig",
             "RecipeRestart",
-            "-Server.DbStorage",
+            "-DataBase.Storage",
             "JSON {restart_db}/long-action",
             "-Testing.Filter",
             "long_action_restart_verify."

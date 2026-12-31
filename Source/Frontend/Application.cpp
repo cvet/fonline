@@ -17,6 +17,22 @@ FO_BEGIN_NAMESPACE
 static constexpr std::chrono::milliseconds QUIT_WAIT_POLL_INTERVAL {100};
 static constexpr std::chrono::milliseconds SPLASH_CALLBACK_POLL_INTERVAL {16};
 
+static constexpr RenderType BUILT_RENDER_TYPES[] {
+    RenderType::Null,
+#if FO_HAVE_OPENGL
+    RenderType::OpenGL,
+#endif
+#if FO_HAVE_DIRECT_3D
+    RenderType::Direct3D,
+#endif
+#if FO_HAVE_VULKAN
+    RenderType::Vulkan,
+#endif
+#if FO_HAVE_SDL_GPU
+    RenderType::SDLGpu,
+#endif
+};
+
 static ImGuiKey KeycodeToImGuiKey(SDL_Keycode keycode);
 static auto MakeInputKeyMap() -> unordered_map<SDL_Keycode, KeyCode>;
 static auto MakeMouseButtonMap() -> unordered_map<int32_t, MouseButton>;
@@ -276,12 +292,6 @@ static auto GetSdlDisplayMode(SDL_DisplayID display_id) -> ptr<const SDL_Display
     return display_mode;
 }
 
-static void UpdateMonitorSettings(GlobalSettings& settings, ptr<const SDL_DisplayMode> display_mode) noexcept
-{
-    *const_cast<std::remove_cvref_t<decltype(settings.View.MonitorWidth)>*>(&settings.View.MonitorWidth) = display_mode->w;
-    *const_cast<std::remove_cvref_t<decltype(settings.View.MonitorHeight)>*>(&settings.View.MonitorHeight) = display_mode->h;
-}
-
 // What a log needs to explain a report from someone else's machine: the renderer adds its own device line
 static void LogSystemEnvironment(nptr<SDL_Window> sdl_window, const AppScreenState& screen_state)
 {
@@ -340,7 +350,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Input {make_ptr(this)},
     Audio {make_ptr(this)},
     _ctx {safe_alloc::make_unique<Context>()},
-    _frameBalancer {!FO_IOS && !FO_WEB && !FO_ANDROID && !Settings.Render.VSync, Settings.Render.Sleep, Settings.Render.FixedFPS}
+    _frameBalancer {!FO_IOS && !FO_WEB && !FO_ANDROID && !Settings.Render.VSync, Settings.Render.FrameRateCap}
 {
     FO_TRACE_ZONE(App);
 
@@ -373,11 +383,11 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
         throw AppInitException("SDL_InitSubSystem SDL_INIT_EVENTS failed", SDL_GetError());
     }
 
-    if (!Settings.Input.DisableGamepad && SDL_WasInit(SDL_INIT_GAMEPAD) == 0 && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+    if (!Settings.Client.DisableGamepad && SDL_WasInit(SDL_INIT_GAMEPAD) == 0 && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         logging::write(logging::type::warning, "SDL_InitSubSystem SDL_INIT_GAMEPAD failed: {}", SDL_GetError());
     }
 
-    if (!Settings.Input.DisableGamepad) {
+    if (!Settings.Client.DisableGamepad) {
         RefreshGamepadConnection();
     }
 
@@ -442,83 +452,41 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
         }
     }
 
-    // First choose render type by user preference
-    if (Settings.Render.NullRenderer) {
-        _ctx->ActiveRendererType = RenderType::Null;
+    // Tests and headless tools turn the drawing off on their own, whatever backend the configuration names
+    _ctx->ActiveRendererType = Settings.Render.NullRenderer ? RenderType::Null : ResolveRenderType(Settings.Render.Backend, BUILT_RENDER_TYPES);
+
+    switch (_ctx->ActiveRendererType) {
+    case RenderType::Null:
         _ctx->ActiveRenderer = safe_alloc::make_unique<Null_Renderer>();
-    }
+        break;
+    case RenderType::OpenGL:
 #if FO_HAVE_OPENGL
-    else if (Settings.Render.ForceOpenGL) {
-        _ctx->ActiveRendererType = RenderType::OpenGL;
         _ctx->ActiveRenderer = safe_alloc::make_unique<OpenGL_Renderer>();
-    }
 #endif
-
+        break;
+    case RenderType::Direct3D:
 #if FO_HAVE_DIRECT_3D
-    else if (Settings.Render.ForceDirect3D) {
-        _ctx->ActiveRendererType = RenderType::Direct3D;
         _ctx->ActiveRenderer = safe_alloc::make_unique<Direct3D_Renderer>();
-    }
 #endif
-
-#if FO_HAVE_METAL
-    else if (Settings.Render.ForceMetal) {
-        _ctx->ActiveRendererType = RenderType::Metal;
-        throw AppInitException("Metal renderer is not available");
-    }
-#endif
-
+        break;
+    case RenderType::Vulkan:
 #if FO_HAVE_VULKAN
-    else if (Settings.Render.ForceVulkan) {
-        _ctx->ActiveRendererType = RenderType::Vulkan;
         _ctx->ActiveRenderer = safe_alloc::make_unique<Vulkan_Renderer>();
-    }
 #endif
+        break;
+    case RenderType::SDLGpu:
 #if FO_HAVE_SDL_GPU
-    else if (Settings.Render.ForceSDLGpu) {
-        _ctx->ActiveRendererType = RenderType::SDLGpu;
         _ctx->ActiveRenderer = safe_alloc::make_unique<SDLGpu_Renderer>();
-    }
 #endif
-
-    // If none of selected then evaluate automatic selection
-#if FO_HAVE_DIRECT_3D
-    if (!_ctx->ActiveRenderer) {
-        _ctx->ActiveRendererType = RenderType::Direct3D;
-        _ctx->ActiveRenderer = safe_alloc::make_unique<Direct3D_Renderer>();
-    }
-#endif
-
-#if FO_HAVE_METAL
-    if (!_ctx->ActiveRenderer) {
-        _ctx->ActiveRendererType = RenderType::Metal;
-    }
-#endif
-
-#if FO_HAVE_VULKAN
-    if (!_ctx->ActiveRenderer) {
-        _ctx->ActiveRendererType = RenderType::Vulkan;
-        _ctx->ActiveRenderer = safe_alloc::make_unique<Vulkan_Renderer>();
-    }
-#endif
-
-#if FO_HAVE_OPENGL
-    if (!_ctx->ActiveRenderer) {
-        _ctx->ActiveRendererType = RenderType::OpenGL;
-        _ctx->ActiveRenderer = safe_alloc::make_unique<OpenGL_Renderer>();
-    }
-#endif
-
-    if (!_ctx->ActiveRenderer) {
-        throw AppInitException("No renderer selected");
+        break;
     }
 
     auto active_renderer {GetActiveRenderer(_ctx)};
 
     // The configured entries name the window to ask the platform for; from here the live geometry is the
     // app's own, so a resize or a fullscreen switch changes what is drawn rather than what was configured
-    ScreenState.Size = {Settings.View.ScreenWidth, Settings.View.ScreenHeight};
-    ScreenState.Fullscreen = Settings.Render.Fullscreen;
+    ScreenState.Size = {Settings.Window.Width, Settings.Window.Height};
+    ScreenState.Fullscreen = Settings.Window.Fullscreen;
 
     // Determine main window size
 #if FO_IOS || FO_ANDROID
@@ -536,7 +504,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
         SDL_DisableScreenSaver();
     }
 
-    if (_standaloneClient && (Settings.View.HideNativeCursor || !Input.IsMouseAvailable())) {
+    if (_standaloneClient && (Settings.Window.HideNativeCursor || !Input.IsMouseAvailable())) {
         SDL_HideCursor();
         _nativeCursorHidden = true;
     }
@@ -602,7 +570,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
 
     LogSystemEnvironment(_ctx->ActiveRendererType != RenderType::Null ? MainWindow._windowHandle.reinterpret_as<SDL_Window>() : nullptr, ScreenState);
 
-    if (_standaloneClient && Settings.Render.AlwaysOnTop) {
+    if (_standaloneClient && Settings.Window.AlwaysOnTop) {
         MainWindow.AlwaysOnTop(true);
     }
 
@@ -627,15 +595,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     vector<string> global_mouse_whitelist {"windows", "cocoa", "x11", "DIVE", "VMAN"};
     _mouseCanUseGlobalState = std::ranges::any_of(global_mouse_whitelist, [&sdl_backend](auto& entry) { return strex(sdl_backend).starts_with(entry); });
 
-    if (Settings.Render.ImGuiColorStyle == "Dark") {
-        ImGui::StyleColorsDark();
-    }
-    else if (Settings.Render.ImGuiColorStyle == "Classic") {
-        ImGui::StyleColorsClassic();
-    }
-    else {
-        ImGui::StyleColorsLight(); // Default theme
-    }
+    ImGuiExt::ApplyColorStyle(Settings.Render.ImGuiColorStyle);
 
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 
@@ -1112,7 +1072,7 @@ auto Application::CreateInternalWindow(isize32 size) -> ptr<WindowInternalHandle
 
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, 1);
 
-    if (Settings.Render.WindowResizable) {
+    if (Settings.Window.Resizable) {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, 1);
     }
 
@@ -1141,28 +1101,22 @@ auto Application::CreateInternalWindow(isize32 size) -> ptr<WindowInternalHandle
     }
 #endif
 
-#if FO_HAVE_METAL
-    if (_ctx->ActiveRendererType == RenderType::Metal) {
-        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_METAL_BOOLEAN, 1);
-    }
-#endif
-
 #if FO_HAVE_VULKAN
     if (_ctx->ActiveRendererType == RenderType::Vulkan) {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, 1);
     }
 #endif
 
-    if (_isTablet && !Settings.Render.HeadlessWindow) {
+    if (_isTablet && !Settings.Window.Hidden) {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, 1);
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, 1);
     }
 
-    if (Settings.Render.HeadlessWindow) {
+    if (Settings.Window.Hidden) {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, 1);
     }
 
-    if (Settings.Render.WindowCentered) {
+    if (Settings.Window.Centered) {
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED);
         SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED);
     }
@@ -1181,10 +1135,6 @@ auto Application::CreateInternalWindow(isize32 size) -> ptr<WindowInternalHandle
     if (!_isTablet) {
         SDL_SetWindowFullscreenMode(sdl_window.get(), nullptr);
     }
-
-    auto display_id {SDL_GetDisplayForWindow(sdl_window.get())};
-    auto display_mode {GetSdlDisplayMode(display_id)};
-    UpdateMonitorSettings(Settings, display_mode);
 
     return sdl_window.void_cast();
 }
@@ -1356,7 +1306,7 @@ void Application::UpdateNativeCursorVisibility(bool imguiOverlayWantsCursor)
         should_hide_cursor = false;
     }
     else {
-        should_hide_cursor = _standaloneClient && Settings.View.HideNativeCursor && !imguiOverlayWantsCursor;
+        should_hide_cursor = _standaloneClient && Settings.Window.HideNativeCursor && !imguiOverlayWantsCursor;
     }
 
     if (should_hide_cursor == _nativeCursorHidden) {
@@ -2112,9 +2062,6 @@ void Application::BeginFrame()
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: {
             auto window {make_nptr(SDL_GetWindowFromID(sdl_event.window.windowID))};
             FO_VERIFY_AND_THROW(window, "Display change event references an unknown window id");
-            auto display_id {SDL_GetDisplayForWindow(window.get())};
-            auto display_mode {GetSdlDisplayMode(display_id)};
-            UpdateMonitorSettings(Settings, display_mode);
 
             if (MainWindow._grabbed && window == MainWindow._windowHandle.reinterpret_as<SDL_Window>()) {
                 _ctx->MouseGrabNeedsUpdate = true;
@@ -2370,7 +2317,7 @@ void Application::EndFrame()
 auto Application::GetFrameRateCap() const -> int32_t
 {
     if (_frameBalancer.IsEnabled()) {
-        return _frameBalancer.GetFixedFps();
+        return _frameBalancer.GetFrameRateCap();
     }
     if (_ctx->ActiveRendererType == RenderType::Null || !MainWindow._windowHandle) {
         return 0;

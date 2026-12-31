@@ -12,6 +12,9 @@
 
 FO_BEGIN_NAMESPACE
 
+auto GetServerSettings() -> unordered_set<string>;
+auto GetClientSettings() -> unordered_set<string>;
+
 MetadataBaker::MetadataBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
@@ -1485,7 +1488,9 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
 {
     FO_TRACE_ZONE(Baking);
 
-    // A limit may name a game setting declared on any target; the receiving side must be able to read it
+    // A limit may name an engine setting or a game setting declared on any target; the receiving side must be able to read it
+    unordered_set<string> server_engine_settings {GetServerSettings()};
+    unordered_set<string> client_engine_settings {GetClientSettings()};
     unordered_map<string, pair<string_view, string_view>> game_settings {};
 
     for (const auto& tag_desc : ctx.CodeGenTags[METADATA_SETTING_SECTION]) {
@@ -1565,6 +1570,9 @@ void MetadataBaker::ParseRemoteCall(TagsParsingContext& ctx) const
             if (optional<bool> engine_integer {FindEngineSettingIsInteger(setting_name)}; engine_integer.has_value()) {
                 if (!engine_integer.value()) {
                     throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting must have an integer type", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name);
+                }
+                if (!(target == "Server" ? server_engine_settings : client_engine_settings).contains(setting_name)) {
+                    throw MetadataBakerException("Invalid RemoteCall codegen tag: argument limit setting is not available on the receiving side", tag_desc.SourceFile, tag_desc.LineNumber, option, setting_name, target);
                 }
             }
             else if (auto it {game_settings.find(setting_name)}; it != game_settings.end()) {

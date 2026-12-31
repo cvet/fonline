@@ -96,7 +96,7 @@ FO_SCRIPT_API ptr<MapView> Client_Game_CurMap(ptr<ClientEngine> client)
 }
 
 ///@ ApiContract script.method.client.Game.HasDepartedMap experimental Since=2026.1.220-dev
-// Returns whether the client still processes the map the player has just left; see View.DepartedMapRetainTime
+// Returns whether the client still processes the map the player has just left; see View.DepartedMapRetainMs
 ///@ ExportMethod GlobalGetter
 FO_SCRIPT_API bool Client_Game_HasDepartedMap(ptr<ClientEngine> client)
 {
@@ -849,7 +849,7 @@ FO_SCRIPT_API vector<ptr<CritterView>> Client_Game_SortCrittersByDeep(ptr<Client
     return sorted_critters;
 }
 
-// Returns the source-backed audio resource paths indexed by Audio.SoundFileExtensions
+// Returns the source-backed audio resource paths of every format the build supports: wav, ogg and, when the build includes it, acm
 ///@ ExportMethod
 FO_SCRIPT_API vector<string> Client_Game_GetSoundNames(ptr<ClientEngine> client)
 {
@@ -2204,6 +2204,18 @@ FO_SCRIPT_API void Client_Game_RemoveCacheEntry(ptr<ClientEngine> client, string
     client->Cache.RemoveEntry(name);
 }
 
+static void AppendUserConfigLine(string& config, string_view name, string_view value)
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    // Under a retired name the option would be skipped at the next start
+    if (string_view advice {GlobalSettings::GetRetiredSettingAdvice(name)}; !advice.empty()) {
+        throw SettingsException("Setting is refused", strex("{} is retired: {}", name, advice));
+    }
+
+    config += strex("{} = {}\n", name, value);
+}
+
 static void SaveUserConfig(ptr<ClientEngine> client, string_view text)
 {
     auto cache_path {client->Settings->GetLocalConfigCachePath()};
@@ -2224,28 +2236,28 @@ static void SaveUserConfig(ptr<ClientEngine> client, string_view text)
 }
 
 // Replaces the cached user configuration with key/value lines serialized as `key = value`.
-// Reports a write failure to the caller
+// Reports a write failure to the caller and refuses a retired setting name before anything is written
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_map<string, string> keyValues)
 {
     string cfg_user {};
 
     for (const auto& [key, value] : keyValues) {
-        cfg_user += strex("{} = {}\n", key, value);
+        AppendUserConfigLine(cfg_user, key, value);
     }
 
     SaveUserConfig(client, cfg_user);
 }
 
 // Replaces the cached user configuration with consecutive key/value pairs serialized as `key = value`, ignoring an unmatched final element.
-// Reports a write failure to the caller
+// Reports a write failure to the caller and refuses a retired setting name before anything is written
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SetUserConfig(ptr<ClientEngine> client, readonly_vector<string> keyValues)
 {
     string cfg_user {};
 
     for (size_t i {0}; i + 1 < keyValues.size(); i += 2) {
-        cfg_user += strex("{} = {}\n", keyValues[i], keyValues[i + 1]);
+        AppendUserConfigLine(cfg_user, keyValues[i], keyValues[i + 1]);
     }
 
     SaveUserConfig(client, cfg_user);

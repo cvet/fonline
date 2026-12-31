@@ -33,6 +33,34 @@ TEST_CASE("GameTimer")
         CHECK(timer.GetFrameDeltaTime() >= timespan::zero);
     }
 
+    SECTION("CapLimitsOnlyAClampedFrame")
+    {
+        settings.SetSettingValue(SettingNames::Common_DebugFrameTimeCapMs, "5");
+
+        GameTimer clamped_timer {&settings};
+        GameTimer free_timer {&settings};
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        clamped_timer.FrameAdvance(true);
+        free_timer.FrameAdvance(false);
+
+        // The cap counts whole milliseconds, so a frame keeps the fraction of one more
+        CHECK(clamped_timer.GetFrameDeltaTime() < timespan(std::chrono::milliseconds(6)));
+        CHECK(free_timer.GetFrameDeltaTime() >= timespan(std::chrono::milliseconds(50)));
+    }
+
+    SECTION("ZeroCapLeavesAClampedFrameWhole")
+    {
+        settings.SetSettingValue(SettingNames::Common_DebugFrameTimeCapMs, "0");
+
+        GameTimer timer {&settings};
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        timer.FrameAdvance(true);
+
+        CHECK(timer.GetFrameDeltaTime() >= timespan(std::chrono::milliseconds(50)));
+    }
+
     SECTION("SynchronizedTimeMovesForwardAfterAdvance")
     {
         GameTimer timer {&settings};

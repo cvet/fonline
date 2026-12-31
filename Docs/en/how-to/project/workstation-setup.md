@@ -63,7 +63,7 @@ AngelScript needs nothing beyond the base set: the compiler is built from Engine
 | Linux toolchain | GCC 13 or newer, or Clang 20 or newer. | `g++ --version` or `clang++ --version` |
 | macOS toolchain | Xcode with its command-line tools (any AppleClang is accepted by the configure check). | `xcode-select -p` |
 | Ninja | When a preset selects a Ninja generator, for BuildTools Web and Android builds, and for the native script libraries of a baker configured with another generator. The `linux` preset of `Examples/MinimalProject` uses `Ninja Multi-Config`; the Linux `common-packages` group installs `ninja-build`, so every package feature brings it. Visual Studio's CMake tools ship a copy that BuildTools finds on Windows. | `ninja --version` |
-| .NET SDK | Managed C# only. The SDK must support the `ManagedScript.TargetFramework` of the project; the examples use `net10.0` and Engine CI installs `10.0.x`. | `dotnet --list-sdks` |
+| .NET SDK | Managed C# only. The SDK must build `net10.0`, the framework of the bundled runtime; Engine CI installs `10.0.x`. | `dotnet --list-sdks` |
 | `llvm-nm` | Managed C# on Windows. Install the Visual Studio component "C++ Clang tools for Windows" or LLVM, or set `FO_MANAGED_NM`. | `llvm-nm --version` |
 | Node.js and a JDK | Web builds only. The Linux `web-packages` group installs `nodejs`, `default-jre` and `ninja-build`; the Windows route installs only the SDK. | `node --version`, `java -version` |
 | JDK 17 | Android builds only (`openjdk-17-jdk` in the Linux `android-packages` group, which also installs `ninja-build`). | `java -version` |

@@ -221,8 +221,8 @@ DataBaseImpl::DataBaseImpl(ptr<DataBaseSettings> db_settings, DataBasePanicCallb
     _settings {db_settings},
     _opLogEnabled {_settings->DataBase.OpLogEnabled},
     _pendingChangesPanicThreshold {numeric_cast<size_t>(_settings->DataBase.PanicOpLogSizeThreshold)},
-    _panicShutdownTimeout {std::chrono::milliseconds {_settings->DataBase.PanicShutdownTimeout}},
-    _reconnectRetryPeriod {std::chrono::milliseconds {std::max(_settings->DataBase.ReconnectRetryPeriod, 1)}},
+    _panicShutdownTimeout {std::chrono::milliseconds {_settings->DataBase.PanicShutdownTimeoutMs}},
+    _reconnectRetryPeriod {std::chrono::milliseconds {std::max(_settings->DataBase.ReconnectRetryPeriodMs, 1)}},
     _panicCallback {std::move(panic_callback)}
 {
 }
@@ -354,7 +354,7 @@ void DataBaseImpl::InitializeOpLogs()
 
     string oplog_path {fs::make_writable_path(_settings->Common.UserWritablePath, _settings->DataBase.OpLogPath)};
     open_log_file(_pendingChangesLog, oplog_path, "pending database changes file");
-    open_log_file(_committedChangesLog, strex(oplog_path).replace(".oplog", "-committed.oplog").str(), "committed database changes file");
+    open_log_file(_committedChangesLog, MakeCommittedOpLogPath(oplog_path), "committed database changes file");
 
     const_span<string> pending_changes_content {_pendingChangesLog->GetContent()};
     const_span<string> committed_changes_content {_committedChangesLog->GetContent()};
@@ -480,6 +480,16 @@ void DataBaseImpl::RestorePendingChanges()
     OnPendingChangesRestored();
 }
 
+// The suffix joins the file name even without an extension, because one file can't hold both logs
+auto DataBaseImpl::MakeCommittedOpLogPath(string_view oplog_path) -> string
+{
+    string_view file_name {strvex(oplog_path).extract_file_name()};
+    string_view base_name {strvex(file_name).erase_file_extension()};
+    string_view extension {file_name.substr(base_name.size())};
+
+    return strex("{}-committed{}", oplog_path.substr(0, oplog_path.size() - extension.size()), extension);
+}
+
 void DataBaseImpl::FinishRecoveryLogCleanup()
 {
     FO_TRACE_ZONE(Database);
@@ -490,7 +500,7 @@ void DataBaseImpl::FinishRecoveryLogCleanup()
         throw DataBaseException("Pending database changes file can't be truncated after successful restore", _settings->DataBase.OpLogPath);
     }
     if (!_committedChangesLog->Truncate()) {
-        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog").str());
+        throw DataBaseException("Committed pending database changes file can't be truncated after successful restore", MakeCommittedOpLogPath(_settings->DataBase.OpLogPath));
     }
 
     _recoveryLogCleanupPending = false;

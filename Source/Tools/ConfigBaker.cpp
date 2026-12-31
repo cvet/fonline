@@ -11,6 +11,7 @@ FO_BEGIN_NAMESPACE
 
 auto GetServerSettings() -> unordered_set<string>;
 auto GetClientSettings() -> unordered_set<string>;
+auto GetMapperSettings() -> unordered_set<string>;
 
 template<typename T>
 static void ApplyConfigBakerNativeType(const T& value, string_view name, map<string, string>& settings, unordered_set<string>& zero_settings);
@@ -124,9 +125,12 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
         }
 
         auto bake_config {[&](string_view sub_config) -> bool {
+            string profile_name {!sub_config.empty() ? sub_config : string_view {"(Root)"}};
             auto resolved_settings {resolve_config_settings(sub_config)};
             auto config_settings {resolved_settings.Save()};
             unordered_set<string> zero_native_settings {};
+
+            VerifySettingWords(profile_name, config_settings);
 
 #define SETTING(type, group, name, ...) ApplyConfigBakerNativeType(resolved_settings.group.name, SettingNames::group##_##name, config_settings, zero_native_settings)
 #define SETTING_GROUP(group, ...)
@@ -135,6 +139,10 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
 
             auto server_settings {GetServerSettings()};
             auto client_settings {GetClientSettings()};
+            auto mapper_settings {GetMapperSettings()};
+
+            // The generated Mapper list repeats the names every client receives
+            std::erase_if(mapper_settings, [&](const string& name) { return client_settings.contains(name); });
 
             string server_config_content {"#" FO_COMPATIBILITY_VERSION "\n"};
             server_config_content.reserve(0x4000);
@@ -147,14 +155,17 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
 
             int32_t settings_errors {0};
 
-            // Full profiles keep every nonzero declared value; embedded siblings keep native settings and bootstrap values
+            // Full profiles keep every nonzero declared value; embedded siblings keep native settings and bootstrap values.
+            // Mapper settings stand in the server profiles, which the packaged Mapper and the viewers start from
             for (auto&& [key, value] : config_settings) {
-                bool is_server_setting {server_settings.count(key) != 0};
-                bool is_client_setting {client_settings.count(key) != 0};
+                bool is_server_setting {server_settings.contains(key)};
+                bool is_client_setting {client_settings.contains(key)};
+                bool is_mapper_setting {mapper_settings.contains(key)};
                 bool is_server_game_setting {server_game_settings.contains(key)};
                 bool is_client_game_setting {client_game_settings.contains(key)};
                 bool is_game_setting {is_server_game_setting || is_client_game_setting};
-                bool is_native_setting {is_server_setting || is_client_setting};
+                bool is_native_setting {is_server_setting || is_client_setting || is_mapper_setting};
+                bool is_packager_setting {IsPackagerSetting(key) && (is_native_setting || !is_game_setting)};
                 bool is_bootstrap_setting {bootstrap_game_settings.contains(key)};
                 bool write_to_client {is_client_setting || is_client_game_setting};
                 bool is_zero {false};
@@ -178,7 +189,7 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
                     }
                 }
 
-                if (!is_zero) {
+                if (!is_zero && !is_packager_setting) {
                     if (!client_only) {
                         server_config_content += strex("{}={}\n", key, output_value);
 
@@ -197,16 +208,13 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
                     }
                 }
 
-                if (is_server_setting) {
-                    server_settings.erase(key);
-                }
+                server_settings.erase(key);
+                client_settings.erase(key);
+                mapper_settings.erase(key);
 
-                if (is_client_setting) {
-                    client_settings.erase(key);
-                }
-
-                if (!is_server_setting && !is_client_setting && !is_game_setting) {
-                    logging::write("Unknown setting {} = {}", key, value);
+                // The value may be a credential under a name that does not say so
+                if (!is_native_setting && !is_game_setting) {
+                    logging::write("Unknown setting {}", key);
                 }
             }
 
@@ -216,6 +224,10 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
             }
             for (const auto& key : client_settings) {
                 logging::write("Uninitialized client setting {}", key);
+                settings_errors++;
+            }
+            for (const auto& key : mapper_settings) {
+                logging::write("Uninitialized mapper setting {}", key);
                 settings_errors++;
             }
 
@@ -231,8 +243,6 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
                     string cfg_name {static_cast<string&&>(strex("{}.fomain-{}", cfg_name1, cfg_name2))};
                     _context->WriteData(cfg_name, make_const_span(cfg_content));
                 }};
-
-                string profile_name {!sub_config.empty() ? sub_config : string_view {"(Root)"}};
 
                 if (!client_only) {
                     write_config(profile_name, "server", server_config_content);
@@ -254,6 +264,25 @@ void ConfigBaker::BakeFiles(const FileCollection& files, string_view target_path
                 throw ConfigBakerException("Main config baking error", sub_config);
             }
         }
+    }
+}
+
+auto ConfigBaker::IsPackagerSetting(string_view name) -> bool
+{
+    return name.starts_with("Packaging.") || name.starts_with("Android.");
+}
+
+void ConfigBaker::VerifySettingWords(string_view profile_name, const map<string, string>& settings)
+{
+    for (const auto& [name, value] : settings) {
+        auto words {GlobalSettings::GetSettingWords(name)};
+
+        // An empty value takes the default word, and a reference is resolved by the application that reads the profile
+        if (words.empty() || value.empty() || IsConfigBakerRuntimeDirective(value) || vec_exists(words, value)) {
+            continue;
+        }
+
+        throw ConfigBakerException("Setting does not accept this word", name, value, strex("Expected: {}", strex(", ").join(words)), profile_name);
     }
 }
 
@@ -291,7 +320,7 @@ static void ApplyConfigBakerNativeType(const T& value, string_view name, map<str
     else if constexpr (std::is_floating_point_v<T>) {
         is_zero = value == T {};
     }
-    else if constexpr (std::is_enum_v<T> || std::is_arithmetic_v<T> || some_strong_type<T>) {
+    else if constexpr (std::is_arithmetic_v<T> || some_strong_type<T>) {
         is_zero = value == T {};
     }
     else if constexpr (some_property_plain_type<T>) {

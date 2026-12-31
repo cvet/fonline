@@ -5,7 +5,7 @@ document_id: map-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/map-format.html
 ---
-<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"aa1f0a17fd7e9d7fdf7bb734d5c2682c7cbadcc284b8bf93bb4d0449a63313aa"} -->
+<!-- docs-translation: {"document_id":"map-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/map-format.md","source_sha256":"5ff8978058df3e4749267d870bb82f8cb728b608119fcbad3a19f83e6fb4031b"} -->
 # Формат карт FOnline
 
 В файле карты задают границы игровой области и размещают объекты, которые должны появляться в каждом новом экземпляре карты. Расширение файла (обычно `.fomap`) должно входить в `Baking.ProtoFileExtensions`. По умолчанию в списке только `fopro`. Общие свойства объектов описаны в [формате прототипов](prototype-format.md), а приёмы редактирования карты — в [руководстве по Mapper](../tools/mapper-interactive.md).

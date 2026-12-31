@@ -84,27 +84,22 @@ sets its defines and links the library into the batch applications, see
 
 ## Configure it with the `Agent.*` settings
 
-The `Agent` settings group belongs to the client and server setting sets. A project
-main config that lists settings must declare the whole group explicitly, otherwise the
-config baker logs `Uninitialized server setting Agent.<Name>` and
+The `Agent` settings group reaches the client and the server. A project main config
+must declare the whole group except `Agent.EmbeddedIndex`, otherwise the config baker
+logs `Uninitialized server setting Agent.<Name>` and
 `Uninitialized client setting Agent.<Name>` and fails with `Main config baking error`:
 
 ```ini
 Agent.Enabled = False
 Agent.Host = 127.0.0.1
 Agent.Port = 0
-Agent.PortStride = 1
-Agent.EmbeddedIndex = 0
 Agent.EndpointDir =
 Agent.Tokens =
 Agent.Scopes = observe control develop operate
+Agent.MaxConnections = 4
+Agent.OperateCallsPerMinute = 30
 Agent.AuditFile =
 Agent.AuditEveryCall = False
-Agent.OperateCallsPerMinute = 30
-Agent.MaxConnections = 4
-Agent.MaxQueuedOperations = 64
-Agent.MaxRunningOperations = 32
-Agent.MaxEvents = 2048
 Agent.ReportFile =
 ```
 
@@ -112,18 +107,22 @@ Agent.ReportFile =
 | --- | --- |
 | `Agent.Enabled` | Starts the host when the build compiled the role in. |
 | `Agent.Host` | Bind address. Any address beyond loopback requires `Agent.Tokens`. |
-| `Agent.Port`, `Agent.PortStride` | `0` selects a free port reported through the endpoint file; a fixed port is offset for embedded clients. |
-| `Agent.EmbeddedIndex` | Read only. The server sets it for its embedded clients; `0` elsewhere. |
+| `Agent.Port` | `0` selects a free port reported through the endpoint file; embedded clients take the ports above a fixed one, see [Embedded clients](#embedded-clients). |
+| `Agent.EmbeddedIndex` | Read only: a config that names it is refused. The server sets it for its embedded clients; `0` elsewhere. |
 | `Agent.EndpointDir` | Directory for `<role>-<pid>.json` (`client-<pid>-<index>.json` for embedded clients) with the address and identity; empty writes none. |
 | `Agent.Tokens` | Access tokens, see below. Empty admits loopback peers with the whole cap. |
 | `Agent.Scopes` | Runtime scope cap; must keep `observe`, and only narrows the build cap. `all` is accepted. |
+| `Agent.MaxConnections` | Positive limit of open connections. A connection closed by its peer frees its slot at once; at the limit the host waits up to 500 ms for a closing connection before it refuses a new one with `-32002` (`Too many agent connections`). |
+| `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
 | `Agent.AuditFile` | Append-only JSON lines journal of audited calls. |
 | `Agent.AuditEveryCall` | Audit every tool call, not only `develop` and `operate` calls. |
-| `Agent.OperateCallsPerMinute` | `operate` calls one token label may start per minute, dry runs included; `0` removes the limit. |
-| `Agent.MaxConnections` | Positive limit of open connections. A connection closed by its peer frees its slot at once; at the limit the host waits up to 500 ms for a closing connection before it refuses a new one with `-32002` (`Too many agent connections`). |
-| `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Positive host limits. |
-| `Agent.MaxRunningOperations` | Positive limit of started and unfinished operations, such as asynchronous script tools. At the limit a new `MainLoop` or `Worker` call fails with `-32002` (`Too many running operations`), while `Immediate` tools such as `app.status` and `app.log` stay callable. |
 | `Agent.ReportFile` | Run report of the batch applications of the `Baker` role; empty writes none. See [Batch applications](#batch-applications). |
+
+The other limits are fixed, and `app.status` reports them. A `MainLoop` or `Worker` call
+fails with `-32002` when 64 calls already wait in its queue (`Operation queue full`) or
+when 32 operations, such as asynchronous script tools, have started and not finished
+(`Too many running operations`). `Immediate` tools such as `app.status` and `app.log`
+stay callable. The host keeps the latest 2048 events.
 
 Relative `Agent.EndpointDir`, `Agent.AuditFile` and `Agent.ReportFile` paths resolve against
 `Common.UserWritablePath`. The [settings reference](../../reference/script-api/settings.md)
@@ -146,7 +145,7 @@ Built-in tools by host:
 | --- | --- | --- | --- |
 | `app.info`, `app.status` | Every host | `observe` | Identity, readiness, queues and the latest event sequence. |
 | `app.log` | Every host | `observe` | Up to 256 latest log lines since the host started; `limit` and a minimum `level` (`info`, `warning`, `error`). |
-| `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `Server.DbStorage` and names containing a `Common.SecretSettingTokens` entry read `***`. |
+| `app.settings` | Every engine application host | `observe` | Current setting values, all or by `prefix` or `names`; `DataBase.Storage` and names containing a `Common.SecretSettingTokens` entry read `***`. |
 | `app.quit` | Client, mapper and viewers (`control`, not embedded clients); server (`operate`) | `control`/`operate` | Requests the ordinary shutdown; destructive and supports `dryRun`. A role whose build cap lacks the scope has no such tool. |
 | `frontend.capture` | Client, mapper and viewers | `observe` | Last complete frame of the scene render target as PNG (the preview target in the viewers; ImGui panels are never included), averaged down to `maxSide` (default 1024, `0` keeps the size); inline as `dataBase64` up to 600 KiB, or written to a relative `.png` `path` under `Common.UserWritablePath`. Fails under the null renderer (`Render.NullRenderer`, which a headless server sets for its embedded clients), whose targets stay blank. |
 | `frontend.window`, `frontend.window_set` | Client, mapper and viewers | `observe`, `control` | Window size, screen size, position, focus and fullscreen state; resize, move, fullscreen or minimize. |
@@ -464,10 +463,10 @@ public static class ProjectAgentTools
 
 A server application that runs clients in its own process gives each of them a
 one-based `Agent.EmbeddedIndex` before `ClientStartupSettingsHook`. With a fixed
-`Agent.Port`, client `N` listens on `Agent.Port + N * Agent.PortStride`; the server keeps
-`Agent.Port`. With `Agent.Port = 0` every host takes a free port and writes its own
-endpoint file. The Engine owns this assignment, so a project startup hook does not
-compute agent ports.
+`Agent.Port`, client `N` listens on `Agent.Port + N` and the server keeps `Agent.Port`,
+so leave the ports above it free. With `Agent.Port = 0` every host takes a free port and
+writes its own endpoint file. The Engine owns this assignment, so a project startup hook
+does not compute agent ports.
 
 ## Tokens and audit
 
@@ -480,7 +479,7 @@ compute agent ports.
 - `develop` and `operate` calls are always audited before they run; with
   `Agent.AuditEveryCall` every call is. Records reach the log, `Agent.AuditFile`, the
   `app.audit` event topic, and the native audit handler. Arguments whose keys match
-  `Common.SecretSettingTokens` are masked.
+  `Common.SecretSettingTokens` or name `DataBase.Storage` are masked.
 - If the audit file cannot be written, the call fails with error `-32005`
   (`Audit record could not be written; call cancelled`) and never runs.
 - A native call policy installed with `AgentHost::SetCallPolicy` before `Start` sees

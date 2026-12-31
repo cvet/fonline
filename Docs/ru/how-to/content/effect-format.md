@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"08f8a829ea7a0af5f2f80add34f3a88e62f4592a3a62488546e96cc83bd2b6d4"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"69c42573e504bea70809308a6b2df89f7767bdba80f2388b6b9d7f2d7a153390"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -508,7 +508,7 @@ Game.ClearEffectScriptValues(effectType, effectSubtype);
 | `msl_mac` | SDL_GPU Metal на macOS |
 | `msl_ios` | SDL_GPU Metal на iOS |
 
-При `Baking.Direct3DLevel9Shaders = True` baker также помещает chunk `Aon9`
+При `Render.Direct3DLevel9 = True` baker также помещает chunk `Aon9`
 для уровня 9.3 в эффекты, не относящиеся к моделям. Если shader не укладывается
 в этот профиль, запекание завершается ошибкой; эффекты 3D-моделей его не
 получают. Настройка по умолчанию выключена. Это opt-in для 2D-only Direct3D,

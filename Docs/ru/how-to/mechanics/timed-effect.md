@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Временный эффект, переживающий перезапуск
-<!-- docs-translation: {"document_id":"recipe-timed-effect","locale":"ru","source_path":"Docs/en/how-to/mechanics/timed-effect.md","source_sha256":"9475520d6ce5e947cf1d45d44895b0f73ed74b8c4f8804c3bd885b1f70c183d6"} -->
+<!-- docs-translation: {"document_id":"recipe-timed-effect","locale":"ru","source_path":"Docs/en/how-to/mechanics/timed-effect.md","source_sha256":"121f00d7d11335e27475cd29b855204d417e45361bffa8d10590ff0e0898801f"} -->
 Этот рецепт строит усиление, которое заканчивается в свой срок, даже если между началом и концом сервер перезапускается или существо выгружается и загружается снова. Очевидный вариант — time event, запущенный в момент начала эффекта, — молча теряет таймер при каждой перезагрузке; песочница хранит этот вариант как отрицательный контроль и доказывает потерю. Рабочий вариант хранит срок окончания в сохраняемом свойстве, заново запускает таймер из hook восстановления и допускает только один таймер.
 
 | Backend | Статус |
@@ -245,7 +245,7 @@ timed_effect_boost_expired critter=
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "timed_effect."
 ```
 
-Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` с фильтрами `timed_effect_restart_write.`, а затем `timed_effect_restart_verify.` на том же каталоге.
+Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` с фильтрами `timed_effect_restart_write.`, а затем `timed_effect_restart_verify.` на том же каталоге.
 
 ## Managed C#
 

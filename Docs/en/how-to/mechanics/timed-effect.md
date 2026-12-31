@@ -245,7 +245,7 @@ To run the in-process suite against an existing bake, from the build directory (
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "timed_effect."
 ```
 
-For the restart pair use `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` with the filters `timed_effect_restart_write.` and then `timed_effect_restart_verify.` on the same directory.
+For the restart pair use `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` with the filters `timed_effect_restart_write.` and then `timed_effect_restart_verify.` on the same directory.
 
 ## Managed C#
 

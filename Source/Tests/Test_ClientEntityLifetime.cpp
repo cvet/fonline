@@ -342,8 +342,7 @@ TEST_CASE("ModelSpriteScratchTargetsAreReleasedByCacheCleanup")
 {
     constexpr string_view model_path {"Models/ScratchLifetime.fo3d"};
     auto settings {MakeClientLifetimeSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelSpriteMaxTextureWidth, int32_t {4096});
-    BakerTests::OverrideSetting(settings.Render.ModelSpriteMaxTextureHeight, int32_t {4096});
+    BakerTests::OverrideSetting(settings.Model.MaxSpriteTextureSize, int32_t {4096});
     auto client {MakeClientLifetimeEngine(settings, MakeScratchModelResources())};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
@@ -432,14 +431,14 @@ TEST_CASE("MapViewRenderTargetsAreReleasedOnDestroy")
 {
     GlobalSettings settings {MakeClientLifetimeSettings()};
     bool direct_draw {false};
-    bool disable_mask {false};
+    bool draw_mask {false};
 
     SECTION("DefaultSettings")
     {
     }
-    SECTION("DisabledIndoorMask")
+    SECTION("FlushEffectWithIndoorMask")
     {
-        disable_mask = true;
+        draw_mask = true;
     }
     SECTION("DirectDraw")
     {
@@ -447,21 +446,88 @@ TEST_CASE("MapViewRenderTargetsAreReleasedOnDestroy")
     }
 
     BakerTests::OverrideSetting(settings.View.MapDirectDraw, direct_draw);
-    BakerTests::OverrideSetting(settings.View.DisableIndoorMask, disable_mask);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     ProtoMap proto {client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
     proto.SetSize(msize {16, 16});
+
+    if (draw_mask) {
+        auto mask_effect {client->EffectMngr.LoadEffect(EffectUsage::QuadSprite, "Effects/LifetimeMaskA.fofx")};
+        REQUIRE(mask_effect);
+        client->EffectMngr.Effects.FlushMap = mask_effect;
+    }
+
     auto& targets {client->SprMngr.GetRtMngr()};
     size_t baseline {targets.GetRenderTargetCount()};
-    size_t map_targets {direct_draw ? 1u : (disable_mask ? 2u : 3u)};
+    size_t map_targets {direct_draw ? 1u : 2u};
 
     for (int32_t cycle {0}; cycle < 5; cycle++) {
         auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, make_ptr(&proto), isize32 {320, 200}, nullptr)};
+        auto destroy_map {scope_exit([&map]() noexcept {
+            safe_call([&map] {
+                if (!map->IsDestroyed()) {
+                    map->DestroySelf();
+                }
+            });
+        })};
+
         CHECK(targets.GetRenderTargetCount() == baseline + map_targets);
+
+        // Only a frame of a flush effect that reads the indoor mask takes a target for it
+        map->DrawMap();
+        CHECK(targets.GetRenderTargetCount() == baseline + map_targets + (draw_mask ? 1u : 0u));
         map->DestroySelf();
         CHECK(targets.GetRenderTargetCount() == baseline);
     }
+}
+
+TEST_CASE("MapViewIndoorMaskFollowsTheScreenSize")
+{
+    GlobalSettings settings {MakeClientLifetimeSettings()};
+    auto client {MakeClientLifetimeEngine(settings)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    ProtoMap proto {client->Hashes.to_hashed_string("LifetimeMap"), client->GetPropertyRegistrar(MapView::ENTITY_TYPE_NAME)};
+    proto.SetSize(msize {16, 16});
+    auto mask_effect {client->EffectMngr.LoadEffect(EffectUsage::QuadSprite, "Effects/LifetimeMaskA.fofx")};
+    auto earlier_effect {client->EffectMngr.LoadEffect(EffectUsage::QuadSprite, "Effects/LifetimeMaskB.fofx")};
+    REQUIRE(mask_effect);
+    REQUIRE(earlier_effect);
+    client->EffectMngr.Effects.FlushMap = mask_effect;
+    auto& targets {client->SprMngr.GetRtMngr()};
+    size_t baseline {targets.GetRenderTargetCount()};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, make_ptr(&proto), isize32 {320, 200}, nullptr)};
+    auto destroy_map {scope_exit([&map]() noexcept {
+        safe_call([&map] {
+            if (!map->IsDestroyed()) {
+                map->DestroySelf();
+            }
+        });
+    })};
+
+    map->DrawMap();
+    REQUIRE(mask_effect->MainTex);
+    REQUIRE(mask_effect->IndoorMaskTex);
+    isize32 first_size {mask_effect->IndoorMaskTex->Size};
+    CHECK(first_size == mask_effect->MainTex->Size);
+
+    // The flush effect of an earlier frame still holds the mask, and the resize replaces its texture
+    earlier_effect->IndoorMaskTex = mask_effect->IndoorMaskTex;
+
+    for (isize32 screen_size : {isize32 {640, 400}, isize32 {320, 200}}) {
+        CAPTURE(screen_size.width, screen_size.height);
+        map->SetScreenSize(screen_size);
+        map->DrawMap();
+
+        REQUIRE(mask_effect->IndoorMaskTex);
+        CHECK(mask_effect->IndoorMaskTex->Size == mask_effect->MainTex->Size);
+        CHECK((mask_effect->IndoorMaskTex->Size == first_size) == (screen_size == isize32 {320, 200}));
+        CHECK_FALSE(earlier_effect->IndoorMaskTex);
+        CHECK(targets.GetRenderTargetCount() == baseline + 3);
+    }
+
+    map->DestroySelf();
+    CHECK_FALSE(mask_effect->IndoorMaskTex);
+    CHECK(targets.GetRenderTargetCount() == baseline);
 }
 
 TEST_CASE("MapViewDestroyClearsOnlyItsCachedIndoorMaskReferences")
@@ -680,7 +746,6 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
 {
     auto settings {MakeClientLifetimeSettings()};
     BakerTests::OverrideSetting(settings.View.MapDirectDraw, false);
-    BakerTests::OverrideSetting(settings.View.DisableIndoorMask, false);
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
@@ -700,7 +765,7 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
             });
         })};
 
-        CHECK(rt_mngr.GetRenderTargetCount() == initial_targets + 3);
+        CHECK(rt_mngr.GetRenderTargetCount() == initial_targets + 2);
         map->DestroySelf();
         CHECK(map->IsDestroyed());
         CHECK_FALSE(client->GetEntity(map->GetId()));
@@ -720,7 +785,7 @@ TEST_CASE("ClientMapUnloadReleasesRenderTargetsWithRetainedHandles")
             });
         })};
 
-        CHECK(rt_mngr.GetRenderTargetCount() == initial_targets + 3);
+        CHECK(rt_mngr.GetRenderTargetCount() == initial_targets + 2);
         map->DestroySelf();
         CHECK(map->IsDestroyed());
         CHECK_FALSE(client->GetEntity(map->GetId()));
@@ -1005,7 +1070,6 @@ TEST_CASE("ClientMapConstructionFailureReleasesRenderTargets")
 {
     auto settings {MakeClientLifetimeSettings()};
     BakerTests::OverrideSetting(settings.View.MapDirectDraw, false);
-    BakerTests::OverrideSetting(settings.View.DisableIndoorMask, false);
     BakerTests::OverrideSetting(settings.View.DisableLighting, false);
     auto client {MakeClientLifetimeEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};

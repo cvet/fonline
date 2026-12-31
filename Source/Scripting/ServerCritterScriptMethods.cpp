@@ -692,7 +692,7 @@ FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpo
 }
 
 // A request whose route would be longer than maxPathLength steps is refused as HexTooFar, and the refusal costs
-// no more than a search of that depth; 0 keeps Geometry.MaxPathFindLength
+// no more than a search of that depth; 0 keeps Movement.MaxPathFindLength
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t maxPathLength, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {

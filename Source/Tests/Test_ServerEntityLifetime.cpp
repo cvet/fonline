@@ -19,7 +19,7 @@ static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
     settings.SetupDefaultSettings();
     settings.ApplyAutoSettings({});
     BakerTests::ApplySelfContainedServerSettings(settings);
-    BakerTests::OverrideSetting(settings.Server.DbStorage, string {"Memory"});
+    BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
     BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
     BakerTests::OverrideSetting(settings.Server.WorkerThreads, int32_t {1});
     BakerTests::OverrideSetting(settings.Common.Packaged, false);
@@ -228,7 +228,7 @@ TEST_CASE("ServerMapGridSelectionPreservesFieldBehavior", "[server][map][grid]")
 TEST_CASE("ServerMapGridTypesRejectInvalidSettings", "[server][map][grid]")
 {
     bool prototype_setting {GENERATE(false, true)};
-    string invalid_type {GENERATE(string {}, string {"static"}, string {"chunked"}, string {"Hash"}, string {"Unknown"})};
+    string invalid_type {GENERATE(string {"static"}, string {"chunked"}, string {"Hash"}, string {"Unknown"})};
     CAPTURE(prototype_setting, invalid_type);
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
     CHECK(settings.Server.ProtoMapGridType == "Dynamic");
@@ -246,6 +246,28 @@ TEST_CASE("ServerMapGridTypesRejectInvalidSettings", "[server][map][grid]")
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE_FALSE(WaitForServerEntityLifetimeStartup(server));
     CHECK(server->IsStartingError());
+}
+
+TEST_CASE("ServerMapGridTypesTakeAnEmptyWordForDynamic", "[server][map][grid]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.ProtoMapGridType, string {});
+    BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, string {});
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), vector<hstring> {server->Hashes.to_hashed_string("LifetimeMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(map);
+
+        mpos hex {1, 1};
+        CHECK(map->IsHexMovable(hex));
+        map->SetHexManualBlock(hex, true, true);
+        CHECK_FALSE(map->IsHexMovable(hex));
+        server->MapMngr.DestroyLocation(loc);
+    }));
 }
 
 TEST_CASE("ServerMapInvalidGridConstructionUnwindsEntityOwner", "[server][map][grid][lifetime]")
@@ -536,8 +558,8 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
             GlobalSettings settings {MakeServerEntityLifetimeSettings()};
             BakerTests::OverrideSetting(settings.Server.ProtoMapGridType, grid_types[numeric_cast<size_t>(proto_mode)]);
             BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, grid_types[numeric_cast<size_t>(instance_mode)]);
-            BakerTests::OverrideSetting(settings.Geometry.MapFreeMovement, true);
-            BakerTests::OverrideSetting(settings.Geometry.MaxPathFindLength, int32_t {500});
+            BakerTests::OverrideSetting(settings.Movement.FreeMovement, true);
+            BakerTests::OverrideSetting(settings.Movement.MaxPathFindLength, int32_t {500});
             auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true, map_size))};
             auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
             REQUIRE(WaitForServerEntityLifetimeStartup(server));

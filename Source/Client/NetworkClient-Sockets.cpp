@@ -17,11 +17,6 @@ FO_BEGIN_NAMESPACE
 #endif
 
 #if HAS_PROXY_CONNECTION
-// Proxy types
-constexpr auto PROXY_SOCKS4 {1};
-constexpr auto PROXY_SOCKS5 {2};
-constexpr auto PROXY_HTTP {3};
-
 static constexpr timespan PROXY_ANSWER_TIMEOUT {std::chrono::milliseconds {10000}};
 static constexpr std::chrono::milliseconds PROXY_ANSWER_POLL_INTERVAL {1};
 #endif
@@ -43,6 +38,16 @@ protected:
     void DisconnectImpl() noexcept override;
 
 private:
+    enum class ProxyType : uint8_t
+    {
+        None,
+        Socks4,
+        Socks5,
+        Http,
+    };
+
+    static auto ParseProxyType(string_view word) -> ProxyType;
+
     void ApplyTcpNoDelay();
 
     tcp_socket _sock {};
@@ -63,6 +68,8 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
     NetworkClientConnection(settings)
 {
     FO_TRACE_ZONE(Network);
+
+    ProxyType proxy_type {ParseProxyType(_settings->ClientNetwork.ProxyType)};
 
 #if !FO_WEB
     string_view host {static_cast<string_view>(_settings->ClientNetwork.ServerHost)};
@@ -89,7 +96,7 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
     }
 
     // Direct connect path
-    if (_settings->ClientNetwork.ProxyType == 0) {
+    if (proxy_type == ProxyType::None) {
         if (!_sock.connect_async(host, port)) {
             throw NetworkClientException("Can't connect to the game server", host, port, net_sockets::last_error_text());
         }
@@ -150,7 +157,7 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
     ignore_unused(b1);
 
     // Authentication
-    if (_settings->ClientNetwork.ProxyType == PROXY_SOCKS4) {
+    if (proxy_type == ProxyType::Socks4) {
         // Connect
         data_writer writer {data_writer(send_buf)};
         writer.write<uint8_t>(numeric_cast<uint8_t>(4)); // Socks version
@@ -178,7 +185,7 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
             }
         }
     }
-    else if (_settings->ClientNetwork.ProxyType == PROXY_SOCKS5) {
+    else if (proxy_type == ProxyType::Socks5) {
         data_writer writer {data_writer(send_buf)};
         writer.write<uint8_t>(numeric_cast<uint8_t>(5)); // Socks version
         writer.write<uint8_t>(numeric_cast<uint8_t>(1)); // Count methods
@@ -198,8 +205,8 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
                 auth_writer.write<uint8_t>(numeric_cast<uint8_t>(1)); // Subnegotiation version
                 auth_writer.write<uint8_t>(numeric_cast<uint8_t>(_settings->ClientNetwork.ProxyUser.length())); // Name length
                 auth_writer.write_string_bytes(_settings->ClientNetwork.ProxyUser); // Name
-                auth_writer.write<uint8_t>(numeric_cast<uint8_t>(_settings->ClientNetwork.ProxyPass.length())); // Pass length
-                auth_writer.write_string_bytes(_settings->ClientNetwork.ProxyPass); // Pass
+                auth_writer.write<uint8_t>(numeric_cast<uint8_t>(_settings->ClientNetwork.ProxyPassword.length())); // Pass length
+                auth_writer.write_string_bytes(_settings->ClientNetwork.ProxyPassword); // Pass
             }
 
             recv_buf = send_recv(send_buf);
@@ -258,7 +265,7 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
             }
         }
     }
-    else if (_settings->ClientNetwork.ProxyType == PROXY_HTTP) {
+    else if (proxy_type == ProxyType::Http) {
         string request {static_cast<string&&>(strex("CONNECT {}:{} HTTP/1.0\r\n\r\n", net_sockets::ipv4_to_string(_gameAddrIp), _gameAddrPort))};
         vector<uint8_t> result {send_recv(make_const_span(request))};
         string result_str {span_to_string(result)};
@@ -267,12 +274,27 @@ NetworkClientConnection_Sockets::NetworkClientConnection_Sockets(ptr<ClientNetwo
             throw NetworkClientException("Proxy connection error", request);
         }
     }
-    else {
-        throw NetworkClientException("Unknown proxy type", _settings->ClientNetwork.ProxyType);
-    }
 #else
     throw NetworkClientException("Proxy connection is not supported on this platform");
 #endif
+}
+
+auto NetworkClientConnection_Sockets::ParseProxyType(string_view word) -> ProxyType
+{
+    if (word.empty() || word == "None") {
+        return ProxyType::None;
+    }
+    if (word == "Socks4") {
+        return ProxyType::Socks4;
+    }
+    if (word == "Socks5") {
+        return ProxyType::Socks5;
+    }
+    if (word == "Http") {
+        return ProxyType::Http;
+    }
+
+    throw NetworkClientException("Unknown proxy type; expected None, Socks4, Socks5 or Http", SettingNames::ClientNetwork_ProxyType, word);
 }
 
 auto NetworkClientConnection_Sockets::CheckStatusImpl(bool for_write) -> bool

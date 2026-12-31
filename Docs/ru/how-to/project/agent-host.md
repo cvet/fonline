@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/agent-host.html
 ---
 
 # Встраивание agent host в приложения движка
-<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"28b5f34c906069e8526ec36da89827bf437b4bf44b2467073a9472696f09cd3f"} -->
+<!-- docs-translation: {"document_id":"project-agent-host","locale":"ru","source_path":"Docs/en/how-to/project/agent-host.md","source_sha256":"a0380b568fba6f29e4966452f13ac6f876595496e2e806abe0b22e2db1915530"} -->
 Каждая роль приложения, которую сборка включила, несёт agent host, принадлежащий
 движку: endpoint [Agent Protocol](../agent-protocol.md)
 внутри этого процесса. Эта страница — руководство по встраиванию для игровых
@@ -85,27 +85,22 @@ operate `8`) для `CLIENT`, `SERVER`, `MAPPER`, `VIEWERS` и `BAKER`. Native-�
 
 ## Настройка через `Agent.*`
 
-Группа настроек `Agent` входит в наборы настроек клиента и сервера. Главный конфиг
-проекта, который перечисляет настройки, должен явно объявить всю группу, иначе config
-baker пишет `Uninitialized server setting Agent.<Name>` и
+Группу настроек `Agent` получают и клиент, и сервер. Главный конфиг проекта должен
+объявить всю группу, кроме `Agent.EmbeddedIndex`, иначе config baker пишет
+`Uninitialized server setting Agent.<Name>` и
 `Uninitialized client setting Agent.<Name>` и завершается ошибкой `Main config baking error`:
 
 ```ini
 Agent.Enabled = False
 Agent.Host = 127.0.0.1
 Agent.Port = 0
-Agent.PortStride = 1
-Agent.EmbeddedIndex = 0
 Agent.EndpointDir =
 Agent.Tokens =
 Agent.Scopes = observe control develop operate
+Agent.MaxConnections = 4
+Agent.OperateCallsPerMinute = 30
 Agent.AuditFile =
 Agent.AuditEveryCall = False
-Agent.OperateCallsPerMinute = 30
-Agent.MaxConnections = 4
-Agent.MaxQueuedOperations = 64
-Agent.MaxRunningOperations = 32
-Agent.MaxEvents = 2048
 Agent.ReportFile =
 ```
 
@@ -113,18 +108,22 @@ Agent.ReportFile =
 | --- | --- |
 | `Agent.Enabled` | Запускает host, если сборка скомпилировала роль. |
 | `Agent.Host` | Адрес привязки. Любой адрес за пределами loopback требует `Agent.Tokens`. |
-| `Agent.Port`, `Agent.PortStride` | `0` выбирает свободный порт, о котором сообщает endpoint-файл; фиксированный порт смещается для встроенных клиентов. |
-| `Agent.EmbeddedIndex` | Только для чтения. Сервер задаёт его своим встроенным клиентам; в остальных приложениях `0`. |
+| `Agent.Port` | `0` выбирает свободный порт, о котором сообщает endpoint-файл; встроенные клиенты занимают порты выше фиксированного, см. [Встроенные клиенты](#встроенные-клиенты). |
+| `Agent.EmbeddedIndex` | Только для чтения: конфиг с этим именем не принимается. Сервер задаёт его своим встроенным клиентам; в остальных приложениях `0`. |
 | `Agent.EndpointDir` | Каталог для `<role>-<pid>.json` (`client-<pid>-<index>.json` у встроенных клиентов) с адресом и идентификацией; пустое значение не пишет файл. |
 | `Agent.Tokens` | Токены доступа, см. ниже. Пустое значение допускает loopback-пиров со всем ограничением. |
 | `Agent.Scopes` | Ограничение scopes времени выполнения; должно сохранять `observe` и только сужает ограничение сборки. Допускается `all`. |
+| `Agent.MaxConnections` | Положительный лимит открытых соединений. Соединение, закрытое пиром, сразу освобождает место; на лимите host до 500 мс ждёт закрывающееся соединение и лишь затем отклоняет новое с `-32002` (`Too many agent connections`). |
+| `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
 | `Agent.AuditFile` | Журнал аудируемых вызовов в формате JSON lines, только дозапись. |
 | `Agent.AuditEveryCall` | Аудировать каждый вызов tool, а не только вызовы `develop` и `operate`. |
-| `Agent.OperateCallsPerMinute` | Сколько вызовов `operate` одна метка токена может начать за минуту, включая пробные запуски; `0` снимает ограничение. |
-| `Agent.MaxConnections` | Положительный лимит открытых соединений. Соединение, закрытое пиром, сразу освобождает место; на лимите host до 500 мс ждёт закрывающееся соединение и лишь затем отклоняет новое с `-32002` (`Too many agent connections`). |
-| `Agent.MaxQueuedOperations`, `Agent.MaxEvents` | Положительные лимиты host. |
-| `Agent.MaxRunningOperations` | Положительный лимит начатых и незавершённых операций, например асинхронных tools скриптов. На лимите новый вызов `MainLoop` или `Worker` завершается ошибкой `-32002` (`Too many running operations`), а tools `Immediate`, такие как `app.status` и `app.log`, остаются доступны. |
 | `Agent.ReportFile` | Отчёт о запуске пакетных приложений роли `Baker`; пустое значение ничего не пишет. См. [Пакетные приложения](#пакетные-приложения). |
+
+Остальные лимиты постоянны, их показывает `app.status`. Вызов `MainLoop` или `Worker`
+завершается ошибкой `-32002`, если в его очереди уже ждут 64 вызова (`Operation queue full`)
+или начаты и не завершены 32 операции, например асинхронные tools скриптов
+(`Too many running operations`). Tools `Immediate`, такие как `app.status` и `app.log`,
+остаются доступны. Host хранит последние 2048 событий.
 
 Относительные пути `Agent.EndpointDir`, `Agent.AuditFile` и `Agent.ReportFile` разрешаются от
 `Common.UserWritablePath`. Сгенерированные описания находятся в
@@ -147,7 +146,7 @@ Agent.ReportFile =
 | --- | --- | --- | --- |
 | `app.info`, `app.status` | Каждый host | `observe` | Идентичность, готовность, очереди и последний номер события. |
 | `app.log` | Каждый host | `observe` | До 256 последних строк лога с запуска host; `limit` и минимальный `level` (`info`, `warning`, `error`). |
-| `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `Server.DbStorage` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
+| `app.settings` | Host каждого приложения движка | `observe` | Текущие значения настроек, все или по `prefix` либо `names`; `DataBase.Storage` и имена, содержащие запись `Common.SecretSettingTokens`, читаются как `***`. |
 | `app.quit` | Клиент, mapper и viewers (`control`, кроме встроенных клиентов); сервер (`operate`) | `control`/`operate` | Запрашивает обычное завершение; деструктивный и поддерживает `dryRun`. Роль, чья маска сборки не содержит scope, не получает tool. |
 | `frontend.capture` | Клиент, mapper и viewers | `observe` | Последний завершённый кадр цели отрисовки сцены в PNG (во viewers — цель предпросмотра; панели ImGui в снимок не входят), усреднённый до `maxSide` (по умолчанию 1024, `0` сохраняет размер); inline как `dataBase64` до 600 KiB или в относительный `.png` `path` под `Common.UserWritablePath`. Отказывает при null-рендерере (`Render.NullRenderer`, его headless-сервер задаёт своим встроенным клиентам): его цели остаются пустыми. |
 | `frontend.window`, `frontend.window_set` | Клиент, mapper и viewers | `observe`, `control` | Размер окна и экрана, позиция, фокус и полноэкранный режим; изменение размера, перемещение, полноэкранный режим или сворачивание. |
@@ -473,10 +472,10 @@ public static class ProjectAgentTools
 
 Серверное приложение, запускающее клиенты в своём процессе, даёт каждому из них
 `Agent.EmbeddedIndex`, начиная с единицы, до `ClientStartupSettingsHook`. С фиксированным
-`Agent.Port` клиент `N` слушает `Agent.Port + N * Agent.PortStride`; сервер сохраняет
-`Agent.Port`. С `Agent.Port = 0` каждый host берёт свободный порт и пишет собственный
-endpoint-файл. Это назначение принадлежит движку, поэтому startup hook проекта не
-вычисляет порты агентов.
+`Agent.Port` клиент `N` слушает `Agent.Port + N`, а сервер сохраняет `Agent.Port`,
+поэтому оставьте порты выше него свободными. С `Agent.Port = 0` каждый host берёт
+свободный порт и пишет собственный endpoint-файл. Это назначение принадлежит движку,
+поэтому startup hook проекта не вычисляет порты агентов.
 
 ## Токены и аудит
 
@@ -489,7 +488,7 @@ endpoint-файл. Это назначение принадлежит движк
 - Вызовы `develop` и `operate` всегда аудируются до выполнения; с
   `Agent.AuditEveryCall` аудируется каждый вызов. Записи попадают в лог, `Agent.AuditFile`,
   тему событий `app.audit` и native-обработчик аудита. Аргументы, чьи ключи совпадают с
-  `Common.SecretSettingTokens`, маскируются.
+  `Common.SecretSettingTokens` или называют `DataBase.Storage`, маскируются.
 - Если файл аудита записать не удалось, вызов завершается ошибкой `-32005`
   (`Audit record could not be written; call cancelled`) и не выполняется.
 - Нативная политика вызовов, установленная через `AgentHost::SetCallPolicy` до `Start`,

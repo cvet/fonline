@@ -356,4 +356,42 @@ auto RenderEffect::GetDepthVariantFunc(size_t pass, size_t slot) const noexcept 
     return (slot & 2) != 0 ? DepthFuncType::Always : _depthFunc[pass];
 }
 
+auto ResolveRenderType(string_view backend, const_span<RenderType> built_types) -> RenderType
+{
+    if (backend.empty()) {
+        // SDLGpu is never preferred: it runs only when it is named
+        for (RenderType preferred_type : {RenderType::Direct3D, RenderType::Vulkan, RenderType::OpenGL}) {
+            if (vec_exists(built_types, preferred_type)) {
+                return preferred_type;
+            }
+        }
+
+        throw SettingsException("This build has no graphics backend to prefer, name one", SettingNames::Render_Backend);
+    }
+
+    RenderType render_type {};
+
+    if (backend == "OpenGL") {
+        render_type = RenderType::OpenGL;
+    }
+    else if (backend == "Direct3D") {
+        render_type = RenderType::Direct3D;
+    }
+    else if (backend == "Vulkan") {
+        render_type = RenderType::Vulkan;
+    }
+    else if (backend == "SDLGpu") {
+        render_type = RenderType::SDLGpu;
+    }
+    else {
+        throw SettingsException("Unknown graphics backend; expected OpenGL, Direct3D, Vulkan or SDLGpu", SettingNames::Render_Backend, backend);
+    }
+
+    if (!vec_exists(built_types, render_type)) {
+        throw SettingsException("Graphics backend is not part of this build", SettingNames::Render_Backend, backend);
+    }
+
+    return render_type;
+}
+
 FO_END_NAMESPACE

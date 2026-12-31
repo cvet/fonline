@@ -5,13 +5,13 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-video-decoding","locale":"ru","source_path":"Docs/en/reference/video/decoding.md","source_sha256":"154a8f2b56bff8837f41d5df26172bb097f19e07bf823e381eb212743b6f7f5c"} -->
+<!-- docs-translation: {"document_id":"generated-video-decoding","locale":"ru","source_path":"Docs/en/reference/video/decoding.md","source_sha256":"4b49feb95d43fb3a572553b11fd4ff5bd6c53f0fc68752d4104ce8ce0b8c0b1d"} -->
 
 # Контракт декодирования видео
 
 > Сгенерированный справочник. Не редактируйте его источник напрямую. Обновите `BuildTools/VideoInterface.json`, затем выполните `python BuildTools/docs_video.py --write`.
 
-[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Полный экран](fullscreen.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
+[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
 
 | Стабильный ID | Правило | Требование | Причина | Источник |
 | --- | --- | --- | --- | --- |
@@ -21,4 +21,4 @@ generated: true
 | <a id="entry-video-decoding-pixel-formats-e2858cfb95"></a><code>video.decoding.pixel-formats</code> | Поддерживаемая chroma subsampling | Используйте TH_PF_420, TH_PF_422 или TH_PF_444; любой другой пиксельный формат Theora останавливает воспроизведение. | CPU-преобразование выбирает делители chroma только для этих трёх enum-значений. | [Source/Client/VideoClip.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/VideoClip.cpp) |
 | <a id="entry-video-decoding-rgba-output-4e80c7f310"></a><code>video.decoding.rgba-output</code> | CPU-вывод RGBA | Ожидайте преобразование каждого декодированного кадра из YCbCr в непрозрачный RGBA на CPU до загрузки текстуры. | RenderFrame записывает ограниченные компоненты RGB и alpha 0xFF в RenderedTextureData. | [Source/Client/VideoClip.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/VideoClip.cpp) |
 | <a id="entry-video-decoding-error-stop-fe12a95aeb"></a><code>video.decoding.error-stop</code> | Ошибка декодирования останавливает воспроизведение | Считайте повреждённые данные кадра, ошибку цветового вывода, неподдерживаемый пиксельный формат и конец потока условиями остановки и проверяйте клиентские логи. | Ошибки кадра записываются в лог и вызывают Stop; конец потока также останавливает ролик. | [Source/Client/VideoClip.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/VideoClip.cpp) |
-| <a id="entry-video-decoding-no-container-audio-baa734faa9"></a><code>video.decoding.no-container-audio</code> | Аудио контейнера не декодируется | Не полагайтесь на аудиопоток внутри Ogg-видео; при необходимости готовьте звук как отдельный клиентский музыкальный ресурс. | VideoClip подключает только декодирование пакетов Theora, а полноэкранная связка запускает музыку AudioManager из пути после вертикальной черты. | [Source/Client/VideoClip.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/VideoClip.cpp), [Source/Client/Client.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/Client.cpp) |
+| <a id="entry-video-decoding-no-container-audio-baa734faa9"></a><code>video.decoding.no-container-audio</code> | Аудио контейнера не декодируется | Не полагайтесь на аудиопоток внутри Ogg-видео; при необходимости готовьте звук как отдельный клиентский музыкальный ресурс. | VideoClip передаёт в декодер только заголовки и пакеты Theora, а создание воспроизведения не запускает звук. | [Source/Client/VideoClip.cpp](https://github.com/cvet/fonline/blob/master/Source/Client/VideoClip.cpp) |

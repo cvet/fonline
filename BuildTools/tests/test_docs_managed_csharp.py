@@ -72,7 +72,6 @@ class ManagedCSharpDocumentationTests(unittest.TestCase):
             "FO_MANAGED_SCRIPTING",
             "CompileManagedScripts",
             "ManagedScriptBaker",
-            "ManagedScript.TargetFramework",
             "[ModuleInit]",
             "ScriptTask.Delay",
             "ScriptSynchronizationContext",

@@ -36,8 +36,36 @@ TEST_CASE("ClientUpdaterSplashLayoutUsesCanonicalSettingValues", "[updater]")
     CHECK(ParseUpdaterSplashLayout("Stretch") == UpdaterSplashLayout::Stretch);
     CHECK(ParseUpdaterSplashLayout("Fill") == UpdaterSplashLayout::Fill);
     CHECK(ParseUpdaterSplashLayout("Center") == UpdaterSplashLayout::Center);
+    CHECK(ParseUpdaterSplashLayout("") == UpdaterSplashLayout::Fit);
     CHECK_FALSE(ParseUpdaterSplashLayout("fill").has_value());
-    CHECK_FALSE(ParseUpdaterSplashLayout("").has_value());
+
+    // The bake accepts exactly these words, so the updater has to know each of them
+    for (string_view word : GlobalSettings::GetSettingWords(SettingNames::Updater_SplashLayout)) {
+        CAPTURE(word);
+        CHECK(ParseUpdaterSplashLayout(word).has_value());
+    }
+}
+
+TEST_CASE("ClientUpdaterInfoPositionUsesCanonicalSettingValues", "[updater]")
+{
+    CHECK(ParseUpdaterInfoPosition("Top") == UpdaterInfoPosition::Top);
+    CHECK(ParseUpdaterInfoPosition("Center") == UpdaterInfoPosition::Center);
+    CHECK(ParseUpdaterInfoPosition("Bottom") == UpdaterInfoPosition::Bottom);
+    CHECK(ParseUpdaterInfoPosition("") == UpdaterInfoPosition::Center);
+    CHECK_FALSE(ParseUpdaterInfoPosition("top").has_value());
+    CHECK_FALSE(ParseUpdaterInfoPosition("1").has_value());
+
+    for (string_view word : GlobalSettings::GetSettingWords(SettingNames::Updater_InfoPosition)) {
+        CAPTURE(word);
+        CHECK(ParseUpdaterInfoPosition(word).has_value());
+    }
+}
+
+TEST_CASE("ClientUpdaterInfoTakesItsPartOfTheScreen", "[updater]")
+{
+    CHECK((GetUpdaterInfoRect({600, 401}, UpdaterInfoPosition::Top) == irect32 {0, 0, 600, 200}));
+    CHECK((GetUpdaterInfoRect({600, 401}, UpdaterInfoPosition::Center) == irect32 {0, 0, 600, 401}));
+    CHECK((GetUpdaterInfoRect({600, 401}, UpdaterInfoPosition::Bottom) == irect32 {0, 200, 600, 200}));
 }
 
 namespace TestClientUpdater
@@ -71,7 +99,7 @@ namespace TestClientUpdater
 
         BakerTests::ApplySelfContainedClientSettings(settings);
         BakerTests::OverrideSetting(settings.Network.ServerPort, port);
-        BakerTests::OverrideSetting(settings.Client.DefaultSplashPack, string {"TestUpdaterUi"});
+        BakerTests::OverrideSetting(settings.Updater.SplashPack, string {"TestUpdaterUi"});
 
         return settings;
     }
@@ -151,6 +179,39 @@ TEST_CASE("ClientUpdaterMeetsAnOfflineServerAsAConnectionFailure")
     CHECK_FALSE(IsUpdaterFailureReportable(updater.GetResult()));
 }
 
+TEST_CASE("ClientUpdaterStartsWithUnknownPlacementWords")
+{
+    using namespace TestClientUpdater;
+
+    GlobalSettings client_settings {MakeUpdaterClientSettings(FindUnusedServerPort())};
+    string bake_output {PrepareUpdaterBakeOutput()};
+    auto cleanup_bake_output {scope_exit([&bake_output]() noexcept { (void)fs::remove_dir_tree(bake_output); })};
+    BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, bake_output);
+    BakerTests::OverrideSetting(client_settings.Updater.SplashLayout, string {"Tile"});
+    BakerTests::OverrideSetting(client_settings.Updater.InfoPosition, string {"Left"});
+
+    std::mutex log_locker {};
+    vector<string> log_lines {};
+    logging::set_callback("updater-placement-words", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        std::scoped_lock locker {log_locker};
+        log_lines.emplace_back(message);
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("updater-placement-words", {}); })};
+
+    auto count_log_lines {[&](string_view part) {
+        std::scoped_lock locker {log_locker};
+        return std::ranges::count_if(log_lines, [part](const string& line) { return line.find(part) != string::npos; });
+    }};
+
+    // Only the updater can bring a client the corrected profile, so a wrong word there must not stop it
+    Updater updater {&client_settings, &GetApp()->MainWindow};
+    REQUIRE(WaitForUpdaterResult(updater));
+    CHECK(updater.GetResult() == UpdaterResult::ConnectionFailed);
+
+    CHECK(count_log_lines("Client updater: unknown splash layout 'Tile', using Fit") == 1);
+    CHECK(count_log_lines("Client updater: unknown info position 'Left', using Center") == 1);
+}
+
 TEST_CASE("ClientUpdaterHoldsTheScreenOnceAskedToPromptForARestart")
 {
     using namespace TestClientUpdater;
@@ -193,7 +254,7 @@ TEST_CASE("ClientUpdaterGivesUpOnAServerThatStopsAnswering")
     string bake_output {PrepareUpdaterBakeOutput()};
     auto cleanup_bake_output {scope_exit([&bake_output]() noexcept { (void)fs::remove_dir_tree(bake_output); })};
     BakerTests::OverrideSetting(client_settings.Baking.BakeOutput, bake_output);
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 300);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeoutMs, 300);
 
     Updater updater {&client_settings, &GetApp()->MainWindow};
     REQUIRE(WaitForUpdaterResult(updater));

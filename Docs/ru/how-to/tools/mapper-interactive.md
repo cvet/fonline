@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-interactive-manual
 permalink: /Docs/ru/how-to/tools/mapper-interactive.html
 ---
-<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"ee55cce2c55618395196540306886fb3a0c3adb4d7cdd2149b3fedb63e9418d2"} -->
+<!-- docs-translation: {"document_id":"mapper-interactive-manual","locale":"ru","source_path":"Docs/en/how-to/tools/mapper-interactive.md","source_sha256":"a05fc5e17f63bf36d832a13283babec9022acb48ef2c78f118f5fee341809e0b"} -->
 # Интерактивное руководство по Mapper
 
 > Руководство движка по штатной интерактивной работе в Mapper. Каталоги карт,
@@ -162,8 +162,9 @@ Merge и break являются структурными изменениями.
 
 System переключает полноэкранный режим (`F11`), сворачивает окно (`F12`),
 выгружает атласы текстур и управляет прокруткой у края для текущего оконного
-режима. Выгрузки атласов являются диагностическими данными, а не авторскими
-ресурсами.
+режима. При запуске её задают `Mapper.FullscreenMouseScroll` и
+`Mapper.WindowedMouseScroll`. Выгрузки атласов являются диагностическими данными,
+а не авторскими ресурсами.
 
 ## Открытие и проверка карты
 
@@ -436,7 +437,8 @@ Copy, cut и paste сохраняют данные сущностей Mapper в�
 ## Настройки и восстановление раскладки
 
 Settings показывает текущее разрешение, полноэкранный режим, популярные
-разрешения и **Reset layout**. Раскладка окон хранится отдельно от запечённых
+разрешения и **Reset layout**. Выбранное здесь разрешение действует до закрытия
+Mapper; размер при запуске задают `Window.Width` и `Window.Height`. Раскладка окон хранится отдельно от запечённых
 ресурсов: в реестре `HKCU\Software\FOnline\Mapper` на Windows и в
 пользовательском хранилище приложения на других платформах.
 
@@ -479,7 +481,7 @@ Build\windows\Binaries\Mapper-Windows-win64\FOMM_Mapper.exe `
 seed и закрепляет viewport `1280x800`. Проверяемый PNG и полные хэши исходников зарегистрированы в
 [generated/screenshots.json](https://fonline.ru/Docs/generated/screenshots.json).
 
-Используйте `Render.HeadlessWindow = True` для внеэкранного рендера карты, но
+Используйте `Window.Hidden = True` для внеэкранного рендера карты, но
 не `Render.NullRenderer`: нулевой рендерер не может создать визуальный кадр.
 
 ## Диагностика ошибок

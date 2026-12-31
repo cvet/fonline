@@ -5,7 +5,7 @@ locale: ru
 document_id: android-debugging
 permalink: /Docs/ru/how-to/platforms/android-debugging.html
 ---
-<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"50676fe2b7335ffae338bdfdf6a7ada5e7b591514fb7871172938901a6f4505b"} -->
+<!-- docs-translation: {"document_id":"android-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/android-debugging.md","source_sha256":"9e07e82be48dc07760fd78901df426714f8e431c96953b23331c68cdec3b7d73"} -->
 # Сборка, упаковка и отладка FOnline на Android
 
 Это принадлежащая Engine инструкция по сборке Android-клиента, созданию и сборке APK, установке через Wi-Fi ADB, подключению к серверу разработки и разделению ошибок сборки, пакета, устройства и runtime. Она опирается на текущую реализацию BuildTools, шаблон Android-проекта, модель поддержки, грамматику пакетов, settings и границу updater. Встраивающий проект отвечает за идентичность приложения, release-политику, парк устройств, серверный профиль, доставку через магазин и evidence приёмки.
@@ -110,7 +110,7 @@ Packaging выполняет следующие шаги:
 2. копирует шаблон Android-проекта Engine в чистое output tree;
 3. копирует `lib<ProjectDevName>_Client.so` в `app/libs/<abi>/libmain.so`, удаляет из него символы и патчит embedded resources, config, build name и packaged marker;
 4. перемещает клиентские пакеты ресурсов `.fores` в `app/src/main/assets/Resources`;
-5. читает Android-значения из baked effective config выбранного sub-config;
+5. читает значения `Android.*` из project config с применённым выбранным sub-config;
 6. патчит Gradle, manifest, activity, strings, icon, дополнительные Java sources и поля SDK/NDK.
 
 Generated tree является одноразовым build output. Меняйте шаблон Engine или authored setting проекта, а не поддерживайте правки внутри `Workspace/android-debug`.
@@ -153,7 +153,7 @@ Android не загружает библиотеки скриптов во вр�
 
 ## Конфигурация Android-пакета
 
-Fixed package settings зарегистрированы в `Source/Common/Settings.inc` и экспортируются на стороне server/config baking:
+Fixed package settings зарегистрированы в `Source/Common/Settings.inc`. Их читает только packager, ни один baked-профиль их не содержит:
 
 | Setting | Default | Контракт |
 |---|---|---|
@@ -164,7 +164,7 @@ Fixed package settings зарегистрированы в `Source/Common/Settin
 | `Android.CompileSdk` | `35` | Compile SDK Gradle; соответствующая SDK platform должна быть установлена. |
 | `Android.ScreenOrientation` | `landscape` | Значение orientation для activity в manifest. |
 | `Android.Icon` | пусто | PNG проекта копируется во все legacy mipmap densities; пустое значение сохраняет значок платформы. |
-| `Android.Keystore` | пусто | Путь release keystore, читаемый из baked target config и разрешаемый относительно project config. |
+| `Android.Keystore` | пусто | Путь release keystore относительно project config. |
 | `Android.KeystorePassword` | пусто | Пароль release store. |
 | `Android.KeyAlias` | пусто | Alias release key. |
 | `Android.KeyPassword` | пусто | Пароль release key. |
@@ -175,7 +175,7 @@ Version name нельзя независимо настроить в текущ�
 
 ### Package-only семейства расширений
 
-Главный config и выбранный sub-config также могут содержать следующие ключи. Packager читает их из baked effective config:
+Главный config и выбранный sub-config также могут содержать следующие ключи:
 
 | Prefix | Поведение |
 |---|---|
@@ -190,9 +190,9 @@ Keys обрабатываются в sorted order. Basenames Java sources дол
 
 ### Приоритет конфигурации и секреты
 
-`package.py` читает Android settings из baked effective target config. Он не накладывает authored keys `Android.*` и не разрешает `$TARGET_ENV{...}` / `$TARGET_FILE{...}` на packaging host. Поэтому конкретный signing password попадает в baked config, а сохранённая target directive остаётся literal string и не может предоставить signing credentials.
+`package.py` читает Android settings не из baked-профиля, а из project config с применённым выбранным sub-config. Ссылки `$ENV{...}`, `$FILE{...}`, `$TARGET_ENV{...}` и `$TARGET_FILE{...}` он раскрывает на машине, где собирается пакет; если переменная не задана или файла нет, упаковка останавливается. `ConfigBaker` не пишет значений `Android.*` ни в один профиль.
 
-Следующий синтаксис runtime directives намеренно **не** является рабочим package-secret handoff:
+Задавайте signing values ссылками, которые раскрывает только packager:
 
 ```ini
 Android.Keystore = $TARGET_ENV{MYGAME_ANDROID_KEYSTORE_PATH}
@@ -201,7 +201,7 @@ Android.KeyAlias = $TARGET_ENV{MYGAME_ANDROID_KEY_ALIAS}
 Android.KeyPassword = $TARGET_ENV{MYGAME_ANDROID_KEY_PASSWORD}
 ```
 
-Никогда не помещайте реальные signing values в authored или baked config, документацию, fixtures, logs, generated trees, archives или manifests. Текущий Engine не имеет host-only input для Android signing secrets; оставляйте tuple пустым для development output либо подписывайте в защищённой project-owned стадии. [Безопасность и секреты](../release/security-and-secrets.md) владеет provisioning, redaction, rotation, CI trust и обработкой incidents.
+Задавайте эти переменные только на защищённом шаге, который собирает релизный пакет. Никогда не помещайте реальные signing values в сам config, документацию, fixtures, logs, generated trees, archives или manifests. Для development output оставляйте tuple пустым. [Безопасность и секреты](../release/security-and-secrets.md) владеет provisioning, redaction, rotation, CI trust и обработкой incidents.
 
 ## Runtime bootstrap и staging ресурсов
 
@@ -337,7 +337,7 @@ CI-матрица Engine намеренно не предоставляет эт
 | `System.loadLibrary` падает с `NoSuchMethodError` для `SDLActivity.nativeSetupJNI` | несовпадение SDL Java/native glue; синхронизируйте template с vendored SDL tree и запустите `test_android_sdl_java_glue.py` |
 | Startup сообщает `Executable path could not be resolved` | bundled-runtime path вычислялся на mobile target; он должен оставаться под guard `CanSelfUpdateNativeModules` |
 | Engine log отсутствует в logcat | прочитайте app-private `files/<project>.log` из debug APK через `adb shell run-as <package> cat ...` |
-| Renderer эмулятора падает до non-visual probe | Vulkan эмулятора может не иметь BGRA8, а GLES — отвергать updater path; для `ManagedScript.InteropProbeOnStart` используйте `Render.NullRenderer=True`, но rendering квалифицируйте на реальном устройстве |
+| Renderer эмулятора падает до non-visual probe | Vulkan эмулятора может не иметь BGRA8, а GLES — отвергать updater path; для `Script.ManagedInteropProbeOnStart` используйте `Render.NullRenderer=True`, но rendering квалифицируйте на реальном устройстве |
 | Content отсутствует или устарел | hash/path установленного APK и несжатые `.fores`, выбранная writable замена/patch, сохранённый `.foindex` cache и server descriptor |
 | Client не достигает host | typed extra `server_host`, выбранный LAN address, server bind address, firewall, ports и compatibility version |
 | Client запрашивает native update | Android native self-update не поддержан; установите совместимый APK вместо повторов resource updater |

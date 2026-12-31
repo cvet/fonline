@@ -153,7 +153,7 @@ auto FindPathPrefixSteps(mpos start_hex, const vector<mdir>& steps, mpos hex, ms
 void DropPathPrefix(vector<mdir>& steps, vector<uint16_t>& control_steps, size_t count);
 [[nodiscard]] auto EvaluateMovementLeaseDuration(float64_t distance, uint16_t speed) -> timespan;
 
-// One MOVESYNC key=value line per movement synchronization event while Network.MoveSyncTrace is on, read by tooling:
+// One MOVESYNC key=value line per movement synchronization event while Movement.SyncTrace is on, read by tooling:
 // `t` is the local monotonic clock in microseconds, shared by every process on one machine, `st` the synchronized time
 void WriteMoveSyncTrace(string_view side, string_view event, synctime sync_time, string_view details);
 

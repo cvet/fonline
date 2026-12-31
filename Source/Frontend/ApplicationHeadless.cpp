@@ -27,7 +27,7 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Input {make_ptr(this)},
     Audio {make_ptr(this)},
     _ctx {safe_alloc::make_unique<Context>()},
-    _frameBalancer {true, Settings.Render.Sleep, Settings.Render.FixedFPS}
+    _frameBalancer {true, Settings.Render.FrameRateCap}
 {
     FO_TRACE_ZONE(App);
 
@@ -45,8 +45,8 @@ Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     ignore_unused(_mainLoopFrame);
 #endif
 
-    ScreenState.Size = {Settings.View.ScreenWidth, Settings.View.ScreenHeight};
-    ScreenState.Fullscreen = Settings.Render.Fullscreen;
+    ScreenState.Size = {Settings.Window.Width, Settings.Window.Height};
+    ScreenState.Fullscreen = Settings.Window.Fullscreen;
 
     _ctx->HeadlessRenderer.Init(Settings, &ScreenState, nullptr);
     MainWindow._windowHandle = CreateInternalWindow(ScreenState.Size);
@@ -409,7 +409,7 @@ void Application::EndFrame()
 
 auto Application::GetFrameRateCap() const -> int32_t
 {
-    return _frameBalancer.GetFixedFps();
+    return _frameBalancer.GetFrameRateCap();
 }
 
 auto Application::RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept) -> bool

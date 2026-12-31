@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"b37bb40c97574358de3e4233751851d28f20ea2b954c4fabaebcf4149153aa48"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"aa07dcd304ef0828112cba475521a109dbaa5fbafe84588d5622f5a455f0fce6"} -->
 # Сгенерированный API и метаданные
 
 ## Какой API вы меняете?
@@ -514,7 +514,7 @@ human projection raw-синтаксиса `.fotxt`, упорядоченной �
 prototype `$Text`, runtime lookup, цветовых tags renderer и validation.
 `BuildTools/TextFormatInterface.json` владеет стабильными records rules и methods;
 `BuildTools/docs_text_format.py` проверяет их live source anchors, выводит defaults
-движка для `Baking.BakeLanguages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
+движка для `Common.Languages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
 вместе с шестью Markdown pages.
 
 Регенерация и проверка из корня движка:
@@ -1002,7 +1002,7 @@ hash. Текущая file version равна `8`; более старый layout
 
 Помимо sections codegen tags, `Target` называет target файла, а `NativeScript` содержит role этого target, когда bake собрала для role native script library. `EngineMetadata::HasNativeScriptLibrary()` сообщает об этом loader; engine, собранный без backend Native, отклоняет такой pack.
 
-`MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `Network.ForceMetadataVersion` существует только для имитации mismatch в tests.
+`MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `ClientNetwork.ForceMetadataVersion` существует только для имитации mismatch в tests.
 
 Invariant обеспечивают четыре слоя:
 

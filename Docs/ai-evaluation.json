@@ -800,7 +800,7 @@
           "description": "Enable and attach the AngelScript debugger while distinguishing its process-selected TCP endpoint from UDP discovery.",
           "document_id": "debugging",
           "anchor": "angelscript-debugger",
-          "required_terms": ["Script.DebuggerEnabled", "43000..44999", "UDP", "43001"]
+          "required_terms": ["AngelScript.DebuggerEnabled", "43000..44999", "UDP", "43001"]
         },
         {
           "id": "managed-debugging-boundary",
@@ -1204,7 +1204,7 @@
       ],
       "forbidden_assumptions": [
         "Do not treat a live process, daemon parent exit, open listener, health file containing Starting..., or ShutdownGraceMs as sufficient end-to-end operational evidence.",
-        "Do not claim that the health file moves below Client.UserWritablePath: it remains in the working directory, while only the log moves after settings load.",
+        "Do not claim that the health file stays in the working directory when Common.UserWritablePath is set: that root is resolved before the log or config is opened and holds the log and the health file alike.",
         "Do not omit or abbreviate the rollback unit boundary: never mix binaries, baked resources, config, client packs, native updater payloads, or data from incompatible release units.",
         "Do not describe an unspecified parent process: name the detached daemon and state that its parent exits before the child completes startup."
       ]

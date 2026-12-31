@@ -4,17 +4,26 @@
 # Common
 Common.GameName = FOnline Content Showcase
 Common.GameVersion = 0.1.0
+Common.Languages = engl russ
 Common.AsyncLogWrite = False
 Common.NonInteractive = False
 Common.FatalOnReportedError = False
 Common.ReportedErrorDialog = True
-Common.SecretSettingTokens = secret token password apikey dbstorage
+Common.SecretSettingTokens = secret token password apikey
 Common.ResourcesPath = Resources-Baked
 Common.CachePath = Cache
 Common.PlatformBinariesPath = PlatformBinaries
+Common.DebugFrameTimeCapMs = 100
+
+# Script
+Script.OverrunReportMs = 0
+Script.ManagedInteropProbeOnStart = False
+Script.ManagedInterpreterOnly = False
+Script.ManagedDeepTrackEntityWrappers = False
+Script.ManagedServerPatchesEnabled = False
+Script.ManagedClientPatchesEnabled = False
 
 # AngelScript
-AngelScript.OverrunReportTime = 0
 AngelScript.DebuggerEnabled = False
 AngelScript.DebuggerBindHost = 127.0.0.1
 AngelScript.MutableGlobalsAllowedNamespaces =
@@ -22,13 +31,7 @@ AngelScript.AttributedFunctionDirectCallAllowedNamespaces =
 AngelScript.ExtraDirectCallBlockingAttributes =
 
 # ManagedScript
-ManagedScript.OverrunReportTime = 0
-ManagedScript.InteropProbeOnStart = False
-ManagedScript.InterpreterOnly = False
-ManagedScript.DeepTrackEntityWrappers = False
-ManagedScript.Assemblies = FOnline
 ManagedScript.ProjectName = FOnline
-ManagedScript.TargetFramework = net10.0
 ManagedScript.MsBuild = dotnet msbuild
 ManagedScript.Dirs = Engine/Source/Scripting/Managed/CoreScripts Scripts
 ManagedScript.GeneratedDir =
@@ -42,13 +45,9 @@ ManagedScript.AnalysisMode =
 ManagedScript.DisableAnalyzers = False
 ManagedScript.ClientDebugSymbols = True
 ManagedScript.DefineConstants =
-ManagedScript.BakerDryRun = False
 ManagedScript.PatchPointWeaver =
-ManagedScript.ServerPatchesEnabled = False
-ManagedScript.ClientPatchesEnabled = False
 
 # NativeScript
-NativeScript.OverrunReportTime = 0
 NativeScript.CMake =
 NativeScript.ConfigureArgs =
 NativeScript.BuildConfig = RelWithDebInfo
@@ -59,171 +58,165 @@ NativeScript.PrebuiltDir =
 # Network
 Network.ServerPort = 4020
 Network.WebSocketPort = 4021
+Network.SecuredWebSockets = False
 Network.NetBufferSize = 4096
+Network.DisableTcpNagle = True
+Network.DisableZlibCompression = False
 Network.UdpPortOffset = 0
 Network.UdpPacketSize = 1200
 Network.UdpWindowSize = 1048576
-Network.UdpResendMargin = 150
-Network.UdpMaxResendTimeout = 5000
-Network.UdpConnectRetry = 500
-Network.UdpConnectTimeout = 4000
-Network.UdpSendUpdateInterval = 16
+Network.UdpResendMarginMs = 150
+Network.UdpMaxResendTimeoutMs = 5000
 Network.UdpRedundancy = 1
 Network.UpdateFileMaxPortionSize = 1000000
-Network.SecuredWebSockets = False
-Network.DisableTcpNagle = True
-Network.DisableZlibCompression = False
-Network.DisableInterthreadCommunication = False
-Network.ArtificalLags = 0
-Network.ArtificalLagsJitter = 0
 Network.LinkDelayWindowMs = 30000
 Network.LinkDelayRebaseMs = 3000
-Network.MoveLateCatchUpMinMs = 150
-Network.MoveLateCatchUpMaxMs = 10000
-Network.MovePlanJoinMaxSteps = 3
-Network.MoveSyncTrace = False
+Network.LinkDelayLateMs = 150
 Network.ForceCompatibilityVersion =
-Network.ForceMetadataVersion =
 
 # ServerNetwork
 ServerNetwork.DisableNetworking = False
+ServerNetwork.DisableInterthreadTransport = False
 ServerNetwork.EnableUdp = False
-ServerNetwork.RejectUdpConnections = False
+ServerNetwork.UdpUpdatePeriodMs = 16
 ServerNetwork.UpdateFilesInMemory = False
-ServerNetwork.ClientPingTime = 10000
-ServerNetwork.InactivityDisconnectTime = 60000
-ServerNetwork.HandshakeTimeout = 15000
-ServerNetwork.LoginTimeout = 300000
+ServerNetwork.ConnectionProcessPeriodMs = 100
+ServerNetwork.PingPeriodMs = 10000
+ServerNetwork.InactivityTimeoutMs = 60000
+ServerNetwork.HandshakeTimeoutMs = 15000
+ServerNetwork.LoginTimeoutMs = 300000
 ServerNetwork.MaxMessageSize = 1048576
 ServerNetwork.MaxBufferedInputSize = 4194304
 ServerNetwork.MaxRemoteCallPayloadSize = 1048576
 ServerNetwork.MaxPropertyDataSize = 8
 ServerNetwork.MaxMessagesPerProcessPass = 256
 ServerNetwork.RemoteCallWarningTimeMs = 1000
-ServerNetwork.RemoteCallDisconnectTimeMs = 30000
-ServerNetwork.RemoteCallWarningIntervalMs = 10000
+ServerNetwork.RemoteCallTimeoutMs = 30000
+ServerNetwork.RemoteCallWarningPeriodMs = 10000
 ServerNetwork.MaxPendingRemoteCalls = 256
 ServerNetwork.MaxUdpReorderAhead = 1024
 ServerNetwork.MaxConnections = 1000
 ServerNetwork.MaxPreLoginConnections = 100
 ServerNetwork.MaxPlayers = 900
 ServerNetwork.NewConnectionRatePerSec = 20
-ServerNetwork.ListenRetryTime = 30000
-ServerNetwork.ListenRetryDelay = 500
-ServerNetwork.WssPrivateKey =
-ServerNetwork.WssCertificate =
+ServerNetwork.ListenRetryTimeoutMs = 30000
+ServerNetwork.ListenRetryPeriodMs = 500
+ServerNetwork.WssPrivateKeyPath =
+ServerNetwork.WssCertificatePath =
 ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/ShowcaseChannel.key}
 
 # ClientNetwork
 ClientNetwork.ServerHost = 127.0.0.1
 ClientNetwork.WebSocketHost = localhost
-ClientNetwork.PingPeriod = 2000
-ClientNetwork.PingTimeout = 30000
-ClientNetwork.UseUdp = False
 ClientNetwork.RequireInterthreadTransport = False
-ClientNetwork.ProxyType = 0
+ClientNetwork.UseUdp = False
+ClientNetwork.UdpConnectRetryPeriodMs = 500
+ClientNetwork.UdpConnectTimeoutMs = 4000
+ClientNetwork.PingPeriodMs = 2000
+ClientNetwork.PingTimeoutMs = 30000
+ClientNetwork.ProxyType = None
 ClientNetwork.ProxyHost =
 ClientNetwork.ProxyPort = 8080
 ClientNetwork.ProxyUser =
-ClientNetwork.ProxyPass =
-ClientNetwork.DebugNet = False
+ClientNetwork.ProxyPassword =
 ClientNetwork.ChannelServerKeys = $FILE{Workspace/ShowcaseChannel.pub}
+ClientNetwork.LogMessages = False
+ClientNetwork.ArtificialLagMs = 0
+ClientNetwork.ArtificialLagJitterMs = 0
+ClientNetwork.ForceMetadataVersion =
+
+# Movement
+Movement.FreeMovement = False
+Movement.MaxPathFindLength = 400
+Movement.PathFindEnclosureProbe = 1024
+Movement.PathFindCritterDetour = 12
+Movement.PlanJoinMaxSteps = 3
+Movement.LateCatchUpMaxMs = 10000
+Movement.SyncTrace = False
+
+# ServerMovement
+ServerMovement.UpdatePeriodMs = 50
+ServerMovement.FinishCatchUpMaxMs = 300
+ServerMovement.BridgeCatchUpMaxMs = 2000
+ServerMovement.BridgeReportHexes = 2
+
+# ClientMovement
+ClientMovement.DirectMoveTraceSteps = 24
+ClientMovement.DirectMoveExtendAheadSteps = 4
+ClientMovement.DirectMoveLeaseSteps = 4
+ClientMovement.DirectMoveLeaseRenewSteps = 2
+ClientMovement.DirectMoveRetargetMinMs = 100
+ClientMovement.DirectMoveRetargetImmediateAngle = 60
+ClientMovement.DirectMoveSlide = True
+ClientMovement.CatchUpRate = 3.0f
+ClientMovement.CatchUpSmoothMaxMs = 1500
+
+# Geometry
+Geometry.WorldUnitPixels = 40.0
+Geometry.MapTileStep = 2
+Geometry.MapRoofElevation = 98
+Geometry.ScrollBorderBlockHexes = 1
+
+# Window
+Window.Width = 1280
+Window.Height = 800
+Window.Centered = True
+Window.Resizable = False
+Window.Fullscreen = False
+Window.AlwaysOnTop = False
+Window.Hidden = False
+Window.HideNativeCursor = False
+
+# View
+View.MapScrollSpeed = 1200
+View.MapZoomEnabled = False
+View.MapZoomSpeed = 100
+View.MapDirectDraw = False
+View.MapRenderTargetScale = 1.0f
+View.FadingDurationMs = 1000
+View.DepartedMapRetainMs = 0
+View.MapArrivalFrameBudgetMs = 0
+View.DisableLighting = False
+View.MapMaxElevation = 4096
+View.EggEllipseWidthExt = 0
+View.EggEllipseHeightExt = 0
+View.EggTransparencyTransitionFactor = 0.9f
+
+# Model
+Model.Quality = Fixed
+Model.MaxSpriteTextureSize = 2048
+Model.DisableShadows = False
+Model.ShadowBlur = 0.0f
+Model.AnimationBlendTimeMs = 150
+Model.BodyTurnThreshold = 100.0f
+
+# Render
+Render.Backend =
+Render.NullRenderer = False
+Render.AllowSoftwareRenderer = False
+Render.Direct3DLevel9 = False
+Render.SDLGpuDriver =
+Render.VSync = False
+Render.FrameRateCap = 60
+Render.ModelAndParticleFPS = 30
+Render.AtlasLinearFiltration = False
+Render.DrawWireframe = False
+Render.SpriteHitAlphaThreshold = 127
+Render.ParticleWindResponses =
+Render.CritterStubSpriteName =
+Render.ItemStubSpriteName =
+Render.ImGuiColorStyle =
+Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx
+Render.ImGuiFontTextureSize = 256
 
 # Audio
 Audio.DisableAudio = False
 Audio.SoundVolume = 100
 Audio.MusicVolume = 100
-Audio.SoundFileExtensions = wav ogg
 Audio.MixRate = 44100
-
-# View
-View.ScreenWidth = 1280
-View.ScreenHeight = 800
-View.HideNativeCursor = False
-View.FadingDuration = 1000
-View.DepartedMapRetainTime = 0
-View.MapArrivalFrameBudget = 0
-View.MapZoomEnabled = False
-View.MapDirectDraw = False
-View.MapRenderTargetScale = 1.0f
-View.DisableLighting = False
-View.DisableIndoorMask = False
-
-# Geometry
-Geometry.MapHexWidth = 32
-Geometry.MapHexHeight = 16
-Geometry.MapHexLineHeight = 12
-Geometry.MapTileStep = 2
-Geometry.MapRoofElevation = 98
-Geometry.MapCameraAngle = 25.6589f
-Geometry.MapFreeMovement = False
-Geometry.MapSmoothPath = True
-Geometry.MapDataPrefix = Geometry
-Geometry.CritterBlockHex = False
-Geometry.MaxPathFindLength = 400
-Geometry.PathFindEnclosureProbe = 1024
-Geometry.PathFindCritterDetour = 12
-
-# SpriteMesh
-SpriteMesh.Enabled = False
-SpriteMesh.AlphaThreshold = 0
-SpriteMesh.MaxTriangles = 4096
-SpriteMesh.AreaSavingsWeight = 32.0
-
-# Animation
-Animation.PreviewStateAnim = 0
-Animation.PreviewActionAnim = 0
-
-# Render
-Render.Animation3dSmoothTime = 150
-Render.Animation3dFPS = 30
-Render.ModelLayerProperties =
-Render.WindowCentered = True
-Render.WindowResizable = False
-Render.HeadlessWindow = False
-Render.NullRenderer = False
-Render.ForceOpenGL = False
-Render.ForceDirect3D = False
-Render.ForceMetal = False
-Render.ForceVulkan = False
-Render.ForceSDLGpu = False
-Render.ForceGlslEsProfile = False
-Render.AllowSoftwareRenderer = False
-Render.SDLGpuDriver =
-Render.DrawWireframe = False
-Render.VSync = False
-Render.AlwaysOnTop = False
-Render.Fullscreen = False
-Render.Brightness = 0
-Render.Sleep = -1
-Render.FixedFPS = 60
-Render.CritterTurnAngle = 100.0f
-Render.ModelProjFactor = 40.0f
-Render.ModelSpriteMaxTextureWidth = 2048
-Render.ModelSpriteMaxTextureHeight = 2048
-Render.ModelDisableShadows = False
-Render.ModelQuality = 0
-Render.ModelShadowBlur = 0.0f
-Render.MapMaxElevation = 4096
-Render.EggEllipseWidthExt = 0
-Render.EggEllipseHeightExt = 0
-Render.EggTransparencyTransitionFactor = 0.9f
-Render.AtlasLinearFiltration = False
-Render.DefaultParticleDrawWidth = 128
-Render.DefaultParticleDrawHeight = 128
-Render.ParticleWindResponses =
-Render.RecreateClientOnError = False
-Render.ImGuiColorStyle =
-Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx
-Render.ImGuiFontTextureSize = 256
-Render.SpriteHitValue = 127
-Render.CritterStubSpriteName =
-Render.ItemStubSpriteName =
 
 # Web
 Web.AutoResize = True
-Web.LoadingImage =
-Web.BackgroundColor = rgb(0, 0, 0)
 Web.ScreenHeightPercent = 75
 Web.AspectFactor = 0.625f
 Web.HorizontalPosFactor = 0.5f
@@ -232,6 +225,43 @@ Web.MinWidth = 1024
 Web.MinHeight = 768
 Web.MaxWidth = 1920
 Web.MaxHeight = 1080
+
+# SpriteMesh
+SpriteMesh.Enabled = False
+SpriteMesh.AlphaThreshold = 0
+SpriteMesh.MaxTriangles = 4096
+SpriteMesh.AreaSavingsWeight = 32.0
+
+# Baking
+Baking.ForceBaking = False
+Baking.FilterResources = False
+Baking.SingleThreadBaking = False
+Baking.PrebakeOnStartup = True
+Baking.BakeOutput = Baking
+Baking.IgnoreInputDirs =
+Baking.ExcludeContent =
+Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
+Baking.ProtoFileExtensions = fopro fomap
+Baking.AllowRepeatedProtoParents = True
+Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
+Baking.ClientTextCollections =
+Baking.BootstrapGameSettings =
+Baking.FootprintCoverage = 50
+Baking.PreciseModelBounds = False
+Baking.ModelMinExtent = 0.01f
+Baking.ModelMaxExtent = 50.0f
+Baking.AudioVorbisQuality = 0.5f
+
+# Packaging
+Packaging.ResourcePackCompressLevel = 1
+Packaging.ResourcePackMinCompressGain = 5
+Packaging.BundleCompressLevel = 1
+Packaging.CodeSigningHook =
+Packaging.MsiIcon =
+Packaging.MsiUpgradeCode =
+Packaging.MsiUriScheme =
+Packaging.WebLoadingImage =
+Packaging.WebBackgroundColor = rgb(0, 0, 0)
 
 # Android
 Android.PackageName = com.fonline.app
@@ -246,135 +276,77 @@ Android.KeystorePassword =
 Android.KeyAlias =
 Android.KeyPassword =
 
-# Packaging
-Packaging.CodeSigningHook =
-Packaging.AppIcon =
-Packaging.MsiUpgradeCode =
-
-# Timer
-Timer.DeltaTimeCap = 100
-
-# Baking
-Baking.ForceBaking = False
-Baking.FilterResources = False
-Baking.SingleThreadBaking = False
-Baking.IgnoreMissingBakerWarning = False
-Baking.PrebakeOnStartup = True
-Baking.IgnoreInputDirs =
-Baking.ExcludeContent =
-Baking.PreciseModelBounds = False
-Baking.ModelAttachmentMinExtent = 0.01f
-Baking.ModelAttachmentMaxExtent = 50.0f
-Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
-Baking.FootprintCoverage = 50
-Baking.AudioVorbisQuality = 0.5f
-Baking.Direct3DLevel9Shaders = False
-Baking.ProtoFileExtensions = fopro fomap
-Baking.AllowRepeatedProtoParents = True
-Baking.BakeLanguages = engl russ
-Baking.ProtoTextPacks = Item:Items Critter:Critters Map:Maps Location:Locations
-Baking.ClientTextCollections =
-Baking.BakeOutput = Baking
-Baking.ResourcePackCompressLevel = 1
-Baking.ResourcePackMinCompressGain = 5
-Baking.BundleCompressLevel = 1
-Baking.BootstrapGameSettings =
-
-# Hex
-Hex.ScrollFixedDt = 10
-Hex.ScrollSpeed = 1200
-Hex.ZoomSpeed = 100
-Hex.FullscreenMouseScroll = True
-Hex.WindowedMouseScroll = False
-Hex.ScrollBlockSize = 1
-
 # DataBase
+DataBase.Storage = Memory
 DataBase.OpLogEnabled = True
 DataBase.OpLogPath = DbPendingChanges.oplog
-DataBase.ReconnectRetryPeriod = 1000
+DataBase.ReconnectRetryPeriodMs = 1000
 DataBase.PanicOpLogSizeThreshold = 10000000
-DataBase.PanicShutdownTimeout = 5000
-DataBase.JsonIndent = 4
-DataBase.MongoEscapeChar = :
+DataBase.PanicShutdownTimeoutMs = 20000
 DataBase.CustomCollections =
 
 # Agent
 Agent.Enabled = False
 Agent.Host = 127.0.0.1
 Agent.Port = 0
-Agent.PortStride = 1
-Agent.EmbeddedIndex = 0
 Agent.EndpointDir =
 Agent.Tokens =
 Agent.Scopes = observe control develop operate
+Agent.MaxConnections = 4
+Agent.OperateCallsPerMinute = 30
 Agent.AuditFile =
 Agent.AuditEveryCall = False
-Agent.OperateCallsPerMinute = 30
-Agent.MaxConnections = 4
-Agent.MaxQueuedOperations = 64
-Agent.MaxRunningOperations = 32
-Agent.MaxEvents = 2048
 Agent.ReportFile =
-
-# Input
-Input.DisableGamepad = False
-Input.ConsoleHistorySize = 100
 
 # Mapper
 Mapper.StartMap =
 Mapper.StartHexX = -1
 Mapper.StartHexY = -1
+Mapper.FullscreenMouseScroll = True
+Mapper.WindowedMouseScroll = False
+Mapper.ConsoleHistorySize = 100
+Mapper.CritterLayerProperties =
 Mapper.ParticlePreviewEffect =
 Mapper.ParticlePreviewSeed = 0
 Mapper.ParticlePreviewScale = 1.0f
 Mapper.ParticlePreviewPrewarm = False
 Mapper.SparkEditorSource =
 
+# Updater
+Updater.Splash =
+Updater.SplashPack =
+Updater.SplashLayout = Fit
+Updater.InfoPosition = Center
+Updater.InfoDelayMs = 1000
+
 # Client
-Client.UpdaterInfoDelay = 1000
-Client.UpdaterInfoPos = 0
-Client.DefaultSplash =
-Client.DefaultSplashPack =
-Client.UpdaterSplashLayout = Fit
-Client.ClientPropertiesPackData = True
-Client.ForceEmbeddedRuntime = False
 Client.Language = engl
-Client.DirectMoveTraceSteps = 24
-Client.DirectMoveExtendAheadSteps = 4
-Client.DirectMoveLeaseSteps = 4
-Client.DirectMoveLeaseRenewSteps = 2
-Client.DirectMoveRetargetMinMs = 100
-Client.DirectMoveRetargetImmediateAngle = 60
-Client.DirectMoveSlide = True
-Client.MoveCatchUpRate = 3.0f
-Client.MoveCatchUpSmoothMaxMs = 1500
+Client.PropertyOverlay = True
+Client.DisableGamepad = False
+Client.RecreateOnError = False
+Client.ForceEmbeddedRuntime = False
+
+# ServerWindow
+ServerWindow.Width = 800
+ServerWindow.Height = 600
+ServerWindow.CollapseLog = False
+ServerWindow.MaxLogRecords = 1000
+ServerWindow.LockTimeoutMs = 100
 
 # Server
-Server.DbStorage = Memory
-Server.ServerPropertiesPackData = True
-Server.NoStart = False
-Server.AutoStartClientOnServer = 0
-Server.ServerWidth = 800
-Server.ServerHeight = 600
-Server.CollapseLogOnStart = False
-Server.MaxServerLogLines = 1000
-Server.LockMaxWaitTime = 100
 Server.WorkerThreads = 2
 Server.SingleThreadedLogic = False
-Server.WriteHealthFile = False
+Server.SyncPointPeriodMs = 10
+Server.FrameTimePeriodUs = 1000
+Server.ShutdownGraceMs = 5000
+Server.PropertyOverlay = True
 Server.ProtoMapGridType = Dynamic
 Server.MapInstanceGridType = Dynamic
 Server.EntityStartId = 11000000001
 Server.EntityIdReserveBatch = 1000
-Server.SyncPeriodMs = 10
-Server.FrameTimePeriodNs = 900
-Server.ConnectionProcessPeriodMs = 100
-Server.CritterMovingPeriodMs = 50
-Server.MoveBridgeReportHexes = 2
-Server.MoveBridgeCatchUpMaxMs = 2000
-Server.MoveFinishCatchUpMaxMs = 300
+Server.WriteHealthFile = False
 Server.HealthFilePeriodMs = 300
-Server.ShutdownGraceMs = 5000
+Server.AutoStartClientOnServer = 0
 
 # Showcase-owned settings
 Showcase.Automation = False
@@ -392,31 +364,28 @@ ServerNetwork.DisableNetworking = True
 [SubConfig]
 Name = ShowcaseSmoke
 Showcase.Automation = True
-Baking.IgnoreMissingBakerWarning = True
-Render.HeadlessWindow = True
+Window.Hidden = True
 Render.NullRenderer = True
-Render.FixedFPS = 30
+Render.FrameRateCap = 30
 Audio.DisableAudio = True
 
 [SubConfig]
 Name = ShowcaseCapture
 Showcase.Automation = True
 Showcase.Capture = True
-Baking.IgnoreMissingBakerWarning = True
-Render.ForceDirect3D = True
-Render.FixedFPS = 60
-View.ScreenWidth = 1280
-View.ScreenHeight = 800
+Render.Backend = Direct3D
+Render.FrameRateCap = 60
+Window.Width = 1280
+Window.Height = 800
 
 [SubConfig]
 Name = ShowcaseCaptureOpenGL
 Showcase.Automation = True
 Showcase.Capture = True
-Baking.IgnoreMissingBakerWarning = True
-Render.ForceOpenGL = True
-Render.FixedFPS = 60
-View.ScreenWidth = 1280
-View.ScreenHeight = 800
+Render.Backend = OpenGL
+Render.FrameRateCap = 60
+Window.Width = 1280
+Window.Height = 800
 
 [ResourcePack]
 Name = Metadata

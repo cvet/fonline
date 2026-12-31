@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2655 InventorySha256=5e79ea7ef319d7a1ddfaeecbac470ee4bcf18cc08f2b325b00f3f7efae3783ee
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2553 InventorySha256=549a298d1277f1ebc9a52f53218b5fe7749930fa531f3f4fd1ea0e296746cdaf
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 104
+///@ MigrationRule Version 0 0 105
 
 extern bool IsTestingInProgress;
 
@@ -925,21 +925,19 @@ class FrameBalancer
 {
 public:
     FrameBalancer() = default;
-    FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps);
+    FrameBalancer(bool enabled, int32_t frame_rate_cap);
 
     [[nodiscard]] auto IsEnabled() const noexcept -> bool { return _enabled; }
-    [[nodiscard]] auto GetFixedFps() const noexcept -> int32_t { return _fixedFps; }
+    [[nodiscard]] auto GetFrameRateCap() const noexcept -> int32_t { return _frameRateCap; }
 
     // The running loop already ends with the new cap; a changed cap starts without the time debt of the previous one
-    void SetFixedFps(int32_t fixed_fps) noexcept;
+    void SetFrameRateCap(int32_t frame_rate_cap) noexcept;
     void StartLoop();
     void EndLoop();
 
 private:
     bool _enabled {};
-    timespan _sleep {};
-    bool _yieldAfterLoop {};
-    int32_t _fixedFps {};
+    int32_t _frameRateCap {};
     nanotime _loopStart {};
     timespan _loopDuration {};
     timespan _idleTimeBalance {};
@@ -980,7 +978,6 @@ enum class CritterAnimationContext : uint8_t
     TurnLeft = 3, // Select an in-place left turn
     TurnRight = 4, // Select an in-place right turn
     Action = 5, // Select a queued one-shot animation
-    Preview = 6, // Select an editor preview
 };
 
 // Independent playback controls returned by project animation selection

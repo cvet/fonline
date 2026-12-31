@@ -676,6 +676,30 @@ TEST_CASE("EngineMetadataModelAnimationInfo")
         CHECK(idle_bounds->second.Max.x == 1.5f);
         CHECK(idle_bounds->second.Max.y == 0.75f);
         CHECK(idle_bounds->second.Max.z == 3.5f);
+        CHECK(model_info.RestingAnimation == idle_key);
+    }
+
+    SECTION("RestsInTheFirstBoundsRecord")
+    {
+        EngineMetadata meta {[] { }};
+        FileSystem resources {MakeModelAnimationInfoResources(MakeModelAnimationInfoDocument(R"(StateAnimations = 1 1 7
+ActionAnimations = 1 3 5
+DurationsMs = 500 250 100
+BoundsStateAnimations = 7 1 1
+BoundsActionAnimations = 5 3 1
+BoundsMinX = -1 -1 -1
+BoundsMinY = -1 -1 -1
+BoundsMinZ = 0 0 0
+BoundsMaxX = 1 1 1
+BoundsMaxY = 1 1 1
+BoundsMaxZ = 2 2 2
+)"))};
+        meta.RegisterAnimationInfo(resources);
+
+        auto info {meta.GetAnimationInfo(meta.Hashes.to_hashed_string("Critters/Test.fo3d"))};
+        REQUIRE(static_cast<bool>(info));
+        REQUIRE(info->Model.has_value());
+        CHECK(info->Model->RestingAnimation == std::make_pair(static_cast<CritterStateAnim>(7), static_cast<CritterActionAnim>(5)));
     }
 
     SECTION("AcceptsStaticModelAndReturnsNullForMissingModel")
@@ -690,6 +714,7 @@ TEST_CASE("EngineMetadataModelAnimationInfo")
         const ModelAnimationInfo& static_model_info {*static_info->Model};
         CHECK(static_model_info.AnimationDurations.empty());
         CHECK(static_model_info.AnimationBounds.empty());
+        CHECK(static_model_info.RestingAnimation == std::make_pair(CritterStateAnim::None, CritterActionAnim::None));
         CHECK(static_model_info.ModelBounds.Min.x == -4.0f);
         CHECK(static_model_info.ViewBounds.Max.z == 1.5f);
 

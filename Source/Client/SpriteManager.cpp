@@ -25,7 +25,7 @@ struct MapSpriteTransform
     float32_t CenterY {};
 };
 
-static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, float32_t center_x, float32_t center_y, float32_t map_camera_angle) -> MapSpriteTransform;
+static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, float32_t center_x, float32_t center_y) -> MapSpriteTransform;
 static void ApplyMapSpriteTransform(float32_t& pos_x, float32_t& pos_y, const MapSpriteTransform& transform);
 
 Sprite::Sprite(ptr<SpriteManager> spr_mngr, isize32 size, ipos32 offset) :
@@ -100,7 +100,7 @@ SpriteManager::SpriteManager(ptr<RenderSettings> settings, ptr<IAppWindow> windo
     _spriteEffectDrawBuf->Indices = {0, 1, 3, 1, 2, 3};
     _spriteEffectDrawBuf->IndCount = 6;
 
-    _alwaysOnTop = _settings->Render.AlwaysOnTop;
+    _alwaysOnTop = _settings->Window.AlwaysOnTop;
     _drawWireframe = _settings->Render.DrawWireframe;
 
     isize32 screen_size {_window->GetScreenSize()};
@@ -579,7 +579,7 @@ void SpriteManager::FlushBatch()
                     egg_buf->EggData[data_index + 3] = egg.Valid ? egg.Radius.height : 0.0f;
                 }
 
-                egg_buf->EggData[8] = std::clamp(_settings->Render.EggTransparencyTransitionFactor, 0.0f, 0.9999f);
+                egg_buf->EggData[8] = std::clamp(_settings->View.EggTransparencyTransitionFactor, 0.0f, 0.9999f);
             }
 
             dip.SourceEffect->DrawBuffer(_spritesDrawBuf, ipos, dip.IndicesCount, dip.MainTexture);
@@ -675,8 +675,6 @@ void SpriteManager::DrawSprite(ptr<const Sprite> spr, ipos32 pos, ucolor color)
 {
     auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
 
-    color = ApplyColorBrightness(color);
-
     size_t start_index {_spritesDrawBuf->IndCount};
     size_t ind_count {spr->FillData(_spritesDrawBuf, frect32(fpos32(pos), fsize32(spr->GetSize())), {color, color})};
 
@@ -738,8 +736,6 @@ void SpriteManager::DrawSpriteSizeExt(ptr<const Sprite> spr, fpos32 pos, fsize32
 
     auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
 
-    color = ApplyColorBrightness(color);
-
     size_t start_index {_spritesDrawBuf->IndCount};
     size_t ind_count {spr->FillData(_spritesDrawBuf, {xf, yf, wf, hf}, {color, color})};
 
@@ -785,8 +781,6 @@ auto SpriteManager::DrawSpriteRegion(ptr<const Sprite> spr, fpos32 uv0, fpos32 u
     }
 
     auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
-
-    color = ApplyColorBrightness(color);
 
     size_t ind_count {atlas_spr->FillRegionData(_spritesDrawBuf, uv0, uv1, frect32 {pos, size}, color)};
 
@@ -834,8 +828,6 @@ void SpriteManager::DrawSpritePattern(ptr<const Sprite> spr, ipos32 pos, isize32
         height = numeric_cast<float32_t>(spr_size.height);
         width *= ratio;
     }
-
-    color = ApplyColorBrightness(color);
 
     auto effect {spr->GetDrawEffectOr(_effectMngr->Effects.Iface)};
     float32_t end_x {numeric_cast<float32_t>(pos.x + size.width)};
@@ -1036,7 +1028,6 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
 
     const auto [range_begin, range_end] {mspr_list.GetDrawOrderRange(draw_oder_from, draw_oder_to)};
     const_span<unique_ptr<MapSprite>> sprites {mspr_list.GetActiveSprites()};
-    bool apply_brightness {_settings->Render.Brightness != 0};
 
     auto get_map_sprite_depth {[depth_origin_y](const MapSprite* mspr) -> float32_t {
         float32_t elevation {numeric_cast<float32_t>(mspr->GetElevation())};
@@ -1094,17 +1085,16 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         // Base color and light
         auto [color_r, color_l] {GetLitSpriteColors(mspr, color)};
 
-        // Alpha and brightness
-        auto finish_color {[&](ucolor value) -> ucolor {
+        auto apply_alpha {[alpha](ucolor value) -> ucolor {
             if (alpha) {
                 value.comp.a = *alpha;
             }
 
-            return apply_brightness ? ApplyColorBrightness(value) : value;
+            return value;
         }};
 
-        color_r = finish_color(color_r);
-        color_l = finish_color(color_l);
+        color_r = apply_alpha(color_r);
+        color_l = apply_alpha(color_l);
 
         DrawOrderType draw_order {mspr->GetDrawOrder()};
 
@@ -1184,7 +1174,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
                 int32_t edge {std::min(right, rect_right)};
                 fpos32 uv0 {(numeric_cast<float32_t>(left) - xf) / wf, 0.0f};
                 fpos32 uv1 {(numeric_cast<float32_t>(edge) - xf) / wf, 1.0f};
-                tuple<ucolor, ucolor> region_colors {finish_color(GetLightRowColor(mspr, unlit_color, left + draw_area.x)), finish_color(GetLightRowColor(mspr, unlit_color, edge + draw_area.x))};
+                tuple<ucolor, ucolor> region_colors {apply_alpha(GetLightRowColor(mspr, unlit_color, left + draw_area.x)), apply_alpha(GetLightRowColor(mspr, unlit_color, edge + draw_area.x))};
                 ind_count += light_row_atlas->FillRegionData(_spritesDrawBuf, uv0, uv1, {numeric_cast<float32_t>(left), yf, numeric_cast<float32_t>(edge - left), hf}, region_colors);
                 left = edge;
             }
@@ -1204,7 +1194,7 @@ void SpriteManager::DrawSprites(MapSpriteList& mspr_list, irect32 draw_area, int
         }
 
         // Rotation and map-projected flattening
-        MapSpriteTransform transform {MakeMapSpriteTransform(mspr->GetAngle(), mspr->GetMapProjected(), xf + wf * 0.5f, yf + hf * 0.5f, _settings->Geometry.MapCameraAngle)};
+        MapSpriteTransform transform {MakeMapSpriteTransform(mspr->GetAngle(), mspr->GetMapProjected(), xf + wf * 0.5f, yf + hf * 0.5f)};
 
         if (transform.Enabled) {
             for (size_t j {start_vpos}; j < _spritesDrawBuf->VertCount; j++) {
@@ -1324,7 +1314,7 @@ auto SpriteManager::GetMapSpritePointAnchor(ptr<const MapSprite> mspr, ipos32 lo
     else {
         float32_t center_x {numeric_cast<float32_t>(spr_size.width) * 0.5f - numeric_cast<float32_t>(sprite_root_offset.x)};
         float32_t center_y {numeric_cast<float32_t>(spr_size.height) * 0.5f - numeric_cast<float32_t>(sprite_root_offset.y)};
-        MapSpriteTransform transform {MakeMapSpriteTransform(angle_deg, use_map_projected, center_x, center_y, _settings->Geometry.MapCameraAngle)};
+        MapSpriteTransform transform {MakeMapSpriteTransform(angle_deg, use_map_projected, center_x, center_y)};
         float32_t point_x {numeric_cast<float32_t>(local_point.x)};
         float32_t point_y {numeric_cast<float32_t>(local_point.y)};
 
@@ -1418,7 +1408,7 @@ auto SpriteManager::IsEggTransp(ipos32 pos, ptr<const MapSprite> mspr) const -> 
         float32_t dx {(numeric_cast<float32_t>(pos.x) - egg.Center.x) / egg.Radius.width};
         float32_t dy {(numeric_cast<float32_t>(pos.y) - egg.Center.y) / egg.Radius.height};
         float32_t egg_alpha_raw {std::clamp(dx * dx + dy * dy, 0.0f, 1.0f)};
-        float32_t transition_start {std::clamp(_settings->Render.EggTransparencyTransitionFactor, 0.0f, 0.9999f)};
+        float32_t transition_start {std::clamp(_settings->View.EggTransparencyTransitionFactor, 0.0f, 0.9999f)};
         float32_t egg_alpha {egg_alpha_raw <= transition_start ? 0.0f : (egg_alpha_raw - transition_start) / (1.0f - transition_start)};
 
         if (!CheckHitTest(iround<int32_t>(egg_alpha * 255.0f))) {
@@ -1551,8 +1541,6 @@ void SpriteManager::DrawSpriteWithEffect(ptr<const Sprite> spr, ipos32 pos, ucol
     frect32 textureuv {frect32(sr.x - txw, sr.y - txh, sr.width + txw * 2.0f, sr.height + txh * 2.0f)};
     frect32 borders {frect32(region->DrawRect.x - padding_f, region->DrawRect.y - padding_f, region->DrawRect.width + padding_f * 2.0f, region->DrawRect.height + padding_f * 2.0f)};
 
-    color = ApplyColorBrightness(color);
-
     auto& vbuf {_spriteEffectDrawBuf->Vertices};
     size_t vpos {0};
 
@@ -1605,20 +1593,7 @@ void SpriteManager::DrawSpriteWithEffect(ptr<const Sprite> spr, ipos32 pos, ucol
     effect->DrawBuffer(_spriteEffectDrawBuf, 0, std::nullopt, texture);
 }
 
-auto SpriteManager::ApplyColorBrightness(ucolor color) const -> ucolor
-{
-    if (_settings->Render.Brightness != 0) {
-        int32_t r {std::clamp(numeric_cast<int32_t>(color.comp.r) + _settings->Render.Brightness, 0, 255)};
-        int32_t g {std::clamp(numeric_cast<int32_t>(color.comp.g) + _settings->Render.Brightness, 0, 255)};
-        int32_t b {std::clamp(numeric_cast<int32_t>(color.comp.b) + _settings->Render.Brightness, 0, 255)};
-        return ucolor {numeric_cast<uint8_t>(r), numeric_cast<uint8_t>(g), numeric_cast<uint8_t>(b), color.comp.a};
-    }
-    else {
-        return color;
-    }
-}
-
-static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, float32_t center_x, float32_t center_y, float32_t map_camera_angle) -> MapSpriteTransform
+static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, float32_t center_x, float32_t center_y) -> MapSpriteTransform
 {
     MapSpriteTransform transform {};
 
@@ -1631,7 +1606,7 @@ static auto MakeMapSpriteTransform(int16_t angle_deg, bool use_map_projected, fl
     float32_t rad {numeric_cast<float32_t>(angle_deg) * (3.14159265f / 180.0f)};
     transform.Cos = angle_deg != 0 ? std::cos(rad) : 1.0f;
     transform.Sin = angle_deg != 0 ? std::sin(rad) : 0.0f;
-    transform.YScale = use_map_projected ? std::cos(map_camera_angle * (3.14159265f / 180.0f)) : 1.0f;
+    transform.YScale = use_map_projected ? std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT) : 1.0f;
     transform.CenterX = center_x;
     transform.CenterY = center_y;
 

@@ -97,7 +97,7 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
             load_settings.index("if (!packaged)"),
         )
         self.assertLess(
-            load_settings.index("settings.ApplyCommandLine(args);"),
+            load_settings.index("settings.ApplyCommandLine(args"),
             load_settings.index("settings.ApplyAutoSettings(PackagedBuildName);"),
         )
         bootstrap_body = load_settings[:load_settings.index("void ApplyAppSettingsOverrides(")]
@@ -187,8 +187,8 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
 
     def test_complete_localization_and_ci_gate_are_current(self) -> None:
         model = docs_localization.generate_localization_status(ENGINE_ROOT)
-        self.assertEqual(model["summary"]["required_document_count"], 237)
-        self.assertEqual(model["summary"]["current_translation_count"], 237)
+        self.assertEqual(model["summary"]["required_document_count"], 238)
+        self.assertEqual(model["summary"]["current_translation_count"], 238)
         self.assertEqual(model["summary"]["missing_translation_count"], 0)
         self.assertTrue(model["summary"]["complete"])
 

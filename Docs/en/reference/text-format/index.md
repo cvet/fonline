@@ -20,7 +20,7 @@ This reference describes the reusable Engine-owned text-pack, language, prototyp
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned Engine revision. Projects own language policy, pack catalogs, translation workflow, semantic key conventions, and any game-specific lexem or argument formatter. |
 | Source manifest | [BuildTools/TextFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/TextFormatInterface.json) |
-| Contract digest | <code>5d80517d1f112a60802b88c2cb7ab354f1b391b993ecac3d4d88b5e1c718415f</code> |
+| Contract digest | <code>ed44fc0397b6c87ae871d742bd467f2e106e29d5d29c307358517e7f96d142d9</code> |
 | Source filename | <code>&lt;TextPack&gt;.&lt;Language&gt;.fotxt</code> |
 | Baked filename | <code>&lt;ResourcePack&gt;.&lt;TextPack&gt;.&lt;Language&gt;.fotxt-bin</code> |
 | Raw entry | <code>Key1 [Key2 [Key3]] = "Text"</code> |
@@ -39,7 +39,7 @@ This reference describes the reusable Engine-owned text-pack, language, prototyp
 Included:
 
 - .fotxt ConfigFile grammar of Collection Language Key1 [Key2 [Key3]] = "Text" entries whose section headers prefix their keys, ' \' line continuation, escaped \n line breaks, comments, structured keys, and duplicate variants
-- BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names
+- Common.Languages ordering, incremental rebakes, bake-time language normalization, and binary output names
 - $Text prototype fields, raw entries a project text binder binds to prototypes, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation
 - the text baking rules a project registers: the raw text binder and the text filters every written text pack passes together with the excluded content of the bake
 - client and server script lookup surfaces, language switching, and inline renderer color tags

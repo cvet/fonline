@@ -14,7 +14,7 @@ FO_DECLARE_EXCEPTION(TimeNotSyncException);
 class GameTimer final
 {
 public:
-    explicit GameTimer(ptr<TimerSettings> settings);
+    explicit GameTimer(ptr<CommonSettings> settings);
     GameTimer(const GameTimer&) = delete;
     GameTimer(GameTimer&&) noexcept = delete;
     auto operator=(const GameTimer&) = delete;
@@ -35,7 +35,7 @@ public:
     void FrameAdvance(bool clamp_to_cap);
 
 private:
-    ptr<TimerSettings> _settings;
+    ptr<CommonSettings> _settings;
 
     // Advanced on the main worker (FrameAdvance) but read from WorkerPool/network threads (entity
     // activity timestamps, GetSynchronizedTime), so these are atomic to avoid a data race

@@ -601,16 +601,16 @@ namespace
     {
         *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = true;
         *FixedSettingForOverride(settings.DataBase.OpLogPath) = string(oplog_path);
-        *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 20;
+        *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriodMs) = 20;
         *FixedSettingForOverride(settings.DataBase.PanicOpLogSizeThreshold) = 1024 * 1024;
-        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = 1;
+        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeoutMs) = 1;
     }
 
     // A panic starts a timer that ends the process, so a test that meets one must not live to see it fire
     void DisableRecovery(GlobalSettings& settings)
     {
         *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = false;
-        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+        *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeoutMs) = std::numeric_limits<int32_t>::max();
     }
 
     template<typename Predicate>
@@ -1764,6 +1764,58 @@ TEST_CASE("DataBaseRestoreCompletesInterruptedCleanup")
     CheckRecoveryLogsCleared(recovery_logs);
 }
 
+TEST_CASE("DataBaseKeepsCommittedChangesInAFileOfTheirOwn")
+{
+    GlobalSettings settings {false};
+    hash_storage hashes {};
+    ScopedRecoveryLogs recovery_logs {"committed-path"};
+    hstring collection {hashes.to_hashed_string("test_collection")};
+    string pending_name {};
+    string committed_name {};
+
+    SECTION("UsualExtension")
+    {
+        pending_name = "Changes.oplog";
+        committed_name = "Changes-committed.oplog";
+    }
+    SECTION("OtherExtension")
+    {
+        pending_name = "Changes.log";
+        committed_name = "Changes-committed.log";
+    }
+    SECTION("NoExtension")
+    {
+        pending_name = "Changes";
+        committed_name = "Changes-committed";
+    }
+    SECTION("NoExtensionInADirectoryWithADot")
+    {
+        pending_name = "World.oplog.d/Changes";
+        committed_name = "World.oplog.d/Changes-committed";
+    }
+
+    string pending_path {fs::path_to_string(*recovery_logs.Dir() / std::filesystem::path {fs::make_path(pending_name)})};
+    string committed_path {fs::path_to_string(*recovery_logs.Dir() / std::filesystem::path {fs::make_path(committed_name)})};
+    ConfigureRecoverySettings(settings, pending_path);
+    REQUIRE(fs::write_file(pending_path, "insert test_collection 1001 {\"value\":1}\n"));
+
+    {
+        TestDataBase db {settings};
+        db.SetStrictRecordSemantics();
+        db.InitializeOpLogs();
+        CHECK(fs::exists(committed_path));
+
+        // One file for both logs would name every change committed and lose the record
+        db.RestorePendingChanges();
+        auto doc {db.SnapshotRecord(collection, ident_t {1001})};
+        REQUIRE(!doc.Empty());
+        CHECK(doc["value"].AsInt64() == 1);
+    }
+
+    CHECK(fs::file_size(pending_path) == 0);
+    CHECK(fs::file_size(committed_path) == 0);
+}
+
 TEST_CASE("DataBaseRestorePendingInsertSkipsEqualDocument")
 {
     GlobalSettings settings {false};
@@ -2536,7 +2588,7 @@ TEST_CASE("DataBaseStopRequestOutrunsThePanicOfAFailureMetWhileCommitsAreInactiv
     constexpr std::chrono::milliseconds panic_delay {10};
     GlobalSettings settings {false};
     hash_storage hashes {};
-    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = std::numeric_limits<int32_t>::max();
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeoutMs) = std::numeric_limits<int32_t>::max();
     hstring collection {hashes.to_hashed_string("test_collection")};
     ident_t record_id {ident_t {1001}};
     auto deadline {std::chrono::steady_clock::now() + std::chrono::seconds {30}};
@@ -2596,7 +2648,7 @@ TEST_CASE("DataBaseIdleCommitThreadRecoversFromAReadFailure")
 {
     GlobalSettings settings {false};
     DisableRecovery(settings);
-    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = std::numeric_limits<int32_t>::max();
+    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriodMs) = std::numeric_limits<int32_t>::max();
     hash_storage hashes {};
     std::atomic_bool panicked {};
     TestDataBase db {settings, DataBaseStringKeyEscaping::Raw, [&panicked] { panicked = true; }};
@@ -2713,7 +2765,6 @@ TEST_CASE("JsonDataBaseRoundTripsDocumentsAndIds")
     ident_t first_id {ident_t {1001}};
     ident_t second_id {ident_t {1002}};
     ident_t complex_id {ident_t {1003}};
-    *FixedSettingForOverride(settings.DataBase.JsonIndent) = 2;
     auto db {ConnectToDataBase(&settings, strex("JSON {}", storage_dir).str(), collection_schemas, {})};
 
     db.Insert(collection, first_id, MakeDoc({{"value", 1}, {"other", 7}}));
@@ -2738,7 +2789,7 @@ TEST_CASE("JsonDataBaseRoundTripsDocumentsAndIds")
 
     auto json_content {fs::read_file(fs::path_to_string(*storage_dir_scope.Dir() / "storage" / "test_collection" / "1001.json"))};
     REQUIRE(json_content.has_value());
-    CHECK(json_content->find("\n  \"value\"") != string::npos);
+    CHECK(*json_content == "{\n    \"other\": 7,\n    \"value\": 1\n}");
 
     db.Update(collection, first_id, "value", numeric_cast<int64_t>(3));
     db.UpdateFields(collection, first_id, MakeDoc({{"level", 4}, {"marker", 5}}));
@@ -3363,9 +3414,9 @@ TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration
     GlobalSettings settings {false};
     *FixedSettingForOverride(settings.DataBase.OpLogPath) = pending_path;
     *FixedSettingForOverride(settings.DataBase.OpLogEnabled) = true;
-    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriod) = 100;
+    *FixedSettingForOverride(settings.DataBase.ReconnectRetryPeriodMs) = 100;
     *FixedSettingForOverride(settings.DataBase.PanicOpLogSizeThreshold) = 1024 * 1024;
-    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeout) = 60000;
+    *FixedSettingForOverride(settings.DataBase.PanicShutdownTimeoutMs) = 60000;
     hash_storage hashes {};
     hstring collection {hashes.to_hashed_string("codec_records")};
     DataBaseCollectionSchemas schemas {{collection, DataBaseKeyType::IntId}};
@@ -3388,7 +3439,8 @@ TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration
         }
 
         REQUIRE(fs::exists(stopped_path));
-        db.Update(collection, id, "after_restart", int64_t {9007199254740993});
+        // The server takes a dot in a name for a path into the record, so the storage writes another character there
+        db.Update(collection, id, "after.restart", int64_t {9007199254740993});
         auto spill_deadline {std::chrono::steady_clock::now() + std::chrono::seconds {30}};
 
         while (fs::file_size(pending_path).value_or(0) == 0 && std::chrono::steady_clock::now() < spill_deadline) {
@@ -3409,12 +3461,12 @@ TEST_CASE("MongoDataBaseRecoversAfterIsolatedServerRestart", "[.MongoIntegration
         REQUIRE(db.InValidState());
         db.WaitCommitChanges();
         auto recovered {db.Get(collection, id)};
-        CHECK(recovered["after_restart"].AsInt64() == int64_t {9007199254740993});
+        CHECK(recovered["after.restart"].AsInt64() == int64_t {9007199254740993});
         CheckComplexDoc(recovered);
     }
 
     auto db {ConnectToDataBase(&settings, connection, schemas, {})};
-    CHECK(db.Get(collection, id)["after_restart"].AsInt64() == int64_t {9007199254740993});
+    CHECK(db.Get(collection, id)["after.restart"].AsInt64() == int64_t {9007199254740993});
     db.Delete(collection, id);
     db.WaitCommitChanges();
     CHECK_FALSE(db.Valid(collection, id));

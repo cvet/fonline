@@ -34,7 +34,7 @@ Use [Model Format](model-format.md) for the complete `.fo3d` language, FBX/OBJ i
 
 Native `CritterStateAnim` and `CritterActionAnim` declare only `None = 0`. Other values, their names and their gameplay meaning belong to project metadata; numeric pairs in the examples are project-owned.
 
-`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` selects identifiers and playback independently. `CritterAnimationContext` reports Default, Moving, MovingBack, TurnLeft, TurnRight, Action or Preview; the editor preview path consumes its configured pair directly. Direction and body rotation remain generic geometry. The engine never substitutes a named walk/run/idle/death action based on an identifier or critter condition.
+`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` selects identifiers and playback independently. `CritterAnimationContext` reports Default, Moving, MovingBack, TurnLeft, TurnRight or Action. The tools show a critter outside a map in its [resting pose](#resting-pose) without calling the subscriber. Direction and body rotation remain generic geometry. The engine never substitutes a named walk/run/idle/death action based on an identifier or critter condition.
 
 `movingSpeed` is the movement plan speed, divided by model scale for 3D playback. Network catch-up advances movement time separately. `CritterAnimationFlags::Freeze` holds `normalizedPosition` in [0,1]; `Movement` aligns 2D sprite frames and visual offsets with world movement, irrespective of the action number. Freeze takes precedence. The requested speed must be finite and positive and multiplies authored clip speed and instance/global playback adjustments. Queued frozen actions remain selected until stopped; ordinary queued actions play once. Projects choose condition-specific poses and walk/run thresholds in their subscriber.
 
@@ -45,8 +45,6 @@ For a queued action, a selection, sprite-resolution, or processing callback can 
 During a direction change, an animation-selection callback can also unload the map or replace the model. The active actor and model remain alive until the callback returns, and the interrupted direction change stops before firing another selection for a destroyed actor.
 
 A non-frozen turn completes after the remaining clip duration from its selected normalized start. Changing its speed updates the completion deadline from its current position.
-
-`Animation.PreviewStateAnim` and `Animation.PreviewActionAnim` default to 0/0. Mapper and AnimationViewer use this exact pair. `ModelInfoBaker` prefers its bounds, then the first available clip bounds (or static bounds without clips); no numeric pair is recognized as an idle posture. The baking report counts exact selections as `viewBoundsPreview`. Projects that require a familiar preview must configure its pair explicitly.
 
 ## Authored clip events
 
@@ -156,6 +154,14 @@ effective_duration_ms = round((clip_duration_seconds / AnimSpeed) * 1000)
 
 For example, a 1-second clip with `AnimSpeed ... 2` produces `500 ms`. The unrounded result must be finite, greater than zero, and no larger than the signed 32-bit millisecond maximum. A positive sub-millisecond result that rounds to zero is rejected. Runtime movement-speed scaling is applied separately while the client plays an animation and is not baked into this value.
 
+### Resting pose
+
+The first `Anim` entry with a positive clip duration is the resting pose of the model. Entries of a template count at the place of its `Include`. The critter previews of the Mapper, the Animation Viewer between clips and the figure of the Geometry Viewer show this clip. No numeric pair is recognized as an idle posture. A description without clips shows its bind pose. A critter on a map plays the clips that the project selects, in the Mapper as in the game.
+
+The baker writes the bounds of the resting clip as the view bounds of the model; without clips these are the bounds of the static geometry. View bounds frame the model in the interface and anchor the name over its head.
+
+Declare the resting clip first. When a description declares clips above the `Include` of its template, repeat the resting clip above them: the first of two equal tuples wins.
+
 ### Source conversion and geometry exceptions
 
 `ModelInfoBaker` loads selected source assets through one per-bake `ModelSourceAssetCache`, validates source and baked-mesh freshness, analyzes skeleton compatibility, and converts the selected clips into the canonical runtime rig. Animation-only joints may contribute compatible canonical joints without becoming physical mesh bones. Incompatible roots, parents, transforms, names, limits, or clip data fail before output.
@@ -208,7 +214,7 @@ With a 1-second base clip, input `(0, 3)` resolves once to `(1, 5)` and therefor
 4. materializes input tuples with the one-step alias rules above;
 5. writes model sections in deterministic source-path order.
 
-The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations, and `Events` carries the clip events of each pair with their cycle phases. Bounds schema version 2 also carries aggregate model bounds, project-selected preview view bounds, and parallel per-animation bounds arrays. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
+The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations, and `Events` carries the clip events of each pair with their cycle phases. Bounds schema version 2 also carries aggregate model bounds, the view bounds of the [resting clip](#resting-pose), and parallel per-animation bounds arrays in the order of the `Anim` entries. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
 
 The behavior does not branch on resource `PackName`: any resource pack that selects `ModelInfo` can produce the table. Put the resulting pack on every runtime side that calls the common duration API. A common setup ships model metadata to server and client while keeping client-only mesh, texture, and rendering assets in client packs.
 

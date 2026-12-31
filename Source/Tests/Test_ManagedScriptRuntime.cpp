@@ -149,11 +149,11 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
 {
     ManagedRuntimeTestResources assemblies {};
     auto profile_source {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(profile_source.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(profile_source.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(profile_source.DataBase.CustomCollections, vector<string> {"test_collection:Int", "test_strings:Str"});
     string profile {};
 
-#define SETTING(type, group, name, ...) profile += strex("{}={}\n", SettingNames::group##_##name, profile_source.group.name).str()
+#define SETTING(type, group, name, ...) BakerTests::AppendConfigBakerSetting(profile, SettingNames::group##_##name, profile_source.group.name)
 #define SETTING_GROUP(group, ...)
 #define SETTING_GROUP_END(group)
 #include "Settings.inc"
@@ -445,7 +445,7 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
 
     // A second live engine must initialize its own assembly statics and event subscriptions
     auto second_settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(second_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(second_settings.ServerNetwork.DisableInterthreadTransport, true);
     auto second_resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(second_resources);
     auto second {safe_alloc::make_refcounted<ServerEngine>(&second_settings, std::move(second_resources))};
@@ -602,7 +602,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
 {
     ManagedRuntimeTestResources assemblies {};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -886,7 +886,7 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
 {
     ManagedRuntimeTestResources assemblies {};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
@@ -978,7 +978,7 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
 {
     ManagedRuntimeTestResources assemblies {};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -1496,7 +1496,7 @@ TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][
 
     {
         auto settings {ServerEngineTests::MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/source", storage_root).str());
         auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
         assemblies.AddTo(resources);
         auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -1536,7 +1536,7 @@ TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][
     }
 
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/restored", storage_root).str());
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources), ServerSnapshotRestore {state, payload})};

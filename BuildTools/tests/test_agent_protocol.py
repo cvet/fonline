@@ -27,6 +27,7 @@ import run_smoke  # noqa: E402
 
 
 AGENT_HOST_SOURCE = ENGINE_ROOT / "Source/Common/AgentHost.cpp"
+AGENT_HOST_HEADER = ENGINE_ROOT / "Source/Common/AgentHost.h"
 SETTINGS_SOURCE = ENGINE_ROOT / "Source/Common/Settings.inc"
 
 
@@ -424,6 +425,32 @@ class SampleHostTests(unittest.TestCase):
             events = client.read_events(0, topics=["operation"])
             self.assertIn("operation.progress", {event["topic"] for event in events["events"]})
             self.assertEqual(events["events"][-1]["data"]["status"], "failed")
+
+    def test_running_operations_have_a_limit_apart_from_the_queue(self) -> None:
+        fixture = self.fixture(max_running_operations=1)
+
+        with fixture.client() as client:
+            running = client.call_tool("sample.count", {"to": 100, "delayMs": 20}, wait_ms=100)
+
+            with self.assertRaises(agent_client.RemoteError) as raised:
+                client.call_tool("sample.count", {"to": 1}, wait_ms=0)
+
+            self.assertEqual((raised.exception.code, raised.exception.message), (-32002, "Too many running operations"))
+
+            # An immediate tool stays callable, so the state of the host can still be read
+            self.assertEqual(client.call_tool("sample.echo", {"text": "a"})["status"], "completed")
+            self.assertEqual(client.status()["runningOperations"], 1)
+            client.cancel_operation(running["operationId"])
+            client.wait_operation(running["operationId"], timeout=10)
+
+    def test_status_reports_the_limits_of_the_native_host(self) -> None:
+        native = dict(re.findall(r"int32_t (Max\w+) \{(\d+)\};", AGENT_HOST_HEADER.read_text(encoding="utf-8")))
+
+        with self.fixture().client() as client:
+            status = client.status()
+
+        for name in ("MaxConnections", "MaxQueuedOperations", "MaxRunningOperations", "MaxEvents"):
+            self.assertEqual(status[name[0].lower() + name[1:]], int(native[name]), name)
 
     def test_events_filter_topics_long_poll_and_hide_audit_from_observers(self) -> None:
         fixture = self.fixture(max_events=8)

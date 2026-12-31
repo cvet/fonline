@@ -301,6 +301,38 @@ TEST_CASE("AngelScriptNestedSettingsKeepsBuiltinsReadOnly")
     CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), AngelScriptBakerException);
 }
 
+TEST_CASE("AngelScriptReadsOnlyEngineSettingsOfItsSide")
+{
+    using namespace BakerTests;
+
+    string side {GENERATE(string {"server"}, string {"client"}, string {"mapper"})};
+    CAPTURE(side);
+
+    vector<pair<string_view, vector<string_view>>> reads {
+        {"string value = Settings.Common.GameName;", {"server", "client", "mapper"}},
+        {"bool value = Settings.ServerNetwork.EnableUdp;", {"server"}},
+        {"string value = Settings.Baking.BakeOutput;", {"server"}},
+        {"bool value = Settings.Render.VSync;", {"client", "mapper"}},
+        {"int value = Settings.Mapper.ConsoleHistorySize;", {"mapper"}},
+    };
+
+    for (const auto& [read, readable_sides] : reads) {
+        CAPTURE(read);
+        TestRig rig {};
+        AddAngelScriptMetadataForAllSides(rig);
+        rig.AddSourceFile("Scripts/Read.fos", strex("void Read() {{ {} }}\n", read));
+        AngelScriptBaker baker {rig.MakeContext("SideSettings", [&side](string_view path, uint64_t) { return path.ends_with(strex(".fos-bin-{}", side).str()); })};
+
+        if (vec_exists(readable_sides, string_view {side})) {
+            CHECK_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+            CHECK(rig.Outputs.contains(strex("SideSettings.fos-bin-{}", side).str()));
+        }
+        else {
+            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), AngelScriptBakerException);
+        }
+    }
+}
+
 TEST_CASE("AngelScriptNestedSettingsRejectsOldGroupTypeNames")
 {
     using namespace BakerTests;

@@ -860,7 +860,7 @@ namespace ClientServerIntegrationClient
 
         BakerTests::ApplySelfContainedClientSettings(settings);
         BakerTests::OverrideSetting(settings.Network.ServerPort, port);
-        BakerTests::OverrideSetting(settings.Client.DefaultSplashPack, string {"TestUpdaterUi"});
+        BakerTests::OverrideSetting(settings.Updater.SplashPack, string {"TestUpdaterUi"});
 
         return settings;
     }
@@ -964,7 +964,7 @@ namespace ClientServerIntegrationClient
             auto pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
             settings.ApplyConfigFile(pack_config, "");
             BakerTests::OverrideSetting(settings.Common.PlatformBinariesPath, strex(_published).combine_path("NoBinaries").str());
-            BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+            BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
             BakerTests::OverrideSetting(settings.ServerNetwork.DisableNetworking, false);
             BakerTests::OverrideSetting(settings.ServerNetwork.EnableUdp, true);
             return settings;
@@ -976,7 +976,6 @@ namespace ClientServerIntegrationClient
             BakerTests::OverrideSetting(settings.Common.Packaged, true);
             BakerTests::OverrideSetting(settings.Common.ResourcesPath, _install);
             BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-            BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, 0);
             BakerTests::OverrideSetting(settings.ClientNetwork.UseUdp, true);
             auto pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
             settings.ApplyConfigFile(pack_config, "");

@@ -427,7 +427,7 @@ This internal audit records discovery material, ownership decisions, and promoti
 
 - Sources: `last-frontier:Scripts/Patrol.cs`, `fonline-tla:Scripts/Patrol.fos`
 - Reusable claim: Both projects drive patrols with MoveToHex legs re-issued from the stop event; movement is runtime state, so a patrol must be restarted from its saved route after a load.
-- Decision: The Engine owns the patrol recipe and the statement that LookDistance limits awareness only through a project visibility hook; routes and behavior stay project policy.
+- Decision: The Engine owns the patrol recipe and the statement that only a project visibility hook limits awareness; routes and behavior stay project policy.
 - Promotion gate: Four scenes run in the sandbox, including blocked legs, a stop-event count and a restart re-arm.
 
 ### Interruptible long action

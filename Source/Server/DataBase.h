@@ -211,6 +211,7 @@ private:
     auto CommitNextChange() noexcept -> bool;
     void CommitThreadEntry() noexcept;
     void MarkBackendFailed() const;
+    static auto MakeCommittedOpLogPath(string_view oplog_path) -> string;
     void FinishRecoveryLogCleanup();
     void RegisterDbRequests(size_t request_count) const;
     auto ResolveCollectionName(string_view collection_name) const -> hstring;

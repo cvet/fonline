@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/migration/script-owned-sprite-animations.html
 ---
 
 # Перенос анимаций спрайтов в скрипты
-<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"4a4b354878004f73678653903712206460fb50bf3d9ca243c5edf326669b5a11"} -->
+<!-- docs-translation: {"document_id":"script-owned-sprite-animations","locale":"ru","source_path":"Docs/en/how-to/migration/script-owned-sprite-animations.md","source_sha256":"4da8da99cca132eb7f172c860cd8756de6174b7169d6aa359b663993ca56cdd1"} -->
 ### Скриптовые 2D-анимации существ
 
 Удалите OnCritterAnimationFrames(modelName,stateAnim,actionAnim,pass,flags,ox,oy,animName) и
@@ -71,7 +71,7 @@ Native: замените оба resolver на `ResolveCritterAnimationSprite(hst
 
 Native `CritterStateAnim` и `CritterActionAnim` содержат только `None=0`. Остальные значения объявляет проект в metadata с прежними числовыми идентификаторами.
 
-Замените `OnCritterAnimationInit` на `OnCritterAnimationPlaybackInit(Critter cr, CritterStateAnim& stateAnim, CritterActionAnim& actionAnim, AbstractItem? contextItem, CritterAnimationContext context, int32 movingSpeed, CritterAnimationFlags& flags, float32& normalizedPosition, float32& speed)`. Контекст по-прежнему сообщает покой, движение, поворот, действие из очереди или превью. Проект выбирает идентификаторы, флаги и скорость; None/0 остаётся отсутствием решения с проектным fallback/подстановкой. Position конечен в [0,1]; speed конечна и положительна.
+Замените `OnCritterAnimationInit` на `OnCritterAnimationPlaybackInit(Critter cr, CritterStateAnim& stateAnim, CritterActionAnim& actionAnim, AbstractItem? contextItem, CritterAnimationContext context, int32 movingSpeed, CritterAnimationFlags& flags, float32& normalizedPosition, float32& speed)`. Контекст по-прежнему сообщает покой, движение, поворот или действие из очереди. Проект выбирает идентификаторы, флаги и скорость; None/0 остаётся отсутствием решения с проектным fallback/подстановкой. Position конечен в [0,1]; speed конечна и положительна.
 
 В 2D `Freeze` выбирает округлённый `lerp(0, frameCount-1, normalizedPosition)` при инициализации, повторном выборе и обработке. Иначе настоящее движение с `Movement` использует мировое смещение; остановленный `Movement` допускает воспроизведение по таймеру. Положительная длительность использует фазу с весами длительностей кадров: покой зацикливается, действие очереди ограничивается концом. Нулевая длительность сохраняет ручной округлённый выбор без autoplay; незамороженное действие очереди завершается при первом Process, замороженное удерживается. Неизменный выбор покоя сохраняет начало отсчёта. Семантика начала/удержания 3D-клипа, скорости и оставшейся длительности сохранена.
 
@@ -79,7 +79,7 @@ Native `CritterStateAnim` и `CritterActionAnim` содержат только `
 
 Для предмета на карте `Item.SetAnimPhase` требует конечную фазу даже до инициализации спрайта. Отклонённое значение не заменяет сохранённую фазу анимации предмета. Для предмета вне представления карты метод по-прежнему ничего не делает.
 
-Прежние `Render.WalkAnimBaseSpeed`, `Render.RunAnimStartSpeed` и `Render.RunAnimBaseSpeed` перенесите в настройки проекта, если сохраняете эту политику. Явно задайте `Animation.PreviewStateAnim` и `Animation.PreviewActionAnim` для Mapper, AnimationViewer и базовых границ модели; defaults движка равны нулю. Baker выбирает указанную пару, а при её отсутствии — доступные границы, без эвристики Unarmed/Idle. После смены пары перепеките модели. Native callback ModelInstance принимает контекст, скорость движения и параметры воспроизведения; `GetMovingContext()` заменяет `GetMovingAnim()`.
+Прежние `Render.WalkAnimBaseSpeed`, `Render.RunAnimStartSpeed` и `Render.RunAnimBaseSpeed` перенесите в настройки проекта, если сохраняете эту политику. Объявите клип покоя первой записью `Anim` каждой модели: эту [позу покоя](../content/model-animation.md#поза-покоя) используют Mapper, AnimationViewer и границы кадра модели, без эвристики Unarmed/Idle. После смены порядка клипов перепеките модели. Native callback ModelInstance принимает контекст, скорость движения и параметры воспроизведения; `GetMovingContext()` заменяет `GetMovingAnim()`.
 
 Текущий выбор позы/движения и действие в очереди сохраняют независимые параметры
 воспроизведения. `Freeze` в любом из соответствующих выборов отключает слой

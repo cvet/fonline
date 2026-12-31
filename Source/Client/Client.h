@@ -147,7 +147,7 @@ public:
     void CritterLookTo(ptr<CritterHexView> cr, mdir dir);
     void CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex);
     // Writes one client-side MOVESYNC line tagged with this client's chosen critter as the viewer, so several
-    // clients writing into one log stay apart. Call sites test Network.MoveSyncTrace first
+    // clients writing into one log stay apart. Call sites test Movement.SyncTrace first
     void TraceMoveSync(string_view event, string_view details);
 
     auto GetEntity(ident_t id) -> refcount_nptr<ClientEntity>;

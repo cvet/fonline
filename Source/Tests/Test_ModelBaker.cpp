@@ -438,12 +438,12 @@ static auto MakeTestBakedModelWithMismatchedSkinOffsets(string_view root_bone, s
 
 static void AddModelInfoMetadata(BakerTests::TestRig& rig)
 {
-    // Animation identifiers belong to the fixture project, including ordinary numeric aliases and preview IDs
+    // Animation identifiers belong to the fixture project, including ordinary numeric aliases
     rig.AddBakedFile("Metadata.fometa-client",
         BakerTests::MakeMetadataBlob({{"Enum",
             {
-                {"CritterStateAnim", "", "TestState", "1", "PreviewState", "401"},
-                {"CritterActionAnim", "", "TestAction", "1", "TestActionA", "3", "TestActionB", "4", "TestActionC", "5", "TestActionD", "6", "PreviewAction", "509", "MissingPreview", "600"},
+                {"CritterStateAnim", "", "TestState", "1"},
+                {"CritterActionAnim", "", "TestAction", "1", "TestActionA", "3", "TestActionB", "4", "TestActionC", "5", "TestActionD", "6"},
             }}}));
 }
 
@@ -1633,32 +1633,42 @@ TEST_CASE("ModelInfoBakerOrchestration")
         CHECK(rig.Outputs.empty());
     }
 
-    SECTION("PreviewBoundsUseTheConfiguredOpaquePair")
+    SECTION("ViewBoundsComeFromTheFirstClip")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        OverrideSetting(rig.Settings.Animation.PreviewStateAnim, static_cast<CritterStateAnim>(401));
-        OverrideSetting(rig.Settings.Animation.PreviewActionAnim, static_cast<CritterActionAnim>(509));
-        rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\nAnim 1 1 ModelFile Default\nAnim 401 509 ModelFile Preview\n", 7);
-        ModelSourceAsset asset {MakeTestModelSource("Critters/Body.fbx", "Body", {"Default", "Preview"})};
+        ModelSourceAsset asset {MakeTestModelSource("Critters/Body.fbx", "Body", {"Default", "Shifted"})};
         asset.Animations[1].Joints[0].Translation.Values = {vec3 {3.0f, 0.0f, 0.0f}, vec3 {3.0f, 0.0f, 0.0f}};
         AddTestModelSource(rig, asset);
         rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModel("Body", true));
-        SECTION("ExactPair")
+
+        string_view clips {};
+        string_view clip_order {};
+        float32_t center_x {};
+
+        // The first clip never has the lowest identifiers, so an ordered choice cannot pass for the authored order
+        SECTION("ShiftedClip")
         {
-            BakeModelInfoFiles(rig);
-            ConfigFile output {rig.GetOutputText("ModelAnimationInfo.foinfo")};
-            CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMinX")).to_float32() == Catch::Approx(2.5f).margin(0.02f));
-            CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMaxX")).to_float32() == Catch::Approx(3.5f).margin(0.02f));
+            clips = "Anim 1 4 ModelFile Shifted\nAnim 1 1 ModelFile Default\n";
+            clip_order = "4 1";
+            center_x = 3.0f;
         }
-        SECTION("MissingPairUsesAvailableBounds")
+        SECTION("DefaultClip")
         {
-            OverrideSetting(rig.Settings.Animation.PreviewActionAnim, static_cast<CritterActionAnim>(600));
-            BakeModelInfoFiles(rig);
-            ConfigFile output {rig.GetOutputText("ModelAnimationInfo.foinfo")};
-            CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMinX")).to_float32() == Catch::Approx(-0.5f).margin(0.02f));
-            CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMaxX")).to_float32() == Catch::Approx(0.5f).margin(0.02f));
+            clips = "Anim 1 4 ModelFile Default\nAnim 1 1 ModelFile Shifted\n";
+            clip_order = "4 1";
         }
+        SECTION("StaticGeometryWithoutClips")
+        {
+        }
+
+        rig.AddSourceFile("Critters/Test.fo3d", strex("Model Body.fbx\n{}", clips).strv(), 7);
+        BakeModelInfoFiles(rig);
+
+        ConfigFile output {rig.GetOutputText("ModelAnimationInfo.foinfo")};
+        CHECK(output.GetAsStr("Critters/Test.fo3d", "BoundsActionAnimations") == clip_order);
+        CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMinX")).to_float32() == Catch::Approx(center_x - 0.5f).margin(0.02f));
+        CHECK(strvex(output.GetAsStr("Critters/Test.fo3d", "ViewBoundsMaxX")).to_float32() == Catch::Approx(center_x + 0.5f).margin(0.02f));
     }
 
     SECTION("BakesSelectableModelLinkBoundsIntoDescription")
@@ -2407,7 +2417,7 @@ TEST_CASE("ModelInfoBakerValidations")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        OverrideSetting(rig.Settings.Baking.ModelAttachmentMaxExtent, 2.0f);
+        OverrideSetting(rig.Settings.Baking.ModelMaxExtent, 2.0f);
         rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\n", 1);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Body.fbx", "Body", {}));
         rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModel("Body", true, {}, {}, 100.0f));
@@ -2432,7 +2442,7 @@ TEST_CASE("ModelInfoBakerValidations")
     {
         TestRig rig {};
         AddModelInfoMetadata(rig);
-        OverrideSetting(rig.Settings.Baking.ModelAttachmentMaxExtent, 2.0f);
+        OverrideSetting(rig.Settings.Baking.ModelMaxExtent, 2.0f);
         rig.AddSourceFile("Critters/Test.fo3d", "Model Body.fbx\n", 1);
         AddTestModelSource(rig, MakeTestModelSource("Critters/Body.fbx", "Body", {}));
         rig.AddBakedFile("Critters/Body.fbx", MakeTestBakedModel("Body", true, {}, {}, 100.0f));

@@ -95,8 +95,8 @@ class PublicExampleDocumentationTests(unittest.TestCase):
             with self.subTest(example=relative):
                 config = (ENGINE_ROOT / "Examples" / relative).read_text(encoding="utf-8")
                 self.assertNotIn("Baking.ZipCompressLevel", config)
-                self.assertIn("Baking.ResourcePackCompressLevel = 1", config)
-                self.assertIn("Baking.BundleCompressLevel = 1", config)
+                self.assertIn("Packaging.ResourcePackCompressLevel = 1", config)
+                self.assertIn("Packaging.BundleCompressLevel = 1", config)
 
     def make_fixture(self) -> Path:
         temporary = tempfile.TemporaryDirectory()
@@ -503,7 +503,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
             ENGINE_ROOT / "Examples/MinimalMultiplayer/generate_config.py"
         ).read_text(encoding="utf-8")
         for setting in (
-            "Baking.BakeLanguages = engl russ",
+            "Common.Languages = engl russ",
             "Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx",
             "Tutorial.Automation = False",
         ):

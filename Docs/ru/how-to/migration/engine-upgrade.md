@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/migration/engine-upgrade.html
 ---
 
 # Обновление Engine во встраивающем проекте
-<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"2d4e1240a78c780a8046822dff7b051e40e6c12b990ecb3cadafbddcb005ffb7"} -->
+<!-- docs-translation: {"document_id":"engine-upgrade-guide","locale":"ru","source_path":"Docs/en/how-to/migration/engine-upgrade.md","source_sha256":"18c65cc7445100e218f7b4979d88d2b0b458cb858b9e542759b73563a43484f2"} -->
 Начните в **корне репозитория игры**. Здесь разобрана смена ревизии Engine,
 с которой собирается игра. Если нужно доставить новую сборку уже установленному
 клиенту, см. [упаковку](../release/packaging.md) и [обновление клиента](../../explanation/runtime/client-updater.md).
@@ -550,6 +550,7 @@ project settings без канонической модели; они опира
 - сгенерированным [справочником CMake](../../reference/cmake/index.md);
 - [руководством по локальным зависимостям проекта](../../../ProjectDependencies.md);
 - сгенерированным [справочником settings](../../../generated/api/settings.md);
+- [переходом на новые имена настроек движка](engine-settings.md), если в проекте ещё есть имена из его таблиц;
 - [руководством по конфигурации проекта](../build/project-configuration.md);
 - [руководством по безопасности и секретам](../release/security-and-secrets.md);
 - изменившимися validation/package interfaces BuildTools.
@@ -558,7 +559,10 @@ project settings без канонической модели; они опира
 проверьте defaults и каждый sub-config для CI, разработки, staging и production.
 Повторно проверьте `$ENV`/`$FILE` относительно
 `$TARGET_ENV`/`$TARGET_FILE`, command-line masking tokens, side-specific baked
-configs, передачу package signing и CI jobs с секретами. Конфиг проекта должен
+configs, передачу package signing и CI jobs с секретами. Запекание отклоняет
+упразднённое имя настройки и печатает замену. Имя, которое не объявляют ни
+Engine, ни проект, только попадает в журнал запекания строкой
+`Unknown setting <имя>`, поэтому прочитайте и журнал. Конфиг проекта должен
 фиксировать осознанные продуктовые решения, а не случайно наследовать новый
 default.
 

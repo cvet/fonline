@@ -116,7 +116,7 @@ by a test can skip the host and updater entirely.
 2. `SyncClientResources()` skips the updater when `Common.Packaged` is false. In a package, `ResourcesReady` allows construction on a **later frame**. `SettingsRestartRequired` requests exit. `BinariesStaged` also records the staged runtime path for the host. See [Client Updater](client-updater.md) before diagnosing a missing login screen.
 3. `GetClientResources` mounts the [resource sources](../../reference/settings/configuration-and-data-sources.md), including the higher-priority writable overlay for installed clients. The constructor loads metadata and initializes the selected script backends. `ClientInitHook` runs before `InitModules()`, which runs before `OnStart`.
 4. The headless loop calls `Connect()` automatically after construction. A graphical game can connect in response to a UI action. `MainLoop()` advances input, network processing, scripts and presentation. A single client can disconnect and connect again.
-5. On shutdown `ClientEngine::Shutdown()` calls `Disconnect()`, fires `OnFinish` and drains deferred teardown before releasing subscriptions and managers. An outdated-resource exception in the main loop can also shut down the instance and return to resource synchronization. Keep session state out of process globals.
+5. On shutdown `ClientEngine::Shutdown()` calls `Disconnect()`, fires `OnFinish` and drains deferred teardown before releasing subscriptions and managers. An outdated-resource exception in the main loop can also shut down the instance and return to resource synchronization. Any other error that leaves the main loop is reported, and the same client goes on with the next frame; with `Client.RecreateOnError = True` the client is shut down instead and the next frame constructs a new one. Keep session state out of process globals.
 
 For the normal player path, choose the earliest event that actually supplies the data you need.
 
@@ -300,7 +300,7 @@ same placement, animation and layer arguments as for `Game.DrawCritter3d(...)`,
 then a seat declared by the base model, a rider model, its state, action and
 layers. The rider follows the seat and its IK targets. Both models share one
 rotation, clock, clip rectangle and bounds query. The preview's `viewRect`
-includes the seated rider above the idle silhouette of the base model. On a
+includes the seated rider above the resting silhouette of the base model. On a
 map, `Critter.GetTopScreenPos` does not count the rider. Repeated calls reuse
 the rider until the model or seat changes. A plain draw on the same instance
 clears the rider. An empty model name for the rider or a missing seat is an error.
@@ -462,7 +462,7 @@ whole-game FPS or a fragmented 32-bit long session; see [Testing](../../contribu
 
 Pathfinding asks the gag callback about a snapshot of the cell's items and skips an item that an earlier callback destroyed or moved out of the cell. After the last callback the live cell decides: a new solid obstacle blocks it, and a gag item the callback was not asked about raises an error. The search also raises an error when a callback unloads the map. Callback side effects are not rolled back.
 
-All three manager-owned map targets are retired at unload, and failed construction releases any already-created targets. Queued draws are flushed before teardown and matching cached indoor-mask borrows are cleared before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite-cache eviction also deletes empty atlas pages and their targets while preserving live allocations. Model mesh/animation definitions remain a separate resource-identity cache, not owners of retired maps.
+All manager-owned targets of the map are retired at unload, and failed construction releases any already-created targets. Queued draws are flushed before teardown and matching cached indoor-mask borrows are cleared before texture deletion; see [render-target ownership](../rendering/#render-targets-and-client-bridge). Sprite-cache eviction also deletes empty atlas pages and their targets while preserving live allocations. Model mesh/animation definitions remain a separate resource-identity cache, not owners of retired maps.
 
 `CritterView::OnDestroySelf()` clears this view’s attachment IDs and inventory without destroying passengers or a successor sharing its entity ID. Map and off-map removal use it; `ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease` tests delayed release and successor registration.
 
@@ -470,15 +470,15 @@ All three manager-owned map targets are retired at unload, and failed constructi
 
 #### Departed map
 
-With a positive `View.DepartedMapRetainTime`, a map change (`Net_OnLoadMap`) keeps the map being left as the departed map instead of destroying it, so a script transition can show that map still living. `OnMapUnload` fires first and still sees it as the current map. `ClientEngine::DepartMap()` then freezes its camera: auto and manual scrolling stop, the zoom target becomes the current zoom, and `MapView::MarkDeparted()` suppresses `OnScreenScroll` for it. The chosen critter on that map starts the ordinary `HexView::Finish()` fade, and `_chosen` is cleared, so the next map's `AddCritter` registers the successor under the same entity ID. The departed map keeps its entities, which go on moving along their received paths and playing animations. It receives no further network updates and sends none: a walk that ends on it, the departed copy of the chosen critter included, is not reported to the server, which has already moved that critter away.
+With a positive `View.DepartedMapRetainMs`, a map change (`Net_OnLoadMap`) keeps the map being left as the departed map instead of destroying it, so a script transition can show that map still living. `OnMapUnload` fires first and still sees it as the current map. `ClientEngine::DepartMap()` then freezes its camera: auto and manual scrolling stop, the zoom target becomes the current zoom, and `MapView::MarkDeparted()` suppresses `OnScreenScroll` for it. The chosen critter on that map starts the ordinary `HexView::Finish()` fade, and `_chosen` is cleared, so the next map's `AddCritter` registers the successor under the same entity ID. The departed map keeps its entities, which go on moving along their received paths and playing animations. It receives no further network updates and sends none: a walk that ends on it, the departed copy of the chosen critter included, is not reported to the server, which has already moved that critter away.
 
-`MainLoop()` processes the departed map after the current one. The engine, not a script, decides when the departed map ends. It ends when `View.DepartedMapRetainTime` has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown. Scripts read it through `Game.HasDepartedMap` and `Game.DepartedMap`, tell it and its critters from the current ones with `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`, and may end it early with `Game.ReleaseDepartedMap()`. A release only moves the deadline to the current frame. The destruction then happens at the start of the next departed-map processing, outside any script call, so a handler raised by that map's entities never sees its map destroyed. Map critter views borrow frames from `CritterFramesCache`, so `CleanupSpriteCache()` trims that cache only while neither a current nor a departed map is alive. With the default `0`, map changes destroy the map at once as before. `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` covers retention, the fading chosen critter, timer and script release, replacement by the next departure, disconnect and the disabled setting; `ClientDoesNotReportAWalkEndingOnTheDepartedMap` covers a walk ending there after a move to the global map or to another map.
+`MainLoop()` processes the departed map after the current one. The engine, not a script, decides when the departed map ends. It ends when `View.DepartedMapRetainMs` has elapsed after `PlaceToGameComplete`, at the next map change, on disconnect and at shutdown. Scripts read it through `Game.HasDepartedMap` and `Game.DepartedMap`, tell it and its critters from the current ones with `Map.IsDeparted()` and `Critter.IsOnDepartedMap()`, and may end it early with `Game.ReleaseDepartedMap()`. A release only moves the deadline to the current frame. The destruction then happens at the start of the next departed-map processing, outside any script call, so a handler raised by that map's entities never sees its map destroyed. Map critter views borrow frames from `CritterFramesCache`, so `CleanupSpriteCache()` trims that cache only while neither a current nor a departed map is alive. With the default `0`, map changes destroy the map at once as before. `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` covers retention, the fading chosen critter, timer and script release, replacement by the next departure, disconnect and the disabled setting; `ClientDoesNotReportAWalkEndingOnTheDepartedMap` covers a walk ending there after a move to the global map or to another map.
 
 #### Map arrival budget
 
 A map change constructs the new `MapView` inside `Net_OnLoadMap`, but `MapView::StartStaticDataLoading()` only reads the baked map file there. `ClientEngine::ContinueMapArrival()` then creates the static items with `MapView::ContinueStaticDataLoading()`, which stops at a deadline after at least one item and ends with the roof numbering and `RebuildMapNow()`. Gameplay messages after the map change wait in the connection's input buffer until the map holds every static item. Only then do `OnMapLoad` and the `Start load map` log follow. Until `PlaceToGameComplete` the rest of the arrival messages are dispatched under the same per-frame deadline, set through `ClientConnection::SetInboundDeadline()`, and later frames continue it before `ClientConnection::Process()`. Receiving and sending continue. Once the handshake is complete, ping requests and replies can pass deferred messages even after the deadline. The client examines only complete frames and leaves the other messages in their original order. A stalled main loop that cannot service the connection can still time out. The custom entities of the location and the map are read with the map-change message, before its static items.
 
-`View.MapArrivalFrameBudget` sets the least deadline in milliseconds per frame. A frame slower than that gives the arrival as long as the rest of the previous frame took, so a low frame rate costs the arrival at most about half of each frame instead of stretching it out. With a positive value, an arrival that takes longer than a frame is spread over several frames, so the departed map, the interface and script transitions keep animating instead of freezing for the whole load. Scripts see `Game.CurMap` as the arriving map from `OnPreLoadMap` on, without a chosen critter and with only part of its static items until `OnMapLoad`. With the default `0`, the whole arrival happens in the frame that received it, as before. The retaining variant of `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` travels with a positive budget and checks that the arrived map holds its static item.
+`View.MapArrivalFrameBudgetMs` sets the least deadline in milliseconds per frame. A frame slower than that gives the arrival as long as the rest of the previous frame took, so a low frame rate costs the arrival at most about half of each frame instead of stretching it out. With a positive value, an arrival that takes longer than a frame is spread over several frames, so the departed map, the interface and script transitions keep animating instead of freezing for the whole load. Scripts see `Game.CurMap` as the arriving map from `OnPreLoadMap` on, without a chosen critter and with only part of its static items until `OnMapLoad`. With the default `0`, the whole arrival happens in the frame that received it, as before. The retaining variant of `ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds` travels with a positive budget and checks that the arrived map holds its static item.
 
 The client resource path starts with a `FileSystem` from `GetClientResources()` and is organized by runtime managers:
 
@@ -496,20 +496,21 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
   mesh keeps the four-vertex path used by runtime-generated atlas sprites.
 - With `FO_ENABLE_3D`, `ModelSpriteFactory` turns model resources into
   atlas-backed sprites. It asks
-  `EngineMetadata` for the already parsed version 2 aggregate, project-selected preview
-  view, and per-animation bounds from `ModelAnimationInfo.foinfo`; the client model
+  `EngineMetadata` for the already parsed version 2 aggregate, view, and
+  per-animation bounds from `ModelAnimationInfo.foinfo`; the client model
   layer never reopens or reparses that companion, and no authored `.fo3d`
   `DrawSize` or `ViewSize` remains.
   Enabled body/movement animation envelopes are projected through the active
   model transform across every facing direction to derive a grid-aligned
   logical scratch frame large enough for the body and projected shadow. The
-  separate view envelope (the configured `Animation.PreviewStateAnim` /
-  `Animation.PreviewActionAnim` pair, then deterministic fallback) seeds the body `ViewRect`; aggregate `ModelBounds` sizes the
+  separate view envelope, the box of the
+  [resting clip](../../how-to/content/model-animation.md#resting-pose), seeds the body
+  `ViewRect`; aggregate `ModelBounds` sizes the
   horizontal-lighting frame. Layout math without a live GPU uses
   `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE` as the portable logical ceiling
   (`MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION`), rather than treating the bake
   host's atlas limit as the game device. At runtime the scratch texture is
-  capped by `Render.ModelSpriteMaxTextureWidth` / `Height` and the current
+  capped on both sides by `Model.MaxSpriteTextureSize` and the current
   machine's atlas; the logical frame is that texture divided by `FRAME_SCALE`.
   A pose or lighting envelope that exceeds the cap is cropped, including when
   authored scale and GUI preview `SetScale` combine to enlarge an otherwise
@@ -521,7 +522,7 @@ The client resource path starts with a `FileSystem` from `GetClientResources()` 
   therefore stay inside automatically derived bounds without authored sizes.
   A body/movement animation switch can refresh the scratch frame, but it must
   retain this accumulated configuration view envelope instead of falling back
-  to the root model's idle-only view; otherwise a turn animation temporarily
+  to the resting view of the root model; otherwise a turn animation temporarily
   moves the name and flying-text anchor for equipped critters.
 
   The model is rendered into a reusable scratch target for the automatic frame,
@@ -642,7 +643,7 @@ updates pause meanwhile. Effekseer prewarm advances exactly one second, then
 resynchronizes the update clock before ordinary simulation resumes so the
 offscreen wait is not double-counted.
 Sprite mesh geometry is independent of the pixel-exact hit mask. `FillAtlas`
-still derives hit testing directly from source alpha and `Render.SpriteHitValue`;
+still derives hit testing directly from source alpha and `Render.SpriteHitAlphaThreshold`;
 contour simplification/dilation only changes which triangles are submitted for
 drawing. Cropped regions, repeated patterns, fonts, render-target blits, and
 padded custom-effect/contour draws intentionally construct quads because their
@@ -682,26 +683,26 @@ For local critter movement prediction, `ClientEngine::CritterMoveTo()` synchroni
 
 `Critter.MoveToDir(dir, speed)` is a held direction — keyboard, D-pad or stick — not a path to a point ahead. It sets or steers the critter's *direct-move intent*, which lasts until `StopMove()`, a path order (`MoveToHex()`), or the critter leaving the current map (`UnloadMap()` drops it). A stop still sends `SendStopCritterMove` when local playback has already ended but the direct intent remains active; the server may still hold its lease.
 
-Call `Critter.HoldDirectMove()` before map processing on each frame in which a pending server decision should hold local directional prediction. It keeps the current plan and sends no stop. Calling it twice in a frame has the same effect as calling it once. When the calls cease, the same plan recovers the deferred time at `Client.MoveCatchUpRate`. A stop or replacement discards that time. The method ignores path orders and server plans.
+Call `Critter.HoldDirectMove()` before map processing on each frame in which a pending server decision should hold local directional prediction. It keeps the current plan and sends no stop. Calling it twice in a frame has the same effect as calling it once. When the calls cease, the same plan recovers the deferred time at `ClientMovement.CatchUpRate`. A stop or replacement discards that time. The method ignores path orders and server plans.
 
 The client materialises the intent itself:
 
-- `Client.DirectMoveTraceSteps` bounds each trace. `Client.DirectMoveSlide` allows forward side steps around blockers. Extensions retain the ray and authoritative speed without rounding drift. Only full traces extend when `Client.DirectMoveExtendAheadSteps` remain.
-- Numbered plans lease projected distance. Server and observers advance at most `Client.DirectMoveLeaseSteps` ahead of confirmed input. `SendCritterMoveLease` renews when `Client.DirectMoveLeaseRenewSteps` remain. Uplink stalls stop them at the lease regardless of speed corrections or usual transit delay.
-- `Client.DirectMoveRetargetImmediateAngle` turns, speed changes, starts and stops apply immediately. Smaller turns (45° with the default 60° threshold) wait for `Client.DirectMoveRetargetMinMs`; the latest input wins. Blocked directions retry at that interval.
+- `ClientMovement.DirectMoveTraceSteps` bounds each trace. `ClientMovement.DirectMoveSlide` allows forward side steps around blockers. Extensions retain the ray and authoritative speed without rounding drift. Only full traces extend when `ClientMovement.DirectMoveExtendAheadSteps` remain.
+- Numbered plans lease projected distance. Server and observers advance at most `ClientMovement.DirectMoveLeaseSteps` ahead of confirmed input. `SendCritterMoveLease` renews when `ClientMovement.DirectMoveLeaseRenewSteps` remain. Uplink stalls stop them at the lease regardless of speed corrections or usual transit delay.
+- `ClientMovement.DirectMoveRetargetImmediateAngle` turns, speed changes, starts and stops apply immediately. Smaller turns (45° with the default 60° threshold) wait for `ClientMovement.DirectMoveRetargetMinMs`; the latest input wins. Blocked directions retry at that interval.
 - Held input resumes after server corrections. Truncation makes a correction finite and retires its lease and renewals.
 
 Observers match `CritterMoveLease` by server movement revision and shift its boundary by joined path distance at current speed. `MovingContext::SetLeaseTime` pauses the clock there until renewal; `CritterHexView` draws the wait standing. See [direction traces](../maps-and-movement.md#direction-traces) and [tracing](../authority-and-networking/index.md#movement-synchronization-trace).
 
 ### Late plans catch up
 
-Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. Excluding lateness from `Network.MoveLateCatchUpMinMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.
+Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. Excluding lateness from `Network.LinkDelayLateMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.
 
-Plans and renewals catch up from that minimum to `Network.MoveLateCatchUpMaxMs`. The server fast-forwards; observers play up to `Client.MoveCatchUpSmoothMaxMs` at `Client.MoveCatchUpRate` and skip the excess. Observers play server-ahead progress from where the copy is drawn, less the steps a joined copy has already walked; a newly visible copy starts at current progress unless it stands at the plan start. Chosen input is not caught up.
+Plans and renewals catch up from that minimum to `Movement.LateCatchUpMaxMs`. The server fast-forwards; observers play up to `ClientMovement.CatchUpSmoothMaxMs` at `ClientMovement.CatchUpRate` and skip the excess. Observers play server-ahead progress from where the copy is drawn, less the steps a joined copy has already walked; a newly visible copy starts at current progress unless it stands at the plan start. Chosen input is not caught up.
 
 ### Joining a plan already under way
 
-`FindPathPrefixSteps` / `DropPathPrefix` join at the current hex within `Network.MovePlanJoinMaxSteps`, without backward replay. The server first advances its previous plan to now. Zero disables joining.
+`FindPathPrefixSteps` / `DropPathPrefix` join at the current hex within `Movement.PlanJoinMaxSteps`, without backward replay. The server first advances its previous plan to now. Zero disables joining.
 
 ## Client-side validation tests
 

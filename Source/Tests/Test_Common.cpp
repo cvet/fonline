@@ -384,35 +384,24 @@ TEST_CASE("CommonFrameBalancer")
 
     SECTION("DisabledBalancerDoesNotWait")
     {
-        FrameBalancer balancer {false, 100, 0};
+        FrameBalancer balancer {false, 10};
 
         CHECK_FALSE(balancer.IsEnabled());
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
-    SECTION("ZeroSleepYieldsInsteadOfSleeping")
+    SECTION("ZeroCapDoesNotWait")
     {
-        FrameBalancer balancer {true, 0, 0};
+        FrameBalancer balancer {true, 0};
 
         CHECK(balancer.IsEnabled());
+        CHECK(balancer.GetFrameRateCap() == 0);
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
-    SECTION("PositiveSleepWaitsForTheRequestedTime")
+    SECTION("CapPadsEachLoopUpToTheFrameBudget")
     {
-        FrameBalancer balancer {true, 5, 0};
-
-        nanotime start {nanotime::now()};
-        balancer.StartLoop();
-        balancer.EndLoop();
-
-        CHECK(nanotime::now() - start >= timespan {std::chrono::milliseconds {4}});
-    }
-
-    SECTION("FixedFpsBalancesTheIdleTime")
-    {
-        // The fixed-fps arm pads each loop up to the frame budget
-        FrameBalancer balancer {true, -1, 200};
+        FrameBalancer balancer {true, 200};
 
         nanotime start {nanotime::now()};
 
@@ -421,32 +410,11 @@ TEST_CASE("CommonFrameBalancer")
             balancer.EndLoop();
         }
 
-        CHECK(nanotime::now() - start >= timespan {std::chrono::milliseconds {5}});
-    }
-
-    SECTION("FixedFpsCapsTheLoopWhenSleepYields")
-    {
-        // Sleep 0 is a plain uncapped default, and FixedFPS set beside it must still hold the loop to its budget
-        FrameBalancer balancer {true, 0, 200};
-
-        nanotime start {nanotime::now()};
-
-        for (int32_t i {0}; i < 3; i++) {
-            balancer.StartLoop();
-            balancer.EndLoop();
-        }
-
+        CHECK(balancer.GetFrameRateCap() == 200);
         CHECK(nanotime::now() - start >= timespan {std::chrono::milliseconds {10}});
     }
 
-    SECTION("FixedFpsTakesPrecedenceOverPositiveSleep")
-    {
-        FrameBalancer balancer {true, 200, 1000};
-
-        CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {100}});
-    }
-
-    SECTION("FixedFpsAppliesToTheNextLoop")
+    SECTION("ChangedCapAppliesToTheNextLoop")
     {
         auto measure_loops {[](FrameBalancer& balancer) {
             nanotime start {nanotime::now()};
@@ -459,25 +427,26 @@ TEST_CASE("CommonFrameBalancer")
             return nanotime::now() - start;
         }};
 
-        // The loop starts unpaced, so the cap has to work even when nothing else enables the balancer
-        FrameBalancer balancer {true, -1, 0};
+        FrameBalancer balancer {true, 0};
 
-        balancer.SetFixedFps(200);
+        balancer.SetFrameRateCap(200);
         CHECK(measure_loops(balancer) >= timespan {std::chrono::milliseconds {10}});
 
-        balancer.SetFixedFps(0);
-        CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {5}});
+        // Without a cap a loop yields, which may give away a whole time slice, so the removed cap has to be far longer than one
+        balancer.SetFrameRateCap(10);
+        balancer.SetFrameRateCap(0);
+        CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }
 
-    SECTION("ChangedFixedFpsDropsTheTimeDebt")
+    SECTION("ChangedCapDropsTheTimeDebt")
     {
-        FrameBalancer balancer {true, -1, 1000};
+        FrameBalancer balancer {true, 1000};
 
         balancer.StartLoop();
         std::this_thread::sleep_for(std::chrono::milliseconds {100});
         balancer.EndLoop();
 
-        balancer.SetFixedFps(20);
+        balancer.SetFrameRateCap(20);
         nanotime start {nanotime::now()};
         balancer.StartLoop();
         balancer.EndLoop();
@@ -487,9 +456,9 @@ TEST_CASE("CommonFrameBalancer")
 
     SECTION("DisabledBalancerIgnoresTheCap")
     {
-        FrameBalancer balancer {false, -1, 0};
+        FrameBalancer balancer {false, 0};
 
-        balancer.SetFixedFps(10);
+        balancer.SetFrameRateCap(10);
 
         CHECK(fastest_loop(balancer) < timespan {std::chrono::milliseconds {50}});
     }

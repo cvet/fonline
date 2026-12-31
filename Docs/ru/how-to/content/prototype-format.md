@@ -5,7 +5,7 @@ document_id: prototype-format-guide
 locale: ru
 permalink: /Docs/ru/how-to/content/prototype-format.html
 ---
-<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"41076783586a33dce86fe69326e0eaa29fdd9753aa20d97946535290c2bb6c1f"} -->
+<!-- docs-translation: {"document_id":"prototype-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/prototype-format.md","source_sha256":"4090f66b2a72045143264820536635c03c2882f9af6c2e206bfca551dff37c90"} -->
 # Формат прототипов
 
 Прототип FOnline — именованный набор свойств, описанных в метаданных. Сборщик готовит отдельные данные для сервера, клиента и Mapper. Прототип задаёт общие значения по умолчанию для сущностей или фиксированные определения проекта. Размещения на карте, состояние сохранённой игры и классификация контента в конкретной игре описываются отдельно.

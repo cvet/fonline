@@ -36,6 +36,27 @@ static auto ReadTestResourceConfig(const GlobalSettings& settings, bool required
     return ReadResourceConfig(metadata_source, required);
 }
 
+// Lines the action writes to the log, only the warnings on request
+static auto CollectLog(const function<void()>& action, bool only_warnings = false) -> vector<string>
+{
+    vector<string> lines {};
+    logging::set_callback("settings_test_log", [&lines, only_warnings](logging::type type, string_view message, nptr<const stack_trace::catched_data>) {
+        if (!only_warnings || type == logging::type::warning) {
+            lines.emplace_back(message);
+        }
+    });
+    auto remove_callback {scope_exit([]() noexcept { logging::set_callback("settings_test_log", nullptr); })};
+
+    action();
+
+    return lines;
+}
+
+static auto HasLogText(const vector<string>& lines, string_view text) -> bool
+{
+    return std::ranges::any_of(lines, [text](const string& line) { return line.find(text) != string::npos; });
+}
+
 TEST_CASE("SettingPathParsing")
 {
     CHECK(SplitSettingPath("Android.GradleDependency.Sample") == (vector<string> {"Android", "GradleDependency", "Sample"}));
@@ -52,7 +73,7 @@ TEST_CASE("CommandLineArgsSettingLookup")
 {
     SECTION("SettingNameNormalizationMatchesTheSettingsParser")
     {
-        vector<string> values {"lf_tests", "--Render.Sleep ", "-1"};
+        vector<string> values {"lf_tests", "--Audio.MixRate ", "-1"};
         vector<CommandLineArg> argv {};
 
         for (string& value : values) {
@@ -64,8 +85,8 @@ TEST_CASE("CommandLineArgsSettingLookup")
         settings.SetupDefaultSettings();
         settings.ApplyCommandLine(args);
 
-        CHECK(settings.Render.Sleep == -1);
-        CHECK(args.GetSettingValue(SettingNames::Render_Sleep) == "-1");
+        CHECK(settings.Audio.MixRate == -1);
+        CHECK(args.GetSettingValue(SettingNames::Audio_MixRate) == "-1");
     }
 
     SECTION("LastOccurrenceAndExplicitText")
@@ -219,9 +240,9 @@ TEST_CASE("Settings")
         GlobalSettings settings {false};
         settings.SetupDefaultSettings();
 
-        CHECK(settings.ServerNetwork.InactivityDisconnectTime == 60000);
-        CHECK(settings.ServerNetwork.HandshakeTimeout == 15000);
-        CHECK(settings.ServerNetwork.LoginTimeout == 300000);
+        CHECK(settings.ServerNetwork.InactivityTimeoutMs == 60000);
+        CHECK(settings.ServerNetwork.HandshakeTimeoutMs == 15000);
+        CHECK(settings.ServerNetwork.LoginTimeoutMs == 300000);
         CHECK(settings.ServerNetwork.MaxConnections == 1000);
         CHECK(settings.ServerNetwork.MaxPreLoginConnections == 100);
         CHECK(settings.ServerNetwork.MaxPlayers == 900);
@@ -452,7 +473,7 @@ TEST_CASE("Settings")
 
     SECTION("CommandLineOptionIsADashBeforeASettingName")
     {
-        CHECK(CommandLineArgs::IsOption("--Render.Sleep"));
+        CHECK(CommandLineArgs::IsOption("--Audio.MixRate"));
         CHECK(CommandLineArgs::IsOption("-ApplySubConfig"));
         CHECK(CommandLineArgs::IsOption("--custom"));
 
@@ -475,9 +496,9 @@ TEST_CASE("Settings")
         settings.SetupDefaultSettings();
 
         char arg0[] {"lf_tests"};
-        char arg1[] {"--Render.FixedFPS"};
+        char arg1[] {"--Render.FrameRateCap"};
         char arg2[] {"60"};
-        char arg3[] {"--Render.Sleep"};
+        char arg3[] {"--Audio.MixRate"};
         char arg4[] {"-1"};
         char arg5[] {"--Probe.Offset"};
         char arg6[] {"-0.5"};
@@ -488,8 +509,8 @@ TEST_CASE("Settings")
 
         settings.ApplyCommandLine(CommandLineArgs {argv});
 
-        CHECK(settings.Render.FixedFPS == 60);
-        CHECK(settings.Render.Sleep == -1);
+        CHECK(settings.Render.FrameRateCap == 60);
+        CHECK(settings.Audio.MixRate == -1);
         CHECK(settings.GetCustomSetting("Probe.Offset") == "-0.5");
         CHECK(settings.GetCustomSetting("Probe.Area") == "-5 5 10 10");
         CHECK(settings.GetCustomSetting("Probe.Flag") == "1");
@@ -547,15 +568,15 @@ TEST_CASE("Settings")
         char arg4[] {"RedactionProbe"};
         char arg5[] {"--Common.SecretSettingTokens"};
         char arg6[] {"custom-only"};
-        char arg7[] {"--Server.DbStorage"};
+        char arg7[] {"--DataBase.Storage"};
         char arg8[] {"Mongo mongodb://user:database-password-canary@database.invalid/test World"};
         char* argv[] {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8};
 
         settings.ApplyCommandLine(CommandLineArgs {9, argv});
 
-        // Token matches and the fixed DbStorage classification are masked even when this pass replaces the list
+        // Token matches and the database connection are masked even when this pass replaces the list
         CHECK(captured.find("Set Probe.AccessToken to ***") != string::npos);
-        CHECK(captured.find("Set Server.DbStorage to ***") != string::npos);
+        CHECK(captured.find("Set DataBase.Storage to ***") != string::npos);
         CHECK(captured.find("super-secret-value") == string::npos);
         CHECK(captured.find("database-password-canary") == string::npos);
 
@@ -564,7 +585,11 @@ TEST_CASE("Settings")
         CHECK(settings.GetCustomSetting("Probe.AccessToken") == "super-secret-value");
         CHECK(settings.Common.GameName == "RedactionProbe");
         CHECK(settings.Common.SecretSettingTokens == vector<string> {"custom-only"});
-        CHECK(settings.Server.DbStorage == arg8);
+        CHECK(settings.DataBase.Storage == arg8);
+
+        // The database connection stays secret in any letter case, a longer name does not
+        CHECK(settings.IsSecretSettingName("database.storage"));
+        CHECK_FALSE(settings.IsSecretSettingName("DataBase.StorageNote"));
     }
 
     SECTION("ApplyCommandLineAppendAccumulatesPerCall")
@@ -722,15 +747,15 @@ TEST_CASE("Settings")
 
         // Every engine setting is read-only at runtime: a configured value is a knob someone turned, and the
         // system that owns a value which changes while the game runs keeps that value itself
-        bool original_scroll {settings.Hex.WindowedMouseScroll};
-        CHECK_THROWS_AS(settings.SetRuntimeSetting(string(SettingNames::Hex_WindowedMouseScroll), "True"), SettingsException);
-        CHECK(settings.Hex.WindowedMouseScroll == original_scroll);
-        CHECK_FALSE(static_cast<bool>(settings.FindCustomSetting(SettingNames::Hex_WindowedMouseScroll)));
+        bool original_scroll {settings.Mapper.WindowedMouseScroll};
+        CHECK_THROWS_AS(settings.SetRuntimeSetting(string(SettingNames::Mapper_WindowedMouseScroll), "True"), SettingsException);
+        CHECK(settings.Mapper.WindowedMouseScroll == original_scroll);
+        CHECK_FALSE(static_cast<bool>(settings.FindCustomSetting(SettingNames::Mapper_WindowedMouseScroll)));
 
         // The group is part of the name: a bare short name reaches no engine setting and is kept as a custom
         // one, which is what lets two groups declare the same short name without one answering for the other
         settings.SetRuntimeSetting("WindowedMouseScroll", "False");
-        CHECK(settings.Hex.WindowedMouseScroll == original_scroll);
+        CHECK(settings.Mapper.WindowedMouseScroll == original_scroll);
         CHECK(settings.GetCustomSetting("WindowedMouseScroll") == "False");
         CHECK(settings.GetRuntimeSetting("WindowedMouseScroll") == "False");
 
@@ -740,7 +765,7 @@ TEST_CASE("Settings")
         settings.SetRuntimeSetting("Project.RuntimeValue", "value");
         CHECK(settings.GetCustomSetting("Project.RuntimeValue") == "value");
         CHECK(settings.GetCustomSettingsGeneration() == generation_before + 1);
-        CHECK_THROWS_AS(settings.SetRuntimeSetting(string(SettingNames::Hex_WindowedMouseScroll), "False"), SettingsException);
+        CHECK_THROWS_AS(settings.SetRuntimeSetting(string(SettingNames::Mapper_WindowedMouseScroll), "False"), SettingsException);
         CHECK(settings.GetCustomSettingsGeneration() == generation_before + 1);
         settings.SetCustomSetting("Project.RuntimeValue", any_t("other"));
         CHECK(settings.GetCustomSettingsGeneration() == generation_before + 2);
@@ -1047,7 +1072,7 @@ TEST_CASE("ApplicationWritableRootRejectsLateConfigSources")
     string root {MakeTempSettingsDir("application_writable_root")};
     auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
     string config_path {strex(root).combine_path("Startup.fomain").str()};
-    string config {"Render.Sleep = 7\nCommon.CachePath = Cache\n"};
+    string config {"Audio.MixRate = 7\n"};
     char program[] {"settings_test"};
     char apply_config[] {"--ApplyConfig"};
     char writable_path[] {"--Common.UserWritablePath"};
@@ -1067,12 +1092,6 @@ TEST_CASE("ApplicationWritableRootRejectsLateConfigSources")
         args.emplace_back(subconfig_name);
     }
 
-    SECTION("LocalConfig")
-    {
-        CacheStorage cache {strex(root).combine_path("Cache").str()};
-        cache.SetString(LOCAL_CONFIG_NAME, "Common.UserWritablePath = other/root\n");
-    }
-
     REQUIRE(fs::write_file(config_path, config));
     CHECK_THROWS_AS(LoadAppSettings(CommandLineArgs {args}), SettingsException);
 }
@@ -1084,11 +1103,11 @@ TEST_CASE("ApplicationSettings")
     string config_path {strex(root).combine_path("Startup.fomain").str()};
     REQUIRE(fs::write_file(config_path,
         string_view {"Common.CachePath = Cache\n"
-                     "Render.Sleep = 7\n"
+                     "Audio.MixRate = 7\n"
                      "Network.NetBufferSize = 8192\n"
                      "[SubConfig]\n"
                      "Name = Override\n"
-                     "Render.Sleep = 11\n"}));
+                     "Audio.MixRate = 11\n"}));
 
     char program[] {"settings_test"};
     char apply_config[] {"--ApplyConfig"};
@@ -1097,11 +1116,11 @@ TEST_CASE("ApplicationSettings")
 
     auto configured {LoadAppSettings(CommandLineArgs {args})};
     CHECK(configured.SpriteMesh.MaxTriangles == 0);
-    CHECK(configured.ServerNetwork.ClientPingTime == 0);
+    CHECK(configured.ServerNetwork.PingPeriodMs == 0);
     CHECK(configured.Common.CachePath == "Cache");
     CHECK(configured.Common.SecretSettingTokens.empty());
     CHECK(configured.Network.NetBufferSize == 8192);
-    CHECK(configured.Render.Sleep == 7);
+    CHECK(configured.Audio.MixRate == 7);
     CHECK(configured.Common.UserWritablePath == fs::resolve_path(root));
 
     char apply_subconfig[] {"--ApplySubConfig"};
@@ -1109,25 +1128,25 @@ TEST_CASE("ApplicationSettings")
     args.emplace_back(apply_subconfig);
     args.emplace_back(subconfig_name);
     auto overlaid {LoadAppSettings(CommandLineArgs {args})};
-    CHECK(overlaid.Render.Sleep == 11);
+    CHECK(overlaid.Audio.MixRate == 11);
     CHECK(overlaid.SpriteMesh.MaxTriangles == 0);
 
     {
         CacheStorage cache {strex(root).combine_path("Cache").str()};
-        cache.SetString(LOCAL_CONFIG_NAME, "Render.Sleep = 13\nCommon.UserWritablePath =\n");
+        cache.SetString(LOCAL_CONFIG_NAME, "Audio.MixRate = 13\nCommon.UserWritablePath = other/root\n");
     }
 
     auto cached {LoadAppSettings(CommandLineArgs {args})};
-    CHECK(cached.Render.Sleep == 13);
+    CHECK(cached.Audio.MixRate == 13);
     CHECK(cached.Common.UserWritablePath == fs::resolve_path(root));
-    CHECK(cached.ServerNetwork.ClientPingTime == 0);
+    CHECK(cached.ServerNetwork.PingPeriodMs == 0);
 
-    char sleep_setting[] {"--Render.Sleep"};
+    char mix_rate_setting[] {"--Audio.MixRate"};
     char zero[] {"0"};
-    args.emplace_back(sleep_setting);
+    args.emplace_back(mix_rate_setting);
     args.emplace_back(zero);
     auto command_line {LoadAppSettings(CommandLineArgs {args})};
-    CHECK(command_line.Render.Sleep == 0);
+    CHECK(command_line.Audio.MixRate == 0);
     CHECK(command_line.Network.NetBufferSize == 8192);
     CHECK(command_line.SpriteMesh.MaxTriangles == 0);
 }
@@ -1494,7 +1513,7 @@ TEST_CASE("PackagedApplicationSettings", "[.][settings]")
     {
         string resources {strex(root).combine_path("Resources").str()};
         REQUIRE(fs::create_directories(resources));
-        string legacy {"Baking.ClientResources=Resources\nCommon.GameVersion=older-resources\n"};
+        string legacy {"Render.FixedFPS=60\nCommon.GameVersion=older-resources\n"};
 
         {
             ResourcePackWriter writer {strex(resources).combine_path("Metadata.fores").str()};
@@ -1514,6 +1533,20 @@ TEST_CASE("PackagedApplicationSettings", "[.][settings]")
         args.emplace_back(apply_subconfig);
         args.emplace_back(subconfig);
         CHECK_NOTHROW(LoadAppSettings(CommandLineArgs {args}, AppInitFlags::StandaloneClient));
+    }
+
+    SECTION("OnlyTheClientStartsWithARefusedArgument")
+    {
+        FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+        char retired_setting[] {"--Render.ForceOpenGL"};
+        args.emplace_back(retired_setting);
+        args.emplace_back(enabled);
+
+        auto settings {LoadAppSettings(CommandLineArgs {args}, AppInitFlags::StandaloneClient)};
+        CHECK(settings.View.MapDirectDraw);
+        CHECK(settings.GetCommandLineArgs().GetSettingValue("Render.ForceOpenGL") == enabled);
+        CHECK_THROWS_AS(LoadAppSettings(CommandLineArgs {args}), SettingsException);
     }
 
     SECTION("ResourceLocationOverrideAndFinalPrecedence")
@@ -1587,7 +1620,7 @@ TEST_CASE("PackagedServerApplicationSettings", "[.][settings]")
     {
         REQUIRE(fs::create_directories(server_resources));
         {
-            string content {"Common.ResourcesPath=Resources\nCommon.CachePath=Cache\nCommon.GameVersion=server-resource-version\nServer.DbStorage=JSON\nServer.AutoStartClientOnServer=2\n"
+            string content {"Common.ResourcesPath=Resources\nCommon.CachePath=Cache\nCommon.GameVersion=server-resource-version\nDataBase.Storage=JSON\nServer.AutoStartClientOnServer=2\n"
                             "[ResourcePack]\nName=Metadata\n"};
             ResourcePackWriter writer {strex(server_resources).combine_path("Metadata.fores").str()};
             writer.AddFile("Selected.fomain-server", make_const_span(content));
@@ -1600,17 +1633,17 @@ TEST_CASE("PackagedServerApplicationSettings", "[.][settings]")
         }
         {
             CacheStorage cache {strex(root).combine_path("Cache").str()};
-            cache.SetString(LOCAL_CONFIG_NAME, "Server.ServerHeight=600\n");
+            cache.SetString(LOCAL_CONFIG_NAME, "ServerWindow.Height=600\n");
         }
-        char height[] {"--Server.ServerHeight"};
+        char height[] {"--ServerWindow.Height"};
         char height_value[] {"720"};
         args.emplace_back(height);
         args.emplace_back(height_value);
         auto settings {LoadAppSettings(CommandLineArgs {args})};
         CHECK(settings.Common.GameVersion == "server-resource-version");
-        CHECK(settings.Server.DbStorage == "JSON");
+        CHECK(settings.DataBase.Storage == "JSON");
         CHECK(settings.Server.AutoStartClientOnServer == 2);
-        CHECK(settings.Server.ServerHeight == 720);
+        CHECK(settings.ServerWindow.Height == 720);
         CHECK(std::ranges::count(settings.Common.SecretSettingTokens, "server-startup-probe") == 1);
     }
 
@@ -1637,7 +1670,7 @@ TEST_CASE("PackagedServerApplicationSettings", "[.][settings]")
         string overlay {strex(writable).combine_path("Resources").str()};
         REQUIRE(fs::create_directories(server_resources));
         REQUIRE(fs::create_directories(overlay));
-        string server_content {"#" FO_COMPATIBILITY_VERSION "\nCommon.ResourcesPath=Resources\nServer.DbStorage=JSON\nCommon.GameVersion=server-base\n"};
+        string server_content {"#" FO_COMPATIBILITY_VERSION "\nCommon.ResourcesPath=Resources\nDataBase.Storage=JSON\nCommon.GameVersion=server-base\n"};
         string client_content {"#" FO_COMPATIBILITY_VERSION "\nCommon.ResourcesPath=Resources\nCommon.GameVersion=client-overlay\n"};
 
         {
@@ -1653,7 +1686,7 @@ TEST_CASE("PackagedServerApplicationSettings", "[.][settings]")
 
         args[2] = writable.data();
         auto settings {LoadAppSettings(CommandLineArgs {args})};
-        CHECK(settings.Server.DbStorage == "JSON");
+        CHECK(settings.DataBase.Storage == "JSON");
         CHECK(settings.Common.GameVersion == "server-base");
         CHECK(settings.GetResourceConfigContent() == server_content);
         REQUIRE(fs::write_file(strex(overlay).combine_path("Metadata.patch.fores").str(), string_view {"client-only-invalid-patch"}));
@@ -1683,7 +1716,7 @@ TEST_CASE("SettingsCopyFromZeroSnapshot", "[settings]")
     uint64_t changed_generation {settings.GetCustomSettingsGeneration()};
     settings.CopyFrom(GlobalSettings {true});
     CHECK(settings.Network.NetBufferSize == 0);
-    CHECK_FALSE(settings.Client.ClientPropertiesPackData);
+    CHECK_FALSE(settings.Client.PropertyOverlay);
     CHECK_FALSE(settings.FindCustomSetting("AAA.Value"));
     CHECK_FALSE(settings.FindCustomSetting("Runtime.Value"));
     CHECK_THROWS_AS(settings.GetResourcePacks(), SettingsException);
@@ -1699,7 +1732,7 @@ TEST_CASE("SettingsSetupRequiresFreshBase")
     string directory {MakeTempSettingsDir("setup_fresh_base")};
     auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(directory); })};
     REQUIRE(fs::create_directories(directory));
-    REQUIRE(fs::write_file(strex(directory).combine_path("Root.fomain").str(), "Render.Sleep=7\nGame.Keep=base\n"));
+    REQUIRE(fs::write_file(strex(directory).combine_path("Root.fomain").str(), "Audio.MixRate=7\nGame.Keep=base\n"));
     GlobalSettings settings {false};
 
     SECTION("Defaults")
@@ -1714,12 +1747,12 @@ TEST_CASE("SettingsSetupRequiresFreshBase")
 
     SECTION("ResourceProfile")
     {
-        settings.SetupResourceConfig("Render.Sleep=7\nGame.Keep=base\n");
+        settings.SetupResourceConfig("Audio.MixRate=7\nGame.Keep=base\n");
     }
 
     SECTION("NativeOverlayIncludingZero")
     {
-        settings.SetSettingValue("Render.Sleep", "0");
+        settings.SetSettingValue("Audio.MixRate", "0");
     }
 
     SECTION("GameOverlay")
@@ -1764,10 +1797,10 @@ TEST_CASE("SettingsSetupPreservesPartialApplyAndRetry")
     {
         GlobalSettings settings {false};
         settings.SetupDefaultSettings();
-        ConfigFile overlay {"Render.Sleep=11\nGame.Value=overlay\n"};
+        ConfigFile overlay {"Audio.MixRate=11\nGame.Value=overlay\n"};
         settings.ApplyConfigFile(overlay, "");
-        CHECK(settings.Render.Sleep == 11);
-        CHECK(settings.Client.ClientPropertiesPackData);
+        CHECK(settings.Audio.MixRate == 11);
+        CHECK(settings.Client.PropertyOverlay);
         CHECK(settings.GetCustomSetting("Game.Value") == "overlay");
         CHECK_FALSE(settings.HasCompleteConfig());
     }
@@ -1777,7 +1810,7 @@ TEST_CASE("SettingsSetupPreservesPartialApplyAndRetry")
         GlobalSettings settings {false};
         CHECK_THROWS_AS(settings.SetupConfigAtPath("", ""), SettingsException);
         REQUIRE_NOTHROW(settings.SetupDefaultSettings());
-        CHECK(settings.Client.ClientPropertiesPackData);
+        CHECK(settings.Client.PropertyOverlay);
     }
 
     SECTION("UnpatchedInternalConfigAllowsAnotherSetup")
@@ -1786,7 +1819,7 @@ TEST_CASE("SettingsSetupPreservesPartialApplyAndRetry")
             GlobalSettings settings {false};
             CHECK_THROWS_AS(settings.SetupInternalConfig(), SettingsException);
             REQUIRE_NOTHROW(settings.SetupDefaultSettings());
-            CHECK(settings.Client.ClientPropertiesPackData);
+            CHECK(settings.Client.PropertyOverlay);
         }
     }
 }
@@ -1797,16 +1830,16 @@ TEST_CASE("SettingsSetupFileFailureAllowsRetry")
     auto cleanup {scope_exit([&]() noexcept { (void)fs::remove_dir_tree(directory); })};
     REQUIRE(fs::create_directories(directory));
     string path {strex(directory).combine_path("Root.fomain").str()};
-    REQUIRE(fs::write_file(path, "AAA.Partial=old\nClient.ClientPropertiesPackData=invalid-bool\n"));
+    REQUIRE(fs::write_file(path, "AAA.Partial=old\nClient.PropertyOverlay=invalid-bool\n"));
     GlobalSettings settings {true};
 
     CHECK_THROWS(settings.SetupConfigAtPath("Root.fomain", directory));
     CHECK_FALSE(settings.FindCustomSetting("AAA.Partial"));
     CHECK(settings.GetAppliedConfigs().empty());
-    CHECK(settings.Render.Sleep == 0);
-    REQUIRE(fs::write_file(path, "Render.Sleep=9\nGame.Current=retry\n"));
+    CHECK(settings.Audio.MixRate == 0);
+    REQUIRE(fs::write_file(path, "Audio.MixRate=9\nGame.Current=retry\n"));
     REQUIRE_NOTHROW(settings.SetupConfigAtPath("Root.fomain", directory));
-    CHECK(settings.Render.Sleep == 9);
+    CHECK(settings.Audio.MixRate == 9);
     CHECK(settings.GetCustomSetting("Game.Current") == "retry");
     CHECK(settings.GetAppliedConfigs().size() == 1);
     CHECK_FALSE(settings.HasCompleteConfig());
@@ -1815,14 +1848,14 @@ TEST_CASE("SettingsSetupFileFailureAllowsRetry")
 TEST_CASE("ResourceConfigurationFailurePreservesSnapshot", "[settings]")
 {
     auto settings {GlobalSettings(false)};
-    CHECK_THROWS(settings.SetupResourceConfig("AAA.Partial=1\nClient.ClientPropertiesPackData=invalid-bool\n"));
+    CHECK_THROWS(settings.SetupResourceConfig("AAA.Partial=1\nClient.PropertyOverlay=invalid-bool\n"));
     CHECK_FALSE(settings.FindCustomSetting("AAA.Partial"));
-    CHECK_FALSE(settings.Client.ClientPropertiesPackData);
+    CHECK_FALSE(settings.Client.PropertyOverlay);
     CHECK_FALSE(settings.HasCompleteConfig());
 
     REQUIRE_NOTHROW(settings.SetupResourceConfig("Game.Current=original\n"));
     CHECK(settings.HasCompleteConfig());
-    CHECK_THROWS(settings.SetupResourceConfig("AAA.Partial=2\nClient.ClientPropertiesPackData=invalid-bool\n"));
+    CHECK_THROWS(settings.SetupResourceConfig("AAA.Partial=2\nClient.PropertyOverlay=invalid-bool\n"));
     CHECK(settings.GetCustomSetting("Game.Current") == "original");
     CHECK_FALSE(settings.FindCustomSetting("AAA.Partial"));
     CHECK(settings.HasCompleteConfig());
@@ -1836,42 +1869,433 @@ TEST_CASE("ResourceConfigurationFailurePreservesSnapshot", "[settings]")
 TEST_CASE("ResourceConfigurationStartsFromZero", "[settings]")
 {
     auto settings {GlobalSettings(false)};
-    string content {"Render.Sleep=7\nGame.Caption=0\nGame.Word=false\n"};
+    string content {"Audio.MixRate=7\nGame.Caption=0\nGame.Word=false\n"};
     REQUIRE_NOTHROW(settings.SetupResourceConfig(content));
-    CHECK(settings.Render.Sleep == 7);
-    CHECK_FALSE(settings.Client.ClientPropertiesPackData);
+    CHECK(settings.Audio.MixRate == 7);
+    CHECK_FALSE(settings.Client.PropertyOverlay);
     CHECK(settings.Network.NetBufferSize == 0);
     CHECK(settings.GetCustomSetting("Game.Caption") == "0");
     CHECK(settings.GetCustomSetting("Game.Word") == "false");
 }
 
-TEST_CASE("ResourcesDirectoryReplacesRoleSpecificDirectories")
+TEST_CASE("ApplicationDirectoriesAreSetApart")
 {
     auto settings {GlobalSettings(false)};
     settings.SetSettingValue("Common.ResourcesPath", "Content/Nested");
-    CHECK(settings.Common.ResourcesPath == "Content/Nested");
     settings.SetSettingValue("Common.CachePath", "UserCache");
     settings.SetSettingValue("Common.PlatformBinariesPath", "Runtime");
+    CHECK(settings.Common.ResourcesPath == "Content/Nested");
     CHECK(settings.Common.CachePath == "UserCache");
     CHECK(settings.Common.PlatformBinariesPath == "Runtime");
-
-    FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31");
-    for (string_view old_name : {"Baking.ResourcesDir", "Baking.CacheResources", "Baking.PlatformBinaries"}) {
-        CHECK_THROWS_AS(settings.SetSettingValue(old_name, "OldDirectory"), SettingsException);
-    }
-
-    CHECK_THROWS_AS(settings.SetSettingValue("Baking.ClientResources", "OtherResources"), SettingsException);
-    CHECK_THROWS_AS(settings.SetSettingValue("Baking.ServerResources", "OtherResources"), SettingsException);
 }
 
-TEST_CASE("RemovedModelDirectDrawIsRefusedInsteadOfBecomingACustomSetting")
+TEST_CASE("SettingNameTablesFollowTheDeclaration", "[settings]")
 {
-    auto settings {GlobalSettings(false)};
+    GlobalSettings defaults {false};
+    defaults.SetupDefaultSettings();
+    vector<string_view> choices {};
+    vector<string_view> read_only {};
 
-    FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31");
-    CHECK_THROWS_AS(settings.SetSettingValue("Render.ModelDirectDraw", "False"), SettingsException);
-    CHECK_THROWS_AS(settings.SetSettingValue("Render.ModelDirectDraw", "True"), SettingsException);
-    CHECK_FALSE(settings.FindCustomSetting("Render.ModelDirectDraw"));
+    auto check_setting {[&](string_view name, const auto& default_value) {
+        CAPTURE(name);
+        CHECK(GlobalSettings::GetRetiredSettingAdvice(name).empty());
+
+        if (auto words {GlobalSettings::GetSettingWords(name)}; !words.empty()) {
+            choices.emplace_back(name);
+            string default_word {strex("{}", default_value).str()};
+            CHECK((default_word.empty() || vec_exists(words, default_word)));
+        }
+        if (!GlobalSettings::GetReadOnlySettingSource(name).empty()) {
+            read_only.emplace_back(name);
+        }
+    }};
+
+#define SETTING_GROUP(group, ...)
+#define SETTING_GROUP_END(group)
+#define SETTING(type, group, name, ...) check_setting(SettingNames::group##_##name, defaults.group.name)
+#include "Settings.inc"
+
+    std::ranges::sort(choices);
+    std::ranges::sort(read_only);
+
+    CHECK(choices == vector<string_view> {"ClientNetwork.ProxyType", "Model.Quality", "Render.Backend", "Render.ImGuiColorStyle", "Server.MapInstanceGridType", "Server.ProtoMapGridType", "Updater.InfoPosition", "Updater.SplashLayout"});
+    CHECK(read_only == vector<string_view> {"Agent.EmbeddedIndex", "Common.Packaged", "Geometry.MapCameraAngle", "Geometry.MapHexHeight", "Geometry.MapHexLineHeight", "Geometry.MapHexWidth", "Network.CompatibilityVersion"});
+}
+
+TEST_CASE("RetiredSettingAdviceNeedsTheExactName", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    CHECK(GlobalSettings::GetRetiredSettingAdvice("Render.FixedFPS") == "write Render.FrameRateCap");
+    CHECK(GlobalSettings::GetRetiredSettingAdvice("Render.ForceVulkan") == "write Render.Backend = Vulkan for a true value, remove a false one");
+    CHECK(GlobalSettings::GetRetiredSettingAdvice("Render.ForceMetal") == "remove it, there is no Metal renderer");
+
+    // The first and the last name of the table
+    CHECK_FALSE(GlobalSettings::GetRetiredSettingAdvice("Agent.MaxEvents").empty());
+    CHECK_FALSE(GlobalSettings::GetRetiredSettingAdvice("Web.LoadingImage").empty());
+
+    for (string_view name : {"", "A", "Render.FixedFP", "Render.FixedFPS2", "Render.fixedfps", "FixedFPS", "Game.Preference", "Zone.Name"}) {
+        CAPTURE(name);
+        CHECK(GlobalSettings::GetRetiredSettingAdvice(name).empty());
+    }
+}
+
+TEST_CASE("RetiredSettingNameIsRefused", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    constexpr auto refusal {"Render.ForceOpenGL is retired: write Render.Backend = OpenGL for a true value, remove a false one"};
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+
+    SECTION("Config")
+    {
+        ConfigFile config {"Render.ForceOpenGL = canary\n"};
+        CHECK_THROWS_WITH(settings.ApplyConfigFile(config, ""), Catch::Matchers::ContainsSubstring(refusal) && !Catch::Matchers::ContainsSubstring("canary"));
+    }
+
+    SECTION("SubConfig")
+    {
+        ConfigFile config {"[SubConfig]\nName = Old\nRender.ForceOpenGL = canary\n"};
+        REQUIRE_NOTHROW(settings.ApplyConfigFile(config, ""));
+        CHECK_THROWS_WITH(settings.ApplySubConfigSection("Old"), Catch::Matchers::ContainsSubstring(refusal) && !Catch::Matchers::ContainsSubstring("canary"));
+    }
+
+    SECTION("CommandLine")
+    {
+        char program[] {"lf_tests"};
+        char option[] {"--Render.ForceOpenGL"};
+        char value[] {"canary"};
+        vector<CommandLineArg> args {program, option, value};
+        auto log {CollectLog([&] { CHECK_THROWS_WITH(settings.ApplyCommandLine(CommandLineArgs {args}), Catch::Matchers::ContainsSubstring(refusal) && !Catch::Matchers::ContainsSubstring("canary")); })};
+        CHECK_FALSE(HasLogText(log, "canary"));
+    }
+
+    SECTION("StartOfAnUnpackagedClient")
+    {
+        string root {MakeTempSettingsDir("retired_argument")};
+        auto cleanup {scope_exit([&root]() noexcept { (void)fs::remove_dir_tree(root); })};
+        string config_path {strex(root).combine_path("Startup.fomain").str()};
+        REQUIRE(fs::write_file(config_path, "Common.GameName = Probe\n"));
+        char program[] {"lf_tests"};
+        char apply_config[] {"--ApplyConfig"};
+        char writable_path[] {"--Common.UserWritablePath"};
+        char option[] {"--Render.ForceOpenGL"};
+        char value[] {"1"};
+        vector<CommandLineArg> args {program, apply_config, config_path.data(), writable_path, root.data(), option, value};
+        CHECK_THROWS_WITH(LoadAppSettings(CommandLineArgs {args}, AppInitFlags::StandaloneClient), Catch::Matchers::ContainsSubstring(refusal));
+    }
+
+    SECTION("NativeCode")
+    {
+        CHECK_THROWS_WITH(settings.SetSettingValue("Render.ForceOpenGL", "canary"), Catch::Matchers::ContainsSubstring(refusal) && !Catch::Matchers::ContainsSubstring("canary"));
+    }
+
+    SECTION("Script")
+    {
+        CHECK_THROWS_WITH(settings.SetRuntimeSetting("Render.ForceOpenGL", "canary"), Catch::Matchers::ContainsSubstring(refusal) && !Catch::Matchers::ContainsSubstring("canary"));
+        CHECK_THROWS_WITH(settings.GetRuntimeSetting("Render.ForceOpenGL"), Catch::Matchers::ContainsSubstring(refusal));
+    }
+
+    // Kept as a setting of the project, the value would look accepted and change nothing
+    CHECK_FALSE(settings.FindCustomSetting("Render.ForceOpenGL"));
+    CHECK(settings.Render.Backend.empty());
+}
+
+TEST_CASE("RefusedDatabaseConnectionIsNeitherReadNorShown", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    // The referenced file does not exist, so an attempt to read it would leave its path in the log
+    string value {"Mongo mongodb://user:canary@database.invalid/test $TARGET_FILE{canary-secret.txt}"};
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    vector<string> log {};
+
+    SECTION("Config")
+    {
+        ConfigFile config {strex("Server.DbStorage = {}\n", value).str()};
+        log = CollectLog([&] { CHECK_THROWS_WITH(settings.ApplyConfigFile(config, ""), Catch::Matchers::ContainsSubstring("Server.DbStorage is retired: write DataBase.Storage") && !Catch::Matchers::ContainsSubstring("canary")); });
+    }
+
+    SECTION("CommandLine")
+    {
+        char program[] {"lf_tests"};
+        char option[] {"--Server.DbStorage"};
+        vector<CommandLineArg> args {program, option, value.data()};
+        log = CollectLog([&] { CHECK_THROWS_WITH(settings.ApplyCommandLine(CommandLineArgs {args}), Catch::Matchers::ContainsSubstring("Server.DbStorage is retired: write DataBase.Storage") && !Catch::Matchers::ContainsSubstring("canary")); });
+    }
+
+    SECTION("NativeCode")
+    {
+        log = CollectLog([&] { CHECK_THROWS_WITH(settings.SetSettingValue("Server.DbStorage", value), Catch::Matchers::ContainsSubstring("Server.DbStorage is retired: write DataBase.Storage") && !Catch::Matchers::ContainsSubstring("canary")); });
+    }
+
+    CHECK_FALSE(HasLogText(log, "canary"));
+}
+
+TEST_CASE("UnclosedReferenceIsReportedWithoutTheValue", "[settings]")
+{
+    GlobalSettings settings {false};
+    CHECK_THROWS_WITH(settings.SetSettingValue("DataBase.Storage", "Mongo canary $TARGET_ENV{UNCLOSED"), Catch::Matchers::ContainsSubstring("DataBase.Storage") && !Catch::Matchers::ContainsSubstring("canary"));
+}
+
+TEST_CASE("InstalledClientSkipsArgumentsItMayNotTake", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    vector<string> values {"lf_tests", "--Render.ForceOpenGL", "canary", "--Geometry.MapHexWidth", "8", "--Client.Language", "ru18"};
+    vector<CommandLineArg> args {};
+
+    for (string& value : values) {
+        args.emplace_back(value.data());
+    }
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    auto warnings {CollectLog([&] { settings.ApplyCommandLine(CommandLineArgs {args}, true); }, true)};
+
+    REQUIRE(warnings.size() == 2);
+    CHECK(warnings[0].find("Command line argument is skipped: Render.ForceOpenGL is retired: write Render.Backend = OpenGL") != string::npos);
+    CHECK(warnings[1].find("Command line argument is skipped: Geometry.MapHexWidth comes from the build option FO_MAP_HEX_WIDTH") != string::npos);
+    CHECK_FALSE(HasLogText(warnings, "canary"));
+    CHECK_FALSE(settings.FindCustomSetting("Render.ForceOpenGL"));
+    CHECK(settings.Render.Backend.empty());
+    CHECK(settings.Geometry.MapHexWidth == 0);
+    CHECK(settings.Client.Language == "ru18");
+
+    // The project may still act on a skipped argument, and the updater applies the recorded ones to a new profile
+    CHECK(settings.GetCommandLineArgs().GetSettingValue("Render.ForceOpenGL") == "canary");
+
+    GlobalSettings updated {false};
+    updated.SetupDefaultSettings();
+    CHECK_NOTHROW(updated.ApplyCommandLine(settings.GetCommandLineArgs(), true));
+    CHECK(updated.Client.Language == "ru18");
+}
+
+TEST_CASE("InstalledClientSkipsArgumentsWithAValueItDoesNotAccept", "[settings]")
+{
+    vector<string> values {"lf_tests", "--Render.ImGuiColorStyle", "canary", "--Render.Backend", "opengl", "--Window.Width", "1920canary", "--Model.Quality", "Fixed", "--Updater.InfoPosition", ""};
+    vector<CommandLineArg> args {};
+
+    for (string& value : values) {
+        args.emplace_back(value.data());
+    }
+
+    GlobalSettings settings {false};
+    settings.SetupResourceConfig("Model.Quality = Balanced\nRender.ImGuiColorStyle = Dark\nUpdater.InfoPosition = Top\nWindow.Width = 1600\n");
+    auto warnings {CollectLog([&] { settings.ApplyCommandLine(CommandLineArgs {args}, true); }, true)};
+
+    REQUIRE(warnings.size() == 3);
+    CHECK(warnings[0].find("Command line argument is skipped: Render.ImGuiColorStyle does not accept its value") != string::npos);
+    CHECK(warnings[1].find("Command line argument is skipped: Render.Backend does not accept its value") != string::npos);
+    CHECK(warnings[2].find("Command line argument is skipped: Window.Width does not accept its value") != string::npos);
+    CHECK_FALSE(HasLogText(warnings, "canary"));
+
+    CHECK(settings.Render.ImGuiColorStyle == "Dark");
+    CHECK(settings.Render.Backend.empty());
+    CHECK(settings.Window.Width == 1600);
+    CHECK(settings.Model.Quality == "Fixed");
+    CHECK(settings.Updater.InfoPosition.empty());
+
+    // The updater repeats the recorded arguments over a new profile
+    GlobalSettings updated {false};
+    updated.SetupResourceConfig("Render.ImGuiColorStyle = Classic\n");
+    CHECK_NOTHROW(updated.ApplyCommandLine(settings.GetCommandLineArgs(), true));
+    CHECK(updated.Render.ImGuiColorStyle == "Classic");
+    CHECK(updated.Model.Quality == "Fixed");
+}
+
+TEST_CASE("PlayerNeverConnectsPastTheChosenProxy", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    struct ProxyCase
+    {
+        string_view Written {};
+        string_view Applied {};
+    };
+
+    // An older version saved a number, and an unknown word is left for the connection to refuse
+    for (const ProxyCase& proxy : {ProxyCase {"0", "None"}, ProxyCase {"1", "Socks4"}, ProxyCase {"2", "Socks5"}, ProxyCase {"3", "Http"}, ProxyCase {"4", "4"}, ProxyCase {"Socks5", "Socks5"}, ProxyCase {"Socks", "Socks"}}) {
+        CAPTURE(proxy.Written);
+
+        GlobalSettings saved {false};
+        saved.SetupDefaultSettings();
+        ConfigFile config {strex("ClientNetwork.ProxyType = {}\n", proxy.Written).str()};
+        CHECK(CollectLog([&] { saved.ApplyLocalConfig(config); }, true).empty());
+        CHECK(saved.ClientNetwork.ProxyType == proxy.Applied);
+
+        GlobalSettings started {false};
+        started.SetupDefaultSettings();
+        char program[] {"lf_tests"};
+        char option[] {"--ClientNetwork.ProxyType"};
+        string value {proxy.Written};
+        vector<CommandLineArg> args {program, option, value.data()};
+        CHECK(CollectLog([&] { started.ApplyCommandLine(CommandLineArgs {args}, true); }, true).empty());
+        CHECK(started.ClientNetwork.ProxyType == proxy.Applied);
+    }
+}
+
+TEST_CASE("PlayerHasOnlyTheBackendsOfThisBuild", "[settings]")
+{
+    struct BackendCase
+    {
+        string_view Word {};
+        bool Built {};
+    };
+
+    for (const BackendCase& backend : {BackendCase {"OpenGL", FO_HAVE_OPENGL != 0}, BackendCase {"Direct3D", FO_HAVE_DIRECT_3D != 0}, BackendCase {"Vulkan", FO_HAVE_VULKAN != 0}, BackendCase {"SDLGpu", FO_HAVE_SDL_GPU != 0}}) {
+        CAPTURE(backend.Word);
+        size_t warning_count {backend.Built ? size_t {0} : size_t {1}};
+
+        GlobalSettings saved {false};
+        saved.SetupDefaultSettings();
+        ConfigFile config {strex("Render.Backend = {}\n", backend.Word).str()};
+        CHECK(CollectLog([&] { saved.ApplyLocalConfig(config); }, true).size() == warning_count);
+        CHECK(saved.Render.Backend == (backend.Built ? backend.Word : string_view {}));
+
+        GlobalSettings started {false};
+        started.SetupDefaultSettings();
+        char program[] {"lf_tests"};
+        char option[] {"--Render.Backend"};
+        string word {backend.Word};
+        vector<CommandLineArg> args {program, option, word.data()};
+        CHECK(CollectLog([&] { started.ApplyCommandLine(CommandLineArgs {args}, true); }, true).size() == warning_count);
+        CHECK(started.Render.Backend == (backend.Built ? backend.Word : string_view {}));
+
+        // Any other program was given the word by its owner, and the application then names the missing backend
+        GlobalSettings tool {false};
+        tool.SetupDefaultSettings();
+        CHECK(CollectLog([&] { tool.ApplyCommandLine(CommandLineArgs {args}); }, true).empty());
+        CHECK(tool.Render.Backend == backend.Word);
+    }
+}
+
+TEST_CASE("ReadOnlySettingIsRefusedWhereAPersonWritesIt", "[settings]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+
+    SECTION("Config")
+    {
+        ConfigFile config {"Geometry.MapHexWidth = 8\n"};
+        CHECK_THROWS_WITH(settings.ApplyConfigFile(config, ""), Catch::Matchers::ContainsSubstring("Geometry.MapHexWidth comes from the build option FO_MAP_HEX_WIDTH, remove the line"));
+        CHECK(settings.Geometry.MapHexWidth == 0);
+    }
+
+    SECTION("SubConfig")
+    {
+        ConfigFile config {"[SubConfig]\nName = Embedded\nAgent.EmbeddedIndex = 2\n"};
+        REQUIRE_NOTHROW(settings.ApplyConfigFile(config, ""));
+        CHECK_THROWS_WITH(settings.ApplySubConfigSection("Embedded"), Catch::Matchers::ContainsSubstring("Agent.EmbeddedIndex is set by the server for its embedded clients, remove the line"));
+        CHECK(settings.Agent.EmbeddedIndex == 0);
+    }
+
+    SECTION("CommandLine")
+    {
+        char program[] {"lf_tests"};
+        char option[] {"--Common.Packaged"};
+        vector<CommandLineArg> args {program, option};
+        CHECK_THROWS_WITH(settings.ApplyCommandLine(CommandLineArgs {args}), Catch::Matchers::ContainsSubstring("Common.Packaged is set by the packager, remove the line"));
+        CHECK_FALSE(settings.Common.Packaged);
+    }
+}
+
+TEST_CASE("ReadOnlySettingsTakeTheValuesOfTheirSource", "[settings]")
+{
+    GlobalSettings settings {false};
+    settings.SetupResourceConfig("Common.GameName = Embedded\n");
+    // The server gives an embedded client its index before the client applies its auto settings
+    settings.SetSettingValue(SettingNames::Agent_EmbeddedIndex, "3");
+    settings.ApplyAutoSettings({});
+
+    CHECK(settings.Agent.EmbeddedIndex == 3);
+    CHECK(settings.Geometry.MapHexWidth == GameSettings::MAP_HEX_WIDTH);
+    CHECK(settings.Geometry.MapHexHeight == GameSettings::MAP_HEX_HEIGHT);
+    CHECK(settings.Geometry.MapHexLineHeight == GameSettings::MAP_HEX_LINE_HEIGHT);
+    CHECK(settings.Geometry.MapCameraAngle == GameSettings::MAP_CAMERA_ANGLE);
+    CHECK(settings.Network.CompatibilityVersion == FO_COMPATIBILITY_VERSION);
+
+    GlobalSettings refreshed {false};
+    refreshed.SetupResourceConfig("Common.GameName = Refreshed\n");
+    REQUIRE_NOTHROW(refreshed.ApplyStartupOverrides(settings));
+    CHECK(refreshed.Agent.EmbeddedIndex == 3);
+}
+
+TEST_CASE("LocalConfigSkipsWhatTheProgramDoesNotAccept", "[settings]")
+{
+    FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+    GlobalSettings settings {false};
+    settings.SetupResourceConfig("Audio.MixRate = 7\nClient.Language = en\nModel.Quality = Balanced\n");
+    settings.ApplyWritableRoot("resolved/root");
+
+    SECTION("OneWarningEachNamesTheSettingAndNotTheValue")
+    {
+        ConfigFile config {"Audio.MixRate = canary\n"
+                           "Client.Language = ru18\n"
+                           "Common.UserWritablePath = canary\n"
+                           "Game.Preference = kept\n"
+                           "Geometry.MapHexWidth = canary\n"
+                           "Model.Quality = canary\n"
+                           "Render.Backend = OpenGL\n"
+                           "Render.FixedFPS = canary\n"
+                           "Updater.InfoPosition =\n"
+                           "[ResourcePack]\n"
+                           "Name = Saved\n"
+                           "[SubConfig]\n"
+                           "Name = Saved\n"};
+        auto warnings {CollectLog([&] { settings.ApplyLocalConfig(config); }, true)};
+
+        REQUIRE(warnings.size() == 5);
+        CHECK(warnings[0].find("Saved option is skipped: Audio.MixRate does not accept its value") != string::npos);
+        CHECK(warnings[1].find("Saved option is skipped: Common.UserWritablePath does not accept its value") != string::npos);
+        CHECK(warnings[2].find("Saved option is skipped: Geometry.MapHexWidth comes from the build option FO_MAP_HEX_WIDTH") != string::npos);
+        CHECK(warnings[3].find("Saved option is skipped: Model.Quality does not accept its value") != string::npos);
+        CHECK(warnings[4].find("Saved option is skipped: Render.FixedFPS is retired: write Render.FrameRateCap") != string::npos);
+        CHECK_FALSE(HasLogText(warnings, "canary"));
+
+        CHECK(settings.Audio.MixRate == 7);
+        CHECK(settings.Common.UserWritablePath == "resolved/root");
+        CHECK(settings.Geometry.MapHexWidth == 0);
+        CHECK(settings.Model.Quality == "Balanced");
+        CHECK_FALSE(settings.FindCustomSetting("Render.FixedFPS"));
+
+        CHECK(settings.Client.Language == "ru18");
+        CHECK(settings.Render.Backend == "OpenGL");
+        CHECK(settings.GetCustomSetting("Game.Preference") == "kept");
+
+        // Packs and sub-configs belong to the project, not to the options of a player
+        CHECK_THROWS_AS(settings.GetResourcePacks(), SettingsException);
+        CHECK(settings.GetSubConfigs().empty());
+    }
+
+    SECTION("OldNameBesideItsReplacementIsSilent")
+    {
+        ConfigFile config {"Render.FixedFPS = 61\nRender.FrameRateCap = 62\n"};
+        auto warnings {CollectLog([&] { settings.ApplyLocalConfig(config); }, true)};
+
+        CHECK(warnings.empty());
+        CHECK(settings.Render.FrameRateCap == 62);
+        CHECK_FALSE(settings.FindCustomSetting("Render.FixedFPS"));
+    }
+
+    SECTION("OldNameBesideTheSameOptionOfTheProjectIsSilent")
+    {
+        ConfigFile config {"Game.FullscreenMouseScroll = True\nHex.FullscreenMouseScroll = False\n"};
+        auto warnings {CollectLog([&] { settings.ApplyLocalConfig(config); }, true)};
+
+        CHECK(warnings.empty());
+        CHECK(settings.GetCustomSetting("Game.FullscreenMouseScroll") == "True");
+        CHECK_FALSE(settings.FindCustomSetting("Hex.FullscreenMouseScroll"));
+    }
+
+    SECTION("OldNamesDoNotSilenceEachOther")
+    {
+        ConfigFile config {"AngelScript.OverrunReportTime = 1\nManagedScript.OverrunReportTime = 2\n"};
+        CHECK(CollectLog([&] { settings.ApplyLocalConfig(config); }, true).size() == 2);
+    }
 }
 
 TEST_CASE("ResourceBootstrapDoesNotReadClientDistribution")
@@ -1917,7 +2341,7 @@ TEST_CASE("ResourceConfigurationPriority")
     settings.SetupDefaultSettings();
     ConfigFile declarations {"[ResourcePack]\nName=Metadata\n"};
     settings.ApplyConfigFile(declarations, "");
-    string server_content {"Common.GameVersion=server-version\nServer.DbStorage=JSON\n"};
+    string server_content {"Common.GameVersion=server-version\nDataBase.Storage=JSON\n"};
     string client_content {"Common.GameVersion=client-version\n"};
 
     SECTION("ServerConfigurationPrecedesClientInTheSamePack")
@@ -1950,7 +2374,7 @@ TEST_CASE("ResourceConfigurationPriority")
 // Requires a test-binary copy with its internal config patched and its unpackaged marker retained
 TEST_CASE("ServerConfiguration", "[.][settings]")
 {
-    string content {"Common.ResourcesPath=Resources\nCommon.CachePath=Cache\nCommon.GameVersion=server-resource-version\nServer.DbStorage=JSON\nServer.AutoStartClientOnServer=2\n"
+    string content {"Common.ResourcesPath=Resources\nCommon.CachePath=Cache\nCommon.GameVersion=server-resource-version\nDataBase.Storage=JSON\nServer.AutoStartClientOnServer=2\n"
                     "[ResourcePack]\nName=Metadata\n"};
     auto settings {GlobalSettings(false)};
     settings.SetupResourceConfig(content);
@@ -1958,9 +2382,9 @@ TEST_CASE("ServerConfiguration", "[.][settings]")
     SECTION("ReplacesServerSnapshot")
     {
         CHECK(settings.Common.GameVersion == "server-resource-version");
-        CHECK(settings.Server.DbStorage == "JSON");
+        CHECK(settings.DataBase.Storage == "JSON");
         CHECK(settings.Server.AutoStartClientOnServer == 2);
-        CHECK_FALSE(settings.Render.ForceOpenGL);
+        CHECK_FALSE(settings.Render.AllowSoftwareRenderer);
         REQUIRE(settings.GetResourceConfigContent());
         CHECK(*settings.GetResourceConfigContent() == content);
     }
@@ -1988,7 +2412,7 @@ TEST_CASE("ServerConfiguration", "[.][settings]")
 TEST_CASE("ClientConfiguration", "[.][settings]")
 {
     string content {"Common.GameVersion=0.3.1482\n"
-                    "Client.Language=russ\nRender.ForceOpenGL=0\nClient.DirectMoveRetargetMinMs=0\nClient.DirectMoveSlide=0\nGame.Enabled=false\nGame.Caption=\n"
+                    "Client.Language=russ\nRender.AllowSoftwareRenderer=0\nClientMovement.DirectMoveRetargetMinMs=0\nClientMovement.DirectMoveSlide=0\nGame.Enabled=false\nGame.Caption=\n"
                     "[ResourcePack]\nName=Metadata\n"};
     auto build_settings {[](string_view text) {
         auto result {GlobalSettings(false)};
@@ -2001,9 +2425,9 @@ TEST_CASE("ClientConfiguration", "[.][settings]")
         auto updated {build_settings(content)};
         CHECK(updated.Common.GameVersion == "0.3.1482");
         CHECK(updated.Client.Language == "russ");
-        CHECK_FALSE(updated.Render.ForceOpenGL);
-        CHECK(updated.Client.DirectMoveRetargetMinMs == 0);
-        CHECK_FALSE(updated.Client.DirectMoveSlide);
+        CHECK_FALSE(updated.Render.AllowSoftwareRenderer);
+        CHECK(updated.ClientMovement.DirectMoveRetargetMinMs == 0);
+        CHECK_FALSE(updated.ClientMovement.DirectMoveSlide);
         CHECK(updated.GetCustomSetting("Game.Enabled") == "false");
         CHECK(updated.GetCustomSetting("Game.Caption").empty());
         CHECK_FALSE(updated.FindCustomSetting("Game.Removed"));
@@ -2013,10 +2437,10 @@ TEST_CASE("ClientConfiguration", "[.][settings]")
     SECTION("UserConfigurationAndCommandLineRemainHigherPriority")
     {
         auto updated {build_settings(content)};
-        ConfigFile preferences {"Client.Language=engl\nRender.ForceOpenGL=0\n"};
+        ConfigFile preferences {"Client.Language=engl\nRender.AllowSoftwareRenderer=0\n"};
         updated.ApplyConfigFile(preferences, "");
         CHECK(updated.Client.Language == "engl");
-        CHECK_FALSE(updated.Render.ForceOpenGL);
+        CHECK_FALSE(updated.Render.AllowSoftwareRenderer);
         char program[] {"lf_tests"};
         char option[] {"--Client.Language"};
         char value[] {"ru18"};
@@ -2101,25 +2525,25 @@ TEST_CASE("PackagedResourceConfiguration", "[.][settings]")
     bootstrap.SetupInternalConfig();
     CHECK(bootstrap.Common.GameVersion == "bootstrap-version");
     CHECK(bootstrap.GetCustomSetting("Game.Removed") == "old");
-    CHECK(bootstrap.Render.ForceOpenGL);
+    CHECK(bootstrap.Render.AllowSoftwareRenderer);
 
-    string content {"Common.GameVersion=resource-version\nRender.ForceOpenGL=0\n"
+    string content {"Common.GameVersion=resource-version\nRender.AllowSoftwareRenderer=0\n"
                     "[ResourcePack]\nName=Metadata\n"};
     auto updated {GlobalSettings(false)};
     updated.SetupResourceConfig(content);
     CHECK(updated.Common.GameVersion == "resource-version");
-    CHECK_FALSE(updated.Render.ForceOpenGL);
+    CHECK_FALSE(updated.Render.AllowSoftwareRenderer);
     CHECK_FALSE(updated.FindCustomSetting("Game.Removed"));
     REQUIRE(updated.GetResourceConfigContent());
     CHECK(*updated.GetResourceConfigContent() == content);
     CHECK(bootstrap.Common.GameVersion == "bootstrap-version");
 
-    string next {"Common.GameVersion=next-version\nRender.ForceOpenGL=0\n"
+    string next {"Common.GameVersion=next-version\nRender.AllowSoftwareRenderer=0\n"
                  "[ResourcePack]\nName=Metadata\n"};
     auto relaunched {GlobalSettings(false)};
     relaunched.SetupResourceConfig(next);
     CHECK(relaunched.Common.GameVersion == "next-version");
-    CHECK_FALSE(relaunched.Render.ForceOpenGL);
+    CHECK_FALSE(relaunched.Render.AllowSoftwareRenderer);
     CHECK(updated.Common.GameVersion == "resource-version");
     CHECK(updated.GetResourceConfigContent() != relaunched.GetResourceConfigContent());
 
@@ -2142,14 +2566,14 @@ TEST_CASE("EngineSettingsChanges")
 
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
-        left.SetSettingValue("Render.WindowResizable", "0");
-        left.SetSettingValue("Render.Sleep", "0");
+        left.SetSettingValue("Window.Resizable", "0");
+        left.SetSettingValue("Audio.MixRate", "0");
         left.SetSettingValue("Common.SecretSettingTokens", "alpha\tbeta");
-        left.SetSettingValue("Render.MapRenderTargetScale", "1");
-        right.SetSettingValue("Render.WindowResizable", "false");
-        right.SetSettingValue("Render.Sleep", "0");
+        left.SetSettingValue("View.MapRenderTargetScale", "1");
+        right.SetSettingValue("Window.Resizable", "false");
+        right.SetSettingValue("Audio.MixRate", "0");
         right.SetSettingValue("Common.SecretSettingTokens", "alpha beta");
-        right.SetSettingValue("Render.MapRenderTargetScale", "1.0");
+        right.SetSettingValue("View.MapRenderTargetScale", "1.0");
 
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
         CHECK_FALSE(right.HasEngineSettingsChanges(left));
@@ -2165,17 +2589,17 @@ TEST_CASE("EngineSettingsChanges")
 
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
-        right.SetSettingValue("Render.Sleep", "1");
+        right.SetSettingValue("Audio.MixRate", "1");
         CHECK(left.HasEngineSettingsChanges(right));
         CHECK(right.HasEngineSettingsChanges(left));
 
-        right.SetSettingValue("Render.Sleep", "-1");
+        right.SetSettingValue("Audio.MixRate", "44100");
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
         right.SetSettingValue("Common.SecretSettingTokens", "custom tokens");
         CHECK(left.HasEngineSettingsChanges(right));
 
-        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey dbstorage");
+        right.SetSettingValue("Common.SecretSettingTokens", "secret token password apikey");
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
 
         right.SetSettingValue("Common.GameName", "OtherGame");
@@ -2224,10 +2648,10 @@ TEST_CASE("EngineSettingsChanges")
     SECTION("RawProfileTextAndCommentsAreIgnored")
     {
         GlobalSettings left {false};
-        left.SetupResourceConfig("Render.Sleep=7\nGame.Mode=one\n");
+        left.SetupResourceConfig("Audio.MixRate=7\nGame.Mode=one\n");
 
         GlobalSettings right {false};
-        right.SetupResourceConfig("# comment\nRender.Sleep = 7 # trailing comment\nGame.Mode = two\nGame.Caption =\n");
+        right.SetupResourceConfig("# comment\nAudio.MixRate = 7 # trailing comment\nGame.Mode = two\nGame.Caption =\n");
 
         CHECK_FALSE(left.HasEngineSettingsChanges(right));
         CHECK_FALSE(right.HasEngineSettingsChanges(left));
@@ -2265,7 +2689,7 @@ TEST_CASE("GameSettingsApply")
 {
     SECTION("ReplacesOnlyCustomSettingsAndSelectedProfile")
     {
-        string running_content {"Render.Sleep=7\n"
+        string running_content {"Audio.MixRate=7\n"
                                 "Common.GameName=RunningGame\n"
                                 "Common.SecretSettingTokens=old token\n"
                                 "Game.Present=before\n"
@@ -2273,7 +2697,7 @@ TEST_CASE("GameSettingsApply")
                                 "Game.Caption=old-caption\n"
                                 "Game.Removed=old-nonzero\n"
                                 "Game.Empty=\n"};
-        string updated_content {"Render.Sleep=99\n"
+        string updated_content {"Audio.MixRate=99\n"
                                 "Common.GameName=UpdatedGame\n"
                                 "Common.SecretSettingTokens=fresh token\n"
                                 "Game.Present=after\n"
@@ -2301,7 +2725,7 @@ TEST_CASE("GameSettingsApply")
         running.ApplyGameSettings(updated);
 
         CHECK(running.Common.GameName == "RunningGame");
-        CHECK(running.Render.Sleep == 7);
+        CHECK(running.Audio.MixRate == 7);
         CHECK(running.Common.UserWritablePath == "running/root");
         CHECK(running.Common.SecretSettingTokens == vector<string> {"old", "token"});
         CHECK(running.Common.GameName.data() == game_name_view.data());
@@ -2339,7 +2763,7 @@ TEST_CASE("GameSettingsApply")
         REQUIRE(static_cast<bool>(caption_value));
         CHECK(caption_value->empty());
 
-        auto native_value {running.FindSettingValue("Render.Sleep")};
+        auto native_value {running.FindSettingValue("Audio.MixRate")};
         REQUIRE(static_cast<bool>(native_value));
         CHECK(*native_value == "7");
 
@@ -2393,21 +2817,21 @@ TEST_CASE("GameSettingsApply")
     SECTION("CopyFromKeepsReplacementSemantics")
     {
         GlobalSettings source {false};
-        source.SetupResourceConfig("Render.Sleep=7\nGame.New=new\n[ResourcePack]\nName=Pack\n");
+        source.SetupResourceConfig("Audio.MixRate=7\nGame.New=new\n[ResourcePack]\nName=Pack\n");
 
         GlobalSettings copied {false};
         copied.CopyFrom(source);
 
-        CHECK(copied.Render.Sleep == 7);
+        CHECK(copied.Audio.MixRate == 7);
         CHECK(copied.GetCustomSetting("Game.New") == "new");
         REQUIRE(copied.GetResourceConfigContent());
-        CHECK(*copied.GetResourceConfigContent() == "Render.Sleep=7\nGame.New=new\n[ResourcePack]\nName=Pack\n");
+        CHECK(*copied.GetResourceConfigContent() == "Audio.MixRate=7\nGame.New=new\n[ResourcePack]\nName=Pack\n");
         CHECK(copied.HasCompleteConfig());
 
         uint64_t generation {copied.GetCustomSettingsGeneration()};
         copied.CopyFrom(GlobalSettings {false});
 
-        CHECK(copied.Render.Sleep == 0);
+        CHECK(copied.Audio.MixRate == 0);
         CHECK_FALSE(static_cast<bool>(copied.FindCustomSetting("Game.New")));
         CHECK_FALSE(copied.GetResourceConfigContent());
         CHECK_FALSE(copied.HasCompleteConfig());
@@ -2419,7 +2843,7 @@ TEST_CASE("CommandLineSettingsReplay")
 {
     SECTION("OwnedOperationsSurviveSourceBuffersAndReplay")
     {
-        vector<string> values {"lf_tests", "--Common.SecretSettingTokens", "base", "-Common.SecretSettingTokens", "+tail", "--Probe.Flag", "--Probe.Empty", "", "--Render.Sleep", "-2", "--Probe.Raw", " C:\\path\\\"quoted\" ", "--ApplySubConfig", "Ignored", "--Common.UserWritablePath", "ignored-root"};
+        vector<string> values {"lf_tests", "--Common.SecretSettingTokens", "base", "-Common.SecretSettingTokens", "+tail", "--Probe.Flag", "--Probe.Empty", "", "--Audio.MixRate", "-2", "--Probe.Raw", " C:\\path\\\"quoted\" ", "--ApplySubConfig", "Ignored", "--Common.UserWritablePath", "ignored-root"};
         vector<CommandLineArg> argv {};
 
         for (string& value : values) {
@@ -2431,7 +2855,7 @@ TEST_CASE("CommandLineSettingsReplay")
         settings.ApplyCommandLine(CommandLineArgs {argv});
 
         CHECK(settings.Common.SecretSettingTokens == vector<string> {"base", "tail"});
-        CHECK(settings.Render.Sleep == -2);
+        CHECK(settings.Audio.MixRate == -2);
         CHECK(settings.GetCustomSetting("Probe.Flag") == "1");
         CHECK(settings.GetCustomSetting("Probe.Empty").empty());
         CHECK(static_cast<bool>(settings.FindCustomSetting("Probe.Empty")));
@@ -2454,7 +2878,7 @@ TEST_CASE("CommandLineSettingsReplay")
         CHECK(replay_settings[3].Name == "Probe.Empty");
         REQUIRE(replay_settings[3].Value.has_value());
         CHECK(replay_settings[3].Value->empty());
-        CHECK(replay_settings[4].Name == "Render.Sleep");
+        CHECK(replay_settings[4].Name == "Audio.MixRate");
         CHECK(replay_settings[4].Value == "-2");
         CHECK(replay_settings[5].Name == "Probe.Raw");
         CHECK(replay_settings[5].Value == "C:\\path\\\"quoted\"");
@@ -2466,7 +2890,7 @@ TEST_CASE("CommandLineSettingsReplay")
         replayed.ApplyCommandLine(replay);
 
         CHECK(replayed.Common.SecretSettingTokens == settings.Common.SecretSettingTokens);
-        CHECK(replayed.Render.Sleep == -2);
+        CHECK(replayed.Audio.MixRate == -2);
         CHECK(replayed.GetCustomSetting("Probe.Flag") == "1");
         CHECK(replayed.GetCustomSetting("Probe.Empty").empty());
         CHECK(replayed.GetCustomSetting("Probe.Raw") == "C:\\path\\\"quoted\"");
@@ -2600,35 +3024,35 @@ TEST_CASE("CommandLineReplayPreservesOptionLikeValues")
 {
     char program[] {"lf_tests"};
     char option[] {"--Game.Caption"};
-    char value[] {" --Render.Sleep "};
+    char value[] {" --Audio.MixRate "};
     vector<CommandLineArg> args {program, option, value};
     GlobalSettings running {false};
     running.ApplyCommandLine(CommandLineArgs {args});
-    REQUIRE(running.GetCustomSetting("Game.Caption") == "--Render.Sleep");
-    REQUIRE(running.Render.Sleep == 0);
+    REQUIRE(running.GetCustomSetting("Game.Caption") == "--Audio.MixRate");
+    REQUIRE(running.Audio.MixRate == 0);
 
     GlobalSettings replayed {false};
     replayed.ApplyCommandLine(running.GetCommandLineArgs());
-    CHECK(replayed.GetCustomSetting("Game.Caption") == "--Render.Sleep");
-    CHECK(replayed.Render.Sleep == 0);
+    CHECK(replayed.GetCustomSetting("Game.Caption") == "--Audio.MixRate");
+    CHECK(replayed.Audio.MixRate == 0);
 }
 
 TEST_CASE("GameSettingsApplyPreservesNativeSaveMembership")
 {
     GlobalSettings running {true};
-    running.SetupResourceConfig("Render.Sleep=7\nGame.Removed=old\n");
+    running.SetupResourceConfig("Audio.MixRate=7\nGame.Removed=old\n");
     GlobalSettings updated {true};
     updated.SetupResourceConfig("Client.Language=ru18\nGame.New=new\n");
     running.ApplyGameSettings(updated);
     auto values {running.Save()};
-    CHECK(values.contains("Render.Sleep"));
-    if (values.contains("Render.Sleep")) {
-        CHECK(values.at("Render.Sleep") == "7");
+    CHECK(values.contains("Audio.MixRate"));
+    if (values.contains("Audio.MixRate")) {
+        CHECK(values.at("Audio.MixRate") == "7");
     }
     CHECK_FALSE(values.contains("Client.Language"));
     CHECK_FALSE(values.contains("Game.Removed"));
     CHECK(values.at("Game.New") == "new");
-    CHECK(running.Render.Sleep == 7);
+    CHECK(running.Audio.MixRate == 7);
     CHECK(running.Client.Language.empty());
 }
 
@@ -2643,7 +3067,7 @@ TEST_CASE("SavedLanguageNotBakedFallsBackToFirstBakeLanguage")
         cache.SetString(LOCAL_CONFIG_NAME, local_config);
 
         GlobalSettings settings {false};
-        settings.SetupResourceConfig("Client.Language=en\nBaking.BakeLanguages=ru ru18:ru en\n");
+        settings.SetupResourceConfig("Client.Language=en\nCommon.Languages=ru ru18:ru en\n");
         settings.ApplyWritableRoot(directory);
 
         vector<string> values {"lf_tests", "--Common.CachePath", "language-cache"};
@@ -2660,9 +3084,9 @@ TEST_CASE("SavedLanguageNotBakedFallsBackToFirstBakeLanguage")
 
     CHECK(load_language("Client.Language=en\n") == "en");
     CHECK(load_language("Client.Language=ru18\n") == "ru18");
-    CHECK(load_language("Render.Sleep=3\n") == "en");
+    CHECK(load_language("Audio.MixRate=3\n") == "en");
     CHECK(load_language("Client.Language=engl\n") == "ru");
-    CHECK(load_language("Client.Language=russ\nRender.Sleep=3\n") == "ru");
+    CHECK(load_language("Client.Language=russ\nAudio.MixRate=3\n") == "ru");
     CHECK(load_language("Client.Language=engl\n", {"--Client.Language", "en"}) == "en");
 }
 
@@ -2676,10 +3100,10 @@ TEST_CASE("AppSettingsRefreshRetainsPreferencesCliAndStartupState")
 
     GlobalSettings running {false};
     running.SetupResourceConfig("Common.GameName=StableGame\nCommon.CachePath=profile-cache\n"
-                                "Common.SecretSettingTokens=base\nClient.Language=russ\nRender.Sleep=7\n"
+                                "Common.SecretSettingTokens=base\nClient.Language=russ\nAudio.MixRate=7\n"
                                 "Game.Value=before\nGame.Removed=stale\nGame.Explicit=profile\n");
     running.ApplyWritableRoot(directory);
-    vector<string> values {"lf_tests", "--Common.CachePath", "selected-cache", "--Client.Language", "ru18", "--Render.Sleep", "-2", "--Game.CliMode", "live"};
+    vector<string> values {"lf_tests", "--Common.CachePath", "selected-cache", "--Client.Language", "ru18", "--Audio.MixRate", "-2", "--Game.CliMode", "live"};
     vector<CommandLineArg> args {};
 
     for (string& value : values) {
@@ -2691,14 +3115,12 @@ TEST_CASE("AppSettingsRefreshRetainsPreferencesCliAndStartupState")
     running.SetSettingValue("Common.SecretSettingTokens", "+tail");
     running.SetSettingValue("Game.Explicit", "  keep + exact  ");
     BakerTests::OverrideSetting(running.Common.Packaged, true);
-    BakerTests::OverrideSetting(running.View.MonitorWidth, 1920);
-    BakerTests::OverrideSetting(running.View.MonitorHeight, 1080);
 
     values.clear();
     args.clear();
 
     string next_profile {"Common.GameName=StableGame\nCommon.CachePath=profile-cache\n"
-                         "Common.SecretSettingTokens=base\nClient.Language=russ\nRender.Sleep=9\n"
+                         "Common.SecretSettingTokens=base\nClient.Language=russ\nAudio.MixRate=9\n"
                          "Game.Value=after\nGame.Explicit=profile\n"};
     GlobalSettings candidate {false};
     candidate.SetupResourceConfig(next_profile);
@@ -2709,11 +3131,9 @@ TEST_CASE("AppSettingsRefreshRetainsPreferencesCliAndStartupState")
     CHECK_FALSE(running.HasEngineSettingsChanges(candidate));
     CHECK(candidate.Common.NonInteractive);
     CHECK(candidate.Common.Packaged);
-    CHECK(candidate.View.MonitorWidth == 1920);
-    CHECK(candidate.View.MonitorHeight == 1080);
     CHECK(candidate.Common.SecretSettingTokens == vector<string> {"base", "tail"});
     CHECK(candidate.Client.Language == "ru18");
-    CHECK(candidate.Render.Sleep == -2);
+    CHECK(candidate.Audio.MixRate == -2);
     CHECK(candidate.GetCustomSetting("Game.Explicit") == "  keep + exact  ");
 
     string_view game_name_view {running.Common.GameName};
@@ -2749,12 +3169,12 @@ TEST_CASE("ResourceConfigurationRequiresFreshSettings", "[settings]")
 
     SECTION("ResourceProfileCannotBeAppliedTwice")
     {
-        settings.SetupResourceConfig("Render.Sleep=7\n");
+        settings.SetupResourceConfig("Audio.MixRate=7\n");
     }
 
     SECTION("EarlierConfigCannotBeReplaced")
     {
-        ConfigFile config {"Render.Sleep=7\n"};
+        ConfigFile config {"Audio.MixRate=7\n"};
         settings.ApplyConfigFile(config, "");
     }
 
@@ -2790,18 +3210,16 @@ TEST_CASE("ResourceConfigurationRequiresFreshSettings", "[settings]")
     }
 
     auto raw_before {settings.GetResourceConfigContent()};
-    int32_t sleep_before {settings.Render.Sleep};
+    int32_t mix_rate_before {settings.Audio.MixRate};
     CHECK_THROWS_AS(settings.SetupResourceConfig("Game.New=next\n"), VerificationException);
     CHECK(settings.GetResourceConfigContent() == raw_before);
-    CHECK(settings.Render.Sleep == sleep_before);
+    CHECK(settings.Audio.MixRate == mix_rate_before);
     CHECK_FALSE(settings.FindCustomSetting("Game.New"));
 }
 
 TEST_CASE("PackagedRuntimeIdentityFollowsSettingsSnapshot")
 {
     GlobalSettings settings {false};
-    ConfigFile config {"Common.Packaged=0\n"};
-    settings.ApplyConfigFile(config, "");
     string runtime_name {"Published_Headless_Variant"};
     settings.ApplyAutoSettings(runtime_name);
     runtime_name = "changed-source";
@@ -2855,8 +3273,8 @@ TEST_CASE("InvalidLocalSettingKeepsRuntimeAndSavedValuesConsistent", "[settings]
     string directory {MakeTempSettingsDir("invalid_local_setting")};
     auto cleanup {scope_exit([&directory]() noexcept { (void)fs::remove_dir_tree(directory); })};
     CacheStorage cache {fs::make_writable_path(directory, "Cache")};
-    cache.SetString(LOCAL_CONFIG_NAME, "Render.Sleep = abc\n");
-    REQUIRE(cache.GetString(LOCAL_CONFIG_NAME) == "Render.Sleep = abc\n");
+    cache.SetString(LOCAL_CONFIG_NAME, "Audio.MixRate = abc\n");
+    REQUIRE(cache.GetString(LOCAL_CONFIG_NAME) == "Audio.MixRate = abc\n");
 
     char program[] {"lf_tests"};
     vector<CommandLineArg> args {program};
@@ -2864,23 +3282,26 @@ TEST_CASE("InvalidLocalSettingKeepsRuntimeAndSavedValuesConsistent", "[settings]
     for (bool baking_mode : {false, true}) {
         CAPTURE(baking_mode);
         GlobalSettings settings {baking_mode};
-        settings.SetupResourceConfig("Common.CachePath = Cache\nRender.Sleep = 7\n");
+        settings.SetupResourceConfig("Common.CachePath = Cache\nAudio.MixRate = 7\n");
         settings.ApplyWritableRoot(directory);
-        REQUIRE(settings.Render.Sleep == 7);
-        auto before {settings.FindSettingValue("Render.Sleep")};
+        REQUIRE(settings.Audio.MixRate == 7);
+        auto before {settings.FindSettingValue("Audio.MixRate")};
         REQUIRE(before);
         REQUIRE(*before == "7");
 
-        CHECK_THROWS(ApplyAppSettingsOverrides(settings, CommandLineArgs {args}));
+        auto warnings {CollectLog([&] { ApplyAppSettingsOverrides(settings, CommandLineArgs {args}); }, true)};
+        REQUIRE(warnings.size() == 1);
+        CHECK(warnings.front().find("Saved option is skipped: Audio.MixRate does not accept its value") != string::npos);
+        CHECK(settings.Audio.MixRate == 7);
 
-        auto after {settings.FindSettingValue("Render.Sleep")};
+        auto after {settings.FindSettingValue("Audio.MixRate")};
         REQUIRE(after);
-        CHECK(*after == strex("{}", settings.Render.Sleep).str());
+        CHECK(*after == strex("{}", settings.Audio.MixRate).str());
 
         if (baking_mode) {
             auto saved {settings.Save()};
-            REQUIRE(saved.contains("Render.Sleep"));
-            CHECK(saved.at("Render.Sleep") == *after);
+            REQUIRE(saved.contains("Audio.MixRate"));
+            CHECK(saved.at("Audio.MixRate") == *after);
         }
     }
 }
@@ -2889,14 +3310,14 @@ TEST_CASE("SettingValueParsingPreservesValidOperationsAndRejectedValues", "[sett
 {
     GlobalSettings settings {true};
     settings.SetupDefaultSettings();
-    CHECK(settings.Common.SecretSettingTokens == vector<string> {"secret", "token", "password", "apikey", "dbstorage"});
-    settings.SetSettingValue("Render.Sleep", "7");
-    settings.SetSettingValue("Render.Sleep", "+3");
-    CHECK(settings.Render.Sleep == 10);
-    CHECK_THROWS(settings.SetSettingValue("Render.Sleep", "abc"));
-    CHECK(settings.Render.Sleep == 10);
-    REQUIRE(settings.FindSettingValue("Render.Sleep"));
-    CHECK(*settings.FindSettingValue("Render.Sleep") == "10");
+    CHECK(settings.Common.SecretSettingTokens == vector<string> {"secret", "token", "password", "apikey"});
+    settings.SetSettingValue("Audio.MixRate", "7");
+    settings.SetSettingValue("Audio.MixRate", "+3");
+    CHECK(settings.Audio.MixRate == 10);
+    CHECK_THROWS(settings.SetSettingValue("Audio.MixRate", "abc"));
+    CHECK(settings.Audio.MixRate == 10);
+    REQUIRE(settings.FindSettingValue("Audio.MixRate"));
+    CHECK(*settings.FindSettingValue("Audio.MixRate") == "10");
 
     settings.SetSettingValue("Common.NonInteractive", "True");
     CHECK_THROWS(settings.SetSettingValue("Common.NonInteractive", "invalid"));
@@ -2959,29 +3380,6 @@ TEST_CASE("BuiltinSettingTypesPreserveStagedValues", "[settings]")
         REQUIRE(stored);
         CHECK(*stored == "10000000009");
         CHECK(settings.Save().at("Server.EntityStartId") == *stored);
-    }
-
-    SECTION("StateEnum")
-    {
-        CHECK(settings.Animation.PreviewStateAnim == CritterStateAnim::None);
-        CHECK_FALSE(settings.FindSettingValue("Animation.PreviewStateAnim"));
-        CHECK_THROWS(settings.SetSettingValue("Animation.PreviewStateAnim", "invalid"));
-        CHECK(settings.Animation.PreviewStateAnim == CritterStateAnim::None);
-        CHECK_FALSE(settings.FindSettingValue("Animation.PreviewStateAnim"));
-        CHECK_FALSE(settings.Save().contains("Animation.PreviewStateAnim"));
-
-        settings.SetSettingValue("Animation.PreviewStateAnim", "3");
-        settings.SetSettingValue("Animation.PreviewStateAnim", "+4");
-        CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
-        // An enum combines bits instead of adding numbers
-        settings.SetSettingValue("Animation.PreviewStateAnim", "+1");
-        CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
-        CHECK_THROWS(settings.SetSettingValue("Animation.PreviewStateAnim", "invalid"));
-        CHECK(settings.Animation.PreviewStateAnim == static_cast<CritterStateAnim>(7));
-        auto stored {settings.FindSettingValue("Animation.PreviewStateAnim")};
-        REQUIRE(stored);
-        CHECK(*stored == strex("{}", settings.Animation.PreviewStateAnim).str());
-        CHECK(settings.Save().at("Animation.PreviewStateAnim") == *stored);
     }
 }
 

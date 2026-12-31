@@ -5,7 +5,7 @@ locale: ru
 document_id: api-change-management
 permalink: /Docs/ru/contributing/contract-change-management.html
 ---
-<!-- docs-translation: {"document_id":"api-change-management","locale":"ru","source_path":"Docs/en/contributing/contract-change-management.md","source_sha256":"c325a6711b2888a52d5bb15f002d4d586eef1b0ca47a272f26249b61298ad0c7"} -->
+<!-- docs-translation: {"document_id":"api-change-management","locale":"ru","source_path":"Docs/en/contributing/contract-change-management.md","source_sha256":"66759563260ff788d893c4b16b9ba520323383f609423a6002f9c3ea8d96e336"} -->
 # Управление изменениями генерируемых контрактов
 
 > Руководство для сопровождающих движок. Используйте эту страницу, чтобы сравнивать между ревизиями генерируемые контракты native API, CMake, основного и вспомогательного BuildTools CLI, package, native extensions, форматов prototype, map, model, text, effect, image, particle и font, audio, video и Agent Protocol и принимать решения по изменениям, чувствительным к совместимости, до слияния.

@@ -471,7 +471,7 @@
       "repeatable": true,
       "stability": "experimental",
       "description": "Creates a layer-selected child-model link. The path is relative to the file containing the directive.",
-      "runtime_effect": "With Link, the child is attached to one parent bone. Without Link, same-named child and parent bones are paired for a shared-skeleton attachment. A direct FBX/OBJ child has no description-level scale correction, so its static extent must stay within Baking.ModelAttachmentMinExtent and Baking.ModelAttachmentMaxExtent.",
+      "runtime_effect": "With Link, the child is attached to one parent bone. Without Link, same-named child and parent bones are paired for a shared-skeleton attachment. A direct FBX/OBJ child has no description-level scale correction, so its static extent must stay within Baking.ModelMinExtent and Baking.ModelMaxExtent.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
@@ -1509,6 +1509,33 @@
       ]
     },
     {
+      "id": "model-format.rule.first-clip-rests",
+      "name": "The first clip is the resting pose",
+      "requirement": "Author the resting clip as the first Anim entry. The critter previews of the Mapper, the Animation Viewer between clips, and the Geometry Viewer figure show that clip, and its bounds give the view frame of the model. A description without Anim entries shows its bind pose and takes the bounds of its static geometry. A critter on a map plays the clips that the project selects.",
+      "rationale": "The Engine gives no meaning to state and action identifiers. The baked animation bounds keep the authored order of the clips, so the description itself names the pose that stands for its model.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "clip_bounds[entries.front().ClipIndex]",
+            "sampler.CalculateStaticBounds"
+          ]
+        },
+        {
+          "path": "Source/Common/AnimationInfo.cpp",
+          "anchors": [
+            "section_info.RestingAnimation = {"
+          ]
+        },
+        {
+          "path": "Source/Client/CritterPreviewSprite.cpp",
+          "anchors": [
+            "CritterPreviewSprite::GetRestingAnimation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "model-format.rule.runtime-composition",
       "name": "Layer changes rebuild composition",
       "requirement": "Treat model-layer arrays as composition state: changing a value may create or remove children and particles, change materials/effects, disable geometry, apply cuts, and regenerate combined meshes.",
@@ -1559,7 +1586,7 @@
     {
       "id": "model-format.rule.source-units-and-mirroring",
       "name": "Positive scale and Engine world units",
-      "requirement": "Freeze mirrored mesh nodes to a positive transform before export, and author direct FBX/OBJ attachments within Baking.ModelAttachmentMinExtent and Baking.ModelAttachmentMaxExtent. Use a child .fo3d when an explicit description-level scale is required.",
+      "requirement": "Freeze mirrored mesh nodes to a positive transform before export, and author direct FBX/OBJ attachments within Baking.ModelMinExtent and Baking.ModelMaxExtent. Use a child .fo3d when an explicit description-level scale is required.",
       "rationale": "Negative transforms invert winding and normals; foreign unit scales produce impossible model-sprite frames. Failing the bake keeps both defects at their authored source.",
       "source": [
         {
@@ -1572,8 +1599,8 @@
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
           "anchors": [
-            "ModelAttachmentMaxExtent",
-            "ModelAttachmentMinExtent"
+            "Baking.ModelMaxExtent",
+            "Baking.ModelMinExtent"
           ]
         }
       ]
@@ -1638,7 +1665,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 104"
+            "MigrationRule Version 0 0 105"
           ]
         }
       ]
@@ -1700,7 +1727,7 @@
     },
     {
       "name": "ViewSize",
-      "replacement": "automatic view/name layout from baked project-selected preview bounds",
+      "replacement": "automatic view/name layout from the baked bounds of the first clip",
       "description": "The client projects baked model bounds and active child layers instead of accepting an authored interaction rectangle."
     },
     {

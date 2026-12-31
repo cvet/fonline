@@ -98,7 +98,7 @@ To exercise replication, observe the controlled critter's property on the
 client after the server changes it, independently of `SupplyCollected(count)`.
 
 To test [restart durability](../how-to/mechanics/persistent-state.md),
-change both storage and world setup. This example uses `Server.DbStorage = Memory`.
+change both storage and world setup. This example uses `DataBase.Storage = Memory`.
 Every `EnterWorld` creates a new login record and a fresh critter in a
 temporary location. The `true` in `Game.CreateCritter(PlayerPid, true)` marks
 the critter for player control. A `Persistent` property needs a persistent entity.

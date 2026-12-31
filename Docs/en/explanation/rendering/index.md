@@ -173,7 +173,7 @@ the user responds. Set the option to `False` to keep logging and forwarding repo
 exception callback without waiting for input.
 
 Fatal reports and reports before application creation ignore this setting. They open a dialog
-when the flag is enabled or the application is unpackaged. A headless window clears the flag
+when the flag is enabled or the application is unpackaged. `Window.Hidden` clears the flag
 after settings load. Unattended processes never show a dialog. Direct calls to
 `Application::ShowErrorMessage` bypass this setting. See `IsErrorDialogWanted()` in `ApplicationInit.cpp`.
 
@@ -183,7 +183,7 @@ regardless of `Common.NonInteractive`; its `ShowErrorMessage` implementation log
 and requests failed shutdown directly. The graphical implementation owns both the
 unattended path and the system dialog. Message handling stays in `Application.cpp`
 and `ApplicationHeadless.cpp`; `ApplicationInit.cpp` owns early policy resolution
-and exception callback installation. `Render.HeadlessWindow` hides a graphical
+and exception callback installation. `Window.Hidden` hides a graphical
 window and does not select the headless frontend implementation.
 
 Launchers of unattended graphical apps should pass `--Common.NonInteractive True` explicitly. Initialization reads
@@ -259,7 +259,7 @@ Window responsibilities include:
 
 ### Display information for resolution selectors
 
-`IAppWindow::GetDisplaySize()` returns the desktop display-mode dimensions for the display containing the center of the native window. `GetDisplayModes()` returns unique positive width/height pairs from that display's SDL fullscreen modes; refresh rates and pixel formats do not produce duplicate sizes. Both methods query the current window/display association on each call, so a selector can refresh after a window moves between monitors. Dimensions use the SDL display-mode width/height units, consistent with the existing monitor settings.
+`IAppWindow::GetDisplaySize()` returns the desktop display-mode dimensions for the display containing the center of the native window. `GetDisplayModes()` returns unique positive width/height pairs from that display's SDL fullscreen modes; refresh rates and pixel formats do not produce duplicate sizes. Both methods query the current window/display association on each call, so a selector can refresh after a window moves between monitors. Dimensions use the SDL display-mode width/height units.
 
 The managed client API exposes the same information through `Game.GetDisplaySize()` and `Game.GetDisplayModes()`. Virtual windows query the host main window's display. Null-renderer, headless, and stub frontends return an empty size/list; native query failures do the same. Callers own minimum/maximum filtering, standard-mode fallbacks, and preservation of the current logical resolution. These queries follow the native window frontend's thread contract and do not change the window, logical resolution, fullscreen state, or refresh rate.
 
@@ -310,9 +310,9 @@ The stub layer is not a full renderer. It exists so tests and non-graphical flow
 
 ### Frame pacing
 
-`Application::RunMainLoop(frame, finish)` runs the desktop client, Mapper, the viewers, the server window and a headless server with embedded clients until a quit is requested. It paces them with the `FrameBalancer` (`Source/Common/Common.h`) that the application owns. On iOS and Web the platform calls the frame, so the same call returns `false` at once and the application leaves `main` without teardown. After a quit request `Application` stops the loop on every platform and calls the optional `finish` once. The client passes its cleanup there, because on iOS and Web nothing after the loop would run it. The frame function draws between the begin and the end that `Application` performs itself, so no caller can leave a frame unpaired. Both functions are `noexcept` by type, because iOS and the browser have nowhere to take an exception: they handle their own failures. A failed begin or end is reported and ends the process. The loop calls the frame directly, without a wrapper in between, so the call stack of every frame stays short; keep it that way. `Render.VSync = true` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FixedFPS` caps the loop with `precise_sleep` regardless of `Render.Sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. `Render.Sleep` applies only when `FixedFPS = 0`: zero yields, a positive value uses `coarse_sleep`, and `-1` leaves the loop unpaced. `Source/Tests/Test_Common.cpp` exercises the branches.
+`Application::RunMainLoop(frame, finish)` runs the desktop client, Mapper, the viewers, the server window and a headless server with embedded clients until a quit is requested. It paces them with the `FrameBalancer` (`Source/Common/Common.h`) that the application owns. On iOS and Web the platform calls the frame, so the same call returns `false` at once and the application leaves `main` without teardown. After a quit request `Application` stops the loop on every platform and calls the optional `finish` once. The client passes its cleanup there, because on iOS and Web nothing after the loop would run it. The frame function draws between the begin and the end that `Application` performs itself, so no caller can leave a frame unpaired. Both functions are `noexcept` by type, because iOS and the browser have nowhere to take an exception: they handle their own failures. A failed begin or end is reported and ends the process. The loop calls the frame directly, without a wrapper in between, so the call stack of every frame stays short; keep it that way. `Render.VSync = True` disables its own pacing because presentation waits for the display. Otherwise a positive `Render.FrameRateCap` caps the loop with `precise_sleep`; an over-budget frame is paid back by shorter following waits, carrying at most one second of debt. With `Render.FrameRateCap = 0` there is no cap: after every frame the loop only yields the processor to other threads. `Source/Tests/Test_Common.cpp` exercises both branches.
 
-`Render.FixedFPS` is only the startup value of the cap. `Game.SetFrameRateCap(fps)` changes it in the balancer through `Application::SetFrameRateCap`, and the current frame already ends with the new cap; zero removes the cap and falls back to `Render.Sleep`. Changing the cap drops the time debt of the previous one. The display paces the frames in Web, Android and iOS builds, and elsewhere while `Render.VSync` is on. There the balancer stays off, `SetFrameRateCap` has no effect, and `GetFrameRateCap` returns the refresh rate of the display instead of the configured number. Browsers do not report that rate, so in Web builds the result is zero. A headless application has no display and always follows its own cap.
+`Render.FrameRateCap` is only the startup value of the cap. `Game.SetFrameRateCap(fps)` changes it in the balancer through `Application::SetFrameRateCap`, and the current frame already ends with the new cap; zero removes the cap. Changing the cap drops the time debt of the previous one. The display paces the frames in Web, Android and iOS builds, and elsewhere while `Render.VSync` is on. There the balancer stays off, `SetFrameRateCap` has no effect, and `GetFrameRateCap` returns the refresh rate of the display instead of the configured number. Browsers do not report that rate, so in Web builds the result is zero. A headless application has no display and always follows its own cap.
 
 ## Rendering abstraction
 
@@ -394,7 +394,7 @@ Runtime model sprites may still use a cropped quad, but their logical layout is
 automatic. `.fo3d` no longer accepts `DrawSize` or `ViewSize`, and the
 corresponding default render settings no longer provide fallback dimensions.
 `ModelAnimationInfo.foinfo` bounds schema version 2 supplies an aggregate root-space
-model AABB, a dedicated project-selected preview view AABB, and individual animation AABBs.
+model AABB, a separate view AABB, and individual animation AABBs.
 In `FO_ENABLE_3D` builds, the common `EngineMetadata` loader parses and validates
 the complete companion once; rendering requests immutable model records from that registry rather than
 maintaining a second client-side config parser or bounds cache.
@@ -402,9 +402,10 @@ maintaining a second client-side config parser or bounds cache.
 The client projects enabled animation bounds through the active base transform
 and derives their extrema for every continuous facing angle. Body plus projected
 shadow determines both the animation-wide `DrawRect` and the active logical
-scratch-frame dimensions. The separate view bound prefers the configured `Animation.PreviewStateAnim` /
-`Animation.PreviewActionAnim` pair, then a deterministic animation/static fallback; projecting it
-over all directions yields the stable `ViewRect`. Each logical frame is the **tight**
+scratch-frame dimensions. The separate view bound is the box of the
+[resting clip](../../how-to/content/model-animation.md#resting-pose), the first `Anim` entry
+of the model with a positive duration, or of the static geometry when the model has no clips;
+projecting it over all directions yields the stable `ViewRect`. Each logical frame is the **tight**
 projected extent of the current animation (aligned up to the sprite frame scale, not
 padded to a power of two), and the ground root sits at its **exact** projected pixel
 inside that frame (`(-DrawRect.x, -DrawRect.y)`, exposed as `ModelInstance::GetFramePivot()`)
@@ -415,18 +416,18 @@ the shadow and remains independent from the changing atlas crop, so names,
 coarse picking, transparent eggs, and flying-text placement do not jitter when
 the model turns or changes animation.
 
-The view rectangle starts from the baked project-selected preview bound. The live weighted
+The view rectangle starts from the baked bound of the resting clip. The live weighted
 pose never contributes: accumulating per-frame vertices would make root motion
 grow the name rectangle across a whole clip. Selected child models do contribute
 through their baked link envelopes. `SelectModelViewBounds` substitutes the
 complete current animation-plus-link envelope only when its projected top is
-lower than the preview view, so prone/corpse configurations can lower the name while
+lower than the resting view, so prone/corpse configurations can lower the name while
 raised weapons do not lift it. `Critter.GetTopScreenPos` returns the screen
 position of the middle of this rectangle's top edge; a project that draws text
 there adds its own offsets.
 
 It does follow the animation **downwards**, which `SelectModelViewBounds` decides: when
-the active clip's baked box tops out lower than the idle box after the same model-base
+the active clip's baked box tops out lower than the resting box after the same model-base
 transform and projection used by the layout, that clip's box is taken whole. Comparing
 in projected space matters for imported models with `RotX = +/-90`, where source Z
 rather than source Y is screen-up. A corpse or a prone body would otherwise wear its
@@ -465,14 +466,14 @@ an internal renderer contract that sizes the frame and atlas crop.
 sets the rasterization scale independently of the logical frame and the atlas crop.
 Maximum detail uses a 4× target when it fits, then two bilinear half-size copies.
 High and medium use 2× and low uses 1×. Interface model previews use maximum
-detail in modes 1 through 3. Only a simple uncut mesh without attachments or
+detail when `Model.Quality` is `Automatic`, `Maximum` or `Balanced`. Only a simple uncut mesh without attachments or
 custom effects can reuse the previous scratch image. Frame time, model, textures,
 projection, light, shadow state, quality, ground and every world matrix must
 match after posing. This leaves events and hit masks local to each actor.
 
-`Render.ModelDisableShadows = True` omits both shadow passes and the frame margin
+`Model.DisableShadows = True` omits both shadow passes and the frame margin
 they need. Medium and low quality keep the projected silhouette without the blur. At higher quality
-the projected shadow is hard-edged unless `Render.ModelShadowBlur` names a blur radius in logical
+the projected shadow is hard-edged unless `Model.ShadowBlur` names a blur radius in logical
 sprite pixels; `0` keeps the hard edge. A blurred shadow costs one extra target switch. The model
 sprite factory draws the shadow passes alone into a mask target leased from the intermediate cache,
 then draws the mask into the scratch frame through the engine-internal `ModelShadow_Blur` effect,
@@ -488,12 +489,12 @@ so the fade ends inside the frame and the atlas crop; `ViewRect` and the lightin
 A negative or non-finite radius is the hard edge and the radius is clamped to `16`. The frame target
 is leased while the mask is still to be read, so that lease never retires the mask; the pair may
 exceed the cache budget for one oversized frame, as a single oversized frame already may. The
-penumbra is ordinary sprite alpha: picking follows `Render.SpriteHitValue`.
+penumbra is ordinary sprite alpha: picking follows `Render.SpriteHitAlphaThreshold`.
 
 `Game.GetDrawCritter3dBounds` exposes two stable layout rectangles. `DrawRect`
 is the conservative baked active-clip and selected-link envelope plus the
 projected shadow, intended for renderer-layout diagnostics. `ViewRect` is the
-semantic interface bound: it normally uses the project-selected preview envelope and
+semantic interface bound: it normally uses the envelope of the resting clip and
 selects the complete lower/prone active clip where required. GUI portraits and
 world overlays use it instead of the larger draw envelope. The former separate
 pose rectangle was removed because it duplicated the same active
@@ -517,7 +518,7 @@ Layout helpers without a live GPU use
 `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE`
 (`MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION`) as the portable logical ceiling;
 the bake host's atlas limit is not the game device. A model sprite's scratch
-texture is capped by `Render.ModelSpriteMaxTextureWidth` / `Height` and the
+texture is capped on both sides by `Model.MaxSpriteTextureSize` and the
 current machine's atlas. An envelope beyond that cap is drawn cropped, while
 the bounded retry loop still rejects a layout that cannot converge inside it.
 `ModelInstance::SetupFrame` also rejects a logical
@@ -531,11 +532,11 @@ pose bounds; runtime honors that default exactly as it honors layer/attachment
 Only the selected region is allocated
 and copied into the atlas. The crop origin is reflected in the sprite offset,
 preserving the automatic frame's root, hit-test coordinates, and map
-positioning. The active layer/child-model tree extends the project-selected preview base
+positioning. The active layer/child-model tree extends the resting base
 view and aggregate lighting bounds. Animation switches may refresh `DrawRect`
 and the logical scratch frame, but `ViewRect` keeps using the accumulated
 model-and-layers view envelope rather than temporarily replacing it with the
-root model's smaller preview view; the name anchor therefore remains stable
+root model's smaller resting view; the name anchor therefore remains stable
 throughout turn animations. Left/right map-light colours are
 sampled at root-relative crop endpoints on that configuration envelope, so
 animation-driven scratch-size changes do not alter the light mix and wide gear
@@ -642,19 +643,20 @@ The compiled `RenderType` inventory and selection surface are:
 | `RenderType` | Selection | Current contract |
 | --- | --- | --- |
 | `Null` | `Render.NullRenderer` or a headless/stub path | Implemented CPU-only validation backend; no visible GPU output. |
-| `OpenGL` | `Render.ForceOpenGL` or the last automatic GPU choice when compiled | Implemented native OpenGL/OpenGL ES/WebGL backend; render targets are flipped. |
-| `Direct3D` | `Render.ForceDirect3D` or the first automatic Windows choice | Implemented Direct3D 11 backend; render targets are not flipped. |
-| `Metal` | `Render.ForceMetal` | Direct Metal is a placeholder: the enum/platform flag exists, but forcing it throws `AppInitException`; there is no `Metal_Renderer`. |
-| `Vulkan` | `Render.ForceVulkan` or the automatic choice before OpenGL when no earlier backend was created | Implemented dynamically loaded Vulkan backend; render targets are not flipped. |
-| `SDLGpu` | `Render.ForceSDLGpu`, optionally with `Render.SDLGpuDriver` | Implemented explicit opt-in SDL_GPU backend over Vulkan/Metal/D3D12 drivers; render targets are not flipped. |
+| `OpenGL` | `Render.Backend = OpenGL`, or the preferred backend when neither Direct3D nor Vulkan is built | Implemented native OpenGL/OpenGL ES/WebGL backend; render targets are flipped. |
+| `Direct3D` | `Render.Backend = Direct3D`, or the preferred backend of every Windows build | Implemented Direct3D 11 backend; render targets are not flipped. |
+| `Vulkan` | `Render.Backend = Vulkan`, or the preferred backend when it is built and Direct3D is not | Implemented dynamically loaded Vulkan backend; render targets are not flipped. |
+| `SDLGpu` | `Render.Backend = SDLGpu` only, optionally with `Render.SDLGpuDriver` | Implemented explicit opt-in SDL_GPU backend over Vulkan/Metal drivers; render targets are not flipped. |
 
-`Application` first honors the force selectors, then follows the compiled
-automatic order. Selection is not a health-probing fallback chain: after it
+`Render.Backend` names the backend. An empty value takes the first one of the
+build in the order Direct3D, Vulkan, OpenGL; SDL_GPU runs only when it is named.
+A word outside this list and a backend that the build lacks stop the start with a
+`SettingsException` that names the setting and the value; the bake refuses an
+unknown word earlier. `Render.NullRenderer = True` draws nothing whatever
+`Render.Backend` says. Selection is not a health-probing fallback chain: after it
 creates a backend, initialization failure is reported and the application
-does not retry another backend. Keep every force selector mutually exclusive.
-`Render.ForceSDLGpu` never becomes an automatic default. Direct Metal remains
-unavailable; on a supported Apple build, the implemented Metal route is
-SDL_GPU with `Render.ForceSDLGpu = True` and
+does not retry another backend. There is no direct Metal backend; on a supported
+Apple build, the Metal route is SDL_GPU with `Render.Backend = SDLGpu` and
 `Render.SDLGpuDriver = metal`.
 
 Vulkan and SDL_GPU are enabled by default for non-headless, non-Web builds and
@@ -694,7 +696,7 @@ Important behaviors:
 - **the Web build gives every draw a small uniform buffer of its own** from a pool that `Present()`
   rewinds. A browser may copy a uniform buffer whole for each draw that follows its update (Chrome on
   Windows does), so a shared megabyte buffer makes the GPU process the limit of the frame rate;
-- **the Web build queries GL errors once in 60 presents**, or on every one with `Render.RenderDebug`.
+- **the Web build queries GL errors once in 60 presents**, or on every one with `Render.BackendDebug`.
   `getError` stalls the page until the browser has executed the frame, and GL keeps an error until it
   is read, so the client still stops on it, at most 60 frames later;
 - **`SetRenderTarget` elides redundant re-selects** of the already-applied target (bind, viewport,
@@ -711,7 +713,7 @@ OpenGL is the path to inspect for WebAssembly/WebGL behavior. Pair renderer chan
 It loads baked `-dxbc` shader bytecode; the client does not compile HLSL at
 runtime or require `d3dcompiler_47.dll`. The normal hardware floor is feature
 level 10.0. A 2D-only build may accept feature level 9.3 when effects were
-baked with `Baking.Direct3DLevel9Shaders`; 3D-enabled builds never create a
+baked with `Render.Direct3DLevel9`; 3D-enabled builds never create a
 9.3 device. That path limits atlases to 4096 pixels and uses point-list draws
 without an index buffer. Levels 9.1 and 9.2 are unsupported.
 
@@ -735,23 +737,9 @@ creation fails loudly instead of producing a playable-looking client that is not
 
 Direct3D changes are Windows-specific and should be validated through a Windows embedding-project build/debug flow.
 
-### Direct Metal placeholder
-
-`FO_HAVE_METAL`, `RenderType::Metal`, `Render.ForceMetal`, and the SDL Metal
-window flag exist in the platform/application surface, but the Engine has no
-direct `Metal_Renderer` implementation. `Render.ForceMetal = True` therefore
-fails immediately with `AppInitException`; it is not a supported
-rendering configuration and must not be advertised or used as release
-evidence.
-
-SDL_GPU's Metal driver is a separate implemented backend. Select it with
-`Render.ForceSDLGpu = True` and `Render.SDLGpuDriver = metal`, then apply the
-same visible, shader, interaction, and performance gates as for its Vulkan and
-D3D12 drivers.
-
 ### Vulkan renderer
 
-`Source/Frontend/Rendering-Vulkan.cpp` implements the Vulkan path. It is built by default (opt out with `FO_DISABLE_VULKAN`; also skipped for headless-only and web builds) and needs **no external Vulkan SDK** — there is no `find_package(Vulkan)`. The build compiles against the Vulkan headers already vendored with SDL3 (`ThirdParty/SDL/src/video/khronos`, wired as a SYSTEM include when `FO_HAVE_VULKAN`), and the loader is resolved dynamically at runtime. It is selected at runtime by `Render.ForceVulkan` (or as an automatic fallback when no other backend is configured).
+`Source/Frontend/Rendering-Vulkan.cpp` implements the Vulkan path. It is built by default (opt out with `FO_DISABLE_VULKAN`; also skipped for headless-only and web builds) and needs **no external Vulkan SDK** — there is no `find_package(Vulkan)`. The build compiles against the Vulkan headers already vendored with SDL3 (`ThirdParty/SDL/src/video/khronos`, wired as a SYSTEM include when `FO_HAVE_VULKAN`), and the loader is resolved dynamically at runtime. It is selected at runtime by `Render.Backend = Vulkan` (or as the preferred backend of a build without Direct3D).
 
 The loader is **not** linked at build time (`vulkan-1.lib` is never referenced). Instead `Rendering-Vulkan.cpp` compiles with `VK_NO_PROTOTYPES` and resolves every entry point dynamically through SDL — `SDL_Vulkan_LoadLibrary` + `SDL_Vulkan_GetVkGetInstanceProcAddr` bootstrap `vkGetInstanceProcAddr`, then a small X-macro table (mirroring the OpenGL backend's `SDL_GL_GetProcAddress` table) loads global functions with a null instance and the rest from the created instance. Consequently a client built with Vulkan support carries **no load-time `vulkan-1.dll` import** and still launches on a machine without the Vulkan runtime; the loader is pulled in only when the Vulkan backend is actually selected (a missing runtime then throws from `SDL_Vulkan_LoadLibrary`, not at process start).
 
@@ -772,7 +760,7 @@ Design and important behaviors:
 - **Orientation.** Render-target textures are reported as not flipped (`IsRenderTargetFlipped() == false`, like Direct3D). The projection matrices are **identical to the other backends** (Y-up ortho); Vulkan's Y-down clip space is compensated by a **negative-height viewport** (core since Vulkan 1.1 — the instance requests `VK_API_VERSION_1_1`). Keeping the matrices identical matters beyond the GPU: `GetProjMatrix()` feeds engine-side 3D model camera math (`ModelSprites`/`ModelInstance`), and a backend-specific Y-negated matrix breaks that CPU-side placement (3D models render clipped). The negative viewport flips screen-space winding exactly like the old Y-negated matrix did, so pipeline front-face settings are unaffected.
 - **Point primitives.** Effect shaders are cross-compiled to HLSL/MSL via spirv-cross, which cannot express `gl_PointSize`, so a `POINT_LIST` topology (which Vulkan requires `PointSize` for) is mapped to `TRIANGLE_LIST`. Point primitives are not used by current content; revisit if real point rendering is needed.
 - **Physical device selection.** The backend prefers a discrete GPU that exposes a graphics+present queue family for the surface and the swapchain extension, instead of blindly taking the first enumerated device.
-- **Validation.** When `Render.RenderDebug` is set (or in a debug build) and the `VK_LAYER_KHRONOS_validation` layer is available, the backend enables it and routes layer messages to the log as `[VkLayer/…]` through a `VK_EXT_debug_utils` messenger. Use this for backend validation; a correct change should run with zero validation errors.
+- **Validation.** When `Render.BackendDebug` is set (or in a debug build) and the `VK_LAYER_KHRONOS_validation` layer is available, the backend enables it and routes layer messages to the log as `[VkLayer/…]` through a `VK_EXT_debug_utils` messenger. Use this for backend validation; a correct change should run with zero validation errors.
 
 Image allocation publishes its output handles only after successful creation,
 memory allocation and binding. A failed API call does not transfer ownership of
@@ -793,13 +781,16 @@ synchronous helper; frame submission and deferred destruction have separate owne
 
 Vulkan changes should be validated on a machine with a working Vulkan runtime
 and, for validation output, the Khronos validation layer. Run a visible client
-with `Render.ForceVulkan=True Render.RenderDebug=True` and confirm the log has
+with `Render.Backend=Vulkan Render.BackendDebug=True` and confirm the log has
 zero `[VkLayer/...` errors. A Vulkan SDK is not a build prerequisite for the
 Engine itself.
 
 ### SDL_GPU renderer
 
-`Source/Frontend/Rendering-SDLGpu.cpp` implements a second, opt-in backend on top of SDL3's `SDL_GPU` API, which reaches Vulkan / Metal / D3D12 through one implementation (the vendored SDL3 already ships all three drivers). It is built by default (`FO_HAVE_SDL_GPU`), skipped only for headless-only and web builds, and can be force-disabled with `FO_DISABLE_SDL_GPU`; unlike Vulkan it needs no external SDK because the SDL3 GPU drivers are vendored. It is selected at runtime by `Render.ForceSDLGpu` (auto-selection is unchanged — it never becomes the automatic default). The optional `Render.SDLGpuDriver` pins a specific SDL_GPU driver (`vulkan` / `metal` / `direct3d12`); `Render.RenderDebug` maps to the SDL_GPU debug mode (Vulkan validation layers on the Vulkan driver).
+`Source/Frontend/Rendering-SDLGpu.cpp` implements a second, opt-in backend on top of SDL3's `SDL_GPU` API, which reaches Vulkan and Metal through one implementation. The Engine supplies its shaders as SPIR-V and MSL, so SDL's D3D12 driver, which needs DXBC or DXIL, is not available. The backend is built by default (`FO_HAVE_SDL_GPU`), skipped only for headless-only and web builds, and can be disabled with `FO_DISABLE_SDL_GPU`; it needs no external SDK because the SDL3 GPU drivers are vendored. It runs only with `Render.Backend = SDLGpu` and is never the preferred backend of a build. The optional `Render.SDLGpuDriver` pins an SDL_GPU driver (`vulkan` or `metal`), and a driver the machine lacks stops the start; an empty value lets SDL pick one. `Render.BackendDebug` maps to the SDL_GPU debug mode (Vulkan validation layers on the Vulkan driver).
+
+Apply the same visible, shader, interaction, and performance gates to the Metal
+driver as to the Vulkan one.
 
 Design and important behaviors:
 
@@ -819,7 +810,7 @@ readbacks ready. After the renderer resumes, consumers can discard failed
 requests and record new ones.
 
 Validate SDL_GPU changes with a client scene launch under
-`Render.ForceSDLGpu=True Render.RenderDebug=True` (Vulkan validation on the
+`Render.Backend=SDLGpu Render.BackendDebug=True` (Vulkan validation on the
 Vulkan driver), confirming a visible map and GUI with no validation errors,
 side by side against the default backend. Pin `Render.SDLGpuDriver` when the
 acceptance claim is driver-specific.
@@ -841,13 +832,13 @@ acceptance claim is driver-specific.
 
 `MapView`, `SpriteManager`, `ModelSpriteFactory`, and `ParticleSpriteFactory` all rely on render targets for map layers, light buffers, model/particle atlas rendering, hit testing, and offscreen composition.
 
-The manager owns every target it creates; a `MapView` borrows its map, light and indoor-mask targets and releases all three in `OnDestroySelf()`. Destruction first flushes queued sprite draws while their textures are alive. Before deleting the indoor mask, `EffectManager::ClearIndoorMaskTexture()` clears only matching `IndoorMaskTex` borrows across all cached effects, including effects no longer selected for map flushing. Another live map's mask and the surrounding target stack remain intact. `GetRenderTargetCount()` counts manager-owned targets for lifecycle diagnostics, not backend memory or driver residency.
+The manager owns every target it creates; a `MapView` borrows its map and light targets, and an indoor-mask target once a flush effect reads the mask, and releases them all in `OnDestroySelf()`. Destruction first flushes queued sprite draws while their textures are alive. Before the indoor mask is deleted or resized, `EffectManager::ClearIndoorMaskTexture()` clears only matching `IndoorMaskTex` borrows across all cached effects, including effects no longer selected for map flushing. Another live map's mask and the surrounding target stack remain intact. `GetRenderTargetCount()` counts manager-owned targets for lifecycle diagnostics, not backend memory or driver residency.
 
-`Source/Tests/Test_ClientEntityLifetime.cpp` pins repeated release under default, disabled-mask and direct-draw settings (`MapViewRenderTargetsAreReleasedOnDestroy`) plus queued draws, cached effects, another live map and an outer target (`MapViewDestroyClearsOnlyItsCachedIndoorMaskReferences`). Hardware memory and visible map-transition acceptance remain separate checks.
+`Source/Tests/Test_ClientEntityLifetime.cpp` pins repeated release with default settings, with a flush effect that reads the indoor mask and with direct draw (`MapViewRenderTargetsAreReleasedOnDestroy`), the mask size after a change of the screen size (`MapViewIndoorMaskFollowsTheScreenSize`), plus queued draws, cached effects, another live map and an outer target (`MapViewDestroyClearsOnlyItsCachedIndoorMaskReferences`). Hardware memory and visible map-transition acceptance remain separate checks.
 
 `MapView::DestroyRenderTargets()` is shared by unload and the construction-failure guard; retained script handles do not delay target retirement. `ClientMapUnloadReleasesRenderTargetsWithRetainedHandles` and `ClientMapConstructionFailureReleasesRenderTargets` cover both boundaries. Immediate native buffer/pool retirement is described in [client lifetime](../runtime/client.md#map-unload-and-native-storage-lifetime).
 
-When a local map is loaded, `View.MapRenderTargetScale` fixes the map, light, and indoor-mask target dimensions to the logical screen size multiplied by that scale (a value below `1` counts as `1`), plus a padding of one hex width and two hex lines. The engine clamps the size to the renderer's texture limit; views beyond the resulting target use multiple chunks.
+The map and light targets take the logical screen size multiplied by `View.MapRenderTargetScale` (a value below `1` counts as `1`), plus a padding of one hex width and two hex lines. A change of the screen size alone does not resize them: the project calls `Map.SetScreenSize`, for example from `Game.OnScreenSizeChanged`; with `View.MapDirectDraw` the Engine does it itself. The engine clamps the size to the renderer's texture limit; views beyond the resulting target use multiple chunks. The indoor-mask target appears with the first map flush whose effect reads the mask and keeps the size of the map target.
 
 The light target is composited only over the current chunk's drawn area, expanded by render-target padding and a one-eighth-chunk margin for shake and refractive sampling. `MapView::GetMapCompositeRect` supplies that bound to `FlushLight` and to [project layers](#map-drawing-order-and-project-layers) with a target of their own. In a zoomed-in view this avoids flushing the entire oversized light target while retaining the edge pixels the effects may read.
 
@@ -928,7 +919,7 @@ zoomed-out view is larger than that surface.
 
 Two distinct sizes drive client rendering:
 
-- **Logical screen size** — `Settings.View.ScreenWidth/ScreenHeight`. This is the coordinate space the game renders in: the main render target `_rtMain` (`SpriteManager`), the projection matrix, and the GUI/ImGui display size all use it.
+- **Logical screen size** — `SpriteManager::GetScreenSize()`, which scripts read as `Game.ScreenSize`. The main window keeps it in `Application::ScreenState`; `Window.Width` and `Window.Height` give only its value at start. This is the coordinate space the game renders in: the main render target `_rtMain` (`SpriteManager`), the projection matrix, and the GUI/ImGui display size all use it.
 - **Backbuffer (framebuffer) size** — the actual output surface: the OS window's pixel size in windowed mode, the monitor size in fullscreen, or an embedded client's virtual render texture in the multi-client host.
 
 The game always renders into `_rtMain` at the logical size; the final blit (`Renderer::SetRenderTarget(nullptr)` in the backends) then **stretches/upscales `_rtMain` with aspect ratio preserved** into the backbuffer (centered, with bars only when the aspects differ). This is deliberate: fullscreen must scale the chosen logical resolution up to the monitor without non-proportional distortion. When the two sizes are equal the blit is 1:1 with no bars. Accordingly `_rtMain` is sized to `GetScreenSize()` and is resized on the screen-size-changed event. Dispatchers are semantic: `OnScreenSizeChanged` fires only when the logical screen size changes, while `OnWindowSizeChanged` fires when the physical/host window changes.
@@ -939,11 +930,11 @@ Script offscreen surfaces (`Game.ActivateOffscreenSurface` / `Game.PresentOffscr
 
 ### Windowed
 
-Window pixel size and logical screen size are kept equal. Resizing the OS window raises `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED`; while the main window is not fullscreen, that event writes `Settings.ScreenWidth/Height` from the new pixel size, fires `OnWindowSizeChanged`, and fires `OnScreenSizeChanged` only when those settings actually changed. `Game.SetResolution(w, h)` first updates the logical size through `SetScreenSize`, then resizes the OS window only when the client is neither fullscreen nor virtual; the following OS-window resize is treated as a window-size event only if it reports the same logical size, avoiding a second GUI/map screen-size refresh for the same resolution change.
+Window pixel size and logical screen size are kept equal. Resizing the OS window raises `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED`; while the main window is not fullscreen, that event writes the new pixel size into `ScreenState.Size`, fires `OnWindowSizeChanged`, and fires `OnScreenSizeChanged` only when the logical size actually changed. `Game.SetResolution(w, h)` first updates the logical size through `SetScreenSize`, then resizes the OS window only when the client is neither fullscreen nor virtual; the following OS-window resize is treated as a window-size event only if it reports the same logical size, avoiding a second GUI/map screen-size refresh for the same resolution change.
 
 ### Fullscreen (borderless desktop)
 
-The window uses `SDL_SetWindowFullscreenMode(window, nullptr)`, so the framebuffer is always the monitor size and cannot be resized to a sub-monitor resolution. A "resolution" in fullscreen is the **logical** render size: `Game.SetResolution` changes the logical size (`SetScreenSize`), and the backbuffer blit stretches/upscales that logical render to the monitor **with aspect ratio preserved**. Fullscreen startup, fullscreen toggles, and fullscreen `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` events update the renderer/backbuffer only; they must not overwrite `Settings.ScreenWidth/Height` or fire `OnScreenSizeChanged`, otherwise the selected logical resolution collapses to the monitor size and there is nothing left to stretch. `AppWindow::ToggleFullscreen()` marks the transition before calling SDL because SDL can queue the pixel-size event while the OS/window flags still appear to be in the previous mode. This is not a non-proportional stretch; bars are expected only when the selected logical aspect differs from the monitor aspect.
+The window uses `SDL_SetWindowFullscreenMode(window, nullptr)`, so the framebuffer is always the monitor size and cannot be resized to a sub-monitor resolution. A "resolution" in fullscreen is the **logical** render size: `Game.SetResolution` changes the logical size (`SetScreenSize`), and the backbuffer blit stretches/upscales that logical render to the monitor **with aspect ratio preserved**. Fullscreen startup, fullscreen toggles, and fullscreen `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` events update the renderer/backbuffer only; they must not overwrite `ScreenState.Size` or fire `OnScreenSizeChanged`, otherwise the selected logical resolution collapses to the monitor size and there is nothing left to stretch. `AppWindow::ToggleFullscreen()` marks the transition before calling SDL because SDL can queue the pixel-size event while the OS/window flags still appear to be in the previous mode. This is not a non-proportional stretch; bars are expected only when the selected logical aspect differs from the monitor aspect.
 
 SDL documents that `SDL_SetWindowSize` has no effect while a window is fullscreen or maximized, so the engine must not rely on that call changing the live fullscreen framebuffer. For native non-virtual clients, `Game.SetResolution` still records the requested size as the pending windowed size while fullscreen. When the client leaves fullscreen, `SpriteManager::ToggleFullscreen()` applies that pending size to the restored window and then re-centers the window using the accumulated resolution delta. This preserves both rules: fullscreen presents as aspect-preserving stretch to the monitor, and returning to windowed mode uses the last selected resolution as the OS window size.
 
@@ -955,9 +946,9 @@ SDL documents that `SDL_SetWindowSize` has no effect while a window is fullscree
 - renders game content into `_rtMain` at the logical size, then aspect-fits that render target into `_virtualRenderTex` at the physical virtual-window size;
 - is composited by the host: `ServerApp` draws the client's virtual render texture aspect-fitted and centered into a per-client display rect (`SetDisplayRect`), and maps input back through that rect, `_virtualSize`, and the same aspect-fit content rect used for rendering so black bars do not skew client-local mouse coordinates.
 
-Because each embedded engine owns its settings, a resolution change must update the **owning engine's** settings, not the host's. Virtual `AppWindow::SetScreenSize`/`GetScreenSize` store the logical size in `_virtualScreenSize`, while `SpriteManager::SetScreenSize` mirrors the new size into the embedded engine's own `Settings.ScreenWidth/Height` before the screen-size-changed handlers run. `SetResolution` skips `SetWindowSize` for virtual windows, and `SetScreenSize` does not mutate `_virtualSize`, so changing a client resolution no longer resizes the virtual render texture or the host layout. A standalone client has a single engine where the engine's settings and `App->Settings` are the same instance, so the real window handles it directly.
+A resolution change belongs to the window of the **owning engine**, not to the host. Virtual `AppWindow::SetScreenSize`/`GetScreenSize` keep the logical size in `_virtualScreenSize` and fire the screen-size-changed handlers. `SetResolution` skips `SetWindowSize` for virtual windows, and `SetScreenSize` does not mutate `_virtualSize`, so a new client resolution resizes neither the virtual render texture nor the host layout. While the host draws an embedded client, `Application::BeginWindowRender` puts the logical size of its window into `ScreenState.Size` and `EndWindowRender` restores the size of the host, so render code reads one place in both cases.
 
-The client fires `OnScreenSizeChanged` after a resolution change. The project GUI library handles that event and lays its screens out again against the current `Settings.View.ScreenWidth/Height`. This is why both `_rtMain`/`GetScreenSize()` **and** the engine's own settings must reflect the new logical size: the render target controls what is drawn, the settings control where the GUI lays it out.
+The client fires `OnScreenSizeChanged` after a resolution change. The project GUI library handles that event and lays its screens out again for the current `Game.ScreenSize`. Settings are immutable while the client runs: `Window.Width` and `Window.Height` keep the configured start size, so a layout must not read them.
 
 Local-map viewports recenter instantly on the chosen critter when their screen size actually changes. This keeps the player anchored after resolution changes in standalone clients, fullscreen logical-resolution changes, and embedded virtual clients. `MapView` must derive that size from the logical client screen size, not from the physical OS window/backbuffer size; fullscreen scaling is handled by the final render-target blit.
 
@@ -996,7 +987,7 @@ The engine ships a fixed set of base effects under `Resources/Core/Effects/` (lo
 
 These base shaders are deliberately written for the optional Direct3D feature level 9.3 profile: no `gl_FragCoord` / position-semantic reads, screen-space derivatives (`dFdx`/`dFdy`/`fwidth`), texture-size queries, or dynamic array/vector indexing. The baker emits GLSL 330, GLSL ES 300, Metal, and HLSL Shader Model 4.0, then compiles HLSL to `-dxbc` bytecode; an opt-in 9.3 bake adds `Aon9` for non-model effects. Keep an engine base effect minimal, as its `Profile: minimal` header records. The standard Direct3D path remains feature level 10.0 or newer.
 
-Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `MapView` loads `Primitive_ViewAreaFog` itself for a bounded view area. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
+Default slot → effect mapping (`Source/Client/EffectManager.cpp`): `Font`/`Iface`/`Generic`/`Critter` → `2D_Default`; `Roof`/`Tile`/`Flat` → `2D_NoDepth`; `Primitive` → `Primitive_Default`; `Light` → `Primitive_Light`; `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushRenderTarget` → the matching `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → the `Render.ImGuiDefaultEffect` setting (`ImGui_Default`). `2D_WithoutEgg`, `3D_NormalMapping`, `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px` and the `Particles_*` set are available effects selected per-draw / per-mesh / by the particle system rather than fixed slot defaults. `MapView` loads `Primitive_ViewAreaFog` itself for a bounded view area. `ModelShadow_Blur` has no script slot: the model sprite factory alone draws it for a blurred model shadow.
 
 `FlushMap` is the boundary between the intermediate map render target and the completed viewport layer. Its RGB is already alpha-composited, so a map flush effect must neither multiply RGB by the render-target alpha nor propagate that intermediate coverage into the completed frame. Both `Flush_Map` and the optional `Flush_Map_BlackWhite` therefore write opaque output alpha (`1.0`); embedding-project `FlushMap` overrides must preserve the same contract. Generic `FlushRenderTarget` remains an RGBA-preserving blit because model, particle, GUI, and other offscreen surfaces still need their authored alpha.
 
@@ -1042,7 +1033,7 @@ see [particle integration](../../how-to/content/particle-format.md#integration).
 
 The map render target (`MapView::_rtMap`) is created `with_depth`, giving the world one shared depth buffer. `EffectUsage::QuadSprite` and `EffectUsage::Model` effects participate in it (depth state is a hardware no-op on targets without a depth attachment — UI, light, flush-to-screen):
 
-- Scene depth is measured from the view's top map pixel row (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` gives a sprite's depth relative to that row, with the row difference taken in integers, and direct-draw particles anchor at the same relative depth. `MapView::DrawMap` sizes the ortho depth range per frame from the view height plus an atlas page of rows, `Render.MapMaxElevation` and a fixed margin, so a continent-sized map keeps the depth precision of a small one; absolute depths of millions would round away the sub-unit layer bias and let particles z-fight against walls far from the map origin.
+- Scene depth is measured from the view's top map pixel row (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` gives a sprite's depth relative to that row, with the row difference taken in integers, and direct-draw particles anchor at the same relative depth. `MapView::DrawMap` sizes the ortho depth range per frame from the view height plus an atlas page of rows, `View.MapMaxElevation` and a fixed margin, so a continent-sized map keeps the depth precision of a small one; absolute depths of millions would round away the sub-unit layer bias and let particles z-fight against walls far from the map origin.
 - Screen-space quads (GUI, fonts, render-target blits, and non-map sprite effects) initialize `Vertex2D::PosZ` to `0.0f`; map sprites may start from the same atlas data, but `SpriteManager` overwrites their Z before flushing them into `_rtMap`.
 - Standing map sprites (`Item`/`Critter`) **write** the shared depth buffer but do **not** test it (`DepthFunc = Always` in `2D_Default.fofx` / `2D_WithoutEgg.fofx`): the write is what lets direct-draw particles occlude against sprites, while sprite-vs-sprite occlusion is decided purely by the painter order. That is exact rather than approximate, because every standing sprite's depth plane shares one gradient (`ProjectMapYToVerticalDepth`): parallel planes never intersect, so "which sprite is in front" is a whole-sprite fact, and ordering by the anchor depth reproduces a per-pixel `LessEqual` result pixel for pixel — without the interpolation noise that made *coincident* planes (hexes on the same screen row) flip the winner per pixel row and show up as horizontal z-fighting stripes on far rows of large maps. This is why `MapSpriteList::MakeDrawOrderPos` sorts standing sprites by `GeometryHelper::GetHexScreenRow` (the row of `GetHexPos().y`, i.e. the equivalence class of equal ground depth — hexes related by +2X/−1Y) instead of the hex row: the hex row disagrees with depth order (e.g. `hy−1, hx+4` is nearer yet sorts earlier) and would make the painter order wrong for overlapping large scenery. Pinned by `Source/Tests/Test_Geometry.cpp` (`GetHexScreenRow`). The trade-off is that a *flat* depth-writing layer no longer clips a standing sprite per pixel (their planes do intersect), so a flattened critter or dynamic flat item is cut into [ground bands](#ground-bands-of-flattened-sprites), each sorted with the standing sprites of its own ground row. Their per-vertex depth is the vertical-billboard proxy (`GeometryHelper::GetHexMapDepth`, anchored on the sprite root and relative to the current view origin). **The depth/sort anchor is the object's LOGICAL root, not the bitmap bottom-center.** For an item the proto `Offset` is the bottom-center→root vector (a tree's trunk): it still positions the bitmap through `MapSprite::_pSprOffset` (so the visual, lighting and `MeasureMapBorders` are unchanged), but it is *also* kept as a separate static root offset (`HexView::_rootOffset` → `MapSprite::_pRootOffset`) that the depth proxy subtracts — in `GetMapRootOffset()` for the anchor depth and from `scene_pos_y` for the per-vertex reference — so a tall sprite anchors on its trunk instead of `Offset` pixels below it. Without this, the tree's depth anchored at the bitmap bottom (too far south/near) and it wrongly occluded a critter standing in front of it. Critters carry no proto `Offset` (their root comes from the sprite anchor), so their `_rootOffset` is zero. They are the **only** map sprite layer that participates in the depth buffer; every flat/background layer (floor tiles, roofs, flat ground overlays) is painter-only and depth-inert — neither writes nor tests (see below). `MapSprite` receives critter/item `Elevation`; positive elevation shifts the sprite upward in screen Y and increases the same world-Z depth. `MapSprite::HexOffset` plus runtime sprite/tweak offsets are projected along the ground plane before depth is computed, so sub-hex movement changes both screen position and 3D depth continuously; viewport-only `field.Offset` is not part of world depth. The intrinsic `Sprite::Offset` is different: it defines which pixel inside the atlas quad is the logical root on the ground, so vertical depth and direct-to-scene anchors use that root instead of assuming the bitmap's lower center. Floor tile layers (`DrawOrderType::Tile..Tile4`) and flat ground overlays (`FlatItemPreLight`/`HexGrid` pre-light, and `FlatCritter`/`FlatItemAfterLight` post-light — the layers below `NormalBegin`, which map critters and dynamic items no longer use; script `MapSpriteHolder` sprites still can) are upright background sprites: they keep their atlas-provided screen-space XY/UV and **never touch the shared depth buffer**. Entity sprites choose the no-depth effect at the entity level: tiles and roofs resolve `Effects.Tile` / `Effects.Roof`; flat items resolve `Effects.Flat` (`ItemHexView::Init`, by `GetDrawFlatten()`) — all three → `2D_NoDepth.fofx`. Script-created `MapSpriteHolder` sprites have no entity-level effect handle, so `MapView` supplies the pass default effect to `SpriteManager::DrawSprites` from the draw-order segment before batching: `Tile..PreLight` → `Effects.Tile`, `AfterLight..FlatEnd` → `Effects.Flat`, `Roof..RoofParticles` → `Effects.Roof`, and normal layers → `Effects.Generic`. Item draw order is decided by `GetDrawFlatten()`, never by `IsScenery`/`IsWall`: upright → `Item` (the default), flat → `FlatItemPreLight` if `GetStatic()` (drawn pre-light) else `GroundItem`, which `MapView::DrawHexItem` draws as ground bands. The former `Scenery`/`Item` (and `FlatScenery`/`FlatItem`) layers were merged, so upright items on one hex no longer force scenery behind items by class — they draw in **add order** (the `MapSprite::_globalPos` tiebreaker once `_drawOrderPos` ties on the merged layer + hex). (Critters with project-selected `DrawFlatten` keep `Effects.Critter` and still write depth, but since standing sprites no longer depth-test, a corpse cannot clip a standing sprite — each of its ground bands is ordered by draw order.) All of these (`DepthWrite = False` + `DepthFunc = Always`) are drawn before the standing sprites and fully painter-sorted, so they cannot z-fight (coplanar layers), seam (abutting sprites), or clip a standing sprite's feet — they need no per-vertex depth, no ground-plane projection, and no per-layer bias. Standing sprite layers (`Item`, `Critter`) keep atlas XY/UV but write per-vertex `PosZ` from relative anchor depth and screen-row offset, so they behave like vertical planes standing on their ground anchor; they carry no draw-order depth bias, because one would pull the vertical plane toward the camera and move the particle-occlusion line off the logical root point. The only remaining depth-bias user is the direct-draw path (particles replayed at the end of each sprite pass): `SpriteManager` adds the small `MAP_LAYER_DEPTH_BIAS` separation to its view-relative depth, keeping it below the subpixel snapping threshold (see *Direct-to-scene sprites*). Both `Core` and `Embedded` `2D_Default.fofx` must project the full `InPosition.xyz`; if an override flattens to `InPosition.xy, 0.0`, particles have no useful scene depth to test against. `2D_Default.fofx` and `2D_WithoutEgg.fofx` discard fragments whose final alpha is at or below `1/255` (after egg alpha), so fully transparent sprite texels do not populate the depth buffer and clip in-scene particles behind the empty parts of the atlas quad.
 - Within one standing screen row, `MapSpriteList::MakeDrawOrderPos` sorts by
@@ -1061,7 +1052,7 @@ The map render target (`MapView::_rtMap`) is created `with_depth`, giving the wo
   door flaps and frames still follow sub-layer before X within the item layer.
   `Test_MapSprite.cpp` pins these cases; visual acceptance must still check the
   actual scene.
-- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor now lives on the `BaseTile` prototype's `Offset`, not on the former per-side `Geometry.MapTileOffs*`/`MapRoofOffs*` settings (removed); the roof-particle and mapper tile-preview paths read the same `Elevation` instead of the old 2D roof offset. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpriteLayers` draws `NormalBegin..NormalEnd` with the `Generic` effect first and `Roof..Last` with the `Roof` effect last): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
+- Roof tiles (`IsRoofTile`) are ordinary floor tiles given a fixed positive `Elevation` (`Geometry.MapRoofElevation`): the projection raises their screen position onto the building's wall tops (the engine still auto-hides the roof group whose `RoofNum` the camera is inside). A roof is just a tile lifted in screen Y — the flat tile/roof sub-hex XY anchor lives on the `BaseTile` prototype's `Offset`; the roof-particle and mapper tile-preview paths read the same `Elevation`. The **roof draw-order range (`Roof..Last`) is rendered as a separate trailing pass** (`MapView::DrawSpriteLayers` draws `NormalBegin..NormalEnd` with the `Generic` effect first and `Roof..Last` with the `Roof` effect last): everything below it — including the in-scene particles each sprite pass replays at its end — is drawn first. Like floor tiles, roofs do not touch the depth buffer (`Effects.Roof` → `2D_NoDepth.fofx`, `DepthWrite = False` + `DepthFunc = Always`): being drawn last and never depth-tested, the roof layer always paints on top of the building regardless of the scene depth buffer, and being depth-write-free it never clips anything drawn after it.
 - Particle effects (`Particles_*.fofx`) declare `DepthFunc = LessEqual` + `DepthWrite = False`: tested against scene depth so they are occluded by closer geometry, without occluding each other. The colour variants (`Particles_Color*.fofx`) additionally declare `DepthVariants = True`, because a particle runtime whose format stores depth-test/depth-write per emitter node selects the matching variant per draw. All colour and distortion `*Atlas` fragments discard final alpha at or below `1/255`, so a node that opts into depth writing cannot turn transparent or filter-fringe atlas texels into invisible occluders. They also read `ParticleSamplingBuf`, whose `.x` snaps the sampled coordinate to the texel centre: filtering is a per-atlas property here (`Render.AtlasLinearFiltration` applies to every atlas) but a per-node one in particle formats, and a bilinear fetch at a texel centre returns exactly that texel, so a node can get true point sampling from a linearly filtered atlas without a second atlas. The `*Atlas` variants additionally read `SpriteBorderBuf` and address the whole coordinate inside that atlas sub-rectangle, tiling or clamping as `ParticleSamplingBuf.y` says: neither a hardware wrap mode nor hardware clamping can serve a shared atlas, because both would reach into neighbouring entries. A runtime whose format supplies raw per-node coordinates therefore draws through the `*Atlas` variants exclusively; the non-atlas variants are for SPARK, which supplies final atlas coordinates and explicitly binds the neutral sampling buffer before every draw.
 - Model effects (`3D_*.fofx`) use `DepthFunc = LessEqual` + `DepthWrite = True` inside the model's scratch frame, where the mesh occludes itself; on the map the model is the atlas quad of a standing sprite.
 - `OnRenderMap_AfterSprites` fires after the last sprite pass, before the bounded-view fog and the map flush; [the drawing order](#map-drawing-order-and-project-layers) lists every stage with its events. Scripts that need entity debug markers should iterate the relevant visible `Item`/`Critter` objects, combine `Map.GetHexMapPos(entity.Hex)`, `entity.GetSpriteOffset()`, and `entity.Elevation`, then subtract the event draw-area origin; this keeps selection/filtering in scripts without depending on transient sprite instances.
@@ -1199,9 +1190,7 @@ model, refreshes its atlas frame at the animation cadence, and the sprite batch 
 frame like any standing sprite. The frame can therefore be cut into
 [body strips](#strips-of-multihex-critters) and [ground bands](#ground-bands-of-flattened-sprites)
 like a bitmap. Model-bone SPARK and Effekseer particles draw into the same frame with the
-projection of the root frame. The former `Render.ModelDirectDraw` setting, which drew
-visible map models straight into the scene, is retired: a configuration that still names
-it fails while the settings load, instead of keeping it as an unused custom setting.
+projection of the root frame.
 
 `ModelInstance::GetBonePos` returns a logical pixel offset relative to the model
 sprite origin of the current atlas pose. `Critter.GetBonePos` adds the critter sprite
@@ -1226,7 +1215,7 @@ translate old particles once and compensate the emitter root before its paired
 absolute setup and zero-time refresh. See the [particle runtime contract](../../how-to/content/particle-format.md#runtime-contract).
 
 Cached model-sprite frames use the resolved logical cap: the minimum of
-`Render.ModelSpriteMaxTextureWidth` / `Height` and the current machine's
+`Model.MaxSpriteTextureSize` and the current machine's
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT`, divided by `FRAME_SCALE` because the
 ordinary physical scratch texture is 2x. The 4x one serves only frames of at most
 half this cap in each dimension. Dynamic model-bone
@@ -1235,7 +1224,7 @@ model frame remains valid and only runaway outlying geometry is clipped. This
 prevents malformed or long-lived particle motion from requesting unbounded
 CPU/GPU allocations in headless and rendered paths.
 
-**World scale.** `Render.ModelProjFactor` is the screen px per 3D world unit and is shared by 3D models and in-scene particles. The Engine default is `40.0`; an embedding project may override it consistently for both systems. **1 world unit = 1 hex = 1 m** remains the authoring metric, but the pixel projection factor does not have to equal `MAP_HEX_WIDTH`. A scene-type system that emits within a radius of N units therefore spans N hexes on the ground, matching 3D models authored to the same scale. See [Particle Format And Runtime](../../how-to/content/particle-format.md#runtime-contract) for the complete backend-neutral particle route.
+**World scale.** `Geometry.WorldUnitPixels` is the screen px per 3D world unit and is shared by 3D models and in-scene particles. The default is `32.0`; an embedding project sets one value for both systems. **1 world unit = 1 hex = 1 m** is the authoring metric; on the screen a unit is exactly one hex wide when the setting equals `Geometry.MapHexWidth`. A scene-type system that emits within a radius of N units then spans N hexes on the ground, matching 3D models authored to the same scale. See [Particle Format And Runtime](../../how-to/content/particle-format.md#runtime-contract) for the complete backend-neutral particle route.
 
 ## Embedding-project practices
 
@@ -1243,9 +1232,9 @@ Current embedding projects demonstrate useful composition patterns, but their
 specific settings, effect names, scripts, and acceptance evidence remain
 project-owned:
 
-1. Keep every `Render.Force*` selector false in the ordinary shipping profile.
-   Add narrow backend sub-configs or launch recipes for diagnosis and
-   cross-backend acceptance; set exactly one force selector in each recipe.
+1. Leave `Render.Backend` empty in the ordinary shipping profile. Add narrow
+   sub-configs or launch recipes for diagnosis and cross-backend acceptance, each
+   naming one backend.
 2. Do not copy an older project's render block into a current project. Start
    from the settings generated for the pinned Engine revision, then review each
    override. Backend selectors and model/layout settings have changed over
@@ -1255,7 +1244,7 @@ project-owned:
    project intentionally replaces a minimal base effect, and preserve the
    slot's alpha, depth, descriptor, and uniform contract. These are
    advanced-profile overrides, not changes to the Engine fallback.
-4. Treat `Render.ModelProjFactor` as one project-wide authoring decision shared
+4. Treat `Geometry.WorldUnitPixels` as one project-wide authoring decision shared
    by models and in-scene particles. Changing it is a visible content-scale
    migration; validate representative creatures, attachments, effects, hit
    areas, and map occlusion together.
@@ -1295,8 +1284,7 @@ The `NullRenderer` requested-region sections check row layout, the request-time 
 
 Native tests prove backend-neutral invariants, not a GPU implementation. Pair
 them with a visible target-specific route for every affected implementation:
-Null/headless, OpenGL/WebGL, Direct3D, Vulkan, and SDL_GPU. Direct Metal has no
-implemented route and cannot produce acceptance evidence.
+Null/headless, OpenGL/WebGL, Direct3D, Vulkan, and SDL_GPU.
 
 ## Resource ownership
 
@@ -1603,8 +1591,7 @@ When changing frontend or rendering behavior, verify:
 - Input changes preserve `InputEvent` invariants and client script event mapping.
 - Touch/gamepad changes are platform-neutral unless clearly guarded.
 - Renderer changes are tested on the affected backend: Null/headless,
-  OpenGL/WebGL, Direct3D, Vulkan, or SDL_GPU. Do not count the direct Metal
-  placeholder as implemented coverage.
+  OpenGL/WebGL, Direct3D, Vulkan, or SDL_GPU.
 - Render-target changes preserve stack push/pop behavior and previous-target restoration.
 - Texture orientation changes account for `IsRenderTargetFlipped()` differences
   between OpenGL (flipped) and Direct3D/Vulkan/SDL_GPU (not flipped).

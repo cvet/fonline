@@ -226,7 +226,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("TransparentItemRemainsAvailableToEffectsButNotHitTesting")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 0);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 0);
         wall->SetTargetAlpha(0);
         wall->RefreshSprite();
 
@@ -243,7 +243,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("CompletedFadeShowsTheTargetAlphaAtOnce")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         wall->FadeUp();
         CHECK(wall->IsFading());
         CHECK(wall->GetCurAlpha() == 0);
@@ -264,7 +264,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("CompletedFadeLeavesAFinishingItemAlone")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         wall->Finish();
         wall->CompleteFade();
         CHECK(wall->IsFinishing());
@@ -274,7 +274,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("FinishingItemLetsTheClickThrough")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).size() == 2);
 
         wall->Finish();
@@ -372,7 +372,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         fpos32 initial_position {camera_position()};
         map->ScrollToHex(mpos {12, 12}, {}, 10000, true);
         CHECK(map->IsAutoScrolling());
-        CHECK(map->GetManualScrollSpeed() == client->Settings->Hex.ScrollSpeed);
+        CHECK(map->GetManualScrollSpeed() == client->Settings->View.MapScrollSpeed);
 
         // Ten frames of at most ten 10 ms steps cover 100 px on any machine, short of the edge that clamps the wider screen
         map->SetManualScrollSpeed(100);
@@ -408,7 +408,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
         CHECK(camera_position() == scrolled_position);
         map->SetManualScroll(ScrollDirection::None);
-        map->SetManualScrollSpeed(client->Settings->Hex.ScrollSpeed);
+        map->SetManualScrollSpeed(client->Settings->View.MapScrollSpeed);
         map->SetScreenSize(isize32 {480, 220});
         CHECK(camera_position() == scrolled_position);
         CHECK(map->IsHexInViewArea(mpos {8, 8}));

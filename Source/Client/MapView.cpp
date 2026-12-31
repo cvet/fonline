@@ -9,6 +9,8 @@
 #include "LineTracer.h"
 #include "MapLoader.h"
 #include "ModelInstance.h"
+#include "ModelManager.h"
+#include "ModelSprites.h"
 #include "ResourceDefaults.h"
 #include "SpriteGeometry.h"
 
@@ -22,6 +24,8 @@ static constexpr int32_t LIGHT_COLOR_CHANNEL_MAX {255};
 static constexpr float32_t MAP_DEPTH_RANGE_MARGIN {1000.0f};
 static constexpr isize32 MAP_RENDER_TARGET_PADDING {GameSettings::MAP_HEX_WIDTH, GameSettings::MAP_HEX_LINE_HEIGHT * 2};
 static constexpr timespan LIGHT_TRANSITION_DURATION {std::chrono::milliseconds {200}};
+static constexpr timespan CAMERA_STEP_DURATION {std::chrono::milliseconds {10}};
+static constexpr int32_t CAMERA_MAX_STEPS_PER_FRAME {10};
 
 // A map flush effect may displace its lookup (a screen shake, a heat warp) by a few percent of the view
 static constexpr int32_t MAP_COMPOSITE_MARGIN_DIVISOR {8};
@@ -40,12 +44,18 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     _viewSize = fsize32(_screenSize);
     _scrollCheckEnabled = true;
 
-    SetManualScrollSpeed(_engine->Settings->Hex.ScrollSpeed);
+    SetManualScrollSpeed(_engine->Settings->View.MapScrollSpeed);
     SetSpritesZoom(1.0f);
     SetSpritesZoomTarget(1.0f);
     RefreshMinZoom();
 
     SetMapDayColor(ucolor {255, 255, 255, 255});
+
+#if FO_ENABLE_3D
+    auto model_factory {_engine->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    FO_VERIFY_AND_THROW(model_factory, "Model sprite factory is not registered");
+    _modelQuality = model_factory->GetModelMngr()->GetQuality();
+#endif
 
     isize32 map_rt_size {CalculateMapRenderTargetSize()};
     auto release_targets_on_failure {scope_fail([this]() noexcept { safe_call([this] { DestroyRenderTargets(); }); })};
@@ -53,10 +63,6 @@ MapView::MapView(ptr<ClientEngine> engine, ident_t id, ptr<const ProtoMap> proto
     if (!_engine->Settings->View.MapDirectDraw) {
         _rtMap = _engine->SprMngr.GetRtMngr().CreateRenderTarget(true, map_rt_size, true);
         _rtMap->SetCustomDrawEffect(_engine->EffectMngr.Effects.FlushMap);
-
-        if (!_engine->Settings->View.DisableIndoorMask) {
-            _rtIndoorMask = _engine->SprMngr.GetRtMngr().CreateRenderTarget(false, map_rt_size, false);
-        }
     }
 
     if (!_engine->Settings->View.DisableLighting) {
@@ -799,21 +805,19 @@ void MapView::Process()
 
     // Scroll and zoom
     {
-        timespan fixed_dt {timespan(std::chrono::milliseconds(_engine->Settings->Hex.ScrollFixedDt))};
-        FO_VERIFY_AND_THROW(fixed_dt > timespan::zero, "Map scroll step is not positive", fixed_dt);
-        _scrollDtAccum = std::min(_scrollDtAccum + _engine->GameTime.GetFrameDeltaTime(), timespan(fixed_dt.value() * 10));
+        _scrollDtAccum = std::min(_scrollDtAccum + _engine->GameTime.GetFrameDeltaTime(), timespan(CAMERA_STEP_DURATION.value() * CAMERA_MAX_STEPS_PER_FRAME));
 
         // A frame longer than one step takes every whole step it covers, so the camera speed does not depend on the frame rate
-        if (_scrollDtAccum >= fixed_dt) {
-            int32_t steps {numeric_cast<int32_t>(_scrollDtAccum.value() / fixed_dt.value())};
-            _scrollDtAccum -= timespan(fixed_dt.value() * steps);
-            ProcessZoom(fixed_dt, steps);
-            ProcessScroll(fixed_dt, steps);
+        if (_scrollDtAccum >= CAMERA_STEP_DURATION) {
+            int32_t steps {numeric_cast<int32_t>(_scrollDtAccum.value() / CAMERA_STEP_DURATION.value())};
+            _scrollDtAccum -= timespan(CAMERA_STEP_DURATION.value() * steps);
+            ProcessZoom(steps);
+            ProcessScroll(steps);
         }
     }
 
 #if FO_ENABLE_3D
-    if (_engine->Settings->Render.ModelQuality != MODEL_QUALITY_FIXED) {
+    if (_modelQuality != MODEL_QUALITY_FIXED) {
         ScheduleCritterSprites();
     }
 #endif
@@ -871,23 +875,22 @@ void MapView::ScheduleCritterSprites()
         }
     }
 
-    const auto& render {_engine->Settings->Render};
     float32_t frame_ms {_engine->GameTime.GetFrameDeltaTime().to_ms<float32_t>()};
 #if FO_WEB || FO_IOS || FO_ANDROID
     float32_t cap_ms {};
 #else
-    // Only the desktop loop paces itself to FixedFPS, and only without vertical sync
-    float32_t cap_ms {!render.VSync && render.FixedFPS > 0 ? 1000.0f / numeric_cast<float32_t>(render.FixedFPS) : 0.0f};
+    // Only the desktop loop paces itself to the cap that Render.FrameRateCap starts with, and only without vertical sync
+    int32_t frame_rate_cap {_engine->Settings->Render.VSync ? 0 : GetApp()->GetFrameRateCap()};
+    float32_t cap_ms {frame_rate_cap > 0 ? 1000.0f / numeric_cast<float32_t>(frame_rate_cap) : 0.0f};
 #endif
-    int32_t mode {render.ModelQuality};
-    int32_t level {ResolveModelSpriteLevel(_spriteBudget, mode, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
+    int32_t level {ResolveModelSpriteLevel(_spriteBudget, _modelQuality, visible, GetSpritesZoom() >= 1.75f, frame_ms, cap_ms)};
 
     constexpr array<int32_t, 4> rates {60, 30, 20, 12};
     int32_t rate {rates[numeric_cast<size_t>(level)]};
     // Keep one-shot actions independent of the walking crowd, including when both play on the same actor
     int32_t active_level {std::min(level, MODEL_SPRITE_LEVEL_MEDIUM)};
     int32_t active_rate {std::max(rate, 24)};
-    array<int32_t, 7> levels {mode == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
+    array<int32_t, 7> levels {_modelQuality == MODEL_QUALITY_PERFORMANCE ? MODEL_SPRITE_LEVEL_FULL : MODEL_SPRITE_LEVEL_DETAIL, active_level, active_level, level, active_level, level, level};
     // Off screen script still waits for the events and the end of an action, and movement emits authored footsteps
     array<int32_t, 7> group_rates {60, active_rate, active_rate, rate, 24, 12, 4};
     array<ModelSpriteBatch, 7> policies {};
@@ -895,7 +898,7 @@ void MapView::ScheduleCritterSprites()
     if (level >= MODEL_SPRITE_LEVEL_MEDIUM) {
         policies[3] = ModelSpriteBatch::Background;
     }
-    if (mode == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
+    if (_modelQuality == MODEL_QUALITY_AUTOMATIC && level == MODEL_SPRITE_LEVEL_LOW) {
         policies[2] = ModelSpriteBatch::Moving;
         policies[5] = ModelSpriteBatch::Moving;
     }
@@ -2592,7 +2595,7 @@ void MapView::RecacheScrollBlocks()
     FO_TRACE_ZONE(Map);
 
     irect32 scroll_area {GetScrollAxialArea()};
-    int32_t scroll_block_size {_engine->Settings->Hex.ScrollBlockSize};
+    int32_t scroll_block_size {_engine->Settings->Geometry.ScrollBorderBlockHexes};
 
     // Without a scroll area no cell is blocked; clearing the earlier blocked cells avoids a whole-map pass
     if (scroll_area.is_zero()) {
@@ -2950,8 +2953,8 @@ void MapView::UpdateTransparentEgg(TransparentEggSlot slot)
     ipos32 hex_pos {GetHexMapPos(egg.Hex)};
     int32_t center_x {hex_pos.x + GameSettings::MAP_HEX_WIDTH / 2 + egg.HexOffset.x};
     int32_t center_y {hex_pos.y + GameSettings::MAP_HEX_HEIGHT / 2 + egg.HexOffset.y};
-    float32_t egg_width_ext {egg.ApplySizeExt ? numeric_cast<float32_t>(_engine->Settings->Render.EggEllipseWidthExt) : 0.0f};
-    float32_t egg_height_ext {egg.ApplySizeExt ? numeric_cast<float32_t>(_engine->Settings->Render.EggEllipseHeightExt) : 0.0f};
+    float32_t egg_width_ext {egg.ApplySizeExt ? numeric_cast<float32_t>(_engine->Settings->View.EggEllipseWidthExt) : 0.0f};
+    float32_t egg_height_ext {egg.ApplySizeExt ? numeric_cast<float32_t>(_engine->Settings->View.EggEllipseHeightExt) : 0.0f};
     float32_t radius_w {std::max((numeric_cast<float32_t>(egg.Size.width) + egg_width_ext) * 0.5f, 1.0f)};
     float32_t radius_h {std::max((numeric_cast<float32_t>(egg.Size.height) + egg_height_ext) * 0.5f, 1.0f)};
     _engine->SprMngr.SetEgg(slot, egg.Hex, {numeric_cast<float32_t>(center_x), numeric_cast<float32_t>(center_y)}, {radius_w, radius_h}, egg.Target);
@@ -2982,7 +2985,7 @@ void MapView::DrawMap()
     // Depths are measured from the view's top pixel row, so the range spans what the view can draw, not the whole map: a
     // continent-sized map keeps the precision a small one has. Sprites are rooted at most an atlas page outside the view
     float32_t angle_rad {GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT};
-    float32_t elev_extent {numeric_cast<float32_t>(std::max(_engine->Settings->Render.MapMaxElevation, 0))};
+    float32_t elev_extent {numeric_cast<float32_t>(std::max(_engine->Settings->View.MapMaxElevation, 0))};
     float32_t row_margin {numeric_cast<float32_t>(AppRender::MAX_ATLAS_HEIGHT)};
     float32_t depth_half {(_viewSize.height + row_margin) * std::cos(angle_rad) / std::sin(angle_rad) + std::sin(angle_rad) * elev_extent + MAP_DEPTH_RANGE_MARGIN};
     _engine->SprMngr.GetRender().SetOrthoDepthRange(-depth_half, depth_half);
@@ -3119,17 +3122,13 @@ void MapView::DrawMap()
                 _rtMap->SetCustomDrawEffect(flush_map);
 
                 if (flush_map->IsNeedIndoorMaskTex()) {
-                    if (_rtIndoorMask && !_engine->Settings->View.DisableIndoorMask) {
-                        _engine->SprMngr.GetRtMngr().PushRenderTarget(_rtIndoorMask);
-                        _engine->SprMngr.GetRtMngr().ClearCurrentRenderTarget(ucolor::clear);
-                        FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Roof, "Roof effect is null");
-                        _engine->SprMngr.DrawSprites(_indoorMaskSprites, draw_area, GetMapDepthOriginY(), false, DrawOrderType::Roof, DrawOrderType::Roof4, GetMapDayColor(), _engine->EffectMngr.Effects.Roof);
-                        _engine->SprMngr.GetRtMngr().PopRenderTarget();
-                        flush_map->IndoorMaskTex = _rtIndoorMask->GetTexture();
-                    }
-                    else {
-                        flush_map->IndoorMaskTex = nullptr;
-                    }
+                    PrepareIndoorMaskTarget();
+                    _engine->SprMngr.GetRtMngr().PushRenderTarget(_rtIndoorMask);
+                    _engine->SprMngr.GetRtMngr().ClearCurrentRenderTarget(ucolor::clear);
+                    FO_VERIFY_AND_THROW(_engine->EffectMngr.Effects.Roof, "Roof effect is null");
+                    _engine->SprMngr.DrawSprites(_indoorMaskSprites, draw_area, GetMapDepthOriginY(), false, DrawOrderType::Roof, DrawOrderType::Roof4, GetMapDayColor(), _engine->EffectMngr.Effects.Roof);
+                    _engine->SprMngr.GetRtMngr().PopRenderTarget();
+                    flush_map->IndoorMaskTex = _rtIndoorMask->GetTexture();
                 }
 
                 set_camera_buffer(flush_map, _rtMap);
@@ -3159,6 +3158,21 @@ void MapView::DrawSpriteLayers(const irect32& draw_area)
     ucolor day_color {GetMapDayColor()};
     _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, DrawOrderType::NormalBegin, DrawOrderType::NormalEnd, day_color, _engine->EffectMngr.Effects.Generic);
     _engine->SprMngr.DrawSprites(_mapSprites, draw_area, GetMapDepthOriginY(), true, DrawOrderType::Roof, DrawOrderType::Last, day_color, _engine->EffectMngr.Effects.Roof);
+}
+
+void MapView::PrepareIndoorMaskTarget()
+{
+    auto& rt_mngr {_engine->SprMngr.GetRtMngr()};
+    isize32 map_rt_size {_rtMap->GetSize()};
+
+    if (!_rtIndoorMask) {
+        _rtIndoorMask = rt_mngr.CreateRenderTarget(false, map_rt_size, false);
+    }
+    else if (_rtIndoorMask->GetSize() != map_rt_size) {
+        // A resize replaces the texture that the flush effects still hold from the last frame
+        _engine->EffectMngr.ClearIndoorMaskTexture(_rtIndoorMask->GetTexture());
+        rt_mngr.ResizeRenderTarget(_rtIndoorMask, map_rt_size);
+    }
 }
 
 auto MapView::GetMapCompositeRect(const irect32& draw_area, isize32 target_size) noexcept -> irect32
@@ -3313,13 +3327,13 @@ void MapView::DrawViewAreaMask(const irect32& draw_area)
 }
 
 // Each step covers a share of the way that is still left, so several steps in one frame compound instead of adding up
-static auto GetEasedShare(int32_t speed, timespan step_dt, int32_t steps) -> float32_t
+static auto GetEasedShare(int32_t speed, int32_t steps) -> float32_t
 {
-    float32_t step_share {std::clamp(numeric_cast<float32_t>(speed) / 10.0f * step_dt.to_sec<float32_t>(), 0.0f, 1.0f)};
+    float32_t step_share {std::clamp(numeric_cast<float32_t>(speed) / 10.0f * CAMERA_STEP_DURATION.to_sec<float32_t>(), 0.0f, 1.0f)};
     return 1.0f - std::pow(1.0f - step_share, numeric_cast<float32_t>(steps));
 }
 
-void MapView::ProcessScroll(timespan step_dt, int32_t steps)
+void MapView::ProcessScroll(int32_t steps)
 {
     bool is_manual_scrolling {IsManualScrolling()};
 
@@ -3330,7 +3344,7 @@ void MapView::ProcessScroll(timespan step_dt, int32_t steps)
     fpos32 scroll {};
 
     if (_autoScrollActive) {
-        float32_t scroll_share {GetEasedShare(_autoScrollSpeed, step_dt, steps)};
+        float32_t scroll_share {GetEasedShare(_autoScrollSpeed, steps)};
         scroll.x = lerp(0.0f, _autoScrollOffset.x, scroll_share);
         scroll.y = lerp(0.0f, _autoScrollOffset.y, scroll_share);
 
@@ -3365,7 +3379,7 @@ void MapView::ProcessScroll(timespan step_dt, int32_t steps)
         }
 
         float32_t zoom {GetSpritesZoom()};
-        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * step_dt.to_sec<float32_t>() * numeric_cast<float32_t>(steps)};
+        float32_t scroll_step {numeric_cast<float32_t>(GetManualScrollSpeed()) / zoom * CAMERA_STEP_DURATION.to_sec<float32_t>() * numeric_cast<float32_t>(steps)};
         scroll.x *= scroll_step;
         scroll.y *= scroll_step;
     }
@@ -3383,7 +3397,7 @@ void MapView::ChangeZoom(float32_t new_zoom, fpos32 anchor)
     SetSpritesZoomTarget(new_zoom);
 }
 
-void MapView::ProcessZoom(timespan step_dt, int32_t steps)
+void MapView::ProcessZoom(int32_t steps)
 {
     if (!_engine->Settings->View.MapZoomEnabled) {
         return;
@@ -3411,7 +3425,7 @@ void MapView::ProcessZoom(timespan step_dt, int32_t steps)
     if (init_zoom >= min_zoom && init_zoom <= max_zoom) {
         constexpr float32_t zoom_stop_bias {0.001f};
 
-        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, GetEasedShare(_engine->Settings->Hex.ZoomSpeed, step_dt, steps))};
+        float32_t new_zoom {lerp(init_zoom, clamped_target_zoom, GetEasedShare(_engine->Settings->View.MapZoomSpeed, steps))};
 
         if (std::abs(new_zoom - clamped_target_zoom) < zoom_stop_bias) {
             new_zoom = clamped_target_zoom;
@@ -3736,13 +3750,22 @@ auto MapView::AddCritterInternal(ptr<CritterHexView> cr) -> ptr<CritterHexView>
     cr->SetMapId(GetId());
     cr->Init();
 
-    AddCritterToField(cr);
+#if FO_ENABLE_3D
+    // The game client starts the model of an arrived critter itself, while the mapper has no arrival
+    if (auto model {cr->GetModel()}; model && _mapperMode) {
+        model->PrewarmParticles();
+        model->StartMeshGeneration();
+    }
+#endif
 
+    // The cells, the light and the sprites only borrow the view, so the map owns it before they do
     vec_add_unique_value(_critters, cr.hold_ref());
 
     if (cr->GetId()) {
         _crittersMap.emplace(cr->GetId(), cr);
     }
+
+    AddCritterToField(cr);
 
     return cr;
 }
@@ -4299,12 +4322,12 @@ auto MapView::FindPath(nptr<CritterHexView> find_cr, mpos start_hex, mpos& targe
     input.ToHex = target_hex;
     input.ToHexOffset = target_hex_offset;
     input.MapSize = _mapSize;
-    input.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
-    input.EnclosureProbeLimit = _engine->Settings->Geometry.PathFindEnclosureProbe;
-    input.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
+    input.MaxLength = _engine->Settings->Movement.MaxPathFindLength;
+    input.EnclosureProbeLimit = _engine->Settings->Movement.PathFindEnclosureProbe;
+    input.CritterDetour = _engine->Settings->Movement.PathFindCritterDetour;
     input.Cut = cut < 0 ? 0 : cut;
     input.Multihex = multihex;
-    input.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
+    input.FreeMovement = _engine->Settings->Movement.FreeMovement;
 
     input.CheckHex = [&](mpos hex) -> HexBlockResult {
         const auto& cell {_hexField->GetCellForReading(hex)};
@@ -4654,19 +4677,20 @@ void MapView::SetDayColors(ucolor map_color, int32_t map_light_capacity, int32_t
     int32_t clamped_map_light_capacity {std::clamp(map_light_capacity, 0, LIGHT_CAPACITY_MAX)};
     int32_t clamped_global_light_capacity {std::clamp(global_light_capacity, 0, LIGHT_CAPACITY_MAX)};
 
+    // A setter runs scripts that may throw after the value is stored, so the lights are marked first
     if (GetMapDayColor() != map_color) {
-        SetMapDayColor(map_color);
         _needReapplyLights = true;
+        SetMapDayColor(map_color);
     }
 
     if (GetMapDayLightCapacity() != clamped_map_light_capacity) {
-        SetMapDayLightCapacity(clamped_map_light_capacity);
         _needReapplyLights = true;
+        SetMapDayLightCapacity(clamped_map_light_capacity);
     }
 
     if (GetGlobalDayLightCapacity() != clamped_global_light_capacity) {
-        SetGlobalDayLightCapacity(clamped_global_light_capacity);
         _needReapplyLights = _needReapplyLights || _globalLights != 0;
+        SetGlobalDayLightCapacity(clamped_global_light_capacity);
     }
 }
 

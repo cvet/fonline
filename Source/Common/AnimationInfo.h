@@ -58,6 +58,8 @@ struct ModelAnimationInfo
 {
     ModelBounds3D ModelBounds {};
     ModelBounds3D ViewBounds {};
+    // The first authored clip, which poses the model outside the game world; None for a model without clips
+    pair<CritterStateAnim, CritterActionAnim> RestingAnimation {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, timespan> AnimationDurations {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, ModelBounds3D> AnimationBounds {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, vector<ModelAnimationInfoEvent>> AnimationEvents {};

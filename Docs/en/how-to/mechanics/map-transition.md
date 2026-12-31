@@ -248,7 +248,7 @@ error=GenericException: Critter data base loading error
 error=GenericException: Cannot restore critter on stored map
 ```
 
-The client scenario starts the server with the `RecipeNetworkTests` sub-config (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `Server.DbStorage = Memory`), waits for `map_transition_waiting_for_client` and starts a headless client with the `RecipeClient` sub-config. The test waits for the player's critter on the yard, walks it to the hall pad and requires two transfers, the second from the yard, and the client's `map_transition_client_map_loaded` report.
+The client scenario starts the server with the `RecipeNetworkTests` sub-config (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `DataBase.Storage = Memory`), waits for `map_transition_waiting_for_client` and starts a headless client with the `RecipeClient` sub-config. The test waits for the player's critter on the yard, walks it to the hall pad and requires two transfers, the second from the yard, and the client's `map_transition_client_map_loaded` report.
 
 To run the in-process suite against an existing bake, from the build directory (PowerShell; on Linux use `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
 
@@ -256,7 +256,7 @@ To run the in-process suite against an existing bake, from the build directory (
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "map_transition."
 ```
 
-The restart pair uses `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` with the filters `map_transition_restart_write.` and then `map_transition_restart_verify.` on the same directory.
+The restart pair uses `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` with the filters `map_transition_restart_write.` and then `map_transition_restart_verify.` on the same directory.
 
 ## Managed C#
 

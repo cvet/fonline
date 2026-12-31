@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-model-format-animation","locale":"ru","source_path":"Docs/en/reference/model-format/animation.md","source_sha256":"b6f57bc5680bd0e1413bd3e1859d983ba932877a171b087d95995bd196cf1b75"} -->
+<!-- docs-translation: {"document_id":"generated-model-format-animation","locale":"ru","source_path":"Docs/en/reference/model-format/animation.md","source_sha256":"9255abbbb3f6e5df6530f6508969352f81500eba93deb8abadd695067b0fc33e"} -->
 
 # Директивы анимации моделей
 
@@ -26,9 +26,9 @@ generated: true
 | <code>ActionAnimEqual</code> | <code>ActionAnimEqual &lt;from-action&gt; &lt;to-action&gt;</code> | Определяет одношаговый action-animation alias. | Alias применяется один раз до exact lookup и имеет приоритет над exact source-key entry. |
 | <code>DisableAnimationInterpolation</code> | <code>DisableAnimationInterpolation</code> | Отключает keyframe interpolation model animation controller. | Registered controller выполняет sampling без interpolation. |
 | <code>DisableBackwardAnim</code> | <code>DisableBackwardAnim</code> | Выбирает контекст движения вперёд вместо движения назад. | Движение использует контекст движения вперёд, а SetMoveDir также выравнивает направление взгляда; идентификаторы анимаций выбирает проект. |
-| <code>RotationBone</code> | <code>RotationBone &lt;bone&gt;</code> | Выбирает проверенную torso/body rotation bone и включает movement overlay controller. | Look/move directions могут различаться; body и настроенные head bones получают directional rotation, пока movement/turn animations идут на overlay controller. |
+| <code>RotationBone</code> | <code>RotationBone &lt;bone&gt; &lt;share&gt;</code> | Поворачивает проверенную кость на долю из (0, 1] угла между направлениями взгляда и движения и включает movement overlay controller; для нескольких костей повторите директиву. | Look/move directions могут различаться; каждая rotation bone берёт свою долю вокруг оси X родительского сустава. Movement overlay задаёт позу костей, которые не несёт ни одна rotation bone, и события клипов этих костей приходят от него. |
 | <code>IkChain</code> | <code>IkChain &lt;name&gt; &lt;start-bone&gt; &lt;mid-bone&gt; &lt;end-bone&gt;</code> | Объявляет именованную двухкостную конечность модели: end bone спускается от mid bone, а mid bone — от start bone. | Когда модель посажена на seat, владелец которого объявил SeatIk для этого имени цепочки, конечность сгибается two-bone IK так, что начало end bone приходит в целевую кость; плоскость сгиба следует оценённой позе. Непосаженные модели объявление игнорируют. |
-| <code>SteerBone</code> | <code>SteerBone &lt;bone&gt; &lt;X&#124;Y&#124;Z&#124;-X&#124;-Y&#124;-Z&gt; &lt;max-degrees&gt;</code> | Поворачивает кость вокруг собственной оси на угол руления модели, ограниченный (0, 90] градусов; не больше шести костей на модель и никогда не rotation bone. | Угол руления следует за курсом, который модели ещё нужно довернуть до направления движения: быстро, пока поворот растёт, и медленно, пока он успокаивается; применяется поверх играющего клипа в пространстве сустава. |
+| <code>DrivenBone</code> | <code>DrivenBone &lt;bone&gt; &lt;X&#124;Y&#124;Z&#124;-X&#124;-Y&#124;-Z&gt; &lt;max-degrees&gt;</code> | Позволяет скриптам поворачивать кость вокруг её собственной оси в пределах (0, 180] градусов; кость не может быть одновременно rotation bone и driven bone, а вместе тех и других в модели не больше восьми. | Перед каждой позой, продвигающей время, клиент запрашивает у Game.OnCritterAnimationDrivenBone угол каждой driven bone модели существа и накладывает его поверх текущего клипа в пространстве сустава. Без обработчика кость остаётся в позе клипа. |
 
 ## Отделение от 2D root motion
 

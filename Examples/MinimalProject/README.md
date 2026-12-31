@@ -66,7 +66,7 @@ If a check fails, work through these stages in order.
 
 ## Settings and local channel key
 
-An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so `FOnlineStarter.fomain` authors what the run needs. `Server.ProtoMapGridType` and `Server.MapInstanceGridType` have no valid zero value. `ServerNetwork.ChannelSecretKey` is required because every connection runs the secure channel, in-process ones included, even in the `StarterSmoke` sub-config with `ServerNetwork.DisableNetworking = True`.
+An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so `FOnlineStarter.fomain` authors what the run needs. `Server.FrameTimePeriodUs` and `ServerNetwork.PingPeriodMs` have no valid zero value. `ServerNetwork.ChannelSecretKey` is required because every connection runs the secure channel, in-process ones included, even in the `StarterSmoke` sub-config with `ServerNetwork.DisableNetworking = True`.
 
 The `ProvisionStarterChannelKey` target, which `BakeResources` depends on, runs `Engine/BuildTools/secure_channel_key.py ensure-pair` and keeps a throwaway pair, `Workspace/StarterChannel.key` and `Workspace/StarterChannel.pub`, in the ignored `Workspace/` directory. The config reads the secret at run time through `$TARGET_FILE{Workspace/StarterChannel.key}`. This is a local test identity, never a production key. `run_starter_smoke.py` stops with an instruction when the key is missing.
 

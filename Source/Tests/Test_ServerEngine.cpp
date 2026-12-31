@@ -490,7 +490,7 @@ static void CheckServerSimulationOwnership(Server& server)
         {
             auto other_settings {MakeServerTestSettings()};
             BakerTests::OverrideSetting(other_settings.ServerNetwork.DisableNetworking, true);
-            BakerTests::OverrideSetting(other_settings.Network.DisableInterthreadCommunication, true);
+            BakerTests::OverrideSetting(other_settings.ServerNetwork.DisableInterthreadTransport, true);
             auto other {ServerEngineTests::MakeServerEngine(other_settings)};
             auto shutdown {scope_exit([&other]() noexcept { safe_call([&other] { other->Shutdown(); }); })};
             string other_startup_error {ServerEngineTests::WaitForServerStart(other)};
@@ -691,7 +691,7 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
 
     auto settings {MakeServerTestSettings()};
 #if FO_DATABASE_SQLITE
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", fs::path_to_string(snapshot_root)).str());
+    BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}", fs::path_to_string(snapshot_root)).str());
 #endif
 
     ScriptFuncDesc event_desc {};
@@ -971,7 +971,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", source_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}", source_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings)};
 
         string startup_error {ServerEngineTests::WaitForServerStart(server)};
@@ -1026,7 +1026,7 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // A state that disagrees with its payload must fail before gameplay hooks run
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto mismatched_state {captured_state};
         mismatched_state.LastEntityId = ident_t {captured_state.LastEntityId.underlying_value() + 1};
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {mismatched_state, captured_payload})};
@@ -1042,13 +1042,13 @@ TEST_CASE("ServerEngineSnapshotRoundTripsThroughFreshSQLiteSession")
     {
         // An empty payload is rejected at construction rather than producing an empty world
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", (storage_root / "empty-payload").generic_string()).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}", (storage_root / "empty-payload").generic_string()).str());
         CHECK_THROWS_AS(ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, {}}), ServerSnapshotException);
     }
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}", restored_storage.generic_string()).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}", restored_storage.generic_string()).str());
         auto server {ServerEngineTests::MakeServerEngine(settings, ServerSnapshotRestore {captured_state, captured_payload})};
 
         auto shutdown {scope_exit([&server]() noexcept {
@@ -1090,7 +1090,7 @@ TEST_CASE("ServerEngineSnapshotRestoresEntityTimersBeforeInitEvents")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/source", storage_root).str());
         auto server {MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForServerStart(server).empty());
@@ -1123,7 +1123,7 @@ TEST_CASE("ServerEngineSnapshotRestoresEntityTimersBeforeInitEvents")
     }
 
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/restored", storage_root).str());
     auto server {MakeServerEngine(settings, ServerSnapshotRestore {state, payload})};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerStart(server).empty());
@@ -1157,7 +1157,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/source", storage_root).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/source", storage_root).str());
         auto server {MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(WaitForServerStart(server).empty());
@@ -1223,7 +1223,7 @@ TEST_CASE("ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution")
     }
 
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, strex("SQLite {}/restored", storage_root).str());
+    BakerTests::OverrideSetting(settings.DataBase.Storage, strex("SQLite {}/restored", storage_root).str());
     SECTION("RejectMalformedStateBeforeRestoringDatabase")
     {
         SECTION("NegativeSubMillisecondDelay")
@@ -1592,11 +1592,85 @@ TEST_CASE("ServerEngineWritesHealthFile")
 TEST_CASE("ServerEngineShutdownIsSafeAfterStartupFailure")
 {
     // Shutdown must be safe on an engine whose startup aborted before the worker pool existed; an unrecognized
-    // DbStorage reproduces that state deterministically
+    // DataBase.Storage reproduces that state deterministically
     auto settings {MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.DbStorage, string {"UnreachableStorageForTest"});
+    BakerTests::OverrideSetting(settings.DataBase.Storage, string {"UnreachableStorageForTest"});
 
     CheckServerStartupFailsSafely(settings);
+}
+
+TEST_CASE("ServerEngineStartupRefusesPeriodsAndLimitsThatCannotWork")
+{
+    auto settings {MakeServerTestSettings()};
+    string setting_name {};
+
+    SECTION("NegativeMessagesPerPass")
+    {
+        BakerTests::OverrideSetting(settings.ServerNetwork.MaxMessagesPerProcessPass, -1);
+        setting_name = SettingNames::ServerNetwork_MaxMessagesPerProcessPass;
+    }
+    SECTION("ZeroPingPeriod")
+    {
+        BakerTests::OverrideSetting(settings.ServerNetwork.PingPeriodMs, 0);
+        setting_name = SettingNames::ServerNetwork_PingPeriodMs;
+    }
+    SECTION("ZeroFrameTimePeriod")
+    {
+        BakerTests::OverrideSetting(settings.Server.FrameTimePeriodUs, 0);
+        setting_name = SettingNames::Server_FrameTimePeriodUs;
+    }
+
+    std::atomic_bool setting_named {};
+    auto previous_exception_callback {exceptions::get_callback()};
+    auto capture_exception {[&setting_named, &setting_name, previous_exception_callback](string_view message, const stack_trace::catched_data& trace, bool fatal) {
+        if (message.find(setting_name) != string_view::npos) {
+            setting_named = true;
+        }
+
+        if (previous_exception_callback) {
+            previous_exception_callback(message, trace, fatal);
+        }
+    }};
+    exceptions::set_callback(std::move(capture_exception));
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    CheckServerStartupFailsSafely(settings);
+    CHECK(setting_named.load());
+}
+
+TEST_CASE("ServerEngineAdvancesTheFrameTimeAtAPeriodInMicroseconds")
+{
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.FrameTimePeriodUs, 50000);
+    auto server {ServerEngineTests::MakeServerEngine(settings)};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    nanotime begin {nanotime::now()};
+    nanotime deadline {begin + std::chrono::seconds {30}};
+
+    for (int32_t advances {0}; advances < 3; advances++) {
+        nanotime frame_time {server->GameTime.GetFrameTime()};
+
+        while (server->GameTime.GetFrameTime() == frame_time && nanotime::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+    }
+
+    // Two whole periods lie between three advances, so a loaded machine only makes this longer
+    nanotime end {nanotime::now()};
+    CHECK(end - begin >= timespan {std::chrono::milliseconds {100}});
+    CHECK(end < deadline);
 }
 
 #if FO_DATABASE_JSON
@@ -1623,7 +1697,7 @@ TEST_CASE("ServerReloadsAPersistedWorldFromDisk")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
 
         auto server {ServerEngineTests::MakeServerEngine(settings)};
         string startup_error {ServerEngineTests::WaitForServerStart(server)};
@@ -1654,7 +1728,7 @@ TEST_CASE("ServerReloadsAPersistedWorldFromDisk")
 
     {
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
 
         auto server {ServerEngineTests::MakeServerEngine(settings)};
         string startup_error {ServerEngineTests::WaitForServerStart(server)};
@@ -1718,7 +1792,7 @@ TEST_CASE("ServerShutdownPreservesPersistentCustomEntityTreesAcrossRestarts")
     for (int32_t attempt {0}; attempt < 3; attempt++) {
         INFO(attempt);
         auto settings {MakeServerTestSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, strex("JSON {}", storage_dir.generic_string()).str());
+        BakerTests::OverrideSetting(settings.DataBase.Storage, strex("JSON {}", storage_dir.generic_string()).str());
         auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerEngineTests::MakeServerTestResources(ServerTestScriptMode::Default, metadata))};
         auto shutdown {scope_exit([&server]() noexcept {
             safe_call([&server] {
@@ -3687,7 +3761,7 @@ TEST_CASE("CompleteConfigKeepsMissingGameSettingsZero")
     auto profile_source {MakeServerTestSettings()};
     string profile {};
 
-#define SETTING(type, group, name, ...) profile += strex("{}={}\n", SettingNames::group##_##name, profile_source.group.name).str()
+#define SETTING(type, group, name, ...) BakerTests::AppendConfigBakerSetting(profile, SettingNames::group##_##name, profile_source.group.name)
 #define SETTING_GROUP(group, ...)
 #define SETTING_GROUP_END(group)
 #include "Settings.inc"

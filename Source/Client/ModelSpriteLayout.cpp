@@ -225,12 +225,12 @@ auto SelectModelViewBounds(const ModelBounds3D& idle_bounds, const optional<Mode
     return active_layout->ViewRect.y > idle_layout->ViewRect.y ? *active_animation_bounds : idle_bounds;
 }
 
-auto ResolveModelSpriteMaxLogicalFrame(int32_t max_texture_width, int32_t max_texture_height, int32_t device_atlas_width, int32_t device_atlas_height) -> isize32
+auto ResolveModelSpriteMaxLogicalFrame(int32_t max_texture_size, int32_t device_atlas_width, int32_t device_atlas_height) -> isize32
 {
     // The floor is applied last: one grid step must stay allocatable however small the setting or the device atlas is
     constexpr int32_t min_texture {MODEL_SPRITE_FRAME_SCALE * MODEL_SPRITE_FRAME_ALIGNMENT};
-    int32_t texture_width {max_texture_width};
-    int32_t texture_height {max_texture_height};
+    int32_t texture_width {max_texture_size};
+    int32_t texture_height {max_texture_size};
 
     if (device_atlas_width > 0) {
         texture_width = std::min(texture_width, device_atlas_width);

@@ -1557,7 +1557,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 104"
+            "MigrationRule Version 0 0 105"
           ]
         }
       ]
@@ -1944,7 +1944,7 @@
       "id": "image-format.runtime.atlas",
       "name": "Atlas upload, polygon draw, border, and hit mask",
       "stability": "experimental",
-      "requirement": "Positive-size RGBA frames are placed in the requested AtlasType, uploaded with duplicated one-pixel filtering edges, and converted to a SpriteHitValue hit mask. Ordinary full-image draws submit the baked indexed silhouette when present; crops, tiled and padded draws, fonts, blits, model sprites, and particles retain rectangular paths.",
+      "requirement": "Positive-size RGBA frames are placed in the requested AtlasType, uploaded with duplicated one-pixel filtering edges, and converted to a hit mask of the pixels whose alpha is above Render.SpriteHitAlphaThreshold. Ordinary full-image draws submit the baked indexed silhouette when present; crops, tiled and padded draws, fonts, blits, model sprites, and particles retain rectangular paths.",
       "rationale": "Mesh geometry changes fill and submission cost without changing atlas pixels, picking, logical scaling, or specialized rectangular rendering contracts.",
       "source": [
         {
@@ -2282,5 +2282,5 @@
       "internal": 8
     }
   },
-  "contract_digest": "b950b17522640d6d5b9f3ef6e3d7bc7ee540cc983708d3dcc4bc3a6df26e2097"
+  "contract_digest": "566b4b64e257d6435b00c4a824749725c381217c28191c9ebb2cd99f73f8e239"
 }

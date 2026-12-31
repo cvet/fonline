@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/workstation-setup.html
 ---
 
 # Подготовка рабочей станции для проекта FOnline
-<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"bf2884f377a223c9036f0b0f51f0536fbc15d541b84a0c88ad10e07dd4304a25"} -->
+<!-- docs-translation: {"document_id":"project-workstation-setup","locale":"ru","source_path":"Docs/en/how-to/project/workstation-setup.md","source_sha256":"75a4089b166c2866e1ad01a15e89148ed81b96c240210298d2222d517a7294cd"} -->
 Это руководство готовит машину с Windows или Linux (и macOS в той мере, в какой
 её поддерживают инструменты Engine) до того, как игровая команда создаст или
 склонирует репозиторий, встраивающий Engine. Здесь перечислены инструменты для
@@ -75,7 +75,7 @@ AngelScript не требует ничего сверх базового наб�
 | Toolchain Linux | GCC 13 или новее либо Clang 20 или новее. | `g++ --version` или `clang++ --version` |
 | Toolchain macOS | Xcode с инструментами командной строки (проверка configure принимает любой AppleClang). | `xcode-select -p` |
 | Ninja | Если preset выбирает генератор Ninja, для Web- и Android-сборок BuildTools и для библиотек нативных скриптов бейкера, настроенного другим генератором. Preset `linux` в `Examples/MinimalProject` использует `Ninja Multi-Config`; группа Linux `common-packages` устанавливает `ninja-build`, поэтому он приходит с любой группой пакетов. Инструменты CMake в Visual Studio поставляют копию, которую BuildTools находит в Windows. | `ninja --version` |
-| .NET SDK | Только для Managed C#. SDK должен поддерживать `ManagedScript.TargetFramework` проекта; примеры используют `net10.0`, а CI Engine устанавливает `10.0.x`. | `dotnet --list-sdks` |
+| .NET SDK | Только для Managed C#. SDK должен собирать `net10.0`, framework поставляемой среды выполнения; CI Engine устанавливает `10.0.x`. | `dotnet --list-sdks` |
 | `llvm-nm` | Managed C# в Windows. Установите компонент Visual Studio «C++ Clang tools for Windows» или LLVM либо задайте `FO_MANAGED_NM`. | `llvm-nm --version` |
 | Node.js и JDK | Только для Web-сборок. Группа Linux `web-packages` устанавливает `nodejs`, `default-jre` и `ninja-build`; маршрут Windows устанавливает только SDK. | `node --version`, `java -version` |
 | JDK 17 | Только для Android-сборок (`openjdk-17-jdk` в группе Linux `android-packages`, которая устанавливает и `ninja-build`). | `java -version` |

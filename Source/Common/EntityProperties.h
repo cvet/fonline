@@ -394,7 +394,7 @@ public:
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(ScrollDirection, ManualScroll);
     ///@ ApiContract script.property.Map.ManualScrollSpeed experimental Since=2026.1.180-dev
-    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling
+    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the View.MapScrollSpeed setting and zero stops manual scrolling
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(int32_t, ManualScrollSpeed);
 };

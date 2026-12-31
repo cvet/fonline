@@ -623,7 +623,7 @@ RUSSIAN_REPLACEMENTS = {
     "Support policy": "Политика поддержки",
     "Source manifest": "Исходный манифест",
     "Contract digest": "Digest контракта",
-    "Resource": "Ресурс",
+    "| Resource |": "| Ресурс |",
     "Whole resource buffered": "Весь ресурс буферизуется",
     "Container audio decoded": "Аудио контейнера декодируется",
     "Runtime side": "Сторона выполнения",

@@ -264,21 +264,21 @@ escape between the accept callback and io-thread teardown. Repeated `Shutdown()`
 
 The server runtime bounds admission and lifetime before login:
 
-- `ServerNetwork.HandshakeTimeout` is an absolute deadline from transport creation through the secure and application handshakes. Incoming progress cannot refresh it;
-- `ServerNetwork.LoginTimeout` limits time without meaningful pre-login progress (0 disables it). The handshake and
+- `ServerNetwork.HandshakeTimeoutMs` is an absolute deadline from transport creation through the secure and application handshakes. Incoming progress cannot refresh it;
+- `ServerNetwork.LoginTimeoutMs` limits time without meaningful pre-login progress (0 disables it). The handshake and
   newly served update-file bytes count as progress, while successful authentication ends pre-login tracking;
   repeated ranges, empty updater requests, remote calls (including failed authentication attempts), and transport
   pings do not count. Served ranges are tracked per connection as a bounded set: past 1024 disjoint ranges a new
   one absorbs the gap to its neighbour, so peer-chosen offsets cannot grow it. This lets a legitimate updater
   continue while preventing messages that do not advance authentication or transfer state from retaining an
   unauthenticated slot;
-- `ServerNetwork.InactivityDisconnectTime` limits silence between any inbound messages;
+- `ServerNetwork.InactivityTimeoutMs` limits silence between any inbound messages;
 - `ServerNetwork.MaxPreLoginConnections` caps sessions before `ServerConnection`, RPC state, `Player`, and worker-job allocation. `MaxConnections` and `MaxPlayers` independently cap total connections and logged-in players;
 - `ServerNetwork.NewConnectionRatePerSec` caps accepts from one source in each one-second window. The source-state table also refuses new identities at its fixed capacity.
 
 The defaults are 15000 milliseconds for the absolute handshake, 300000 milliseconds between login progress, 60000 milliseconds for inbound silence, 100 pre-login sessions, 900 logged-in players, 1000 total connections, and 20 new connections per source each second. The separate pre-login ceiling preserves the remaining total capacity for established players. Zero retains the explicit unlimited configuration for each setting.
 
-A connection that completed its handshake, including a pre-login updater connection, is also dropped when it stops answering pings. `ServerNetwork.ClientPingTime` sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy. A ping waits behind whatever the connection queued before it, so the server sizes updater responses to the link and does not apply this watchdog or the inactivity limit while the peer still takes such a response, see [resumable file transfer](../runtime/client-updater.md#resumable-file-transfer).
+A connection that completed its handshake, including a pre-login updater connection, is also dropped when it stops answering pings. `ServerNetwork.PingPeriodMs`, which must be above 0, sets the interval; if the previous ping remains unanswered when the next one is due, the server records `PingTimeout` and hard-disconnects the connection. The in-process interthread transport opts out of this watchdog because its peer lifetime is explicit through the callback channel and a busy shared process can delay both ends together; closing either interthread endpoint still disconnects its peer immediately. It is still pinged for latency measurement, but a late answer merely postpones the next ping. `NeedPing()` schedules both transports; `NeedsPingWatchdog()` selects the disconnect policy. A ping waits behind whatever the connection queued before it, so the server sizes updater responses to the link and does not apply this watchdog or the inactivity limit while the peer still takes such a response, see [resumable file transfer](../runtime/client-updater.md#resumable-file-transfer).
 
 The server pairs `RegisterPingRequest` with `RegisterPingAnswer` and smooths the measured round trip in `GetRoundTrip()`. Unpaired answers are ignored. Because the client answers from its frame loop, this is an upper bound including client scheduling, not pure wire latency. It is zero before the first answer and is never chosen by the client.
 
@@ -322,17 +322,17 @@ The client starts predicting its own movement before its `SendCritterMove` reach
 
 The view captures the plan's local origin before `StopMoving()` clears its server revision. Completion of a server-supplied NPC plan does not report an arrival.
 
-The maximum fast-forward is `min(round trip / 2, Server.MoveFinishCatchUpMaxMs) + Server.CritterMovingPeriodMs`; without a measured round trip only the movement period applies. An early, stale, invalid, or superseded report is rejected. The connection's message order ensures arrival reconciliation completes before an action request behind it is processed. Ordinary arrival sends no redundant position broadcast; a correction is broadcast only if the reconciled hex differs from the plan's end hex. See [Server Runtime](../runtime/server.md#an-arrival-the-client-predicted-is-reconciled-before-the-request-behind-it).
+The maximum fast-forward is `min(round trip / 2, ServerMovement.FinishCatchUpMaxMs) + ServerMovement.UpdatePeriodMs`; without a measured round trip only the movement period applies. An early, stale, invalid, or superseded report is rejected. The connection's message order ensures arrival reconciliation completes before an action request behind it is processed. Ordinary arrival sends no redundant position broadcast; a correction is broadcast only if the reconciled hex differs from the plan's end hex. See [Server Runtime](../runtime/server.md#an-arrival-the-client-predicted-is-reconciled-before-the-request-behind-it).
 
 A **held direction** uses one far-traced, leased plan. `SendCritterMove` carries its client number and lease in projected path distance; the server and observers stop at that boundary. While held, `SendCritterMoveLease {map, critter, plan number, lease distance, sender ms}` renews a few steps ahead. The server adjusts for its projected start distance from the client's and forwards `CritterMoveLease {critter, movement revision, lease distance, sender ms}`; observers require the matching revision ([ClientRuntime.md](../runtime/client.md#held-direction-movement)). Like clicks, this shares a timeline. Uplink stalls stop remote copies at the lease; disconnect stops the server plan. A release arriving after that end reconciles along the player's finished plan ([ServerRuntime.md](../runtime/server.md#movement-and-authoritative-state)).
 
-**Lateness:** `SendCritterMove`, `SendStopCritterMove`, `SendCritterMoveLease`, `CritterMove`, `CritterMoveLease` and both `Ping` directions end with sender monotonic milliseconds. `LinkDelayEstimator` measures excess over the median transit in `Network.LinkDelayWindowMs`; idle pings preserve the pre-stall baseline. Plans/renewals late by at least `Network.MoveLateCatchUpMinMs` catch up ([ClientRuntime.md](../runtime/client.md#late-plans-catch-up)). Stamps outside ±9223372036854 ms raise `Sender timestamp is outside the native clock range` before sample mutation; lateness is clamped to 0…9223372036854 ms for native nanosecond storage. `CritterMove` also carries the server movement revision and lease (zero plays to the end). These fields changed movement/Ping wire formats and compatibility.
+**Lateness:** `SendCritterMove`, `SendStopCritterMove`, `SendCritterMoveLease`, `CritterMove`, `CritterMoveLease` and both `Ping` directions end with sender monotonic milliseconds. `LinkDelayEstimator` measures excess over the median transit in `Network.LinkDelayWindowMs`; idle pings preserve the pre-stall baseline. Plans/renewals late by at least `Network.LinkDelayLateMs` catch up ([ClientRuntime.md](../runtime/client.md#late-plans-catch-up)). Stamps outside ±9223372036854 ms raise `Sender timestamp is outside the native clock range` before sample mutation; lateness is clamped to 0…9223372036854 ms for native nanosecond storage. `CritterMove` also carries the server movement revision and lease (zero plays to the end). These fields changed movement/Ping wire formats and compatibility.
 
 Movement and lease transport stamps use `nanotime::now()` at encoding, in the same clock domain as Ping. Pausing or clamping `GameTime` must not appear as excess network transit. Movement elapsed time and lease progress still use the simulation clock; transport stamping does not advance them or change the wire layout.
 
 ### Movement synchronization trace
 
-`Network.MoveSyncTrace` (off by default, too verbose for production) makes the server and every client write
+`Movement.SyncTrace` (off by default, too verbose for production) makes the server and every client write
 one `MOVESYNC` log line per movement synchronization event, so the three views of one critter — where the
 server holds it, where its own client draws it, and where another client sees it — can be laid side by side
 after a run. The line is a format rather than prose, written by `TraceMoveSync` (`Movement.h`):
@@ -377,7 +377,7 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 |---|---|
 | `None` | still connected |
 | `ClientClosed` | the transport reported that the peer disappeared; voluntary quit and lost network are indistinguishable here |
-| `InactivityTimeout` | no inbound message before `InactivityDisconnectTime` |
+| `InactivityTimeout` | no inbound message for `ServerNetwork.InactivityTimeoutMs` |
 | `PingTimeout` | the previous ping was not answered |
 | `LoginTimeout` | the absolute handshake deadline or progress-based pre-login deadline expired |
 | `ProtocolError` | malformed/unexpected data or failed connection publication |
@@ -393,7 +393,7 @@ The first recorded reason wins, preventing the transport's later generic `Client
 `ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout`, and `ServerEngineConnectionAcceptPredicates` cover the admission deadlines and population boundaries, while
 `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
 
-On the client side, `ClientConnection` also bounds silence. During secure-channel handshaking, or while a ping is outstanding, receiving no bytes for `ClientNetwork.PingTimeout` milliseconds (default 30000; zero disables the timeout) takes the ordinary disconnect path. Any incoming bytes count as progress, avoiding a false timeout during a large update portion; debugger sessions suppress this watchdog. A reconnect clears the pending ping. `Source/Tests/Test_ClientUpdater.cpp` covers a silent updater server.
+On the client side, `ClientConnection` also bounds silence. During secure-channel handshaking, or while a ping is outstanding, receiving no bytes for `ClientNetwork.PingTimeoutMs` milliseconds (default 30000; zero disables the timeout) takes the ordinary disconnect path. Any incoming bytes count as progress, avoiding a false timeout during a large update portion; debugger sessions suppress this watchdog. A reconnect clears the pending ping. `Source/Tests/Test_ClientUpdater.cpp` covers a silent updater server.
 
 Server-side connection owners must call `DropAsyncCallbacks()` before destruction. It clears send, receive, and disconnect callbacks under their locks and waits for a callback already in progress, including a disconnect notification racing transport teardown (`Source/Server/ServerConnection.cpp`).
 
@@ -473,8 +473,8 @@ output buffer of `ServerConnection`, where the output limit of the updater count
 - **A failed accept does not end the listener.** Running out of descriptors, for example, fails every accept until
   some are released. Both transports try again after 500 ms; the TCP one logs the first failure of a series and the
   recovery.
-- **A certificate that cannot be loaded does not end the listener.** `ServerNetwork.WssCertificate` and
-  `ServerNetwork.WssPrivateKey` are read again for each connection, so a renewed pair needs no restart. When the
+- **A certificate that cannot be loaded does not end the listener.** `ServerNetwork.WssCertificatePath` and
+  `ServerNetwork.WssPrivateKeyPath` are read again for each connection, so a renewed pair needs no restart. When the
   pair is missing, damaged or does not match, which happens while a renewal replaces the two files one after the
   other, new connections use the last pair that loaded. The failure and the recovery are logged once each. A pair
   that cannot be loaded at startup still prevents the server from starting.
@@ -533,7 +533,7 @@ Allocation is also bounded before it happens: the UDP server retains at most 4,0
 - `ConnectRetry` (`timespan`)
 - `Redundancy`
 
-The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further timeout of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMargin` and `Network.UdpMaxResendTimeout` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
+The resend timeout adapts to the measured link. An acknowledgement that retires a packet sent only once gives a round-trip sample, measured from the packet's send to the acknowledgement's arrival; when it retires several such packets, the newest one is used. A packet that was resent gives no sample (Karn's rule), because the acknowledgement cannot tell which copy arrived. The samples are smoothed as in RFC 6298: the smoothed round trip moves by 1/8 of each new sample's difference and its variation by 1/4. A packet is resent after the smoothed round trip plus four variations, but at least `ResendMargin` beyond the smoothed round trip, and never later than `MaxResendTimeout`. The margin floor matters on a slow link that holds a steady queue: its samples barely vary, and without the floor a small delay would resend the whole queue. Before the first sample the timeout is one second, clamped to `[ResendMargin, MaxResendTimeout]`. Every further timeout of the same packet doubles its wait up to `MaxResendTimeout`, so a stalled link is not flooded with copies. `Reset()` forgets the estimate. Servers and clients take the bounds from `Network.UdpResendMarginMs` and `Network.UdpMaxResendTimeoutMs` in milliseconds; the channel rejects a margin that is not positive or exceeds the maximum with `NetworkUdpException`, and the UDP server checks them before it starts listening.
 
 The timeout is only the fallback for the end of a stream and for a dead link. A packet is resent at once when at least three packets sent after it have arrived, so one loss costs a round trip and does not stop the stream. The count follows the order of sends, not sequence numbers, so a lost resend is found in the same way.
 
@@ -614,8 +614,8 @@ Build availability is controlled by compile-time feature toggles and platform de
 A restart races the process it replaces for its ports, and a socket that frees itself within seconds
 can still be held when the new server has already loaded its world. Failing on the first attempt would
 throw that work away. Each remote listener is therefore started through
-`ServerEngine::StartConnectionServer`, which retries until `ServerNetwork.ListenRetryTime` runs out,
-waiting `ServerNetwork.ListenRetryDelay` between attempts.
+`ServerEngine::StartConnectionServer`, which retries until `ServerNetwork.ListenRetryTimeoutMs` runs out,
+waiting `ServerNetwork.ListenRetryPeriodMs` between attempts.
 
 Past the deadline the original exception is rethrown and the startup fails, because a server nobody
 can reach is not a started server — the retries buy the losing side of the race some time, they do

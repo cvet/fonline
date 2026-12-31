@@ -266,8 +266,8 @@ private:
         bool Valid {};
     };
 
-    void ProcessScroll(timespan step_dt, int32_t steps);
-    void ProcessZoom(timespan step_dt, int32_t steps);
+    void ProcessScroll(int32_t steps);
+    void ProcessZoom(int32_t steps);
     void RefreshMinZoom();
 #if FO_ENABLE_3D
     void ScheduleCritterSprites();
@@ -311,6 +311,7 @@ private:
     void InvalidateSpriteChain(ptr<Field> field);
 
     void DrawSpriteLayers(const irect32& draw_area);
+    void PrepareIndoorMaskTarget();
 
     void UpdateTransparentEgg(TransparentEggSlot slot);
     void UpdateTransparentEggs();
@@ -349,6 +350,7 @@ private:
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
 #if FO_ENABLE_3D
+    int32_t _modelQuality {};
     ModelSpriteBudget _spriteBudget {};
     array<ModelSpriteRotation, 7> _spriteRotations {};
 #endif

@@ -43,6 +43,69 @@ DepthVariants = True
     };
 }
 
+TEST_CASE("RenderBackendIsResolvedByItsName")
+{
+    using Catch::Matchers::ContainsSubstring;
+    using Catch::Matchers::MessageMatches;
+
+    static constexpr RenderType every_type[] {RenderType::Null, RenderType::OpenGL, RenderType::Direct3D, RenderType::Vulkan, RenderType::SDLGpu};
+
+    SECTION("NameSelectsItsBackend")
+    {
+        CHECK(ResolveRenderType("OpenGL", every_type) == RenderType::OpenGL);
+        CHECK(ResolveRenderType("Direct3D", every_type) == RenderType::Direct3D);
+        CHECK(ResolveRenderType("Vulkan", every_type) == RenderType::Vulkan);
+        CHECK(ResolveRenderType("SDLGpu", every_type) == RenderType::SDLGpu);
+    }
+
+    SECTION("EveryNameThatTheBakerAcceptsSelectsItsOwnBackend")
+    {
+        // The baker checks a configuration against this list, so the two may not disagree
+        const_span<string_view> words {GlobalSettings::GetSettingWords(SettingNames::Render_Backend)};
+        set<RenderType> selected_types {};
+
+        for (string_view word : words) {
+            CAPTURE(word);
+            selected_types.emplace(ResolveRenderType(word, every_type));
+        }
+
+        CHECK(selected_types == set<RenderType> {RenderType::OpenGL, RenderType::Direct3D, RenderType::Vulkan, RenderType::SDLGpu});
+        CHECK(words.size() == selected_types.size());
+    }
+
+    SECTION("EmptyNameTakesThePreferredBackendOfTheBuild")
+    {
+        CHECK(ResolveRenderType("", every_type) == RenderType::Direct3D);
+        CHECK(ResolveRenderType("", vector<RenderType> {RenderType::Null, RenderType::OpenGL, RenderType::Direct3D}) == RenderType::Direct3D);
+        CHECK(ResolveRenderType("", vector<RenderType> {RenderType::Null, RenderType::OpenGL, RenderType::Vulkan, RenderType::SDLGpu}) == RenderType::Vulkan);
+        CHECK(ResolveRenderType("", vector<RenderType> {RenderType::Null, RenderType::OpenGL, RenderType::SDLGpu}) == RenderType::OpenGL);
+        CHECK(ResolveRenderType("", vector<RenderType> {RenderType::Null, RenderType::OpenGL}) == RenderType::OpenGL);
+
+        // Nothing is started in silence when only a backend that has to be named is left
+        CHECK_THROWS_MATCHES(ResolveRenderType("", vector<RenderType> {RenderType::Null, RenderType::SDLGpu}), SettingsException, MessageMatches(ContainsSubstring("Render.Backend")));
+    }
+
+    SECTION("UnknownNameIsRefusedWithTheAllowedOnes")
+    {
+        for (string_view word : {"Metal", "Null", "opengl", "False", "OpenGL Vulkan"}) {
+            CAPTURE(word);
+            CHECK_THROWS_MATCHES(ResolveRenderType(word, every_type), SettingsException, MessageMatches(ContainsSubstring("expected OpenGL, Direct3D, Vulkan or SDLGpu") && ContainsSubstring("Render.Backend") && ContainsSubstring(std::string {word})));
+        }
+    }
+
+    SECTION("BackendMissingFromTheBuildIsRefusedInsteadOfAnotherOne")
+    {
+        vector<RenderType> web_types {RenderType::Null, RenderType::OpenGL};
+
+        CHECK(ResolveRenderType("OpenGL", web_types) == RenderType::OpenGL);
+
+        for (string_view word : {"Direct3D", "Vulkan", "SDLGpu"}) {
+            CAPTURE(word);
+            CHECK_THROWS_MATCHES(ResolveRenderType(word, web_types), SettingsException, MessageMatches(ContainsSubstring("not part of this build") && ContainsSubstring("Render.Backend") && ContainsSubstring(std::string {word})));
+        }
+    }
+}
+
 TEST_CASE("NullRenderer")
 {
     Null_Renderer renderer {};

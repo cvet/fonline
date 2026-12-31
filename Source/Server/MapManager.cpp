@@ -27,7 +27,7 @@ void MapManager::LoadFromResources()
     FO_TRACE_ZONE(Map);
 
     for (const auto& [setting_name, grid_type] : array<pair<string_view, string_view>, 2> {{{SettingNames::Server_ProtoMapGridType, _engine->Settings->Server.ProtoMapGridType}, {SettingNames::Server_MapInstanceGridType, _engine->Settings->Server.MapInstanceGridType}}}) {
-        if (grid_type != "Static" && grid_type != "Chunked" && grid_type != "Dynamic") {
+        if (!grid_type.empty() && grid_type != "Static" && grid_type != "Chunked" && grid_type != "Dynamic") {
             throw SettingsException("Unknown server map grid type; expected Static, Chunked or Dynamic", setting_name, grid_type);
         }
     }
@@ -191,7 +191,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
 
     // Scroll blocks
     irect32 scroll_area {map_proto->GetScrollAxialArea()};
-    int32_t scroll_block_size {_engine->Settings->Hex.ScrollBlockSize};
+    int32_t scroll_block_size {_engine->Settings->Geometry.ScrollBorderBlockHexes};
 
     if (!scroll_area.is_zero()) {
         for (mcoord_t hx {0}; hx < map_size.width; hx++) {
@@ -1040,12 +1040,12 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
     settings.ToHex = to_hex;
     settings.ToHexOffset = to_hex_offset;
     settings.MapSize = map->GetSize();
-    settings.MaxLength = max_length != 0 ? std::min(max_length, _engine->Settings->Geometry.MaxPathFindLength) : _engine->Settings->Geometry.MaxPathFindLength;
-    settings.EnclosureProbeLimit = _engine->Settings->Geometry.PathFindEnclosureProbe;
-    settings.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
+    settings.MaxLength = max_length != 0 ? std::min(max_length, _engine->Settings->Movement.MaxPathFindLength) : _engine->Settings->Movement.MaxPathFindLength;
+    settings.EnclosureProbeLimit = _engine->Settings->Movement.PathFindEnclosureProbe;
+    settings.CritterDetour = _engine->Settings->Movement.PathFindCritterDetour;
     settings.Cut = cut;
     settings.Multihex = multihex;
-    settings.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
+    settings.FreeMovement = _engine->Settings->Movement.FreeMovement;
 
     settings.CheckHex = [&](mpos hex) -> HexBlockResult {
         if (!map->IsHexMovable(hex)) {
@@ -1090,10 +1090,10 @@ auto MapManager::FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, 
     settings.FromHex = from_hex;
     settings.FromHexOffset = from_cr ? from_cr->GetHexOffset() : ipos16 {};
     settings.MapSize = map_size;
-    settings.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
-    settings.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
+    settings.MaxLength = _engine->Settings->Movement.MaxPathFindLength;
+    settings.CritterDetour = _engine->Settings->Movement.PathFindCritterDetour;
     settings.Multihex = multihex;
-    settings.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
+    settings.FreeMovement = _engine->Settings->Movement.FreeMovement;
     settings.CheckTarget = [&target_hex_set](mpos hex) { return target_hex_set.contains(hex); };
     settings.CheckHex = [&](mpos hex) -> HexBlockResult {
         if (!map->IsHexMovable(hex)) {
@@ -1121,7 +1121,7 @@ auto MapManager::FindReachableHexes(ptr<const Map> map, mpos from_hex, const_spa
     FindReachableInput settings {};
     settings.FromHex = from_hex;
     settings.MapSize = map->GetSize();
-    settings.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
+    settings.MaxLength = _engine->Settings->Movement.MaxPathFindLength;
     settings.TargetHexes = target_hexes;
 
     // A critter or a gag the callback lets through makes a route dearer, never impossible, so only blockers are asked

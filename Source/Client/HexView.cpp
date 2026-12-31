@@ -110,7 +110,7 @@ void HexView::StartFade(uint8_t from_alpha)
 {
     nanotime time {_map->GetEngine()->GameTime.GetFrameTime()};
 
-    _fadingTime = time + std::chrono::milliseconds {_map->GetEngine()->Settings->View.FadingDuration};
+    _fadingTime = time + std::chrono::milliseconds {_map->GetEngine()->Settings->View.FadingDurationMs};
     _fadeFromAlpha = from_alpha;
     _fading = true;
 
@@ -121,7 +121,7 @@ void HexView::EvaluateCurAlpha()
 {
     if (_fading) {
         nanotime time {_map->GetEngine()->GameTime.GetFrameTime()};
-        timespan fading_duration {std::chrono::milliseconds {_map->GetEngine()->Settings->View.FadingDuration}};
+        timespan fading_duration {std::chrono::milliseconds {_map->GetEngine()->Settings->View.FadingDurationMs}};
         timespan fading_remaining {time < _fadingTime ? _fadingTime - time : timespan::zero};
         float32_t t {fading_duration <= timespan::zero ? 1.0f : 1.0f - fading_remaining.div<float32_t>(fading_duration)};
 

@@ -2280,7 +2280,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 
     {
         auto settings {EntityLifecycleTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
         auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
@@ -2308,7 +2308,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 
     {
         auto settings {EntityLifecycleTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
         auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());

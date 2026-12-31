@@ -28,7 +28,7 @@ TEST_CASE("TextBaker")
     SECTION("RejectsEmptyBakeLanguages")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {});
 
         CHECK_THROWS_AS(TextBaker(rig.MakeContext("CorePack")), TextBakerException);
     }
@@ -111,7 +111,7 @@ TEST_CASE("TextBaker")
     SECTION("RequiresTheDefaultLanguageForEachCollection")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         rig.AddSourceFile("Game.engl.fotxt", "[Game engl]\nGreeting = Hello\n");
         rig.AddSourceFile("Notes.russ.fotxt", "[Notes russ]\nTitle = Privet\n");
 
@@ -134,7 +134,7 @@ TEST_CASE("TextBaker")
     SECTION("BakeCheckerCompletesChangedPackLanguages")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         rig.AddSourceFile("Readme.txt", "not a text pack", 7);
         rig.AddSourceFile("Game.engl.fotxt", "[Game engl]\n# Test pack\n\n1 = \"Hello wasteland\"\n", 7);
         rig.AddSourceFile("Game.russ.fotxt", "[Game russ]\n# Test pack\n\n1 = \"Privet\"\n", 9);
@@ -157,7 +157,7 @@ TEST_CASE("TextBaker")
     SECTION("RegistersFallbackOutputsWithoutRebaking")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "child:russ", "leaf:child", "other"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ", "child:russ", "leaf:child", "other"});
         rig.AddSourceFile("Quest.engl.fotxt", "[Quest engl]\nTitle = Hello\n", 7);
         rig.AddSourceFile("Quest.russ.fotxt", "[Quest russ]\nTitle = Privet\n", 11);
         rig.AddSourceFile("Quest.leaf.fotxt", "[Quest leaf]\nTitle = Welcome\n", 9);
@@ -200,7 +200,7 @@ TEST_CASE("TextBaker")
     SECTION("RestoresMissingFallbackOutputAndItsWholeCollection")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "child:russ"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ", "child:russ"});
         rig.AddSourceFile("Game.engl.fotxt", "[Game engl]\nGreeting = Hello\nFarewell = Goodbye\n", 7);
         rig.AddSourceFile("Game.russ.fotxt", "[Game russ]\nGreeting = Privet\n", 8);
         rig.AddSourceFile("Notes.engl.fotxt", "[Notes engl]\nTitle = Test\n", 9);
@@ -232,7 +232,7 @@ TEST_CASE("TextBaker")
     SECTION("MergesFilesByCollectionAndLanguageOfTheirKeys")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         rig.AddSourceFile("Texts/Mixed.fotxt", "[Game engl]\nA = \"First\"\nA = \"Variant\"\n[Lore engl]\nStage = \"Lore\"\n[Game russ]\nA = \"Pervyi\"\n[Game span]\nA = \"Skipped\"\n", 7);
         rig.AddSourceFile("Other/Game.txt.fotxt", "Game engl B = \"Second file\"\n", 7);
 
@@ -259,7 +259,7 @@ TEST_CASE("TextBaker")
     SECTION("RejectsCollectionWithoutDefaultLanguage")
     {
         TestRig rig {};
-        OverrideSetting(rig.Settings.Baking.BakeLanguages, vector<string> {"engl", "russ"});
+        OverrideSetting(rig.Settings.Common.Languages, vector<string> {"engl", "russ"});
         rig.AddSourceFile("Texts.fotxt", "[Game engl]\nA = \"Text\"\n[Quest russ]\nStage = \"Tekst\"\n", 7);
 
         TextBaker baker {rig.MakeContext("CorePack")};

@@ -106,15 +106,18 @@ def raw_fixture(tmp_path: Path, newline: str = "\n") -> list[str]:
     text = """Baking.BakeOutput = Baking
 Common.ResourcesPath = Resources
 Common.PlatformBinariesPath = PlatformBinaries
-Baking.ResourcePackCompressLevel = 6
-Baking.ResourcePackMinCompressGain = 5
-Baking.BundleCompressLevel = 6
+Packaging.ResourcePackCompressLevel = 0
+Packaging.ResourcePackMinCompressGain = 5
+Packaging.BundleCompressLevel = 6
 [ResourcePack]
 Name = Embedded
 [ResourcePack]
 Name = Alpha
 [ResourcePack]
 Name = Beta
+[SubConfig]
+Name = LocalTest
+Packaging.ResourcePackCompressLevel = 6
 """
     config.write_text(text, encoding="utf-8")
     for name in ("Embedded", "Alpha", "Beta"):
@@ -127,7 +130,7 @@ Name = Beta
             text + "Server.PrivateSecret = full-only\n", encoding="utf-8")
         embedded_text = f"Common.GameName = Embedded{target.capitalize()}\n"
         if target == "server":
-            embedded_text += "Server.DbStorage = Memory\nServer.BootstrapSecret = embedded-server\n"
+            embedded_text += "DataBase.Storage = Memory\nServer.BootstrapSecret = embedded-server\n"
         else:
             embedded_text += "Client.BootstrapTitle = embedded-client\n"
         (baked / f"Metadata/LocalTest.fomain-embedded-{target}").write_bytes(embedded_text.replace("\n", newline).encode("utf-8"))
@@ -201,6 +204,8 @@ elif action == 'store':
     assert len(archives) == 4
     for archive in archives:
         package.validate_resource_pack(archive, ["payload"])
+        # The root stores the payload, the selected sub-config compresses it
+        assert archive.stat().st_size < (tmp_path / "Baking" / archive.stem / "payload").stat().st_size
 
     packaged_binary = tmp_path / "output-4/Game-Server-LocalTest-Linux/Game_Server"
     embedded_config = (tmp_path / "Baking/Metadata/LocalTest.fomain-embedded-server").read_bytes()
@@ -267,7 +272,8 @@ def test_cli_rejects_invalid_worker_limit_before_creating_output(tmp_path: Path,
 def test_selected_profile_places_server_packs_and_client_distribution_separately(tmp_path: Path, directory: str) -> None:
     arguments = raw_fixture(tmp_path)
     main_config = tmp_path / 'Game.fomain'
-    main_config.write_text(main_config.read_text() + '\n[ResourcePack]\nName = Metadata\n')
+    # The fixture ends with the selected sub-config, so the directory line belongs to it
+    main_config.write_text(main_config.read_text() + f'Common.ResourcesPath = {directory}\n[ResourcePack]\nName = Metadata\n', encoding='utf-8')
     baking = tmp_path / 'Baking'
     configs = baking / 'Metadata'
     for role in ('server', 'client'):

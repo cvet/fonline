@@ -5,7 +5,7 @@ document_id: native-extension-sample-readme
 ---
 
 # Пример native-расширения FOnline
-<!-- docs-translation: {"document_id":"native-extension-sample-readme","locale":"ru","source_path":"Examples/NativeExtensionSample/README.md","source_sha256":"6bda525a21d3a2c43909888642ac48b33d3618f7bad9e591dd5c5931d2ae1a5b"} -->
+<!-- docs-translation: {"document_id":"native-extension-sample-readme","locale":"ru","source_path":"Examples/NativeExtensionSample/README.md","source_sha256":"a8fc673bcfb9fa9eef99f4818080c02f0d926d0d89d9567fd67d607c3cdd07f0"} -->
 Этот принадлежащий движку проект показывает полный путь проектного C++-расширения без игровых сервисов и сторонних SDK. Он отделён от минимального starter-проекта, чтобы границы владения native-кодом и совместимости оставались явными.
 
 Пример доказывает следующее:
@@ -17,7 +17,7 @@ document_id: native-extension-sample-readme
 - `FONATIVE_NativeExtensionCoreTest` проверяет независимую от движка границу значений фиксированной ширины;
 - `run_native_extension_smoke.py` проверяет lifecycle hook, сгенерированный script binding, чтение состояния и чистое завершение сервера.
 
-Конфигурация примера задаёт настройки, нужные неупакованному серверу при старте с нуля: `Server.ProtoMapGridType`, `Server.MapInstanceGridType` и `ServerNetwork.ChannelSecretKey`. Каждое соединение, включая внутрипроцессные, работает через защищённый канал, поэтому ключ нужен даже smoke-подконфигурации с `ServerNetwork.DisableNetworking = True`. Цель `ProvisionNativeExtensionChannelKey`, от которой зависит `BakeResources`, через `Engine/BuildTools/secure_channel_key.py ensure-pair` хранит временную локальную пару в игнорируемом каталоге `Workspace/`; это тестовая идентичность, а не рабочий ключ.
+Конфигурация примера задаёт настройки, нужные неупакованному серверу при старте с нуля: `Server.FrameTimePeriodUs`, `ServerNetwork.PingPeriodMs` и `ServerNetwork.ChannelSecretKey`. Каждое соединение, включая внутрипроцессные, работает через защищённый канал, поэтому ключ нужен даже smoke-подконфигурации с `ServerNetwork.DisableNetworking = True`. Цель `ProvisionNativeExtensionChannelKey`, от которой зависит `BakeResources`, через `Engine/BuildTools/secure_channel_key.py ensure-pair` хранит временную локальную пару в игнорируемом каталоге `Workspace/`; это тестовая идентичность, а не рабочий ключ.
 
 ## Запуск проверок
 

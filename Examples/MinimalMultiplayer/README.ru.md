@@ -3,7 +3,7 @@ permalink: /Examples/MinimalMultiplayer/README.ru.html
 locale: ru
 document_id: minimal-multiplayer-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"b7db1fa43363296d3c19364736c21e061ca923f33bf85984631ab750c92972dd"} -->
+<!-- docs-translation: {"document_id":"minimal-multiplayer-readme","locale":"ru","source_path":"Examples/MinimalMultiplayer/README.md","source_sha256":"1a2b7d836e2db511a4eb3e3c38678fb1d6bec4239a3298bfb535d0e568edfc49"} -->
 # Минимальный многопользовательский проект FOnline
 
 Отдельный первый игровой проект после
@@ -220,7 +220,8 @@ SPARK обязательным backend для downstream-игр.
 При обычном запуске значения по умолчанию Engine не применяются. Конфигурация
 проекта накладывается на обнулённые настройки, за ней следуют sub-config,
 локальный cache, переопределения командной строки и производные автоматические
-настройки. Поэтому сгенерированный `.fomain` перечисляет каждую настройку Engine,
-а намеренные решения проекта хранит `generate_config.py`. Ориентированный на
-дистрибутив `Config` baker также отклоняет конфигурацию, в которой серверная или
-клиентская настройка не инициализирована.
+настройки. Поэтому сгенерированный `.fomain` перечисляет все настройки, кроме
+тех, которые Engine заполняет сам, а намеренные решения проекта хранит
+`generate_config.py`. Ориентированный на дистрибутив `Config` baker также
+отклоняет конфигурацию, в которой серверная или клиентская настройка не
+инициализирована.

@@ -13,7 +13,7 @@ from urllib.parse import quote
 import docs_cli
 import docs_description_translations
 import docs_localization
-from docs_source_constants import inline_resource_constants
+from docs_source_constants import inline_resource_constants, resource_constant_array
 
 
 SCHEMA_VERSION = 1
@@ -199,21 +199,6 @@ def _derive_audio_settings(settings_text: str) -> dict[str, object]:
     return result
 
 
-def _derive_sound_file_extensions(settings_text: str) -> list[str]:
-    match = re.search(
-        r"SETTING\(vector<string>,\s*Audio,\s*SoundFileExtensions,"
-        r"(?P<values>.*?)\);",
-        settings_text,
-        re.DOTALL,
-    )
-    if match is None:
-        raise ValueError("unable to derive Audio.SoundFileExtensions")
-    values = _quoted_values(match.group("values"))
-    if not values:
-        raise ValueError("Audio.SoundFileExtensions is empty")
-    return values
-
-
 def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]:
     sound_text = (root / str(sources["audio_manager"])).read_text(encoding="utf-8")
     baker_text = inline_resource_constants(
@@ -254,11 +239,10 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
         raise ValueError("unable to derive the complete audio runtime contract")
 
     raw_copy_extensions = _derive_raw_copy_extensions(settings_text)
-    indexed_extensions = _derive_sound_file_extensions(settings_text)
+    indexed_extensions, optional_indexed_extensions = resource_constant_array(
+        root, "ResourceExtensions", "AudioFormats"
+    )
     baker_extensions = [baker_loader.group(1), native_extension.group(1)]
-    if indexed_extensions != baker_extensions:
-        raise ValueError("Audio.SoundFileExtensions and AudioBaker extensions differ")
-
     optional_baker_extensions = {
         option: _quoted_values(extensions)
         for option, extensions in re.findall(
@@ -266,6 +250,13 @@ def _derive_outputs(root: Path, sources: dict[str, object]) -> dict[str, object]
             baker_text,
         )
     }
+    if (indexed_extensions, optional_indexed_extensions) != (
+        baker_extensions,
+        optional_baker_extensions,
+    ):
+        raise ValueError(
+            "ResourceExtensions::AudioFormats and AudioBaker extensions differ"
+        )
 
     native_test_root = root / str(sources["native_test_directory"])
     native_test_files = sorted(

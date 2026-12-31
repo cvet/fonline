@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 ---
 
 # Карты, движение и геометрия
-<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"c99712e7dc180867840d7dff74f26630e8231819b36016f2292d143a2c097c66"} -->
+<!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"8e8a7f3458401907ee4b1342d3d946a9bfd265f05821e649b45b62ac870442c3"} -->
 Дверь может выглядеть открытой, по-прежнему преграждать путь и снова изменить состояние, пока к ней идёт существо. Чтобы разобраться в причине, проверьте три этапа.
 
 1. [Файл карты](../how-to/content/map-format.md) задаёт размещение предмета. [Занимаемая область](#направление-и-футпринт-предмета) определяет, в каких ячейках сервер и клиент учитывают предмет.
@@ -69,7 +69,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 
 ## Проекция камеры карты
 
-Камера карты использует world frame `+X` вправо, `+Y` вверх и `+Z` на юг карты; одна world unit равна одному pixel hex spacing. Parallel projection наклоняет мир вокруг X на `MAP_CAMERA_ANGLE` (`arcsin(sqrt(3)/4)`): northing земли сокращается в `sin(angle)` раз, а elevation — в `cos(angle)`. Ground point с `z = legacy_y / sin(angle)` заставляет `ProjectWorldToMap` точно воспроизводить legacy-позицию `GetHexPos` при нулевой высоте.
+Камера карты использует world frame `+X` вправо, `+Y` вверх и `+Z` на юг карты; одна world unit равна одному pixel hex spacing. Parallel projection наклоняет мир вокруг X на `MAP_CAMERA_ANGLE`, угол из CMake-опции `FO_MAP_CAMERA_ANGLE`; гексам, высота которых вдвое меньше ширины, подходит `arcsin(sqrt(3)/4)`, около 25,66 градуса. Northing земли сокращается в `sin(angle)` раз, а elevation — в `cos(angle)`. Ground point с `z = legacy_y / sin(angle)` заставляет `ProjectWorldToMap` точно воспроизводить legacy-позицию `GetHexPos` при нулевой высоте.
 
 `ProjectWorldToMap` является эталонной формой без scroll и zoom. Он возвращает map-space pixels в `.x/.y` и view depth в `.z`; больший depth ближе к камере. Пара `(.y, .z)` — ортонормальное вращение world `(Z, Y)`, а не shear.
 
@@ -133,13 +133,13 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
   движка. Маршрут ровно такой длины допустим; память выделяется блоками 16×16
   только для затронутых гексов, а не пропорционально пределу;
 - `CritterDetour` — добавочная стоимость входа в гекс, занятый существом с `PathfindingObstacle`.
-  `MapManager` и `MapView` берут её из `Geometry.PathFindCritterDetour` (по умолчанию `12`);
+  `MapManager` и `MapView` берут её из `Movement.PathFindCritterDetour` (по умолчанию `12`);
 - `Cut` — остановка при достижении заданного расстояния до цели; `0` требует точного достижения;
 - `Multihex` — радиус multihex-сущности;
 - `FreeMovement` — включает оптимизацию контрольных шагов через line tracer и непрерывное конечное смещение;
 - `CheckTarget` — необязательный предикат точной цели для поиска среди нескольких целей. При наличии заменяет проверку единственной пары `ToHex` / `Cut`; ближайшая достижимая цель возвращается в `NewToHex`;
 - `CheckHex` — callback, возвращающий состояние блокировки или откладывания.
-- `EnclosureProbeLimit` — бюджет обратного обхода после его превышения прямым фронтом; `0` отключает проверку. `MapManager` и `MapView` используют `Geometry.PathFindEnclosureProbe` (по умолчанию `1024`).
+- `EnclosureProbeLimit` — бюджет обратного обхода после его превышения прямым фронтом; `0` отключает проверку. `MapManager` и `MapView` используют `Movement.PathFindEnclosureProbe` (по умолчанию `1024`).
 
 `FindPathOutput` возвращает результат, шаги направлений, контрольные шаги, возможно скорректированный `Cut` конечный `NewToHex` и `EndHexOffset` как конкретный `ipos16`, равный нулю при выключенном FreeMovement.
 
@@ -202,7 +202,7 @@ multihex.
 
 Для одной цели проверка обходит гексы от её радиуса `Cut` в обратном направлении через всё, кроме `Blocked`. Если эта широкая область замкнулась до начала пути, результат — `NoWay`; при исчерпании бюджета прямой поиск продолжается. `FindPathToAny()` не имеет одной цели для проверки. Ранний успех не оплачивает обратный обход.
 
-`MapManager::FindPath(max_length)` при `0` использует `Geometry.MaxPathFindLength`, ограничивает положительные значения этой настройкой и отвергает отрицательные. Серверный `Critter.MoveToHex(hex, cut, endHexOffset, maxPathLength, speed, gagCallback)` возвращает `HexTooFar` сверх предела. Задавайте его, когда обход лишает движение смысла.
+`MapManager::FindPath(max_length)` при `0` использует `Movement.MaxPathFindLength`, ограничивает положительные значения этой настройкой и отвергает отрицательные. Серверный `Critter.MoveToHex(hex, cut, endHexOffset, maxPathLength, speed, gagCallback)` возвращает `HexTooFar` сверх предела. Задавайте его, когда обход лишает движение смысла.
 
 Обратный проход должен перечислять `GameSettings::MAP_DIR_COUNT` через `GeometryHelper::MoveHexByDirUnsafe()`, а не жёстко задавать шесть соседей гекса. Гексагональная сборка компилирует шесть направлений, квадратная — восемь; общие помощники удерживают расширение поиска и восстановление пути на одинаковых правилах геометрии.
 

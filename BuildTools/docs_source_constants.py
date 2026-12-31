@@ -18,6 +18,39 @@ def _namespace_literals(defaults: str, namespace: str) -> dict[str, str]:
     return dict(_CONSTANT_RE.findall(block.group("body")))
 
 
+def resource_constant_array(
+    root: Path, namespace: str, name: str
+) -> tuple[list[str], dict[str, list[str]]]:
+    """Read an array of resource-name constants as literals.
+
+    The first value holds the unconditional items, the second one the items each
+    build option adds.
+    """
+    defaults = (root / DEFAULTS_PATH).read_text(encoding="utf-8")
+    literals = _namespace_literals(defaults, namespace)
+    array = re.search(
+        rf"\b{name}\s*\{{std::to_array<string_view>\(\{{(?P<items>.*?)\}}\)\}};",
+        defaults,
+        re.DOTALL,
+    )
+    if array is None:
+        raise ValueError(f"unable to read {namespace}::{name} from {DEFAULTS_PATH}")
+
+    common: list[str] = []
+    optional: dict[str, list[str]] = {}
+    items = common
+
+    for line in map(str.strip, array.group("items").splitlines()):
+        if line.startswith("#if "):
+            items = optional.setdefault(line.removeprefix("#if "), [])
+        elif line == "#endif":
+            items = common
+        elif line:
+            items.append(literals[line.rstrip(",")])
+
+    return common, optional
+
+
 def inline_resource_constants(root: Path, text: str) -> str:
     """Replace resource-name constants in native source text with their literals.
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: frontend-rendering
 permalink: /Docs/ru/explanation/rendering/
 ---
-<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"964e1e811522fcd23ebf260f52e2560133a32d129095ab411193bceacf7eab87"} -->
+<!-- docs-translation: {"document_id":"frontend-rendering","locale":"ru","source_path":"Docs/en/explanation/rendering/index.md","source_sha256":"3db3614c0f7802296194c83f03ad847ec1cd319ada79a31b2e9dbf59a8fffd90"} -->
 # Frontend и рендеринг
 
 ## Отображение ограниченного обзора карты
@@ -202,8 +202,8 @@ Mapper, Editor, tests и package flows используют разные flags �
 не дожидаясь ввода.
 
 При фатальной ошибке и до создания приложения настройка не действует. Окно открывается,
-если включён флаг или приложение не упаковано. В режиме без окна после загрузки настроек
-флаг сбрасывается. Неинтерактивные процессы никогда не показывают окно. Прямые вызовы
+если включён флаг или приложение не упаковано. `Window.Hidden` сбрасывает флаг после
+загрузки настроек. Неинтерактивные процессы никогда не показывают окно. Прямые вызовы
 `Application::ShowErrorMessage` обходят настройку. См. `IsErrorDialogWanted()` в `ApplicationInit.cpp`.
 
 `IsNonInteractiveMode()` — свободная функция, объявленная в `Application.h` и
@@ -213,7 +213,7 @@ Mapper, Editor, tests и package flows используют разные flags �
 содержит обработку автоматического завершения и системное окно. Обработка сообщений
 находится в `Application.cpp` и `ApplicationHeadless.cpp`; `ApplicationInit.cpp`
 отвечает за раннее определение режима и установку exception callback.
-`Render.HeadlessWindow` скрывает графическое окно и не выбирает headless-реализацию frontend.
+`Window.Hidden` скрывает графическое окно и не выбирает headless-реализацию frontend.
 
 Средствам автоматизированного запуска графических приложений следует явно передавать `--Common.NonInteractive True`.
 Инициализация читает этот параметр до конфигурации, поэтому отсутствующий или
@@ -292,7 +292,7 @@ instance: render resources и settings встроенного клиента н�
 разные частоты обновления и форматы пикселей не создают повторов размеров.
 Оба метода заново определяют дисплей окна при каждом вызове, поэтому список
 можно обновить после переноса окна на другой монитор. Единицы размеров совпадают
-с шириной и высотой режима SDL и существующими настройками монитора.
+с шириной и высотой режима SDL.
 
 Клиентский API Managed предоставляет те же сведения через
 `Game.GetDisplaySize()` и `Game.GetDisplayModes()`. Виртуальные окна запрашивают
@@ -359,9 +359,9 @@ stub behavior.
 
 ### Ограничение частоты кадров
 
-`Application::RunMainLoop(frame, finish)` ведёт цикл desktop-клиента, Mapper, viewers, окна сервера и headless-сервера со встроенными клиентами, пока не запрошен выход. Частоту задаёт `FrameBalancer` (`Source/Common/Common.h`), которым владеет приложение. На iOS и Web кадр вызывает платформа, поэтому тот же вызов сразу возвращает `false`, а приложение выходит из `main` без завершающей очистки. После запроса выхода `Application` на любой платформе останавливает цикл и один раз вызывает необязательную функцию `finish`. Клиент передаёт туда свою очистку, потому что на iOS и Web код после цикла её бы не выполнил. Функция кадра рисует между началом и концом кадра, которые `Application` выполняет сам, поэтому вызывающий код не может оставить кадр без пары. Обе функции `noexcept` по типу, потому что iOS и браузеру некуда передать исключение: свои ошибки они обрабатывают сами. Ошибка в начале или конце кадра попадает в отчёт и завершает процесс. Цикл вызывает кадр напрямую, без обёрток, поэтому стек вызовов каждого кадра остаётся коротким; сохраняйте это свойство. При `Render.VSync = true` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FixedFPS` ограничивает частоту через `precise_sleep` независимо от `Render.Sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. `Render.Sleep` применяется только при `FixedFPS = 0`: ноль уступает поток, положительное значение использует `coarse_sleep`, `-1` оставляет цикл без ограничения. Ветви проверены в `Source/Tests/Test_Common.cpp`.
+`Application::RunMainLoop(frame, finish)` ведёт цикл desktop-клиента, Mapper, viewers, окна сервера и headless-сервера со встроенными клиентами, пока не запрошен выход. Частоту задаёт `FrameBalancer` (`Source/Common/Common.h`), которым владеет приложение. На iOS и Web кадр вызывает платформа, поэтому тот же вызов сразу возвращает `false`, а приложение выходит из `main` без завершающей очистки. После запроса выхода `Application` на любой платформе останавливает цикл и один раз вызывает необязательную функцию `finish`. Клиент передаёт туда свою очистку, потому что на iOS и Web код после цикла её бы не выполнил. Функция кадра рисует между началом и концом кадра, которые `Application` выполняет сам, поэтому вызывающий код не может оставить кадр без пары. Обе функции `noexcept` по типу, потому что iOS и браузеру некуда передать исключение: свои ошибки они обрабатывают сами. Ошибка в начале или конце кадра попадает в отчёт и завершает процесс. Цикл вызывает кадр напрямую, без обёрток, поэтому стек вызовов каждого кадра остаётся коротким; сохраняйте это свойство. При `Render.VSync = True` собственное ожидание выключено: представление кадра уже ждёт дисплей. Иначе положительный `Render.FrameRateCap` ограничивает частоту через `precise_sleep`; превышенный бюджет компенсируется более короткими ожиданиями следующих кадров, с долгом не более секунды. При `Render.FrameRateCap = 0` предела нет: после каждого кадра цикл только уступает процессор другим потокам. Обе ветви проверены в `Source/Tests/Test_Common.cpp`.
 
-`Render.FixedFPS` — только стартовое значение предела. `Game.SetFrameRateCap(fps)` меняет его прямо в балансировщике через `Application::SetFrameRateCap`, и уже текущий кадр завершается с новым пределом; ноль снимает предел и возвращает поведение `Render.Sleep`. При смене предела накопленный долг времени сбрасывается. В сборках Web, Android и iOS, а на остальных платформах при включённом `Render.VSync` частоту кадров задаёт дисплей. Балансировщик там выключен, `SetFrameRateCap` ничего не меняет, а `GetFrameRateCap` возвращает частоту обновления дисплея вместо заданного числа. Браузеры эту частоту не сообщают, поэтому в сборке Web результат — ноль. У приложения без окна дисплея нет, и оно всегда держит собственный предел.
+`Render.FrameRateCap` — только стартовое значение предела. `Game.SetFrameRateCap(fps)` меняет его прямо в балансировщике через `Application::SetFrameRateCap`, и уже текущий кадр завершается с новым пределом; ноль снимает предел. При смене предела накопленный долг времени сбрасывается. В сборках Web, Android и iOS, а на остальных платформах при включённом `Render.VSync` частоту кадров задаёт дисплей. Балансировщик там выключен, `SetFrameRateCap` ничего не меняет, а `GetFrameRateCap` возвращает частоту обновления дисплея вместо заданного числа. Браузеры эту частоту не сообщают, поэтому в сборке Web результат — ноль. У приложения без окна дисплея нет, и оно всегда держит собственный предел.
 
 ## Абстракция рендеринга
 
@@ -456,7 +456,7 @@ Runtime model sprite тоже может использовать cropped quad, 
 layout вычисляется автоматически. `.fo3d` больше не принимает `DrawSize` и
 `ViewSize`; default render settings также не задают fallback dimensions.
 `ModelAnimationInfo.foinfo` bounds schema v2 содержит aggregate root-space model
-AABB, отдельный project-selected preview view AABB и AABB каждой animation. В сборках
+AABB, отдельный view AABB и AABB каждой animation. В сборках
 `FO_ENABLE_3D` общий loader `EngineMetadata` один раз разбирает и проверяет весь
 companion; renderer получает immutable model records из registry вместо второго
 client config parser/cache bounds.
@@ -464,8 +464,9 @@ client config parser/cache bounds.
 Клиент проецирует enabled animation bounds через active base transform и
 вычисляет extrema для любого continuous facing angle. Body и projected shadow
 задают animation-wide `DrawRect` и dimensions active logical scratch frame.
-View bound выбирает пару `Animation.PreviewStateAnim` /
-`Animation.PreviewActionAnim`, затем deterministic animation/static fallback; проекция по всем направлениям даёт устойчивый
+View bound — это box [клипа покоя](../../how-to/content/model-animation.md#поза-покоя), первой
+записи `Anim` модели с положительной длительностью, а у модели без клипов — box статичной
+геометрии; проекция по всем направлениям даёт устойчивый
 `ViewRect`. Logical frame — tight extent текущей animation, выровненный вверх к
 sprite frame scale, но не к power of two. Ground root находится в точном
 projected pixel `(-DrawRect.x, -DrawRect.y)`, доступном через
@@ -474,10 +475,10 @@ low/center-origin creature не резервирует пустую высоту
 shadow и не зависит от меняющегося atlas crop, чтобы name, coarse picking,
 transparent eggs и flying text не дёргались при turn/animation.
 
-View rectangle начинается с baked project-selected preview bound. Live weighted pose не
+View rectangle начинается с baked bound клипа покоя. Live weighted pose не
 участвует: накопление per-frame vertices растянуло бы name rectangle по всему
 root motion clip. Selected child models учитываются через baked link envelopes.
-`SelectModelViewBounds` заменяет preview view полным текущим
+`SelectModelViewBounds` заменяет view покоя полным текущим
 animation-plus-link envelope только тогда, когда его projected top ниже, поэтому
 prone/corpse configuration опускает name, а поднятое оружие не поднимает его.
 `Critter.GetTopScreenPos` возвращает экранную позицию середины верхнего края
@@ -519,17 +520,17 @@ projected shadow, live particles и full frame, принудительно вы�
 задаёт масштаб растеризации независимо от логического кадра и области атласа.
 На максимуме движок использует буфер 4×, если он помещается, и дважды
 уменьшает изображение вдвое с билинейной фильтрацией. На высоком и среднем
-уровнях используется 2×, на низком 1×. В режимах 1–3 модели интерфейса
-получают максимальное качество. Для одиночного меша без разрезов, вложений
+уровнях используется 2×, на низком 1×. При `Model.Quality`, равном `Automatic`,
+`Maximum` или `Balanced`, модели интерфейса получают максимальное качество. Для одиночного меша без разрезов, вложений
 и особых эффектов можно повторно использовать последний буфер. После расчёта
 позы должны совпасть время кадра, модель, текстуры, проекция, свет, параметры
 тени, уровень детализации, опора и все мировые матрицы. События и маски
 выбора остаются индивидуальными.
 
-`Render.ModelDisableShadows = True` отключает тени и поля кадра, которые для них
+`Model.DisableShadows = True` отключает тени и поля кадра, которые для них
 нужны. Средний и низкий уровни
 сохраняют проекционную тень без размытия. На остальных уровнях
-тень остаётся с жёстким краем, пока `Render.ModelShadowBlur` не задаёт
+тень остаётся с жёстким краем, пока `Model.ShadowBlur` не задаёт
 радиус размытия в логических пикселях спрайта; `0` сохраняет жёсткий край. Размытая
 тень стоит одного дополнительного переключения target. Factory model sprite рисует
 только shadow passes в mask target, взятый из intermediate cache, затем рисует mask в
@@ -548,13 +549,13 @@ shadow passes, а `RenderEffect::DisableShadow` убирает их из frame. 
 `16`. Frame target арендуется, пока mask ещё предстоит прочитать, поэтому эта аренда
 никогда не вытесняет mask; пара может превысить бюджет cache для одного слишком большого
 frame, как уже может один такой frame. Полутень — обычная альфа спрайта: picking
-следует `Render.SpriteHitValue`.
+следует `Render.SpriteHitAlphaThreshold`.
 
 `Game.GetDrawCritter3dBounds` предоставляет два стабильных layout rectangles.
 `DrawRect` является conservative envelope baked active clip и selected links
 вместе с projected shadow и предназначен для diagnostics renderer layout.
 `ViewRect` является semantic interface bound: обычно он использует
-project-selected preview envelope, а при необходимости выбирает полный более низкий
+envelope клипа покоя, а при необходимости выбирает полный более низкий
 prone/active clip. GUI portraits и world overlays используют его вместо более
 крупного draw envelope. Отдельный pose rectangle удалён, поскольку дублировал
 тот же contract active model occupancy, что и `DrawRect`, без собственного
@@ -576,7 +577,7 @@ Layout helpers без live GPU используют
 `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE`
 (`MODEL_SPRITE_MAX_LOGICAL_FRAME_DIMENSION`) как portable logical limit; atlas
 limit bake host не является контрактом игрового устройства. Scratch texture
-model sprite ограничивается `Render.ModelSpriteMaxTextureWidth` / `Height` и
+model sprite ограничивается по обеим сторонам `Model.MaxSpriteTextureSize` и
 atlas текущей машины. Envelope сверх limit рисуется с crop, а bounded retry loop
 по-прежнему отклоняет layout, который не сходится внутри limit.
 `ModelInstance::SetupFrame` также отклоняет logical
@@ -591,10 +592,10 @@ baked layout budget.
 выделяется и копируется только selected region, а crop origin отражается в
 sprite offset, сохраняя root, hit test и map position.
 
-Active layer/child tree расширяет project-selected preview base view и aggregate lighting
+Active layer/child tree расширяет base view покоя и aggregate lighting
 bounds. Animation switch может обновить `DrawRect`/scratch frame, но `ViewRect`
 использует накопленный view envelope model+layers и не заменяется временно
-меньшим root-model preview view. Left/right map-light colors выбираются в
+меньшим view покоя root model. Left/right map-light colors выбираются в
 root-relative crop endpoints configuration envelope, поэтому изменение scratch
 size не меняет light mix, а wide gear не clamp-ится к base-model endpoints.
 
@@ -691,18 +692,20 @@ draw buffer, atlas или baked resource.
 | `RenderType` | Выбор | Текущий контракт |
 | --- | --- | --- |
 | `Null` | `Render.NullRenderer` или headless/stub path | Реализованный CPU-only backend проверки без видимого GPU output. |
-| `OpenGL` | `Render.ForceOpenGL` или последний automatic GPU choice | Реализованный native OpenGL/OpenGL ES/WebGL; render targets перевёрнуты. |
-| `Direct3D` | `Render.ForceDirect3D` или первый automatic Windows choice | Реализованный Direct3D 11; render targets не перевёрнуты. |
-| `Metal` | `Render.ForceMetal` | Прямой Metal — placeholder: enum/platform flag существуют, но force приводит к `AppInitException`, класса `Metal_Renderer` нет. |
-| `Vulkan` | `Render.ForceVulkan` или automatic choice перед OpenGL, если более ранний backend не создан | Реализованный dynamically loaded Vulkan; render targets не перевёрнуты. |
-| `SDLGpu` | `Render.ForceSDLGpu`, при необходимости `Render.SDLGpuDriver` | Реализованный явный SDL_GPU поверх Vulkan/Metal/D3D12; render targets не перевёрнуты. |
+| `OpenGL` | `Render.Backend = OpenGL` или предпочитаемый backend, если в сборке нет ни Direct3D, ни Vulkan | Реализованный native OpenGL/OpenGL ES/WebGL; render targets перевёрнуты. |
+| `Direct3D` | `Render.Backend = Direct3D` или предпочитаемый backend любой сборки Windows | Реализованный Direct3D 11; render targets не перевёрнуты. |
+| `Vulkan` | `Render.Backend = Vulkan` или предпочитаемый backend, если он есть в сборке, а Direct3D нет | Реализованный dynamically loaded Vulkan; render targets не перевёрнуты. |
+| `SDLGpu` | Только `Render.Backend = SDLGpu`, при необходимости с `Render.SDLGpuDriver` | Реализованный явный SDL_GPU поверх Vulkan/Metal; render targets не перевёрнуты. |
 
-`Application` сначала учитывает force selectors, затем compiled automatic order.
-Это не health-probing fallback chain: после создания backend ошибка init
-возвращается наружу, и другой backend не пробуется. Force selectors должны быть
-взаимоисключающими. `Render.ForceSDLGpu` не становится automatic default.
-Прямой Metal недоступен; реализованный Apple Metal route проходит через
-`Render.ForceSDLGpu = True` и `Render.SDLGpuDriver = metal`.
+Backend называет `Render.Backend`. Пустое значение берёт первый из собранных в
+порядке Direct3D, Vulkan, OpenGL; SDL_GPU работает, только если его назвать.
+Слово не из этого списка и backend, которого нет в сборке, останавливают запуск
+ошибкой `SettingsException` с именем настройки и значением; неизвестное слово ещё
+раньше отвергает запекание. При `Render.NullRenderer = True` ничего не рисуется,
+что бы ни стояло в `Render.Backend`. Это не health-probing fallback chain: после
+создания backend ошибка init возвращается наружу, и другой backend не пробуется.
+Прямого Metal backend нет; на поддерживаемых сборках Apple путь к Metal проходит
+через SDL_GPU с `Render.Backend = SDLGpu` и `Render.SDLGpuDriver = metal`.
 
 Vulkan и SDL_GPU включаются по умолчанию в non-headless/non-Web builds и
 отключаются `FO_DISABLE_VULKAN` / `FO_DISABLE_SDL_GPU`. Сборка использует
@@ -738,7 +741,7 @@ platform flags задаёт platform branch в `BuildTools/cmake/stages/Init.cma
 - сообщает `IsRenderTargetFlipped() == true`;
 - укладывает требуемые shader uniform blocks в один bump-allocated UBO, zero-initializes отсутствующие blocks, делает один `glBufferSubData` и связывает ranges через `glBindBufferRange`;
 - в Web даёт каждому draw собственный маленький uniform buffer из пула, который `Present()` начинает заново. Браузер может копировать uniform buffer целиком для каждого draw после его обновления (так делает Chrome на Windows), и с общим буфером в мегабайты частоту кадров ограничивает GPU process;
-- в Web проверяет ошибки GL раз в 60 вызовов `Present()`, а с `Render.RenderDebug` — на каждом. `getError` останавливает страницу, пока браузер не выполнит кадр, а GL хранит ошибку до чтения, поэтому клиент по-прежнему останавливается на ней, самое большее на 60 кадров позже;
+- в Web проверяет ошибки GL раз в 60 вызовов `Present()`, а с `Render.BackendDebug` — на каждом. `getError` останавливает страницу, пока браузер не выполнит кадр, а GL хранит ошибку до чтения, поэтому клиент по-прежнему останавливается на ней, самое большее на 60 кадров позже;
 - пропускает redundant `SetRenderTarget` для уже применённого target; cache invalidates при resize/destruction, а texture creation восстанавливает текущий framebuffer.
 
 OpenGL — основной путь WebAssembly/WebGL; изменения проверяются по
@@ -751,7 +754,7 @@ OpenGL — основной путь WebAssembly/WebGL; изменения пр�
 Renderer загружает запечённый `-dxbc` bytecode: runtime-компиляции HLSL и
 зависимости от `d3dcompiler_47.dll` нет. Обычный минимум устройства — feature
 level 10.0. Сборка без 3D может принять level 9.3, если эффекты запечены с
-`Baking.Direct3DLevel9Shaders`; сборка с 3D никогда не создаёт 9.3 device.
+`Render.Direct3DLevel9`; сборка с 3D никогда не создаёт 9.3 device.
 Для 9.3 размер atlas ограничен 4096 пикселями, point-list draws выполняются
 без index buffer. Levels 9.1 и 9.2 не поддерживаются.
 
@@ -774,25 +777,14 @@ level 10.0. Сборка без 3D может принять level 9.3, если
 выключенной настройкой создание устройства падает громко, а не выдаёт клиент, который лишь выглядит
 играбельным.
 
-### Placeholder прямого Metal
-
-`FO_HAVE_METAL`, `RenderType::Metal`, `Render.ForceMetal` и SDL Metal window flag
-присутствуют, но direct `Metal_Renderer` не реализован. Поэтому
-`Render.ForceMetal = True` немедленно вызывает `AppInitException`; такую
-конфигурацию нельзя рекламировать или считать release evidence.
-
-Metal driver SDL_GPU — другой, реализованный backend. Используйте
-`Render.ForceSDLGpu = True` и `Render.SDLGpuDriver = metal` и применяйте те же
-visible/shader/interaction/performance gates, что к Vulkan и D3D12 drivers.
-
 ### Vulkan renderer
 
 `Source/Frontend/Rendering-Vulkan.cpp` реализует Vulkan. Он включён по умолчанию
 (кроме `FO_DISABLE_VULKAN`, headless-only и Web) и не требует внешнего Vulkan
 SDK: headers приходят из vendored SDL3
 (`ThirdParty/SDL/src/video/khronos`), loader разрешается динамически.
-`Render.ForceVulkan` выбирает его явно; иначе он может стать automatic choice,
-если более ранний backend не настроен.
+`Render.Backend = Vulkan` выбирает его явно; без этого он — предпочитаемый
+backend сборки, в которой нет Direct3D.
 
 `vulkan-1.lib` не линкуется. Файл компилируется с `VK_NO_PROTOTYPES`, а
 `SDL_Vulkan_LoadLibrary` и `SDL_Vulkan_GetVkGetInstanceProcAddr` загружают
@@ -817,7 +809,7 @@ entry points через X-macro table. Поэтому binary не имеет loa
 - **Orientation.** `IsRenderTargetFlipped() == false`, ortho использует Y-up как другие backends; Vulkan Y-down компенсируется negative-height viewport Vulkan 1.1. Матрицы остаются одинаковыми, что важно для CPU-side model camera math и front-face winding.
 - **Point primitives.** Из-за ограничений SPIRV-Cross `POINT_LIST` отображается в `TRIANGLE_LIST`; текущий content point rendering не использует.
 - **Physical device.** Предпочитается discrete GPU с graphics+present queue family и swapchain extension.
-- **Validation.** При `Render.RenderDebug` или debug build доступный `VK_LAYER_KHRONOS_validation` пишет сообщения `[VkLayer/...]` через `VK_EXT_debug_utils`.
+- **Validation.** При `Render.BackendDebug` или debug build доступный `VK_LAYER_KHRONOS_validation` пишет сообщения `[VkLayer/...]` через `VK_EXT_debug_utils`.
 
 Выделение изображения публикует выходные handles только после успешных creation,
 memory allocation и binding. Отказ API не передаёт владение значениями его
@@ -839,17 +831,23 @@ stage/result и вызывают native
 
 Проверяйте Vulkan на машине с рабочим runtime и, для validation output, Khronos
 validation layer. Запускайте visible client с
-`Render.ForceVulkan=True Render.RenderDebug=True`; в log должно быть ноль
+`Render.Backend=Vulkan Render.BackendDebug=True`; в log должно быть ноль
 `[VkLayer/...]` errors. Vulkan SDK не является build prerequisite движка.
 
 ### SDL_GPU renderer
 
 `Source/Frontend/Rendering-SDLGpu.cpp` реализует opt-in backend SDL3 `SDL_GPU`,
-который достигает Vulkan/Metal/D3D12 через vendored drivers. Он включён по
-умолчанию (`FO_HAVE_SDL_GPU`), кроме headless-only/Web и
-`FO_DISABLE_SDL_GPU`, но выбирается только `Render.ForceSDLGpu`.
-`Render.SDLGpuDriver` может зафиксировать `vulkan`, `metal` или `direct3d12`, а
-`Render.RenderDebug` включает debug mode.
+который достигает Vulkan и Metal через vendored drivers. Движок передаёт shaders
+в форматах SPIR-V и MSL, поэтому D3D12 driver из SDL, которому нужен DXBC или
+DXIL, недоступен. Backend включён по умолчанию (`FO_HAVE_SDL_GPU`), кроме
+headless-only/Web и `FO_DISABLE_SDL_GPU`, но работает только с
+`Render.Backend = SDLGpu` и никогда не бывает предпочитаемым.
+`Render.SDLGpuDriver` может зафиксировать driver `vulkan` или `metal`; если на
+машине его нет, запуск останавливается, а при пустом значении driver выбирает SDL.
+`Render.BackendDebug` включает debug mode.
+
+К Metal driver применяйте те же visible/shader/interaction/performance gates,
+что и к Vulkan.
 
 Основные свойства:
 
@@ -868,7 +866,7 @@ validation layer. Запускайте visible client с
 чтения блокирующего flush готовыми. Когда renderer возобновит работу, вызывающий
 код может освободить неуспешные запросы и записать новые.
 
-Запускайте client scene с `Render.ForceSDLGpu=True Render.RenderDebug=True`,
+Запускайте client scene с `Render.Backend=SDLGpu Render.BackendDebug=True`,
 проверяя видимые map и GUI без validation errors рядом с default backend. Для
 driver-specific claim явно задавайте `Render.SDLGpuDriver`.
 
@@ -889,18 +887,21 @@ textures. `RenderTargetManager`:
 используют targets для map layers, light buffers, model/particle atlas render,
 hit testing и offscreen composition.
 
-Manager владеет каждым созданным target; `MapView` заимствует targets карты, освещения и indoor mask и освобождает все три в `OnDestroySelf()`. Сначала queued sprite draws выполняются через flush, пока их текстуры живы. Перед удалением indoor mask `EffectManager::ClearIndoorMaskTexture()` очищает только совпадающие borrows `IndoorMaskTex` во всех cached effects, включая эффекты, уже не выбранные для map flush. Mask другой живой карты и окружающий target stack остаются целыми. `GetRenderTargetCount()` считает targets во владении manager для lifecycle diagnostics, а не backend memory или driver residency.
+Manager владеет каждым созданным target; `MapView` заимствует targets карты и освещения, а с первого flush effect, который читает indoor mask, — и target маски, и освобождает их все в `OnDestroySelf()`. Сначала queued sprite draws выполняются через flush, пока их текстуры живы. Перед удалением indoor mask и перед сменой её размера `EffectManager::ClearIndoorMaskTexture()` очищает только совпадающие borrows `IndoorMaskTex` во всех cached effects, включая эффекты, уже не выбранные для map flush. Mask другой живой карты и окружающий target stack остаются целыми. `GetRenderTargetCount()` считает targets во владении manager для lifecycle diagnostics, а не backend memory или driver residency.
 
-`Source/Tests/Test_ClientEntityLifetime.cpp` закрепляет повторное освобождение при default, disabled-mask и direct-draw settings (`MapViewRenderTargetsAreReleasedOnDestroy`), а также queued draws, cached effects, другую живую карту и outer target (`MapViewDestroyClearsOnlyItsCachedIndoorMaskReferences`). Hardware memory и видимая приёмка переходов между картами проверяются отдельно.
+`Source/Tests/Test_ClientEntityLifetime.cpp` закрепляет повторное освобождение при настройках по умолчанию, с flush effect, который читает indoor mask, и при direct draw (`MapViewRenderTargetsAreReleasedOnDestroy`), размер маски после смены размера экрана (`MapViewIndoorMaskFollowsTheScreenSize`), а также queued draws, cached effects, другую живую карту и outer target (`MapViewDestroyClearsOnlyItsCachedIndoorMaskReferences`). Hardware memory и видимая приёмка переходов между картами проверяются отдельно.
 
 `MapView::DestroyRenderTargets()` используется и при выгрузке, и в construction-failure guard: удерживаемые скриптовые handles не задерживают удаление targets. Границы проверяют `ClientMapUnloadReleasesRenderTargetsWithRetainedHandles` и `ClientMapConstructionFailureReleasesRenderTargets`. Немедленное освобождение native buffers/pools описано в [жизненном цикле клиента](../runtime/client.md#выгрузка-карты-и-время-жизни-нативной-памяти).
 
-При загрузке локальной карты `View.MapRenderTargetScale` фиксирует размеры
-render targets карты, освещения и indoor mask как логический размер экрана,
-умноженный на этот коэффициент (значение ниже `1` считается единицей), плюс запас
-в ширину одного гекса и высоту двух рядов гексов. Движок ограничивает размер
-пределом текстуры renderer; вид, превышающий получившийся target, разбивается на
-несколько chunks.
+Render targets карты и освещения получают логический размер экрана, умноженный на
+`View.MapRenderTargetScale` (значение ниже `1` считается единицей), плюс запас в
+ширину одного гекса и высоту двух рядов гексов. Сама смена размера экрана их не
+меняет: проект вызывает `Map.SetScreenSize`, например из `Game.OnScreenSizeChanged`;
+при `View.MapDirectDraw` это делает сам движок.
+Движок ограничивает размер пределом текстуры renderer; вид, превышающий
+получившийся target, разбивается на несколько chunks. Target indoor mask появляется
+при первом выводе карты, эффект которого читает маску, и повторяет размер target
+карты.
 
 Light target накладывается только на нарисованную область текущего chunk, расширенную на padding render target и запас в одну восьмую chunk для тряски и refractive sampling. `MapView::GetMapCompositeRect` задаёт эту границу и для `FlushLight`, и для [слоёв проекта](#порядок-отрисовки-карты-и-слои-проекта) с собственным target. При приближении карты это избавляет от композиции всего увеличенного light target, сохраняя краевые pixels, которые могут читать эффекты.
 
@@ -989,7 +990,7 @@ target равна позиции из `Map.GetHexMapPos` минус начало
 
 Рендеринг использует два разных размера:
 
-- **Logical screen size** — `Settings.View.ScreenWidth/ScreenHeight`. В этой системе координат игра рисует `_rtMain`, projection и GUI/ImGui.
+- **Logical screen size** — `SpriteManager::GetScreenSize()`; скрипты читают его как `Game.ScreenSize`. Главное окно хранит его в `Application::ScreenState`, а `Window.Width` и `Window.Height` задают только значение при запуске. В этой системе координат игра рисует `_rtMain`, projection и GUI/ImGui.
 - **Backbuffer size** — реальный output surface: pixels OS window, monitor fullscreen или virtual render texture embedded client.
 
 Игра всегда рисует `_rtMain` в logical size. Финальный blit при
@@ -1012,9 +1013,9 @@ boundary внутри эффекта.
 ### Windowed
 
 Window pixels и logical size поддерживаются равными. Событие
-`SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` вне fullscreen записывает
-`Settings.ScreenWidth/Height`, вызывает `OnWindowSizeChanged`, а
-`OnScreenSizeChanged` — только при реальном изменении settings.
+`SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` вне fullscreen записывает новый размер в
+`ScreenState.Size`, вызывает `OnWindowSizeChanged`, а
+`OnScreenSizeChanged` — только при реальном изменении logical size.
 `Game.SetResolution(w, h)` сначала меняет logical size, затем OS window, если
 клиент не fullscreen и не virtual; последующее OS event не вызывает повторный
 GUI/map refresh того же logical resolution.
@@ -1025,7 +1026,7 @@ GUI/map refresh того же logical resolution.
 size. Fullscreen resolution означает **logical render size**:
 `Game.SetResolution` меняет logical size, а blit aspect-fits его в monitor.
 Startup/toggle/pixel-size events fullscreen обновляют renderer/backbuffer, но не
-перезаписывают `Settings.ScreenWidth/Height` и не вызывают
+перезаписывают `ScreenState.Size` и не вызывают
 `OnScreenSizeChanged`, иначе выбранное logical resolution схлопнулось бы к
 monitor size. `AppWindow::ToggleFullscreen()` помечает transition до SDL call,
 потому что queued event может прийти при старых flags. Bars ожидаемы только при
@@ -1046,18 +1047,20 @@ monitor size. `AppWindow::ToggleFullscreen()` помечает transition до S
 - game render идёт в `_rtMain` logical size, затем aspect-fit в `_virtualRenderTex` physical size;
 - host aspect-fit/center-ит virtual texture в display rect и обратным тем же mapping переводит input, поэтому black bars не искажают local mouse coordinates.
 
-Resolution change обновляет settings **владеющего engine**, не host. Virtual
-`SetScreenSize` хранит logical value в `_virtualScreenSize`, а
-`SpriteManager::SetScreenSize` отражает его в собственные
-`Settings.ScreenWidth/Height` до handlers. `SetResolution` не вызывает
-`SetWindowSize` для virtual window и не меняет `_virtualSize`; host layout и
-render texture не resize-ятся. В standalone один engine, поэтому settings
-engine и `App->Settings` совпадают.
+Resolution change относится к окну **владеющего engine**, не к host. Virtual
+`SetScreenSize`/`GetScreenSize` хранят logical size в `_virtualScreenSize` и
+вызывают handlers смены размера экрана. `SetResolution` не вызывает
+`SetWindowSize` для virtual window, а `SetScreenSize` не меняет `_virtualSize`;
+host layout и render texture не resize-ятся. Пока host рисует встроенный клиент,
+`Application::BeginWindowRender` держит в `ScreenState.Size` logical size его окна,
+а `EndWindowRender` возвращает размер host, поэтому render code в обоих случаях
+читает одно место.
 
 После смены разрешения клиент вызывает `OnScreenSizeChanged`. GUI-библиотека
-проекта обрабатывает это событие и заново раскладывает свои экраны по текущим
-`Settings.View.ScreenWidth/Height`.
-Таким образом, `_rtMain` задаёт pixels, а settings — layout coordinates.
+проекта обрабатывает это событие и заново раскладывает свои экраны по текущему
+`Game.ScreenSize`. Во время работы клиента настройки не меняются: `Window.Width` и
+`Window.Height` сохраняют заданный размер при запуске, поэтому раскладка не должна
+их читать.
 
 Local-map viewport при фактическом logical size change сразу recenter-ится на
 chosen critter. `MapView` берёт logical client size, а не physical backbuffer;
@@ -1120,7 +1123,7 @@ Default mapping: `Font`/`Iface`/`Generic`/`Critter` → `2D_Default`;
 `Light` → `Primitive_Light`;
 `FlushPrimitive`/`FlushMap`/`FlushLight`/`FlushRenderTarget` →
 соответствующие `Flush_*`; `SkinnedModel` → `3D_Skinned`; `ImGui` → setting
-`ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
+`Render.ImGuiDefaultEffect`. Остальные `2D_WithoutEgg`, `3D_NormalMapping`,
 `Flush_Map_BlackWhite`, `Font_Default`, `Interface_Default`, `MapSprite_Contour_2px`,
 `Particles_*` выбираются per draw/mesh/particle system. `Primitive_ViewAreaFog`
 `MapView` загружает сам для ограниченной области обзора. У `ModelShadow_Blur` нет script slot: его
@@ -1207,7 +1210,7 @@ OpenGL — immediate `glCullFace`. `ResolveCullMode()` throws при unbuilt mod
 buffer. `EffectUsage::QuadSprite` и `Model` участвуют в нём; на targets без
 depth attachment (UI, light, final screen flush) state является no-op.
 
-- **Depth сцены** отсчитывается от верхней строки пикселей карты в виде (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` даёт depth спрайта относительно этой строки, беря разность строк в целых числах, а direct-draw частицы привязываются к тому же относительному depth. `MapView::DrawMap` задаёт ortho depth range каждый кадр по высоте вида плюс строкам одной страницы атласа, `Render.MapMaxElevation` и постоянному запасу, поэтому карта размером с континент сохраняет точность depth маленькой карты; абсолютные depth в миллионы округляли бы подъединичное смещение слоёв, и частицы вдали от начала карты мерцали бы на стенах.
+- **Depth сцены** отсчитывается от верхней строки пикселей карты в виде (`MapView::GetMapDepthOriginY()`): `GeometryHelper::GetHexMapDepth` даёт depth спрайта относительно этой строки, беря разность строк в целых числах, а direct-draw частицы привязываются к тому же относительному depth. `MapView::DrawMap` задаёт ortho depth range каждый кадр по высоте вида плюс строкам одной страницы атласа, `View.MapMaxElevation` и постоянному запасу, поэтому карта размером с континент сохраняет точность depth маленькой карты; абсолютные depth в миллионы округляли бы подъединичное смещение слоёв, и частицы вдали от начала карты мерцали бы на стенах.
 - **Screen-space quads** (GUI, fonts, render-target blits, non-map effects) начинают с `Vertex2D::PosZ = 0`. Для map sprite `SpriteManager` перезаписывает Z перед flush в `_rtMap`.
 - **Standing map sprites** (`Item`, `Critter`) пишут depth, но не test-ят его (`Always` + write в `2D_Default`/`2D_WithoutEgg`). Depth нужен direct particles; sprite-vs-sprite решает painter order. Их vertical planes имеют общий gradient `ProjectMapYToVerticalDepth` и не пересекаются, поэтому order по anchor depth точно совпадает с per-pixel `LessEqual`, не создавая z-fighting coincident rows.
 - `MapSpriteList::MakeDrawOrderPos` сортирует standing sprites по `GeometryHelper::GetHexScreenRow(GetHexPos().y)`, то есть по классу одинаковой ground depth (`+2X/-1Y`), а не по raw hex row. Внутри строки ключ имеет порядок `[group 6][row 24][layer 4][sub-layer 8][hex X 22]`: персонаж рисуется перед любым стоящим предметом своей экранной строки, а среди предметов стены с низким sub-layer рисуются раньше. Ближние строки по-прежнему побеждают; при равном ключе действует порядок добавления. `Item.DrawOrderSubLayer` изменяем и публично синхронизируется: получив новое значение, клиент пересоздаёт спрайты предмета с новым ключом без перезагрузки карты. Контракт закреплён `Test_Geometry.cpp` и `Test_MapSprite.cpp`.
@@ -1344,9 +1347,6 @@ Model-bone particles (`ModelInstance::RunParticle`) идут другим пут
 [полосы тела](#полосы-многогексовых-существ) и
 [полосы земли](#полосы-земли-плоских-спрайтов) так же, как bitmap. Частицы SPARK
 и Effekseer на костях модели рисуются в тот же кадр с проекцией корневого кадра.
-Прежняя настройка `Render.ModelDirectDraw`, которая рисовала видимые модели карты
-прямо в сцену, удалена: конфигурация, которая всё ещё её называет, падает при
-загрузке настроек, а не оставляет её неиспользуемой пользовательской настройкой.
 
 `ModelInstance::GetBonePos` возвращает смещение в логических пикселях относительно
 начала спрайта модели в текущей атласной позе. `Critter.GetBonePos` добавляет
@@ -1371,7 +1371,7 @@ Model-bone particles (`ModelInstance::RunParticle`) идут другим пут
 с нулевым временем. См. [контракт частиц](../../how-to/content/particle-format.md#runtime-контракт).
 
 Cached model-sprite frames используют вычисленный logical limit: minimum из
-`Render.ModelSpriteMaxTextureWidth` / `Height` и
+`Model.MaxSpriteTextureSize` и
 `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` текущей машины, делённый на
 `FRAME_SCALE`, потому что обычная physical scratch texture имеет масштаб 2x.
 Масштаб 4x получают только кадры, у которых каждая сторона не больше половины
@@ -1380,12 +1380,12 @@ Cached model-sprite frames используют вычисленный logical l
 geometry обрезается. Это не позволяет malformed или long-lived particle motion
 запросить unbounded CPU/GPU allocation в headless и rendered paths.
 
-**World scale.** `Render.ModelProjFactor` задаёт screen pixels per 3D world unit
-одновременно для models и in-scene particles. Engine default `40.0`; проект
-может согласованно переопределить. Authoring metric остаётся
-**1 world unit = 1 hex = 1 m**, но projection factor не обязан равняться
-`MAP_HEX_WIDTH`. Radius N units занимает N hexes и совпадает с масштабом 3D
-models. Полный neutral route описан в
+**World scale.** `Geometry.WorldUnitPixels` задаёт screen pixels per 3D world unit
+одновременно для models и in-scene particles. Значение по умолчанию — `32.0`;
+проект задаёт одно значение для обеих систем. Authoring metric —
+**1 world unit = 1 hex = 1 m**; на экране единица ровно равна ширине гекса, когда
+настройка равна `Geometry.MapHexWidth`. Тогда radius N units занимает N hexes и
+совпадает с масштабом 3D models. Полный neutral route описан в
 [Particle Format](../../how-to/content/particle-format.md#runtime-контракт).
 
 ## Практики встраиваемого проекта
@@ -1393,10 +1393,10 @@ models. Полный neutral route описан в
 Текущие проекты показывают полезные способы composition, но конкретные
 settings, effect names, scripts и acceptance evidence остаются project-owned:
 
-1. Оставляйте все selectors `Render.Force*` выключенными в обычном shipping profile. Для диагностики и cross-backend acceptance создавайте узкие sub-configs/launch recipes ровно с одним force selector.
+1. Оставляйте `Render.Backend` пустым в обычном shipping profile. Для диагностики и cross-backend acceptance создавайте узкие sub-configs/launch recipes, каждый с одним названным backend.
 2. Не копируйте render block старого проекта. Начинайте с settings для точно pinned Engine revision и отдельно проверяйте каждый override. Backend selectors и model/layout settings менялись; старый `.fomain` — migration evidence, не template.
 3. Размещайте richer shaders проекта в resource pack после Engine `Core`/`Embedded`. Shadow того же name допустим только как осознанная замена minimal base effect с сохранением alpha/depth/descriptor/uniform contract. Это advanced-profile overrides, а не изменение fallback движка.
-4. Считайте `Render.ModelProjFactor` единым authoring decision models и in-scene particles. Его изменение — visible content-scale migration; вместе проверяйте creatures, attachments, effects, hit areas и map occlusion.
+4. Считайте `Geometry.WorldUnitPixels` единым authoring decision models и in-scene particles. Его изменение — visible content-scale migration; вместе проверяйте creatures, attachments, effects, hit areas и map occlusion.
 5. Logical resolution policy, options settings, project effect slots, offscreen composition, contours и визуальная/accessibility приёмка принадлежат проектным docs/tests. Движок даёт mechanics, но не сертифицирует UI/art direction игры.
 6. Квалифицируйте каждый renderer/driver, заявленный release. Clean scene на default backend не доказывает Vulkan, SDL_GPU, WebGL или конкретный SDL driver. Фиксируйте selector, driver, platform, scene, logs и screenshot/interaction evidence.
 
@@ -1429,8 +1429,7 @@ Requested-region sections `NullRenderer` проверяют layout строк, s
 
 Native tests доказывают backend-neutral invariants, но не реализацию GPU.
 Добавляйте visible target-specific route для каждого затронутого backend:
-Null/headless, OpenGL/WebGL, Direct3D, Vulkan, SDL_GPU. У direct Metal нет
-реализованного route и acceptance evidence.
+Null/headless, OpenGL/WebGL, Direct3D, Vulkan, SDL_GPU.
 
 ## Владение ресурсами
 
@@ -1742,7 +1741,7 @@ egg по-прежнему берут гекс самого предмета. `Se
 - `Application` init работает для graphical, headless и test/tool flows;
 - input changes сохраняют `InputEvent` invariants и mapping client script events;
 - touch/gamepad changes platform-neutral либо явно guarded;
-- изменение проверено на affected backend: Null/headless, OpenGL/WebGL, Direct3D, Vulkan или SDL_GPU; direct Metal placeholder не считается coverage;
+- изменение проверено на affected backend: Null/headless, OpenGL/WebGL, Direct3D, Vulkan или SDL_GPU;
 - render-target stack push/pop и restoration previous target сохранены;
 - orientation учитывает `IsRenderTargetFlipped()`: OpenGL flipped, Direct3D/Vulkan/SDL_GPU not flipped;
 - effect changes описывают parsing config, shader files и script-value buffers; Vulkan resources соблюдают set-0-UBO/set-1-sampler;

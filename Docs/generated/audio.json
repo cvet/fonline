@@ -208,15 +208,21 @@
       "id": "audio.delivery.client-index",
       "name": "Client sound index",
       "stability": "experimental",
-      "requirement": "Call AudioManager.IndexFiles after client resources are available; it records every path whose suffix occurs in Audio.SoundFileExtensions.",
+      "requirement": "Call AudioManager.IndexFiles after client resources are available; it records every path with an extension the baker accepts: wav, ogg and, with FO_AUDIO_ACM, acm.",
       "rationale": "The manager exposes this source-backed path catalog, while Game.PlaySound itself receives the exact selected resource path and performs no concept or variant resolution.",
       "source": [
         {
           "path": "Source/Client/AudioManager.cpp",
           "anchors": [
             "void AudioManager::IndexFiles()",
-            "Audio.SoundFileExtensions",
+            "ResourceExtensions::AudioFormats",
             "_soundNames.emplace_back"
+          ]
+        },
+        {
+          "path": "Source/Common/ResourceDefaults.h",
+          "anchors": [
+            "inline constexpr auto AudioFormats"
           ]
         }
       ]
@@ -687,7 +693,7 @@
           "anchors": [
             "generate_audio_model",
             "_derive_outputs",
-            "Audio.SoundFileExtensions and AudioBaker extensions differ"
+            "ResourceExtensions::AudioFormats and AudioBaker extensions differ"
           ]
         }
       ]
@@ -844,5 +850,5 @@
       "internal": 2
     }
   },
-  "contract_digest": "96a8282cbeff48f842bfa855a1f0c00f7b85b6819005251381c95b3060644454"
+  "contract_digest": "fce566a1b044083967d889aea0b064d0aaa94c564e9b0ba640fca3d086b16551"
 }

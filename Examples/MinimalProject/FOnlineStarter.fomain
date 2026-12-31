@@ -1,39 +1,43 @@
 Common.GameName = FOnline Starter
 Common.GameVersion = 0.1.0
+Common.Languages = engl
 Common.ResourcesPath = Resources
-Common.PlatformBinariesPath = PlatformBinaries
 Common.CachePath = Cache
+Common.PlatformBinariesPath = PlatformBinaries
 
 Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
-Server.DbStorage = Memory
-Server.EntityStartId = 10000000001
-Server.EntityIdReserveBatch = 1000
-Server.ProtoMapGridType = Dynamic
-Server.MapInstanceGridType = Dynamic
-
 ServerNetwork.DisableNetworking = False
+ServerNetwork.PingPeriodMs = 10000
 ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/StarterChannel.key}
 
-Baking.ForceBaking = False
-Baking.SingleThreadBaking = False
-Baking.IgnoreMissingBakerWarning = False
-Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
-Baking.ProtoFileExtensions = fopro fomap
-Baking.BakeLanguages = engl
-Baking.BakeOutput = Baking
-Baking.ResourcePackCompressLevel = 1
-Baking.BundleCompressLevel = 1
+Window.Width = 1024
+Window.Height = 768
 
 SpriteMesh.Enabled = False
 SpriteMesh.AlphaThreshold = 0
 SpriteMesh.MaxTriangles = 4096
 SpriteMesh.AreaSavingsWeight = 32.0
 
+Baking.ForceBaking = False
+Baking.SingleThreadBaking = False
+Baking.BakeOutput = Baking
+Baking.RawCopyFileExtensions = ttf acm ogg wav ogv json ini
+Baking.ProtoFileExtensions = fopro fomap
+
+Packaging.ResourcePackCompressLevel = 1
+Packaging.BundleCompressLevel = 1
+
+DataBase.Storage = Memory
+
+Server.FrameTimePeriodUs = 1000
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
+Server.EntityStartId = 10000000001
+Server.EntityIdReserveBatch = 1000
+
 Starter.ExitAfterStart = False
-View.ScreenWidth = 1024
-View.ScreenHeight = 768
 
 [SubConfig]
 Name = StarterSmoke

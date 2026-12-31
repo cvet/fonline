@@ -89,8 +89,8 @@ namespace BakerTests
         ApplyTestChannelKeys(settings);
         OverrideSetting(settings.Baking.BakeOutput, string {});
         OverrideSetting(settings.Common.CachePath, GetTestCacheDir());
-        OverrideSetting(settings.View.ScreenWidth, 320);
-        OverrideSetting(settings.View.ScreenHeight, 200);
+        OverrideSetting(settings.Window.Width, 320);
+        OverrideSetting(settings.Window.Height, 200);
         OverrideSetting(settings.Audio.DisableAudio, true);
         OverrideSetting(settings.Render.NullRenderer, true);
         OverrideSetting(settings.Render.CritterStubSpriteName, string {});
@@ -170,13 +170,16 @@ namespace BakerTests
         return FormatConfigBakerScalarValue(value);
     }
 
+    // A read-only setting gets no line, because a config that names one is refused
     template<typename T>
     inline void AppendConfigBakerSetting(string& config, string_view name, const T& value)
     {
-        config += strex("{} = {}\n", name, FormatConfigBakerSettingValue(value));
+        if (GlobalSettings::GetReadOnlySettingSource(name).empty()) {
+            config += strex("{} = {}\n", name, FormatConfigBakerSettingValue(value));
+        }
     }
 
-    // Writes every declared setting, so a root config fixture carries the native reference values instead of
+    // Writes every setting a config may hold, so a root config fixture carries the native reference values instead of
     // inheriting them from defaults
     inline auto MakeCompleteConfigBakerConfig() -> string
     {
