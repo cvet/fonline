@@ -21,6 +21,8 @@ ClientConnection::ClientConnection(ptr<ClientNetworkSettings> settings, Resource
     _connectCallback = [](auto&&) FO_DEFERRED { };
     _disconnectCallback = []() FO_DEFERRED { };
 
+    SetArtificalLag(_settings->Network.ArtificalLags, _settings->Network.ArtificalLagsJitter);
+
     AddMessageHandler(NetMessage::Disconnect, [this]() FO_DEFERRED { Disconnect(); });
     AddMessageHandler(NetMessage::Ping, [this]() FO_DEFERRED { Net_OnPing(); });
     AddMessageHandler(NetMessage::HandshakeAnswer, [this]() FO_DEFERRED { Net_OnHandshakeAnswer(); });
@@ -41,6 +43,16 @@ void ClientConnection::AddMessageHandler(NetMessage msg, MessageCallback handler
     FO_VERIFY_AND_THROW(_handlers.count(msg) == 0, "Duplicate client network message handler registration", msg, _handlers.size());
 
     _handlers.emplace(msg, std::move(handler));
+}
+
+void ClientConnection::SetArtificalLag(int32_t lag_ms, int32_t jitter_ms)
+{
+    // A negative value builds a distribution whose lower bound exceeds its upper bound, which is undefined
+    // rather than merely odd
+    FO_VERIFY_AND_THROW(lag_ms >= 0 && jitter_ms >= 0, "Artifical lag must not be negative", lag_ms, jitter_ms);
+
+    _artificalLag = lag_ms;
+    _artificalLagJitter = jitter_ms;
 }
 
 void ClientConnection::QueueRemoteCall(hstring name, nptr<const uint8_t> data, size_t size)
@@ -397,22 +409,18 @@ auto ClientConnection::IsOutboundLagged() -> bool
 
 auto ClientConnection::IsArtificalLagPending(optional<nanotime>& deadline, bool has_data) -> bool
 {
-    // A negative value builds a distribution whose lower bound exceeds its upper bound, which is undefined
-    // rather than merely odd, and the zero early-out below does not screen it
-    FO_VERIFY_AND_THROW(_settings->Network.ArtificalLags >= 0 && _settings->Network.ArtificalLagsJitter >= 0, "Artifical lag settings must not be negative", _settings->Network.ArtificalLags, _settings->Network.ArtificalLagsJitter);
-
-    if ((_settings->Network.ArtificalLags == 0 && _settings->Network.ArtificalLagsJitter == 0) || !has_data) {
+    if ((_artificalLag == 0 && _artificalLagJitter == 0) || !has_data) {
         deadline.reset();
         return false;
     }
 
     if (!deadline.has_value()) {
-        // Both settings are free-form milliseconds, so accumulate wide enough that their sum cannot
+        // Both values are free-form milliseconds, so accumulate wide enough that their sum cannot
         // overflow before the duration is built
-        int64_t lag_ms {_randomGenerator.next_between(_settings->Network.ArtificalLags / 2, _settings->Network.ArtificalLags)};
+        int64_t lag_ms {_randomGenerator.next_between(_artificalLag / 2, _artificalLag)};
 
-        if (_settings->Network.ArtificalLagsJitter != 0) {
-            lag_ms += _randomGenerator.next_between(0, _settings->Network.ArtificalLagsJitter);
+        if (_artificalLagJitter != 0) {
+            lag_ms += _randomGenerator.next_between(0, _artificalLagJitter);
         }
 
         deadline = nanotime::now() + std::chrono::milliseconds {lag_ms};

@@ -2690,7 +2690,8 @@ auto AppWindow::IsFocused() const -> bool
         return _app->_activeWindow == this;
     }
 
-    if (_app->_ctx->ActiveRendererType != RenderType::Null) {
+    // The system never focuses a hidden window. Its input comes from the agent tools and must not count as lost
+    if (_app->_ctx->ActiveRendererType != RenderType::Null && !_app->Settings.Render.HeadlessWindow) {
         auto sdl_window {ResolveWindowHandle().reinterpret_as<SDL_Window>()};
         return (SDL_GetWindowFlags(sdl_window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
@@ -3035,7 +3036,7 @@ auto AppInput::GetMousePosition() const -> ipos32
     float32_t x {100};
     float32_t y {100};
 
-    if (_app->_ctx->ActiveRendererType != RenderType::Null && _app->_mouseCanUseGlobalState && _app->MainWindow.IsFocused()) {
+    if (_app->_ctx->ActiveRendererType != RenderType::Null && _app->_mouseCanUseGlobalState && !_app->Settings.Render.HeadlessWindow && _app->MainWindow.IsFocused()) {
         float32_t mouse_x_global {};
         float32_t mouse_y_global {};
         SDL_GetGlobalMouseState(&mouse_x_global, &mouse_y_global);

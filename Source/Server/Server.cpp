@@ -63,6 +63,11 @@ thread_local optional<SyncContext> ExternalLockSyncCtx {};
 thread_local nptr<ServerEngine> ExternalLockOwner {};
 thread_local bool ExternalLockQuiescenceCallback {};
 
+static auto MakeCritterMovementJobKey(ident_t cr_id) -> WorkerJobKey
+{
+    return WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = numeric_cast<size_t>(cr_id.underlying_value())};
+}
+
 auto GetServerResources(GlobalSettings& settings) -> FileSystem
 {
     FileSystem resources {};
@@ -1105,6 +1110,8 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
         return std::nullopt;
     }
 
+    KeepConnectionTurn(WorkerJobKey {.Type = WorkerJobType::NotLoggedInPlayer, .Id = static_cast<size_t>(not_logged_in_player.as_uintptr())}, connection);
+
     return std::chrono::milliseconds {Settings->Server.ConnectionProcessPeriodMs};
 }
 
@@ -1125,6 +1132,8 @@ void ServerEngine::OnPlayerLoggedIn(ptr<Player> player, nptr<Player> not_logged_
     player->GetConnection()->SetDataArrivedCallback([this, key]() { _workerPool->Wake(key); });
 
     _workerPool->Submit(key, [this, player_ = player.hold_ref()]() mutable -> std::optional<timespan> { return PlayerJob(player_); });
+    // The idle run of a player who has come back may be queued already, and it takes this one's place
+    _workerPool->Wake(key);
 }
 
 auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
@@ -1156,7 +1165,25 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
         return std::nullopt;
     }
 
+    KeepConnectionTurn(WorkerJobKey {.Type = WorkerJobType::Player, .Id = static_cast<size_t>(player->GetId().underlying_value())}, connection);
+
     return std::chrono::milliseconds {Settings->Server.ConnectionProcessPeriodMs};
+}
+
+// Nothing new has to arrive for the messages a pass leaves unread, nor for the leave of a connection the server has closed
+// itself, so the next run is due them as much as this one was
+void ServerEngine::KeepConnectionTurn(WorkerJobKey key, ptr<ServerConnection> connection)
+{
+    bool work_left {connection->IsHardDisconnected()};
+
+    if (!work_left) {
+        ServerConnection::InBufAccessor in_buf {connection};
+
+        work_left = in_buf->GetBufferedUnreadSize() != 0;
+    }
+    if (work_left) {
+        _workerPool->MarkInputLeft(key);
+    }
 }
 
 // A peer's broken framing is dropped with its connection, not reported: headless reports end the whole application
@@ -1880,13 +1907,14 @@ void ServerEngine::RestoreSnapshotCritterMovements()
         // Rebase elapsed progress on this process's monotonic clock
         refcount_ptr<MovingContext> moving {safe_alloc::make_refcounted<MovingContext>( //
             record.MapSize, record.Speed, record.Steps, record.ControlSteps, now, timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.ElapsedTimeMs) * 1000000.0)}}, //
-            record.StartHex, record.StartHexOffset, record.EndHexOffset, timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.WholeTimeMs) * 1000000.0)}})};
+            record.StartHex, record.StartHexOffset, record.EndHexOffset)};
 
+        moving->SetWholeTime(timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.WholeTimeMs) * 1000000.0)}});
         moving->SetLeaseTime(timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.LeaseTimeMs) * 1000000.0)}}, now);
         critter->SetMoving(std::move(moving));
 
         // Restoring a plan does not fire OnCritterStartMoving again, but it must restore its driver
-        auto key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = numeric_cast<size_t>(record.CritterId.underlying_value())}};
+        auto key {MakeCritterMovementJobKey(critter->GetId())};
         _workerPool->Submit(key, [this, owner = critter.take_not_null()]() mutable { return CritterMovingJob(owner); });
     }
 }
@@ -2887,6 +2915,7 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
         auto msg {in_buf->ReadMsg()};
 
         in_buf.Unlock();
+        connection->RegisterMessage(nanotime::now());
 
         if (!connection->IsHandshakeComplete()) {
             if (msg == NetMessage::Handshake) {
@@ -3023,6 +3052,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         auto msg {in_buf->ReadMsg()};
 
         in_buf.Unlock();
+        connection->RegisterMessage(nanotime::now());
 
         switch (msg) {
         case NetMessage::Ping:
@@ -3448,6 +3478,15 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
 
     SyncContext::RetainEntityPairInCurrentChain(player, cr);
     cr->AttachPlayer(player);
+
+    // Whatever walks in sight of the critter has a player watching it from now on
+    MarkCritterMovementObserved(cr);
+
+    if (cr->GetMapId()) {
+        for (ptr<const Critter> visible_cr : cr->GetCritters(CritterSeeType::WhoISee, CritterFindType::Any)) {
+            MarkCritterMovementObserved(visible_cr);
+        }
+    }
 
     SendCritterInitialInfo(cr, prev_cr);
 
@@ -4197,7 +4236,8 @@ void ServerEngine::Process_Move(ptr<Player> player)
     }
 
     auto end_hex_offset {in_buf->Read<ipos16>()};
-    auto plan_seq {in_buf->Read<uint32_t>()};
+    auto order_seq {in_buf->Read<uint32_t>()};
+    auto known_refusals {in_buf->Read<uint32_t>()};
     float32_t lease_distance {in_buf->Read<float32_t>()};
     auto sender_ms {in_buf->Read<int64_t>()};
 
@@ -4214,6 +4254,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
     auto map {EntityMngr.GetMap(map_id)};
 
     if (!map) {
+        player->SetLastMoveOrder(order_seq);
         logging::write("Process_Move: map not found, player '{}', map_id {}, cr_id {}", player->GetName(), map_id, cr_id);
         return;
     }
@@ -4231,12 +4272,14 @@ void ServerEngine::Process_Move(ptr<Player> player)
     }
 
     ctx->SyncEntities(sync_entities);
+    uint32_t previous_order_seq {player->GetLastMoveOrder()};
+    player->SetLastMoveOrder(order_seq);
 
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
     }
 
-    ValidateInboundMovePlan(map->GetSize(), start_hex, steps, control_steps);
+    ValidateInboundMovePlan(map->GetSize(), start_hex, steps, control_steps, Settings->Geometry.MaxPathFindLength);
 
     if (!cr) {
         logging::write("Process_Move: critter not found, player '{}', map '{}' ({}), cr_id {}", player->GetName(), map->GetName(), map_id, cr_id);
@@ -4251,21 +4294,31 @@ void ServerEngine::Process_Move(ptr<Player> player)
     }
 
     if (!CheckPlayerMovementAuthority(*authority)) {
+        RefuseUnauthorizedOrder(*authority);
         return;
     }
 
     if (speed == 0) {
         logging::write("Process_Move: zero speed, player '{}', critter '{}' ({}) on map '{}'", player->GetName(), cr->GetName(), cr_id, map->GetName());
-        player->Send_Moving(cr);
+        RefusePlayerMovement(player, cr);
         return;
     }
 
     if (cr->GetIsAttached()) {
         logging::write("Process_Move: critter is attached, player '{}', critter '{}' ({}) on map '{}'", player->GetName(), cr->GetName(), cr_id, map->GetName());
         player->Send_Attachments(cr);
-        player->Send_Moving(cr);
+        RefusePlayerMovement(player, cr);
         return;
     }
+
+    // The first order after the game has put the critter elsewhere starts from there; one that starts from another hex
+    // was given before the player knew, and would lead the critter back
+    if (cr->IsPlacedByGame() && start_hex != cr->GetHex()) {
+        RefusePlayerMovement(player, cr);
+        return;
+    }
+
+    cr->UnmarkPlacedByGame();
 
     uint64_t policy_moving_revision {cr->GetMovingRevision()};
     int32_t corrected_speed {speed};
@@ -4275,32 +4328,63 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
     EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, corrected_speed)};
 
-    if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != policy_moving_revision) {
+    if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+        RefuseUnauthorizedOrder(*authority);
         return;
     }
-    if (move_result == EventResult::StopChain) {
+
+    // The game has moved, stopped or placed the critter itself, and the player has been told so
+    if (cr->GetMovingRevision() != policy_moving_revision || cr->IsPlacedByGame()) {
+        return;
+    }
+    if (move_result == EventResult::StopChain || corrected_speed <= 0) {
         logging::write("Process_Move: move rejected by script, player '{}', critter '{}' ({}) on map '{}', speed {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), speed);
-        player->Send_Moving(cr);
+        RefusePlayerMovement(player, cr);
         return;
     }
 
-    // The critter's steps advance once a movement period, so between them its hex lags where its plan has it by now;
-    // the plan is brought up to this frame first, or a continuation that arrives in that lag bridges a step it need not
-    if (cr->IsMoving()) {
-        ProcessCritterMovingBySteps(cr, map, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
+    // An order a stall held back was given that long ago, and the player has left the old way since
+    nanotime current_time {GameTime.GetFrameTime()};
+    timespan order_age {TakeOrderAge(connection, cr, late_time, current_time)};
+    uint64_t stop_revision {cr->GetStopRevision()};
 
-        if (!IsPlayerMovementAuthorityCurrent(*authority) || (cr->IsMoving() && cr->GetMovingRevision() != policy_moving_revision)) {
+    // The critter's steps advance once a movement period, so between them its hex lags where its plan has it by then;
+    // the plan is brought up to the order first, or a continuation that arrives in that lag bridges a step it need not
+    if (cr->IsMoving()) {
+        {
+            // What comes of the old way here came before the order, and a client that has left that way passes it over
+            player->SetLastMoveOrder(previous_order_seq);
+            auto count_order {scope_exit([&player, order_seq]() noexcept { player->SetLastMoveOrder(order_seq); })};
+            ProcessCritterMovingBySteps(cr, map, current_time - order_age, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
+        }
+
+        if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+            RefuseUnauthorizedOrder(*authority);
+            return;
+        }
+
+        // A blocked hex ends only the way the player has left. What the game does to the critter on it voids the order
+        if (cr->GetStopRevision() != stop_revision) {
+            RefusePlayerMovement(player, cr);
             return;
         }
     }
 
     auto cr_hex {cr->GetHex()};
     mpos server_hex {cr_hex};
+
+    // The plan sets off from the place the critter had when it was ordered. The job may have walked the old plan past
+    // that place, and a critter that came to it later than the order has only the time since then to make up
+    auto old_route {cr->GetMovingOrFinished()};
+    optional<MovingHexPlace> old_place {old_route ? old_route->EvaluateNearestHexPlace(cr_hex, old_route->GetElapsedTimeBefore(current_time, order_age)) : std::nullopt};
+    timespan present_time {old_place.has_value() ? old_route->GetUnheldElapsedTime(current_time) - old_place->PlanTime : current_time - cr->GetStandingSince()};
+    timespan catch_up_time {std::clamp(present_time, timespan::zero, order_age)};
+    ipos16 start_hex_offset {old_place.has_value() && old_place->PlanTime < old_route->GetElapsedTime() ? old_place->HexOffset : cr->GetHexOffset()};
     size_t joined_steps {0};
 
-    // A plan sent from where the client stood often arrives after the server's critter has walked on along the same
-    // way, a transit's worth further: the plan is joined where the critter stands instead of walking back to its start
-    if (cr_hex != start_hex) {
+    // A plan sent from where the client stood often arrives after the server's critter has walked on along the same way.
+    // It is joined where the critter stands, unless the critter came there only after the order the player goes by
+    if (cr_hex != start_hex && catch_up_time == order_age) {
         joined_steps = FindPathPrefixSteps(start_hex, steps, cr_hex, map->GetSize(), numeric_cast<size_t>(Settings->Network.MovePlanJoinMaxSteps));
 
         if (joined_steps != 0 && joined_steps < steps.size()) {
@@ -4312,31 +4396,69 @@ void ServerEngine::Process_Move(ptr<Player> player)
         }
     }
 
+    // The way to the start of the plan is told to nobody while it is walked, so when the order fails after all, the others
+    // learn where it has brought the critter. What the game has done to the critter on that way it has told by itself
+    uint64_t led_moving_revision {cr->GetMovingRevision()};
+
+    auto leave_led_critter {[&] {
+        if (cr->IsDestroyed() || cr->IsDestroying() || !IsEntityAccessValid(cr) || cr->GetMapId() != map_id || cr->GetHex() == server_hex || cr->GetMovingRevision() != led_moving_revision) {
+            return;
+        }
+
+        auto tell_others {[&player, &cr] {
+            nptr<const Player> ignore_player {player};
+            cr->SendAndBroadcast(ignore_player, [&cr](ptr<Player> p) { p->Send_Moving(cr); });
+        }};
+
+        if (cr->IsMoving()) {
+            StopCritterMoving(cr, MovingState::Stopped, tell_others);
+        }
+        else {
+            cr->StopMoving();
+            tell_others();
+        }
+    }};
+    auto refuse_order {[&] {
+        leave_led_critter();
+        RefuseUnauthorizedOrder(*authority);
+    }};
+
     // The player already walked from where the server holds the critter to where this plan starts. Walked again as part
     // of the plan, that way costs the server its time once more, and it stays behind for the rest of the run
-    size_t caught_up_steps {0};
+    PlanStartCatchUp start_catch_up {};
 
     if (cr_hex != start_hex) {
-        uint64_t catch_up_moving_revision {cr->GetMovingRevision()};
+        start_catch_up = CatchUpCritterToPlanStart(cr, map, start_hex, numeric_cast<uint16_t>(corrected_speed), order_age, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
 
-        caught_up_steps = CatchUpCritterToPlanStart(cr, map, start_hex, numeric_cast<uint16_t>(corrected_speed), [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
-
-        if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != catch_up_moving_revision) {
+        if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+            leave_led_critter();
+            RefuseUnauthorizedOrder(*authority);
+            return;
+        }
+        if (cr->GetStopRevision() != stop_revision) {
+            refuse_order();
             return;
         }
 
         cr_hex = cr->GetHex();
+
+        // The way its player had walked by the order brings the critter to where it was then
+        if (start_catch_up.WalkedSteps != 0) {
+            start_hex_offset = cr->GetHexOffset();
+            catch_up_time = order_age;
+        }
     }
 
     // Fix async errors
     size_t bridge_steps {0};
+    bool path_corrected {false};
 
     if (cr_hex != start_hex) {
         auto find_result {MapMngr.FindPath(map, cr, cr_hex, start_hex, cr->GetMultihex(), 0)};
 
         if (find_result.Result != FindPathOutput::ResultType::Ok) {
             logging::write("Process_Move: async fix pathfinding failed, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{})", player->GetName(), cr->GetName(), cr_id, map->GetName(), cr_hex.x, cr_hex.y, start_hex.x, start_hex.y);
-            player->Send_Moving(cr);
+            refuse_order();
             return;
         }
 
@@ -4344,11 +4466,25 @@ void ServerEngine::Process_Move(ptr<Player> player)
         // refused like one that cannot be bridged
         if (steps.size() + find_result.Steps.size() > std::numeric_limits<uint16_t>::max()) {
             logging::write("Process_Move: async fix bridge makes the plan too long, player '{}', critter '{}' ({}) on map '{}', steps {}, bridge {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), steps.size(), find_result.Steps.size());
-            player->Send_Moving(cr);
+            refuse_order();
             return;
         }
 
         bridge_steps = find_result.Steps.size();
+
+        // The player sees itself at the start of the plan already, so it is told of a longer way there. A held direction
+        // leads round nothing: it starts anew from where the critter is
+        constexpr size_t max_untold_bridge_steps {4};
+
+        if (bridge_steps > max_untold_bridge_steps) {
+            if (lease_distance > 0.0f) {
+                logging::write("Process_Move: held direction starts out of the critter's reach, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, claim_ms {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), server_hex.x, server_hex.y, start_hex.x, start_hex.y, bridge_steps, start_catch_up.ClaimTime.milliseconds(), late_time.milliseconds(), round_trip.milliseconds());
+                refuse_order();
+                return;
+            }
+
+            path_corrected = true;
+        }
 
         // Insert part of path to beginning of whole path
         for (auto& control_step : control_steps) {
@@ -4363,22 +4499,22 @@ void ServerEngine::Process_Move(ptr<Player> player)
     // ordinary chained move does not drown the live distribution
     int32_t bridge_report_hexes {Settings->Server.MoveBridgeReportHexes};
 
-    if (bridge_report_hexes > 0 && caught_up_steps + bridge_steps >= numeric_cast<size_t>(bridge_report_hexes)) {
-        logging::write("Process_Move: async fix bridged a client/server divergence, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, caught_up {}, held_direction {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), server_hex.x, server_hex.y, start_hex.x, start_hex.y, caught_up_steps + bridge_steps, caught_up_steps, lease_distance > 0.0f, late_time.milliseconds(), round_trip.milliseconds());
+    if (bridge_report_hexes > 0 && start_catch_up.WalkedSteps + bridge_steps >= numeric_cast<size_t>(bridge_report_hexes)) {
+        logging::write("Process_Move: async fix bridged a client/server divergence, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), bridge {}, caught_up {}, claim_ms {}, held_direction {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), server_hex.x, server_hex.y, start_hex.x, start_hex.y, start_catch_up.WalkedSteps + bridge_steps, start_catch_up.WalkedSteps, start_catch_up.ClaimTime.milliseconds(), lease_distance > 0.0f, late_time.milliseconds(), round_trip.milliseconds());
     }
 
     // Validate path: walk each step and check hex movability
     bool path_truncated {false};
+    mpos end_hex {cr_hex};
 
     {
         int32_t multihex {cr->GetMultihex()};
-        auto validate_hex {cr_hex};
         size_t valid_step_count {0};
 
         auto check_hex {[map](mpos h) -> HexBlockResult { return map->IsHexMovable(h) ? HexBlockResult::Passable : HexBlockResult::Blocked; }};
 
         for (const auto& step : steps) {
-            auto next_hex {validate_hex};
+            auto next_hex {end_hex};
 
             if (!GeometryHelper::MoveHexByDir(next_hex, step, map->GetSize())) {
                 break;
@@ -4390,13 +4526,13 @@ void ServerEngine::Process_Move(ptr<Player> player)
                 break;
             }
 
-            validate_hex = next_hex;
+            end_hex = next_hex;
             valid_step_count++;
         }
 
         if (valid_step_count == 0) {
             logging::write("Process_Move: all steps blocked, player '{}', critter '{}' ({}) on map '{}', hex ({},{}), multihex {}, total_steps {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), cr_hex.x, cr_hex.y, multihex, steps.size());
-            player->Send_Moving(cr);
+            refuse_order();
             return;
         }
 
@@ -4413,45 +4549,50 @@ void ServerEngine::Process_Move(ptr<Player> player)
             }
 
             path_truncated = true;
+            path_corrected = true;
         }
     }
 
-    if (end_hex_offset.x < -GameSettings::MAP_HEX_WIDTH / 2 || end_hex_offset.x > GameSettings::MAP_HEX_WIDTH / 2) {
-        logging::write("Process_Move: end_hex_offset.x out of range, player '{}', critter '{}' ({}) on map '{}', offset ({},{})", player->GetName(), cr->GetName(), cr_id, map->GetName(), end_hex_offset.x, end_hex_offset.y);
-    }
-    if (end_hex_offset.y < -GameSettings::MAP_HEX_HEIGHT / 2 || end_hex_offset.y > GameSettings::MAP_HEX_HEIGHT / 2) {
-        logging::write("Process_Move: end_hex_offset.y out of range, player '{}', critter '{}' ({}) on map '{}', offset ({},{})", player->GetName(), cr->GetName(), cr_id, map->GetName(), end_hex_offset.x, end_hex_offset.y);
-    }
+    // An end outside the last hex would make the plan shorter than the way the hexes of it are
+    ipos16 inner_end_hex_offset {GeometryHelper::ClampHexOffset(end_hex, ipos32(end_hex_offset))};
 
-    int16_t clamped_end_hex_ox {std::clamp(end_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2))};
-    int16_t clamped_end_hex_oy {std::clamp(end_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2))};
+    if (!path_truncated && inner_end_hex_offset != end_hex_offset) {
+        logging::write("Process_Move: end offset leads out of its hex, player '{}', critter '{}' ({}) on map '{}', offset ({},{})", player->GetName(), cr->GetName(), cr_id, map->GetName(), end_hex_offset.x, end_hex_offset.y);
+    }
 
     if (Settings->Network.MoveSyncTrace) {
-        TraceMoveSync("move_req", strex("cr={} player={} client_start={},{} server_hex={},{} steps={} bridge={} caught_up={} joined={} truncated={} speed={} late_ms={} rtt_ms={}", cr_id, player->GetName(), client_start_hex.x, client_start_hex.y, server_hex.x, server_hex.y, steps.size(), bridge_steps, caught_up_steps, joined_steps, path_truncated ? 1 : 0, corrected_speed, late_time.milliseconds(), round_trip.milliseconds()).strv());
+        TraceMoveSync("move_req", strex("cr={} player={} client_start={},{} server_hex={},{} steps={} bridge={} caught_up={} claim_ms={} joined={} truncated={} speed={} late_ms={} catchup_ms={} rtt_ms={}", cr_id, player->GetName(), client_start_hex.x, client_start_hex.y, server_hex.x, server_hex.y, steps.size(), bridge_steps, start_catch_up.WalkedSteps, start_catch_up.ClaimTime.milliseconds(), joined_steps, path_truncated ? 1 : 0, corrected_speed, late_time.milliseconds(), catch_up_time.milliseconds(), round_trip.milliseconds()).strv());
     }
 
-    // A plan a stall held back is played from where the player has walked it by now rather than from its start:
-    // the server then stands where the player does, instead of replaying the way seconds late
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
-
-    auto server_moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(corrected_speed), steps, control_steps, GameTime.GetFrameTime(), catch_up_time, cr_hex, cr->GetHexOffset(), ipos16 {clamped_end_hex_ox, clamped_end_hex_oy})};
+    auto server_moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(corrected_speed), steps, control_steps, current_time, timespan::zero, cr_hex, start_hex_offset, inner_end_hex_offset)};
     float32_t plan_distance_shift {0.0f};
 
     // A held direction runs on the server only as far as the player has confirmed holding it
     // A corrected path replaces the client's held plan; it must finish without renewals for that retired plan
     if (lease_distance > 0.0f && !client_steps.empty() && !path_truncated) {
-        auto client_moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(corrected_speed), std::move(client_steps), std::move(client_control_steps), GameTime.GetFrameTime(), timespan::zero, client_start_hex, ipos16 {}, ipos16 {clamped_end_hex_ox, clamped_end_hex_oy})};
+        auto client_moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(corrected_speed), std::move(client_steps), std::move(client_control_steps), current_time, timespan::zero, client_start_hex, ipos16 {}, inner_end_hex_offset)};
         plan_distance_shift = server_moving->GetWholeDist() - client_moving->GetWholeDist();
-        server_moving->SetLeaseTime(EvaluateMovementLeaseDuration(lease_distance + plan_distance_shift, numeric_cast<uint16_t>(corrected_speed)), GameTime.GetFrameTime());
+        server_moving->SetLeaseTime(EvaluateMovementLeaseDuration(lease_distance + plan_distance_shift, numeric_cast<uint16_t>(corrected_speed)), current_time);
     }
+
+    // The server then stands where the player does instead of replaying the way seconds late. The time is owed rather
+    // than skipped, so every hex of it is entered with its checks, triggers and visibility
+    server_moving->FastForward(catch_up_time);
 
     nptr<const Player> initiator {player};
-    StartCritterMoving(cr, std::move(server_moving), initiator, plan_seq, plan_distance_shift);
+    StartCritterMoving(cr, std::move(server_moving), initiator, order_seq, plan_distance_shift);
 
-    if (path_truncated) {
+    // The game has learned of the start of the way and may have ended the critter with it
+    if (player->IsDestroyed() || cr->IsDestroyed()) {
+        return;
+    }
+
+    // A plan carried out as it was ordered needs no answer, unless the refusal of an order before it has made the player's
+    // client drop it meanwhile
+    if (path_corrected || known_refusals != player->GetMoveRefusals()) {
         player->Send_Moving(cr);
     }
-    if (corrected_speed != numeric_cast<int32_t>(speed)) {
+    if (corrected_speed != numeric_cast<int32_t>(speed) && cr->IsMoving()) {
         player->Send_MovingSpeed(cr);
     }
 }
@@ -4496,13 +4637,17 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
         return;
     }
 
-    if (!CheckPlayerMovementAuthority(authority) || !cr->IsPlayerMovementOwner(player)) {
+    if (!CheckPlayerMovementAuthority(authority)) {
+        if (!cr->IsDestroyed() && cr->GetPlayerPlanMoving(plan_seq)) {
+            RefuseUnauthorizedOrder(authority);
+        }
+
         return;
     }
 
     auto moving {cr->GetPlayerPlanMoving(plan_seq).try_hold_ref()};
 
-    if (!moving) {
+    if (!moving || !cr->IsPlayerMovementOwner(player)) {
         return;
     }
 
@@ -4523,7 +4668,7 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
             return;
         }
         if (move_result == EventResult::StopChain || corrected_speed <= 0) {
-            player->Send_Moving(cr);
+            RefusePlayerMovement(player, cr);
             return;
         }
         if (corrected_speed != moving->GetSpeed()) {
@@ -4547,10 +4692,10 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
         return;
     }
 
-    moving->SetLeaseTime(server_lease_time, GameTime.GetFrameTime());
-
-    // A renewal a stall held back finds the critter waiting at the old lease while the player walked on
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
+    // A renewal a stall held back finds the critter waiting at the old lease while the player walked on. The way to
+    // that lease was walked in time, so the wait is all there is to make up
+    timespan waited_time {moving->SetLeaseTime(server_lease_time, GameTime.GetFrameTime())};
+    timespan catch_up_time {std::min({waited_time, late_time, timespan {std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs}}})};
 
     if (catch_up_time > timespan::zero) {
         moving->FastForward(catch_up_time);
@@ -4577,6 +4722,8 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     auto client_hex {in_buf->Read<mpos>()};
     auto client_hex_offset {in_buf->Read<ipos16>()};
     auto client_dir {in_buf->Read<mdir>()};
+    auto order_seq {in_buf->Read<uint32_t>()};
+    auto known_refusals {in_buf->Read<uint32_t>()};
     auto sender_ms {in_buf->Read<int64_t>()};
 
     in_buf.Unlock();
@@ -4589,6 +4736,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     auto map {EntityMngr.GetMap(map_id)};
 
     if (!map) {
+        player->SetLastMoveOrder(order_seq);
         logging::write("Process_StopMove: map not found, player '{}', map_id {}, cr_id {}", player->GetName(), map_id, cr_id);
         return;
     }
@@ -4606,6 +4754,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     }
 
     ctx->SyncEntities(sync_entities);
+    player->SetLastMoveOrder(order_seq);
 
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
@@ -4624,18 +4773,19 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     }
 
     if (!CheckPlayerMovementAuthority(*authority) || (cr->GetPlayerMovingPlayerId() != ident_t {} && !cr->IsPlayerMovementOwner(player))) {
+        RefuseUnauthorizedOrder(*authority);
         return;
     }
 
     if (cr->GetIsAttached()) {
         logging::write("Process_StopMove: critter is attached, player '{}', critter '{}' ({}) on map '{}'", player->GetName(), cr->GetName(), cr_id, map->GetName());
         player->Send_Attachments(cr);
-        player->Send_Moving(cr);
+        RefusePlayerMovement(player, cr);
         return;
     }
 
-    // A stop received after the player's plan ran out still names a point on that plan. Without either plan, only
-    // correct differences: an echoed position can arrive after the player has started moving again and stop that move
+    // A stop received after the player's plan ran out still names a point on that plan. Without either plan there is
+    // nothing to stop, and only a difference is told
     if (!cr->IsMoving() && !cr->GetFinishedPlayerMoving()) {
         if (client_hex != cr->GetHex() || client_hex_offset != cr->GetHexOffset()) {
             player->Send_Moving(cr);
@@ -4655,12 +4805,18 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
 
     EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, zero_speed)};
 
-    if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != policy_moving_revision) {
+    if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+        RefuseUnauthorizedOrder(*authority);
+        return;
+    }
+
+    // The game has moved or stopped the critter itself, and the player has been told so
+    if (cr->GetMovingRevision() != policy_moving_revision) {
         return;
     }
     if (move_result == EventResult::StopChain) {
         logging::write("Process_StopMove: stop rejected by script, player '{}', critter '{}' ({}) on map '{}'", player->GetName(), cr->GetName(), cr_id, map->GetName());
-        player->Send_Moving(cr);
+        RefusePlayerMovement(player, cr);
         return;
     }
 
@@ -4674,20 +4830,35 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
 
     uint64_t stop_moving_revision {cr->GetMovingRevision()};
     mpos stop_server_hex {cr->GetHex()};
+    nanotime current_time {GameTime.GetFrameTime()};
+    timespan stop_age {TakeOrderAge(connection, cr, late_time, current_time)};
 
     if (!was_moving) {
         cr->StopMoving();
     }
 
-    bool stop_position_reconciled {ReconcileCritterStopPosition("Process_StopMove", player, cr, map, stop_moving, client_hex, client_hex_offset, client_dir, [this, &authority] { return CheckPlayerMovementAuthority(*authority); })};
+    ReportedMovePlace reported_place {TakeReportedPlace(cr, map, stop_moving, client_hex, client_hex_offset, stop_age, current_time)};
+    bool stop_position_reconciled {};
+
+    if (reported_place.Accepted) {
+        stop_position_reconciled = ReconcileCritterStopPosition("Process_StopMove", player, cr, map, stop_moving, reported_place, client_dir, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
+    }
+    else {
+        logging::write("Process_StopMove: stop is out of the critter's reach, player '{}', critter '{}' ({}) on map '{}', server_hex ({},{}), client_hex ({},{}), claim_ms {}, late_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), stop_server_hex.x, stop_server_hex.y, client_hex.x, client_hex.y, reported_place.ClaimTime.milliseconds(), late_time.milliseconds(), round_trip.milliseconds());
+    }
 
     if (Settings->Network.MoveSyncTrace && !cr->IsDestroyed()) {
         mpos reconciled_hex {cr->GetHex()};
 
-        TraceMoveSync("stopmove_req", strex("cr={} client_hex={},{} server_hex={},{} reconciled={} final_hex={},{} after_end={} late_ms={} rtt_ms={}", cr_id, client_hex.x, client_hex.y, stop_server_hex.x, stop_server_hex.y, stop_position_reconciled ? 1 : 0, reconciled_hex.x, reconciled_hex.y, was_moving ? 0 : 1, late_time.milliseconds(), round_trip.milliseconds()).strv());
+        TraceMoveSync("stopmove_req", strex("cr={} client_hex={},{} server_hex={},{} reconciled={} final_hex={},{} after_end={} claim_ms={} accepted={} late_ms={} rtt_ms={}", cr_id, client_hex.x, client_hex.y, stop_server_hex.x, stop_server_hex.y, stop_position_reconciled ? 1 : 0, reconciled_hex.x, reconciled_hex.y, was_moving ? 0 : 1, reported_place.ClaimTime.milliseconds(), reported_place.Accepted ? 1 : 0, late_time.milliseconds(), round_trip.milliseconds()).strv());
     }
 
     if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+        // The stop has brought the critter some way already; a plan still under way is stopped by its own job
+        if (!cr->IsDestroyed() && !cr->IsDestroying() && !cr->IsMoving()) {
+            cr->SendAndBroadcast_Moving();
+        }
+
         return;
     }
     if (cr->IsMoving() != was_moving || cr->GetMovingRevision() != stop_moving_revision) {
@@ -4695,10 +4866,18 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
         return;
     }
 
-    // Nothing is left to stop after a finished plan: the others learn where the critter now stands, the player
-    // already stands there - or, when its point was not on the plan, is corrected like everyone else
+    // The player already stands where it stopped, unless the refusal of an order before the stop has moved it since
+    nptr<const Player> ignore_player {known_refusals != player->GetMoveRefusals() ? nptr<const Player> {} : nptr<const Player> {player}};
+
+    // Nothing is left to stop after a finished plan: the others learn where the critter now stands
     if (!was_moving) {
-        nptr<const Player> ignore_player {stop_position_reconciled ? nptr<const Player> {player} : nptr<const Player> {}};
+        if (stop_position_reconciled) {
+            cr->SetStandingSince(current_time - std::max(stop_moving->GetUnheldElapsedTime(current_time) - reported_place.PlanTime, timespan::zero));
+        }
+        else {
+            ignore_player = nullptr;
+        }
+
         cr->SendAndBroadcast(ignore_player, [cr](ptr<Player> p) { p->Send_Moving(cr); });
         return;
     }
@@ -4708,7 +4887,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
         return;
     }
 
-    nptr<const Player> ignore_player {player};
+    stop_moving->SetElapsedTime(std::min(reported_place.PlanTime, stop_moving->GetWholeTime()));
     StopCritterMoving(cr, MovingState::Stopped, [ignore_player, cr]() mutable { cr->SendAndBroadcast(ignore_player, [cr](ptr<Player> p) { p->Send_Moving(cr); }); });
 }
 
@@ -4769,6 +4948,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
     int64_t trace_remaining_ms {-1};
     int64_t trace_allowed_ms {-1};
+    int64_t trace_claim_ms {-1};
 
     // Every exit past this point is an outcome the analysis tooling counts, so each one says which it was
     auto trace_finish {[&](string_view outcome) {
@@ -4778,13 +4958,33 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
         mpos server_hex {cr->GetHex()};
 
-        TraceMoveSync("finish_req", strex("cr={} reported_end={},{} client_hex={},{} server_hex={},{} remaining_ms={} allowed_ms={} rtt_ms={} outcome={}", cr_id, reported_end_hex.x, reported_end_hex.y, client_hex.x, client_hex.y, server_hex.x, server_hex.y, trace_remaining_ms, trace_allowed_ms, round_trip.milliseconds(), outcome).strv());
+        TraceMoveSync("finish_req", strex("cr={} reported_end={},{} client_hex={},{} server_hex={},{} remaining_ms={} allowed_ms={} claim_ms={} rtt_ms={} outcome={}", cr_id, reported_end_hex.x, reported_end_hex.y, client_hex.x, client_hex.y, server_hex.x, server_hex.y, trace_remaining_ms, trace_allowed_ms, trace_claim_ms, round_trip.milliseconds(), outcome).strv());
     }};
+
+    // Walking does not turn a player's critter here, so only this report says how it faces at the end of the way it names,
+    // even when the server does not take the critter to that end yet
+    auto take_facing {[&] {
+        if (cr->GetDir() != client_dir) {
+            (void)TurnCritterByPlayer("Process_MoveFinished", *authority, client_dir);
+        }
+    }};
+
+    if (cr->GetIsAttached()) {
+        trace_finish("attached");
+        return;
+    }
 
     // The server having finished first is the normal outcome rather than a divergence: nothing is left to
     // reconcile, and answering here would snap a client that is already in the right place
-    if (!cr->IsMoving() || cr->GetIsAttached()) {
-        trace_finish(cr->GetIsAttached() ? "attached" : "not_moving");
+    if (!cr->IsMoving()) {
+        trace_finish("not_moving");
+
+        auto finished_moving {cr->GetFinishedPlayerMoving()};
+
+        if (finished_moving && finished_moving->GetEndHex() == reported_end_hex && cr->GetHex() == client_hex) {
+            take_facing();
+        }
+
         return;
     }
 
@@ -4798,7 +4998,8 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
         return;
     }
 
-    timespan remaining_time {moving->GetWholeTime() - moving->GetRuntimeElapsedTime(GameTime.GetFrameTime())};
+    nanotime current_time {GameTime.GetFrameTime()};
+    timespan remaining_time {moving->GetWholeTime() - moving->GetRuntimeElapsedTime(current_time)};
 
     // A client may fast-forward only what transport plausibly cost it: half the measured round trip, capped, plus the
     // movement job period by which the server's own arrival can lag; a larger claim is refused
@@ -4810,6 +5011,18 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
     if (remaining_time > timespan {std::chrono::milliseconds {allowed_catch_up_ms}}) {
         logging::write("Process_MoveFinished: arrival reported too early, player '{}', critter '{}' ({}) on map '{}', remaining_ms {}, allowed_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), iround<int64_t>(remaining_time.to_ms<float64_t>()), allowed_catch_up_ms, round_trip.milliseconds());
         trace_finish("too_early");
+        take_facing();
+        return;
+    }
+
+    // One early arrival is transit, but a run of them would outrun the critter's speed, so what each is ahead by adds up
+    ReportedMovePlace reported_place {TakeReportedPlace(cr, map, moving, client_hex, client_hex_offset, timespan::zero, current_time)};
+    trace_claim_ms = reported_place.ClaimTime.milliseconds();
+
+    if (!reported_place.Accepted) {
+        logging::write("Process_MoveFinished: arrival is out of the critter's reach, player '{}', critter '{}' ({}) on map '{}', claim_ms {}, remaining_ms {}, round_trip_ms {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), trace_claim_ms, trace_remaining_ms, round_trip.milliseconds());
+        trace_finish("over_allowance");
+        take_facing();
         return;
     }
 
@@ -4820,6 +5033,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
         EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, stop_speed)};
 
         if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+            trace_finish("invalidated");
             return;
         }
         if (!cr->IsMoving() || cr->GetMovingRevision() != reported_moving_revision) {
@@ -4828,14 +5042,15 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
         }
         if (move_result == EventResult::StopChain) {
             trace_finish("rejected");
-            player->Send_Moving(cr);
+            RefusePlayerMovement(player, cr);
             return;
         }
     }
 
-    bool position_reconciled {ReconcileCritterStopPosition("Process_MoveFinished", player, cr, map, moving, client_hex, client_hex_offset, client_dir, [this, &authority] { return CheckPlayerMovementAuthority(*authority); })};
+    bool position_reconciled {ReconcileCritterStopPosition("Process_MoveFinished", player, cr, map, moving, reported_place, client_dir, [this, &authority] { return CheckPlayerMovementAuthority(*authority); })};
 
     if (!IsPlayerMovementAuthorityCurrent(*authority)) {
+        trace_finish("invalidated");
         return;
     }
     if (!cr->IsMoving() || cr->GetMovingRevision() != reported_moving_revision) {
@@ -4920,25 +5135,9 @@ void ServerEngine::Process_Dir(ptr<Player> player)
         return;
     }
 
-    uint64_t policy_moving_revision {cr->GetMovingRevision()};
-    mdir checked_dir {dir};
-
-    ValidateEntityAccess(player);
-    ValidateEntityAccess(cr);
-
-    EventResult dir_result {OnPlayerDirCritter.Fire(player, cr, checked_dir)};
-
-    if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != policy_moving_revision) {
-        return;
+    if (TurnCritterByPlayer("Process_Dir", *authority, dir)) {
+        cr->SendAndBroadcast(player, [cr](ptr<Player> p) { p->Send_Dir(cr); });
     }
-    if (dir_result == EventResult::StopChain) {
-        logging::write("Process_Dir: dir rejected by script, player '{}', critter '{}' ({}) on map '{}', angle {}", player->GetName(), cr->GetName(), cr_id, map->GetName(), dir.angle());
-        player->Send_Dir(cr);
-        return;
-    }
-
-    cr->ChangeDir(checked_dir);
-    cr->SendAndBroadcast(player, [cr](ptr<Player> p) { p->Send_Dir(cr); });
 }
 
 void ServerEngine::Process_Property(ptr<Player> player)
@@ -5588,7 +5787,19 @@ auto ServerEngine::CheckPlayerMovementAuthority(PlayerMovementAuthority& authori
     return result != Entity::EventResult::StopChain && allowed && IsPlayerMovementAuthorityCurrent(authority) && authority.Cr->GetMovingRevision() == moving_revision;
 }
 
-void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority)
+// The game may end a way on a step already made. Whoever rides the critter has made that step too
+static void BringRidersAfterStep(ptr<Critter> cr, ptr<Map> map)
+{
+    if (cr->IsDestroyed() || cr->IsDestroying() || map->IsDestroyed() || map->IsDestroying() || !IsEntityAccessValid(cr) || !IsEntityAccessValid(map)) {
+        return;
+    }
+
+    if (cr->GetMapId() == map->GetId() && cr->HasAttachedCritters()) {
+        cr->MoveAttachedCritters();
+    }
+}
+
+void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority)
 {
     FO_VERIFY_AND_THROW(cr->IsMoving(), "Critter is not moving");
     auto moving {cr->GetMoving()};
@@ -5607,34 +5818,40 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
             StopCritterMoving(cr, MovingState::Stopped);
         }
 
+        BringRidersAfterStep(cr, map);
         return false;
     }};
 
-    mpos start_hex {cr->GetHex()};
+    // A stop that came to nothing on its way may have led the critter off the plan, which then ends here
+    mpos start_hex {moving->GetEnteredHex()};
     bool authorized {!validate_authority || validate_authority()};
 
     if (!continue_moving(start_hex, authorized)) {
         return;
     }
 
-    nanotime current_time {GameTime.GetFrameTime()};
-    size_t max_hex_updates {moving->GetSteps().size() + 1};
+    // Walked further already, which a late order alone can ask for
+    if (moving->GetRuntimeElapsedTime(until_time) < moving->GetElapsedTime()) {
+        return;
+    }
 
-    for (size_t i {0}; i < max_hex_updates; i++) {
+    optional<mpos> next_hex {};
+    MovingProgress progress {};
+
+    // The way may end only after every step due by then
+    do {
         // A step moves the critter out of the hex field and back in; neither side may be half-destroyed, or the add
         // throws after the remove and leaves a critter on the map but outside its field, which destruction cannot finish
         if (cr->IsDestroying() || map->IsDestroying()) {
             return;
         }
 
-        auto old_hex {cr->GetHex()};
+        mpos old_hex {cr->GetHex()};
+        next_hex = moving->EnterNextHex(until_time);
+        mpos target_hex {next_hex.value_or(old_hex)};
+        progress = moving->EvaluateProgress(target_hex);
 
-        moving->UpdateCurrentTimeToNextHex(current_time, old_hex);
-
-        auto progress {moving->EvaluateProgress()};
-        mpos target_hex {progress.Hex};
-
-        if (old_hex != target_hex) {
+        if (next_hex.has_value()) {
             mdir dir {mdir(iround<int32_t>(GeometryHelper::GetDirAngle(old_hex, target_hex)))};
             int32_t multihex {cr->GetMultihex()};
 
@@ -5642,6 +5859,8 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
 
             if (PathFinding::CheckHexWithMultihex(target_hex, dir, multihex, map->GetSize(), check_hex) != HexBlockResult::Blocked) {
                 map->MoveCritterOnField(cr, target_hex);
+                // What the step sets off may end the way here, and the offset of the hex left behind means another place now
+                cr->SetHexOffset(progress.HexOffset);
 
                 // The game reviews the committed step once more before its triggers and visibility run
                 bool step_authorized {!validate_authority || validate_authority()};
@@ -5651,7 +5870,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
                 }
 
                 if (Settings->Network.MoveSyncTrace) {
-                    TraceMoveSync("step", strex("cr={} revision={} hex={},{} elapsed_ms={} runtime_ms={}", cr->GetId(), cr->GetMovingRevision(), target_hex.x, target_hex.y, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>()), iround<int32_t>(moving->GetRuntimeElapsedTime(current_time).to_ms<float64_t>())).strv());
+                    TraceMoveSync("step", strex("cr={} revision={} hex={},{} elapsed_ms={} runtime_ms={} observed={}", cr->GetId(), cr->GetMovingRevision(), target_hex.x, target_hex.y, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>()), iround<int32_t>(moving->GetRuntimeElapsedTime(until_time).to_ms<float64_t>()), cr->HasMovementObservers() ? 1 : 0).strv());
                 }
 
                 map->VerifyTrigger(cr, old_hex, target_hex, dir);
@@ -5698,14 +5917,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
             }
         }
 
-        auto cr_hex {cr->GetHex()};
-        bool moved {cr_hex != old_hex};
-
-        if (cr_hex != progress.Hex) {
-            progress = moving->EvaluateProgress(cr_hex);
-        }
-
-        if (moved || cr->GetHexOffset() != progress.HexOffset) {
+        if (next_hex.has_value() || cr->GetHexOffset() != progress.HexOffset) {
             cr->SetHexOffset(progress.HexOffset);
         }
 
@@ -5715,95 +5927,184 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
 
         if (cr->HasAttachedCritters()) {
             cr->MoveAttachedCritters();
-
-            if (!continue_moving(cr_hex, true)) {
-                return;
-            }
         }
 
-        if (progress.Completed) {
-            bool incorrect_final_position {cr->GetHex() != moving->GetEndHex() || !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset())};
-
-            if (incorrect_final_position) {
-                // Send final position update to client to correct it
-                StopCritterMoving(cr, MovingState::Success);
-            }
-            else {
-                // Normal completion, skip sending of final position update
-                StopCritterMoving(cr, MovingState::Success, [] { });
-            }
-
+        if (!continue_moving(target_hex, true)) {
             return;
         }
+    } while (next_hex.has_value());
 
-        if (!moved || moving->GetElapsedTime() >= moving->GetRuntimeElapsedTime(current_time)) {
-            break;
+    if (progress.Completed) {
+        bool incorrect_final_position {cr->GetHex() != moving->GetEndHex() || !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset(), cr->GetMultihex())};
+
+        if (incorrect_final_position) {
+            // Send final position update to client to correct it
+            StopCritterMoving(cr, MovingState::Success);
+        }
+        else {
+            // Normal completion, skip sending of final position update
+            StopCritterMoving(cr, MovingState::Success, [] { });
         }
     }
 }
 
-auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, mpos client_hex, ipos16 client_hex_offset, mdir client_dir, const function<bool()>& validate_authority) -> bool
+// The player gets what the server has instead of what it asked for. The direction it held until then goes no further: the
+// player has left it with this order, and no renewal of it will come
+void ServerEngine::RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr)
+{
+    auto moving {cr->GetMoving()};
+
+    if (moving && moving->GetLeaseTime() > timespan::zero && cr->IsPlayerMovementOwner(player)) {
+        StopCritterMoving(cr, MovingState::Stopped, [player, cr]() mutable {
+            nptr<const Player> ignore_player {player};
+            cr->SendAndBroadcast(ignore_player, [cr](ptr<Player> p) { p->Send_Moving(cr); });
+            player->Send_MovingRefusal(cr);
+        });
+
+        return;
+    }
+
+    player->Send_MovingRefusal(cr);
+}
+
+// The player's client carries its order out by itself, so one the game does not allow has to be answered as well. What
+// a critter the player does not see is doing is not given away
+void ServerEngine::RefuseUnauthorizedOrder(PlayerMovementAuthority& authority)
+{
+    auto& player {authority.Initiator};
+    auto& cr {authority.Cr};
+    auto& map {authority.CrMap};
+    auto& actor {authority.Actor};
+
+    if (player->IsDestroyed() || player->IsDestroying() || cr->IsDestroyed() || cr->IsDestroying() || !actor || actor->IsDestroyed() || actor->IsDestroying()) {
+        return;
+    }
+
+    // Another session, another critter under control and another map all begin with states of their own
+    if (player->GetControlledCritter() != actor.get() || player->GetMovementControlRevision() != authority.ControlRevision || cr->GetMapId() != map->GetId()) {
+        return;
+    }
+
+    if (actor == cr || actor->IsSeeCritter(cr->GetId())) {
+        RefusePlayerMovement(player, cr);
+    }
+}
+
+// The game has a say in how a player turns its critter. The player is told only when it is refused
+auto ServerEngine::TurnCritterByPlayer(string_view request_name, PlayerMovementAuthority& authority, mdir dir) -> bool
+{
+    auto& player {authority.Initiator};
+    auto& cr {authority.Cr};
+    auto& map {authority.CrMap};
+    uint64_t policy_moving_revision {cr->GetMovingRevision()};
+    mdir checked_dir {dir};
+
+    ValidateEntityAccess(player);
+    ValidateEntityAccess(cr);
+
+    EventResult dir_result {OnPlayerDirCritter.Fire(player, cr, checked_dir)};
+
+    if (!IsPlayerMovementAuthorityCurrent(authority) || cr->GetMovingRevision() != policy_moving_revision) {
+        return false;
+    }
+    if (dir_result == EventResult::StopChain) {
+        logging::write("{}: dir rejected by script, player '{}', critter '{}' ({}) on map '{}', angle {}", request_name, player->GetName(), cr->GetName(), cr->GetId(), map->GetName(), dir.angle());
+        player->Send_Dir(cr);
+        return false;
+    }
+
+    cr->ChangeDir(checked_dir);
+    return true;
+}
+
+// How long ago a player gave the order that has just arrived: nothing for what an ordinary link delays, and never more
+// than the critter's own movement accounts for, so no order can start before the critter came to where it is
+auto ServerEngine::TakeOrderAge(ptr<ServerConnection> connection, ptr<Critter> cr, timespan late_time, nanotime current_time) const -> timespan
+{
+    timespan order_age {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
+    auto route {cr->GetMovingOrFinished()};
+    timespan known_time {route ? route->GetRecordedTime(current_time) : current_time - cr->GetStandingSince()};
+    order_age = std::clamp(known_time, timespan::zero, order_age);
+
+    // An order that takes back what the critter has walked since came with a later part of the burst a silence ends with.
+    // One silence accounts for a few, and any more count as given when the critter came to where it is
+    if (route) {
+        timespan retold_time {std::min(route->GetElapsedTime(), route->GetWholeTime()) - route->GetElapsedTimeBefore(current_time, order_age)};
+
+        if (retold_time > timespan::zero && !connection->TakeBurstPart(retold_time)) {
+            order_age = std::max(order_age - retold_time, timespan::zero);
+        }
+    }
+
+    return order_age;
+}
+
+// A reported place is taken for what the player could have walked, not for what it says: the walking time between it and
+// the place the critter had then comes out of the one allowance that every claim of a client draws on
+auto ServerEngine::TakeReportedPlace(ptr<Critter> cr, ptr<Map> map, ptr<const MovingContext> moving, mpos hex, ipos16 hex_offset, timespan report_age, nanotime current_time) const -> ReportedMovePlace
+{
+    mpos on_map_hex {hex};
+    ipos16 on_map_hex_offset {hex_offset};
+
+    // The guarded normalization below cannot report which of its two rules declined, so the off-map one is taken first
+    if (!map->GetSize().is_valid_pos(hex) || !GeometryHelper::NormalizeHexOffset(on_map_hex, on_map_hex_offset, map->GetSize())) {
+        return {};
+    }
+
+    // The critter is led to the hex named here, so the hex and the offset have to be one place before it is charged for.
+    // A place in a hex the critter cannot enter belongs to the named one, by the rule the client settles its own by
+    auto is_movable {[map](mpos check_hex) { return map->IsHexMovable(check_hex); }};
+    (void)PathFinding::NormalizeStandingPlace(hex, hex_offset, cr->GetMultihex(), map->GetSize(), is_movable);
+    hex_offset.x = std::clamp(hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2));
+    hex_offset.y = std::clamp(hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2));
+
+    timespan route_time {moving->GetElapsedTimeBefore(current_time, report_age)};
+    MovingNearestPlace nearest_place {moving->EvaluateNearestPlace(hex, hex_offset, route_time)};
+    timespan along_time {std::max(nearest_place.PlanTime, route_time) - std::min(nearest_place.PlanTime, route_time)};
+    timespan claim_time {along_time + nearest_place.AwayTime};
+    bool accepted {cr->TakeMoveCatchUp(claim_time, std::chrono::milliseconds {Settings->Server.MoveBridgeCatchUpMaxMs}, current_time)};
+
+    return ReportedMovePlace {.Hex = hex, .HexOffset = hex_offset, .PlanTime = nearest_place.PlanTime, .ClaimTime = claim_time, .Accepted = accepted};
+}
+
+auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Player> player, ptr<Critter> cr, ptr<Map> map, ptr<MovingContext> moving, const ReportedMovePlace& place, mdir client_dir, const function<bool()>& validate_authority) -> bool
 {
     uint64_t expected_moving_revision {cr->GetMovingRevision()};
+    mpos client_hex {place.Hex};
 
     moving->ValidateRuntimeState();
 
     constexpr int32_t max_path_hex_distance {2};
+    constexpr size_t max_path_way {3};
     constexpr int32_t max_stop_correction_hex_distance {4};
 
-    if (!map->GetSize().is_valid_pos(client_hex)) {
-        logging::write("{}: client stop hex is invalid, player '{}', critter '{}' ({}) on map '{}', hex ({},{})", request_name, player->GetName(), cr->GetName(), cr->GetId(), map->GetName(), client_hex.x, client_hex.y);
-        return false;
-    }
-
-    mpos on_map_hex {client_hex};
-    ipos16 on_map_hex_offset {client_hex_offset};
-
-    // The guarded normalization below cannot report which of its two rules declined, so the off-map one is taken first
-    if (!GeometryHelper::NormalizeHexOffset(on_map_hex, on_map_hex_offset, map->GetSize())) {
-        logging::write("{}: client stop position is outside map after normalization, player '{}', critter '{}' ({}) on map '{}', hex ({},{}), offset ({},{})", request_name, player->GetName(), cr->GetName(), cr->GetId(), map->GetName(), client_hex.x, client_hex.y, client_hex_offset.x, client_hex_offset.y);
-        return false;
-    }
-
-    // Reconciliation paths to the reported hex, so rounding into a blocked neighbour would answer a stop with a
-    // correction toward the blocker - the shared guard declines that, keeping the rule identical to the client's
-    auto is_movable {[map](mpos check_hex) { return map->IsHexMovable(check_hex); }};
-    (void)GeometryHelper::NormalizeHexOffset(client_hex, client_hex_offset, map->GetSize(), is_movable);
-
+    // The nearest path hex to the given one, no further along the way from near_index than max_way. A route can come by a
+    // place more than once, so of equally near hexes the one nearest along the way is meant
     vector<mpos> path_hexes {moving->EvaluatePathHexes(moving->GetStartHex())};
-    auto client_hex_it {std::ranges::find(path_hexes, client_hex)};
-    size_t client_hex_index {0};
-    bool use_movement_path {true};
-
-    if (client_hex_it == path_hexes.end()) {
-        int32_t best_distance {std::numeric_limits<int32_t>::max()};
+    auto find_path_index {[&path_hexes](mpos hex, size_t near_index, size_t max_way) -> pair<size_t, int32_t> {
+        pair<size_t, int32_t> best {near_index, std::numeric_limits<int32_t>::max()};
+        size_t best_way {0};
 
         for (size_t i {0}; i < path_hexes.size(); i++) {
-            int32_t dist {GeometryHelper::GetDistance(path_hexes[i], client_hex)};
+            int32_t distance {GeometryHelper::GetDistance(path_hexes[i], hex)};
+            size_t way {std::max(i, near_index) - std::min(i, near_index)};
 
-            if (dist < best_distance) {
-                best_distance = dist;
-                client_hex_index = i;
+            if (way <= max_way && (distance < best.second || (distance == best.second && way < best_way))) {
+                best = {i, distance};
+                best_way = way;
             }
         }
 
-        if (best_distance > max_path_hex_distance) {
-            use_movement_path = false;
-        }
-    }
-    else {
-        client_hex_index = numeric_cast<size_t>(std::distance(path_hexes.begin(), client_hex_it));
-    }
+        return best;
+    }};
 
-    if (use_movement_path) {
-        auto current_hex_it {std::find(path_hexes.begin(), path_hexes.end(), cr->GetHex())};
+    // The place has been charged for at its own time on the route, and another pass of the route beside it may be far off
+    auto [client_hex_index, client_hex_distance] {find_path_index(client_hex, moving->EvaluateProgressAt(place.PlanTime).WalkedSteps, max_path_way)};
 
-        if (current_hex_it == path_hexes.end()) {
-            use_movement_path = false;
-        }
-        else {
-            size_t current_hex_index {numeric_cast<size_t>(std::distance(path_hexes.begin(), current_hex_it))};
+    if (client_hex_distance <= max_path_hex_distance) {
+        auto [current_hex_index, current_hex_distance] {find_path_index(cr->GetHex(), moving->EvaluateProgress().WalkedSteps, path_hexes.size())};
 
+        if (current_hex_distance == 0) {
             if (current_hex_index < client_hex_index) {
                 for (size_t i {current_hex_index + 1}; i <= client_hex_index; i++) {
                     if (!MoveCritterToStopHex(cr, map, path_hexes[i], validate_authority)) {
@@ -5831,10 +6132,7 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
         return false;
     }
 
-    int16_t clamped_ox {numeric_cast<int16_t>(std::clamp(client_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2)))};
-    int16_t clamped_oy {numeric_cast<int16_t>(std::clamp(client_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2)))};
-
-    cr->SetHexOffset({clamped_ox, clamped_oy});
+    cr->SetHexOffset(place.HexOffset);
 
     mdir checked_dir {client_dir};
 
@@ -5920,20 +6218,49 @@ auto ServerEngine::MoveCritterAlongStopCorrectionPath(string_view request_name, 
 }
 
 // Brings the critter to where its player's new plan starts, hex by hex with every blocking check, trigger and
-// visibility update; returns the steps walked. A blocked or unaffordable way leaves the rest to the plan itself
-auto ServerEngine::CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos start_hex, uint16_t speed, const function<bool()>& validate_authority) -> size_t
+// visibility update. A blocked or unaffordable way leaves the rest to the plan itself
+auto ServerEngine::CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos start_hex, uint16_t speed, timespan order_age, const function<bool()>& validate_authority) -> PlanStartCatchUp
 {
     auto find_result {MapMngr.FindPath(map, cr, cr->GetHex(), start_hex, cr->GetMultihex(), 0)};
 
     if (find_result.Result != FindPathOutput::ResultType::Ok) {
-        return 0;
+        return {};
     }
 
+    nanotime current_time {GameTime.GetFrameTime()};
     vector<mdir> steps {find_result.Steps};
-    auto way {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(find_result.Steps), std::move(find_result.ControlSteps), GameTime.GetFrameTime(), timespan::zero, cr->GetHex(), ipos16 {}, ipos16 {})};
+    optional<timespan> claim_time {};
+    ipos16 start_hex_offset {};
 
-    if (!cr->TakeMoveCatchUp(way->GetWholeTime(), std::chrono::milliseconds {Settings->Server.MoveBridgeCatchUpMaxMs}, GameTime.GetFrameTime())) {
-        return 0;
+    // On the critter's own route the claim is only what its player is off by from where the route had it at the order. The
+    // line of the route may be drawn over a hex it has no step to
+    if (auto route {cr->GetMovingOrFinished()}) {
+        timespan route_time {route->GetElapsedTimeBefore(current_time, order_age)};
+        auto route_place {route->EvaluateNearestHexPlace(start_hex, route_time)};
+
+        if (!route_place.has_value()) {
+            route_place = route->EvaluateHexPlaceBeside(start_hex, route_time);
+        }
+
+        // A way round something that has come up on the route since is another way, with a time of its own
+        if (route_place.has_value()) {
+            size_t route_steps {route->EvaluateProgress().WalkedSteps};
+            size_t steps_between {std::max(route_place->WalkedSteps, route_steps) - std::min(route_place->WalkedSteps, route_steps)};
+
+            if (steps.size() <= steps_between + 1) {
+                claim_time = std::max(route_place->PlanTime, route_time) - std::min(route_place->PlanTime, route_time) + route_place->AwayTime;
+                start_hex_offset = route_place->HexOffset;
+            }
+        }
+    }
+
+    if (!claim_time.has_value()) {
+        auto way {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(find_result.Steps), std::move(find_result.ControlSteps), current_time, timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {})};
+        claim_time = way->GetWholeTime();
+    }
+
+    if (!cr->TakeMoveCatchUp(claim_time.value(), std::chrono::milliseconds {Settings->Server.MoveBridgeCatchUpMaxMs}, current_time)) {
+        return PlanStartCatchUp {.ClaimTime = claim_time.value()};
     }
 
     size_t walked_steps {0};
@@ -5951,22 +6278,34 @@ auto ServerEngine::CatchUpCritterToPlanStart(ptr<Critter> cr, ptr<Map> map, mpos
     }
 
     if (walked_steps != 0 && !cr->IsDestroyed() && cr->GetMapId() == map->GetId()) {
-        cr->SetHexOffset({});
-
+        if (cr->GetHex() == start_hex) {
+            cr->SetHexOffset(start_hex_offset);
+        }
         if (cr->HasAttachedCritters()) {
             cr->MoveAttachedCritters();
         }
     }
 
-    return walked_steps;
+    return PlanStartCatchUp {.WalkedSteps = walked_steps, .ClaimTime = claim_time.value()};
 }
 
 auto ServerEngine::MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos target_hex, const function<bool()>& validate_authority) -> bool
 {
     uint64_t expected_moving_revision {cr->GetMovingRevision()};
+    uint64_t expected_stop_revision {cr->GetStopRevision()};
 
-    // Callbacks after the step may destroy, relocate or restart the critter
-    auto validate_moved_critter {[cr, &map, expected_moving_revision, target_hex] { return !cr->IsDestroyed() && !cr->IsDestroying() && !map->IsDestroyed() && !map->IsDestroying() && IsEntityAccessValid(cr) && IsEntityAccessValid(map) && cr->GetMovingRevision() == expected_moving_revision && cr->GetHex() == target_hex && map->GetCritter(cr->GetId()) == cr; }};
+    // Callbacks after the step may destroy, relocate, stop or restart the critter, which ends the way it is led
+    auto continue_leading {[cr, &map, expected_moving_revision, expected_stop_revision, target_hex] {
+        if (cr->IsDestroyed() || cr->IsDestroying() || map->IsDestroyed() || map->IsDestroying() || !IsEntityAccessValid(cr) || !IsEntityAccessValid(map)) {
+            return false;
+        }
+        if (cr->GetMovingRevision() == expected_moving_revision && cr->GetStopRevision() == expected_stop_revision && cr->GetHex() == target_hex && map->GetCritter(cr->GetId()) == cr) {
+            return true;
+        }
+
+        BringRidersAfterStep(cr, map);
+        return false;
+    }};
 
     mpos old_hex {cr->GetHex()};
 
@@ -5986,48 +6325,52 @@ auto ServerEngine::MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos targ
     auto map_ref_holder {map.hold_ref()};
 
     map->MoveCritterOnField(cr, target_hex);
+    // The offset belonged to the hex left behind; whoever leads the critter here says where in the last hex it stands
+    cr->SetHexOffset({});
 
     // The game reviews the committed step once more before its triggers and visibility run
-    bool step_authorized {validate_authority()};
-
-    if (!step_authorized || !validate_moved_critter()) {
+    if (!validate_authority()) {
+        BringRidersAfterStep(cr, map);
+        return false;
+    }
+    if (!continue_leading()) {
         return false;
     }
 
     map->VerifyTrigger(cr, old_hex, target_hex, dir);
 
-    if (!validate_moved_critter()) {
+    if (!continue_leading()) {
         return false;
     }
 
     MapMngr.ProcessVisibleCritters(cr);
 
-    if (!validate_moved_critter()) {
+    if (!continue_leading()) {
         return false;
     }
 
     MapMngr.ProcessVisibleItems(cr);
 
-    if (!validate_moved_critter()) {
+    if (!continue_leading()) {
         return false;
     }
 
     ValidateEntityAccess(cr);
     OnCritterMoved.Fire(cr, old_hex);
 
-    if (!validate_moved_critter()) {
+    if (!continue_leading()) {
         return false;
     }
 
     MapMngr.ProcessVisibleCritters(cr);
 
-    if (!validate_moved_critter()) {
+    if (!continue_leading()) {
         return false;
     }
 
     MapMngr.ProcessVisibleItems(cr);
 
-    return validate_moved_critter();
+    return continue_leading();
 }
 
 void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContext> moving, nptr<const Player> initiator, uint32_t plan_seq, float32_t plan_distance_shift)
@@ -6057,12 +6400,10 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
     }
 
     bool was_moving {cr->IsMoving()};
-    auto movement_key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = static_cast<size_t>(cr->GetId().underlying_value())}};
+    auto movement_key {MakeCritterMovementJobKey(cr->GetId())};
 
-    if (was_moving) {
-        _workerPool->Cancel(movement_key);
-    }
-
+    // A plan ended by a transfer or an attachment leaves its job in the queue, where it would stand in for the new one
+    _workerPool->Cancel(movement_key);
     cr->StopMoving(MovingState::Stopped);
 
     // A plan object is created for one start, so holding it identifies this start without predicting its revision
@@ -6099,6 +6440,8 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
     cr->SetMovingSpeed(moving_context->GetSpeed());
     FO_VERIFY_AND_THROW(validate_start(), "Movement owner or target changed while preparing movement");
 
+    bool observed {cr->HasMovementObservers()};
+
     if (Settings->Network.MoveSyncTrace) {
         mpos start_hex {moving_context->GetStartHex()};
         mpos end_hex {moving_context->GetEndHex()};
@@ -6106,10 +6449,10 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
         ipos16 start_off {moving_context->GetStartHexOffset()};
         ipos16 end_off {moving_context->GetEndHexOffset()};
 
-        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
+        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={} observed={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name, observed ? 1 : 0).strv());
     }
 
-    _workerPool->Submit(movement_key, [this, cr_ = cr.hold_ref()]() mutable -> std::optional<timespan> { return CritterMovingJob(cr_); });
+    _workerPool->Submit(movement_key, timespan::zero, [this, cr_ = cr.hold_ref()]() mutable -> std::optional<timespan> { return CritterMovingJob(cr_); }, observed);
     retire_unstarted.release();
 
     cr->SendAndBroadcast(initiator, [cr](ptr<Player> p) { p->Send_Moving(cr); });
@@ -6181,7 +6524,7 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
 
     try {
         if (map && !cr->GetIsAttached()) {
-            ProcessCritterMovingBySteps(cr, map, validate_authority);
+            ProcessCritterMovingBySteps(cr, map, GameTime.GetFrameTime(), validate_authority);
         }
         else {
             auto reason {cr->GetIsAttached() ? MovingState::Attached : MovingState::GenericError};
@@ -6196,7 +6539,14 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
         return std::nullopt;
     }
 
+    _workerPool->SetObservedMovement(MakeCritterMovementJobKey(cr->GetId()), cr->HasMovementObservers());
+
     return std::chrono::milliseconds {Settings->Server.CritterMovingPeriodMs};
+}
+
+void ServerEngine::MarkCritterMovementObserved(ptr<const Critter> cr)
+{
+    _workerPool->SetObservedMovement(MakeCritterMovementJobKey(cr->GetId()), true);
 }
 
 void ServerEngine::StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vector<mdir>& steps, const vector<uint16_t>& control_steps, ipos16 end_hex_offset, nptr<const Player> initiator, timespan offset_time)
@@ -6205,7 +6555,10 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, uint16_t speed, const vec
 
     auto start_hex {cr->GetHex()};
 
-    StartCritterMoving(cr, safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, steps, control_steps, GameTime.GetFrameTime(), offset_time, start_hex, cr->GetHexOffset(), end_hex_offset), initiator);
+    auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, steps, control_steps, GameTime.GetFrameTime(), timespan::zero, start_hex, cr->GetHexOffset(), end_hex_offset)};
+    moving->FastForward(offset_time);
+
+    StartCritterMoving(cr, std::move(moving), initiator);
 }
 
 void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, function<void()> customSend)
@@ -6217,26 +6570,27 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, functi
         return;
     }
 
-    auto key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = static_cast<size_t>(cr->GetId().underlying_value())}};
-    _workerPool->Cancel(key);
-
     if (Settings->Network.MoveSyncTrace) {
         mpos hex {cr->GetHex()};
-
         ipos16 hex_offset {cr->GetHexOffset()};
+        auto moving {cr->GetMoving()};
+        FO_STRONG_ASSERT(moving, "Active movement has no plan", cr->GetId());
+        timespan elapsed {moving->GetElapsedTime()};
+        timespan runtime {moving->GetRuntimeElapsedTime(GameTime.GetFrameTime())};
 
-        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} off={},{} broadcast={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, hex_offset.x, hex_offset.y, customSend ? "custom" : "all").strv());
+        TraceMoveSync("stop", strex("cr={} revision={} reason={} hex={},{} off={},{} broadcast={} elapsed_ms={} runtime_ms={}", cr->GetId(), cr->GetMovingRevision(), static_cast<int32_t>(reason), hex.x, hex.y, hex_offset.x, hex_offset.y, customSend ? "custom" : "all", iround<int64_t>(elapsed.to_ms<float64_t>()), iround<int64_t>(runtime.to_ms<float64_t>())).strv());
     }
 
+    _workerPool->Cancel(MakeCritterMovementJobKey(cr->GetId()));
     cr->StopMoving(reason);
 
-    // The server hex is authoritative, so an offset that outruns it is dropped instead of moving the critter. A stop
+    // The server hex is authoritative, so an offset that outruns it is cut to its edge instead of moving the critter. A stop
     // reached without the map covered, such as a player disconnecting, leaves the offset as it is
     if (cr->GetMapId()) {
         auto map {cr->GetParent<Map>()};
 
-        if (map && IsEntityAccessValid(map, false) && !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset())) {
-            cr->SetHexOffset({});
+        if (map && IsEntityAccessValid(map, false) && !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset(), cr->GetMultihex())) {
+            cr->SetHexOffset(GeometryHelper::ClampHexOffset(cr->GetHex(), ipos32(cr->GetHexOffset())));
         }
     }
 
@@ -6282,8 +6636,8 @@ void ServerEngine::ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed)
     moving_context->ChangeSpeed(speed, cur_time);
     cr->SetMovingSpeed(speed);
 
-    // ChangeSpeed rebases the plan on the last stored progress, so the gap between that and the live runtime is
-    // progress the change discards; the clients rebase on theirs one delivery later
+    // The gap between the stored progress and the live runtime is way the critter still owes; it is kept in the new
+    // speed's time. The clients rebase on theirs one delivery later
     if (Settings->Network.MoveSyncTrace) {
         mpos hex {cr->GetHex()};
 

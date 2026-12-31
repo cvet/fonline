@@ -1,5 +1,29 @@
 # Documentation Verification Report
 
+## 2026-12-31 - Player movement on top of 2026.1.307-dev
+
+Reviewed `8428e8c677fbcc76921d3627d35434bae8733ca2` through
+`f0ce8dc6cd76461023f1260e37fd17e12def7c6e`. The incoming change redraws the
+default font and extends its converter. It leaves the engine code, the
+protocol and saved data unchanged.
+
+The movement change orders the server's work, and reconciles what the player
+does with what the server and the other players see. It updates the server and
+client runtime guides, the pages on networking, maps and movement, rendering,
+testing, the agent host, diagnostics tools and debugging, and the changelog in
+both languages for `2026.1.308-dev`. The movement messages have new layouts, so
+the compatibility marker moves to 105. The image and model format pages take
+over the new marker. Stored data keeps its format.
+
+The inventory has 2,657 native symbols. The two additions are
+`Critter.ReleaseDirectMove` and `Game.SimulateLinkDelay`, both on the client.
+The aggregate comparison with `f0ce8dc6cd76461023f1260e37fd17e12def7c6e` found
+7 changes across 17 domains and both required dispositions.
+
+Verification covers the generated references, the Russian translations of the
+changed descriptions, documentation validation and the native audits. The whole
+set of engine unit tests passed before the rebase, which touches no engine code.
+
 ## 2026-12-30 - Equipment slots and container contents on top of 2026.1.304-dev
 
 Merged the incoming range from `77b8f0816bb496e17357f766c65cc0b2e454045e` to

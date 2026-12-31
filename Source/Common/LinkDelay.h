@@ -16,8 +16,7 @@ public:
 
     [[nodiscard]] auto GetSampleCount() const noexcept -> size_t { return _usual.size() + _exceptionalRun.size(); }
 
-    // A message sent at sender_ms by the sender's clock and received at receive_time: how much longer than the median
-    // usual transit it travelled, zero when it was not later than that
+    // How much longer than the median usual transit a message sent at sender_ms travelled, zero when no longer
     auto AddSample(int64_t sender_ms, nanotime receive_time) -> timespan;
     // A new connection is a new link: its transit is measured afresh
     void Reset() noexcept;
@@ -38,6 +37,34 @@ private:
     deque<Sample> _usual {};
     deque<Sample> _exceptionalRun {};
     optional<nanotime> _exceptionalSince {};
+};
+
+// The longest time nothing has come from a peer, as of late. Messages of an ordered link never overtake each other, so
+// those that keep coming have not been held up, whatever the peer's own stamps say
+class LinkSilenceTracker final
+{
+public:
+    explicit LinkSilenceTracker(timespan window) noexcept;
+
+    [[nodiscard]] auto GetLongestSilence() const noexcept -> timespan;
+
+    // Every message counts, stamped or not
+    void AddMessage(nanotime receive_time);
+    // What a silence has held back is read in a few parts at most. Takes one of them for something the given time late,
+    // false when no silence as long as that has any left
+    auto TakeBurstPart(timespan late_time) noexcept -> bool;
+
+private:
+    struct Silence
+    {
+        nanotime EndedAt {};
+        int64_t LengthMs {}; // Whole milliseconds keep the queue short however fast the messages come
+        int32_t BurstPartsLeft {};
+    };
+
+    timespan _window {};
+    optional<nanotime> _lastMessageAt {};
+    deque<Silence> _silences {}; // The longest first, each of the others later and shorter than the one before it
 };
 
 // How far ahead a late movement plan is played: not at all below the lateness an ordinary jittery link produces, the

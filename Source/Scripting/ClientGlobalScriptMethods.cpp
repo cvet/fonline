@@ -1210,6 +1210,13 @@ FO_SCRIPT_API void Client_Game_SimulateConnectingFailed(ptr<ClientEngine> client
     client->OnConnectingFailed.Fire();
 }
 
+// Delays the messages of the live connection both ways until the next call, each by between half and all of delayMs plus up to jitterMs
+///@ ExportMethod
+FO_SCRIPT_API void Client_Game_SimulateLinkDelay(ptr<ClientEngine> client, int32_t delayMs, int32_t jitterMs = 0)
+{
+    client->GetConnection()->SetArtificalLag(delayMs, jitterMs);
+}
+
 // Raises an engine info message with optional extra text, as the server would deliver it
 ///@ ExportMethod
 FO_SCRIPT_API void Client_Game_SimulateInfoMessage(ptr<ClientEngine> client, EngineInfoMessage infoMessage, string_view extraText = "")

@@ -118,6 +118,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-refreshview-40e47e5ff9"></a>
 - [`symbol-script-method-client-critter-refreshview-40e47e5ff9`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-refreshview-40e47e5ff9)
 
+<a id="symbol-script-method-client-critter-releasedirectmove-b4889c2b99"></a>
+- [`symbol-script-method-client-critter-releasedirectmove-b4889c2b99`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-releasedirectmove-b4889c2b99)
+
 <a id="symbol-script-method-client-critter-runparticle-85de689b2a"></a>
 - [`symbol-script-method-client-critter-runparticle-85de689b2a`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-runparticle-85de689b2a)
 
@@ -728,6 +731,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-simulatekeyboardpress-c3fa2c372c"></a>
 - [`symbol-script-method-client-game-simulatekeyboardpress-c3fa2c372c`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-simulatekeyboardpress-c3fa2c372c)
+
+<a id="symbol-script-method-client-game-simulatelinkdelay-fb38dda6c7"></a>
+- [`symbol-script-method-client-game-simulatelinkdelay-fb38dda6c7`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-simulatelinkdelay-fb38dda6c7)
 
 <a id="symbol-script-method-client-game-simulatemouseclick-f8f4b95a6f"></a>
 - [`symbol-script-method-client-game-simulatemouseclick-f8f4b95a6f`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-simulatemouseclick-f8f4b95a6f)

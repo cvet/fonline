@@ -48,8 +48,20 @@ TEST_CASE("LinkDelayEstimator")
         constexpr int64_t max_stamp_ms {std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::nanoseconds::max()).count()};
         constexpr int64_t min_stamp_ms {std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::nanoseconds::min()).count()};
 
-        CHECK(estimator.AddSample(max_stamp_ms, At(min_stamp_ms)) == timespan::zero);
-        CHECK(estimator.AddSample(min_stamp_ms, At(min_stamp_ms + 1)) == timespan {std::chrono::milliseconds {max_stamp_ms}});
+        CHECK(estimator.AddSample(min_stamp_ms, At(min_stamp_ms)) == timespan::zero);
+        CHECK(estimator.AddSample(min_stamp_ms, At(max_stamp_ms)) == timespan {std::chrono::milliseconds {max_stamp_ms}});
+    }
+
+    // While a map loads, pings pass the messages that wait for it, and say nothing of how long those have waited
+    SECTION("AnOvertakenMessageIsMeasuredByItsOwnStamp")
+    {
+        (void)estimator.AddSample(0, At(5000));
+        (void)estimator.AddSample(500, At(5500));
+        (void)estimator.AddSample(1000, At(6000));
+
+        CHECK(estimator.AddSample(3500, At(8500)) == timespan::zero);
+        CHECK(estimator.AddSample(1100, At(8600)) == timespan {std::chrono::milliseconds {2500}});
+        CHECK(estimator.AddSample(3600, At(8610)) == timespan {std::chrono::milliseconds {10}});
     }
 
     SECTION("LatenessIsMeasuredAgainstTheUsualTransitWhateverTheClockOffset")
@@ -125,6 +137,104 @@ TEST_CASE("LinkDelayEstimator")
 
         CHECK(estimator.GetSampleCount() == 0);
         CHECK(estimator.AddSample(0, At(900)) == timespan::zero);
+    }
+}
+
+TEST_CASE("LinkSilenceTracker")
+{
+    LinkSilenceTracker tracker {std::chrono::milliseconds {3000}};
+    auto silent_for {[&tracker] { return tracker.GetLongestSilence().milliseconds(); }};
+
+    CHECK(silent_for() == 0);
+    tracker.AddMessage(At(1000));
+    CHECK(silent_for() == 0);
+
+    SECTION("MessagesThatKeepComingLeaveOnlyTheGapsBetweenThem")
+    {
+        for (int64_t received {1100}; received <= 9000; received += 100) {
+            tracker.AddMessage(At(received));
+            CHECK(silent_for() == 100);
+        }
+    }
+
+    SECTION("ASilenceCountsForTheWindowAfterIt")
+    {
+        tracker.AddMessage(At(3000));
+
+        // What it held back comes all at once
+        tracker.AddMessage(At(3000));
+        tracker.AddMessage(At(3010));
+        CHECK(silent_for() == 2000);
+
+        for (int64_t received {3200}; received <= 6000; received += 200) {
+            tracker.AddMessage(At(received));
+            CHECK(silent_for() == 2000);
+        }
+
+        tracker.AddMessage(At(6200));
+        CHECK(silent_for() == 200);
+    }
+
+    SECTION("ShorterSilencesStayBehindALongerOne")
+    {
+        tracker.AddMessage(At(3000));
+        tracker.AddMessage(At(4000));
+        tracker.AddMessage(At(4500));
+        CHECK(silent_for() == 2000);
+        tracker.AddMessage(At(6100));
+        CHECK(silent_for() == 1600);
+        tracker.AddMessage(At(7500));
+        tracker.AddMessage(At(9200));
+        CHECK(silent_for() == 1700);
+    }
+
+    SECTION("TheNextLongestCountsOnceTheLongestIsForgotten")
+    {
+        tracker.AddMessage(At(3000));
+        tracker.AddMessage(At(4000));
+        tracker.AddMessage(At(4500));
+        tracker.AddMessage(At(4900));
+
+        for (auto [received, longest] : {pair {5300, 2000}, pair {5700, 2000}, pair {6050, 1000}, pair {6450, 1000}, pair {6850, 1000}, pair {7050, 500}, pair {7450, 500}, pair {7600, 400}}) {
+            CAPTURE(received);
+            tracker.AddMessage(At(received));
+            CHECK(silent_for() == longest);
+        }
+    }
+
+    // A stalled link delivers what it held back in a few portions, so no silence accounts for more late messages than that
+    SECTION("ASilenceAccountsForAFewPartsOfItsBurst")
+    {
+        auto count_parts {[&tracker](int64_t late_ms) {
+            int32_t parts {};
+
+            while (parts < 100 && tracker.TakeBurstPart(std::chrono::milliseconds {late_ms})) {
+                parts++;
+            }
+
+            return parts;
+        }};
+
+        CHECK(count_parts(1) == 0);
+        tracker.AddMessage(At(3000));
+        CHECK(count_parts(2001) == 0);
+        CHECK(count_parts(2000) == 4);
+
+        // Messages without a break between them give nothing back, and the next silence accounts for its own length only
+        tracker.AddMessage(At(3000));
+        CHECK(count_parts(1) == 0);
+        tracker.AddMessage(At(3400));
+        CHECK(count_parts(401) == 0);
+        CHECK(silent_for() == 2000);
+        CHECK(count_parts(400) == 4);
+        CHECK(count_parts(1) == 0);
+
+        // The longer silence is asked first, and what it has left serves a shorter time as well
+        tracker.AddMessage(At(6400));
+        CHECK(silent_for() == 3000);
+        CHECK(tracker.TakeBurstPart(std::chrono::milliseconds {3000}));
+        tracker.AddMessage(At(6900));
+        CHECK(count_parts(500) == 7);
     }
 }
 

@@ -178,6 +178,10 @@ void Player::SwapConnection(ptr<Player> other) noexcept FO_TSA_NO_ANALYSIS
     other->_movementControlRevision = _engine->NextRevision();
     std::swap(_connection, other->_connection);
     std::swap(_sentMapId, other->_sentMapId);
+
+    // The client behind a connection counts its orders and their refusals itself
+    _lastMoveOrder.store(other->_lastMoveOrder.exchange(_lastMoveOrder.load(std::memory_order_acquire), std::memory_order_acq_rel), std::memory_order_release);
+    std::swap(_moveRefusals, other->_moveRefusals);
 }
 
 void Player::SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept
@@ -369,7 +373,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
 
     if (send_movement && cr->IsMoving()) {
         out_buf->Write(true);
-        SendCritterMoving(*out_buf, cr);
+        SendCritterMoving(*out_buf, cr, 0);
     }
     else {
         out_buf->Write(false);
@@ -521,32 +525,52 @@ void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const
 void Player::Send_Moving(ptr<const Critter> from_cr)
 {
     FO_VALIDATE_ENTITY(NONE);
+
+    SendMovingState(from_cr, 0);
+}
+
+void Player::Send_MovingRefusal(ptr<const Critter> from_cr)
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    _moveRefusals++;
+    SendMovingState(from_cr, _moveRefusals);
+}
+
+void Player::SendMovingState(ptr<const Critter> from_cr, uint32_t refusal_seq)
+{
+    FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
+
+    // A held direction runs on only while its player keeps confirming it. Its own player is told the place it has led to
+    // instead, and goes on from there by itself
+    auto moving {from_cr->GetMoving()};
+    bool own_held_direction {moving && moving->GetLeaseTime() > timespan::zero && from_cr->GetPlayerMovingPlayerId() == GetId()};
+    bool send_plan {moving && !own_held_direction && !IsAreaView()};
 
     // Identity alone tells a correction of the recipient's own critter from an observer update, as every recipient
     // send does, so no recipient state is read
     if (_engine->Settings->Network.MoveSyncTrace) {
         bool is_own_critter {_controlledCr.load(std::memory_order_acquire) == from_cr.get()};
         mpos hex {from_cr->GetHex()};
-        auto moving {from_cr->GetMoving()};
 
-        if (moving) {
+        if (send_plan) {
             mpos end_hex {moving->GetEndHex()};
-            _engine->TraceMoveSync("send", strex("cr={} to={} own={} kind=move hex={},{} end={},{} offset_ms={}", from_cr->GetId(), GetName(), is_own_critter ? 1 : 0, hex.x, hex.y, end_hex.x, end_hex.y, iround<int32_t>(moving->GetRuntimeElapsedTime(_engine->GameTime.GetFrameTime()).to_ms<float64_t>())).strv());
+            _engine->TraceMoveSync("send", strex("cr={} to={} own={} kind=move hex={},{} end={},{} offset_ms={} order={} refusal={}", from_cr->GetId(), GetName(), is_own_critter ? 1 : 0, hex.x, hex.y, end_hex.x, end_hex.y, iround<int32_t>(moving->GetRuntimeElapsedTime(_engine->GameTime.GetFrameTime()).to_ms<float64_t>()), GetLastMoveOrder(), refusal_seq).strv());
         }
         else {
             ipos16 hex_offset {from_cr->GetHexOffset()};
-            _engine->TraceMoveSync("send", strex("cr={} to={} own={} kind=pos hex={},{} off={},{}", from_cr->GetId(), GetName(), is_own_critter ? 1 : 0, hex.x, hex.y, hex_offset.x, hex_offset.y).strv());
+            _engine->TraceMoveSync("send", strex("cr={} to={} own={} kind=pos hex={},{} off={},{} order={} refusal={}", from_cr->GetId(), GetName(), is_own_critter ? 1 : 0, hex.x, hex.y, hex_offset.x, hex_offset.y, GetLastMoveOrder(), refusal_seq).strv());
         }
     }
 
     scoped_lock conn_lock {_connectionLock};
 
-    if (!IsAreaView() && from_cr->IsMoving()) {
+    if (send_plan) {
         ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMove};
 
         out_buf->Write(from_cr->GetId());
-        SendCritterMoving(*out_buf, from_cr);
+        SendCritterMoving(*out_buf, from_cr, refusal_seq);
     }
     else {
         ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterPos};
@@ -555,6 +579,8 @@ void Player::Send_Moving(ptr<const Critter> from_cr)
         out_buf->Write(from_cr->GetHex());
         out_buf->Write(from_cr->GetHexOffset());
         out_buf->Write(from_cr->GetDir());
+        out_buf->Write(GetLastMoveOrder());
+        out_buf->Write(refusal_seq);
     }
 }
 
@@ -576,6 +602,7 @@ void Player::Send_MovingSpeed(ptr<const Critter> from_cr)
     auto moving {from_cr->GetMoving()};
     FO_VERIFY_AND_THROW(moving, "Critter has no active movement state");
     out_buf->Write(moving->GetSpeed());
+    out_buf->Write(GetLastMoveOrder());
 }
 
 void Player::Send_MovingLease(ptr<const Critter> from_cr)
@@ -600,6 +627,8 @@ void Player::Send_MovingLease(ptr<const Critter> from_cr)
     out_buf->Write(from_cr->GetId());
     out_buf->Write(from_cr->GetMovingRevision());
     out_buf->Write(moving->GetLeaseTime().to_sec<float32_t>() * numeric_cast<float32_t>(moving->GetSpeed()));
+    // How far the critter is by now: a renewal its player's link held back has brought it ahead of the copies
+    out_buf->Write(moving->GetRuntimeElapsedTime(_engine->GameTime.GetFrameTime()).to_sec<float32_t>() * numeric_cast<float32_t>(moving->GetSpeed()));
     out_buf->Write(nanotime::now().milliseconds());
 }
 
@@ -999,7 +1028,7 @@ void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, 
     }
 }
 
-void Player::SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr)
+void Player::SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr, uint32_t refusal_seq)
 {
     FO_VALIDATE_ENTITY(NONE);
     FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
@@ -1025,10 +1054,15 @@ void Player::SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr)
         out_buf.Write(control_step);
     }
 
+    out_buf.Write(moving->GetStartHexOffset());
     out_buf.Write(moving->GetEndHexOffset());
     // Which plan of the critter this is, so a later lease update finds it, and how far it may run
     out_buf.Write(cr->GetMovingRevision());
     out_buf.Write(moving->GetLeaseTime().to_sec<float32_t>() * numeric_cast<float32_t>(moving->GetSpeed()));
+    // Whether the recipient ordered it itself: such a plan corrects the one its client plays already
+    out_buf.Write(cr->GetPlayerMovingPlayerId() == GetId());
+    out_buf.Write(GetLastMoveOrder());
+    out_buf.Write(refusal_seq);
 
     // Transport delay shares ping's monotonic clock, independent of paused or clamped game time
     out_buf.Write(nanotime::now().milliseconds());

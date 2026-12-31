@@ -185,7 +185,10 @@ and requests failed shutdown directly. The graphical implementation owns both th
 unattended path and the system dialog. Message handling stays in `Application.cpp`
 and `ApplicationHeadless.cpp`; `ApplicationInit.cpp` owns early policy resolution
 and exception callback installation. `Render.HeadlessWindow` hides a graphical
-window and does not select the headless frontend implementation.
+window and does not select the headless frontend implementation. The system never
+gives a hidden window the focus, so the engine counts it as focused: a key that an
+agent tool holds down stays down, and the pointer stands where the tool put it,
+not at the system cursor.
 
 Launchers of unattended graphical apps should pass `--Common.NonInteractive True` explicitly. Initialization reads
 this switch before loading configuration, so a missing or invalid config cannot

@@ -548,7 +548,7 @@ Under caller-held map cover, native `Map::GetMovableHexesInSight` / script `Map.
 `TraceDirectionInput`: `StartHex`, rendered `StartHexOffset`, `Dir`, line point (`RayHex` + `RayHexOffset`), `MaxSteps`, `Multihex`, `MapSize`, `CheckHex`, `Slide`. `PathFinding::TraceDirection()` picks the bracketing direction whose hex centre is nearest the line in `MovingContext`'s camera-projected plane, without re-aiming at rounded targets. Only `Passable` permits steps; gags/critters block. `TraceDirectionOutput`: steps, control steps, `EndHexOffset`:
 
 - Without deviation: one segment ends projected onto the line. Its line point is the fresh start or whole run's start on extension; rounding never accumulates across plans.
-- `Slide`: replace a blocked step with the free neighbour nearest the input angle, strictly within 90°; resume parallel from there. Steps advance without oscillation/backtracking. Slid traces use hex centres, a control step per side step, zero `EndHexOffset`. Perpendicular flat-wall input stops. Map edges stop without `Slide`, follow with it.
+- `Slide`: replace a blocked step with the free neighbour nearest the input angle, strictly within 90°; resume parallel from there. Steps advance without oscillation/backtracking. Slid traces use hex centres, a control step per side step, zero `EndHexOffset`. Perpendicular flat-wall input stops. A step off the map counts as blocked, so map edges stop without `Slide`, follow with it.
 
 `MapView::TraceMoveWay()` adds map blocking; only the client's [direct-move controller](runtime/client.md#held-direction-movement) calls it.
 
@@ -581,12 +581,18 @@ On the server, hold cover for the critter and map. `StartCritterMoveToHex` in `S
 
 Key operations:
 
-- evaluate: `EvaluateMetrics()`, `EvaluateProjectedHex()`, `EvaluateNearestPathHex()`, `EvaluatePathHexes()`, `EvaluateProgress()`;
-- advance time: `UpdateCurrentTime()`, `UpdateCurrentTimeToNextHex()`;
-- mutate runtime state: `ChangeSpeed()`, `Complete()`, `SetBlockHexes()`;
+- evaluate: `EvaluateMetrics()`, `EvaluateProjectedHex()`, `EvaluateNearestPathHex()`, `EvaluatePathHexes()`, `EvaluateProgress()`, `EvaluateProgressAt()`;
+- find the plan time of a place: `EvaluateNearestHexPlace()` for a hex of the route, `EvaluateHexPlaceBeside()` for a hex the route passes by, `EvaluateNearestPlace()` for any point, measured on the drawn line;
+- advance time: `UpdateCurrentTime()`, `EnterNextHex()`, `FastForward()`;
+- hold a plan at a boundary: `SetLeaseTime()`;
+- mutate runtime state: `ChangeSpeed()`, `SetElapsedTime()`, `SetWholeTime()`, `Complete()`, `SetBlockHexes()`;
 - sanity check: `ValidateRuntimeState()`.
 
 Movement is therefore a reusable time-based plan, not just a list of positions. Client prediction, server correction, and script-visible movement data should all preserve that distinction.
+
+A plan keeps two times. The clock (`GetRuntimeElapsedTime()`) tells how far the critter should be, the stored progress (`GetElapsedTime()`) how far its steps have been processed. Between them lies way the critter still owes. `EnterNextHex()` pays it back one hex at a time: it counts the steps made so far and returns the hex the next one leads to, so no hex is skipped even when the plan sets off from a place far ahead of the center of its first hex. `ChangeSpeed()` and `FastForward()` keep it owed, so a server that is behind with its work enters every hex of the route with its checks and triggers.
+
+The critter's hex changes where the critter is drawn: once its drawn place passes the middle between the centers of two neighboring hexes of the segment. It does not matter how far off the center of its first hex the plan starts, so orders given one after another on the way never take the hex ahead of the picture. No step is made before the plan sets off, and all of them are made when it completes. The server sets the offset of a stepping critter together with its hex, before any reaction to the step. A trigger or a handler that stops the critter there leaves it at the edge it came over.
 
 `_offsetTime` tells an observer how far a plan has already progressed: server-to-client movement includes it, while a client's initial move request does not. The server therefore starts the player's plan one uplink transit later than the client. On ordinary completion, the client reports its arrival and the server reconciles along that same plan before processing the next ordered request; see [Networking](authority-and-networking/#the-client-reports-a-movement-it-finished-predicting).
 
