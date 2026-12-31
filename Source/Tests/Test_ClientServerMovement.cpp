@@ -1043,7 +1043,7 @@ TEST_CASE("WayOfAVehicleIsCorrectedLikeItsDriversOwn", "[network][movement]")
     ident_t driver_id {session.GetWalkerId()};
     ident_t vehicle_id {};
 
-    session.RunOnServer([&vehicle_id, vehicle_hex, blocked_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
+    session.RunOnServer([&vehicle_id, blocked_hex, vehicle_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
         auto map {server->EntityMngr.GetMap(walker->GetMapId())};
         auto vehicle {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
         server->MapMngr.TransferToMap(vehicle, map, vehicle_hex, mdir {}, std::nullopt);

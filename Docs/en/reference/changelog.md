@@ -68,7 +68,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.308-dev` to `2026.1.309-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
+For `2026.1.309-dev` to `2026.1.310-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
 
 1. **Settings.** Follow the [settings guide](../how-to/migration/engine-settings.md): save the baked profiles, replace the names, convert the values, bake and compare. Keep the old start arguments of a server for a rollback. Five changes are not visible in the table of names. A partial project config needs lines for `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs`, for example `10000` and `1000`. `Common.SecretSettingTokens` lost the default `dbstorage`, because `DataBase.Storage` is always hidden. JSON storage keeps the indent 4 and Mongo storage the character `:`; a project that used another character rewrites its stored keys first. Agent hosts of embedded clients listen on `Agent.Port + N`. Native code uses `FrameBalancer(enabled, frame_rate_cap)` with `SetFrameRateCap`, `BakingContextOptions::DryRun` and `GameTimer(ptr<CommonSettings>)`.
 
@@ -109,6 +109,20 @@ internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, 
 8. **Unused parts.** A journal of property changes is a property setter that writes records: stop the old build cleanly, add `History:Int` to `DataBase.CustomCollections` and declare `Game.HistoryRecordsId` to continue the numbers. Fullscreen video is a `VideoPlayback` drawn over the whole screen, with the queue and the music in the project. Replace sprite patterns with `MapSpriteHolder` sprites refreshed on `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` with `Game.GetCritters(CritterFindType.NonPlayers)` filtered by prototype, and `cr.RefreshView()` on the server with `cr.RefreshVisibility()`. Delete unknown property flags that the bake reports.
 
 9. **Correction to step 6 of `2026.1.305-dev`.** Declare the kept key as `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. The printed line has no sync mode, so the bake stops with `Mutable common property has no explicit sync mode`.
+
+## 2026.1.309-dev - 2026-12-31
+
+### Fixed
+
+- `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.
+- The movement tests compile, in a unity build too. `Test_ClientServerMovement.cpp` names the test namespace for `MakeClientEngine` and `WaitForServerStart` and captures its constant hexes in the lambdas that use them, and `Test_ServerMoveReconciliation.cpp` no longer declares an unused `server`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.308-dev` and touches only two test sources of the movement.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous file.
+- **Acceptance.** `python3 BuildTools/buildtools.py format-source` leaves the tree unchanged, and the engine unit tests build and pass, also with `FO_UNITY_BUILD=ON`.
 
 ## 2026.1.308-dev - 2026-12-31
 

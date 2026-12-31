@@ -3237,7 +3237,6 @@ TEST_CASE("StopOnTheWayIsToldToThoseWhoNeedIt")
     WalkRig rig {};
     rig.Start();
 
-    auto server {rig.GetServer()};
     auto walker {rig.GetWalker()};
     timespan lease {WalkRig::GetWalkTime(5.0)};
     auto route {rig.StartOverdueRoute(12, lease, lease)};
