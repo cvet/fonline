@@ -6,7 +6,6 @@
 #if FO_NATIVE_SCRIPTING
 
 #include "EngineBase.h"
-#include "Entity.h"
 #include "NativeScriptManifest.h"
 #include "NativeScriptPropertyCodec.h"
 #include "RemoteCall.h"

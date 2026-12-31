@@ -153,6 +153,9 @@ public:
     void FastForward(timespan time);
     // The critter has been put at another place of the route: its progress follows, the clock does not
     void SetElapsedTime(timespan elapsed_time);
+    // A plan rebuilt on its way goes on from the hex the critter stands in; of the route's visits to that hex the one nearest
+    // to the stored progress counts. False when the route does not lead through the hex
+    auto SetEnteredHex(mpos hex) -> bool;
     // A copy of the plan keeps the time its owner walks it in, wherever within a step the copy sets off
     void SetWholeTime(timespan whole_time);
     // Holds the plan at the lease with its clock stopped until a longer lease resumes it from there; zero lifts the

@@ -7,13 +7,13 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "Entity.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(NativeScriptValueException);
 
-class Entity;
 class EngineMetadata;
 class NativeScriptValueStorage;
 
