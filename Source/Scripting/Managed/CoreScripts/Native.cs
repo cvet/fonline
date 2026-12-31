@@ -306,8 +306,15 @@ internal static partial class Native
         }
     }
 
-    [CallableByEngine]
     internal static EventResult InvokeEvent(Delegate handler, bool hasExplicitResult, object?[] args)
+    {
+        bool faulted = false;
+        return InvokeEvent(handler, hasExplicitResult, args, ref faulted);
+    }
+
+    // A handler edits a list argument in place, so after a fault the caller needs to know not to take it back
+    [CallableByEngine]
+    internal static EventResult InvokeEvent(Delegate handler, bool hasExplicitResult, object?[] args, ref bool faulted)
     {
         using ScriptSynchronizationContext context = ScriptSynchronizationContext.Enter(hasExplicitResult);
 
@@ -347,6 +354,7 @@ internal static partial class Native
         catch (Exception ex) {
             // The fault is reported here once; only a handler that decides the chain may stop it
             ScriptExceptions.Record(ex, true);
+            faulted = true;
             return hasExplicitResult ? EventResult.StopChain : EventResult.ContinueChain;
         }
     }

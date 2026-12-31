@@ -12,11 +12,14 @@ FO_BEGIN_NAMESPACE
 static auto ResolveItemMap(ptr<Item> item) -> refcount_nptr<Map>;
 static auto ResolveItemMapPosition(ptr<Item> item, mpos& hex) -> refcount_nptr<Map>;
 static auto ResolveItemCritter(ptr<Item> item) -> refcount_nptr<Critter>;
+static void RequireLiveItem(ptr<const Item> item);
 
 // Run the init callback and store its name as the init script
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_SetupScript(ptr<Item> self, ScriptFunc<void, ptr<Item>, bool> initFunc)
 {
+    RequireLiveItem(self);
+
     if (initFunc.IsDelegate()) {
         throw ScriptException("Init function must not be a delegate");
     }
@@ -32,6 +35,8 @@ FO_SCRIPT_API void Server_Item_SetupScript(ptr<Item> self, ScriptFunc<void, ptr<
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 {
+    RequireLiveItem(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc, true)) {
         throw ScriptException("Call init failed", initFunc);
     }
@@ -43,6 +48,8 @@ FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid)
 {
+    RequireLiveItem(self);
+
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
     }
@@ -58,6 +65,8 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hs
 ///@ ExportMethod
 FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto)
 {
+    RequireLiveItem(self);
+
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
     }
@@ -150,6 +159,14 @@ static auto RequireParent(ptr<TEntity> entity, string_view error_message) -> ref
 
     ValidateEntityAccess(parent);
     return std::move(parent).take_not_null();
+}
+
+// Scripts receive placement templates as items, and every map of the prototype shares them
+static void RequireLiveItem(ptr<const Item> item)
+{
+    if (item.dyn_cast<const StaticItem>()) {
+        throw ScriptException("Static item is shared between maps and cannot be changed", item->GetId(), item->GetProtoId());
+    }
 }
 
 static auto ResolveItemMap(ptr<Item> item) -> refcount_nptr<Map>

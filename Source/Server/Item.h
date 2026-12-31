@@ -71,6 +71,17 @@ private:
 class StaticItem final : public Item
 {
     using Item::Item;
+
+public:
+    StaticItem(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoItem> proto, nptr<const Properties> props, hstring source_map) noexcept;
+    [[nodiscard]] auto GetSourceMap() const noexcept -> hstring { return _sourceMap; }
+
+    // Every map of the prototype shares one placement, so a script write would silently change them all
+    void LockForPropertyAccess() override;
+    void LockForPropertyAccessShared() override { }
+
+private:
+    hstring _sourceMap {};
 };
 
 FO_END_NAMESPACE

@@ -23844,6 +23844,30 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Changed and Migration.",
       "compatibility": "An old endpoint must fail the compatibility check before reading the new payloads. The updater version is unchanged.",
       "owner": "networking"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1d3aaab2951bf0ef",
+      "baseline_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "current_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "classification": "breaking",
+      "rationale": "The pre-generation event and the dynamic placement lookup add two server symbols. Existing method signatures and enum values are preserved.",
+      "migration": "Regenerate bindings and refresh pinned inventories. Existing location calls need no edits. Subscribe to Game.OnMapGenerate for per-instance selection as described in Docs/en/how-to/content/map-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.310-dev, Added and Migration.",
+      "compatibility": "The generated inventory and compatibility hash change. Rebuild all roles and rebake together. Existing callers create all placements by default.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.647c0dd7ff8b17b7",
+      "baseline_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "current_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "classification": "breaking",
+      "rationale": "The compatibility marker advances from 105 to 106 with the server event and template lookup in generated bindings.",
+      "migration": "Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.310-dev, Added and Migration.",
+      "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
+      "owner": "Engine map maintainers"
     }
   ]
 }

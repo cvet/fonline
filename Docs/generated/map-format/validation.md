@@ -9,6 +9,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-map-format-rule-dynamic-property-overrides-9e2df095da"></a>
 - [`entry-map-format-rule-dynamic-property-overrides-9e2df095da`](../../en/reference/map-format/validation.md#entry-map-format-rule-dynamic-property-overrides-9e2df095da)
 
+<a id="entry-map-format-rule-item-selection-c07c3bf51c"></a>
+- [`entry-map-format-rule-item-selection-c07c3bf51c`](../../en/reference/map-format/validation.md#entry-map-format-rule-item-selection-c07c3bf51c)
+
 <a id="entry-map-format-rule-static-mesh-coalescing-a567468808"></a>
 - [`entry-map-format-rule-static-mesh-coalescing-a567468808`](../../en/reference/map-format/validation.md#entry-map-format-rule-static-mesh-coalescing-a567468808)
 

@@ -37,6 +37,18 @@ def test_owning_entity_vector_preserves_script_surface(entity_types: set[str]) -
     assert owned[7] == "refcount_ptr"
 
 
+def test_owning_vector_takes_static_relatives_but_no_prototypes(entity_types: set[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(codegen, "entity_relatives", {"ProtoItem", "StaticItem"})
+    valid_types = entity_types | {"ProtoItem", "StaticItem"}
+    borrowed = parse_return("vector<ptr<StaticItem>>", valid_types)
+    owned = parse_return("vector<refcount_ptr<StaticItem>>", valid_types)
+    assert owned[:7] == borrowed[:7]
+    assert owned[7] == "refcount_ptr"
+
+    with pytest.raises(AssertionError, match="Owning handles are supported only in returned entity vectors"):
+        parse_return("vector<refcount_ptr<ProtoItem>>", valid_types)
+
+
 @pytest.mark.parametrize("native_type", ["vector<Critter*>", "vector<ptr<Critter>>", "vector<refcount_ptr<Critter>>"])
 def test_owning_return_keeps_exact_native_signature(native_type: str) -> None:
     assert codegen.apply_container_element_wrapper(native_type, "refcount_ptr") == "vector<refcount_ptr<Critter>>"

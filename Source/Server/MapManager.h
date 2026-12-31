@@ -46,6 +46,8 @@ public:
     ~MapManager() = default;
 
     [[nodiscard]] auto GetStaticMap(ptr<const ProtoMap> proto) -> ptr<StaticMap>;
+    // The holder keeps the content alive when the cached copy is unloaded
+    [[nodiscard]] auto AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>;
     [[nodiscard]] auto IsStaticMapLoaded(ptr<const ProtoMap> proto) const -> bool;
     [[nodiscard]] auto GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept -> refcount_nptr<Location>;
     [[nodiscard]] auto GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> refcount_nptr<Map>;
@@ -82,6 +84,7 @@ public:
     void AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size);
 
 private:
+    using ItemPlacements = ref_hold_vector<ptr<StaticItem>>;
     using PendingStaticMap = std::shared_future<shared_ptr<StaticMap>>;
     using StaticMapRead = std::promise<shared_ptr<StaticMap>>;
 
@@ -101,12 +104,18 @@ private:
     auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     void GenerateMapContent(ptr<Map> map);
-    auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    auto SelectMapItems(ptr<Map> map) -> ItemPlacements;
+    void CheckDynamicSelection(ptr<const Map> map, const_span<ptr<StaticItem>> selected_items) const;
+    void ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> offered_items, const_span<ptr<StaticItem>> selected_items);
+    auto SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring source_pid, ItemPlacements& placements, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    auto LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>;
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
-    auto AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>;
+    void RetainStaticItems(const_span<ptr<StaticItem>> items);
+    void EndStaticMapUse() noexcept;
+    auto AddNewMap(ptr<const ProtoMap> proto, ptr<Location> loc) -> refcount_ptr<Map>;
     void DestroyMapContent(ptr<Map> map);
     void DestroyMapInternal(ptr<Map> map);
 
@@ -115,6 +124,10 @@ private:
     std::atomic<uint64_t> _offMapGroupRevision {};
     mutable mutex _staticMapsLock {};
     unordered_map<ptr<const ProtoMap>, StaticMapEntry> _staticMaps FO_TSA_GUARDED_BY(_staticMapsLock) {};
+    // Uses of static map content through plain pointers that no registered map stands for
+    std::atomic<int32_t> _staticMapUses {};
+    // Runtime copies that left their maps during such a use
+    vector<refcount_ptr<StaticItem>> _retainedStaticItems FO_TSA_GUARDED_BY(_staticMapsLock) {};
 };
 
 FO_END_NAMESPACE
