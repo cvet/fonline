@@ -19,7 +19,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - `DataBase::CompareExchangeStored` and `Game.DbCompareExchangeStoredString` replace one string field directly in the storage. Several server processes sharing a Mongo or SQLite database agree on one winner. The exchange waits for all earlier writes of its process and never enters the operation log. See [persistence](../explanation/persistence/index.md#exchange-between-server-processes).
 - `Server.GameRecordId`, `Server.EntityIdFloor` and `Server.EntityIdLimit` let several server processes share one database: each keeps its own global record and entity id range and restores only its own persistent locations. At startup a server takes the latest synchronized time of all global records. See [servers sharing one database](../explanation/persistence/index.md#servers-sharing-one-database).
 - `Game.OnPlayerBeforeReconnect` runs after admission and before a live connection changes hands. `StopChain` rejects the incoming session. See [server admission](../explanation/runtime/server.md).
-- `ManagedScript.CompilerFeatures` passes Roslyn compiler feature flags to one script target as `target,feature` entries. `Server,experimental-data-section-string-literals=200` keeps a server assembly with many tests under the 16 MB limit on string literals (`CS8103`). Add `ManagedScript.CompilerFeatures =` to the main config: the config baker reports a setting the main config does not define. See [managed C#](../how-to/scripting/managed-csharp.md).
 
 ### Changed
 
@@ -34,8 +33,26 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- From `2026.1.311-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
+- From `2026.1.312-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
 - Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
+- Projects that followed the `db-cas` branch delete `ManagedScript.CompilerFeatures` and set `ManagedScript.DataSectionStringLength` in the sub-config that compiles their tests.
+
+## 2026.1.312-dev - 2026-12-31
+
+### Added
+
+- `ManagedScript.DataSectionStringLength`, `0` by default, moves string literals longer than the given number of characters out of the user string heap of the script assemblies. The heap is limited to 16 MB, and a script assembly beyond it failed to compile with `CS8103`. See [string literals and the heap limit](../how-to/scripting/managed-csharp.md#string-literals-and-the-heap-limit).
+
+### Changed
+
+- The CoreScripts scans of a script assembly at startup and at shutdown leave out the types in which the compiler stores literals and array data. Startup no longer runs their static constructors.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.311-dev`. It adds one bake setting and changes no existing one. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** None. With the default `0` the generated project is the same as before. A project whose script build stops on `CS8103` sets the length in the sub-config that compiles its tests, for example `ManagedScript.DataSectionStringLength = 100`, and bakes again.
+- **Rollback.** Remove the setting and bake. The scripts compile only if their literals fit the heap again.
+- **Acceptance.** The script assemblies compile, the server starts, and the shutdown report counts no literal storage among the statics out of reach.
 
 ## 2026.1.311-dev - 2026-12-31
 

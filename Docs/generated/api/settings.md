@@ -598,8 +598,8 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8"></a>
 - [`symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8)
 
-<a id="symbol-setting-common-managedscript-compilerfeatures-c5e433cb70"></a>
-- [`symbol-setting-common-managedscript-compilerfeatures-c5e433cb70`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-compilerfeatures-c5e433cb70)
+<a id="symbol-setting-common-managedscript-datasectionstringlength-0043e47c62"></a>
+- [`symbol-setting-common-managedscript-datasectionstringlength-0043e47c62`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-datasectionstringlength-0043e47c62)
 
 <a id="symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48"></a>
 - [`symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48)

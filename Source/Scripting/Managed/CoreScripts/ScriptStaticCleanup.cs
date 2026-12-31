@@ -48,7 +48,7 @@ internal static class ScriptStaticCleanup
                 // A compiler-generated type holds closure caches and literal blobs, not script state, and its
                 // init-only singletons would otherwise fill the report with names nobody can act on
                 if (IsEngineNamespace(type.Namespace) || type.ContainsGenericParameters ||
-                    type.IsDefined(typeof(CompilerGeneratedAttribute), false)) {
+                    ScriptTypes.IsLiteralStorage(type) || type.IsDefined(typeof(CompilerGeneratedAttribute), false)) {
                     continue;
                 }
 

@@ -14,6 +14,7 @@ PROJECT = """<Project Sdk="Microsoft.NET.Sdk">
     <TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType>
     <Nullable>enable</Nullable><ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Features>experimental-data-section-string-literals=20</Features>
   </PropertyGroup>
 </Project>
 """
@@ -139,7 +140,19 @@ internal static class Program
             return 0;
         }
 
-        if (args[0] == "deep" || args[0] == "report-lifetime") {
+        if (args[0] == "literals") {
+            // The probe's own messages are long enough for the data section, so the compiler made storage types
+            Assembly assembly = typeof(Program).Assembly;
+            Type[] literals = Array.FindAll(assembly.GetTypes(), type => type.Name.StartsWith("<S>", StringComparison.Ordinal));
+            Type[] scripts = ScriptTypes.GetAll(assembly);
+
+            if (literals.Length == 0 || Array.Exists(literals, type => Array.IndexOf(scripts, type) >= 0) ||
+                Array.IndexOf(scripts, typeof(BlockingFinalizer)) < 0) {
+                throw new InvalidOperationException("Script types do not leave out exactly the literal storage");
+            }
+        }
+
+        if (args[0] == "deep" || args[0] == "literals" || args[0] == "report-lifetime") {
             Invoke(typeof(EntityWrapperTracker), "EnableDeepWrapperTracking");
         }
 
@@ -284,7 +297,7 @@ def shutdown_probe(tmp_path_factory):
     if dotnet is None:
         pytest.skip("dotnet SDK is required for managed shutdown tests")
     output = tmp_path_factory.mktemp("managed-shutdown")
-    for name in ("ScriptStaticCleanup.cs", "EntityWrapperTracker.cs"):
+    for name in ("ScriptStaticCleanup.cs", "ScriptTypes.cs", "EntityWrapperTracker.cs"):
         shutil.copyfile(CORE / name, output / name)
     (output / "Probe.csproj").write_text(PROJECT, encoding="utf-8")
     (output / "Program.cs").write_text(PROBE, encoding="utf-8")
@@ -296,10 +309,12 @@ def shutdown_probe(tmp_path_factory):
 
 
 @pytest.mark.parametrize("kind", ["ordinary", "deep", "array", "queue", "blocked", "report-lifetime", "count-only",
-                                 "stopped-release", "rooted", "cached"])
+                                 "stopped-release", "rooted", "cached", "literals"])
 def test_managed_shutdown(shutdown_probe, kind):
     dotnet, assembly = shutdown_probe
     # Tier-zero JIT keeps dead locals alive and hides an absent KeepAlive during the diagnostic lookup
     env = {**os.environ, "DOTNET_TieredCompilation": "0"}
     result = subprocess.run([dotnet, str(assembly), kind], env=env, capture_output=True, text=True, timeout=12)
     assert result.returncode == 0, result.stdout + result.stderr
+    # Deep tracking names every root out of reach, and literal storage must not be among them
+    assert "<PrivateImplementationDetails>" not in result.stdout

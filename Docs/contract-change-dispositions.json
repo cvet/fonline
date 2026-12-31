@@ -23870,6 +23870,18 @@
       "owner": "Engine map maintainers"
     },
     {
+      "domain": "api",
+      "change_id": "api-change.model-scope.bd680dafe58f60da",
+      "baseline_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "current_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the setting ManagedScript.DataSectionStringLength. Its symbol count changes from 2659 to 2660.",
+      "migration": "Rebuild the baker and bake. No existing setting or call needs rewriting.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Added.",
+      "compatibility": "The setting is additive and its default keeps the generated script project unchanged. Saved data and the network protocol stay the same.",
+      "owner": "scripting-runtime"
+    },
+    {
       "domain": "model-format",
       "change_id": "model-format-change.modified.5f1f37cedf060ada",
       "baseline_contract_sha256": "cb95562be95b9bded96081478834f621504fff2bf8b5401ba90d20c1a1498f64",
@@ -24356,10 +24368,58 @@
       "current_contract_sha256": "e3bfbf82417af3e88ff9a2834758dfed051077d99afe32f3b6b55dac90885adf",
       "classification": "breaking",
       "rationale": "The compatibility marker advances from 104 to 106. Movement messages name the newest order that they take into account, and generated bindings gain the pre-generation event and the dynamic placement lookup.",
-      "migration": "Advance MigrationRule Version from 0 0 104 to 0 0 105. Rebuild, rebake and deploy or revert the matching binaries and resources together. Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
+      "migration": "Advance MigrationRule Version from 0 0 104 to 0 0 106. Rebuild, rebake and deploy or revert the matching binaries and resources together. Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.309-dev and 2026.1.310-dev, Changed and Migration.",
       "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
       "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.ee3ecb8138efb834",
+      "baseline_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "current_contract_sha256": "397a5eb99b8643c68c92bfffa6bb9c1d25fe981bdf5a216fbac5755118df0f70",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory grows from 2660 to 2666 symbols. Two overloads of Game.DbCompareExchangeStoredString, Game.OnPlayerBeforeReconnect and the Server.GameRecordId, Server.EntityIdFloor and Server.EntityIdLimit settings let server processes share one database.",
+      "migration": "Regenerate bindings, rebuild all roles and rebake matching metadata. A single server needs no other configuration change.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current entry, sections Added, Changed and Migration.",
+      "compatibility": "Strict inventory consumers need the new digest and matching binaries. The defaults keep one server that owns the whole database. Persisted data, wire frames and the MigrationRule Version marker are unchanged.",
+      "owner": "server-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.6d28dac5814a89e0",
+      "baseline_contract_sha256": "8a90e1c0089b2ebdea4a82ffae76120793e2b6e77300e40980d6525ff32e99af",
+      "current_contract_sha256": "397a5eb99b8643c68c92bfffa6bb9c1d25fe981bdf5a216fbac5755118df0f70",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory grows from 2662 to 2666 symbols: the client methods Critter.ReleaseDirectMove and Game.SimulateLinkDelay, the server event Game.OnMapGenerate and the server method Game.GetDynamicItemBilletsForProtoMap. The setting ManagedScript.DataSectionStringLength replaces ManagedScript.CompilerFeatures. Existing method signatures and enum values are preserved.",
+      "migration": "Regenerate bindings and refresh pinned inventories. Existing location calls need no edits. Subscribe to Game.OnMapGenerate for per-instance selection as described in Docs/en/how-to/content/map-format.md. Replace ManagedScript.CompilerFeatures with ManagedScript.DataSectionStringLength in the sub-config that compiles the tests.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.309-dev, 2026.1.310-dev and 2026.1.312-dev, Added and Migration.",
+      "compatibility": "The generated inventory and compatibility hash change. Rebuild all roles and rebake together. Existing callers create all placements by default.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.9b9088ab0272c361",
+      "baseline_contract_sha256": "8a90e1c0089b2ebdea4a82ffae76120793e2b6e77300e40980d6525ff32e99af",
+      "current_contract_sha256": "397a5eb99b8643c68c92bfffa6bb9c1d25fe981bdf5a216fbac5755118df0f70",
+      "classification": "breaking",
+      "rationale": "The compatibility marker advances from 104 to 106. Movement messages name the newest order that they take into account, and generated bindings gain the pre-generation event and the dynamic placement lookup.",
+      "migration": "Advance MigrationRule Version from 0 0 104 to 0 0 106. Rebuild, rebake and deploy or revert the matching binaries and resources together. Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.309-dev and 2026.1.310-dev, Changed and Migration.",
+      "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.removed.7dcd006f5a864b26",
+      "baseline_contract_sha256": "8a90e1c0089b2ebdea4a82ffae76120793e2b6e77300e40980d6525ff32e99af",
+      "current_contract_sha256": "397a5eb99b8643c68c92bfffa6bb9c1d25fe981bdf5a216fbac5755118df0f70",
+      "classification": "breaking",
+      "rationale": "ManagedScript.CompilerFeatures gives way to ManagedScript.DataSectionStringLength, which moves long string literals out of the 16 MB heap for every script target. No other feature was passed through it.",
+      "migration": "Delete ManagedScript.CompilerFeatures and set ManagedScript.DataSectionStringLength in the sub-config that compiles the tests.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.312-dev, Added, and the Current entry, Migration.",
+      "compatibility": "Only the db-cas branch had the setting. The generated script project, saved data and the network protocol keep their contracts.",
+      "owner": "Engine managed scripting maintainers"
     }
   ]
 }

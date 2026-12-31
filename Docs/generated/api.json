@@ -11,7 +11,7 @@
       "stability": "experimental",
       "since": "2022.1.0.wip",
       "symbol_count": 2666,
-      "inventory_sha256": "ddab724e9b01f1b50765bbc0f0c91172db31c4723bf39301a8a5dbf004832785",
+      "inventory_sha256": "16197285d8a36d6c972f27f8a6d8872a1fedbbc9d4265575b1d08d08b055793e",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -111426,18 +111426,18 @@
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
     {
-      "id": "setting.common.ManagedScript.CompilerFeatures",
-      "family_id": "setting.common.ManagedScript.CompilerFeatures",
+      "id": "setting.common.ManagedScript.DataSectionStringLength",
+      "family_id": "setting.common.ManagedScript.DataSectionStringLength",
       "kind": "setting",
-      "name": "ManagedScript.CompilerFeatures",
+      "name": "ManagedScript.DataSectionStringLength",
       "runtime_sides": [
         "server",
         "client",
         "mapper"
       ],
       "receiver": null,
-      "signature": "string[] ManagedScript.CompilerFeatures",
-      "description": "Roslyn compiler feature flags of one script target as 'target,feature' entries, such as 'Server,experimental-data-section-string-literals=200' for an assembly whose string literals outgrow the 16 MB metadata heap",
+      "signature": "int32 ManagedScript.DataSectionStringLength = 0",
+      "description": "String literals of the script assemblies longer than this many characters are stored in the data section instead of the user string heap, which holds at most 16 MB per assembly; 0 keeps every literal in the heap",
       "flags": [],
       "stability": "experimental",
       "since": "2022.1.0.wip",
@@ -111458,10 +111458,12 @@
       },
       "declared_target": "common",
       "group": "ManagedScript",
-      "type": "string[]",
+      "type": "int32",
       "setting_kind": "read-only",
       "mutability": "read-only",
-      "default_values": [],
+      "default_values": [
+        "0"
+      ],
       "command_line_redacted_by_default": false,
       "redaction_rule": "name matches a default Common.SecretSettingTokens entry"
     },
