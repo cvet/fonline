@@ -4014,7 +4014,7 @@ TEST_CASE("ModelQualityIsSelectedByItsWord")
     using Catch::Matchers::MessageMatches;
 
     auto settings {MakeClientTestSettings()};
-    auto client {MakeClientEngine(settings)};
+    auto client {ClientEngineTests::MakeClientEngine(settings)};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
     auto resolve {[&](string_view word) -> int32_t {
