@@ -978,7 +978,7 @@ TEST_CASE("ManagedEventListsCrossAsBlocksAndApplyTogether", "[managed][scripting
 {
     ManagedRuntimeTestResources assemblies {};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
