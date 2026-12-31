@@ -42,6 +42,7 @@ ManagedScript.AnalysisMode =
 ManagedScript.DisableAnalyzers = False
 ManagedScript.ClientDebugSymbols = True
 ManagedScript.DefineConstants =
+ManagedScript.DataSectionStringLength = 0
 ManagedScript.BakerDryRun = False
 ManagedScript.PatchPointWeaver =
 ManagedScript.ServerPatchesEnabled = False

@@ -14,6 +14,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-31
 
+### Changed
+
+- The `validate` jobs that run the unit tests stop after 150 minutes. A test that never ended held the workflow until the six-hour limit of GitHub, and every push in that time cancelled the run that waited behind it, so several versions stayed unchecked.
+
+### Fixed
+
+- The example configs that name every setting name `ManagedScript.DataSectionStringLength` too. The setting came with `2026.1.312-dev` without them and without the new count of translated descriptions, and three BuildTools tests failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.312-dev` and concerns only the Engine's own GitHub workflow and examples.
+- **Steps.** None. A project that copied the workflow can set `timeout-minutes` on its test jobs above their longest normal time.
+- **Rollback.** Remove `timeout-minutes` from the test jobs in `validate.yml`.
+- **Acceptance.** The test jobs finish within the limit, which leaves half as much again over the longest normal run.
+
+## 2026.1.312-dev - 2026-12-31
+
 ### Added
 
 - `ManagedScript.DataSectionStringLength`, `0` by default, moves string literals longer than the given number of characters out of the user string heap of the script assemblies. The heap is limited to 16 MB, and a script assembly beyond it failed to compile with `CS8103`. See [string literals and the heap limit](../how-to/scripting/managed-csharp.md#string-literals-and-the-heap-limit).

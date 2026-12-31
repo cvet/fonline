@@ -538,6 +538,8 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run unit tests
     runs-on: ubuntu-24.04
+    # A test that never ends would hold this workflow for six hours, and every push cancels the run that waits behind it
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -549,6 +551,7 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'unity'}}
     name: Validate unity build
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -564,6 +567,7 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'wide-coords'}}
     name: Run unit tests with wide map coordinates
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -577,6 +581,7 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run unit tests (${{matrix.sanitizer}} sanitizer)
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -641,6 +646,7 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all' || inputs.job == 'newest-clang'}}
     name: Build and test with the newest Clang
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
@@ -652,6 +658,7 @@ jobs:
     if: ${{github.event_name != 'workflow_dispatch' || !inputs.job || inputs.job == 'all'}}
     name: Run code coverage
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
