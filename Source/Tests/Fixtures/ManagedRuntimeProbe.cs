@@ -949,6 +949,58 @@ public static class ManagedRuntimeProbe
         owner.RuntimeTexts = new List<string>();
         return owner.RuntimeAnyGroups.Count == 0 && owner.RuntimeTexts.Count == 0 ? "ok" : "empty";
     }
+
+    private static string PlacementEdit = "";
+
+    [CallableFromNative]
+    internal static void SubscribePlacementEdits() => Game.OnMapGenerate.Subscribe(EditPlacements);
+
+    [CallableFromNative]
+    internal static void ChoosePlacementEdit(string edit) => PlacementEdit = edit;
+
+    [CallableFromNative]
+    internal static long TakeListCrossings() => Native.GetAndResetListItemCrossings();
+
+    [CallableFromNative]
+    internal static void SubscribeFailingSpeedEdit() =>
+        Game.OnPlayerMoveCritter.Subscribe(new GameOnPlayerMoveCritterEventHandlerAsyncResult(FailAfterSpeedEdit));
+
+    [Event]
+    internal static Task<EventResult> FailAfterSpeedEdit(Player player, Critter critter, ref int speed)
+    {
+        speed = 0;
+        return Task.FromException<EventResult>(new InvalidOperationException("Expected failure after an edit"));
+    }
+
+    // Every edit begins with a valid change, which must not outlive a failure that follows it
+    [Event]
+    internal static void EditPlacements(Map map, ref List<StaticItem> staticItems, ref List<StaticItem> dynamicItems)
+    {
+        if (PlacementEdit.Length == 0) {
+            return;
+        }
+
+        staticItems.RemoveAt(0);
+
+        switch (PlacementEdit) {
+        case "replace":
+            dynamicItems = new List<StaticItem> { dynamicItems[1], dynamicItems[0] };
+            break;
+        case "fault":
+            dynamicItems.Clear();
+            throw new InvalidOperationException("Expected failure halfway through an edit");
+        case "null entry":
+            // An untouched array cell is null without a word from the compiler
+            dynamicItems.Add((new StaticItem[1])[0]);
+            break;
+        case "null list":
+            dynamicItems = (new List<StaticItem>[1])[0];
+            break;
+        case "write":
+            dynamicItems[0].NoBlock = !dynamicItems[0].NoBlock;
+            break;
+        }
+    }
 #endif
 
     [CallableFromNative]

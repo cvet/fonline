@@ -29,12 +29,62 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 ### Fixed
 
 - The server finishes the frame of an inbound remote call before dispatch. When a login hands the connection to another worker, the original worker cannot clear a message opened by the new session.
+- With `FO_PERSISTENT_CRITTER_POSITION=OFF` a restored server snapshot puts a walking critter back on its route and the walk goes on. The database does not hold its hex, so the critter stood in the corner of the map and its plan ended at the first update.
 - The project remote-call catalog spells `Bind_<Name>` and `Send_<Name>` of native modules the way the baker does when a call name contains a C++ keyword, a leading digit or a non-identifier character.
 
 ### Migration
 
-- From `2026.1.309-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 105` are unchanged.
+- From `2026.1.311-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
 - Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
+
+## 2026.1.311-dev - 2026-12-31
+
+### Fixed
+
+- A critter that was on its way when a server snapshot was taken goes on from the hex it had reached. The rebuilt plan counted no steps as made, so the first movement update after the restore found the critter off its route and stopped it. The regression came with `2026.1.308-dev`.
+- The engine unit tests pass in the validation project again. The tests of player movement claim the critter visibility hook, which `TestServerExtension.cpp` had already claimed, so their server did not start and kept its port from every later one. Under unit tests the extension now claims no hook, and the map operation tests bring the visibility rule they need.
+- A build with native scripting compiles without a unity build again. `NativeScriptValues.h` keeps owning references to entities, so it now includes `Entity.h` instead of declaring the class. The error came with `2026.1.310-dev`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.310-dev` and concerns the server and the engine unit tests.
+- **Steps.**
+  1. Rebuild the server. Resources, the script API, the snapshot format, saved data and the network protocol do not change.
+  2. If a project runs the engine unit tests with its own `ServerInitHook`, let the hook return early while `IsTestingInProgress` is set, or leave the critter visibility hook unclaimed there.
+- **Rollback.** Restore the previous server. Snapshots stay readable both ways.
+- **Acceptance.** `MovingContextGoesOnFromTheHexOfARebuiltPlan`, `ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution` and `AngelScriptMapReentrantEvents` pass, and so does the whole unit-test run.
+
+## 2026.1.310-dev - 2026-12-31
+
+### Added
+
+- The server event `Game.OnMapGenerate(map, staticItems, dynamicItems)` runs before a new or regenerated map receives its critters and items. A handler edits two lists of placement templates, so one map asset can produce differently furnished instances and the server creates only what was chosen. Placements of other maps can join the lists. See [item selection during generation](../explanation/maps-and-movement.md#item-selection-during-generation).
+- `Game.GetDynamicItemBilletsForProtoMap(proto)` returns the dynamic placements of a map prototype, including inventories and container contents.
+
+### Changed
+
+- `Map.RemovedStaticItemIds` also records the static items that a generation left out. They stay away after regeneration and restoration.
+- `Map.Regenerate()` clears the map after the new selection is accepted, not before, and throws when a handler calls it from inside a running generation of the same map. `Location.Regenerate()` skips a map that a script destroyed on the way.
+- `Game.UnloadStaticMap(mapPid)` also returns `false` while any map is being created or is choosing its items.
+- Entity lists in Managed event arguments cross as one block of pointers. A handler of a list with 2,000 items needs four crossings where it needed more than 2,000.
+
+### Fixed
+
+- A script can no longer change a `StaticItem`. Every map of the prototype shares it, so one property write changed them all. Property writes, `SetupScript` and `AddItem` now throw `Static item is shared between maps and cannot be changed`, and `MakePersistent` refuses such an item too.
+- The edits of one event handler to mutable collection arguments apply together or not at all in Managed and native C++, and in AngelScript when the engine or another backend fires the event. A Managed handler that threw used to leave the edits it had made so far, and a null in place of one collection did not stop the others.
+- A restored map hides its removed static items before `OnLocationInit` runs. They used to stay visible until the map's own initialization, and removing one of them again saved its ID twice.
+- `Map.Regenerate()` no longer ends the server process when a finish handler of a critter or an item standing on the map destroys the map or keeps filling it. The call throws instead. If a handler moves the critters and items still to be cleared to another map, they survive; they used to be destroyed there.
+- `Game.DestroyMap` and `Game.DestroyLocation` can be called from `OnItemFinish` of an item that lies on the map. This used to end the server process.
+- `Map.RemoveStaticItem(staticItem)` rejects an item of another map even when both maps use the same ID. It used to remove this map's own item.
+- `Game.UnloadStaticMap` can no longer free map content that `Game.GetStaticItemsForProtoMap` or `Game.GetProtoCrittersForProtoMap` is reading on another thread.
+
+### Migration
+
+- **Introducing version and scope.** `2026.1.310-dev`, following `2026.1.309-dev`. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
+- **Detection.** Search server scripts for property writes and `SetupScript`, `AddItem` or `MakePersistent` calls on a `StaticItem`: results of `Game.GetStaticItemsForProtoMap` and the `Map.GetStaticItem*` methods, and the first argument of static item callbacks. Search exit, finish and init handlers for `Map.Regenerate()` calls that can run while the same map is being regenerated. Both cases compile and fail at run time.
+- **Steps.** Change live items instead of templates. To vary one placement per map, leave it out in `OnMapGenerate` and create an ordinary item in `OnMapInit`. Start a nested regeneration from a time event. Then rebuild the server, client, Mapper and baker from one revision and rebake all resources.
+- **Data, network and rollback.** Saved maps need no conversion: the removal list keeps its format. Items left out during generation stay absent after a rollback, because the older server reads the same list. The compatibility marker advances from `0 0 105` to `0 0 106` and the generated compatibility hash changes, so deploy all roles together.
+- **Acceptance.** `MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning`, `MapGenerateRejectsSelectionBeforeChangingTheMap`, `MapRegenerationNeedsLocationCoverOnlyForHandlers`, `MapRegenerationToleratesFinishHandlers`, `MapRemovesOnlyItsOwnStaticItems` and `ManagedEventListsCrossAsBlocksAndApplyTogether` pass.
 
 ## 2026.1.309-dev - 2026-12-31
 

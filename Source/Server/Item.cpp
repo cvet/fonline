@@ -286,4 +286,17 @@ void Item::SetMultihexEntries(vector<mpos> entries)
     }
 }
 
+StaticItem::StaticItem(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoItem> proto, nptr<const Properties> props, hstring source_map) noexcept :
+    Item(engine, id, proto, props),
+    _sourceMap {source_map}
+{
+}
+
+void StaticItem::LockForPropertyAccess()
+{
+    FO_VALIDATE_ENTITY(NONE);
+
+    throw ScriptException("Static item is shared between maps and cannot be changed", GetId(), GetProtoId());
+}
+
 FO_END_NAMESPACE

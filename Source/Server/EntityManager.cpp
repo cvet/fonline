@@ -540,6 +540,9 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
     }
 
     try {
+        // Saved removals are a bare id list. The map hides the items before any script or visibility pass sees it
+        map->RefreshRemovedStaticItems();
+
         // Map critters
         auto cr_ids {map->GetCritterIds()};
         bool cr_ids_changed {false};
@@ -1091,10 +1094,6 @@ void EntityManager::CallInit(ptr<Map> map, bool first_time)
 
     auto map_holder {map.hold_ref()};
 
-    // Static removals arrive from the database as a bare id list; the map turns them into its overlay here,
-    // before any script or visibility pass can observe a static item the instance no longer has
-    map->RefreshRemovedStaticItems();
-
     map->SetInitCalled();
 
     _engine->OnMapInit.Fire(map, first_time);
@@ -1393,6 +1392,9 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
 
     if (auto player {entity.dyn_cast<Player>()}) {
         throw EntityManagerException("Can't change persistence of player", player->GetId());
+    }
+    if (auto static_item {entity.dyn_cast<StaticItem>()}) {
+        throw EntityManagerException("Can't change persistence of static item, it is shared between maps", static_item->GetId());
     }
 
     // The holder's restore index changes together with the persistence, so its cover is proved before any mutation
