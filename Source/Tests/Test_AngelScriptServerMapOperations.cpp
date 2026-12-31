@@ -270,6 +270,11 @@ TEST_CASE("AngelScriptMapStaticItems")
         RUN_FUNC_THROWS("MapOpsTest::TestMapRemoveUnknownStaticItemThrows", "Static item not found on map");
     }
 
+    SECTION("StaticItemWriteThrows")
+    {
+        RUN_FUNC_THROWS("MapOpsTest::TestStaticItemWriteThrows", "Static item is shared between maps and cannot be changed");
+    }
+
     SECTION("GetStaticItemsOnHexInvalidHexThrows")
     {
         RUN_FUNC_THROWS("MapOpsTest::TestMapGetStaticItemsOnHexInvalidHexThrows", "Invalid hex arg");

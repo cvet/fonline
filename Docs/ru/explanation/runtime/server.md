@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/runtime/server.html
 ---
 
 # Серверная среда выполнения
-<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"0f431313606dd53806b0c2c054a26400ac6c6dba18d30d94be0f29805632b419"} -->
+<!-- docs-translation: {"document_id":"server-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/server.md","source_sha256":"0660b14bbf4332ed7596cf15292c4f0b0755b1adaf376932aece3e4eb1c4128d"} -->
 ## Ограниченный обзор карты
 
 `Player.ViewMapArea(map, hex, radius, context)` наблюдает область гексного радиуса с включённой границей без размещения персонажа на карте. Обязательный четвёртый аргумент — любая nullable-сущность `Entity`: Engine удерживает её как непрозрачный проектный контекст до сброса, замены обзора или отключения. Перед открытием требуется покрытие игрока, карты, локации и живого контекста. Управляемый персонаж может оставаться вне карты в своей внекартовой группе. Отсоединённый полный `ViewMap(map, hex)` использует тот же отбор видимости с null-контекстом без ограничения радиуса.
@@ -334,7 +334,7 @@ Managed helpers приобретения/восстановления `Sync` п�
 - поток игрока: `OnPlayerLogin`, `OnPlayerLogout`, `OnPlayerCritterSwitched`;
 - движение управляемого игроком существа: `OnPlayerMovementAuthority`, `OnPlayerMoveCritter`, `OnPlayerDirCritter`;
 - движение и жизненный цикл существа: `OnCritterMoved`, `OnCritterStartMoving`, `OnCritterStopMoving`, `OnCritterTransfer`, `OnCritterPreLoad`, `OnCritterInit`, `OnCritterFinish`, `OnCritterLoad`, `OnCritterUnload`, `OnCritterSendInitialInfo`;
-- жизненный цикл карты и локации: `OnLocationInit`, `OnLocationFinish`, `OnMapInit`, `OnMapFinish`;
+- жизненный цикл карты и локации: `OnLocationInit`, `OnLocationFinish`, `OnMapInit`, `OnMapFinish`, а также [`OnMapGenerate`](../maps-and-movement.md#выбор-предметов-при-генерации) перед заполнением карты;
 - присутствие на карте: `OnMapCritterIn`, `OnMapCritterOut`, `OnOffMapCritterIn`, `OnOffMapCritterOut`;
 - жизненный цикл предмета: `OnItemInit`, `OnItemFinish`, `OnItemInvIn`, `OnItemInvOut`;
 - триггер статического предмета: `OnStaticItemWalk`.

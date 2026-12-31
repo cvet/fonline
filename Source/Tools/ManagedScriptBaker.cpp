@@ -976,14 +976,25 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                     out << CS_INDENT << "            return;\n";
                     out << CS_INDENT << "        }\n";
                     out << CS_INDENT << "        object?[] __args = new object?[] { " << boxed_list << " };\n";
-                    out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
 
-                    for (size_t i {0}; i < event.Args.size(); i++) {
-                        if (!event.Args[i].Type.IsMutable) {
-                            continue;
+                    if (HasMutableArgs(event.Args)) {
+                        // A handler that failed keeps its writes to itself, as the typed calls above do by throwing
+                        out << CS_INDENT << "        bool __faulted = false;\n";
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args, ref __faulted);\n";
+                        out << CS_INDENT << "        if (!__faulted) {\n";
+
+                        for (size_t i {0}; i < event.Args.size(); i++) {
+                            if (!event.Args[i].Type.IsMutable) {
+                                continue;
+                            }
+
+                            out << CS_INDENT << "            global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
                         }
 
-                        out << CS_INDENT << "        global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
+                        out << CS_INDENT << "        }\n";
+                    }
+                    else {
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
                     }
 
                     out << CS_INDENT << "    }\n";

@@ -32,6 +32,34 @@ owning placement in `CritterId`; `ItemContainer` items carry the parent item
 placement in `ContainerId`. Never infer ownership from section order or nearby
 coordinates.
 
+## Selecting placements
+
+Give each independently selectable object its own placement. A single
+`MultihexMesh` is selected as a whole. In the server event
+`OnMapGenerate(map, staticItems, dynamicItems)`, edit the two lists of
+immutable `StaticItem` templates. For example, to omit a campfire and its
+supplies, remove the scenery from `staticItems` and the supply container
+from `dynamicItems`. The server skips the contents of a missing container.
+Omitting a baked static item removes it for the life of this map instance.
+The templates are shared by all maps of the prototype and are read-only. Adjust
+the live items in `OnMapInit`.
+
+To add placements from another map, take static entries from
+`Game.GetStaticItemsForProtoMap(proto)` and dynamic entries from
+`Game.GetDynamicItemBilletsForProtoMap(proto)`. The latter includes inventory
+and container contents. Select each placement at most once in the matching list.
+Keep its authored map position within the destination bounds. For a container
+with supplies, select both the container and its contents from the same source.
+
+Static additions use the ordinary runtime layer. Give each a positive
+placement ID free on the destination, including across all source maps.
+Arrange the source so client scripts can reproduce the selection with
+`Map.LoadRuntimeStaticItems`. An area load includes every visible static
+placement whose origin lies inside that rectangle. For a single placement,
+use a hex with no other visible static item or a dedicated source map.
+Project scripts must also reload the runtime layer after a server restart.
+See [item selection during generation](../../explanation/maps-and-movement.md#item-selection-during-generation).
+
 ## Minimal Map
 
 The example assumes the project already defines a `Guard` critter and a `MetalDoor` item. Both `Critter.Dir` and `Item.Dir` take degrees (`mdir`), so `Dir = 3` means three degrees clockwise from screen up. For discrete steps use [map direction indices](../../explanation/maps-and-movement.md#geometry-modes).

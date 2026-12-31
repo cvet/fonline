@@ -1374,6 +1374,9 @@ TEST_CASE("ManagedScriptBaker")
     // A faulting handler without an explicit result must not stop the chain
     CHECK(server_events.find("result = (int)(hasExplicitResult ? EventResult.StopChain : EventResult.ContinueChain);") != string::npos);
     CHECK(server_events.find("result = (int)EventResult.StopChain;") == string::npos);
+    // The frame takes back what a handler wrote only when the handler did not fail
+    CHECK(server_events.find("InvokeEvent(handler, hasExplicitResult, __args, ref __faulted);\n            if (!__faulted) {\n") != string::npos);
+    CHECK(server_events.find("InvokeEvent(handler, hasExplicitResult, __args);\n") != string::npos);
 
     // An entity argument rides the event frame as a pointer slot: the adapter wraps it, Fire writes the wrapper's pointer
     CHECK(server_events.find("Critter __a0 = global::FOnline.Native.WrapEntityNotNull<Critter>(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)));") != string::npos);

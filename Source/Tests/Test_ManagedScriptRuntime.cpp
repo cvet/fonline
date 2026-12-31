@@ -974,6 +974,104 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
     }
 }
 
+TEST_CASE("ManagedEventListsCrossAsBlocksAndApplyTogether", "[managed][scripting][entity]")
+{
+    ManagedRuntimeTestResources assemblies {};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto name {[&server](string_view method) { return server->Hashes.to_hashed_string(strex("ManagedRuntimeProbe::{}", method).str()); }};
+
+    auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestMap")})};
+    REQUIRE(location->GetMaps().size() == 1);
+    ptr<Map> map {location->GetMaps().front()};
+    auto proto {server->GetProtoItem(server->Hashes.to_hashed_string("TestItem"))};
+    REQUIRE(proto);
+    vector<refcount_ptr<StaticItem>> items {};
+
+    for (int64_t i {1}; i <= 220; i++) {
+        auto item {safe_alloc::make_refcounted<StaticItem>(server.get(), ident_t {i}, proto, nullptr, map->GetProtoId())};
+        item->SetEntityLock(nullptr);
+        items.emplace_back(std::move(item));
+    }
+
+    REQUIRE(server->CallFunc(name("SubscribePlacementEdits")));
+    auto choose_edit {server->FindFunc<void, string>(name("ChoosePlacementEdit"))};
+    auto take_crossings {server->FindFunc<int64_t>(name("TakeListCrossings"))};
+    REQUIRE(choose_edit);
+    REQUIRE(take_crossings);
+
+    auto pick {[&items](size_t first, size_t count) {
+        vector<ptr<StaticItem>> picked {};
+
+        for (size_t i {first}; i < first + count; i++) {
+            picked.emplace_back(items[i]);
+        }
+
+        return picked;
+    }};
+    vector<ptr<StaticItem>> statics {};
+    vector<ptr<StaticItem>> dynamics {};
+    auto fire {[&](string_view edit, size_t static_count) {
+        statics = pick(0, static_count);
+        dynamics = pick(static_count, 20);
+        REQUIRE(choose_edit.Call(string {edit}));
+        REQUIRE(take_crossings.Call());
+        Entity::EventResult result {server->OnMapGenerate.Fire(map, statics, dynamics)};
+        REQUIRE(take_crossings.Call());
+        return result;
+    }};
+
+    // Each list goes over once and comes back once, however many placements the map has
+    for (size_t static_count : vector<size_t> {10, 200}) {
+        INFO(static_count);
+        CHECK(fire("", static_count) == Entity::EventResult::ContinueChain);
+        CHECK(statics == pick(0, static_count));
+        CHECK(dynamics == pick(static_count, 20));
+        CHECK(take_crossings.GetResult() == 4);
+    }
+
+    CHECK(fire("replace", 10) == Entity::EventResult::ContinueChain);
+    CHECK(statics == pick(1, 9));
+    CHECK(dynamics == vector<ptr<StaticItem>> {items[11], items[10]});
+
+    // The bridge reports the fault of a handler without a result, and a rejected value reaches the event itself
+    for (string_view edit : {"fault", "null list"}) {
+        INFO(edit);
+        CHECK(fire(edit, 10) == (edit == "fault" ? Entity::EventResult::ContinueChain : Entity::EventResult::StopChain));
+        CHECK(statics == pick(0, 10));
+        CHECK(dynamics == pick(10, 20));
+    }
+
+    // An empty entry crosses as it is, and the map generation refuses it
+    CHECK(fire("null entry", 10) == Entity::EventResult::ContinueChain);
+    REQUIRE(dynamics.size() == 21);
+    CHECK_FALSE(dynamics.back().as_nptr());
+
+    // Placements are shared between maps, so a write is a fault and leaves the template alone
+    CHECK(fire("write", 10) == Entity::EventResult::ContinueChain);
+    CHECK(statics == pick(0, 10));
+    CHECK(items[10]->GetNoBlock() == proto->GetNoBlock());
+
+    // Scalars cross in a frame. A handler that wrote one and then failed does not reach it either
+    auto player {ServerEngineTests::CreateStandalonePlayer(server, "SpeedEditor")};
+    auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
+    vector<ptr<ServerEntity>> cover {player, critter};
+    server->RequireCurrentSyncContext()->SyncEntities(cover);
+    REQUIRE(server->CallFunc(name("SubscribeFailingSpeedEdit")));
+    int32_t speed {400};
+    CHECK(server->OnPlayerMoveCritter.Fire(player, critter, speed) == Entity::EventResult::StopChain);
+    CHECK(speed == 400);
+}
+
 TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]")
 {
     ManagedRuntimeTestResources assemblies {};

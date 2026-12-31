@@ -664,6 +664,16 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 }
             }
 
+            // A null collection leaves every collection as the caller passed it, so the checks come first
+            for (const MutableSlot& slot : mutable_data) {
+                if (auto array {std::get_if<refcount_nptr<ScriptArray>>(&slot)}) {
+                    FO_VERIFY_AND_THROW(*array, "Mutable argument array handle is null");
+                }
+                else if (auto dict {std::get_if<refcount_nptr<ScriptDict>>(&slot)}) {
+                    FO_VERIFY_AND_THROW(*dict, "Mutable argument dictionary handle is null");
+                }
+            }
+
             for (size_t i {0}; i < mutable_data.size(); i++) {
                 const MutableSlot& slot {mutable_data[i]};
 
@@ -671,11 +681,9 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                     memory::copy(call.ArgsData[i], number, func_desc->Args[i].Type.BaseType.Size);
                 }
                 else if (auto array {std::get_if<refcount_nptr<ScriptArray>>(&slot)}) {
-                    FO_VERIFY_AND_THROW(*array, "Mutable argument array handle is null");
                     CopyScriptArray(*array, call.Accessor, call.ArgsData[i]);
                 }
                 else if (auto dict {std::get_if<refcount_nptr<ScriptDict>>(&slot)}) {
-                    FO_VERIFY_AND_THROW(*dict, "Mutable argument dictionary handle is null");
                     CopyScriptDict(*dict, call.Accessor, call.ArgsData[i]);
                 }
             }

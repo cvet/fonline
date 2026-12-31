@@ -1492,6 +1492,17 @@ namespace MapOpsTest
         map.RemoveStaticItem(unknownId);
     }
 
+    void TestStaticItemWriteThrows()
+    {
+        ProtoMap? mapProto = Game.GetProtoMap("StaticMap".hstr());
+        if (mapProto is null) {
+            return;
+        }
+
+        StaticItem item = Game.GetStaticItemsForProtoMap(mapProto)[0];
+        item.SetAsInt(ItemProperty::LightDistance, item.GetAsInt(ItemProperty::LightDistance) + 1);
+    }
+
     int TestGameStaticMapQueries()
     {
         ProtoMap? mapProto = Game.GetProtoMap("TestMap".hstr());
@@ -4890,7 +4901,7 @@ namespace MapOpsTest
 
     // A 16x16 map to load into other maps: critter 11 at 6 7, blocking static item 31 at 2 3, hidden static item 32 at
     // 15 15 and dynamic item 33 at 4 5
-    inline auto MakeContentMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& critter_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_static_item_blob, const vector<uint8_t>& client_static_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
+    inline auto MakeContentMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& critter_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_static_item_blob, const vector<uint8_t>& client_static_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob, string_view extra_items) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
         BakerTests::OverrideSetting(rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
@@ -4916,25 +4927,26 @@ namespace MapOpsTest
 
         rig.AddBakedFile("ContentMapScripts.fos-bin-server", script_blob);
 #endif
-        rig.AddSourceFile("ContentMap.fomap",
-            "[ProtoMap]\n"
-            "$Name = ContentMap\n"
-            "[$Name/Critter]\n"
-            "$Id = 11\n"
-            "$Proto = TestStaticCritter\n"
-            "Hex = 6 7\n"
-            "[$Name/Item]\n"
-            "$Id = 31\n"
-            "$Proto = TestStaticItem\n"
-            "Hex = 2 3\n"
-            "[$Name/Item]\n"
-            "$Id = 32\n"
-            "$Proto = TestStaticHiddenItem\n"
-            "Hex = 15 15\n"
-            "[$Name/Item]\n"
-            "$Id = 33\n"
-            "$Proto = TestItem\n"
-            "Hex = 4 5\n");
+        string source {"[ProtoMap]\n"
+                       "$Name = ContentMap\n"
+                       "[$Name/Critter]\n"
+                       "$Id = 11\n"
+                       "$Proto = TestStaticCritter\n"
+                       "Hex = 6 7\n"
+                       "[$Name/Item]\n"
+                       "$Id = 31\n"
+                       "$Proto = TestStaticItem\n"
+                       "Hex = 2 3\n"
+                       "[$Name/Item]\n"
+                       "$Id = 32\n"
+                       "$Proto = TestStaticHiddenItem\n"
+                       "Hex = 15 15\n"
+                       "[$Name/Item]\n"
+                       "$Id = 33\n"
+                       "$Proto = TestItem\n"
+                       "Hex = 4 5\n"};
+        source += extra_items;
+        rig.AddSourceFile("ContentMap.fomap", source);
 
         MapBaker baker {rig.MakeContext("Maps")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "ContentMap.fomap-bin-server");
@@ -4990,7 +5002,7 @@ namespace MapOpsTest
         return BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, type_name, item_protos);
     }
 
-    // A 50x50 map with the geometry-only static item 41 at 20 20 facing 60
+    // A 50x50 map with two geometry-only items facing 60: the static item 41 at 20 20 and the dynamic item 42 at 30 30
     inline auto MakeGeometryStaticMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
@@ -5022,6 +5034,11 @@ namespace MapOpsTest
             "$Id = 41\n"
             "$Proto = TestGeometryStaticItem\n"
             "Hex = 20 20\n"
+            "Dir = 60\n"
+            "[$Name/Item]\n"
+            "$Id = 42\n"
+            "$Proto = TestGeometryItem\n"
+            "Hex = 30 30\n"
             "Dir = 60\n");
 
         MapBaker baker {rig.MakeContext("Maps")};
@@ -5031,7 +5048,7 @@ namespace MapOpsTest
         return std::move(rig.Outputs.at("GeometryMap.fomap-bin-server"));
     }
 
-    inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false) -> FileSystem
+    inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false, string_view extra_content_items = {}) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Critter", "Common", "int32", "SightRange", "Mutable", "OwnerSync", "Persistent"}}}})};
 
@@ -5099,7 +5116,7 @@ namespace MapOpsTest
             auto trigger_bench_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "TriggerBench", msize {TriggerBenchSide, TriggerBenchSide})};
             trigger_bench_fomap_blob = MakeTriggerBenchMapBlob(metadata_blob, static_item_blob, static_item_client_blob, trigger_bench_proto_blob, trigger_bench_client_proto_blob);
         }
-        auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob)};
+        auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob, extra_content_items)};
         auto geometry_map_proto_blob {MakeMapProtoBlob(proto_engine, map_type, "GeometryMap", msize {50, 50})};
         auto geometry_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "GeometryMap", msize {50, 50})};
         auto geometry_fomap_blob {MakeGeometryStaticMapBlob(metadata_blob, geometry_item_blob, geometry_item_client_blob, geometry_map_proto_blob, geometry_map_client_proto_blob)};

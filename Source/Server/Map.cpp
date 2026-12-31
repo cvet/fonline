@@ -1823,6 +1823,17 @@ auto Map::HasStaticItem(ident_t static_item_id) const noexcept -> bool
     return _staticMap->HasStaticItem(static_item_id) || IsRuntimeStaticItem(static_item_id);
 }
 
+auto Map::GetRuntimeStaticItems() const noexcept -> const_span<ptr<StaticItem>>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    if (_runtimeStatics) {
+        return _runtimeStatics->GetStaticItems();
+    }
+
+    return {};
+}
+
 auto Map::IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -1835,6 +1846,28 @@ auto Map::HasRemovedStaticItems() const noexcept -> bool
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     return !_removedStaticItems.empty();
+}
+
+auto Map::IsGenerationLocked() const noexcept -> bool
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    return _generationLocked;
+}
+
+void Map::LockGeneration() noexcept
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+
+    _generationLocked = true;
+}
+
+void Map::UnlockGeneration() noexcept
+{
+    // Runs on every way out of a generation, also after a handler has destroyed the map or given up its cover
+    FO_VALIDATE_ENTITY(NONE);
+
+    _generationLocked = false;
 }
 
 auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
@@ -1888,22 +1921,24 @@ auto Map::GetStaticField(mpos hex) const noexcept -> const StaticMap::Field&
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
-    if (!_staticFieldOverrides.empty()) {
-        if (auto it {_staticFieldOverrides.find(hex)}; it != _staticFieldOverrides.end()) {
-            return it->second;
+    const auto& baked_field {_staticMap->GetField(hex)};
+
+    // An override stands only over a baked cell with content, so the empty cells most queries meet need no lookup
+    if (!baked_field.StaticItems.empty() || baked_field.ScrollBlocked) {
+        if (!_staticFieldOverrides.empty()) {
+            if (auto it {_staticFieldOverrides.find(hex)}; it != _staticFieldOverrides.end()) {
+                return it->second;
+            }
         }
+
+        return baked_field;
     }
 
-    // Where both static maps hold content an override merges them, so a non-empty runtime field here stands alone
     if (_runtimeStatics) {
-        const auto& runtime_field {_runtimeStatics->GetField(hex)};
-
-        if (!runtime_field.StaticItems.empty()) {
-            return runtime_field;
-        }
+        return _runtimeStatics->GetField(hex);
     }
 
-    return _staticMap->GetField(hex);
+    return baked_field;
 }
 
 void Map::RebuildStaticOverlay()

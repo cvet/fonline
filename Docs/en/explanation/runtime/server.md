@@ -334,7 +334,7 @@ With `Agent.Enabled`, a server built with the agent host creates it in the `Serv
 - player flow: `OnPlayerLogin`, `OnPlayerLogout`, `OnPlayerCritterSwitched`;
 - player-controlled motion: `OnPlayerMovementAuthority`, `OnPlayerMoveCritter`, `OnPlayerDirCritter`;
 - critter motion/lifecycle: `OnCritterMoved`, `OnCritterStartMoving`, `OnCritterStopMoving`, `OnCritterTransfer`, `OnCritterPreLoad`, `OnCritterInit`, `OnCritterFinish`, `OnCritterLoad`, `OnCritterUnload`, `OnCritterSendInitialInfo`;
-- map/location lifecycle: `OnLocationInit`, `OnLocationFinish`, `OnMapInit`, `OnMapFinish`;
+- map/location lifecycle: `OnLocationInit`, `OnLocationFinish`, `OnMapInit`, `OnMapFinish`, and [`OnMapGenerate`](../maps-and-movement.md#item-selection-during-generation) before a map is filled;
 - map presence: `OnMapCritterIn`, `OnMapCritterOut`, `OnOffMapCritterIn`, `OnOffMapCritterOut`;
 - item lifecycle: `OnItemInit`, `OnItemFinish`, `OnItemInvIn`, `OnItemInvOut`;
 - static item trigger: `OnStaticItemWalk`.

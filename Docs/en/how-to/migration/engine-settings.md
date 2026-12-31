@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/migration/engine-settings.html
 
 # Migrate Engine Settings
 
-Version `2026.1.310-dev` regroups the settings of the Engine. A group now covers one subject and has one recipient: a client profile carries only the `Common` and `Client` groups.
+Version `2026.1.311-dev` regroups the settings of the Engine. A group now covers one subject and has one recipient: a client profile carries only the `Common` and `Client` groups.
 Names that are not listed here did not change. The Engine refuses every old name and prints the replacement, so a forgotten line cannot lose its value silently.
 
 ## Order of work
