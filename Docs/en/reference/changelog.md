@@ -14,6 +14,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-31
 
+### Fixed
+
+- A critter that was on its way when a server snapshot was taken goes on from the hex it had reached. The rebuilt plan counted no steps as made, so the first movement update after the restore found the critter off its route and stopped it. The regression came with `2026.1.308-dev`.
+- The engine unit tests pass in the validation project again. The tests of player movement claim the critter visibility hook, which `TestServerExtension.cpp` had already claimed, so their server did not start and kept its port from every later one. Under unit tests the extension now claims no hook, and the map operation tests bring the visibility rule they need.
+- A build with native scripting compiles without a unity build again. `NativeScriptValues.h` keeps owning references to entities, so it now includes `Entity.h` instead of declaring the class. The error came with `2026.1.310-dev`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.310-dev` and concerns the server and the engine unit tests.
+- **Steps.**
+  1. Rebuild the server. Resources, the script API, the snapshot format, saved data and the network protocol do not change.
+  2. If a project runs the engine unit tests with its own `ServerInitHook`, let the hook return early while `IsTestingInProgress` is set, or leave the critter visibility hook unclaimed there.
+- **Rollback.** Restore the previous server. Snapshots stay readable both ways.
+- **Acceptance.** `MovingContextGoesOnFromTheHexOfARebuiltPlan`, `ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution` and `AngelScriptMapReentrantEvents` pass, and so does the whole unit-test run.
+
+## 2026.1.310-dev - 2026-12-31
+
 ### Added
 
 - The server event `Game.OnMapGenerate(map, staticItems, dynamicItems)` runs before a new or regenerated map receives its critters and items. A handler edits two lists of placement templates, so one map asset can produce differently furnished instances and the server creates only what was chosen. Placements of other maps can join the lists. See [item selection during generation](../explanation/maps-and-movement.md#item-selection-during-generation).

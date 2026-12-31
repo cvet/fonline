@@ -5225,7 +5225,8 @@ namespace MapOpsTest
 
     inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources());
+        // A critter sees another within its look distance
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) { hooks.SetCritterVisibility("MapOperationsTest", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); });
     }
 }
 
