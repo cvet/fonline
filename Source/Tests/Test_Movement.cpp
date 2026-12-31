@@ -800,4 +800,50 @@ TEST_CASE("MovingContextFastForward")
     CHECK_THROWS(moving->FastForward(std::chrono::milliseconds {-1}));
 }
 
+TEST_CASE("MovingContextGoesOnFromTheHexOfARebuiltPlan")
+{
+    // The route leads out and back, so it visits its hexes twice
+    vector<mdir> steps {hdir::East, hdir::East, hdir::East, hdir::West, hdir::West, hdir::West};
+    vector<uint16_t> control_steps {3, 6};
+    auto make_plan {[&](timespan offset_time) { return safe_alloc::make_refcounted<MovingContext>(TEST_MAP_SIZE, TEST_SPEED, steps, control_steps, MakeTimePoint(0), offset_time, TEST_START_HEX, ipos16 {}, ipos16 {}); }};
+    timespan whole_time {make_plan(timespan::zero)->GetWholeTime()};
+    mpos first_hex {TEST_START_HEX};
+    REQUIRE(GeometryHelper::MoveHexByDir(first_hex, steps.front(), TEST_MAP_SIZE));
+
+    auto count_steps {[](ptr<MovingContext> plan) {
+        size_t count {0};
+
+        while (plan->EnterNextHex(MakeTimePoint(1000000)).has_value()) {
+            count++;
+        }
+
+        return count;
+    }};
+
+    SECTION("OnTheWayOut")
+    {
+        auto moving {make_plan(timespan {whole_time.value() / 6})};
+        CHECK(moving->SetEnteredHex(first_hex));
+        CHECK(moving->GetEnteredHex() == first_hex);
+        CHECK(count_steps(moving) == 5);
+        CHECK(moving->GetEnteredHex() == moving->GetEndHex());
+    }
+
+    SECTION("OnTheWayBack")
+    {
+        auto moving {make_plan(timespan {whole_time.value() / 6 * 5})};
+        CHECK(moving->SetEnteredHex(first_hex));
+        CHECK(count_steps(moving) == 1);
+        CHECK(moving->GetEnteredHex() == moving->GetEndHex());
+    }
+
+    SECTION("OffTheRoute")
+    {
+        auto moving {make_plan(timespan {whole_time.value() / 6})};
+        CHECK_FALSE(moving->SetEnteredHex(mpos {0, 0}));
+        CHECK(moving->GetEnteredHex() == TEST_START_HEX);
+        CHECK(count_steps(moving) == 6);
+    }
+}
+
 FO_END_NAMESPACE

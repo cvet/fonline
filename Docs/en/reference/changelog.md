@@ -24,7 +24,90 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 106` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 107` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+
+## 2026.1.313-dev - 2026-12-31
+
+### Changed
+
+- The `validate` jobs that run the unit tests stop after 150 minutes. A test that never ended held the workflow until the six-hour limit of GitHub, and every push in that time cancelled the run that waited behind it, so several versions stayed unchecked.
+
+### Fixed
+
+- The example configs that name every setting name `ManagedScript.DataSectionStringLength` too. The setting came with `2026.1.312-dev` without them and without the new count of translated descriptions, and three BuildTools tests failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.312-dev` and concerns only the Engine's own GitHub workflow and examples.
+- **Steps.** None. A project that copied the workflow can set `timeout-minutes` on its test jobs above their longest normal time.
+- **Rollback.** Remove `timeout-minutes` from the test jobs in `validate.yml`.
+- **Acceptance.** The test jobs finish within the limit, which leaves half as much again over the longest normal run.
+
+## 2026.1.312-dev - 2026-12-31
+
+### Added
+
+- `ManagedScript.DataSectionStringLength`, `0` by default, moves string literals longer than the given number of characters out of the user string heap of the script assemblies. The heap is limited to 16 MB, and a script assembly beyond it failed to compile with `CS8103`. See [string literals and the heap limit](../how-to/scripting/managed-csharp.md#string-literals-and-the-heap-limit).
+
+### Changed
+
+- The CoreScripts scans of a script assembly at startup and at shutdown leave out the types in which the compiler stores literals and array data. Startup no longer runs their static constructors.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.311-dev`. It adds one bake setting and changes no existing one. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** None. With the default `0` the generated project is the same as before. A project whose script build stops on `CS8103` sets the length in the sub-config that compiles its tests, for example `ManagedScript.DataSectionStringLength = 100`, and bakes again.
+- **Rollback.** Remove the setting and bake. The scripts compile only if their literals fit the heap again.
+- **Acceptance.** The script assemblies compile, the server starts, and the shutdown report counts no literal storage among the statics out of reach.
+
+## 2026.1.311-dev - 2026-12-31
+
+### Fixed
+
+- A critter that was on its way when a server snapshot was taken goes on from the hex it had reached. The rebuilt plan counted no steps as made, so the first movement update after the restore found the critter off its route and stopped it. The regression came with `2026.1.308-dev`.
+- The engine unit tests pass in the validation project again. The tests of player movement claim the critter visibility hook, which `TestServerExtension.cpp` had already claimed, so their server did not start and kept its port from every later one. Under unit tests the extension now claims no hook, and the map operation tests bring the visibility rule they need.
+- A build with native scripting compiles without a unity build again. `NativeScriptValues.h` keeps owning references to entities, so it now includes `Entity.h` instead of declaring the class. The error came with `2026.1.310-dev`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.310-dev` and concerns the server and the engine unit tests.
+- **Steps.**
+  1. Rebuild the server. Resources, the script API, the snapshot format, saved data and the network protocol do not change.
+  2. If a project runs the engine unit tests with its own `ServerInitHook`, let the hook return early while `IsTestingInProgress` is set, or leave the critter visibility hook unclaimed there.
+- **Rollback.** Restore the previous server. Snapshots stay readable both ways.
+- **Acceptance.** `MovingContextGoesOnFromTheHexOfARebuiltPlan`, `ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution` and `AngelScriptMapReentrantEvents` pass, and so does the whole unit-test run.
+
+## 2026.1.310-dev - 2026-12-31
+
+### Added
+
+- The server event `Game.OnMapGenerate(map, staticItems, dynamicItems)` runs before a new or regenerated map receives its critters and items. A handler edits two lists of placement templates, so one map asset can produce differently furnished instances and the server creates only what was chosen. Placements of other maps can join the lists. See [item selection during generation](../explanation/maps-and-movement.md#item-selection-during-generation).
+- `Game.GetDynamicItemBilletsForProtoMap(proto)` returns the dynamic placements of a map prototype, including inventories and container contents.
+
+### Changed
+
+- `Map.RemovedStaticItemIds` also records the static items that a generation left out. They stay away after regeneration and restoration.
+- `Map.Regenerate()` clears the map after the new selection is accepted, not before, and throws when a handler calls it from inside a running generation of the same map. `Location.Regenerate()` skips a map that a script destroyed on the way.
+- `Game.UnloadStaticMap(mapPid)` also returns `false` while any map is being created or is choosing its items.
+- Entity lists in Managed event arguments cross as one block of pointers. A handler of a list with 2,000 items needs four crossings where it needed more than 2,000.
+
+### Fixed
+
+- A script can no longer change a `StaticItem`. Every map of the prototype shares it, so one property write changed them all. Property writes, `SetupScript` and `AddItem` now throw `Static item is shared between maps and cannot be changed`, and `MakePersistent` refuses such an item too.
+- The edits of one event handler to mutable collection arguments apply together or not at all in Managed and native C++, and in AngelScript when the engine or another backend fires the event. A Managed handler that threw used to leave the edits it had made so far, and a null in place of one collection did not stop the others.
+- A restored map hides its removed static items before `OnLocationInit` runs. They used to stay visible until the map's own initialization, and removing one of them again saved its ID twice.
+- `Map.Regenerate()` no longer ends the server process when a finish handler of a critter or an item standing on the map destroys the map or keeps filling it. The call throws instead. If a handler moves the critters and items still to be cleared to another map, they survive; they used to be destroyed there.
+- `Game.DestroyMap` and `Game.DestroyLocation` can be called from `OnItemFinish` of an item that lies on the map. This used to end the server process.
+- `Map.RemoveStaticItem(staticItem)` rejects an item of another map even when both maps use the same ID. It used to remove this map's own item.
+- `Game.UnloadStaticMap` can no longer free map content that `Game.GetStaticItemsForProtoMap` or `Game.GetProtoCrittersForProtoMap` is reading on another thread.
+
+### Migration
+
+- **Introducing version and scope.** `2026.1.310-dev`, following `2026.1.309-dev`. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
+- **Detection.** Search server scripts for property writes and `SetupScript`, `AddItem` or `MakePersistent` calls on a `StaticItem`: results of `Game.GetStaticItemsForProtoMap` and the `Map.GetStaticItem*` methods, and the first argument of static item callbacks. Search exit, finish and init handlers for `Map.Regenerate()` calls that can run while the same map is being regenerated. Both cases compile and fail at run time.
+- **Steps.** Change live items instead of templates. To vary one placement per map, leave it out in `OnMapGenerate` and create an ordinary item in `OnMapInit`. Start a nested regeneration from a time event. Then rebuild the server, client, Mapper and baker from one revision and rebake all resources.
+- **Data, network and rollback.** Saved maps need no conversion: the removal list keeps its format. Items left out during generation stay absent after a rollback, because the older server reads the same list. The compatibility marker advances from `0 0 105` to `0 0 106` and the generated compatibility hash changes, so deploy all roles together.
+- **Acceptance.** `MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning`, `MapGenerateRejectsSelectionBeforeChangingTheMap`, `MapRegenerationNeedsLocationCoverOnlyForHandlers`, `MapRegenerationToleratesFinishHandlers`, `MapRemovesOnlyItsOwnStaticItems` and `ManagedEventListsCrossAsBlocksAndApplyTogether` pass.
 
 ## 2026.1.309-dev - 2026-12-31
 

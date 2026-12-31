@@ -2859,6 +2859,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-getdistance-fcf7123700eedf74-b7b4babb74"></a>
 - [`symbol-script-method-server-game-getdistance-fcf7123700eedf74-b7b4babb74`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getdistance-fcf7123700eedf74-b7b4babb74)
 
+<a id="symbol-script-method-server-game-getdynamicitembilletsforprotomap-547fce383d"></a>
+- [`symbol-script-method-server-game-getdynamicitembilletsforprotomap-547fce383d`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getdynamicitembilletsforprotomap-547fce383d)
+
 <a id="symbol-script-method-server-game-getentity-de9228c87b"></a>
 - [`symbol-script-method-server-game-getentity-de9228c87b`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getentity-de9228c87b)
 

@@ -241,7 +241,7 @@ public static class AgentTools
         List<DeclaredTool> tools = new List<DeclaredTool>();
         HashSet<string> names = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (Type type in assembly.GetTypes()) {
+        foreach (Type type in ScriptTypes.GetAll(assembly)) {
             foreach (MethodInfo method in type.GetMethods(ToolMethodFlags)) {
                 AgentToolAttribute? attr = method.GetCustomAttribute<AgentToolAttribute>();
 

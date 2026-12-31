@@ -20,14 +20,14 @@ This reference describes the reusable engine contract for authored `.fomap` file
 | Stability | <code>experimental</code> |
 | Support policy | The contract is generated for a pinned engine revision. Project map catalogs, custom metadata, gameplay semantics, and composition policy remain project-owned. |
 | Source manifest | [BuildTools/MapFormatInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/MapFormatInterface.json) |
-| Contract digest | <code>0a4aef79e98466633f56d934032330b3289c4a0e25446760ea51099915be0ffc</code> |
+| Contract digest | <code>ea603e0b696690e8a45c654625651ded1043e895b567d5de6d32857f64932bbf</code> |
 
 | Reference | Entries | Purpose |
 | --- | --- | --- |
 | [Syntax](syntax.md) | 8 | Sections and control directives. |
 | [Properties](properties.md) | 102 | Engine-owned Map, Critter, and Item properties. |
 | [Baking](baking.md) | 4 | Ownership and server/client materialization. |
-| [Validation](validation.md) | 19 | Source-backed requirements and limitations. |
+| [Validation](validation.md) | 20 | Source-backed requirements and limitations. |
 
 ## Boundary
 

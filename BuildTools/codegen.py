@@ -1156,7 +1156,9 @@ def parse_export_method_signature(tag_context: str, valid_types: set[str], game_
             'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
         owned_type = raw_ret_type_text[len(owning_prefix):-2]
         owned_meta_type = engine_type_to_meta_type(owned_type + '*', valid_types, allow_raw_handle_pointer=True)
-        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type == 'Entity'), \
+        # Prototypes live as long as the engine, but the content of a map takes its static relatives away with it
+        static_relative = owned_meta_type.startswith('Static') and owned_meta_type in entity_relatives
+        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type == 'Entity' or static_relative), \
             'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
     ret_type_text, ret_wrapper, ret_wrapper_nullable = strip_pointer_wrapper(raw_ret_type_text)
     ret = engine_type_to_meta_type(ret_type_text, valid_types, allow_raw_handle_pointer=ret_wrapper)

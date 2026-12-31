@@ -59,6 +59,7 @@ The immutable startup settings in the `ManagedScript` group define the generated
 | `ManagedScript.AdditionalFiles` | Analyzer configuration files exposed through MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Optional SDK analysis-level and analysis-mode overrides. |
 | `ManagedScript.DisableAnalyzers` | `False` by default. `True` emits `RunAnalyzers=false` into the script project, so no Roslyn analyzer runs and diagnostics are not gated; it trades that gate for build time and never reaches the managed host. Flipping it regenerates the project and recompiles the scripts. |
+| `ManagedScript.DataSectionStringLength` | `0` by default, which keeps every string literal in the user string heap. A positive value moves literals longer than that many characters to the data section; see [string literals and the heap limit](#string-literals-and-the-heap-limit). Changing it regenerates the project and recompiles the scripts. |
 | `ManagedScript.BakerDryRun` | Structural baker mode for tests; it does not prove executable assemblies. |
 | `ManagedScript.PatchPointWeaver` | Optional path to the Engine patch-point weaver project. When set, server/client script methods are woven during compilation; Mapper methods are not. |
 | `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Per-side runtime permission to apply patches; both default to `false`. Each client reads its own switch. Weaving cost is independent of these switches. |
@@ -105,6 +106,14 @@ Every target embeds its portable PDB, so script frames carry file and line. The 
 `ManagedScript.PatchPointWeaver` runs the Engine Mono.Cecil tool on intermediate server/client assemblies after compilation and before copy/packaging. Weaver sources and inputs trigger recompilation and reweaving; already woven assemblies are skipped. The tool is not shipped as a script dependency.
 
 Property components also generate Has/qualified-field accessors for entities and their prototypes; see the [component authoring and migration contract](../content/prototype-format.md#property-components). They are not restricted to items.
+
+### String literals and the heap limit
+
+The user string heap of a .NET assembly holds at most 16 MB. Literals are stored there as UTF-16, and a script assembly that needs more fails to compile with `CS8103`. Paths that the compiler substitutes for `[CallerFilePath]` arguments count too, so the same scripts can fit in a checkout with a short path and fail in one with a long path. `ManagedScript.DataSectionStringLength` turns on the compiler feature `experimental-data-section-string-literals` for every script target, which stores literals longer than the given number of characters as UTF-8 in the data section.
+
+The compiler gives each moved literal its own nested type inside `<PrivateImplementationDetails>` and decodes the string when code first reads it. A low threshold therefore adds many types to the assembly. Choose the highest one that leaves enough room in the heap, and leave the setting at `0` in a build that does not need it. Moved literals are not interned, so compare strings by value.
+
+CoreScripts enumerates script types through `ScriptTypes.GetAll`, which leaves this storage out. Startup does not decode the literals, and the static cleanup does not report them. Project code that walks `Assembly.GetTypes()` sees the storage types and has to expect them.
 
 ## Authoring shape
 
@@ -273,7 +282,7 @@ The converting bridge selects properties by registrar index. It handles strings,
 
 When C# passes a dictionary to the Engine as a method or event argument, a callback result or a property write, `Native.GetDictionaryEntries` captures the keys and values together in enumeration order. Each traversal takes one pass over the dictionary. The backend roots the snapshot and looks up each slot again through that root because key conversion can trigger a moving GC. Converting individual values, including nested lists in properties, may still require further managed calls. A new traversal reads fresh entries.
 
-Ordinary native/managed `List<T>` arguments and results use a single raw-byte block for `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. A list of one concrete entity, prototype or fixed type crosses as one block of native pointers, so its length does not multiply the calls between the Engine and scripts; an abstract element type is still wrapped item by item, because each item takes the wrapper of its own type. Other element types retain the element-wise conversion path. A collection an Engine method returns is built once and handed over as it is. The receiver rejects a byte count that is not a multiple of the element size; this optimization changes neither the list order nor the declared method signature.
+Ordinary native/managed `List<T>` arguments and results use a single raw-byte block for `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `float`, and `double`. A list of one concrete entity, prototype or fixed type crosses as one block of native pointers, in event arguments too, so its length does not multiply the calls between the Engine and scripts; an abstract element type is still wrapped item by item, because each item takes the wrapper of its own type. Other element types retain the element-wise conversion path. A collection an Engine method returns is built once and handed over as it is. The receiver rejects a byte count that is not a multiple of the element size; this optimization changes neither the list order nor the declared method signature.
 
 The raw-byte writer requires a rooted destination list and roots its temporary byte array.
 Native pointers are retrieved from those roots after allocating the byte array,
@@ -292,7 +301,7 @@ Initial item snapshots obey the ordinary declared synchronization filter. `PicMa
 
 ### Mutable event collections
 
-A synchronous `[Event]` handler may edit or replace a `ref List<T>` or `ref Dictionary<K, V>` argument whose element, key and value types are supported by the bridge. After the handler returns, the backend converts every entry of that argument before clearing the caller's collection, then writes through the caller's `DataAccessor`. Empty results clear the collection. The next subscriber sees the resulting entries; list order and the native dictionary's insertion and iteration rules are preserved.
+A synchronous `[Event]` handler may edit or replace a `ref List<T>` or `ref Dictionary<K, V>` argument whose element, key and value types are supported by the bridge. After the handler returns, the backend converts and checks every mutable argument of the call before it clears the first of the caller's collections, then writes through the caller's `DataAccessor`. The edits of one handler therefore apply together or not at all: a handler that throws or leaves null in place of a collection changes nothing. A null entry of an entity list crosses as it is, and the code that fired the event decides what to do with it. Empty results clear the collection. The next subscriber sees the resulting entries; list order and the native dictionary's insertion and iteration rules are preserved.
 
 Native collection proxies borrow the caller's container, never a conversion temporary. Array access follows the current vector storage after growth. Dictionary size access refreshes the entry view from the current container before traversal; proxy additions and clears invalidate that view. A const container rejects either operation without changing its view. Collection conversion does not change the scalar event frame ABI or acquire missing entity cover.
 
@@ -430,7 +439,7 @@ No C++ exception may unwind through a Mono internal-call frame: doing so bypasse
 
 The managed backend reports fixed native context plus managed exception text and stack information through the common script error path. `ScriptExceptions.GlobalCount` is process-wide; a harness can call `ScriptExceptions.OpenScope()` and inspect the disposed scope's `Count` for faults recorded in its logical async flow, including continuations on another OS thread. Nested scopes also charge their parents. Deferred task faults count globally when observed, not as synchronous faults in a scope. A build that merely produces assemblies does not prove startup or callback dispatch. Set `ManagedScript.InteropProbeOnStart = True` for a client/device/browser qualification run that cannot host the native test suite; startup logs one `INTEROP-TRANSPORT` line per condition and a final summary.
 
-A managed event handler that throws is reported once by `Native.InvokeEvent` or the generated `AdaptInvoke`. A handler that returns `EventResult` then stops the chain with `StopChain`. A handler without a result returns `ContinueChain`, so every lower-priority subscriber still runs and the fault does not change the event result; a handler that must be able to refuse an event returns `EventResult`.
+A managed event handler that throws is reported once by `Native.InvokeEvent` or the generated `AdaptInvoke`, and its [edits of collection arguments](#mutable-event-collections) are dropped. A handler that returns `EventResult` then stops the chain with `StopChain`. A handler without a result returns `ContinueChain`, so every lower-priority subscriber still runs and the fault does not change the event result; a handler that must be able to refuse an event returns `EventResult`.
 
 `ScriptExceptions.OpenCaptureScope()` lets a harness exercise deliberately reported failures without native error notification or unattended application shutdown. Reports still log their exception text and increment every enclosing scope and `GlobalCount`; the harness must assert and acknowledge the exact observed failures. Capture follows only its logical async flow, ends on disposal even for a retained child flow, and never captures deferred Task faults. Ordinary `OpenScope()` and uncaptured reporting keep their behavior.
 
@@ -462,6 +471,7 @@ First diagnosis routes:
 | Native API fails after `await` | Entity liveness and reacquired synchronization cover. |
 | Callback cannot be registered | Required marker attribute and exact generated delegate signature. |
 | Package starts with missing framework type | `ManagedRuntime/runtime.manifest` and target-specific pack replacement. |
+| `CS8103` stops the script compilation | String literals exceed the 16 MB heap; set or lower `ManagedScript.DataSectionStringLength`. |
 | ABI bind fails before module initialization | Stale generated `*Abi.gen.cs`, native manifest/hash mismatch, or a skipped managed rebuild. |
 | A wrapper unsubscribe leaves the callback active | Subscription ownership on the native entity and delegate equality; do not keep wrapper-local event state. |
 | `FOENTRY*`, `FOVERIFY*` or `FOSTATIC001` fails the build | The rule's contract and the `.editorconfig` severity in [Engine-Contract Analyzers](../project/engine-contract-analyzers.md). |

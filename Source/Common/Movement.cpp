@@ -215,6 +215,36 @@ void MovingContext::SetElapsedTime(timespan elapsed_time)
     _elapsedTime = elapsed_time;
 }
 
+auto MovingContext::SetEnteredHex(mpos hex) -> bool
+{
+    size_t walked_steps {EvaluateRawProgress(_elapsedTime).WalkedSteps};
+    optional<size_t> entered_steps {};
+    size_t entered_steps_away {};
+    mpos route_hex {_startHex};
+
+    for (size_t i {0}; i <= _steps.size(); i++) {
+        if (i != 0) {
+            bool move_ok {GeometryHelper::MoveHexByDir(route_hex, _steps[i - 1], _mapSize)};
+            FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+        }
+
+        size_t steps_away {i > walked_steps ? i - walked_steps : walked_steps - i};
+
+        if (route_hex == hex && (!entered_steps.has_value() || steps_away < entered_steps_away)) {
+            entered_steps = i;
+            entered_steps_away = steps_away;
+        }
+    }
+
+    if (!entered_steps.has_value()) {
+        return false;
+    }
+
+    _enteredSteps = entered_steps.value();
+    _enteredHex = hex;
+    return true;
+}
+
 void MovingContext::SetWholeTime(timespan whole_time)
 {
     _wholeTime = std::max(whole_time, MIN_MOVEMENT_DURATION);

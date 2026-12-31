@@ -30,7 +30,6 @@ public:
 
     using CritterBillet = pair<ident_t, refcount_ptr<Critter>>;
     using OwnedItemBillet = pair<ident_t, refcount_ptr<StaticItem>>;
-    using ItemBillet = pair<ident_t, ptr<StaticItem>>;
 
     StaticMap() = delete;
     StaticMap(msize map_size, string_view grid_type);
@@ -47,8 +46,8 @@ public:
     [[nodiscard]] auto GetStaticItems() const noexcept -> const_span<ptr<StaticItem>>;
     [[nodiscard]] auto GetCritterBillets() const noexcept -> const_span<CritterBillet>;
     [[nodiscard]] auto GetOwnedItemBillets() const noexcept -> const_span<OwnedItemBillet>;
-    [[nodiscard]] auto GetHexItemBillets() const noexcept -> const_span<ItemBillet>;
-    [[nodiscard]] auto GetChildItemBillets() const noexcept -> const_span<ItemBillet>;
+    // Items on hexes, in inventories and in containers
+    [[nodiscard]] auto GetDynamicItemBillets() const noexcept -> const_span<ptr<StaticItem>>;
 
     void ForEachItemHex(ident_t static_item_id, const function<void(mpos)>& callback) const;
     auto BuildFieldWithout(mpos hex, const unordered_set<ident_t>& removed_ids) -> Field;
@@ -58,8 +57,7 @@ public:
     void AddCritterBillet(ident_t critter_id, refcount_ptr<Critter> cr);
     void AddOwnedItemBillet(ident_t item_id, refcount_ptr<StaticItem> item);
     void AddStaticItem(ident_t item_id, ptr<StaticItem> item);
-    void AddHexItemBillet(ident_t item_id, ptr<StaticItem> item);
-    void AddChildItemBillet(ident_t item_id, ptr<StaticItem> item);
+    void AddDynamicItemBillet(ptr<StaticItem> item);
     void MarkScrollBlocked(mpos hex);
     void ShrinkToFit();
     void RemoveStaticItems(const unordered_set<ident_t>& static_item_ids);
@@ -73,8 +71,7 @@ private:
     unique_ptr<TwoDimensionalGrid<Field, mpos, msize>> _hexField;
     vector<CritterBillet> _critterBillets {};
     vector<OwnedItemBillet> _ownedItemBillets {};
-    vector<ItemBillet> _hexItemBillets {};
-    vector<ItemBillet> _childItemBillets {};
+    vector<ptr<StaticItem>> _dynamicItemBillets {};
     vector<ptr<StaticItem>> _staticItems {};
     unordered_map<ident_t, ptr<StaticItem>> _staticItemsById {};
 };

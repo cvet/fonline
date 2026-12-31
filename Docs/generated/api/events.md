@@ -325,6 +325,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-server-game-onmapfinish-2134bf5dbe"></a>
 - [`symbol-script-event-server-game-onmapfinish-2134bf5dbe`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onmapfinish-2134bf5dbe)
 
+<a id="symbol-script-event-server-game-onmapgenerate-32d3eff99f"></a>
+- [`symbol-script-event-server-game-onmapgenerate-32d3eff99f`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onmapgenerate-32d3eff99f)
+
 <a id="symbol-script-event-server-game-onmapinit-a5149bbdd8"></a>
 - [`symbol-script-event-server-game-onmapinit-a5149bbdd8`](../../en/reference/script-api/events.md#symbol-script-event-server-game-onmapinit-a5149bbdd8)
 

@@ -1016,14 +1016,25 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                     out << CS_INDENT << "            return;\n";
                     out << CS_INDENT << "        }\n";
                     out << CS_INDENT << "        object?[] __args = new object?[] { " << boxed_list << " };\n";
-                    out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
 
-                    for (size_t i {0}; i < event.Args.size(); i++) {
-                        if (!event.Args[i].Type.IsMutable) {
-                            continue;
+                    if (HasMutableArgs(event.Args)) {
+                        // A handler that failed keeps its writes to itself, as the typed calls above do by throwing
+                        out << CS_INDENT << "        bool __faulted = false;\n";
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args, ref __faulted);\n";
+                        out << CS_INDENT << "        if (!__faulted) {\n";
+
+                        for (size_t i {0}; i < event.Args.size(); i++) {
+                            if (!event.Args[i].Type.IsMutable) {
+                                continue;
+                            }
+
+                            out << CS_INDENT << "            global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
                         }
 
-                        out << CS_INDENT << "        global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
+                        out << CS_INDENT << "        }\n";
+                    }
+                    else {
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
                     }
 
                     out << CS_INDENT << "    }\n";
@@ -1300,6 +1311,11 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
     // Emitted only to switch analysis off, so a project that keeps the default carries the SDK behavior unchanged
     if (analysis.DisableAnalyzers) {
         file << "    <RunAnalyzers>false</RunAnalyzers>\n";
+    }
+
+    // Literals left in the user string heap share 16 MB per assembly, and the compiler refuses to emit beyond it
+    if (analysis.DataSectionStringLength != 0) {
+        file << "    <Features>$(Features);experimental-data-section-string-literals=" << analysis.DataSectionStringLength << "</Features>\n";
     }
 
     file << "    <NoWarn>$(NoWarn);8981</NoWarn>\n";
@@ -2163,11 +2179,16 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
 {
     string patch_point_weaver {TrimString(settings.ManagedScript.PatchPointWeaver)};
 
+    if (settings.ManagedScript.DataSectionStringLength < 0) {
+        throw ManagedScriptBakerException("ManagedScript.DataSectionStringLength setting is negative", settings.ManagedScript.DataSectionStringLength);
+    }
+
     return ManagedProjectAnalysis {
         .Level = TrimString(settings.ManagedScript.AnalysisLevel),
         .Mode = TrimString(settings.ManagedScript.AnalysisMode),
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
         .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
+        .DataSectionStringLength = settings.ManagedScript.DataSectionStringLength,
         .DefineConstants = ParseManagedDefineConstants(settings.ManagedScript.DefineConstants),
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),

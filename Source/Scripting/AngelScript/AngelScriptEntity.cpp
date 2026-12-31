@@ -141,6 +141,9 @@ static void Entity_SetValueAsInt(Entity* entity, int32_t prop_index, int32_t val
         throw ScriptException("Property is not mutable");
     }
 
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
+
     entity->SetValueAsInt(prop, value);
 }
 
@@ -183,6 +186,9 @@ static void Entity_SetValueAsAny(Entity* entity, int32_t prop_index, any_t value
     if (!prop->IsMutable()) {
         throw ScriptException("Property is not mutable");
     }
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
 
     entity->SetValueAsAny(prop, value);
 }

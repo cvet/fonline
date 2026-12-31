@@ -1543,6 +1543,32 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
     }
 }
 
+TEST_CASE("NativeScriptReturnedListsHoldTheirEntities", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    auto proto {safe_alloc::make_refcounted<ProtoItem>(engine.Hashes.to_hashed_string("NativeTestItem"), engine.GetPropertyRegistrar("Item"))};
+    nptr<Entity> entity {proto};
+    ptr<void> slot {make_ptr(entity.get_pp()).void_cast()};
+    int32_t key {1};
+    int32_t own_refs {proto->GetRefCount()};
+
+    // An export copies its own list into the storage and drops it, and only then the copy is encoded for the library
+    {
+        NativeScriptValueStorage storage {&engine, nullptr};
+        ptr<const DataAccessor> accessor {GetNativeScriptDataAccessor()};
+        accessor->AddArrayElement(storage.MakeOutput(engine.ResolveComplexType("Entity[]")), slot);
+        CHECK(proto->GetRefCount() == own_refs + 1);
+        accessor->AddDictElement(storage.MakeOutput(engine.ResolveComplexType("int32=>Entity")), make_ptr(&key).void_cast(), slot);
+        CHECK(proto->GetRefCount() == own_refs + 2);
+    }
+
+    CHECK(proto->GetRefCount() == own_refs);
+}
+
 TEST_CASE("NativeScriptRefTypes", "[native][scripting]")
 {
     GlobalSettings settings {false};

@@ -2003,6 +2003,8 @@ void ServerEngine::RestoreSnapshotCritterMovements()
 
         moving->SetWholeTime(timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.WholeTimeMs) * 1000000.0)}});
         moving->SetLeaseTime(timespan {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>(record.LeaseTimeMs) * 1000000.0)}}, now);
+        // The steps made before the snapshot are not made again. A critter off its route ends the plan at the first run
+        (void)moving->SetEnteredHex(critter->GetHex());
         critter->SetMoving(std::move(moving));
 
         // Restoring a plan does not fire OnCritterStartMoving again, but it must restore its driver

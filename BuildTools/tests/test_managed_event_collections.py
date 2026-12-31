@@ -220,13 +220,11 @@ def run_logged(args: list[str], cwd: Path, name: str, log_dir: Path, **kwargs):
 
 
 def without_collection_writeback(source: str) -> str:
-    declaration = ("static void WriteBackManagedEventArg(ptr<ManagedScriptBackend> backend, "
-                   "const ComplexTypeDesc& type, MonoObject* value, ptr<void> dst, ptr<const DataAccessor> accessor)")
-    definition = source.index(declaration + "\n{")
-    start = source.index("    if (type.Kind == ComplexTypeKind::Array || type.Kind == ComplexTypeKind::Dict)", definition)
-    end = source.index("    if (type.Kind != ComplexTypeKind::Simple)", start)
-    # Only the removed collection branch needs the accessor. Preserve the signature in the control build
-    return source[:start] + "    ignore_unused(accessor);\n\n" + source[end:]
+    supported = "    if (type.Kind != ComplexTypeKind::Array && type.Kind != ComplexTypeKind::Dict) {\n"
+    definition = source.index("ptr<const DataAccessor> accessor, ManagedEventArgResult& result)\n{")
+    start = source.index(supported, definition)
+    # Collections join the types that are refused, so the control build keeps every other line
+    return source[:start] + "    if (type.Kind != ComplexTypeKind::Simple) {\n" + source[start + len(supported):]
 
 
 @pytest.fixture(scope="module")
@@ -277,7 +275,7 @@ def collection_inputs(tmp_path_factory):
     output = tmp_path_factory.mktemp("managed-event-collections")
     managed = output / "managed"
     managed.mkdir()
-    for name in ("ScriptStaticCleanup.cs", "EntityWrapperTracker.cs", "NativeRefTypeLifetime.cs"):
+    for name in ("ScriptStaticCleanup.cs", "ScriptTypes.cs", "EntityWrapperTracker.cs", "NativeRefTypeLifetime.cs"):
         shutil.copyfile(callbacks.CORE / name, managed / name)
     project = callbacks.PROJECT.replace("<TargetFramework>", "<AssemblyName>Probe.Server</AssemblyName><TargetFramework>")
     callbacks.build_probe(dotnet, managed, MANAGED_PROBE, project_source=project)

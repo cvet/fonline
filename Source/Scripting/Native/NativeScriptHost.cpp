@@ -704,18 +704,25 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         vector<uint8_t> result {};
         RunNativeScriptEntry(engine, "event", event->Name, [&] { result = callback->Invoke(args); });
 
-        // The chain result comes first, then the mutable arguments go back into the variables of the firing code
+        // The chain result comes first, then the mutable arguments go back into the variables of the firing code.
+        // All of them are read and checked before the first one is written, so a malformed value changes none
         data_reader reader {result};
         bool stop_chain {has_result && reader.read<int32_t>() != 0};
         NativeScriptValueStorage storage {meta, nullptr};
+        vector<pair<size_t, ptr<void>>> changed_args {};
 
         for (size_t i {0}; i < event->Args.size(); i++) {
             if (event->Args[i].Type.IsMutable) {
-                DecodeNativeScriptValueInto(reader, event->Args[i].Type, call.ArgsData[i + first_arg], *call.Accessor, storage);
+                changed_args.emplace_back(i, DecodeNativeScriptValueFor(reader, event->Args[i].Type, storage));
             }
         }
 
         reader.verify_end();
+
+        for (const auto& [index, value] : changed_args) {
+            AssignNativeScriptValue(event->Args[index].Type, value, call.ArgsData[index + first_arg], *call.Accessor);
+        }
+
         return stop_chain ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
     };
 

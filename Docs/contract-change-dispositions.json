@@ -23847,6 +23847,42 @@
     },
     {
       "domain": "api",
+      "change_id": "api-change.model-scope.1d3aaab2951bf0ef",
+      "baseline_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "current_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "classification": "breaking",
+      "rationale": "The pre-generation event and the dynamic placement lookup add two server symbols. Existing method signatures and enum values are preserved.",
+      "migration": "Regenerate bindings and refresh pinned inventories. Existing location calls need no edits. Subscribe to Game.OnMapGenerate for per-instance selection as described in Docs/en/how-to/content/map-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.310-dev, Added and Migration.",
+      "compatibility": "The generated inventory and compatibility hash change. Rebuild all roles and rebake together. Existing callers create all placements by default.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.647c0dd7ff8b17b7",
+      "baseline_contract_sha256": "ac9577cc3e6f7b234fec130487d14d9a5f10d176101a944052f166dd9f409f9d",
+      "current_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "classification": "breaking",
+      "rationale": "The compatibility marker advances from 105 to 106 with the server event and template lookup in generated bindings.",
+      "migration": "Build the server, client, mapper and baker from one revision and rebake together. The existing map property and runtime static layer keep their storage contracts. See Docs/en/explanation/maps-and-movement.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.310-dev, Added and Migration.",
+      "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
+      "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.bd680dafe58f60da",
+      "baseline_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "current_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the setting ManagedScript.DataSectionStringLength. Its symbol count changes from 2659 to 2660.",
+      "migration": "Rebuild the baker and bake. No existing setting or call needs rewriting.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Added.",
+      "compatibility": "The setting is additive and its default keeps the generated script project unchanged. Saved data and the network protocol stay the same.",
+      "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
       "change_id": "api-change.model-scope.42e5754b5827febf",
       "baseline_contract_sha256": "80c2baac2a54c699f3988fdf24809c84b16691e5d678e95a6b8c9f0385f9f48c",
       "current_contract_sha256": "cca522d9224648c5942a0528d99113671eaeee1740b76b56bed2e4e9cd6537ca",
@@ -25512,6 +25548,66 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.305-dev, Changed and Migration.",
       "compatibility": "Recompile native extensions and scripts, rebake and ship server and client together at compatibility marker 0 0 104.",
       "owner": "scripting-runtime"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.6b1d693a2f321d5c",
+      "baseline_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "current_contract_sha256": "0ac1650c31dd9a45ba216677c97ebd450ade953ac0ce93d8c2800301674564e7",
+      "classification": "breaking",
+      "rationale": "The strict native-codegen inventory keeps the additive updater symbols over master and now holds 2712: signed-manifest and fast-UDP settings, the content-update artifact and source-state types, the external-source script API and its events. No existing symbol ID is removed or changed.",
+      "migration": "Regenerate the native API model, script bindings and bilingual references; rebuild embedding-project native roles and managed scripts from the same Engine revision.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Strict API-model consumers must adopt the 2712-symbol inventory and its new hash. Runtime compatibility is separately pinned by MigrationRule Version 0.0.107; deploy generated metadata and binaries together.",
+      "owner": "Engine updater and native API maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.parser-contract.6ba79d10c6eb65ce",
+      "baseline_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "current_contract_sha256": "0ac1650c31dd9a45ba216677c97ebd450ade953ac0ce93d8c2800301674564e7",
+      "classification": "breaking",
+      "rationale": "The parser contract adds SetupContentUpdateTransportsHook on top of the master hook set, so embedding projects can register external updater transports without changing engine policy.",
+      "migration": "Projects without custom transports keep the generated stub. A project that owns transports declares the hook as documented in Docs/en/reference/native-extension/hooks.md and rebuilds the client role.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "Source-compatible for projects that do not implement the hook; the generated native glue must be rebuilt with the Engine revision.",
+      "owner": "Engine updater and native API maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.597532e7d6c76812",
+      "baseline_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "current_contract_sha256": "0ac1650c31dd9a45ba216677c97ebd450ade953ac0ce93d8c2800301674564e7",
+      "classification": "breaking",
+      "rationale": "Master advanced the marker to 0.0.106, and the branch keeps its own updater protocol and manifest formats on top of it, so the merged revision takes 0.0.107 and matches neither parent.",
+      "migration": "Deploy server and client binaries with metadata and resources from one bake. Updater protocol 6 and manifest format 6 must match on both sides; the branch adds no persisted entity-data conversion of its own.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "MigrationRule Version 0.0.107 deliberately prevents interoperating with earlier updater-branch and 0.0.106 master builds. Rebuild and deploy all native roles, generated metadata, managed scripts and baked resources as one set.",
+      "owner": "Engine updater and compatibility maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.1a55090c33fb65d7",
+      "baseline_contract_sha256": "d108b8bba7c917079a5f4b082b92eb0c4a018f443c3fc275b2c4fd76d0702692",
+      "current_contract_sha256": "0ac1650c31dd9a45ba216677c97ebd450ade953ac0ce93d8c2800301674564e7",
+      "classification": "breaking",
+      "rationale": "Merging master 2026.1.313-dev moves the branch inventory to 2712 symbols with the additions and removals that master published after 2026.1.309-dev; the updater symbols of the branch stay.",
+      "migration": "Regenerate script and API artifacts and follow the frozen 2026.1.310-dev to 2026.1.313-dev changelog entries.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, entries 2026.1.310-dev through 2026.1.313-dev.",
+      "compatibility": "Strict API-model consumers must adopt the 2712-symbol inventory. Engine binaries, script bindings, generated references and embedding-project sources stay revision-pinned.",
+      "owner": "native-api"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.modified.597532e7d6c76812",
+      "baseline_contract_sha256": "d108b8bba7c917079a5f4b082b92eb0c4a018f443c3fc275b2c4fd76d0702692",
+      "current_contract_sha256": "0ac1650c31dd9a45ba216677c97ebd450ade953ac0ce93d8c2800301674564e7",
+      "classification": "breaking",
+      "rationale": "Master advanced the marker to 0.0.106, and the branch keeps its own updater protocol and manifest formats on top of it, so the merged revision takes 0.0.107 and matches neither parent.",
+      "migration": "Deploy server and client binaries with metadata and resources from one bake. Updater protocol 6 and manifest format 6 must match on both sides; the branch adds no persisted entity-data conversion of its own.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry, sections Added and Migration.",
+      "compatibility": "MigrationRule Version 0.0.107 deliberately prevents interoperating with earlier updater-branch and 0.0.106 master builds. Rebuild and deploy all native roles, generated metadata, managed scripts and baked resources as one set.",
+      "owner": "Engine updater and compatibility maintainers"
     }
   ]
 }
