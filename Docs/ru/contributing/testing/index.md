@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"94cf2a55f58460bb0ec9a901722e46074ce2a09d7f5e1a72e3e11eba5d82102a"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"2dfc3bb3543b85b400d91d71bdc6d11d62303bbe11dfeccc3061d66ef057fa37"} -->
 > Документация принадлежит движку. Страница описывает тестовое приложение движка, сгенерированные цели тестов и покрытия, а также группы наборов `Source/Tests/Test_*.cpp` по областям ответственности. Полный список файлов тестов содержит сгенерированная [опись исходников](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Назначение
@@ -306,6 +306,7 @@ python BuildTools/docs_inventory.py --check
 - `Source/Tests/Test_ClientEngine.cpp`
 - `Source/Tests/Test_ClientRuntimeApi.cpp`
 - `Source/Tests/Test_ClientServerIntegration.cpp`
+- `Source/Tests/Test_ClientServerMovement.cpp` — настоящий сервер и два клиента: один ходит, второй смотрит. Тесты сравнивают место существа у всех троих после щелчков, удержания направления, задержек, разрывов связи, отказов и телепортов и проверяют, что по пути никто не видит скачков.
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
 - `Source/Tests/Test_FogOfWar.cpp`
@@ -317,10 +318,11 @@ python BuildTools/docs_inventory.py --check
 - `Source/Tests/Test_NetworkServer.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
 - `Source/Tests/Test_ServerEngine.cpp`
-- `Source/Tests/Test_ServerEntityLoading.cpp` — `ServerContainerSectionMoveSurvivesReload` кладёт два предмета одного прототипа в одну секцию сумки. Тест переносит один предмет в другую секцию той же сумки и сверяет идентификаторы из `Item.GetItems` до выгрузки владельца и после его загрузки. Ключи секций фильтруют экземпляры. Правила слияния стопок задаёт проект.
+- `Source/Tests/Test_ServerEntityLoading.cpp` — `ServerContainerMoveSurvivesReload` кладёт два предмета одного прототипа в одну сумку. Тест повторяет перенос одного из них в ту же сумку, переносит его в другую и сверяет идентификаторы из `Item.GetItems` до выгрузки владельца и после его загрузки. Правила группировки и слияния стопок задаёт проект.
 - `Source/Tests/Test_ServerEventContracts.cpp`
 - `Source/Tests/Test_ServerItems.cpp` — `ServerItemDetachedMoves` меняет свойство предмета перед копированием, отдельно проверяет копию и оригинал и убеждается, что при отказе в копировании или циклическом переносе вложенные предметы остаются у своих владельцев.
 - `Source/Tests/Test_ServerMapOperations.cpp`
+- `Source/Tests/Test_ServerMoveReconciliation.cpp` — ответы сервера на отдельные сообщения о движении: начало пути, остановка, прибытие, продление lease и отклонённые приказы.
 - `Source/Tests/Test_SecureChannel.cpp`
 
 ### Скрипты и API, доступные скриптам

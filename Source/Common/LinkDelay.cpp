@@ -9,6 +9,8 @@ FO_BEGIN_NAMESPACE
 static constexpr size_t MAX_LINK_DELAY_SAMPLES {256};
 // The transit a link had before it fell silent is still its transit: this many samples outlive the window
 static constexpr size_t MIN_LINK_DELAY_SAMPLES {8};
+// A stalled link starts anew with little data at once, so the rest of what it held back follows in the next portions
+static constexpr int32_t MAX_BURST_PARTS {4};
 
 LinkDelayEstimator::LinkDelayEstimator(timespan window, timespan exceptional, timespan rebase) noexcept :
     _window {window},
@@ -88,6 +90,47 @@ auto LinkDelayEstimator::EvaluateUsualOffset() const -> int64_t
     auto middle {offsets.begin() + numeric_cast<ptrdiff_t>(offsets.size() / 2)};
     std::nth_element(offsets.begin(), middle, offsets.end());
     return *middle;
+}
+
+LinkSilenceTracker::LinkSilenceTracker(timespan window) noexcept :
+    _window {window}
+{
+}
+
+auto LinkSilenceTracker::GetLongestSilence() const noexcept -> timespan
+{
+    return _silences.empty() ? timespan::zero : timespan {std::chrono::milliseconds {_silences.front().LengthMs}};
+}
+
+void LinkSilenceTracker::AddMessage(nanotime receive_time)
+{
+    int64_t silence_ms {_lastMessageAt.has_value() ? std::max((receive_time - _lastMessageAt.value()).milliseconds(), int64_t {0}) : int64_t {0}};
+    _lastMessageAt = receive_time;
+
+    while (!_silences.empty() && receive_time - _silences.front().EndedAt > _window) {
+        _silences.pop_front();
+    }
+    while (!_silences.empty() && _silences.back().LengthMs <= silence_ms) {
+        _silences.pop_back();
+    }
+
+    _silences.emplace_back(Silence {.EndedAt = receive_time, .LengthMs = silence_ms, .BurstPartsLeft = MAX_BURST_PARTS});
+}
+
+auto LinkSilenceTracker::TakeBurstPart(timespan late_time) noexcept -> bool
+{
+    for (Silence& silence : _silences) {
+        if (silence.LengthMs < late_time.milliseconds()) {
+            break;
+        }
+
+        if (silence.BurstPartsLeft > 0) {
+            silence.BurstPartsLeft--;
+            return true;
+        }
+    }
+
+    return false;
 }
 
 auto EvaluateLateCatchUp(timespan late_time, timespan min_time, timespan max_time) noexcept -> timespan

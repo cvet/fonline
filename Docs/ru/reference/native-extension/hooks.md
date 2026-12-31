@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"8a2009183b56add67623cd5f13955586888b645001e320d27ee7ef24dd32daea"} -->
+<!-- docs-translation: {"document_id":"generated-native-extension-hooks","locale":"ru","source_path":"Docs/en/reference/native-extension/hooks.md","source_sha256":"3252b865355993b4946fa28a461e4e259b3c31ba0e5ecc1c7e890d68f3241169"} -->
 
 # Хуки движка
 
@@ -56,7 +56,7 @@ FO_END_NAMESPACE
 <a id="entry-native-extension-hook-serverinithook-9f02a4bdf2"></a>
 ## `ServerInitHook`
 
-Инициализирует принадлежащие проекту серверные сервисы и пользовательские данные движка.
+Инициализируйте проектные серверные службы и пользовательские данные движка. Чтобы показывать наблюдателям отдельные вещи из инвентаря, зарегистрируйте SetInventoryItemVisibility до вызова Hooks.Seal().
 
 - Стабильный ID: `native-extension.hook.ServerInitHook`
 - Роль: `SERVER`

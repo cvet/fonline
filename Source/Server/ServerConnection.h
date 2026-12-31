@@ -167,8 +167,13 @@ public:
     void RequestLanguage(string_view lang_name);
     auto TakeLanguageChange(nanotime time) -> optional<string>;
     auto TryRegisterHashReportLog() noexcept -> bool;
-    // A client message stamped with the client's clock: how much later than the link usually takes it arrived
+    // Called for every message before it is handled
+    void RegisterMessage(nanotime time);
+    // A client message stamped with the client's clock: how much later than the link usually takes it arrived, as far as
+    // a recent silence of the connection accounts for it
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
+    // One recent silence accounts for a few messages that tell the given time anew, see LinkSilenceTracker
+    auto TakeBurstPart(timespan late_time) noexcept -> bool;
     void RegisterUpdateFileProgress(uint32_t file_index, uint64_t offset, uint64_t size, nanotime time);
     // A ping queued behind an updater response must still be answered in time, so the response is sized to the link
     auto TakeUpdatePortionSize(uint64_t requested_size, uint64_t max_portion_size, nanotime time) -> uint64_t;
@@ -245,6 +250,7 @@ private:
     std::atomic_bool _preChannelRefusalPending {};
     ActivityState _activity {};
     LinkDelayEstimator _uplinkDelay;
+    LinkSilenceTracker _uplinkSilence;
     UpdateFileTransferState _updateFileTransfer {};
     ContentUpdateSourceReportReplayGuard _contentUpdateSourceReportReplayGuard {};
     DataArrivedCallback _dataArrivedCallback {};

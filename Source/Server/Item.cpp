@@ -122,7 +122,7 @@ auto Item::GetInnerItem(ident_t item_id) noexcept -> nptr<Item>
     return nullptr;
 }
 
-auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
+auto Item::GetInnerItems() -> vector<ptr<Item>>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Item>> result {};
@@ -134,9 +134,25 @@ auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
     result.reserve(_innerItems->size());
 
     for (auto& item : *_innerItems) {
-        if (stack_id.empty() || item->GetContainerStack() == stack_id) {
-            result.emplace_back(item);
-        }
+        result.emplace_back(item);
+    }
+
+    return result;
+}
+
+auto Item::GetInnerItems() const -> vector<ptr<const Item>>
+{
+    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    vector<ptr<const Item>> result {};
+
+    if (!_innerItems) {
+        return result;
+    }
+
+    result.reserve(_innerItems->size());
+
+    for (const auto& item : *_innerItems) {
+        result.emplace_back(item);
     }
 
     return result;
@@ -146,36 +162,6 @@ auto Item::HasInnerItems() const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _innerItems && !_innerItems->empty();
-}
-
-auto Item::GetAllInnerItems() -> vector<ptr<Item>>
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
-
-    vector<ptr<Item>> result {};
-    result.reserve(_innerItems->size());
-
-    for (auto& item : *_innerItems) {
-        result.emplace_back(item);
-    }
-
-    return result;
-}
-
-auto Item::GetAllInnerItems() const -> vector<ptr<const Item>>
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
-
-    vector<ptr<const Item>> result {};
-    result.reserve(_innerItems->size());
-
-    for (const auto& item : *_innerItems) {
-        result.emplace_back(item);
-    }
-
-    return result;
 }
 
 auto Item::TakeAllInnerItems() -> vector<refcount_ptr<Item>>
@@ -205,7 +191,7 @@ void Item::SetItemToContainer(ptr<Item> item)
     item->SetParent(this);
 }
 
-auto Item::AddItemToContainer(ptr<Item> item, const any_t& stack_id) -> ptr<Item>
+auto Item::AddItemToContainer(ptr<Item> item) -> ptr<Item>
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     EnsureEntitySynced(item);
@@ -216,7 +202,6 @@ auto Item::AddItemToContainer(ptr<Item> item, const any_t& stack_id) -> ptr<Item
         _innerItems.emplace();
     }
 
-    item->SetContainerStack(stack_id);
     SetItemToContainer(item);
 
     // The restore index lists items that have their own records; promotion lists a temporary one
@@ -242,7 +227,6 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     item->SetParent(nullptr);
     item->SetOwnership(ItemOwnership::Nowhere);
     item->SetContainerId({});
-    item->SetContainerStack({});
 
     vec_remove_unique_value(*_innerItems, item.hold_ref());
 
@@ -265,19 +249,14 @@ auto Item::CanSendItem(bool as_public) const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
+    if (GetHidden()) {
+        return false;
+    }
+
     switch (GetOwnership()) {
     case ItemOwnership::CritterInventory: {
-        auto slot {GetCritterSlot()};
-        size_t slot_num {static_cast<size_t>(slot)};
-
-        if (slot_num >= _engine->Settings->Critter.CritterSlotEnabled.size() || !_engine->Settings->Critter.CritterSlotEnabled[slot_num]) {
+        if (as_public && !_engine->Hooks.CheckInventoryItemVisibility(this)) {
             return false;
-        }
-
-        if (as_public) {
-            if (slot_num >= _engine->Settings->Critter.CritterSlotSendData.size() || !_engine->Settings->Critter.CritterSlotSendData[slot_num]) {
-                return false;
-            }
         }
     } break;
     case ItemOwnership::MapHex:
@@ -285,10 +264,6 @@ auto Item::CanSendItem(bool as_public) const noexcept -> bool
     case ItemOwnership::ItemContainer:
         return false;
     default:
-        return false;
-    }
-
-    if (GetHidden()) {
         return false;
     }
 

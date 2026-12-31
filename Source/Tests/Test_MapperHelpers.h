@@ -537,7 +537,7 @@ namespace MapperMergeTest
 
         // The critter carries nothing, so every inventory query must answer empty rather than fail
         if (!cr.GetItems().isEmpty()) return -2;
-        if (cr.GetItem("MapperMergeTileA".hstr()) !is null) return -3;
+        if (!cr.GetItems("MapperMergeTileA".hstr()).isEmpty()) return -3;
 
         ipos textPos;
         cr.GetTextPos(textPos);
@@ -552,8 +552,7 @@ namespace MapperMergeTest
         ipos boneOffset;
         if (cr.GetBonePos("Head".hstr(), boneOffset)) return -21;
 
-        ProtoItem tileProto = Game.GetProtoItem("MapperMergeTileA".hstr());
-        if (cr.GetItem(tileProto) !is null) return -12;
+        if (cr.GetItem(cr.Id) !is null) return -12;
         if (cr.GetItem(ItemProperty::LightDistance, 1) !is null) return -13;
         if (!cr.GetItems(ItemProperty::LightDistance, 1).isEmpty()) return -14;
 
@@ -958,6 +957,7 @@ namespace MapperMergeTest
                 {"Item", "Common", "int32", "AuthoringOwner", "Mutable", "OwnerSync", "Persistent"},
                 {"Item", "Server", "int32", "AuthoringServer", "Mutable", "Persistent"},
                 {"Item", "Common", "int32", "AuthoringPrivate", "Mutable", "NoSync", "Persistent"},
+                {"Item", "Common", "int32", "AuthoringPublic", "Mutable", "PublicSync", "Persistent"},
             }}})};
 
         auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("MapperMergeCompilerResources")};
@@ -1132,6 +1132,32 @@ namespace MapperMergeTest
         FileSystem resources {};
         resources.AddCustomSource(std::move(runtime_source));
         return resources;
+    }
+
+    // Keeps the sum of the marks on the items each critter carried when its pose was last chosen
+    inline auto TrackDrawnInventory(ptr<MapperEngine> mapper) -> shared_ptr<unordered_map<ident_t, int32_t>>
+    {
+        auto drawn {safe_alloc::make_shared<unordered_map<ident_t, int32_t>>()};
+        Entity::EventCallbackData draw {};
+
+        draw.Callback = [drawn](FuncCallData& call) mutable {
+            nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+            auto cr {entity.dyn_cast<CritterHexView>()};
+            FO_VERIFY_AND_THROW(cr, "Drawn critter is missing");
+            int32_t marks {};
+
+            for (const auto& item : cr->GetInvItems()) {
+                auto mark {item->GetProperties()->GetRegistrar()->FindProperty("AuthoringPublic")};
+                FO_VERIFY_AND_THROW(mark, "Item mark is missing");
+                marks += item->GetProperties()->GetValueFast<int32_t>(mark);
+            }
+
+            (*drawn)[cr->GetId()] = marks;
+            return Entity::EventResult::ContinueChain;
+        };
+
+        mapper->OnCritterAnimationPlaybackInit.Subscribe(std::move(draw));
+        return drawn;
     }
 
     inline auto MakeMapText(string_view body, int32_t size = 32) -> string

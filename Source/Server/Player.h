@@ -43,6 +43,8 @@ public:
     [[nodiscard]] auto GetControlledCritter() noexcept -> nptr<Critter>;
     [[nodiscard]] auto GetControlledCritter() const noexcept -> nptr<const Critter>;
     [[nodiscard]] auto GetMovementControlRevision() const noexcept -> uint64_t { return _movementControlRevision; }
+    [[nodiscard]] auto GetLastMoveOrder() const noexcept -> uint32_t { return _lastMoveOrder.load(std::memory_order_acquire); }
+    [[nodiscard]] auto GetMoveRefusals() const noexcept -> uint32_t { return _moveRefusals; }
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
     [[nodiscard]] ptr<ServerConnection> GetConnection() noexcept FO_TSA_NO_ANALYSIS;
@@ -55,6 +57,9 @@ public:
 
     void SetName(string_view name);
     void SetControlledCritter(nptr<Critter> cr) FO_TSA_EXCLUDES(_controlledCrLinkLocker);
+    // Every movement state sent to the player names the newest of its orders the state takes into account, so its client
+    // passes over one that an order still on its way is about to change
+    void SetLastMoveOrder(uint32_t order_seq) noexcept { _lastMoveOrder.store(order_seq, std::memory_order_release); }
     void DetachCritter();
     void SwapConnection(ptr<Player> other) noexcept;
     void SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept;
@@ -65,6 +70,9 @@ public:
 
     void Send_LoginSuccess();
     void Send_Moving(ptr<const Critter> from_cr);
+    // Answers an order that is not carried out with what the critter does instead. The client takes it over even when it
+    // has given a newer order since, and that one, given without knowing, is then answered too
+    void Send_MovingRefusal(ptr<const Critter> from_cr);
     void Send_MovingSpeed(ptr<const Critter> from_cr);
     void Send_MovingLease(ptr<const Critter> from_cr);
     void Send_Dir(ptr<const Critter> from_cr);
@@ -86,7 +94,7 @@ public:
     void Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version);
     void Send_InitData(const_span<uint8_t> update_desc);
     auto Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool;
-    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterItemSlot prev_slot);
+    void Send_Inventory(ptr<const Critter> from_cr, const_span<ptr<const Item>> items);
     void Send_ViewMap();
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
@@ -104,9 +112,10 @@ public:
 private:
     auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
-    void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
+    void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
-    void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr);
+    void SendMovingState(ptr<const Critter> from_cr, uint32_t refusal_seq);
+    void SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr, uint32_t refusal_seq);
     void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
 
     mutex _connectionLock {};
@@ -117,6 +126,8 @@ private:
     mutable atomic_mutex _controlledCrLinkLocker {};
     std::atomic<Critter*> _controlledCr {};
     uint64_t _movementControlRevision {};
+    std::atomic<uint32_t> _lastMoveOrder {};
+    uint32_t _moveRefusals {};
     std::atomic<const Entity*> _sendIgnoreEntity {};
     std::atomic<const Property*> _sendIgnoreProperty {};
     optional<ViewMapContext> _viewMap {};

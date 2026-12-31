@@ -180,24 +180,15 @@ Primary view types:
 
 `Item.Ownership` is not synchronized. Item snapshots received outside an owned
 holder therefore pass through `ClientEngine::ReceiveDetachedItem()`, which
-restores their data and explicitly assigns `ItemOwnership::Nowhere`. This shared
-path covers item-list payloads, action context items, and slot-move items. A
-detached snapshot must never retain the enum's zero default (`MapHex`), because
-client presentation and actions would then treat another inventory's item as an
-object lying on the current map. Item-list payloads still require a nonzero
-entity id because callers retain and address those items. An action-context
-snapshot may instead represent an immutable static map item and legitimately
-carry an empty id; `ReceiveDetachedItem()` accepts that generic state, while the
-list handler enforces identity at its narrower boundary.
+restores their data and explicitly assigns `ItemOwnership::Nowhere`. Item lists
+arrive this way. A detached snapshot must never retain the enum's zero default
+(`MapHex`), because client presentation and actions would then treat another
+inventory's item as an object lying on the current map. The list handler also
+requires a nonzero entity id because callers retain and address those items.
 
-Authoritative inventory slot reconciliation updates the moved item and exchanges
-the occupied slot with a peer when the destination is exclusive.
-Ordinary moves, prediction echoes and multi-item destinations preserve their
-existing semantics (`Test_ClientEntityLifetime.cpp`).
+`ClientEngine::Net_OnCritterInventory()` replaces the whole visible inventory of another critter on the current map or off it, even when the new set is empty. New item views receive their prototype, public properties and visible inner entities. Then the client refreshes a hex critter's view and light source. The handler refuses a replacement for the chosen critter, whose items arrive through `Net_OnChosenAddItem()`, `Net_OnChosenRemoveItem()` and property updates. It reads the items of an unknown critter and drops them.
 
-`Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
-
-For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
+`Net_OnProperty()` skips an update of an item that the client does not have. The server sends such an update when a write makes an item visible, and the item itself comes with the next replacement. Projects define any higher-level action, prediction and notification. See [inventory delivery](../authority-and-networking/#change-routing).
 
 ## 3D model runtime architecture
 
@@ -435,10 +426,12 @@ overlapping coordinates, discards removed fields, and may invalidate field
 addresses. Unload releases the tables and every block.
 
 Each field carries its own `Light`, the strongest colour of the light sources
-applied to it. `MapView::SetupSpriteLight()` points a map sprite at the light of
-its hex and the two neighbours its corner type reads, writing those fields so
-that later light changes reach the stored addresses. Light storage therefore
-follows the touched fields instead of the map area.
+applied to it. A map sprite keeps pointers to the light of its hex and two
+neighbours so later changes reach it directly. `MapView::SetupSpriteLight()`
+normally selects the neighbours by corner type. At a shared edge of two
+[item strips](../rendering/index.md#strips-of-items-with-sprite-geometry),
+each strip uses the other strip's hex as its neighbour. Light storage grows
+with the fields touched.
 
 Only sprites drawn after the light pass take this per-hex light. Sprites below
 `DrawOrderType::PreLight` (tiles and flat static items) are composited under the
@@ -681,7 +674,7 @@ Input semantics originate in `Source/Frontend/Application.h`; game-specific UI b
 
 `ProcessInputEvent()` is the correct place for this because it is the single point every input source funnels through — SDL events polled by `ProcessInputEvents()`, scripted `Game.Simulate*` calls, and an embedding project's automation bridge alike. A filter placed in the frontend/SDL layer would cover only the OS path and would be invisible to simulated-input tests.
 
-Client scripts can synthesize local input through the same runtime path for automation and embedded-client probes. `Game.SimulateMouseMove(pos)`, `Game.SimulateMouseDown(pos, button)`, and `Game.SimulateMouseUp(pos, button)` preserve held-button state across a raw mouse gesture, including positions outside the render window; `Game.SimulateMouseClick(pos, button)` sends a complete mouse click or wheel event. `Game.SimulateTouchDown(fingerId, pos)`, `Game.SimulateTouchMove(fingerId, pos, offsetPos)`, and `Game.SimulateTouchUp(fingerId, pos)` send raw touch streams, `Game.SimulateTouchTap(pos)` sends a completed tap event, `Game.SimulateTouchScroll(pos, offsetPos)` sends an aggregated scroll gesture with signed pixel offsets, `Game.SimulateKeyPress(key, text)` sends one key down/up pair, and `Game.SimulateKeyboardPress(key1, key2, key1Text, key2Text)` remains available for two-key sequences. Two network notifications are synthesizable the same way: `Game.SimulateDisconnect()` delivers the `OnDisconnected` notification a real disconnect ends with, and `Game.SimulateInfoMessage(infoMessage, extraText)` delivers `OnInfoMessage`. Both leave the connection itself untouched — a probe testing the reaction to a dropped session must not end the session it reports through.
+Client scripts can synthesize local input through the same runtime path for automation and embedded-client probes. `Game.SimulateMouseMove(pos)`, `Game.SimulateMouseDown(pos, button)`, and `Game.SimulateMouseUp(pos, button)` preserve held-button state across a raw mouse gesture, including positions outside the render window; `Game.SimulateMouseClick(pos, button)` sends a complete mouse click or wheel event. `Game.SimulateTouchDown(fingerId, pos)`, `Game.SimulateTouchMove(fingerId, pos, offsetPos)`, and `Game.SimulateTouchUp(fingerId, pos)` send raw touch streams, `Game.SimulateTouchTap(pos)` sends a completed tap event, `Game.SimulateTouchScroll(pos, offsetPos)` sends an aggregated scroll gesture with signed pixel offsets, `Game.SimulateKeyPress(key, text)` sends one key down/up pair, and `Game.SimulateKeyboardPress(key1, key2, key1Text, key2Text)` remains available for two-key sequences. Two network notifications are synthesizable the same way: `Game.SimulateDisconnect()` delivers the `OnDisconnected` notification a real disconnect ends with, and `Game.SimulateInfoMessage(infoMessage, extraText)` delivers `OnInfoMessage`. Both leave the connection itself untouched — a probe testing the reaction to a dropped session must not end the session it reports through. `Game.SimulateLinkDelay(delayMs, jitterMs)` works on the connection itself: it slows the messages of both directions down until the next call. See [network latency emulation](../../troubleshooting/debugging.md#network-latency-emulation).
 
 For local critter movement prediction, `ClientEngine::CritterMoveTo()` synchronizes any active `MovingContext` to the current client frame before starting a new movement or sending a stop request. It then normalizes the local hex/offset pair before the next request is sent, so rapid start/stop input does not report one-frame-stale or overlarge offsets to the server.
 
@@ -689,26 +682,32 @@ For local critter movement prediction, `ClientEngine::CritterMoveTo()` synchroni
 
 `Critter.MoveToDir(dir, speed)` is a held direction — keyboard, D-pad or stick — not a path to a point ahead. It sets or steers the critter's *direct-move intent*, which lasts until `StopMove()`, a path order (`MoveToHex()`), or the critter leaving the current map (`UnloadMap()` drops it). A stop still sends `SendStopCritterMove` when local playback has already ended but the direct intent remains active; the server may still hold its lease.
 
-Call `Critter.HoldDirectMove()` before map processing on each frame in which a pending server decision should hold local directional prediction. It keeps the current plan and sends no stop. Calling it twice in a frame has the same effect as calling it once. When the calls cease, the same plan recovers the deferred time at `Client.MoveCatchUpRate`. A stop or replacement discards that time. The method ignores path orders and server plans.
+Call `Critter.HoldDirectMove()` before map processing on each frame in which a pending server decision should hold local directional prediction. It keeps the current plan and sends no stop. Calling it twice in a frame has the same effect as calling it once. When the calls cease, the same plan recovers the deferred time at `Client.MoveCatchUpRate`. A stop or replacement discards that time. The method ignores path orders and movement the game has ordered. A way to which the server corrected the direction is held like the direction's own plan.
+
+`Critter.ReleaseDirectMove()` lets go of a held direction. The movement made for that direction ends at once and the server is told. A path order, and a movement the server has ordered since, play on. Use it where a script takes the keys away from the player; `StopMove()` would also end a movement that is not the player's direction. Steering another critter releases the one steered before.
 
 The client materialises the intent itself:
 
 - `Client.DirectMoveTraceSteps` bounds each trace. `Client.DirectMoveSlide` allows forward side steps around blockers. Extensions retain the ray and authoritative speed without rounding drift. Only full traces extend when `Client.DirectMoveExtendAheadSteps` remain.
-- Numbered plans lease projected distance. Server and observers advance at most `Client.DirectMoveLeaseSteps` ahead of confirmed input. `SendCritterMoveLease` renews when `Client.DirectMoveLeaseRenewSteps` remain. Uplink stalls stop them at the lease regardless of speed corrections or usual transit delay.
+- Numbered plans lease projected distance. Server and observers advance at most `Client.DirectMoveLeaseSteps` ahead of confirmed input. `SendCritterMoveLease` renews when `Client.DirectMoveLeaseRenewSteps` remain. Uplink stalls stop them at the lease regardless of speed corrections or usual transit delay. The two plans of one order set off from different places within the first hex, so a lease to the very end of a plan is sent one hex beyond it.
 - `Client.DirectMoveRetargetImmediateAngle` turns, speed changes, starts and stops apply immediately. Smaller turns (45° with the default 60° threshold) wait for `Client.DirectMoveRetargetMinMs`; the latest input wins. Blocked directions retry at that interval.
-- Held input resumes after server corrections. Truncation makes a correction finite and retires its lease and renewals.
+- The way the server corrects a held direction to becomes that direction's own plan. It plays to its end without renewals, a turn or a release takes over from it at once, and the held input resumes after it. Movement the game has ordered plays to its end while the direction stays the same. A turn or a change of pace takes over from it at once.
 
-Observers match `CritterMoveLease` by server movement revision and shift its boundary by joined path distance at current speed. `MovingContext::SetLeaseTime` pauses the clock there until renewal; `CritterHexView` draws the wait standing. See [direction traces](../maps-and-movement.md#direction-traces) and [tracing](../authority-and-networking/index.md#movement-synchronization-trace).
+Observers match `CritterMoveLease` by server movement revision and shift its boundary by joined path distance at current speed. The renewal also names the critter's progress, so a copy that waited at the old lease makes up the way it is behind by, whichever of the two links held the renewal back. `MovingContext::SetLeaseTime` pauses the clock there until renewal; `CritterHexView` draws the wait standing. See [direction traces](../maps-and-movement.md#direction-traces) and [tracing](../authority-and-networking/index.md#movement-synchronization-trace).
 
 ### Late plans catch up
 
-Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. Excluding lateness from `Network.MoveLateCatchUpMinMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.
+Movement and ping messages carry sender-clock stamps (see [networking](../authority-and-networking/)). Each connection's `LinkDelayEstimator` measures excess over median receive-minus-send offset within `Network.LinkDelayWindowMs`, without shared clocks. Usual samples survive silence. A client can write any stamp, so the server counts no more lateness than a recent silence of the connection accounts for. Excluding lateness from `Network.MoveLateCatchUpMinMs` keeps stall bursts visible. Lateness persisting for `Network.LinkDelayRebaseMs` rebases usual transit independently of the bounded queue. The median keeps ordinary jitter from moving the server ahead of later stops.
 
-Plans and renewals catch up from that minimum to `Network.MoveLateCatchUpMaxMs`. The server fast-forwards; observers play up to `Client.MoveCatchUpSmoothMaxMs` at `Client.MoveCatchUpRate` and skip the excess. Observers play server-ahead progress from where the copy is drawn, less the steps a joined copy has already walked; a newly visible copy starts at current progress unless it stands at the plan start. Chosen input is not caught up.
+Plans catch up from that minimum to `Network.MoveLateCatchUpMaxMs`, and the server gives a renewal the time its plan has waited at the lease, however short. The server puts the time on the plan's clock and walks the owed steps; observers play up to `Client.MoveCatchUpSmoothMaxMs` at `Client.MoveCatchUpRate` and skip the excess. Observers play server-ahead progress from where the copy is drawn, less the steps a joined copy has already walked; a newly visible copy starts at current progress unless it stands at the plan start.
+
+A copy walks its way in the server's time, however far within the first hex it stands from the plan's start. Only a copy that joined further on, or one still running well behind, takes its own time for a way that is so much shorter or longer. A second plan that arrives while a copy still runs behind adds to what is left to make up.
+
+Chosen input is not caught up. When the server returns or corrects the player's own order, the critter is placed at the plan's progress at once.
 
 ### Joining a plan already under way
 
-`FindPathPrefixSteps` / `DropPathPrefix` join at the current hex within `Network.MovePlanJoinMaxSteps`, without backward replay. The server first advances its previous plan to now. Zero disables joining.
+`FindPathPrefixSteps` / `DropPathPrefix` join at the current hex within `Network.MovePlanJoinMaxSteps`, without backward replay. The server first advances its previous plan to the moment the order was given, and joins only where the critter already was by then. Zero disables joining.
 
 ## Client-side validation tests
 

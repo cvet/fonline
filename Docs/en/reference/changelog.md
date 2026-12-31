@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-29
+## Current - 2026-12-31
 
 ### Added
 
@@ -24,7 +24,195 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 104` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+- Rebuild every native role and extension, regenerate script bindings, and rebake matching resources for the updater integration. Updater protocol 6, manifest format 6, and `MigrationRule Version 0 0 106` require a coordinated client/server update. Production deployments enabling `Network.UpdateManifestSignatureRequired` must configure trusted public keys and the server signing key before serving updates. No persisted entity-data migration is required.
+
+## 2026.1.309-dev - 2026-12-31
+
+### Fixed
+
+- `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.
+- The movement tests compile, in a unity build too. `Test_ClientServerMovement.cpp` names the test namespace for `MakeClientEngine` and `WaitForServerStart` and captures its constant hexes in the lambdas that use them, and `Test_ServerMoveReconciliation.cpp` no longer declares an unused `server`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.308-dev` and touches only two test sources of the movement.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous file.
+- **Acceptance.** `python3 BuildTools/buildtools.py format-source` leaves the tree unchanged, and the engine unit tests build and pass, also with `FO_UNITY_BUILD=ON`.
+
+## 2026.1.308-dev - 2026-12-31
+
+### Added
+
+- `Critter.ReleaseDirectMove()` on the client lets go of a direction held with `MoveToDir()`. The movement made for that direction ends, and one the server has ordered since plays on. `StopMove()` ends either. See [held-direction movement](../explanation/runtime/client.md#held-direction-movement).
+- `Game.SimulateLinkDelay(delayMs, jitterMs)` on the client changes the emulated delay of a live connection. `Network.ArtificalLags` and `Network.ArtificalLagsJitter` give the delay a client starts with. See [network latency emulation](../troubleshooting/debugging.md#network-latency-emulation).
+
+### Changed
+
+- When the server has a backlog and no player input is ready, a movement that a player sees or watches in a map view can go ahead of older work, from the moment it comes into sight until nobody sees it any more. After each such advance the next worker takes the oldest ready job. This reduces the distance a critter can slide back when the server interrupts its route.
+- With `Network.MoveSyncTrace` enabled, `move_start` reports whether a player could see the movement at the start. The `stop` event reports the progress processed by the server and the time on the movement clock.
+- A connection goes ahead of older work only when it has input. The periodic runs of idle connections wait their turn. Messages that a run leaves unread are input for the next one.
+- The client numbers its movement orders, and each movement state names the newest order it takes into account. A state sent before the server read a newer order no longer replaces what the player does. The server answers every order that it does not carry out. See [numbered orders](../explanation/authority-and-networking/index.md#movement-orders-are-numbered-and-refusals-are-answered).
+- The start of a plan, a stop and an arrival are checked by one rule against where the critter's own movement had it at that moment. The difference comes out of one allowance, `Server.MoveBridgeCatchUpMaxMs`. See [what a player may claim](../explanation/runtime/server.md#what-a-player-may-claim).
+- The critter's hex changes where the critter is drawn, at the middle between two hexes of its route, wherever in its first hex the route starts. The steps used to share the way from the start evenly, so orders repeated on the way took the hex ahead of the picture, at up to twice the critter's speed. See [movement contexts](../explanation/maps-and-movement.md#movement-contexts).
+- The server disconnects a client whose plan is longer than `Geometry.MaxPathFindLength`, is not straight between its control steps or has control steps but no steps. A winding plan was walked in the time of the straight line between its ends.
+
+### Fixed
+
+- A stop, an arrival or a late order walks the critter hex by hex, so triggers, blocked hexes and movement events on its way are not skipped. A stop could take the critter along the whole rest of its route at once.
+- After a stall of a player's link the server walks each replaced route only up to the moment the player left it. Every one of them was walked up to the present.
+- Observers catch up with a run that was held through a stall, and a late renewal no longer takes the server ahead of the player.
+- A changed speed keeps the steps that the critter still owes.
+- An order given before the player saw a teleport no longer leads the critter back. What the game does to the critter while an order is being carried out, such as a stop or a teleport, voids the order, and the player is told.
+- A message counts as late only as far as its connection has been silent (`LinkSilenceTracker`). One silence accounts for four orders at most that take back steps already made, and an order never reaches back behind a change of speed or behind what the game last did to a standing critter. A modified client that repeated an old time stamp could decide the last seconds of its way anew with every order.
+- A way longer than four hexes that the server has to put in front of a plan is told to the player, and a direction held that far from the critter is refused. An order that fails after it has led the critter part of the way tells the other players where the critter stands.
+- A direction held into the edge of the map leads along it as along a wall, with a control step at every turn, and stops there without `Slide`. The trace turned aside without a control step, so the critter was drawn on a straight line that its hexes did not follow.
+- A critter that a trigger or a handler stops on a step stays at the edge it came over. It kept the offset of the hex it had left and was drawn up to a hex away.
+- A run into a wall that begins off the middle of a hex ends on the server too. The server waited just before the end until the key was released.
+- A held direction follows a turn at once while a route from the server plays. The turn waited for the end of that route.
+- When the server corrects a held direction, the player goes on from the place it names. A corrected way ends with the direction, and a released direction no longer leaves the player's copy walking alone.
+- The route that the server returns for the player's own vehicle is played like the player's own.
+- A route that passes its start hex again no longer jumps there.
+- A critter with a multihex footprint is not re-homed to a hex that its whole body could not step into.
+- A route that starts right after a transfer or an attachment takes its own place in the queue. The job of the former route used to stand in for it.
+- The server takes the facing from an arrival report that comes after its own arrival or that it does not accept. A player's critter went on facing the way it did before the walk until its player's next order.
+- A client whose window is hidden with `Render.HeadlessWindow` keeps the keys that `frontend.input` holds down. With a real renderer it lost them on the next frame, because the system never focuses a hidden window.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.307-dev` and concerns the server and the client on every platform.
+- **Steps.**
+  1. Rebuild the server, all clients and the resources, and deploy them together. `CritterMove`, `CritterPos`, `CritterMoveSpeed`, `CritterMoveLease`, `SendCritterMove`, `SendStopCritterMove` and, for a moving critter, `AddCritter` have new layouts. The compatibility marker is `0 0 105`, so an older client is turned away as outdated.
+  2. Check a project that sets `Server.MoveBridgeCatchUpMaxMs` to 0. A stop or an arrival away from the server's position is then corrected or passed over instead of being accepted.
+  3. Check server scripts that stop a player's critter or call `Player.RefreshCritterMoving()`. A newer order of the player stays in force. To keep the critter from moving, refuse the orders in `Game.OnPlayerMoveCritter`.
+  4. Update tools that read the `MOVESYNC` trace. There are new fields, the outcome `over_allowance` and the event `outdated_recv`. See [the trace](../explanation/authority-and-networking/index.md#movement-synchronization-trace). In the report of `BuildTools/move_sync_analysis.py`, `server.speedChangeDiscardedMs` is now `server.speedChangeOwedMs`; the [new keys](../how-to/project/content-and-diagnostics-tools.md#run-the-analyzer) tell refusals and granted claims.
+  5. In native code, replace the `MovingContext` constructor that takes a whole time with the shorter one and a call to `SetWholeTime()`. Replace `UpdateCurrentTimeToNextHex()` with `EnterNextHex()`, which returns the next hex to enter.
+- **Rollback.** Return the server, the clients and the resources to the previous revision together. Stored data does not change.
+- **Acceptance.** The engine unit tests pass, among them `ServerWalksWhatThePlayerCouldHaveWalked`, `ServerAnswersOrdersItDoesNotCarryOut`, `NewerOrderOutlivesWhatTheServerDidBeforeIt`, `WatcherCatchesUpAfterAStall` and `HonestPlayerIsNeverCorrected`.
+
+## 2026.1.307-dev - 2026-12-30
+
+### Added
+
+- `bitmap_font_to_ttf.py --strike` adds a bitmap font drawn for another size to the same face, and `--outlines` takes the outlines from another face instead of tracing the pixels. See [Converting bitmap fonts](../how-to/content/font-format.md#converting-bitmap-fonts).
+
+### Changed
+
+- `Fonts/FOnline-Regular.ttf`, the default font, is drawn by hand at 9, 10, 11, 12, 13 and 14 pixels instead of 10 alone, and its outlines are redrawn for every other size. At 10 pixels the letters of the original drawing are unchanged, while accented Latin, Greek and the remaining Cyrillic letters, which were a scaled-down substitute, are drawn in its style. Line metrics are the same at every size.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.306-dev` and touches the default font and its converter.
+- **Steps.** Rebake the Embedded pack. Letter widths differ at 9 and 11-14 pixels, and in the redrawn letters at 10: check the texts that were fitted to those sizes. The compressed font is larger, so a project that sets `FO_EMBEDDED_DATA_CAPACITY` checks that the Embedded pack still fits. Existing converter commands work unchanged.
+- **Rollback.** Restore the previous `FOnline-Regular.ttf` and rebake.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_bitmap_font_to_ttf.py` passes, and interface text at every used size is sharp and fits its controls.
+
+## 2026.1.306-dev - 2026-12-30
+
+### Fixed
+
+- The [container example](../how-to/mechanics/container-transfer.md) shows `TryPut` and `TryTake` as two excerpts. They were printed as one block after another function had appeared between them in the source, so the recipe check failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.305-dev` and touches only the documentation.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous page.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_mechanics_recipes.py` passes.
+
+## 2026.1.305-dev - 2026-12-30
+
+### Added
+
+- `Item.RefreshVisibility()` works for an inventory item as well. It asks the visibility rule about every item of the critter again and replaces the inventory that observers see. See [inventory delivery](../explanation/authority-and-networking/index.md#change-routing).
+- Server events `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)` report every item that enters or leaves the inventory of a live critter.
+- A project decides which inventory items observers see. A native script library claims the rule with `SetInventoryItemVisibilityHook` and a native extension with `ServerHooks::SetInventoryItemVisibility`. See [visibility rules](../explanation/runtime/server.md#bounded-map-views).
+- The client has `Critter.GetItems(protoId)` too. Before, only the server had it.
+
+### Changed
+
+- Projects own equipment rules, moves within one inventory and their notifications. The Engine tracks the holder of an item and signals when it changes. An equipment slot is an ordinary project property. The [equipment example](../how-to/mechanics/equip-slot.md) shows an exchange of two items.
+- Projects own the grouping of items inside a container. The Engine records which container holds an item, `Item.GetItems()` returns all of its contents, and `Item.ContainerStack` is gone. The [container example](../how-to/mechanics/container-transfer.md) groups contents by a project property.
+
+### Fixed
+
+- Mapper treats an item that a map file puts into an inventory or a container like any other held item. Deleting such an item through `Game.DeleteEntity`, `Game.DeleteEntities` or the `mapper.delete` agent tool, or changing its `Dir` or `PicMap`, failed with `Lookup failed in vec`.
+- Mapper redraws a critter when the items that it holds change and after a map is loaded. If this redraw fails, Mapper reports the error, keeps the edit and opens the map.
+
+### Migration
+
+For `2026.1.304-dev` to `2026.1.305-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+
+1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
+
+```angelscript
+///@ Enum CritterItemSlot Inventory = 0
+///@ Enum CritterItemSlot Outside = 255
+///@ MigrationRule Property Item Rename CritSlot CritterSlot
+///@ MigrationRule Property Item Rename Slot CritterSlot
+///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent
+```
+
+   `PublicSync` shows the slot to every client that receives the item. Use `OwnerSync` if observers do not need it. The Engine no longer resets the slot. An item keeps the value when it leaves an inventory, and `Game.CloneItem`, a map or a prototype can give one to a new item. Clear it in `Game.OnItemInvOut`, and in `Game.OnItemInit` when `firstTime` is true. Restore retains stored values. The `Next slot` button is gone from Mapper. The inspector edits the value instead, and it shows only the properties that the project's `Game.OnInspectorProperties` handler returns. Return `ItemProperty.CritterSlot` there for an item whose `Ownership` is `CritterInventory`. Keep `CritterSlot = Main` in maps only if that value exists. For starting equipment apply a separate project rule in `Game.OnItemInvIn`. Script references without declarations fail to compile and an unknown property or enum in text fails to bake. A missing property can be skipped during database restore, so verify the declarations before opening the database.
+
+   Removing `Item.CritterSlot` and `Item.ContainerStack` shifts the built-in `ItemProperty` indices: `ContainerId` moves down by one, the 38 properties after `ContainerStack` and all project properties by two. Use the generated names. Convert any raw numeric copies through the old name table before loading them with the new metadata.
+
+2. **Policy and visibility.** Remove `Critter.CritterSlotEnabled` (default `true true`), `Critter.CritterSlotMultiItem` (`true false`) and `Critter.CritterSlotSendData` (`false true`) from all profiles. Implement the enabled and shared positions in the project. Reject disabled positions before a move and migrate any saved occupants before retiring a position. By default the owner receives every non-hidden item and observers receive none. To retain public equipment, claim the inventory visibility rule. A native script library calls `ctx.SetInventoryItemVisibilityHook(fn)` and a native extension calls `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The function receives the item and should reproduce the enabled and public flags for its current position. After changing a value that the function reads, the slot included, call `item.RefreshVisibility()`. `HasAllVisibilityHooks()` now requires this rule too. A project that checks it without public equipment claims the rule with a function that returns false. `Item.IsPublic()` uses the same decision. Every recipient sees all `PublicSync` properties of that item. Check for obsolete settings explicitly, including generated configurations. The bake reports a leftover one only as `Unknown setting <name> = <value>` in its log.
+
+3. **Server.** Replace `cr.ChangeItemSlot(itemId, slot)` with a project operation. Validate ownership and both destinations, write the displaced item first and the moving item second, call `item.RefreshVisibility()` once if observers see equipment, then fire project events. The owner receives the writes in this order. Fire the project event of the displaced item first as well if handlers rely on the previous swap order. Replace server `Game.OnCritterItemMoved(cr, item, fromSlot)` membership cases with `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)`. On exit `CritterId` is zero, `Ownership` is `Nowhere` and the item still has its project values. If the previous owner is already `Destroying`, the Engine skips `OnItemInvOut`, so clear the slot in `OnCritterFinish` too if that handler transfers items to a live critter. A saved inventory loads directly, without these events.
+
+4. **Client and Mapper.** Remove `cr.MoveItemLocally(itemId, swapItemId, toSlot)` and client `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, localCall)`. Use the existing client `OnItemInvIn(item)` and `OnItemInvOut(item)` for membership. Request moves through a project remote call. Render the delivered values and use a project notification for actions that require the complete result. The values of an exchange arrive one by one, so the setter of the first item runs before the second item changes. The Engine no longer predicts a drop or swap. Native `AddMapperInvItem(id, proto, props)` reads project properties. `AddReceivedInvItem(id, proto, props_data)` no longer takes a slot.
+
+5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
+
+6. **Container contents.** Drop the last argument of `Game.MoveItem(item, toCont, stackId)`, `Game.MoveItems(items, toCont, stackId)` and `container.AddItem(pid, stackId)`, and replace `container.GetItems(stackId)` with `container.GetItems()`. If every call passed an empty key, nothing else changes. If a project groups items by the key, declare a project property, write it before the move and filter `container.GetItems()` by it. To keep the stored values, declare the property under the same name:
+
+```angelscript
+///@ Property Item Common any ContainerStack Mutable Persistent
+```
+
+   Otherwise declare `///@ MigrationRule Property Item Remove ContainerStack`. The Engine no longer clears the key when an item leaves its container, so a project that keeps the property clears it itself. A second `Game.MoveItem` into the same container is now always a no-op, including a move that only changed the key: write the project property instead. Native callers use `AddItemToContainer(item)`, `ItemManager::MoveItem(item, to_cont)`, `AddMapperInnerItem(id, proto, props)` and `GetInnerItems()`, which returns an empty list for an empty container and replaces `GetAllInnerItems()`. `ItemView::AddReceivedInnerItem` had no callers and is removed. Mapper copies the property with the other values of an item, and the unsynchronized placement exception of the map format no longer covers it, so a map that authors the project property needs a synchronized or server-only declaration.
+
+7. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.304-dev - 2026-12-30
+
+### Fixed
+
+- Unit tests no longer fail only because the machine is busy. `Threading` gives a sleep more attempts, for up to 10 seconds, before it reports a missed limit. The slow-link updater tests count server timeouts up to the end of the download. After that the client checks the pack without answering pings, and a loaded machine could let a short test timeout expire.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.303-dev` and touches only the Engine unit tests.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous test sources.
+- **Acceptance.** `Threading`, `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals` and `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` pass, and the limits on sleep precision stay the same.
+
+## 2026.1.303-dev - 2026-12-29
+
+### Fixed
+
+- Light now varies smoothly across the strips of a standing item. Both sides of each cut sample the same two footprint hexes, including where the visible outline turns. The item's `Corner` still selects the light beyond the outer edges.
+
+### Migration
+
+- **Scope.** This change follows `2026.1.302-dev` and affects native map rendering in the client and Mapper.
+- **Steps.** Rebuild both targets and any native code using `MapSprite`. Its layout and the signature of `SetClipX` changed. Existing two-argument calls compile unchanged. No project edits or resource rebake are required.
+- **Data, network and rollback.** Sprite geometry, saved data, the script API and the network protocol are unchanged. To roll back, restore the previous matching native binaries.
+- **Acceptance.** Move a light past a wide item and refresh its sprites. The two vertices on each side of a cut retain matching colors. `MapViewGeometryItemDrawsStrips` and `MapSpriteClipDrawsOnlyItsColumns` cover the light bindings and vertex colors.
+
+## 2026.1.302-dev - 2026-12-29
+
+### Fixed
+
+- A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.301-dev`. It affects the client sprite frame of models that carry a mounted model.
+- **Steps.** Rebuild the client. Resources need no rebake.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change. `Game.GetDrawCritter3dBounds(...)` now returns a smaller `drawRect` for a mount whose rider has attachments; `viewRect` is unchanged.
+- **Acceptance.** `MountedRiderReservesItsAttachmentsForThePlayingClipOnly` checks that a rider on a seat at the root of an equal model needs the same frame as that model on its own.
 
 ## 2026.1.301-dev - 2026-12-28
 

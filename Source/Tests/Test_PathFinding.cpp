@@ -5,6 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "ClientDataValidation.h"
 #include "PathFinding.h"
 
 FO_BEGIN_NAMESPACE
@@ -1827,6 +1828,171 @@ TEST_CASE("PathFinding::FindReachable")
         CHECK(PathFinding::FindReachable(make_input(mpos {50, 50}, PATH_FINDING_MAP_SIZE, 100, targets, open)).empty());
         CHECK(PathFinding::FindReachable(make_input(mpos {5, 5}, PATH_FINDING_MAP_SIZE, 100, {}, open)).empty());
     }
+}
+
+// The server takes a player's plan only when it is straight between its control steps, so a route that broke the rule
+// would cost its player the connection
+TEST_CASE("PathFinding::PlannedRoutesPassThePlanCheck")
+{
+    constexpr int32_t max_steps {1000};
+    random_generator rnd {31122026};
+
+    auto pick_hex {[&rnd]() -> mpos { return RANDOM_MAP_SIZE.from_raw_pos(rnd.next_between(0, RANDOM_MAP_SIZE.width - 1), rnd.next_between(0, RANDOM_MAP_SIZE.height - 1)); }};
+    auto pick_offset {[&rnd]() -> ipos16 { return {numeric_cast<int16_t>(rnd.next_between(-GameSettings::MAP_HEX_WIDTH / 2, GameSettings::MAP_HEX_WIDTH / 2)), numeric_cast<int16_t>(rnd.next_between(-GameSettings::MAP_HEX_HEIGHT / 2, GameSettings::MAP_HEX_HEIGHT / 2))}; }};
+    auto make_check {[](const vector<uint8_t>& blocked) -> function<HexBlockResult(mpos)> { return [&blocked](mpos hex) -> HexBlockResult { return blocked[numeric_cast<size_t>(hex.y) * numeric_cast<size_t>(RANDOM_MAP_SIZE.width) + numeric_cast<size_t>(hex.x)] != 0 ? HexBlockResult::Blocked : HexBlockResult::Passable; }; }};
+
+    SECTION("PathToAPoint")
+    {
+        size_t routes {0};
+
+        for (int32_t round {0}; round < 1500; round++) {
+            vector<uint8_t> blocked {MakeRandomBlocks(rnd, RANDOM_MAP_SIZE, rnd.next_between(0, 35))};
+            mpos from {pick_hex()};
+
+            FindPathInput input {MakeClearSettings(from, pick_hex(), rnd.next_between(0, 2))};
+            input.MapSize = RANDOM_MAP_SIZE;
+            input.MaxLength = max_steps;
+            input.FreeMovement = round % 2 == 0;
+            input.Multihex = round % 5 == 0 ? 1 : 0;
+            input.CheckHex = make_check(blocked);
+
+            if (input.FreeMovement) {
+                input.FromHexOffset = pick_offset();
+                input.ToHexOffset = pick_offset();
+            }
+
+            auto output {PathFinding::FindPath(input)};
+
+            if (output.Result != FindPathOutput::ResultType::Ok) {
+                continue;
+            }
+
+            INFO("round " << round << " from " << from.x << "," << from.y << " to " << input.ToHex.x << "," << input.ToHex.y << " free " << input.FreeMovement << " multihex " << input.Multihex);
+            CHECK_NOTHROW(ValidateInboundMovePlan(RANDOM_MAP_SIZE, from, output.Steps, output.ControlSteps, max_steps));
+            // The server keeps the end inside its hex, so a plan that ends elsewhere would part it from its player
+            CHECK(GeometryHelper::ClampHexOffset(output.NewToHex, ipos32(output.EndHexOffset)) == output.EndHexOffset);
+            routes++;
+        }
+
+        CHECK(routes > 500);
+    }
+
+    SECTION("HeldDirection")
+    {
+        size_t routes {0};
+
+        for (int32_t round {0}; round < 1500; round++) {
+            vector<uint8_t> blocked {MakeRandomBlocks(rnd, RANDOM_MAP_SIZE, rnd.next_between(0, 35))};
+
+            TraceDirectionInput input {};
+            input.StartHex = pick_hex();
+            input.StartHexOffset = pick_offset();
+            input.RayHex = input.StartHex;
+            input.RayHexOffset = input.StartHexOffset;
+            input.Dir = mdir {rnd.next_between(0, 359)};
+            input.MaxSteps = rnd.next_between(1, 24);
+            input.Multihex = round % 5 == 0 ? 1 : 0;
+            input.Slide = round % 3 != 0;
+            input.MapSize = RANDOM_MAP_SIZE;
+            input.CheckHex = make_check(blocked);
+
+            // A run is a chain of traces: a straight one keeps the line it began on, one that slid begins a new line
+            for (int32_t link {0}; link < 4; link++) {
+                auto output {PathFinding::TraceDirection(input)};
+
+                if (output.Steps.empty()) {
+                    break;
+                }
+
+                INFO("round " << round << " link " << link << " start " << input.StartHex.x << "," << input.StartHex.y << " offset " << input.StartHexOffset.x << "," << input.StartHexOffset.y << " dir " << input.Dir.angle() << " slide " << input.Slide << " multihex " << input.Multihex);
+                CHECK_NOTHROW(ValidateInboundMovePlan(RANDOM_MAP_SIZE, input.StartHex, output.Steps, output.ControlSteps, max_steps));
+                routes++;
+
+                for (mdir step : output.Steps) {
+                    REQUIRE(GeometryHelper::MoveHexByDir(input.StartHex, step, RANDOM_MAP_SIZE));
+                }
+
+                CHECK(GeometryHelper::ClampHexOffset(input.StartHex, ipos32(output.EndHexOffset)) == output.EndHexOffset);
+                input.StartHexOffset = output.EndHexOffset;
+
+                if (output.Slid) {
+                    input.RayHex = input.StartHex;
+                    input.RayHexOffset = input.StartHexOffset;
+                }
+            }
+        }
+
+        CHECK(routes > 2000);
+    }
+
+    // The edge of the map stands in the way of a held direction like a wall does
+    SECTION("HeldDirectionMeetsTheEdgeOfTheMap")
+    {
+        vector<uint8_t> blocked(numeric_cast<size_t>(RANDOM_MAP_SIZE.width) * numeric_cast<size_t>(RANDOM_MAP_SIZE.height));
+        mpos last_hex {RANDOM_MAP_SIZE.from_raw_pos(RANDOM_MAP_SIZE.width - 1, RANDOM_MAP_SIZE.height - 1)};
+        size_t slides {0};
+
+        for (int32_t from_edge {0}; from_edge < 16; from_edge += 3) {
+            mcoord_t near_pos {numeric_cast<mcoord_t>(from_edge)};
+            mcoord_t far_x {numeric_cast<mcoord_t>(last_hex.x - from_edge)};
+            mcoord_t far_y {numeric_cast<mcoord_t>(last_hex.y - from_edge)};
+
+            for (mpos start_hex : {mpos {near_pos, 16}, mpos {far_x, 16}, mpos {16, near_pos}, mpos {16, far_y}}) {
+                for (int32_t angle {0}; angle < 360; angle++) {
+                    TraceDirectionInput input {};
+                    input.StartHex = start_hex;
+                    input.RayHex = start_hex;
+                    input.Dir = mdir {angle};
+                    input.MaxSteps = 24;
+                    input.Slide = true;
+                    input.MapSize = RANDOM_MAP_SIZE;
+                    input.CheckHex = make_check(blocked);
+                    auto output {PathFinding::TraceDirection(input)};
+
+                    INFO("start " << start_hex.x << "," << start_hex.y << " dir " << angle);
+                    CHECK_NOTHROW(ValidateInboundMovePlan(RANDOM_MAP_SIZE, start_hex, output.Steps, output.ControlSteps, max_steps));
+                    slides += output.Slid ? 1 : 0;
+                }
+            }
+        }
+
+        CHECK(slides > 100);
+    }
+}
+
+// Client and server name the place of a standing critter by one rule, or a plan would start where the other side cannot
+// follow it
+TEST_CASE("PathFinding::NormalizeStandingPlace")
+{
+    constexpr mpos own_hex {10, 10};
+    // Reaches past the edge of the hex to the west
+    constexpr ipos16 far_offset {-GameSettings::MAP_HEX_WIDTH / 2 - 4, 0};
+
+    mpos near_hex {own_hex};
+    ipos16 near_offset {far_offset};
+    REQUIRE(GeometryHelper::NormalizeHexOffset(near_hex, near_offset, PATH_FINDING_MAP_SIZE));
+    REQUIRE(near_hex != own_hex);
+
+    auto normalize {[&](int32_t multihex, optional<mpos> blocked_hex) -> pair<mpos, ipos16> {
+        mpos hex {own_hex};
+        ipos16 offset {far_offset};
+        bool changed {PathFinding::NormalizeStandingPlace(hex, offset, multihex, PATH_FINDING_MAP_SIZE, [blocked_hex](mpos checked_hex) { return checked_hex != blocked_hex; })};
+        CHECK(changed == (hex != own_hex));
+        return {hex, offset};
+    }};
+
+    pair<mpos, ipos16> own_place {own_hex, far_offset};
+    pair<mpos, ipos16> near_place {near_hex, near_offset};
+
+    CHECK(normalize(0, std::nullopt) == near_place);
+    CHECK(normalize(1, std::nullopt) == near_place);
+    CHECK(normalize(0, near_hex) == own_place);
+
+    // The hex a step further is in the way of a wide critter only
+    mpos beyond_hex {near_hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(beyond_hex, mdir {iround<int32_t>(GeometryHelper::GetDirAngle(own_hex, near_hex))}, PATH_FINDING_MAP_SIZE));
+    CHECK(normalize(0, beyond_hex) == near_place);
+    CHECK(normalize(1, beyond_hex) == own_place);
 }
 
 TEST_CASE("PathFinding::FreeMovementEndOffset")

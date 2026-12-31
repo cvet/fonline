@@ -192,7 +192,7 @@
       "stub_definition": "void ServerInitHook(ptr<ServerEngine>) { /* Stub */ }",
       "default_behavior": "No-op while server initialization continues.",
       "compatibility_hashed": true,
-      "description": "Initialize project-owned server services and engine user data."
+      "description": "Initialize project-owned server services and engine user data. To show selected inventory items to observers, register SetInventoryItemVisibility before Hooks.Seal()."
     },
     {
       "id": "native-extension.hook.ClientInitHook",
@@ -313,5 +313,5 @@
       "SERVER": 1
     }
   },
-  "contract_digest": "aa818754106e05ab74e2c0a59faa505e06ce29b7325b023db0af314146b45094"
+  "contract_digest": "436215b8d8ed6b9191de8836f706ff4f1ae0d80046d7b916772adfde6ae6588a"
 }

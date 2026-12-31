@@ -398,6 +398,36 @@ TEST_CASE("MapSpriteClipDrawsOnlyItsColumns")
         CHECK(quad[3].Color == ucolor {60, 60, 60});
     }
 
+    SECTION("AdjacentItemStripsKeepTheirCommonVertexColorWhenLightChanges")
+    {
+        auto sprite {load_atlas("ClipWide.png")};
+        ucolor first {90, 15, 20};
+        ucolor second {21, 60, 10};
+        MapSpriteList list {};
+        auto left {list.AddSprite(DrawOrderType::Item, mpos {4, 3}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto right {list.AddSprite(DrawOrderType::Item, mpos {4, 4}, hex_offset, &field_offset, sprite.get(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        left->SetClipX(std::numeric_limits<int32_t>::min(), 0);
+        right->SetClipX(0, std::numeric_limits<int32_t>::max());
+        left->SetLight(&first, &second, nullptr);
+        right->SetLight(&second, nullptr, &first);
+
+        auto check_edge {[&](ucolor expected) {
+            draw(list);
+            REQUIRE(effect.Draws.size() == 1);
+            const auto& vertices {effect.Draws.front().Vertices};
+            REQUIRE(vertices.size() == 8);
+            CHECK(vertices[2].PosX == vertices[5].PosX);
+            CHECK(vertices[2].Color == expected);
+            CHECK(vertices[5].Color == expected);
+            CHECK(vertices[3].Color == vertices[4].Color);
+            CHECK(vertices[0].Color != vertices[6].Color);
+        }};
+
+        check_edge(ucolor {65, 47, 25});
+        second = ucolor {10, 5, 120};
+        check_edge(ucolor {60, 20, 80});
+    }
+
     SECTION("WidePicturesOfOneRowShareTheLightOfTheirCommonEdge")
     {
         auto sprite {load_atlas("ClipWide.png")};
@@ -1850,6 +1880,70 @@ TEST_CASE("PreviewRiderRaisesTheViewUntilTheSeatIsCleared")
 
     CHECK_FALSE(preview->SetPreviewRider({}, {}));
     CHECK(measure_view(preview.as_ptr()) == bare_view);
+}
+#endif
+
+#if (FO_ENABLE_3D)
+TEST_CASE("MountedRiderReservesItsAttachmentsForThePlayingClipOnly")
+{
+    // The attachment bone rests away from where the only clip keeps it, so the envelope of the link is wider than the clip box
+    constexpr string_view mesh_path {"Models/MountedAttachment.fbx"};
+    constexpr string_view attached_path {"Models/MountedAttachmentItem.fbx"};
+    constexpr string_view model_path {"Models/MountedAttachment.fo3d"};
+    constexpr string_view description {"Model MountedAttachment.fbx\nSeat Limb\nLayer 3\nValue 1 Attach MountedAttachmentItem.fbx Link Limb MoveX 2\nAnim 1 1 MountedAttachment.fbx Base\n"};
+    auto mesh_blob {MakeSkinnedRuntimeModelMesh()};
+    auto attached_blob {MakeSkinnedRuntimeModelMesh()};
+    vector<pair<string, vector<uint8_t>>> model_resources {};
+    model_resources.emplace_back(string {"ModelAnimationInfo.foinfo"}, MakeUnitTestModelAnimationInfo(model_path));
+    model_resources.emplace_back(string {mesh_path}, mesh_blob);
+    model_resources.emplace_back(string {attached_path}, attached_blob);
+    model_resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh_blob, {}, attached_path, &attached_blob, true, {}, 0.0f, nullptr, description));
+
+    auto settings {MakeClientTestSettings()};
+    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 64.0f);
+    auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(model_resources)))};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto factory {client->ResMngr.GetSpriteFactory(typeid(ModelSpriteFactory)).dyn_cast<ModelSpriteFactory>()};
+    REQUIRE(factory);
+
+    auto play {[](ptr<ModelInstance> model, bool with_attachment) {
+        int32_t layers[MODEL_LAYERS_COUNT] {};
+        layers[3] = with_attachment ? 1 : 0;
+        (void)model->PlayAnim(static_cast<CritterStateAnim>(1), static_cast<CritterActionAnim>(1), layers, 0.0f, ModelAnimFlags::Freeze);
+    }};
+
+    auto make_model {[&factory, &play, model_path](bool with_attachment) {
+        auto model {factory->GetModelMngr()->CreateModel(model_path)};
+        FO_VERIFY_AND_THROW(model, "Mounted attachment test model was not created", model_path);
+
+        model->StartMeshGeneration();
+        play(model.as_ptr(), with_attachment);
+        return model;
+    }};
+
+    // The frame is required for a posed model, when the rider's place on the seat is known
+    auto measure_frame {[](ptr<ModelInstance> model) -> isize32 {
+        model->PrepareFrameLayout();
+        model->SetupFrame(model->GetDrawSize(), model->GetFramePivot());
+        model->PoseSpriteFrame(false);
+
+        optional<ModelSpriteBounds> bounds {model->GetSpriteBounds()};
+        FO_VERIFY_AND_THROW(bounds, "Mounted attachment test model has no sprite bounds");
+
+        return bounds->RequiredFrameSize;
+    }};
+
+    auto bare {make_model(false)};
+    auto alone {make_model(true)};
+    isize32 bare_frame {measure_frame(bare.as_ptr())};
+    isize32 alone_frame {measure_frame(alone.as_ptr())};
+    REQUIRE(alone_frame.width > bare_frame.width);
+
+    // The clip keeps the seat of an equal model at its root, so the rider needs exactly the frame it needs on its own
+    auto mount {make_model(false)};
+    auto rider {mount->MountModel(client->Hashes.to_hashed_string(model_path), client->Hashes.to_hashed_string("Limb"))};
+    play(rider, true);
+    CHECK(measure_frame(mount.as_ptr()) == alone_frame);
 }
 #endif
 

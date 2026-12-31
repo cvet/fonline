@@ -101,7 +101,7 @@ SETTING(bool, Network, DisableInterthreadCommunication, false); // If true, serv
 SETTING(int32_t, Network, ArtificalLags, 0); // Artificial lags in milliseconds, applied to both directions
 SETTING(int32_t, Network, ArtificalLagsJitter, 0); // Extra per-batch random delay in milliseconds on top of the artificial lag, emulating stalls
 SETTING(int32_t, Network, LinkDelayWindowMs, 30000); // How far back in milliseconds the usual transit of a link is remembered; a message's lateness is its transit over the median usual one
-SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one
+SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one. For the server a client's message is late by no more than its connection's longest silence within this time
 SETTING(int32_t, Network, MoveLateCatchUpMinMs, 150); // A movement plan that arrived later than the link's usual transit by at least this many milliseconds is played from where it would be by now; such messages never count as usual
 SETTING(int32_t, Network, MoveLateCatchUpMaxMs, 10000); // Upper bound in milliseconds on how far ahead a late movement plan is placed
 SETTING(int32_t, Network, MovePlanJoinMaxSteps, 3); // A received movement plan whose first steps the receiver's critter has already walked is joined where the critter stands, up to this many steps in, instead of walking back to its start; 0 disables
@@ -356,13 +356,6 @@ SETTING(int32_t, Baking, BundleCompressLevel, 1); // Compression level of the di
 SETTING(vector<string>, Baking, BootstrapGameSettings); // Game settings an embedding project consumes before metadata is available (ApplicationInitHook and earlier); written to the binary config in full instead of as a sub-config delta
 SETTING_GROUP_END(Baking);
 
-///@ ExportSettings Common
-SETTING_GROUP(Critter, virtual TimerSettings, virtual NetworkSettings, virtual GeometrySettings)
-SETTING(vector<bool>, Critter, CritterSlotEnabled, true, true); // Critter slot enabled flags
-SETTING(vector<bool>, Critter, CritterSlotSendData, false, true); // Critter slot send data flags
-SETTING(vector<bool>, Critter, CritterSlotMultiItem, true, false); // Critter slot multi-item flags
-SETTING_GROUP_END(Critter);
-
 ///@ ExportSettings Client
 SETTING_GROUP(CritterView, virtual ViewSettings, virtual GeometrySettings, virtual TimerSettings)
 SETTING(int32_t, CritterView, NameOffset, 0); // Name offset value
@@ -443,14 +436,14 @@ SETTING(int32_t, Client, DirectMoveExtendAheadSteps, 4); // A held direction's p
 SETTING(int32_t, Client, DirectMoveLeaseSteps, 4); // Hexes ahead of the player the server and the other players may run a held direction's plan; this bounds how far they walk on when the player's link stalls
 SETTING(int32_t, Client, DirectMoveLeaseRenewSteps, 2); // The lease is renewed once at most this many of its steps are left ahead of the player; must be below DirectMoveLeaseSteps
 SETTING(int32_t, Client, DirectMoveRetargetMinMs, 100); // Minimum time in milliseconds between re-plans of a held direction for turns smaller than DirectMoveRetargetImmediateAngle
-SETTING(int32_t, Client, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees, like a key change, is planned at once
+SETTING(int32_t, Client, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees is planned at once; smaller ones, the 45 degrees between adjacent keys included, wait out DirectMoveRetargetMinMs
 SETTING(bool, Client, DirectMoveSlide, true); // If true, a held direction blocked ahead steps along the obstacle toward the direction instead of stopping at it
 SETTING(float32_t, Client, MoveCatchUpRate, 3.0f); // Playback rate at which another critter's late plan catches up with where it would be by now, instead of jumping there
 SETTING(int32_t, Client, MoveCatchUpSmoothMaxMs, 1500); // Largest lateness in milliseconds caught up smoothly; the rest of a later plan is skipped at once
 SETTING_GROUP_END(Client);
 
 ///@ ExportSettings Server
-SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual CritterSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
+SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
 SETTING(string, Server, DbStorage, "Memory"); // Database storage type
 SETTING(bool, Server, ServerPropertiesPackData, true); // If true, server entities with prototypes use overlay property storage
 SETTING(bool, Server, NoStart, false); // If true, server start is disabled
@@ -472,7 +465,7 @@ SETTING(int32_t, Server, FrameTimePeriodNs, 900); // Frame-time update job perio
 SETTING(int32_t, Server, ConnectionProcessPeriodMs, 100); // Player / unlogined-player connection job re-poll period between data-arrival wakes, in milliseconds
 SETTING(int32_t, Server, CritterMovingPeriodMs, 50); // Critter movement-step job period in milliseconds
 SETTING(int32_t, Server, MoveBridgeReportHexes, 2); // Async-fix bridge length in hexes from which the client/server movement divergence is logged; 0 disables the report
-SETTING(int32_t, Server, MoveBridgeCatchUpMaxMs, 2000); // How much walking time in milliseconds a critter may be brought ahead by at once to where its player's new plan starts; the amount used comes back at a quarter of real time. 0 makes the critter walk that way as part of the plan
+SETTING(int32_t, Server, MoveBridgeCatchUpMaxMs, 2000); // How much walking time in milliseconds a player's orders, stops and arrivals may place a critter away from where its movement had it; the amount used comes back at a quarter of real time. 0 makes the critter walk the way to a new plan's start as part of the plan, leaves stops where the server has them and passes over arrivals reported early
 SETTING(int32_t, Server, MoveFinishCatchUpMaxMs, 300); // Upper bound in milliseconds on the movement remainder a client-reported arrival may fast-forward; the effective allowance is also capped by the connection round trip
 SETTING(int32_t, Server, HealthFilePeriodMs, 300); // Health-file refresh job period in milliseconds
 SETTING(int32_t, Server, ShutdownGraceMs, 5000); // Grace period in milliseconds for in-flight worker jobs to drain on shutdown before parked entity-lock waiters are force-aborted

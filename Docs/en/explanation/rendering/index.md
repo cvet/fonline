@@ -185,7 +185,10 @@ and requests failed shutdown directly. The graphical implementation owns both th
 unattended path and the system dialog. Message handling stays in `Application.cpp`
 and `ApplicationHeadless.cpp`; `ApplicationInit.cpp` owns early policy resolution
 and exception callback installation. `Render.HeadlessWindow` hides a graphical
-window and does not select the headless frontend implementation.
+window and does not select the headless frontend implementation. The system never
+gives a hidden window the focus, so the engine counts it as focused: a key that an
+agent tool holds down stays down, and the pointer stands where the tool put it,
+not at the system cursor.
 
 Launchers of unattended graphical apps should pass `--Common.NonInteractive True` explicitly. Initialization reads
 this switch before loading configuration, so a missing or invalid config cannot
@@ -1292,10 +1295,9 @@ another.
 
 A standing item whose `PicMap` has baked
 [sprite geometry](../content-pipeline/baking.md#sprite-geometry-index) is drawn
-as vertical strips of one picture. Each strip is a separate map sprite that
-sorts, is lit and takes part in the transparent egg by the footprint hex it
-belongs to, so a wide prop stays correctly ordered against critters and walls
-beside its far end instead of being sorted as one sprite at the main hex.
+as vertical strips of one picture. Each strip is a separate map sprite whose
+footprint hex controls sorting and the transparent egg. This keeps a wide prop
+correctly ordered against critters and walls beside its far end.
 
 An item without sprite geometry is one map sprite that sorts by the screen row of
 its one hex (`MapSpriteList::MakeDrawOrderPos`). The mitigations for a large
@@ -1335,10 +1337,16 @@ strip hex. That hex drives everything that is not placement:
 
 - the sort key (`GetHexScreenRow` of the strip hex, then its X);
 - the depth anchor of `GetHexMapDepth`;
-- the light colours of `SetupSpriteLight`, taken from `Field::Light` of that hex
-  (a wide picture without sprite geometry is lit
-  [along its row](#light-of-wide-scenery) instead);
+- the strip's own light sample from `Field::Light`;
 - the transparent-egg eligibility of `IsCutByTransparentEgg`.
+
+At each shared edge, `GetLitSpriteColors` averages the light of the two
+adjacent strips' resolved `ItemStrip::Hex` values. Both sides use the same pair
+even where the footprint turns or the two hexes differ in both coordinates.
+The two outer edges use the neighbour selected by the item's `Corner`. If that
+neighbour falls outside the map, the outer edge uses the strip's own light.
+`NoLightInfluence` still disables vertex lighting. Wide scenery without sprite
+geometry can use [lighting along its row](#light-of-wide-scenery).
 
 All strips follow the hiding policy of the primary sprite, so a hidden item
 (`SetHideSprite`) is neither drawn nor hit through any strip (`SetItemOwner` is

@@ -794,10 +794,6 @@
           "source_sha256": "79481cd90d0cceee6f801417908ffd72c410047b7715585ab21fe38765235504",
           "translation": "Сопоставляет устаревшее имя свойства Item CritId с CritterId при поиске миграции Engine."
         },
-        "/symbols/@id=migration.Property.Item.CritSlot/description": {
-          "source_sha256": "f70ab0aac4f4228d0650dd84347f0e0decf2d36a4a805599fb91edbcbdf25166",
-          "translation": "Сопоставляет устаревшее имя свойства Item CritSlot с CritterSlot при поиске миграции Engine."
-        },
         "/symbols/@id=migration.Property.Item.IsColorize/description": {
           "source_sha256": "3dd5e866bb9c3553c1ba260c5a5fb131dfdb3f3592130ce7e9ba6d93dc417a22",
           "translation": "Сопоставляет устаревшее имя свойства Item IsColorize с Colorize при поиске миграции Engine."
@@ -845,10 +841,6 @@
         "/symbols/@id=migration.Property.Item.ScriptId/description": {
           "source_sha256": "5545087d8ca800be6b88f20ad5eaa430ab7a618a2ea4887c0405eb954767442a",
           "translation": "Сопоставляет устаревшее имя свойства Item ScriptId с InitScript при поиске миграции Engine."
-        },
-        "/symbols/@id=migration.Property.Item.Slot/description": {
-          "source_sha256": "aa7b2d93d259f8c595f45ca6c35328f75abff0695b22ce3bdc53503692f4d032",
-          "translation": "Сопоставляет устаревшее имя свойства Item Slot с CritterSlot при поиске миграции Engine."
         },
         "/symbols/@id=migration.Property.Item.SubItemIds/description": {
           "source_sha256": "ea3fc3461b85b45ded7e478636444e5c7033b27ed9f1c7a590a345fea5c507af",
@@ -973,14 +965,6 @@
         "/symbols/@id=script.enum-value.CritterFindType.Players/description": {
           "source_sha256": "56b77796fc12d8b8a4e249a076de60a7a8f5a4935bf0e22ec23ca89f3acdace1",
           "translation": "Выбирает существ, управляемых игроками."
-        },
-        "/symbols/@id=script.enum-value.CritterItemSlot.Inventory/description": {
-          "source_sha256": "fbeaac27c1961ccb925aa9d64e78556633a908856d18012d16daa3644901d79f",
-          "translation": "Помещает предмет в неэкипированный инвентарь существа."
-        },
-        "/symbols/@id=script.enum-value.CritterItemSlot.Outside/description": {
-          "source_sha256": "1522c8b5e577b92d1ee8fbd3426521a0973ac8ccd5851442d04a663058533987",
-          "translation": "Помечает предмет как находящийся вне принадлежащих существу слотов инвентаря."
         },
         "/symbols/@id=script.enum-value.CritterProperty.AttachMaster/description": {
           "source_sha256": "7322c3094e8eed388df1fba240578d7855801138f86b0c715e6941ef08babbe4",
@@ -2755,8 +2739,8 @@
           "translation": "Показывает точку рядом с заголовком. В контексте вкладок или docking щелчок по X выбирает вкладку, а закрытие не считается завершенным, пока приложение не перестанет отправлять вкладку. В остальных случаях X предполагает закрытие, поэтому продолжающая отправляться вкладка может появиться снова в конце панели."
         },
         "/symbols/@id=script.enum-value.ItemOwnership.CritterInventory/description": {
-          "source_sha256": "06d91df43d97fa1e6490c750a09f813d1f2a5bb82279cfbc0586693c7d8127a2",
-          "translation": "Предмет принадлежит инвентарю существа или экипированному слоту."
+          "source_sha256": "453654ae78510b45614c39f25ca08811f4f09ba89606ce0d6e5508d16856a0fb",
+          "translation": "Предмет находится непосредственно в инвентаре персонажа"
         },
         "/symbols/@id=script.enum-value.ItemOwnership.ItemContainer/description": {
           "source_sha256": "e86ee9a826ec831c9ea65e1cb9b1fc4d8be6229114e9c0eaaf41e7ac85a62e40",
@@ -2786,10 +2770,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/symbols/@id=script.enum-value.ItemProperty.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/symbols/@id=script.enum-value.ItemProperty.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -2797,10 +2777,6 @@
         "/symbols/@id=script.enum-value.ItemProperty.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/symbols/@id=script.enum-value.ItemProperty.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/symbols/@id=script.enum-value.ItemProperty.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -2977,18 +2953,6 @@
         "/symbols/@id=script.enum-value.ItemProperty.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
-          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
-          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
-          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
-          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
-          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
-          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
         },
         "/symbols/@id=script.enum-value.KeyCode.A/description": {
           "source_sha256": "8ef0bfa4c3845b2873a645d4c15ea59ae623094652c7a7aaf7eae06caec01fea",
@@ -3746,6 +3710,18 @@
           "source_sha256": "2759af16129452e482f5f9b014583adb8f5b023d5af3fdbe394751567b493af1",
           "translation": "Скрывать только стены и крыши, сохраняя передние предметы обстановки."
         },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
+          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
+          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
+          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
+          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
+          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
+          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
+        },
         "/symbols/@id=script.enum.CornerType/description": {
           "source_sha256": "b0ec3314f249c7bb40c4ff120e1f4a544ce71423f6304f21f83ba606c2078dd9",
           "translation": "Ориентация угла стены, используемая геометрией карты и отрисовкой с учётом углов."
@@ -3765,10 +3741,6 @@
         "/symbols/@id=script.enum.CritterFindType/description": {
           "source_sha256": "43171435ec6acb007f3429d4aebd7540af70770c57ab08b810b070d0a4c63284",
           "translation": "Взаимоисключающий фильтр выбора существ по принадлежности игроку или NPC."
-        },
-        "/symbols/@id=script.enum.CritterItemSlot/description": {
-          "source_sha256": "f29f77538670ad1f59d7562d6a188c9a9cf2626f55927041e682710ff4364666",
-          "translation": "Слоты предметов существа: движок называет обычный инвентарь и маркер «снаружи», остальные слоты проекты добавляют через `///@ Enum CritterItemSlot Name = Value` и настраивают параметрами Critter.CritterSlot*."
         },
         "/symbols/@id=script.enum.CritterProperty/description": {
           "source_sha256": "a72cc1c977c93feab51092dee8eecc4399a7f371188f6168437b753e2db16cc2",
@@ -3934,10 +3906,6 @@
           "source_sha256": "0b4a489e7239e3413061363346e02e3afa159f363c04be301942e2eaa4596314",
           "translation": "Сгенерированные идентификаторы свойств, экспортированных скриптовой сущностью Item. Значения назначаются в порядке экспорта и предназначены для метаданных свойств и уведомлений об изменениях."
         },
-        "/symbols/@id=script.enum.TriggerPolicyType/description": {
-          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
-          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
-        },
         "/symbols/@id=script.enum.KeyCode/description": {
           "source_sha256": "79e786a1144fcd38e8d6fb4c5e2488dab1a95681ef23e9d1804dabb859b1b6ee",
           "translation": "Идентификаторы физических клавиш по SDL scancode для событий ввода и запросов состояния клавиатуры, а также синтетическое событие Text для UTF-8 текста, вставки и переданных перетаскиванием данных."
@@ -3986,6 +3954,10 @@
           "source_sha256": "aa857e431f9b1f11a606f90fbed70a8acf6d24f1c95c1df10b5557f9f05ade67",
           "translation": "Определяет, какие спрайты перед гексом прозрачной маски она скрывает."
         },
+        "/symbols/@id=script.enum.TriggerPolicyType/description": {
+          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
+          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
+        },
         "/symbols/@id=script.event.client.Game.OnConnected/description": {
           "source_sha256": "fcb8084160528ca0654bfb15bda099693707790d364d3389b6405e6606be786a",
           "translation": "Выполняется при установлении транспортного соединения клиента."
@@ -4021,10 +3993,6 @@
         "/symbols/@id=script.event.client.Game.OnCritterIn/description": {
           "source_sha256": "f122fd2875924c2229f32b9cf43b6474694c92c3c46f5e643364781b2215d239",
           "translation": "Выполняется при входе существа в текущий набор видимых сущностей клиента."
-        },
-        "/symbols/@id=script.event.client.Game.OnCritterItemMoved/description": {
-          "source_sha256": "4b73e1c7c0b92440b48d7af00a877ee0218be31a512e1de166eb39a90e421610",
-          "translation": "Выполняется после перемещения предмета существа между слотами, где `Outside` означает локальное выбрасывание; предмет равен null, если этот клиент его не видит, а `localCall` отмечает локальное предсказание."
         },
         "/symbols/@id=script.event.client.Game.OnCritterOut/description": {
           "source_sha256": "6550f576318684ad05051af4e6711916659ebf34047fbef1ad0283f561171d2b",
@@ -4286,10 +4254,6 @@
           "source_sha256": "4443612d4229ca002186ef8acdd718cf9d35531534d321116ccad540ec81a21c",
           "translation": "Однократно выполняется перед собственным скриптом инициализации существа; `firstTime` отличает создание от восстановления."
         },
-        "/symbols/@id=script.event.server.Game.OnCritterItemMoved/description": {
-          "source_sha256": "c04a7433a79b8a085959436027b266b155b12e14d8c0230c9015007d2a98102a",
-          "translation": "Выполняется после входа предмета в инвентарь существа, выхода из него или смены слота; `fromSlot` сообщает предыдущий слот."
-        },
         "/symbols/@id=script.event.server.Game.OnCritterLoad/description": {
           "source_sha256": "c3a9bf95c2f39cb85aca37c355808e2059cdd58148bce21df5ab4592ab0808b9",
           "translation": "Выполняется после загрузки постоянного существа и перехода под владение сервера."
@@ -4341,6 +4305,14 @@
         "/symbols/@id=script.event.server.Game.OnItemInit/description": {
           "source_sha256": "29b4fccb8b8924490fcb95bc284ae20fa2a72dced530759faea78309928389a1",
           "translation": "Однократно выполняется перед собственным скриптом инициализации предмета; `firstTime` отличает создание от восстановления."
+        },
+        "/symbols/@id=script.event.server.Game.OnItemInvIn/description": {
+          "source_sha256": "9a141848c44230bc9fb0833fefb4c3ffcdd35367d9c1e55c72616412689c5c26",
+          "translation": "Вызывается после добавления предмета в инвентарь"
+        },
+        "/symbols/@id=script.event.server.Game.OnItemInvOut/description": {
+          "source_sha256": "ca011e092feacd0c31e73cf2aefe5a3708102abc63c1aa3c9ac60e4e246d6d84",
+          "translation": "Вызывается после удаления вещи из инвентаря персонажа вне процедуры его уничтожения"
         },
         "/symbols/@id=script.event.server.Game.OnLocationFinish/description": {
           "source_sha256": "298351757eabe89a9d28fb659d9be544de83727fc0dc492205da14e2c22d0113",
@@ -4486,17 +4458,13 @@
           "source_sha256": "cf607de71019d90664665934d3b33bc7df13104882119ea9ce2119d9d1fbaf94",
           "translation": "Возвращает видимый предмет инвентаря с этим идентификатором сущности или null, если предмет отсутствует."
         },
-        "/symbols/@id=script.method.client.Critter.GetItem%235042179ea08a430e/description": {
-          "source_sha256": "cde8b961cf76b154984e6c7cbdfba6e870404383da3cdd99964a35c94f32b554",
-          "translation": "Возвращает видимый предмет инвентаря с этим идентификатором прототипа, предпочитая слот Inventory для нескладываемых предметов; выбрасывает исключение при некорректном идентификаторе прототипа."
-        },
-        "/symbols/@id=script.method.client.Critter.GetItem%238eedde0030f87e84/description": {
-          "source_sha256": "8ba899f8111fe4d9af87d0876721251e5095a5cc5c3a1299f385c920fb740f94",
-          "translation": "Возвращает видимый предмет инвентаря, совпадающий с переданным прототипом, предпочитая слот Inventory для нескладываемых предметов, или null при отсутствии."
-        },
         "/symbols/@id=script.method.client.Critter.GetItems%2383c145745774df22/description": {
           "source_sha256": "8ffcf5a8d3ec94b0b73f4e81ad71579c5241719cade60b357b14f8eb18d6017b",
           "translation": "Возвращает снимок видимых предметов инвентаря, чье приводимое к целому свойство равно заданному значению."
+        },
+        "/symbols/@id=script.method.client.Critter.GetItems%23a6ae510092488b1e/description": {
+          "source_sha256": "2dbdf0189f74d47a42b6cf0c8412e4b4a0c42a0a66e359ed9e44e6496eb253dc",
+          "translation": "Возвращает все видимые вещи инвентаря с указанным идентификатором прототипа"
         },
         "/symbols/@id=script.method.client.Critter.GetItems%23b851260ade7c353c/description": {
           "source_sha256": "32df7368801c8c464a9a0835f9e44ca24b6514e3b39922322de84a67f07c0419",
@@ -4566,10 +4534,6 @@
           "source_sha256": "bf699922ce103be5dc5a76fd99e701ab91293e982832b30734f454a896feb8b6",
           "translation": "Рисует собственную модель прикреплённого криттера на объявленной кости места модели этого криттера, пока длится прикрепление.\nБросает исключение для криттера вне карты, без 3D-модели, не прикреплённого к этому криттеру, или для необъявленного места"
         },
-        "/symbols/@id=script.method.client.Critter.MoveItemLocally/description": {
-          "source_sha256": "0d72aee08246a382860b705ed6cf9c3edb343382f9522ed2c40445f57a80163b",
-          "translation": "Применяет локально предсказанные выбрасывание, перемещение между слотами или необязательный обмен слотами, вызывает OnCritterItemMoved для перемещённого предмета и обновляет визуальное представление карты и освещения; выброшенный предмет сразу покидает инвентарь, получает принадлежность Nowhere и уничтожается на границе следующего кадра, вне скриптовых вызовов; не отправляет авторитетный запрос серверу."
-        },
         "/symbols/@id=script.method.client.Critter.MoveToDir/description": {
           "source_sha256": "c33b73b10c3265719c046871a30f5c867d7c784903da68697fa9bcd2c667326a",
           "translation": "Запускает клиентское перемещение существа на карте в заданном направлении с заданной скоростью; выбрасывает исключение для существа вне карты."
@@ -4585,6 +4549,10 @@
         "/symbols/@id=script.method.client.Critter.RefreshView/description": {
           "source_sha256": "b37d96d3988fac4e412a1333201420ad831577dc72e50079a6365a72aaec2b14",
           "translation": "Повторно применяет масштаб и представление движения существа на карте и обновляет его базовую визуальную анимацию при отсутствии активной явной анимации; выбрасывает исключение вне карты."
+        },
+        "/symbols/@id=script.method.client.Critter.ReleaseDirectMove/description": {
+          "source_sha256": "76e7c16a9c93764c9216279b0b7ad4df9f9db785d11183874307754e7144cef4",
+          "translation": "Отпускает направление, удерживаемое через MoveToDir. Начатое ради него движение останавливается здесь же, как при StopMove, а заказанное с тех пор сервером продолжается. Без удерживаемого направления ничего не делает; выбрасывает исключение, если существо вне карты."
         },
         "/symbols/@id=script.method.client.Critter.RunParticle/description": {
           "source_sha256": "f4c3c7c151a7c5a26e6e1b25b281988aa0d971d169ca8241483998e256e6a747",
@@ -5381,6 +5349,10 @@
         "/symbols/@id=script.method.client.Game.SimulateKeyboardPress/description": {
           "source_sha256": "9aea84818f0faccff563c08b950f1e18e896af2ff4fdaa1c4cd0ef01d14cb217",
           "translation": "Внедряет нажатие key1, полное нажатие и отпускание key2, затем отпускание key1, пропуская каждое значение KeyCode::None и ничего не делая, если оба значения равны None."
+        },
+        "/symbols/@id=script.method.client.Game.SimulateLinkDelay/description": {
+          "source_sha256": "1a42961ff392feb49e90b652e628bf5723a0c1a70dbfd547b2c866f1bbc1b9c9",
+          "translation": "Задерживает сообщения работающего соединения в обе стороны до следующего вызова: каждое на время от половины до полного delayMs и ещё не больше чем на jitterMs."
         },
         "/symbols/@id=script.method.client.Game.SimulateMouseClick/description": {
           "source_sha256": "42e30d4db63add47ae22faeefa3bf20a4770ae1ae9e66f357ebd70621f43e244",
@@ -7410,10 +7382,6 @@
           "source_sha256": "23716647258c5b3b60553cf82da223545ad1bb2f6306d764b203ae4092505a44",
           "translation": "Привязывает существо к существу на той же карте, сначала отвязывая его от предыдущего ведущего"
         },
-        "/symbols/@id=script.method.server.Critter.ChangeItemSlot/description": {
-          "source_sha256": "359267cd4f84fe8b9925be22def0c749cba0fc0153aa351e1adcdfe17cc5675a",
-          "translation": "Перемещает предмет инвентаря в разрешённый слот существа, меняя местами находящийся там предмет и вызывая события перемещения предмета"
-        },
         "/symbols/@id=script.method.server.Critter.ChangeMovingSpeed/description": {
           "source_sha256": "4f7cac090c0b27fd39d4e99b5dfccadd3223b7102f280d04b99a0462ed4a562a",
           "translation": "Меняет скорость движения существа в пределах диапазона uint16_t"
@@ -7453,14 +7421,6 @@
         "/symbols/@id=script.method.server.Critter.GetItem%233e4a8f273e418d3b/description": {
           "source_sha256": "97685d8bdaf6edba31d9a0ea7f59c7a26d199ebb86addb16a9c056e16afdbe91",
           "translation": "Возвращает предмет инвентаря по идентификатору или null, если предмет отсутствует или идентификатор нулевой"
-        },
-        "/symbols/@id=script.method.server.Critter.GetItem%235042179ea08a430e/description": {
-          "source_sha256": "0be78af8037333967cbc8753f76819dd9b17ea8e12770d8e512c4420aef7ab4d",
-          "translation": "Возвращает предмет инвентаря с наибольшим приоритетом и указанным идентификатором прототипа"
-        },
-        "/symbols/@id=script.method.server.Critter.GetItem%238eedde0030f87e84/description": {
-          "source_sha256": "b038619f70637f5b3cd818b1a84ef31f66c1b357fd8faae4a5f683415145e178",
-          "translation": "Возвращает предмет инвентаря с наибольшим приоритетом и указанным дескриптором прототипа"
         },
         "/symbols/@id=script.method.server.Critter.GetItems%2383c145745774df22/description": {
           "source_sha256": "ec0797aaddec56182a919eb32bea0767b4674c5d0055264da6dabe121ef943e5",
@@ -7565,6 +7525,14 @@
         "/symbols/@id=script.method.server.Critter.RefreshVisibility/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
+          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
+          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
+          "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",
+          "translation": "Снимает только собственный запрос persistence этого криттера, сохраняя унаследованную persistence"
         },
         "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
           "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
@@ -8302,9 +8270,9 @@
           "source_sha256": "c6fe1f1db2f2e8f9e71456c1900337632f8426fee4e16ceaedc283972a6bb9d9",
           "translation": "Выполняет вход незалогиненного игрока во временную сессию и возвращает полученного игрока"
         },
-        "/symbols/@id=script.method.server.Game.MoveItem%232ed0d82a6f587a26/description": {
-          "source_sha256": "770b746617da189a9cfc4a8dbad3cff02fb877dff2725979e0f430766d4c13a3",
-          "translation": "Перемещает предмет в контейнер с необязательным идентификатором стопки и возвращает его"
+        "/symbols/@id=script.method.server.Game.MoveItem%23203bed7f2d6f4d70/description": {
+          "source_sha256": "c4994bd31337ad3ae967903aa3a671fbc04bb339d7ba22a42384bc793700402d",
+          "translation": "Перемещает предмет в контейнер и возвращает его"
         },
         "/symbols/@id=script.method.server.Game.MoveItem%23883528ad0763e772/description": {
           "source_sha256": "11002d55fb815788d9271041df76d076b3ff0bb78f2e11b87d9328610f519169",
@@ -8322,9 +8290,9 @@
           "source_sha256": "148a03cf143da44b3f28b3ddc54dddfb34a55d9b9d182194247311382de3f3a5",
           "translation": "Перемещает каждый ненулевой живой предмет к существу"
         },
-        "/symbols/@id=script.method.server.Game.MoveItems%238a09125d1c5aeacb/description": {
-          "source_sha256": "b669586dfdbda9785bff10fb4076271d3dd0ea69240abb092c37e82289d67f39",
-          "translation": "Перемещает каждый ненулевой живой предмет в контейнер с необязательным идентификатором стопки"
+        "/symbols/@id=script.method.server.Game.MoveItems%2393d9a4ced10e16db/description": {
+          "source_sha256": "fc808960159de4454faec7721f18eae6c24b0652c2363de155e1654fee25cfe2",
+          "translation": "Перемещает каждый ненулевой живой предмет в контейнер"
         },
         "/symbols/@id=script.method.server.Game.MoveItems%23efe80393199559d9/description": {
           "source_sha256": "469862cd87372a26b9958c5d41fd8b12fb45b55f4a84dde13e1c8e003a09008c",
@@ -8386,11 +8354,11 @@
           "source_sha256": "e3cbd4106541d43aab4ca5a88215cecb0c8c561bd45f3b8d54ca3c557c35a519",
           "translation": "Разблокирует бакет синглтона Game, сохраняя покрытие сущностей"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23bfe6263d4ff550ad/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%236029176d1f44719d/description": {
           "source_sha256": "e29478f00d9521492f49789fd9d8fdaca5335bad844077f89f66da168dd33924",
           "translation": "Создаёт предмет по дескриптору прототипа и добавляет его в контейнер"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23c6fbcb98959420b1/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%23e8b1d5e540061d17/description": {
           "source_sha256": "7bd5a2318c03cbbd6e9d76c8c6302c60fe26a86794fe819597dc0ce5d9acbacf",
           "translation": "Создаёт предмет по идентификатору прототипа и добавляет его в контейнер"
         },
@@ -8403,8 +8371,8 @@
           "translation": "Возвращает гексы, занятые этим предметом карты или статическим предметом, в том числе предметом карты-прототипа, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
         },
         "/symbols/@id=script.method.server.Item.GetItems/description": {
-          "source_sha256": "040d87aa9512ed3adbe753a8347845a9cb08b7fa6b573d49fbd2abc3724d30bc",
-          "translation": "Возвращает внутренние предметы контейнера, при необходимости ограниченные идентификатором стопки"
+          "source_sha256": "62d6563d358e173ab9dea56107c97754830f6c7dcb83a760e158dd652eab7409",
+          "translation": "Возвращает предметы, которые лежат непосредственно в этом контейнере"
         },
         "/symbols/@id=script.method.server.Item.GetMap/description": {
           "source_sha256": "30473957252a871934e3dca082227fe14656dabbad155d5c6cd30cddb60eff61",
@@ -8415,12 +8383,12 @@
           "translation": "Определяет содержащую карту и записывает гекс предмета на карте через выходной аргумент"
         },
         "/symbols/@id=script.method.server.Item.IsPublic/description": {
-          "source_sha256": "33252b37c0cb3f363af0dbfe4483ecf5b5331e6c2a36ebdf42a25ecdf0bbe8d2",
-          "translation": "Сообщает, получают ли этот предмет игроки, которые видят его владельца или гекс: предмет не скрыт и находится на гексе карты или в слоте существа, передающем публичные данные"
+          "source_sha256": "924970b55c54a9ac23e47f671088aba85f7ab313ad28d5e5fa36d7279d2a168d",
+          "translation": "Показывает, получат ли вещь игроки, которые видят владельца или гекс. Вещь должна быть нескрытой и лежать на гексе карты или в инвентаре, допускающем её показ наблюдателям"
         },
         "/symbols/@id=script.method.server.Item.RefreshVisibility/description": {
-          "source_sha256": "31928ee11627a43d43b59f6506d7c4909829ceee71de9cac1f6e371aa5220f01",
-          "translation": "Обновляет кэши видимости и блокировки карты для предмета, принадлежащего гексу карты"
+          "source_sha256": "b45df4197b21c5df794299689e55e428f3ff97d599f831ca6237330d9bcaf8cd",
+          "translation": "Заново применяет к вещи правила видимости. На гексе карты обновляет её наблюдателей и кеши блокировки, в инвентаре отправляет наблюдателям персонажа все видимые вещи, поэтому одного вызова хватает на несколько изменённых вещей"
         },
         "/symbols/@id=script.method.server.Item.SetupScript/description": {
           "source_sha256": "f84a78208fbd4cd1b256300b880cc74ef85553684eb20c9ec4de57c824d1c435",
@@ -9082,10 +9050,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/symbols/@id=script.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/symbols/@id=script.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -9093,10 +9057,6 @@
         "/symbols/@id=script.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/symbols/@id=script.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/symbols/@id=script.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -10135,8 +10095,8 @@
           "translation": "Число гексов впереди игрока, до которых сервер и наблюдатели могут проиграть план удерживаемого направления; ограничивает движение при зависании линии игрока"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetImmediateAngle/description": {
-          "source_sha256": "1442855107c6090697512226f1fb446c283b3acf03788eb9e994aec5566b61aa",
-          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу"
+          "source_sha256": "21418397484a124486851e2316e2a83f7fadde9bef835f406a5fb49cad60c99a",
+          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу; меньший, в том числе на 45 градусов между соседними клавишами, ждёт DirectMoveRetargetMinMs"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetMinMs/description": {
           "source_sha256": "94737c867ab89b4a2fe6bc33e3b24a10e0c072cdfa8cb5f1a6e177e9b5956bca",
@@ -10642,18 +10602,6 @@
           "source_sha256": "2cf833ef4fecb22fe2fb5efeaa30757a29f9c3c94f7df46e3938f28928c00064",
           "translation": "Только чтение. Корень данных для всего, что записывается во время выполнения: журналов, кеша, наложения ресурсов, самообновляемых бинарных файлов и базы данных сервера. Определяется при запуске до любого чтения с диска и потому НЕ может задаваться в конфигурационном файле: путь задаёт командная строка; иначе маркер INSTALLED рядом с исполняемым файлом выбирает системный каталог пользовательских данных плюс имя проекта (Windows %LOCALAPPDATA% или %APPDATA%; macOS/iOS ~/Library/Application Support; Linux/Android $XDG_DATA_HOME или ~/.local/share), а без маркера всё остаётся относительно рабочего каталога. Базовые ресурсы только для чтения остаются на месте, а этот каталог накладывается поверх них."
         },
-        "/symbols/@id=setting.common.Critter.CritterSlotEnabled/description": {
-          "source_sha256": "3b1383c87701b9bc85b47287988ded8193aa4dec223c2941090b3e5436252ee5",
-          "translation": "Флаги включения слотов существа"
-        },
-        "/symbols/@id=setting.common.Critter.CritterSlotMultiItem/description": {
-          "source_sha256": "81d7d7cab19efb044cf119f45f9a5568ae8c5132c73dfadf1a5d1a9f037ddbdc",
-          "translation": "Флаги поддержки нескольких предметов в слотах существа"
-        },
-        "/symbols/@id=setting.common.Critter.CritterSlotSendData/description": {
-          "source_sha256": "e344f617f1d57a27cdf05e2ddac30377ec2aeb9552091d36bce2070ed3b91588",
-          "translation": "Флаги отправки данных слотов существа"
-        },
         "/symbols/@id=setting.common.Geometry.CritterBlockHex/description": {
           "source_sha256": "b2837c05e692850cfe11e54b33477c8fb4b79ed69319f5502618c2e7cc5d775c",
           "translation": "Если true, существа блокируют гексы"
@@ -10863,8 +10811,8 @@
           "translation": "Пользовательская версия метаданных для имитации клиента, запечённого отдельно от сервера"
         },
         "/symbols/@id=setting.common.Network.LinkDelayRebaseMs/description": {
-          "source_sha256": "d09c6a0d9130b6c07624952994d85b23a317abe493f66c3682f4a82fcafdd776",
-          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, новое время прохода становится обычным"
+          "source_sha256": "0913d57043a66d2239533b542d5a989c0a3d82c26ab81c53e65c13bb21686a3d",
+          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, линия замедлилась насовсем, и новое время прохода становится обычным. Для сервера сообщение клиента опаздывает не больше, чем дольше всего молчало его соединение за это же время"
         },
         "/symbols/@id=setting.common.Network.LinkDelayWindowMs/description": {
           "source_sha256": "737a152857a726f9fda6b4709b9d4d3f85fff46db0e27ff53edbbec52897f775",
@@ -11295,8 +11243,8 @@
           "translation": "Максимальное число строк серверного лога в UI"
         },
         "/symbols/@id=setting.server.Server.MoveBridgeCatchUpMaxMs/description": {
-          "source_sha256": "f356e84be3026336bc50b3451d36ff13a66699860c35d0e3b12cbddc04c46e2b",
-          "translation": "Сколько времени ходьбы в миллисекундах существо может выиграть сразу, когда его переносят к началу нового плана игрока; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит этот путь в составе плана"
+          "source_sha256": "937592a76c25c7a5a14b3959210381e35a55f6bec69d936e4470f7d306578e5e",
+          "translation": "На сколько миллисекунд ходьбы приказы, остановки и прибытия игрока могут переставить существо с места, куда его привело его движение; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит путь к началу нового плана в составе плана, останавливается там, где оно находится на сервере, а раннее сообщение о прибытии не засчитывается"
         },
         "/symbols/@id=setting.server.Server.MoveBridgeReportHexes/description": {
           "source_sha256": "739cabff521eafd8c2911bb72cb1602a2ecd294e3efecabf96de3fd345dd5171",
@@ -11661,14 +11609,6 @@
         "/symbols/@id=script.ref-type.server.ContentUpdateSourceState/description": {
           "source_sha256": "d5a8d5d3a6b2e1cca07121c1f34ecb4d6c4ff91ae78a55496bbf90120a800b0a",
           "translation": "Неизменяемый снимок опубликованного внешнего источника и отчётов клиентов о нём в текущем окне обратной связи"
-        },
-        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
-          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
-          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
-        },
-        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
-          "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",
-          "translation": "Снимает только собственный запрос persistence этого криттера, сохраняя унаследованную persistence"
         }
       }
     },
@@ -13483,6 +13423,18 @@
     },
     "font-format": {
       "entries": {
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/name": {
+          "source_sha256": "e334449fdb818efbfb54cdb4c17b6ff1f798837c046b3638e09f1d11b081898d",
+          "translation": "Созданные контуры"
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/rationale": {
+          "source_sha256": "f5ac303111f43b35fe3ba1917c8291a2f9d2837a33c33988907dcfb4fe50d5e8",
+          "translation": "Трассированные пиксели при увеличении выглядят мягкими и неровными, а каждый размер без страйка рисуется по контурам."
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/requirement": {
+          "source_sha256": "d378f74caa1f35dbfc381209a6c2ca199c85a21980d345357413323415645655",
+          "translation": "Передайте лицо ключом --outlines FACE, чтобы взять его контуры, приведённые к единицам преобразуемого лица, вместо трассировки bitmap; глифы, которых в том лице нет, по-прежнему трассируются."
+        },
         "/authoring_rules/@id=font-format.authoring.check/name": {
           "source_sha256": "8c7424b6ca37ce0d53e7d034090877602341342c2ea7479082317e88eb73acbf",
           "translation": "Проверка актуальности"
@@ -13506,6 +13458,18 @@
         "/authoring_rules/@id=font-format.authoring.converter/requirement": {
           "source_sha256": "b35caab78b2d27ca8328800617065ca91657ef6980d38806f30bbf37457bbcaa",
           "translation": "Преобразуйте созданный bitmap-шрифт командой python BuildTools/bitmap_font_to_ttf.py SOURCE OUTPUT.ttf --family NAME; ему нужны fontTools, Pillow, numpy и potracer, а runtime и документационные gate не требуют ни одного из них."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/name": {
+          "source_sha256": "fd2cd5ee455fab93278321242d5bf9cb185cf48384d73849119d4262e715651d",
+          "translation": "Страйки для других размеров"
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/rationale": {
+          "source_sha256": "b25ad7b9d68a64cc544cb112b5589f982c02af9e391e0bcef98cde18aa13c9fb",
+          "translation": "Одно лицо рисует пиксель в пиксель каждый созданный размер, а метрики, таблицу символов и контуры по-прежнему берёт из основного источника."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/requirement": {
+          "source_sha256": "4d3eb025ae8527edf5cc2ff00a5e771ece48c561ad06f2f3f25fb9e3eccbdd94",
+          "translation": "Передайте bitmap-шрифт, нарисованный для другого размера, ключом --strike SOURCE, по одному разу на размер; размер задают высота строки и её промежуток, часть глифов основного источника можно пропустить, а глиф, которого нет в основном источнике, повтор размера и многоцветный шрифт с любой стороны отклоняются."
         },
         "/authoring_rules/@id=font-format.authoring.multi-color/name": {
           "source_sha256": "b9ccd9f67f278e333c08298aa4c262bced0628ce4594cc0a8ab270185e7591e4",
@@ -17453,10 +17417,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/properties/@id=map-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/properties/@id=map-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -17464,10 +17424,6 @@
         "/properties/@id=map-format.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/properties/@id=map-format.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/properties/@id=map-format.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -18832,16 +18788,8 @@
           "translation": "Ничего не делает, и инициализация сервера продолжается."
         },
         "/hooks/@id=native-extension.hook.ServerInitHook/description": {
-          "source_sha256": "1e4ed6eea885aac480ee4d56a2e77f541f888bf16f691f1278d661976de624db",
-          "translation": "Инициализирует принадлежащие проекту серверные сервисы и пользовательские данные движка."
-        },
-        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/default_behavior": {
-          "source_sha256": "30c14e9f615944cf6f4190ecd18879bcc76fdbf444111847f0740b1eab9b76ac",
-          "translation": "Не регистрирует внешние транспорты обновления контента; updater использует только доставку движка."
-        },
-        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/description": {
-          "source_sha256": "1fcb6b9e1c7fbfb3c7d5fb57b1092502ef217b0698fe70c43301e6283236bcef",
-          "translation": "Регистрирует проектные внешние транспорты обновления контента для каждого экземпляра updater."
+          "source_sha256": "00b78e36e61af8a6ace120c61019f49328a40eaac69e3d96975347871f7e08ee",
+          "translation": "Инициализируйте проектные серверные службы и пользовательские данные движка. Чтобы показывать наблюдателям отдельные вещи из инвентаря, зарегистрируйте SetInventoryItemVisibility до вызова Hooks.Seal()."
         },
         "/hooks/@id=native-extension.hook.SetupBakersHook/default_behavior": {
           "source_sha256": "4c53dc7581dcb6dd08df42ee3ed32c41564e56559b6f0e7f1f27359296312a19",
@@ -18896,6 +18844,14 @@
         "/scope/support_note": {
           "source_sha256": "baf95757e0bb8a33434ff05201d6e07c846e32a8bee219bb0fe749a60001cdfe",
           "translation": "Использование с совместимостью исходного кода документировано для закреплённой ревизии движка; бинарная совместимость независимо собранных компонентов не обещается."
+        },
+        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/default_behavior": {
+          "source_sha256": "30c14e9f615944cf6f4190ecd18879bcc76fdbf444111847f0740b1eab9b76ac",
+          "translation": "Не регистрирует внешние транспорты обновления контента; updater использует только доставку движка."
+        },
+        "/hooks/@id=native-extension.hook.SetupContentUpdateTransportsHook/description": {
+          "source_sha256": "1fcb6b9e1c7fbfb3c7d5fb57b1092502ef217b0698fe70c43301e6283236bcef",
+          "translation": "Регистрирует проектные внешние транспорты обновления контента для каждого экземпляра updater."
         }
       }
     },
@@ -20936,10 +20892,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/properties/@id=prototype-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/properties/@id=prototype-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -20947,10 +20899,6 @@
         "/properties/@id=prototype-format.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/properties/@id=prototype-format.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/properties/@id=prototype-format.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",

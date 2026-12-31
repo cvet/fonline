@@ -23,7 +23,7 @@ public static class MapTransition
         }
 
         // The rule reads only the critter and the immutable pad data, so it needs no further cover
-        if (pad.ExitNeedsKey && cr.GetItem(KeyPid) == null) {
+        if (pad.ExitNeedsKey && cr.GetItems(KeyPid).Count == 0) {
             Game.Log("map_transition_refused reason=no_key critter=" + cr.Id);
             return;
         }

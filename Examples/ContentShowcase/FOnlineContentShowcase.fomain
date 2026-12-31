@@ -309,11 +309,6 @@ Baking.ResourcePackMinCompressGain = 5
 Baking.BundleCompressLevel = 1
 Baking.BootstrapGameSettings =
 
-# Critter
-Critter.CritterSlotEnabled = true true
-Critter.CritterSlotSendData = false true
-Critter.CritterSlotMultiItem = true false
-
 # CritterView
 CritterView.NameOffset = 0
 

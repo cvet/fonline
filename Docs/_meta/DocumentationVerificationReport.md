@@ -1,5 +1,171 @@
 # Documentation Verification Report
 
+## 2026-12-31 - Player movement on top of 2026.1.307-dev
+
+Reviewed `8428e8c677fbcc76921d3627d35434bae8733ca2` through
+`f0ce8dc6cd76461023f1260e37fd17e12def7c6e`. The incoming change redraws the
+default font and extends its converter. It leaves the engine code, the
+protocol and saved data unchanged.
+
+The movement change orders the server's work, and reconciles what the player
+does with what the server and the other players see. It updates the server and
+client runtime guides, the pages on networking, maps and movement, rendering,
+testing, the agent host, diagnostics tools and debugging, and the changelog in
+both languages for `2026.1.308-dev`. The movement messages have new layouts, so
+the compatibility marker moves to 105. The image and model format pages take
+over the new marker. Stored data keeps its format.
+
+The inventory has 2,657 native symbols. The two additions are
+`Critter.ReleaseDirectMove` and `Game.SimulateLinkDelay`, both on the client.
+The aggregate comparison with `f0ce8dc6cd76461023f1260e37fd17e12def7c6e` found
+7 changes across 17 domains and both required dispositions.
+
+Verification covers the generated references, the Russian translations of the
+changed descriptions, documentation validation and the native audits. The whole
+set of engine unit tests passed before the rebase, which touches no engine code.
+
+## 2026-12-30 - Equipment slots and container contents on top of 2026.1.304-dev
+
+Merged the incoming range from `77b8f0816bb496e17357f766c65cc0b2e454045e` to
+`ec8d56fa410b208ad20e3caa146be722d843e63b` and moved the release notes,
+dispositions and version of both changes to `2026.1.305-dev`. The range shares
+light between the strips of an item and makes timing tests tolerate a busy
+machine. It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 81 changes across
+17 domains and all 70 required dispositions.
+
+## 2026-12-29 - Equipment slots and container contents on top of 2026.1.302-dev
+
+Merged `77b8f0816bb496e17357f766c65cc0b2e454045e` and moved the release notes,
+dispositions and version of both changes to `2026.1.303-dev`. The incoming
+commit narrows the client sprite frame of a mount whose rider has attachments.
+It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 81 changes across
+17 domains and all 70 required dispositions.
+
+## 2026-12-29 - Container contents without a native grouping key
+
+Removed `Item.ContainerStack` and the key arguments of `Game.MoveItem`,
+`Game.MoveItems`, `Item.AddItem` and `Item.GetItems` in the unreleased
+`2026.1.302-dev`. The Engine never merged items by the key, and the project now
+groups contents by its own property. The Container Transfer recipe shows this in
+both languages, and its code blocks remain contiguous parts of the checked
+Mechanics Sandbox sources. The testing, map format and changelog pages follow.
+
+The aggregate comparison with `c45891019694a28b2e00367d8e03fc56ca589a61` found
+81 changes across 17 domains and all 70 required dispositions. The inventory has
+2,655 native symbols. The 38 later built-in item property indices now move by
+two, and their dispositions state the final values.
+
+## 2026-12-28 - Equipment slots on top of 2026.1.301-dev
+
+Merged `c45891019694a28b2e00367d8e03fc56ca589a61` and moved the release notes,
+dispositions and version of the equipment slot change to `2026.1.302-dev`. The
+incoming commit repairs the Linux build and three documentation and audit
+checks. It leaves the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip found the same 69 changes across
+17 domains and all 62 required dispositions.
+
+## 2026-12-28 - Equipment slots on top of 2026.1.300-dev
+
+Merged the incoming range from `f3b42dc1bf77ab1bce202f1312dde71d6110a874` to
+`6d8e1876cf63265d451535d01603c92e352e76eb` and moved the release notes,
+dispositions and version of the equipment slot change to `2026.1.301-dev`. The
+range covers bodies over large scenery, moving copies, fading items and the
+client restart after an update. It does not use the removed slot API and leaves
+the compatibility marker at 103.
+
+The aggregate comparison with the incoming tip again found 69 changes across
+17 domains and all 62 required dispositions.
+
+## 2026-12-28 - Equipment slots on top of 2026.1.296-dev
+
+Merged the incoming range from `7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` to
+`f3b42dc1bf77ab1bce202f1312dde71d6110a874` into the equipment slot change and
+moved its release notes, dispositions and version from `2026.1.285-dev` to
+`2026.1.297-dev`. The incoming code does not use the removed slot API. The
+compatibility marker 104 and native script ABI 13 stay unclaimed upstream.
+
+The aggregate comparison with the incoming tip found 69 changes across
+17 domains and all 62 required dispositions. The inventory has 2,657 native
+symbols. Preparation checked 658 normative snippets and 5,603 translations.
+The entries below describe the revisions before the merge.
+
+## 2026-12-28 - Equipment slots as ordinary project properties
+
+Reviewed the whole `2026.1.285-dev` change against
+`7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8` and corrected its code and guides
+together. The first revision, `7212d6af6e541861f07968522df990cacb17900a`, added an
+`InventoryData` property flag and a `Critter` method that sent such values. Both are
+gone. An equipment slot is an ordinary synchronized project property, and
+`Item.RefreshVisibility()` works for an inventory item as well. The pages about
+properties, exceptions, nullability, smart pointers, prototypes and Managed C#
+returned to their previous text. The networking, runtime, map format, native
+extension and Mapper pages describe the ordinary route.
+
+A native script library can own the inventory visibility rule, and the native
+script ABI advances to version 13. The guides state that the Engine never resets
+a project value. The changelog lists both places where a project clears a slot,
+the order of the two writes in an exchange, the exact error texts and the search
+terms.
+
+The Equip Slot recipe was rewritten in both languages. One event reports the
+displaced and the equipped item, and it is also raised when an equipped item
+leaves the inventory. Its code blocks are contiguous parts of the checked
+Mechanics Sandbox sources.
+
+The aggregate comparison found 69 changes across 17 domains and all 62 required
+dispositions. Preparation checked 657 normative snippets and 5,598 translations.
+The version check and the recipe check passed.
+
+On Windows the native suites passed in an embedding project with Managed C# and
+in the validation project with AngelScript. All 32 MechanicsSandbox scenarios
+passed. The C# form of the recipe is compared with the AngelScript declarations
+and was not compiled. The rendered site was not built.
+
+## 2026-12-26 - Inventory and project equipment
+
+Compared the working changes for `2026.1.285-dev` with
+`7eeea2c7f50b1817c321e2cc1b8215a6b1e039e8`. Reviewed `Properties`,
+`ItemManager`, the server and client inventory paths, `ServerHooks`,
+the script bindings and the map override check. The Mechanics Sandbox
+defines its own equipment state and event in both scripting examples. The
+review of 2026-12-28 replaced the inventory delivery that the guides of this
+revision described.
+
+Reconciled the three incoming changes from `f984e379af` through `7eeea2c7f5`.
+Kept the event lifetime and collection writeback rules, test corrections,
+new receiver links, recipe order and property access tables. The compatibility
+marker now advances from 103 to 104. Regenerated the affected contract models
+and references. The aggregate
+comparison found 71 changes across 17 domains and all 63 required
+dispositions. The version and migration check, native extension interface
+check, four example configuration checks and AngelScript hygiene passed.
+Preparation checked 656 normative snippets and 5,599 translations.
+
+## 2026-12-29 - Item strip lighting after the mounted rider update
+
+Reviewed the incoming range from `c45891019694a28b2e00367d8e03fc56ca589a61`
+to `77b8f0816bb496e17357f766c65cc0b2e454045e`. The latter measures a mounted
+model's attachments in its active clip. Its model bounds test and exception
+review entry remain intact alongside the strip lighting changes. The incoming
+range did not alter the generated contracts.
+
+The rendering, client and item presentation guides now explain how neighboring
+strips share live light samples. The generated script type references follow
+the new source lines in `MapSprite.h`. The migration notes for 2026.1.303-dev
+cover the native rebuild. The sprite geometry format and network protocol
+are unchanged. Before integration the focused Windows run passed 47 cases,
+including the shared vertex colors and a change of corner on a visible item.
+The original patch has the same stable Git patch ID on both bases. After
+integration the contract check found no changes across the 17 domains. The
+API model, reference pages, public index, documentation validation and version
+checks passed. The native layout, module and exception checks found no errors.
+The earlier Windows test counts apply to the build before integration.
+
 ## 2026-12-27 - Direct movement after the dependency update
 
 Reviewed the incoming range from `44d9990456359ea7e7c68f7b43b4f7520be0dec0`

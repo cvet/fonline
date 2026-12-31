@@ -161,8 +161,8 @@ struct DirectionLine
 };
 
 static auto MakeDirectionLine(mpos anchor_hex, ipos16 anchor_offset, float32_t angle) -> DirectionLine;
-static auto GetDistanceFromLine(const DirectionLine& line, mpos hex) -> float32_t;
-static auto FindDirectionLineStep(mpos hex, const DirectionLine& line, float32_t angle, msize map_size) -> optional<mdir>;
+static auto GetDistanceFromLine(const DirectionLine& line, ipos32 raw_hex) -> float32_t;
+static auto FindDirectionLineStep(mpos hex, const DirectionLine& line, float32_t angle) -> mdir;
 static auto IsDirectionStepPassable(mpos hex, mdir dir, const TraceDirectionInput& input) -> bool;
 static auto FindDirectionSideStep(mpos hex, float32_t angle, const TraceDirectionInput& input) -> optional<mdir>;
 static auto EvaluateLineEndOffset(const DirectionLine& line, mpos end_hex) -> ipos16;
@@ -269,6 +269,20 @@ auto PathFinding::CheckHexWithMultihex(mpos hex, mdir dir, int32_t multihex, msi
     }
 
     return worst;
+}
+
+auto PathFinding::NormalizeStandingPlace(mpos& hex, ipos16& hex_offset, int32_t multihex, msize map_size, const function<bool(mpos)>& is_movable) -> bool
+{
+    mpos own_hex {hex};
+    auto check_hex {[&is_movable](mpos checked_hex) -> HexBlockResult { return is_movable(checked_hex) ? HexBlockResult::Passable : HexBlockResult::Blocked; }};
+
+    // A plan starts from the named hex, so the critter has to fit there by the rule its steps follow
+    auto can_enter {[own_hex, multihex, map_size, &check_hex](mpos near_hex) -> bool {
+        mdir dir {iround<int32_t>(GeometryHelper::GetDirAngle(own_hex, near_hex))};
+        return CheckHexWithMultihex(near_hex, dir, multihex, map_size, check_hex) == HexBlockResult::Passable;
+    }};
+
+    return GeometryHelper::NormalizeHexOffset(hex, hex_offset, map_size, can_enter);
 }
 
 auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
@@ -428,7 +442,7 @@ auto PathFinding::FindPath(const FindPathInput& input) -> FindPathOutput
         mpos target_hex {input.CheckTarget ? output.NewToHex : input.ToHex};
         ipos16 target_hex_offset {input.CheckTarget ? ipos16 {} : input.ToHexOffset};
         auto end_offset {EvaluateFreeMovementEndOffset(output.NewToHex, target_hex, target_hex_offset)};
-        output.EndHexOffset = end_offset.value_or(input.FromHexOffset);
+        output.EndHexOffset = end_offset.value_or(GeometryHelper::ClampHexOffset(output.NewToHex, ipos32(input.FromHexOffset)));
     }
 
     return output;
@@ -574,18 +588,14 @@ auto PathFinding::TraceDirection(const TraceDirectionInput& input) -> TraceDirec
     mpos cur_hex {input.StartHex};
 
     while (std::cmp_less(output.Steps.size(), input.MaxSteps)) {
-        optional<mdir> line_dir {FindDirectionLineStep(cur_hex, line, angle, input.MapSize)};
+        mdir line_dir {FindDirectionLineStep(cur_hex, line, angle)};
+        mpos next_hex {cur_hex};
 
-        if (line_dir.has_value()) {
-            mpos next_hex {cur_hex};
-            bool moved {GeometryHelper::MoveHexByDir(next_hex, line_dir.value(), input.MapSize)};
-            FO_VERIFY_AND_THROW(moved, "Direction trace line step left the map", cur_hex, line_dir.value());
-
-            if (IsDirectionStepPassable(next_hex, line_dir.value(), input)) {
-                output.Steps.emplace_back(line_dir.value());
-                cur_hex = next_hex;
-                continue;
-            }
+        // The edge of the map is in the way like any wall
+        if (GeometryHelper::MoveHexByDir(next_hex, line_dir, input.MapSize) && IsDirectionStepPassable(next_hex, line_dir, input)) {
+            output.Steps.emplace_back(line_dir);
+            cur_hex = next_hex;
+            continue;
         }
 
         if (!input.Slide) {
@@ -649,12 +659,7 @@ auto PathFinding::EvaluateFreeMovementEndOffset(mpos new_to_hex, mpos to_hex, ip
     int32_t ox {iround<int32_t>(factor * target_x)};
     int32_t oy {iround<int32_t>(factor * target_y)};
 
-    constexpr int32_t half_w {GameSettings::MAP_HEX_WIDTH / 2};
-    constexpr int32_t half_h {GameSettings::MAP_HEX_HEIGHT / 2};
-
-    int16_t clamped_ox {numeric_cast<int16_t>(std::clamp(ox, -half_w, half_w))};
-    int16_t clamped_oy {numeric_cast<int16_t>(std::clamp(oy, -half_h, half_h))};
-    return ipos16 {clamped_ox, clamped_oy};
+    return GeometryHelper::ClampHexOffset(new_to_hex, ipos32 {ox, oy});
 }
 
 PathSearch::PathSearch(const FindPathInput& input) :
@@ -1293,21 +1298,21 @@ static auto MakeDirectionLine(mpos anchor_hex, ipos16 anchor_offset, float32_t a
     return DirectionLine {.AnchorHex = anchor_hex, .AnchorOffset = anchor_offset, .DirX = std::cos(angle_rad), .DirY = std::sin(angle_rad)};
 }
 
-static auto GetDistanceFromLine(const DirectionLine& line, mpos hex) -> float32_t
+static auto GetDistanceFromLine(const DirectionLine& line, ipos32 raw_hex) -> float32_t
 {
-    ipos32 center {GeometryHelper::GetHexOffset(line.AnchorHex, hex)};
+    ipos32 center {GeometryHelper::GetHexOffset(ipos32(line.AnchorHex), raw_hex)};
     float32_t dx {numeric_cast<float32_t>(center.x - line.AnchorOffset.x)};
     float32_t dy {numeric_cast<float32_t>(center.y - line.AnchorOffset.y) * GeometryHelper::GetYProj()};
     return std::abs(dx * line.DirY - dy * line.DirX);
 }
 
 // Of the directions either side of the angle, the one whose next hex centre lies closest to the line, so the steps hug
-// it; a direction the angle runs exactly along stands alone. Whether that hex is free is the caller's question
-static auto FindDirectionLineStep(mpos hex, const DirectionLine& line, float32_t angle, msize map_size) -> optional<mdir>
+// it; a direction the angle runs exactly along stands alone. Whether that hex is free or on the map is the caller's question
+static auto FindDirectionLineStep(mpos hex, const DirectionLine& line, float32_t angle) -> mdir
 {
     constexpr float32_t bracket_angle {360.0f / static_cast<float32_t>(GameSettings::MAP_DIR_COUNT)};
 
-    optional<mdir> best_dir {};
+    mdir best_dir {};
     float32_t best_distance {std::numeric_limits<float32_t>::max()};
 
     for (int32_t i {0}; i < GameSettings::MAP_DIR_COUNT; i++) {
@@ -1317,14 +1322,9 @@ static auto FindDirectionLineStep(mpos hex, const DirectionLine& line, float32_t
             continue;
         }
 
-        mpos next_hex {hex};
-        bool moved {GeometryHelper::MoveHexByDir(next_hex, dir, map_size)};
-
-        if (!moved) {
-            continue;
-        }
-
-        float32_t distance {GetDistanceFromLine(line, next_hex)};
+        ipos32 next_raw_hex {ipos32(hex)};
+        GeometryHelper::MoveHexByDirUnsafe(next_raw_hex, dir);
+        float32_t distance {GetDistanceFromLine(line, next_raw_hex)};
 
         if (distance < best_distance) {
             best_dir = dir;
@@ -1382,12 +1382,7 @@ static auto EvaluateLineEndOffset(const DirectionLine& line, mpos end_hex) -> ip
     int32_t ox {iround<int32_t>(anchor_x + along * line.DirX) - end_center.x};
     int32_t oy {iround<int32_t>(anchor_y + along * line.DirY / y_proj) - end_center.y};
 
-    constexpr int32_t half_w {GameSettings::MAP_HEX_WIDTH / 2};
-    constexpr int32_t half_h {GameSettings::MAP_HEX_HEIGHT / 2};
-
-    int16_t clamped_ox {numeric_cast<int16_t>(std::clamp(ox, -half_w, half_w))};
-    int16_t clamped_oy {numeric_cast<int16_t>(std::clamp(oy, -half_h, half_h))};
-    return ipos16 {clamped_ox, clamped_oy};
+    return GeometryHelper::ClampHexOffset(end_hex, ipos32 {ox, oy});
 }
 
 static void CloseDirectionSegment(TraceDirectionOutput& output)
