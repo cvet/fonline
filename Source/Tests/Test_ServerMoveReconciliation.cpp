@@ -785,9 +785,7 @@ namespace
             }
 
             // A critter sees as far as its look distance
-            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) {
-                hooks.SetCritterVisibility("WalkRig", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; });
-            });
+            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) { hooks.SetCritterVisibility("WalkRig", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); });
         }
         WalkRig(const WalkRig&) = delete;
         WalkRig(WalkRig&&) noexcept = delete;
@@ -955,16 +953,10 @@ namespace
 
         auto StartOverdueRoute(size_t steps, timespan overdue, timespan lease = {}, uint16_t speed = SPEED, uint32_t order_seq = 7) -> ptr<MovingContext> { return StartRoute(vector<mdir>(steps, mdir {hdir::East}), {numeric_cast<uint16_t>(steps)}, overdue, lease, speed, order_seq); }
 
-        void Move(mpos start_hex, size_t steps, float64_t lease_steps = 0.0, timespan age = {})
-        {
-            SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, vector<mdir>(steps, mdir {hdir::East}), (nanotime::now() - age).milliseconds(), 0, numeric_cast<float32_t>(GetWalkTime(lease_steps).to_ms<float64_t>()));
-        }
+        void Move(mpos start_hex, size_t steps, float64_t lease_steps = 0.0, timespan age = {}) { SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, vector<mdir>(steps, mdir {hdir::East}), (nanotime::now() - age).milliseconds(), 0, numeric_cast<float32_t>(GetWalkTime(lease_steps).to_ms<float64_t>())); }
 
         // Any way, any split of it and any end, as a client that is not ours may order it
-        void Order(mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps = {}, ipos16 end_hex_offset = {}, timespan age = {})
-        {
-            SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, steps, (nanotime::now() - age).milliseconds(), 0, 0.0f, control_steps, end_hex_offset);
-        }
+        void Order(mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps = {}, ipos16 end_hex_offset = {}, timespan age = {}) { SendCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), SPEED, start_hex, steps, (nanotime::now() - age).milliseconds(), 0, 0.0f, control_steps, end_hex_offset); }
 
         void Renew(float64_t lease_steps, uint32_t order_seq) { SendCritterMoveLease(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), order_seq, numeric_cast<float32_t>(GetWalkTime(lease_steps).to_ms<float64_t>()), SPEED); }
         void Stop(mpos hex, ipos16 hex_offset = {}, timespan age = {}) { SendStopCritterMove(GetNet(), GetServer(), _map->GetId(), _walker->GetId(), hex, hex_offset, mdir {}, age); }
@@ -3235,7 +3227,6 @@ TEST_CASE("StopOnTheWayIsToldToThoseWhoNeedIt")
     WalkRig rig {};
     rig.Start();
 
-    auto server {rig.GetServer()};
     auto walker {rig.GetWalker()};
     timespan lease {WalkRig::GetWalkTime(5.0)};
     auto route {rig.StartOverdueRoute(12, lease, lease)};
@@ -3247,10 +3238,21 @@ TEST_CASE("StopOnTheWayIsToldToThoseWhoNeedIt")
     mpos client_hex {server_hex};
     bool taken {true};
 
-    SECTION("OneHexBehind") { client_hex = rig.GetWayHex(4); }
-    SECTION("OneHexAhead") { client_hex = rig.GetWayHex(6); }
-    SECTION("TwoHexesPastTheLease") { client_hex = rig.GetWayHex(7); }
-    SECTION("AtTheVeryPlace") { }
+    SECTION("OneHexBehind")
+    {
+        client_hex = rig.GetWayHex(4);
+    }
+    SECTION("OneHexAhead")
+    {
+        client_hex = rig.GetWayHex(6);
+    }
+    SECTION("TwoHexesPastTheLease")
+    {
+        client_hex = rig.GetWayHex(7);
+    }
+    SECTION("AtTheVeryPlace")
+    {
+    }
     SECTION("TwoHexesAside")
     {
         REQUIRE(GeometryHelper::MoveHexByDir(client_hex, mdir {hdir::SouthEast}, rig.GetMap()->GetSize()));

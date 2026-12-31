@@ -38,11 +38,25 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- **Introducing version and scope.** `2026.1.309-dev`, following `2026.1.308-dev`. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
+- **Introducing version and scope.** `2026.1.310-dev`, following `2026.1.309-dev`. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
 - **Detection.** Search server scripts for property writes and `SetupScript`, `AddItem` or `MakePersistent` calls on a `StaticItem`: results of `Game.GetStaticItemsForProtoMap` and the `Map.GetStaticItem*` methods, and the first argument of static item callbacks. Search exit, finish and init handlers for `Map.Regenerate()` calls that can run while the same map is being regenerated. Both cases compile and fail at run time.
 - **Steps.** Change live items instead of templates. To vary one placement per map, leave it out in `OnMapGenerate` and create an ordinary item in `OnMapInit`. Start a nested regeneration from a time event. Then rebuild the server, client, Mapper and baker from one revision and rebake all resources.
 - **Data, network and rollback.** Saved maps need no conversion: the removal list keeps its format. Items left out during generation stay absent after a rollback, because the older server reads the same list. The compatibility marker advances from `0 0 105` to `0 0 106` and the generated compatibility hash changes, so deploy all roles together.
 - **Acceptance.** `MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning`, `MapGenerateRejectsSelectionBeforeChangingTheMap`, `MapRegenerationNeedsLocationCoverOnlyForHandlers`, `MapRegenerationToleratesFinishHandlers`, `MapRemovesOnlyItsOwnStaticItems` and `ManagedEventListsCrossAsBlocksAndApplyTogether` pass.
+
+## 2026.1.309-dev - 2026-12-31
+
+### Fixed
+
+- `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.
+- The movement tests compile, in a unity build too. `Test_ClientServerMovement.cpp` names the test namespace for `MakeClientEngine` and `WaitForServerStart` and captures its constant hexes in the lambdas that use them, and `Test_ServerMoveReconciliation.cpp` no longer declares an unused `server`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.308-dev` and touches only two test sources of the movement.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous file.
+- **Acceptance.** `python3 BuildTools/buildtools.py format-source` leaves the tree unchanged, and the engine unit tests build and pass, also with `FO_UNITY_BUILD=ON`.
 
 ## 2026.1.308-dev - 2026-12-31
 

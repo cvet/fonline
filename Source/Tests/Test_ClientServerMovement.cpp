@@ -154,8 +154,8 @@ public:
         _walkerSettings {MakeWalkClientSettings(_port, link_lag)},
         _watcherSettings {MakeWalkClientSettings(_port, link_lag)},
         _server {MakeServerEngine(_serverSettings, [this](ServerHooks& hooks) { hooks.SetViewMapCritterVisibility("MovementSession", [this](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return _mapViewsShowCritters.load() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); })},
-        _walker {MakeClientEngine(_walkerSettings)},
-        _watcher {MakeClientEngine(_watcherSettings)}
+        _walker {TestClientServerIntegration::MakeClientEngine(_walkerSettings)},
+        _watcher {TestClientServerIntegration::MakeClientEngine(_watcherSettings)}
     {
     }
     MovementSession(const MovementSession&) = delete;
@@ -202,7 +202,7 @@ public:
 
     void Start()
     {
-        string startup_error {WaitForServerStart(_server)};
+        string startup_error {TestClientServerIntegration::WaitForServerStart(_server)};
         INFO(startup_error);
         REQUIRE(startup_error.empty());
 
@@ -1046,7 +1046,7 @@ TEST_CASE("WayOfAVehicleIsCorrectedLikeItsDriversOwn", "[network][movement]")
     ident_t driver_id {session.GetWalkerId()};
     ident_t vehicle_id {};
 
-    session.RunOnServer([&vehicle_id, blocked_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
+    session.RunOnServer([&vehicle_id, blocked_hex, vehicle_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
         auto map {server->EntityMngr.GetMap(walker->GetMapId())};
         auto vehicle {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
         server->MapMngr.TransferToMap(vehicle, map, vehicle_hex, mdir {}, std::nullopt);
@@ -1098,7 +1098,7 @@ TEST_CASE("HeldDirectionLeavesTheCritterSteeredBefore", "[network][movement]")
     string driver_order {strex("cr={}", driver_id)};
     ident_t vehicle_id {};
 
-    session.RunOnServer([&vehicle_id](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
+    session.RunOnServer([&vehicle_id, vehicle_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
         auto vehicle {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
         server->MapMngr.TransferToMap(vehicle, server->EntityMngr.GetMap(walker->GetMapId()), vehicle_hex, mdir {}, std::nullopt);
         vehicle_id = vehicle->GetId();
@@ -1469,7 +1469,7 @@ TEST_CASE("DirectionPressedFarFromTheCrittersHexIsAccepted", "[network][movement
 
     MovementSession session {0};
     session.Start();
-    session.RunOnServer([](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
+    session.RunOnServer([edge_hex](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
         auto map {server->EntityMngr.GetMap(walker->GetMapId())};
         FO_VERIFY_AND_THROW(map, "The walker stands on no map");
         server->MapMngr.TransferToMap(walker, map, edge_hex, mdir {}, std::nullopt);
