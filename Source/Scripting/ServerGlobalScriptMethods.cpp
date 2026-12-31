@@ -575,15 +575,15 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item
     return moved_item;
 }
 
-// Move the item into a container with an optional stack id and return it
+// Move the item into a container and return it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, ptr<Item> item, ptr<Item> toCont)
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
     ValidateEntityAccess(toCont);
 
-    return server->ItemMngr.MoveItem(item, toCont, stackId);
+    return server->ItemMngr.MoveItem(item, toCont);
 }
 
 // Move each non-null live item to a critter
@@ -644,9 +644,9 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
     }
 }
 
-// Move each non-null live item into a container with an optional stack id
+// Move each non-null live item into a container
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Item> toCont)
 {
     ValidateEntityAccess(toCont);
 
@@ -667,7 +667,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vect
             continue;
         }
 
-        server->ItemMngr.MoveItem(item, toCont, stackId);
+        server->ItemMngr.MoveItem(item, toCont);
     }
 }
 

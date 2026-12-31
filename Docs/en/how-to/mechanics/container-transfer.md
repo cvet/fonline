@@ -9,7 +9,7 @@ recipe_kind: primitive
 
 # Put and take between a critter and a container
 
-A player puts an item into a chest on the map or into a bag it carries, and takes one out again. This recipe moves items between two holders under one cover, checks reach for a chest and ownership for the item, groups contents by a section key, sends the client a snapshot of the contents, and proves with a restart that both holders and the sections come back. Capacity, sections and what a container is are project policy; the Engine stores an inner item with a grouping key and nothing more.
+A player puts an item into a chest on the map or into a bag it carries, and takes one out again. This recipe moves items between two holders under one cover, checks reach for a chest and ownership for the item, groups contents by a section property of the project, sends the client a snapshot of the contents, and proves with a restart that both holders and the sections come back. Capacity, sections and what a container is are project policy; the Engine knows which container holds an item and nothing more.
 
 | Backend | Status |
 | --- | --- |
@@ -50,12 +50,11 @@ Two holders take part in every transfer: the actor's inventory and a container t
 | `script.method.server.Game.GetDistance#3dade8869ec8c0ac` | server | Reach between the actor and a chest |
 | `script.property.Item.Ownership` | common | Tells a map chest from a carried bag; also shows where an item is after a move |
 | `script.enum-value.ItemOwnership.MapHex` | common | The placement of a chest that stands on the map |
-| `script.method.server.Item.GetItems` | server | The contents of a container, optionally one section |
-| `script.method.server.Game.MoveItem#2ed0d82a6f587a26` | server | `Game.MoveItem(item, toCont, stackId)` puts an item into a container |
+| `script.method.server.Item.GetItems` | server | The contents of a container |
+| `script.method.server.Game.MoveItem#203bed7f2d6f4d70` | server | `Game.MoveItem(item, toCont)` puts an item into a container |
 | `script.method.server.Game.MoveItem#c26f82c316789816` | server | `Game.MoveItem(item, toCr)` takes it back to a critter |
 | `script.property.Item.ContainerId` | common | The parent container while the item is inside one |
-| `script.property.Item.ContainerStack` | common | The grouping key; the recipe stores the section there |
-| `script.method.server.Item.AddItem#c6fbcb98959420b1` | server | The test creates an item directly inside a chest |
+| `script.method.server.Item.AddItem#e8b1d5e540061d17` | server | The test creates an item directly inside a chest |
 | `script.method.server.Critter.SendItems` | server | Sends a snapshot of the contents to the actor's client |
 | `script.event.client.Game.OnReceiveItems` | client | Receives the snapshot with the context value |
 | `script.method.server.Game.DestroyItem` | server | The negative control destroys a container with its contents |
@@ -70,7 +69,7 @@ Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/ContainerTransfer.fos` hold
 
 ### 1. Declare the policy data and the calls
 
-`ContainerCapacity` makes an item a container, and `StorageSection` is the grouping key an item carries. Both are authored properties; the Engine has no container flag, and `Item::AddItemToContainer` checks only that the move does not create a cycle. The remote calls name the container and the item, and `put` chooses the direction:
+`ContainerCapacity` makes an item a container, and `StorageSection` names the section an item belongs to. Both are authored properties; the Engine has no container flag and no grouping key, and `Item::AddItemToContainer` checks only that the move does not create a cycle. The remote calls name the container and the item, and `put` chooses the direction:
 
 ```angelscript
 ///@ Property Item Common int32 ContainerCapacity
@@ -153,7 +152,7 @@ Item? FindReachableContainer(Critter actor, Map map, ident containerId)
 
 ### 4. Put and take
 
-A put resolves the item only in the actor's inventory, applies the project rules, and passes the section as the stack id. A take finds the item through the covered container instead of a global id lookup:
+A put resolves the item only in the actor's inventory, applies the project rules, and moves the item. The section stays on the item, so the move does not mention it:
 
 ```angelscript
 string TryPut(Critter actor, Item container, ident itemId)
@@ -173,11 +172,15 @@ string TryPut(Critter actor, Item container, ident itemId)
         return "full";
     }
 
-    // The section is the grouping key; the engine merges nothing, so equal sections stay separate items
-    Item? moved = Game.MoveItem(item, container, any(item.StorageSection));
+    // The engine merges nothing, so equal items stay separate
+    Item? moved = Game.MoveItem(item, container);
     return moved != null ? "" : "move_failed";
 }
+```
 
+A take finds the item through the covered container instead of a global id lookup:
+
+```angelscript
 string TryTake(Critter actor, Item container, ident itemId)
 {
     // The item is found through the covered container; a global id lookup would hand back an uncovered entity
@@ -216,13 +219,13 @@ void OnReceiveItems(Item[] items, any contextParam)
 
 ## Persistence and migration
 
-Items inside a persistent container get a database record when they enter it (`Item::AddItemToContainer` in `Source/Server/Item.cpp`), and a critter's inventory is stored with the critter. The restart pair puts items into a map chest and keeps one in the critter, then a new server process finds the chest through its location: the chest still holds both items, each in its section, the critter still carries its own item, and a take then works on the restored pair. A critter unloaded and loaded in one process keeps a bag with its contents too.
+Items inside a persistent container get a database record when they enter it (`Item::AddItemToContainer` in `Source/Server/Item.cpp`), and a critter's inventory is stored with the critter. The restart pair puts items into a map chest and keeps one in the critter, then a new server process finds the chest through its location: the chest still holds both items, `GetSectionItems` finds each in its section, the critter still carries its own item, and a take then works on the restored pair. A critter unloaded and loaded in one process keeps a bag with its contents too.
 
-`Item.ContainerStack` is saved with the item, so the section numbers are saved data. Renumbering a section is a data migration, and a renamed `StorageSection` or `ContainerCapacity` needs a `Property Rename` rule ([Declare a rule for every rename, removal and move](../project/data-migrations.md#declare-a-rule-for-every-rename-removal-and-move)).
+`StorageSection` comes from the item prototype here, so renumbering a section takes effect on the next start. A project that writes the section at run time declares it `Mutable Persistent`; the numbers are then saved data and renumbering them is a data migration. A renamed `StorageSection` or `ContainerCapacity` needs a `Property Rename` rule ([Declare a rule for every rename, removal and move](../project/data-migrations.md#declare-a-rule-for-every-rename-removal-and-move)).
 
 ## Pitfalls and anti-patterns
 
-- Treating the stack id as stacking. The `Item.ContainerStack` description says the key is used to select and merge items, but no Engine code merges: two items with equal prototype and equal key stay two items, and `Item.GetItems` with a key only filters by it. The sandbox adds two ores and a herb, finds three items, finds two in the ore section, and counts any quantity in project data.
+- Expecting the Engine to stack or group. No Engine code merges items: two items with an equal prototype and an equal section stay two items, and `Item.GetItems` returns the whole contents. `GetSectionItems` in the recipe filters them by the project property. The sandbox adds two ores and a herb, finds three items and finds two in the ore section.
 - Moving a container into itself. `Game.MoveItem(bag, bag)` throws, but leaves the bag with `Ownership == Nowhere` (value `3`), no holder and not destroyed: `ItemManager::MoveItem` detaches the source before `Item::AddItemToContainer` refuses the cycle. The sandbox prints `container_transfer_self_move_state ownership=3 destroyed=false`. The recipe's no-nesting rule keeps a container out of every container, so the path is never reached; a project that allows nesting must check the cycle before the call.
 - Resolving the container or the item by a global id lookup. It can return an entity outside the cover and one the actor has no claim to. Resolve through `Critter.GetItem`, `Map.GetItem` and the covered container's `Item.GetItems`.
 - Destroying a container that still holds items. The contents are owned by the container and go with it; the negative control `destroying_the_container_destroys_its_contents` shows it. Take or move them first when they must survive.

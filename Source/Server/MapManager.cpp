@@ -808,7 +808,7 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
             auto item_cont {map->GetItem(owner_id)};
             FO_VERIFY_AND_THROW(item_cont, "Missing required item container");
 
-            item_cont->AddItemToContainer(item, any_t {string {base_item->GetContainerStack()}});
+            item_cont->AddItemToContainer(item);
             FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         }
         else {

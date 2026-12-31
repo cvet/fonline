@@ -332,13 +332,6 @@ SETTING(int32_t, Baking, BundleCompressLevel, 1); // Compression level of the di
 SETTING(vector<string>, Baking, BootstrapGameSettings); // Game settings an embedding project consumes before metadata is available (ApplicationInitHook and earlier); written to the binary config in full instead of as a sub-config delta
 SETTING_GROUP_END(Baking);
 
-///@ ExportSettings Common
-SETTING_GROUP(Critter, virtual TimerSettings, virtual NetworkSettings, virtual GeometrySettings)
-SETTING(vector<bool>, Critter, CritterSlotEnabled, true, true); // Critter slot enabled flags
-SETTING(vector<bool>, Critter, CritterSlotSendData, false, true); // Critter slot send data flags
-SETTING(vector<bool>, Critter, CritterSlotMultiItem, true, false); // Critter slot multi-item flags
-SETTING_GROUP_END(Critter);
-
 ///@ ExportSettings Client
 SETTING_GROUP(CritterView, virtual ViewSettings, virtual GeometrySettings, virtual TimerSettings)
 SETTING(int32_t, CritterView, NameOffset, 0); // Name offset value
@@ -426,7 +419,7 @@ SETTING(int32_t, Client, MoveCatchUpSmoothMaxMs, 1500); // Largest lateness in m
 SETTING_GROUP_END(Client);
 
 ///@ ExportSettings Server
-SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual CritterSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
+SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
 SETTING(string, Server, DbStorage, "Memory"); // Database storage type
 SETTING(bool, Server, ServerPropertiesPackData, true); // If true, server entities with prototypes use overlay property storage
 SETTING(bool, Server, NoStart, false); // If true, server start is disabled
@@ -457,4 +450,3 @@ SETTING_GROUP_END(Server);
 #undef SETTING
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
-

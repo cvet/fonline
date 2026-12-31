@@ -233,13 +233,10 @@ namespace AdvOps
         Item item = cr.AddItem("TestItem".hstr());
         if (item is null) return -2;
 
-        // Find item by pid
-        Item? found = cr.GetItem("TestItem".hstr());
-        if (found is null) return -3;
-        if (!(found is item)) return -4;
-
-        // Every instance of the prototype
-        if (cr.GetItems("TestItem".hstr()).length() != 1) return -5;
+        Item[] found = cr.GetItems("TestItem".hstr());
+        if (found.length() != 1) return -3;
+        if (found[0] !is item) return -4;
+        if (!cr.GetItems("TestItem2".hstr()).isEmpty()) return -5;
 
         // Has items check
         if (cr.GetItems().length() == 0) return -6;

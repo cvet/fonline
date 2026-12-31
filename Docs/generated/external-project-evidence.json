@@ -2,7 +2,7 @@
   "schema_version": 1,
   "generated_by": "BuildTools/docs_external_evidence.py",
   "source_manifest": "BuildTools/ExternalProjectEvidence.json",
-  "source_sha256": "944ffa675833fbcac562bdc20830b84277b4e94fad0c5d5a780baf9dd52b865a",
+  "source_sha256": "b742f48f90de94c06941f65334ba4f99a73835150c0f11af79ce1c81ae906d1b",
   "title": "External Project Evidence And Promotion Inventory",
   "policy": {
     "normative_boundary": "External project usage is discovery and compatibility evidence only. Engine source, tests, manifests, generated contracts, and Engine-owned examples remain normative.",
@@ -2379,7 +2379,7 @@
           "path": "Scripts/CritterActions.fos"
         }
       ],
-      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine offers no veto before a move, so the server must repeat the rule in its request handler.",
+      "reusable_claim": "Both projects restrict what a slot accepts with a rule the client also runs; the Engine does not interpret slots, so the server repeats the rule in its request handler and writes the accepted change itself.",
       "disposition": "promoted",
       "owner": "scripting",
       "priority": "P2",
@@ -2395,8 +2395,8 @@
         "scripting",
         "runtime"
       ],
-      "promotion_gate": "A real headless client sends forged equip requests and the server refuses them; a negative control shows that a script move reaches the slot before the audit repairs it.",
-      "decision": "The Engine owns the shared-rule pattern and the statement that no pre-move veto exists; the slot rules stay project policy."
+      "promotion_gate": "A real headless client sends forged equip requests, the server refuses them and the client receives the final values of the valid ones; server tests check one event for an exchange and an empty place after a transfer to another critter.",
+      "decision": "The Engine owns the shared-rule pattern and the OnItemInvIn and OnItemInvOut events; slots, their rule, their storage and the exchange stay project policy."
     },
     {
       "id": "mechanics-derived-stats",

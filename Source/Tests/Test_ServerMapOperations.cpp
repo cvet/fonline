@@ -47,7 +47,7 @@ auto Server_Map_IsMoveDestination(ptr<Map> self, mpos hex, CritterFindType findT
 auto Server_Location_Regenerate(ptr<Location> self) -> void;
 auto Server_Map_RemoveStaticItem(ptr<Map> self, ptr<StaticItem> staticItem) -> bool;
 auto Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc) -> void;
-auto Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId) -> ptr<Item>;
+auto Server_Item_AddItem(ptr<Item> self, hstring pid) -> ptr<Item>;
 auto Server_Critter_ReserveMoveDestination(ptr<Critter> self, mpos hex) -> void;
 auto Server_Critter_ClearMoveDestinationReservation(ptr<Critter> self) -> void;
 
@@ -916,7 +916,7 @@ TEST_CASE("MapGenerateRejectsSelectionBeforeChangingTheMap", "[map]")
     SECTION("a shared placement takes no script, no inner item and no persistence")
     {
         CHECK_THROWS_WITH(Server_Item_SetupScriptEx(donor_item, map_pid), Catch::Matchers::ContainsSubstring("Static item is shared between maps"));
-        CHECK_THROWS_WITH(Server_Item_AddItem(donor_item, item_proto->GetProtoId(), any_t {}), Catch::Matchers::ContainsSubstring("Static item is shared between maps"));
+        CHECK_THROWS_WITH(Server_Item_AddItem(donor_item, item_proto->GetProtoId()), Catch::Matchers::ContainsSubstring("Static item is shared between maps"));
         CHECK_FALSE(donor_item->GetInitScript());
         CHECK_FALSE(donor_item->HasInnerItems());
         CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(donor_item, true, true), Catch::Matchers::ContainsSubstring("Can't change persistence of static item"));

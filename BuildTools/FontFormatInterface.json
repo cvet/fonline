@@ -287,7 +287,27 @@
       "requirement": "Expect a single-color source to become an 8-bit EBDT/EBLC bitmap strike at the native size, which FreeType draws pixel for pixel, plus outlines traced from the glyph coverage for every other size; a no-op prep program keeps FreeType from auto-hinting the face.",
       "rationale": "The strike preserves the authored pixels at the native size in every raster mode, while the traced outlines let the same face scale to other pixel sizes.",
       "source": [
-        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["ebdt_bitmap_format_1", "eblc_index_sub_table_1", "size.bitDepth", "trace_contours", "NOOP_PREP"]}
+        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["ebdt_bitmap_format_1", "eblc_index_sub_table_1", "table.bitDepth", "trace_contours", "NOOP_PREP"]}
+      ]
+    },
+    {
+      "id": "font-format.authoring.extra-strikes",
+      "name": "Strikes for other sizes",
+      "stability": "experimental",
+      "requirement": "Pass a bitmap font drawn for another size with --strike SOURCE, once per size; its line height plus line gap names the size, it may leave out glyphs of the main source, and a glyph the main source lacks, a repeated size, or a color font on either side is rejected.",
+      "rationale": "One face then draws every authored size pixel for pixel, while its metrics, character map, and outlines still come from the main source.",
+      "source": [
+        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["\"--strike\"", "def drawn_sizes", "def build_strike", "does not have"]}
+      ]
+    },
+    {
+      "id": "font-format.authoring.authored-outlines",
+      "name": "Authored outlines",
+      "stability": "experimental",
+      "requirement": "Pass a face with --outlines FACE to take its outlines, scaled to the units of the converted face, instead of tracing the bitmap; glyphs the face lacks are still traced.",
+      "rationale": "Traced pixels look soft and uneven when enlarged, and every size without a strike is drawn from the outlines.",
+      "source": [
+        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["\"--outlines\"", "def read_outlines"]}
       ]
     },
     {
@@ -297,7 +317,7 @@
       "requirement": "Expect a source with more than the neutral grey to become COLR v0 layers over a CPAL palette, one layer per distinct pixel color made of whole-pixel rectangles, with traced silhouettes as the base glyphs.",
       "rationale": "Color layers keep the authored colors exact at the native size and scale the pixel grid at other sizes, and renderers without color support still draw the silhouettes.",
       "source": [
-        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["buildCOLR", "buildCPAL", "def color_layers", "NEUTRAL_GREY = (128, 128, 128)", "is_color = not font.grey"]}
+        {"path": "BuildTools/bitmap_font_to_ttf.py", "anchors": ["buildCOLR", "buildCPAL", "def color_layers", "NEUTRAL_GREY = (128, 128, 128)", "is_color = has_color(font)"]}
       ]
     },
     {

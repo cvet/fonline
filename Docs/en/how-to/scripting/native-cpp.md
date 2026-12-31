@@ -254,13 +254,14 @@ A Server library can answer the questions that the server asks on hot paths. Whi
 | `SetItemVisibilityHook` | `fn(map, observer, item)` returns whether the item is visible |
 | `SetViewMapCritterVisibilityHook` | `fn(map, context, hex, target)` does the same for a map view |
 | `SetViewMapItemVisibilityHook` | `fn(map, context, hex, item)` does the same for a map view |
+| `SetInventoryItemVisibilityHook` | `fn(item)` returns whether observers see an item of a critter inventory |
 
 - A hook has one owner. A second claim fails, whether it comes from the library or from a native extension.
 - A hook only reads. The host refuses writes, entity creation, events, remote calls, script functions and every method that is not exported as `ReadOnly`.
 - The hook receives entities by `const` reference, valid until it returns, and runs on any server thread.
 - `NativeApi::Geometry` computes hex distances and direction angles without host calls.
 
-An unowned hook admits every subject in full. See [Server Runtime](../../explanation/runtime/server.md) for the place of the hooks in the server.
+An unowned map or map-view hook admits every subject in full. Without an owner of the inventory hook, observers see no inventory items. See [Server Runtime](../../explanation/runtime/server.md) for the place of the hooks in the server.
 
 ## Build the libraries
 

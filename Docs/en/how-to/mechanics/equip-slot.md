@@ -4,19 +4,19 @@ title: Equip into a slot with one shared rule
 locale: en
 document_id: recipe-equip-slot
 permalink: /Docs/en/how-to/mechanics/equip-slot.html
-recipe_kind: primitive
+recipe_kind: pattern
 ---
 
 # Equip into a slot with one shared rule
 
-A player drags armor onto the armor slot. The interface must know at once whether that is allowed, and the server must decide for real. This recipe writes the rule once, compiles it for both sides, enforces it in the one server request handler, and repairs any move that bypassed that handler. It also shows the Engine fact that shapes the design: there is no event that can veto an item move before it happens.
+A player drags a second suit of armor onto an occupied slot. The project validates the request, puts the first suit back in the inventory and reports one change with both items. The same rule lets the client decline a bad drop immediately.
 
 | Backend | Status |
 | --- | --- |
 | AngelScript | `runtime-verified` |
 | Managed C# | `shape` |
 
-Runtime-verified means that the in-process scenario `equip-slot` and the scenario `equip-slot-client`, in which a real headless client connected to the server sends honest and forged requests, passed on a built and baked sandbox on a Windows host. Not verified: a Managed C# compile or run, a client interface that predicts the move locally, slots beyond the third one, and persistence of the slot across a restart.
+`equip-slot` exercises the server rules. In `equip-slot-client` a headless client requests changes and reports the resulting inventory back to the server. These scenarios run on Windows. Local prediction that writes state and restoring equipment across a restart are outside their scope.
 
 ## Source paths inspected
 
@@ -30,62 +30,52 @@ Runtime-verified means that the in-process scenario `equip-slot` and the scenari
 - `Source/Scripting/ServerCritterScriptMethods.cpp`
 - `Source/Server/CritterManager.cpp`
 - `Source/Server/Item.cpp`
-- `Source/Common/Settings.inc`
-- `Source/Common/Common.h`
+- `Source/Server/Server.cpp`
+- `Source/Server/ServerHooks.h`
 - `Docs/generated/api.json`
 
 ## Problem
 
-Armor fits the armor slot, a sword fits the main slot, a rock fits no equipment slot, and nobody may move another character's item. The client wants to grey out a wrong drop without a round trip, and the server must not trust that the client did. Which slots exist, what fits where and what equipping does to stats is game policy. What the Engine fixes is smaller: the inventory and outside slot values, a swap on single-item slots, and a post-commit event.
+The armor fits `Armor` and the sword fits `Main`. A rock fits neither. Every item can go back into the inventory. Only the owner may equip it. For this recipe each item fits at most one equipment slot, so an exchange always sends the previous occupant back to the inventory.
 
 ## Engine primitives used
 
 | Symbol | Side | Role in the recipe |
 | --- | --- | --- |
-| `script.enum.CritterItemSlot` | common | The slot type; the recipe extends it with two script-declared values |
-| `script.enum-value.CritterItemSlot.Inventory` | common | The unequipped inventory, value `0`; the always-allowed destination |
-| `script.property.Item.CritterSlot` | common | The slot an inventory item occupies; the audit reads it after a move |
 | `script.property.Item.CritterId` | common | The owning critter; the rule refuses an item that is not the actor's |
-| `script.method.server.Critter.ChangeItemSlot` | server | Moves an inventory item to an enabled slot and swaps the occupant of a single-item slot |
-| `script.event.server.Game.OnCritterItemMoved` | server | Fires after an item enters, leaves or changes slot; the audit hook |
 | `script.method.server.Player.GetControlledCritter` | server | The actor comes from the calling player |
 | `script.method.server.Critter.GetItem#3e4a8f273e418d3b` | server | Resolves the claimed id only inside the actor's inventory |
 | `script.method.client.Game.Chosen` | client | The client's own critter for the shared rule |
-| `setting.common.Critter.CritterSlotEnabled` | common setting | Enables slots by index; the script-declared slot needs its entry |
+| `script.method.server.Critter.GetItem#20907df3571a66a9` | server | Looks up the current occupant by an integer property |
+| `script.event.server.Game.OnItemInvOut` | server | Clears the position of equipment that leaves the inventory with its item |
 
-The `///@ Enum`, `///@ Property` and `///@ RemoteCall` lines are project metadata, and `[[ServerRemoteCall]]`, `[[ClientRemoteCall]]`, `[[Event]]`, `[[ModuleInit]]`, `Player.ServerCall`, `Player.ClientCall` and the client getter `CurPlayer` are backend built-ins; they are outside the API model. The remote-call grammar is in [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar), the request pattern in the [validated action recipe](validated-action.md).
+The script declares `Game.OnEquipmentChanged`. Both backends provide the event and remote-call attributes, `Player.ServerCall` and `Player.ClientCall`. See [Remote Calls](../../reference/scripting/remote-calls.md#declaration-grammar).
 
 ## Minimal example
 
-Under `Examples/MechanicsSandbox/`: `Scripts/Recipes/EquipSlot.fos` holds the declarations, the shared rule, the server request path, the audit and the client call; `Content/EquipSlot.fopro` the item prototypes; `FOnlineMechanicsSandbox.fomain` the slot setting; `Scripts/Tests/Test_EquipSlot.fos` the scenarios and the client drill; `Managed/Recipes/EquipSlot.cs` the Managed C# shape. [Test route](#test-route) has the commands.
+Under `Examples/MechanicsSandbox`, read `Scripts/Recipes/EquipSlot.fos` with `Content/EquipSlot.fopro`. `Scripts/Tests/Test_EquipSlot.fos` exercises the rule and `Managed/Recipes/EquipSlot.cs` shows its C# counterpart.
 
 ## Step by step
 
 ### 1. Declare the slot, the item data and the calls
 
-The engine enum has only `Inventory = 0` and `Outside = 255`; equipment slots are script-declared values. `Main = 1` names the slot that the default slot settings already enable, and `Armor = 2` is the third slot. `EquipSlot` is an authored `Common` property, so both sides read the slot an item fits. The remote calls carry the item id and the wanted slot, nothing else, so every body is exactly nine bytes, one `ident` plus one enum byte, and the server derives that bound without a declared limit:
+`EquipSlot` comes from the prototype. `EquippedAt` holds the current position. Its zero value means plain inventory. `OwnerSync` delivers every write to the owner and to nobody else. `Persistent` saves the value with a persistent item.
 
 ```angelscript
-///@ Enum CritterItemSlot Main = 1
-///@ Enum CritterItemSlot Armor = 2
+///@ Enum EquipmentSlot Inventory = 0
+///@ Enum EquipmentSlot Main = 1
+///@ Enum EquipmentSlot Armor = 2
 
-///@ Property Item Common CritterItemSlot EquipSlot
+///@ Property Item Common EquipmentSlot EquipSlot
+///@ Property Item Common EquipmentSlot EquippedAt Mutable OwnerSync Persistent
 
-///@ RemoteCall Server EquipItem(ident itemId, CritterItemSlot slot)
+///@ Event Server Game OnEquipmentChanged(Critter cr, EquipmentSlot slot, Item? removed, Item? equipped)
+
+///@ RemoteCall Server EquipItem(ident itemId, EquipmentSlot slot)
 ///@ RemoteCall Client EquipResult(ident itemId, bool accepted)
 ```
 
-### 2. Enable the slot in configuration
-
-`ChangeItemSlot` refuses a slot that `Critter.CritterSlotEnabled` does not enable. The default setting lists two entries, so the third needs the line below:
-
-```ini
-Critter.CritterSlotEnabled = true true true
-```
-
-Two sibling settings are indexed the same way and have no entry for slot `2`: `Critter.CritterSlotMultiItem` (default `true false`) then treats the new slot as single-item, so a second item swaps the first one out, and `Critter.CritterSlotSendData` (default `false true`) keeps its contents away from observers, who receive only the slots listed as `true` there (`Item::CanSendItem` in `Source/Server/Item.cpp`).
-
-### 3. Author which slot an item fits
+### 2. Author which slot an item fits
 
 ```ini
 # Armor goes to the Armor slot, a sword to Main, a rock to no equipment slot at all
@@ -98,20 +88,20 @@ EquipSlot = Armor
 
 The sword prototype sets `EquipSlot = Main`; the rock sets nothing, and its value is the default `0`, the plain inventory.
 
-### 4. Write the rule once
+### 3. Write the rule once
 
-The rule has no side-specific data: `Item.CritterId` and `EquipSlot` exist on both sides, so one function serves the interface and the server:
+Both sides can read `Item.CritterId` and `EquipSlot`. The client can therefore check the same condition before sending a request.
 
 ```angelscript
 // The one rule, compiled for both sides: the UI predicts exactly what the server will decide
-bool CanEquip(Critter cr, Item item, CritterItemSlot slot)
+bool CanEquip(Critter cr, Item item, EquipmentSlot slot)
 {
     if (item.CritterId != cr.Id) {
         return false;
     }
 
     // Putting an item back in the plain inventory is always allowed
-    if (slot == CritterItemSlot::Inventory) {
+    if (slot == EquipmentSlot::Inventory) {
         return true;
     }
 
@@ -119,14 +109,14 @@ bool CanEquip(Critter cr, Item item, CritterItemSlot slot)
 }
 ```
 
-### 5. Enforce it in the request handler
+### 4. Enforce it in the request handler
 
-The server derives the actor from the player, resolves the item only in that actor's inventory, runs the rule, and only then changes the slot. A refusal logs its reason and replies `false` without telling the client more:
+Resolve the item through the controlled critter. Even a direct server caller of `TryEquip` goes through the same check. `Refuse` logs the reason and replies with `EquipResult(itemId, false)`.
 
 ```angelscript
 // The only request path: the engine supplies the player, the critter and its inventory are derived from it
 [[ServerRemoteCall]]
-void EquipItem(Player player, ident itemId, CritterItemSlot slot)
+void EquipItem(Player player, ident itemId, EquipmentSlot slot)
 {
     Critter? cr = player.GetControlledCritter();
     if (cr == null) {
@@ -141,49 +131,83 @@ void EquipItem(Player player, ident itemId, CritterItemSlot slot)
         return;
     }
 
-    if (!CanEquip(cr, item, slot)) {
+    if (!TryEquip(cr, item, slot)) {
         Refuse(player, itemId, "slot_rule");
         return;
     }
 
-    cr.ChangeItemSlot(itemId, slot);
     Game.Log("equip_slot_accepted item=" + itemId.value + " slot=" + int(slot));
     player.ClientCall.EquipResult(itemId, true);
 }
-
-void Refuse(Player player, ident itemId, string reason)
-{
-    Game.Log("equip_slot_refused reason=" + reason + " player=" + player.Id.value + " item=" + itemId.value);
-    player.ClientCall.EquipResult(itemId, false);
-}
 ```
 
-### 6. Audit after the commit
+### 5. Change both items, then report once
 
-The Engine cannot ask the script before a move, so the audit subscribes to the event that fires after it. It repairs only moves that bypassed the handler, for example a project script that calls `ChangeItemSlot` directly:
+The operation refuses invalid moves before writing anything. A repeated request for the current position succeeds without another update. The owner receives the writes in the order in which the server makes them, so the occupant comes first. After both values are final the project fires one event with the item that left the slot and the item that took it.
 
 ```angelscript
-// The engine fires this after the move is committed, so it cannot veto: it repairs a move that bypassed the request path
-[[Event]]
-void OnCritterItemMoved(Critter cr, Item item, CritterItemSlot fromSlot)
+bool TryEquip(Critter cr, Item item, EquipmentSlot slot)
 {
-    // An item that left the inventory has no slot to audit
-    if (item.CritterId != cr.Id || CanEquip(cr, item, item.CritterSlot)) {
-        return;
+    if (!CanEquip(cr, item, slot)) {
+        return false;
     }
 
-    Game.Log("equip_slot_repaired item=" + item.Id.value + " slot=" + int(item.CritterSlot));
-    cr.ChangeItemSlot(item.Id, CritterItemSlot::Inventory);
+    EquipmentSlot previous = item.EquippedAt;
+    if (previous == slot) {
+        return true;
+    }
+
+    if (slot == EquipmentSlot::Inventory) {
+        item.EquippedAt = slot;
+        Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+        return true;
+    }
+
+    // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
+    Item? occupant = cr.GetItem(ItemProperty::EquippedAt, int(slot));
+    if (occupant != null) {
+        occupant.EquippedAt = EquipmentSlot::Inventory;
+    }
+
+    // The owner receives the writes in this order, so the slot is empty before the new item takes it
+    item.EquippedAt = slot;
+
+    Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
+    return true;
 }
 ```
 
-### 7. Predict on the client
+Worn equipment also leaves the slot when its item leaves the inventory. `OnItemInvOut` reads the last position, clears it and fires the same event.
+
+```angelscript
+[[ModuleInit]]
+void InitEquipSlot()
+{
+    Game.OnItemInvOut.Subscribe(OnItemInvOut);
+}
+
+// Worn equipment can also leave with its item, for example in a transfer. The value stays on the item until
+// the project clears it, and the next owner would receive the item as equipped
+[[Event]]
+void OnItemInvOut(Critter cr, Item item)
+{
+    EquipmentSlot previous = item.EquippedAt;
+    if (previous != EquipmentSlot::Inventory) {
+        item.EquippedAt = EquipmentSlot::Inventory;
+        Game.OnEquipmentChanged.Fire(cr, previous, item, null);
+    }
+}
+```
+
+The Engine does not know that `EquippedAt` belongs to an inventory and never changes it. While the previous owner is being destroyed it also skips `OnItemInvOut`: clear the position in `OnCritterFinish` if that handler hands worn items to somebody else.
+
+### 6. Predict on the client
 
 The client runs the same rule against its chosen critter before it sends anything, then sends the request and waits for the reply; it does not move the item itself:
 
 ```angelscript
 // The client asks only for what the shared rule allows; the server repeats the check
-void RequestEquip(Item item, CritterItemSlot slot)
+void RequestEquip(Item item, EquipmentSlot slot)
 {
     if (!CanEquip(Chosen, item, slot)) {
         Game.Log("equip_slot_client_refused item=" + item.Id.value);
@@ -202,53 +226,29 @@ void EquipResult(ident itemId, bool accepted)
 
 ## Authority and sync
 
-- The server decides. The actor is `Player.GetControlledCritter()`, and the item is resolved with `Critter.GetItem(itemId)`, which finds only the actor's own inventory: another critter's item is not reachable by id, so `not_owned` costs no extra check.
-- The handler enters with the player and its controlled critter covered, which covers the critter's inventory, and `ChangeItemSlot` touches only that critter and its items. No `Game.Sync` is needed; a rule that reads another entity needs one ([Lock several entities for one action](cover-transactions.md)).
-- The client's check is a convenience. It runs on data the client owns, and a modified client can skip it, which is why the server repeats it on its own data.
-- Observers see an equipped item only when `Critter.CritterSlotSendData` has `true` at its index; the owner receives every enabled slot.
-- The same rule covers an item that travels with an observed event: `Player::Send_MoveItem` gives an observer the moved item's id only when `Item::CanSendItem(true)` holds for it, and sends the slot change without the item otherwise, so the observer's `OnCritterItemMoved` receives no item. A project payload sent to observers through `Critter.ObserversClientCall` can apply the same check with `Item.IsPublic()`.
+The server derives the actor with `Player.GetControlledCritter()` and resolves the id with `Critter.GetItem(itemId)`. The player, controlled critter and inventory are covered at handler entry. A rule that reads another entity may need [additional cover](cover-transactions.md).
+
+An ordinary property update sends each new `EquippedAt` to the owner. This sandbox shows no equipment to other players. To show it, declare the property `PublicSync`, admit worn items in the [inventory visibility rule](../../explanation/runtime/server.md#bounded-map-views) and call `item.RefreshVisibility()` once after both writes, because the writes changed the answer of the rule. `OnEquipmentChanged` is a local server event.
 
 ## Persistence and migration
 
-`Item.CritterSlot` is a persistent core property, so an equipped item keeps its slot in its record; the sandbox does not restart-test that, because the recipe claim is the rule, not the storage. `EquipSlot` is authored and not saved.
-
-A script-declared enum value is a saved-data identity: its number and name are what a stored slot means. Never reuse number `2` for another meaning, and rename a value with an `Enum` rule ([Declare a rule for every rename, removal and move](../project/data-migrations.md#declare-a-rule-for-every-rename-removal-and-move)). Turning a slot off in `Critter.CritterSlotEnabled` later does not move the items stored in it: `Item::CanSendItem` stops sending them, so migrate them to `Inventory` first.
+Keep `EquipmentSlot` names and values stable. Use an `Enum` migration rule when renaming a saved value. When retiring a position, migrate every stored item that uses it before removing its declaration. See [saved data and content](../project/data-migrations.md).
 
 ## Pitfalls and anti-patterns
 
-- Waiting for a veto event. `api.json` has no event that runs before an item move; `Game.OnCritterItemMoved` fires after the slot is committed. The sandbox registers a highest-priority probe, and it already sees the rule-breaking slot when a script moves the armor to `Main`. The rule belongs in the request handler, with the audit as a safety net.
-- Trusting the client rule. The sandbox client skips the rule and sends a rock to Armor, armor to Main and a bystander's armor; the server refuses them with `slot_rule`, `slot_rule` and `not_owned`, and accepts the two honest requests.
-- Adding an enum value without enabling the slot. `ChangeItemSlot` then throws `Slot is not allowed` and changes nothing (the test uses slot `3`, which no setting enables); the Engine does not infer slots from script enums.
-- An audit that does not terminate. Moving an item from inside `Game.OnCritterItemMoved` fires the event again, and a swap on a single-item slot fires it for both items. The audit above ends because the repair target, `Inventory`, always passes the rule.
-- A rule that reads server-only data. The client would compute a different answer or fail to read it; keep the shared function to properties both sides receive.
-- Putting display text in the reply. Reply with a code or a `TextPackKey`, as the [validated action recipe](validated-action.md#how-a-larger-project-extends-it) says.
+- Keep every equip path in `TryEquip`. Direct assignment skips the rule and `OnEquipmentChanged`.
+- Repeat the rule on the server. The server refuses the rock and the misplaced armor with `slot_rule` and another actor’s item with `not_owned`.
+- Write the displaced item before the new one. In the other order the client sees two suits of armor in one slot for a moment.
+- `Game.CloneItem` copies `EquippedAt` with the other properties. A project that clones worn items clears it in `OnItemInit` when `firstTime` is true.
+- Use the project event for effects that need the final pair. Individual property callbacks run per write.
 
 ## Test route
 
-The scenario `equip-slot` runs `-Testing.Filter equip_slot.` on `RecipeTests`. Its negative control moves armor to `Main` with a direct `ChangeItemSlot` call and shows that the Engine accepts it and the audit repairs it:
-
-```angelscript
-// Negative control: the engine runs no rule of its own, so a script that skips the request path moves anything anywhere
-void EngineAcceptsAScriptMoveAndTheAuditRepairsIt(Testing::TestContext ctx)
-{
-    Map map = Sandbox::CreateMap();
-    Critter cr = map.AddCritter(Sandbox::NpcPid, NpcHex, mdir(0));
-    Item armor = cr.AddItem(ArmorPid);
-
-    cr.TestProbeSlot = -1;
-    cr.ChangeItemSlot(armor.Id, CritterItemSlot::Main);
-
-    Testing::ExpectEq(ctx, cr.TestProbeSlot, int(CritterItemSlot::Main), "The engine committed the rule-breaking move before any audit ran");
-    Testing::Expect(ctx, armor.CritterSlot == CritterItemSlot::Inventory, "The post-commit audit put the item back");
-
-    Game.DestroyLocation(map.GetLocation());
-}
-```
-
-The scenario `equip-slot-client` starts the server with `RecipeNetworkTests` and `-Testing.Filter equip_slot_client.`, waits for `equip_slot_waiting_for_client`, then starts a headless client with `RecipeClient`, as in the [validated action test route](validated-action.md#test-route). The client first applies the shared rule locally to the rock, then sends three forged requests that skip the rule, two honest ones and a final `EquipDrillSent`; one connection's handlers run in arrival order, so that last call is processed after the five requests. Run every sandbox scenario from `Examples/MechanicsSandbox` with `python validate.py` on Windows (PowerShell) or `python3 validate.py` on Linux (bash); the run passes when `BuildTools/gameplay_test_runner.py` reports `status=passed` for every scenario and exits with `0`. Required markers include:
+Run `python validate.py` from `Examples/MechanicsSandbox` on Windows or `python3 validate.py` on Linux. `equip-slot` checks refusal, idempotency, transfer and both values visible to the event handler. `equip-slot-client` starts after `equip_slot_waiting_for_client`, sends three invalid and two valid requests and checks the owner’s resulting inventory. The server waits for `EquipmentChecked` before passing the test. Required markers include
 
 ```text
-equip_slot_repaired item=
+[Testing] PASS equip_slot.exchange_publishes_the_complete_result
+[Testing] PASS equip_slot.refusal_and_transfer_preserve_ownership_rules
 equip_slot_client_refused item=
 equip_slot_refused reason=slot_rule
 equip_slot_refused reason=not_owned
@@ -258,32 +258,25 @@ equip_slot_accepted item=
 
 ## Managed C#
 
-Status `shape`: an Engine test parses `Managed/Recipes/EquipSlot.cs` and compares its `///@` lines with the AngelScript module, which are identical; no Engine lane compiles or runs it. The audit keeps its structure with `[RequiresCover]` on its entity parameters, and the handler is `internal` ([Managed C# authoring shape](../scripting/managed-csharp.md#authoring-shape)):
+The `shape` check compares the metadata declarations with AngelScript. It does not compile or run C#. The managed file contains the same functions and works under the caller’s cover.
 
 ```csharp
-    // The engine fires this after the move is committed, so it cannot veto: it repairs a move that bypassed the request path
-    [Event]
-    internal static void OnCritterItemMoved([RequiresCover] Critter cr, [RequiresCover] Item item, CritterItemSlot fromSlot)
-    {
-        // An item that left the inventory has no slot to audit
-        if (item.CritterId != cr.Id || CanEquip(cr, item, item.CritterSlot)) {
-            return;
+        // Each prototype fits only one equipment slot, so an occupant always goes back to the inventory
+        Item? occupant = cr.GetItem(ItemProperty.EquippedAt, (int)slot);
+        if (occupant != null) {
+            occupant.EquippedAt = EquipmentSlot.Inventory;
         }
 
-        Game.Log("equip_slot_repaired item=" + item.Id + " slot=" + (int)item.CritterSlot);
-        cr.ChangeItemSlot(item.Id, CritterItemSlot.Inventory);
-    }
-```
+        // The owner receives the writes in this order, so the slot is empty before the new item takes it
+        item.EquippedAt = slot;
 
-The client reads `Game.Chosen` and `Game.CurPlayer` as properties. A project on the managed backend must run the same client drill before relying on this shape.
+        Game.OnEquipmentChanged.Fire(cr, slot, occupant, item);
+        return true;
+```
 
 ## How a larger project extends it
 
-- **More slots.** Add one enum value and one entry per slot to the three settings, and migrate saved slots when a number changes meaning. No slot beyond index `2` was run.
-- **Rule as data.** Replace the single `EquipSlot` value with a component or catalog row that lists allowed slots and requirements, and keep `CanEquip` as the one reader ([property components](../content/prototype-format.md#property-components)).
-- **Prediction.** A client that moves the item before the reply arrives must undo it on a refusal; the recipe leaves the interface in its old state until the reply.
-- **Consequences.** Stats from equipment are [derived values](derived-stats.md) recomputed from the equipped items, not a number added at equip time.
-- **What stays in the game project.** Slot names, what fits where, equip cost and time, and the item data.
+When an item fits more than one position, validate where the displaced item goes before the first write. A move between two equipment positions changes both, so fire the event for each one. Keep bonuses as [derived values](derived-stats.md) computed from the resulting equipment.
 
 ## See also
 

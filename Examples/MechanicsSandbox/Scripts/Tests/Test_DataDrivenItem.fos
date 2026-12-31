@@ -144,10 +144,11 @@ void RestoredItemKeepsItsCharges(Testing::TestContext ctx)
     location.MakePersistent(true);
 
     ident crId = cr.Id;
+    ident tonicId = tonic.Id;
     Game.UnloadCritter(cr);
 
     Critter restored = Game.LoadCritter(crId, false, map);
-    Item? restoredTonic = restored.GetItem(TonicPid);
+    Item? restoredTonic = restored.GetItem(tonicId);
     if (restoredTonic == null) {
         Testing::Fail(ctx, "The inventory item did not come back with its critter");
         return;
@@ -202,11 +203,12 @@ void VerifyRestoredCharges(any value)
     }
 
     Critter cr = critters[0];
-    Item? tonic = cr.GetItem(TonicPid);
-    if (tonic == null) {
-        Testing::Fail(ctx, "The saved item was not loaded with its critter");
+    Item[] tonics = cr.GetItems(TonicPid);
+    if (!Testing::ExpectEq(ctx, tonics.length(), 1, "The saved item was loaded once with its critter")) {
         return;
     }
+
+    Item tonic = tonics[0];
 
     Testing::Expect(ctx, tonic.HasRemedy, "The restored item still carries the component");
     Testing::ExpectEq(ctx, tonic.Remedy.Restore, 30, "The authored value comes from the prototype");

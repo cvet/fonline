@@ -749,6 +749,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         // The hooks of the role get typed setters over lent entities, and value types keep the engine layout
         CHECK(api.find("void SetCritterVisibilityHook(Fn fn) const") != string::npos);
         CHECK(api.find("void SetViewMapItemVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("void SetInventoryItemVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("Detail::LentEntity<Item> item {instance, args.Entities[0]};") != string::npos);
         CHECK(api.find("Detail::LentEntity<Critter> observer {instance, args.Entities[1]};") != string::npos);
         CHECK(api.find("mpos hex {.x = static_cast<int16_t>(args.Values[0]), .y = static_cast<int16_t>(args.Values[1])};") != string::npos);
         CHECK(api.find("static_assert(sizeof(mpos) == 4);") != string::npos);

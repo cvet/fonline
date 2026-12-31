@@ -46,7 +46,7 @@ FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 
 // Create an item from a prototype id and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId = any_t {})
+FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid)
 {
     RequireLiveItem(self);
 
@@ -58,12 +58,12 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hs
     }
 
     auto item {self->GetEngine()->ItemMngr.CreateItem(pid, nullptr)};
-    return self->AddItemToContainer(item, stackId);
+    return self->AddItemToContainer(item);
 }
 
 // Create an item from a prototype descriptor and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto, any_t stackId = any_t {})
+FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto)
 {
     RequireLiveItem(self);
 
@@ -72,14 +72,14 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, pt
     }
 
     auto item {self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr)};
-    return self->AddItemToContainer(item, stackId);
+    return self->AddItemToContainer(item);
 }
 
-// Return inner items of this container, optionally limited to a stack id
+// Return the items directly inside this container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self, any_t stackId = any_t {})
+FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self)
 {
-    vector<ptr<Item>> items {self->GetInnerItems(stackId)};
+    vector<ptr<Item>> items {self->GetInnerItems()};
 
     return items;
 }
@@ -122,14 +122,14 @@ FO_SCRIPT_API vector<mpos> Server_Item_GetFootprintHexes(ptr<Item> self)
     return self->GetFootprintHexes();
 }
 
-// Reports whether players who see the holder or the hex receive this item: not hidden, and on a map hex or in a critter slot that sends public data
+// Reports whether players who see the holder or the hex receive this item: not hidden, and on a map hex or in an inventory that admits the item to observers
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Item_IsPublic(ptr<Item> self)
 {
     return self->CanSendItem(true);
 }
 
-// Refresh map visibility and blocking caches for an item owned by a map hex
+// Ask the visibility rules about the item again: on a map hex refresh its observers and the blocking caches, in a critter inventory send every visible item to the observers of the critter, so one call covers several changed items
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
 {
@@ -139,6 +139,12 @@ FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
         ValidateEntityAccess(map);
         map->ChangeViewItem(self);
         map->RecacheHexFlags(self->GetHex());
+    }
+    else if (self->GetOwnership() == ItemOwnership::CritterInventory) {
+        auto cr {self->GetParent<Critter>()};
+        FO_VERIFY_AND_THROW(cr, "Critter ownership without a critter instance");
+        ValidateEntityAccess(cr);
+        cr->Broadcast_Inventory();
     }
 }
 

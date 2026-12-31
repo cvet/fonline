@@ -40,6 +40,7 @@ auto GetNativeScriptHooks() -> const vector<NativeScriptHookDesc>&
         {.Id = FO_NATIVE_HOOK_SERVER_ITEM_VISIBILITY, .Role = "Server", .Name = "ItemVisibility", .Result = "bool", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Critter", .Name = "observer"}, {.Type = "Item", .Name = "item"}}},
         {.Id = FO_NATIVE_HOOK_SERVER_VIEW_MAP_CRITTER_VISIBILITY, .Role = "Server", .Name = "ViewMapCritterVisibility", .Result = "CritterVisibilityMode", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Entity", .Name = "context", .Nullable = true}, {.Type = "mpos", .Name = "hex"}, {.Type = "Critter", .Name = "target"}}},
         {.Id = FO_NATIVE_HOOK_SERVER_VIEW_MAP_ITEM_VISIBILITY, .Role = "Server", .Name = "ViewMapItemVisibility", .Result = "bool", .Params = {{.Type = "Map", .Name = "map"}, {.Type = "Entity", .Name = "context", .Nullable = true}, {.Type = "mpos", .Name = "hex"}, {.Type = "Item", .Name = "item"}}},
+        {.Id = FO_NATIVE_HOOK_SERVER_INVENTORY_ITEM_VISIBILITY, .Role = "Server", .Name = "InventoryItemVisibility", .Result = "bool", .Params = {{.Type = "Item", .Name = "item"}}},
     };
 
     return hooks;

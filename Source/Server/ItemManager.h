@@ -37,7 +37,7 @@ public:
     void DestroyItem(ptr<Item> item);
     auto MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>;
     auto MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>;
-    auto MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack_id) -> nptr<Item>;
+    auto MoveItem(ptr<Item> item, ptr<Item> to_cont) -> nptr<Item>;
 
 private:
     auto GetItemHolder(ptr<Item> item) -> ptr<Entity>;

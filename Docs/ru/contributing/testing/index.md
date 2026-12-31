@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"94cf2a55f58460bb0ec9a901722e46074ce2a09d7f5e1a72e3e11eba5d82102a"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"ccb5072aca2e690da86c7bc129ba559be8af374cdbdb33623a2d248c7b36a30e"} -->
 > Документация принадлежит движку. Страница описывает тестовое приложение движка, сгенерированные цели тестов и покрытия, а также группы наборов `Source/Tests/Test_*.cpp` по областям ответственности. Полный список файлов тестов содержит сгенерированная [опись исходников](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Назначение
@@ -317,7 +317,7 @@ python BuildTools/docs_inventory.py --check
 - `Source/Tests/Test_NetworkServer.cpp`
 - `Source/Tests/Test_NetworkUdp.cpp`
 - `Source/Tests/Test_ServerEngine.cpp`
-- `Source/Tests/Test_ServerEntityLoading.cpp` — `ServerContainerSectionMoveSurvivesReload` кладёт два предмета одного прототипа в одну секцию сумки. Тест переносит один предмет в другую секцию той же сумки и сверяет идентификаторы из `Item.GetItems` до выгрузки владельца и после его загрузки. Ключи секций фильтруют экземпляры. Правила слияния стопок задаёт проект.
+- `Source/Tests/Test_ServerEntityLoading.cpp` — `ServerContainerMoveSurvivesReload` кладёт два предмета одного прототипа в одну сумку. Тест повторяет перенос одного из них в ту же сумку, переносит его в другую и сверяет идентификаторы из `Item.GetItems` до выгрузки владельца и после его загрузки. Правила группировки и слияния стопок задаёт проект.
 - `Source/Tests/Test_ServerEventContracts.cpp`
 - `Source/Tests/Test_ServerItems.cpp` — `ServerItemDetachedMoves` меняет свойство предмета перед копированием, отдельно проверяет копию и оригинал и убеждается, что при отказе в копировании или циклическом переносе вложенные предметы остаются у своих владельцев.
 - `Source/Tests/Test_ServerMapOperations.cpp`

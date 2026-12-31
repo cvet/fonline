@@ -167,7 +167,7 @@ TEST_CASE("LoadUnloadCritter")
         auto container {server->ItemMngr.CreateItem(get_func("TestItem"), nullptr)};
         auto container_holder {container.hold_ref()};
 
-        auto inner {container->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), {})};
+        auto inner {container->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr))};
         auto inner_holder {inner.hold_ref()};
 
         server->EntityMngr.MakePersistent(container, true, true);
@@ -204,7 +204,7 @@ TEST_CASE("LoadUnloadCritter")
         CHECK(loaded->GetInnerItemIds() == vector<ident_t> {inner_id});
         CHECK(server->EntityMngr.GetItem(container_id) == loaded);
 
-        auto loaded_inner_items {loaded->GetAllInnerItems()};
+        auto loaded_inner_items {loaded->GetInnerItems()};
         REQUIRE(loaded_inner_items.size() == 1);
 
         auto loaded_inner {loaded_inner_items.front()};
@@ -225,11 +225,11 @@ TEST_CASE("LoadUnloadCritter")
         auto outer {server->ItemMngr.CreateItem(get_func("TestItem"), nullptr)};
         auto outer_holder {outer.hold_ref()};
 
-        auto inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), {})};
+        auto inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr))};
         auto inner_holder {inner.hold_ref()};
 
-        CHECK_THROWS(outer->AddItemToContainer(outer, {}));
-        CHECK_THROWS(inner->AddItemToContainer(outer, {}));
+        CHECK_THROWS(outer->AddItemToContainer(outer));
+        CHECK_THROWS(inner->AddItemToContainer(outer));
 
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == outer->GetId());

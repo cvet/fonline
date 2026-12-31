@@ -184,56 +184,6 @@ FO_SCRIPT_API nptr<ItemView> Client_Critter_GetItem(ptr<CritterView> self, ident
     return item;
 }
 
-// Returns a visible inventory item with this prototype id, preferring the Inventory slot for non-stackable items; throws when the prototype id is invalid
-///@ ExportMethod
-FO_SCRIPT_API nptr<ItemView> Client_Critter_GetItem(ptr<CritterView> self, hstring protoId)
-{
-    auto proto {self->GetEngine()->GetProtoItem(protoId)};
-
-    if (!proto) {
-        throw ScriptException("Invalid item proto id arg", protoId);
-    }
-
-    auto inv_items {self->GetInvItems()};
-    nptr<ItemView> another_slot {};
-
-    for (size_t i {0}; i < inv_items.size(); i++) {
-        auto item {inv_items[i].as_ptr()};
-
-        if (item->GetProtoId() == protoId) {
-            if (item->GetCritterSlot() == CritterItemSlot::Inventory) {
-                return item;
-            }
-
-            another_slot = item;
-        }
-    }
-
-    return another_slot;
-}
-
-// Returns a visible inventory item matching the supplied prototype, preferring the Inventory slot for non-stackable items, or null when absent
-///@ ExportMethod
-FO_SCRIPT_API nptr<ItemView> Client_Critter_GetItem(ptr<CritterView> self, ptr<ProtoItem> proto)
-{
-    auto inv_items {self->GetInvItems()};
-    nptr<ItemView> another_slot {};
-
-    for (size_t i {0}; i < inv_items.size(); i++) {
-        auto item {inv_items[i].as_ptr()};
-
-        if (item->GetProtoId() == proto->GetProtoId()) {
-            if (item->GetCritterSlot() == CritterItemSlot::Inventory) {
-                return item;
-            }
-
-            another_slot = item;
-        }
-    }
-
-    return another_slot;
-}
-
 // Returns the first visible inventory item whose integer-convertible property equals the requested value, or null when none match
 ///@ ExportMethod
 FO_SCRIPT_API nptr<ItemView> Client_Critter_GetItem(ptr<CritterView> self, ItemProperty property, int32_t propertyValue)
@@ -299,6 +249,21 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Critter_GetItems(ptr<CritterView> sel
         auto item {inv_items[i].as_ptr()};
 
         if (item->GetValueAsInt(prop) == propertyValue) {
+            items.emplace_back(item);
+        }
+    }
+
+    return items;
+}
+
+// Returns all visible inventory items with the supplied prototype id
+///@ ExportMethod
+FO_SCRIPT_API vector<ptr<ItemView>> Client_Critter_GetItems(ptr<CritterView> self, hstring protoId)
+{
+    vector<ptr<ItemView>> items {};
+
+    for (auto& item : self->GetInvItems()) {
+        if (item->GetProtoId() == protoId) {
             items.emplace_back(item);
         }
     }
@@ -701,57 +666,6 @@ FO_SCRIPT_API void Client_Critter_FadeUp(ptr<CritterView> self)
     if (hex_cr) {
         hex_cr->FadeUp();
     }
-}
-
-// Applies a local predicted drop, slot move, or optional slot swap, fires OnCritterItemMoved for the moved item and refreshes map and lighting visuals; a dropped item leaves the inventory at once with Nowhere ownership and is destroyed at the next frame boundary, outside script calls; it does not send an authoritative server request
-///@ ExportMethod
-FO_SCRIPT_API void Client_Critter_MoveItemLocally(ptr<CritterView> self, ident_t itemId, ident_t swapItemId, CritterItemSlot toSlot)
-{
-    auto item {self->GetInvItem(itemId)};
-    auto swap_item {swapItemId ? self->GetInvItem(swapItemId) : nullptr};
-
-    if (!item) {
-        throw ScriptException("Item not found");
-    }
-    if (swapItemId && !swap_item) {
-        throw ScriptException("Swap item not found");
-    }
-
-    auto old_item {item->CreateRefClone()};
-    CritterItemSlot from_slot {item->GetCritterSlot()};
-    auto map_cr {self.dyn_cast<CritterHexView>()};
-
-    // A dropped item is still in the inventory while handlers run
-    if (toSlot == CritterItemSlot::Outside) {
-        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
-
-        if (map_cr) {
-            map_cr->RefreshView();
-        }
-
-        self->DeleteInvItemDeferred(item);
-    }
-    else {
-        item->SetCritterSlot(toSlot);
-
-        if (swap_item) {
-            swap_item->SetCritterSlot(from_slot);
-        }
-
-        self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot, toSlot, true);
-
-        if (map_cr) {
-            map_cr->RefreshView();
-        }
-    }
-
-    // Light
-    if (map_cr) {
-        map_cr->GetMap()->RebuildFog();
-        map_cr->GetMap()->UpdateCritterLightSource(map_cr);
-    }
-
-    old_item->MarkAsDestroyed();
 }
 
 FO_END_NAMESPACE

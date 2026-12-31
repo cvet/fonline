@@ -180,24 +180,15 @@ Primary view types:
 
 `Item.Ownership` is not synchronized. Item snapshots received outside an owned
 holder therefore pass through `ClientEngine::ReceiveDetachedItem()`, which
-restores their data and explicitly assigns `ItemOwnership::Nowhere`. This shared
-path covers item-list payloads, action context items, and slot-move items. A
-detached snapshot must never retain the enum's zero default (`MapHex`), because
-client presentation and actions would then treat another inventory's item as an
-object lying on the current map. Item-list payloads still require a nonzero
-entity id because callers retain and address those items. An action-context
-snapshot may instead represent an immutable static map item and legitimately
-carry an empty id; `ReceiveDetachedItem()` accepts that generic state, while the
-list handler enforces identity at its narrower boundary.
+restores their data and explicitly assigns `ItemOwnership::Nowhere`. Item lists
+arrive this way. A detached snapshot must never retain the enum's zero default
+(`MapHex`), because client presentation and actions would then treat another
+inventory's item as an object lying on the current map. The list handler also
+requires a nonzero entity id because callers retain and address those items.
 
-Authoritative inventory slot reconciliation updates the moved item and exchanges
-the occupied slot with a peer when the destination is exclusive.
-Ordinary moves, prediction echoes and multi-item destinations preserve their
-existing semantics (`Test_ClientEntityLifetime.cpp`).
+`ClientEngine::Net_OnCritterInventory()` replaces the whole visible inventory of another critter on the current map or off it, even when the new set is empty. New item views receive their prototype, public properties and visible inner entities. Then the client refreshes a hex critter's view and light source. The handler refuses a replacement for the chosen critter, whose items arrive through `Net_OnChosenAddItem()`, `Net_OnChosenRemoveItem()` and property updates. It reads the items of an unknown critter and drops them.
 
-`Net_OnCritterMoveItem()` reads the previous and current slots and the moved item id. When the slots differ, it applies the move to the chosen critter's live inventory slots before refreshing its view; a move into a single-item slot also moves the displaced item to the previous slot, and multi-item slots retain their other items. It then fires `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, false)` and refreshes the view again, so a handler may start an animation that this refresh takes into account. `item` is the critter's inventory item with the received id, or null when the server sent no id: the receiver is not the owner and the item is hidden or now in a slot without `Critter.CritterSlotSendData`. Equal previous and current slots mark a public-inventory refresh, which updates the inventory and view without firing the event. `Critter.MoveItemLocally()` fires the same event with `localCall` set for a predicted move, and with `toSlot` set to `Outside` for a predicted drop while the dropped item is still in the inventory. Project-owned inventory widgets can rebuild their cached cells from that event without predicting the move locally.
-
-For a non-chosen critter, `Player::Send_MoveItem()` supplies a complete public inventory snapshot. `Net_OnCritterMoveItem()` replaces the previous inventory even when the snapshot has zero items, before view refresh and `OnCritterItemMoved`; moving or hiding the last public item therefore clears its old equipment view. The server sends such a snapshot as a refresh, without a slot change, when an item in a slot other than `Inventory` is added, removed or hidden. A chosen critter receives no full snapshot through this message: its count must be zero and its independently synchronized inventory is retained.
+`Net_OnProperty()` skips an update of an item that the client does not have. The server sends such an update when a write makes an item visible, and the item itself comes with the next replacement. Projects define any higher-level action, prediction and notification. See [inventory delivery](../authority-and-networking/#change-routing).
 
 ## 3D model runtime architecture
 

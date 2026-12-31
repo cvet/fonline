@@ -776,24 +776,24 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestItemOnMapChangedEventMayMoveItemAwayBeforeNextObserver");
     }
 
-    SECTION("CritterItemMovedEventMayDestroyItem")
+    SECTION("InventoryRemovalMayDestroyItem")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedEventMayDestroyItem");
+        RUN_FUNC("MapOpsTest::TestInventoryRemovalMayDestroyItem");
     }
 
-    SECTION("CritterItemMovedAddEventMayMoveItemAway")
+    SECTION("InventoryAddMayMoveItemAway")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedAddEventMayMoveItemAway");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMoveItemAway");
     }
 
-    SECTION("CritterItemMovedSwapEventMayMoveOriginalItem")
+    SECTION("InventoryAddMayMovePeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayMoveOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMovePeer");
     }
 
-    SECTION("CritterItemMovedSwapEventMayDestroyOriginalItem")
+    SECTION("InventoryAddMayDestroyPeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayDestroyOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayDestroyPeer");
     }
 
     SECTION("CritterWalkEventMayDestroyCritter")
