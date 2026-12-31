@@ -13207,6 +13207,18 @@
     },
     "font-format": {
       "entries": {
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/name": {
+          "source_sha256": "e334449fdb818efbfb54cdb4c17b6ff1f798837c046b3638e09f1d11b081898d",
+          "translation": "Созданные контуры"
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/rationale": {
+          "source_sha256": "f5ac303111f43b35fe3ba1917c8291a2f9d2837a33c33988907dcfb4fe50d5e8",
+          "translation": "Трассированные пиксели при увеличении выглядят мягкими и неровными, а каждый размер без страйка рисуется по контурам."
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/requirement": {
+          "source_sha256": "d378f74caa1f35dbfc381209a6c2ca199c85a21980d345357413323415645655",
+          "translation": "Передайте лицо ключом --outlines FACE, чтобы взять его контуры, приведённые к единицам преобразуемого лица, вместо трассировки bitmap; глифы, которых в том лице нет, по-прежнему трассируются."
+        },
         "/authoring_rules/@id=font-format.authoring.check/name": {
           "source_sha256": "8c7424b6ca37ce0d53e7d034090877602341342c2ea7479082317e88eb73acbf",
           "translation": "Проверка актуальности"
@@ -13230,6 +13242,18 @@
         "/authoring_rules/@id=font-format.authoring.converter/requirement": {
           "source_sha256": "b35caab78b2d27ca8328800617065ca91657ef6980d38806f30bbf37457bbcaa",
           "translation": "Преобразуйте созданный bitmap-шрифт командой python BuildTools/bitmap_font_to_ttf.py SOURCE OUTPUT.ttf --family NAME; ему нужны fontTools, Pillow, numpy и potracer, а runtime и документационные gate не требуют ни одного из них."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/name": {
+          "source_sha256": "fd2cd5ee455fab93278321242d5bf9cb185cf48384d73849119d4262e715651d",
+          "translation": "Страйки для других размеров"
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/rationale": {
+          "source_sha256": "b25ad7b9d68a64cc544cb112b5589f982c02af9e391e0bcef98cde18aa13c9fb",
+          "translation": "Одно лицо рисует пиксель в пиксель каждый созданный размер, а метрики, таблицу символов и контуры по-прежнему берёт из основного источника."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/requirement": {
+          "source_sha256": "4d3eb025ae8527edf5cc2ff00a5e771ece48c561ad06f2f3f25fb9e3eccbdd94",
+          "translation": "Передайте bitmap-шрифт, нарисованный для другого размера, ключом --strike SOURCE, по одному разу на размер; размер задают высота строки и её промежуток, часть глифов основного источника можно пропустить, а глиф, которого нет в основном источнике, повтор размера и многоцветный шрифт с любой стороны отклоняются."
         },
         "/authoring_rules/@id=font-format.authoring.multi-color/name": {
           "source_sha256": "b9ccd9f67f278e333c08298aa4c262bced0628ce4594cc0a8ab270185e7591e4",

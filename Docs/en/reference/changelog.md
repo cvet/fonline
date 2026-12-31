@@ -14,6 +14,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-30
 
+### Added
+
+- `bitmap_font_to_ttf.py --strike` adds a bitmap font drawn for another size to the same face, and `--outlines` takes the outlines from another face instead of tracing the pixels. See [Converting bitmap fonts](../how-to/content/font-format.md#converting-bitmap-fonts).
+
+### Changed
+
+- `Fonts/FOnline-Regular.ttf`, the default font, is drawn by hand at 9, 10, 11, 12, 13 and 14 pixels instead of 10 alone, and its outlines are redrawn for every other size. At 10 pixels the letters of the original drawing are unchanged, while accented Latin, Greek and the remaining Cyrillic letters, which were a scaled-down substitute, are drawn in its style. Line metrics are the same at every size.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.306-dev` and touches the default font and its converter.
+- **Steps.** Rebake the Embedded pack. Letter widths differ at 9 and 11-14 pixels, and in the redrawn letters at 10: check the texts that were fitted to those sizes. The compressed font is larger, so a project that sets `FO_EMBEDDED_DATA_CAPACITY` checks that the Embedded pack still fits. Existing converter commands work unchanged.
+- **Rollback.** Restore the previous `FOnline-Regular.ttf` and rebake.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_bitmap_font_to_ttf.py` passes, and interface text at every used size is sharp and fits its controls.
+
+## 2026.1.306-dev - 2026-12-30
+
 ### Fixed
 
 - The [container example](../how-to/mechanics/container-transfer.md) shows `TryPut` and `TryTake` as two excerpts. They were printed as one block after another function had appeared between them in the source, so the recipe check failed.
