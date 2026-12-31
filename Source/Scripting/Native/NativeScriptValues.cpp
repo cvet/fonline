@@ -483,11 +483,11 @@ void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexT
 
 void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage)
 {
-    ptr<void> value {DecodeNativeScriptValueFor(reader, type, destination, accessor, storage)};
+    ptr<void> value {DecodeNativeScriptValueFor(reader, type, storage)};
     AssignNativeScriptValue(type, value, destination, accessor);
 }
 
-auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage) -> ptr<void>
+auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type, NativeScriptValueStorage& storage) -> ptr<void>
 {
     const BaseTypeDesc& base_type {type.BaseType};
 
@@ -498,17 +498,7 @@ auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type
         }
 
         return storage.Decode(reader, type);
-    case ComplexTypeKind::Array: {
-        ptr<void> value {storage.Decode(reader, type)};
-
-        for (ptr<void> element : value.reinterpret_as<NativeScriptArrayData>()->Elements) {
-            if (!accessor.AcceptsArrayElement(destination, element)) {
-                throw NativeScriptValueException("Native script left an entry that does not fit the native array: it is null or an entity of another type", base_type.Name);
-            }
-        }
-
-        return value;
-    }
+    case ComplexTypeKind::Array:
     case ComplexTypeKind::Dict:
         return storage.Decode(reader, type);
     case ComplexTypeKind::DictOfArray:

@@ -142,7 +142,7 @@ namespace NativeScriptingTests
                 {"EntityHolder", {{"Server", "Game", "NativeTestMemento", "Memento"}}},
                 {"FixedType", {{"NativeTestWeather"}}},
                 {"RefType", {{"NativeTestPoint", "X", "int32", "0", "Y", "int32", "0"}, {"NativeTestRecord", "Count", "int32", "0", "Label", "string", "0", "Tags", "hstring[]", "0", "Kind", "NativeTestKind", "0", "Origin", "NativeTestPoint", "0", "Path", "NativeTestPoint[]", "0"}}},
-                {"Event", {{"Game", "OnNativeTestRef", "int32", "", "base", "string &", "", "label"}, {"Game", "OnNativeTestLists", "Entity[] &", "", "shortened", "Entity[] &", "", "broken"}}},
+                {"Event", {{"Game", "OnNativeTestRef", "int32", "", "base", "string &", "", "label"}}},
                 {"Property",
                     {
                         {"Critter", "Server", "int32", "NativeTestCounter", "Mutable"},
@@ -1540,43 +1540,6 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
         std::string label {"x"};
         CHECK(pulse.Fire(-1, label));
         CHECK(label == "x-1");
-    }
-
-    SECTION("A list with an entry it cannot hold is refused before any argument changes, a correct one included")
-    {
-        auto lists_event {std::ranges::find_if(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Event->Name == "OnNativeTestLists"; })};
-        REQUIRE(lists_event != manifest.Events.end());
-        NativeApi::GlobalEvent<std::vector<NativeApi::Entity>&, std::vector<NativeApi::Entity>&> lists {game, lists_event->Id};
-        std::optional<NativeApi::Entity> added {};
-        (void)lists.Subscribe([&added](std::vector<NativeApi::Entity>& shortened, std::vector<NativeApi::Entity>& broken) {
-            shortened.pop_back();
-
-            if (added) {
-                broken.emplace_back(*added);
-            }
-        });
-
-        auto proto {safe_alloc::make_refcounted<ProtoItem>(engine.Hashes.to_hashed_string("NativeTestItem"), engine.GetPropertyRegistrar("Item"))};
-        vector<ptr<Entity>> shortened {&engine, &engine};
-        vector<ptr<ProtoItem>> broken {proto, proto};
-        NativeDataProvider::ArrayDataProxy shortened_proxy {shortened};
-        NativeDataProvider::ArrayDataProxy broken_proxy {broken};
-        array<ptr<void>, 2> args {&shortened_proxy, &broken_proxy};
-        FuncCallData call {.Accessor = &NativeDataProvider::NATIVE_DATA_ACCESSOR, .ArgsData = args};
-
-        CHECK(engine.FireEvent("OnNativeTestLists", call) == Entity::EventResult::ContinueChain);
-        CHECK(shortened.size() == 1);
-        CHECK(broken.size() == 2);
-
-        shortened.emplace_back(&engine);
-
-        // An empty handle, then an entity of another type
-        for (const NativeApi::Entity& entry : {NativeApi::Entity {}, game}) {
-            added = entry;
-            CHECK(engine.FireEvent("OnNativeTestLists", call) == Entity::EventResult::StopChain);
-            CHECK(shortened.size() == 2);
-            CHECK(broken == vector<ptr<ProtoItem>> {proto, proto});
-        }
     }
 }
 

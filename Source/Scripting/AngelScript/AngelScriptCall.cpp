@@ -358,17 +358,6 @@ void ScriptGenericCall(ptr<AngelScript::asIScriptGeneric> gen, bool add_obj, con
     }
 }
 
-static void CheckScriptArray(ptr<const ScriptArray> array, ptr<const DataAccessor> accessor, ptr<void> destination)
-{
-    int32_t count {array->GetSize()};
-
-    for (int32_t i {0}; i < count; i++) {
-        if (!accessor->AcceptsArrayElement(destination, array->At(i))) {
-            throw ScriptException("Script left an entry that does not fit the native array: it is null or an entity of another type", i);
-        }
-    }
-}
-
 static void CopyScriptArray(ptr<const ScriptArray> array, ptr<const DataAccessor> accessor, ptr<void> destination)
 {
     int32_t count {array->GetSize()};
@@ -639,7 +628,6 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                     if (is_ref_type && func_desc->Ret.Kind == ComplexTypeKind::Array) {
                         auto arr {cast_from_void<ScriptArray*>(ret_obj.get())};
                         FO_VERIFY_AND_THROW(arr, "Returned AngelScript array handle is null");
-                        CheckScriptArray(arr, call.Accessor, call.RetData);
                         CopyScriptArray(arr, call.Accessor, call.RetData);
                     }
                     else if (is_ref_type && (func_desc->Ret.Kind == ComplexTypeKind::Dict || func_desc->Ret.Kind == ComplexTypeKind::DictOfArray)) {
@@ -676,13 +664,10 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 }
             }
 
-            // One refused collection leaves every collection as the caller passed it, so the checks come first
-            for (size_t i {0}; i < mutable_data.size(); i++) {
-                const MutableSlot& slot {mutable_data[i]};
-
+            // A null collection leaves every collection as the caller passed it, so the checks come first
+            for (const MutableSlot& slot : mutable_data) {
                 if (auto array {std::get_if<refcount_nptr<ScriptArray>>(&slot)}) {
                     FO_VERIFY_AND_THROW(*array, "Mutable argument array handle is null");
-                    CheckScriptArray(*array, call.Accessor, call.ArgsData[i]);
                 }
                 else if (auto dict {std::get_if<refcount_nptr<ScriptDict>>(&slot)}) {
                     FO_VERIFY_AND_THROW(*dict, "Mutable argument dictionary handle is null");

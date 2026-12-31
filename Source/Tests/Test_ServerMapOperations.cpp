@@ -807,6 +807,12 @@ TEST_CASE("MapGenerateRejectsSelectionBeforeChangingTheMap", "[map]")
             CHECK(offered_ids == vector<ident_t> {ident_t {32}, ident_t {35}});
             CHECK(take_state() == state);
         }};
+
+        // A script list hands its empty entry over the same way, past the constructors that refuse null
+        nptr<StaticItem> empty {};
+        ptr<ptr<StaticItem>> empty_entry {cast_from_void<ptr<StaticItem>*>(make_ptr(&empty).void_cast())};
+        check_rejected("null among dynamic items", [&](Items&, Items& dynamics) { dynamics.emplace_back(*empty_entry); });
+        check_rejected("null among static items", [&](Items& statics, Items&) { statics.emplace_back(*empty_entry); });
         check_rejected("dynamic item twice", [](Items&, Items& dynamics) { dynamics.emplace_back(dynamics.front()); });
         check_rejected("static item among dynamic ones", [&](Items&, Items& dynamics) { dynamics.emplace_back(donor_item); });
         check_rejected("dynamic item outside the map", [&](Items&, Items& dynamics) { dynamics.emplace_back(far_dynamic); });

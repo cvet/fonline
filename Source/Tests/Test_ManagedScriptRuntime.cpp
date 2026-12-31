@@ -1047,12 +1047,17 @@ TEST_CASE("ManagedEventListsCrossAsBlocksAndApplyTogether", "[managed][scripting
     CHECK(dynamics == vector<ptr<StaticItem>> {items[11], items[10]});
 
     // The bridge reports the fault of a handler without a result, and a rejected value reaches the event itself
-    for (string_view edit : {"fault", "null entry", "null list"}) {
+    for (string_view edit : {"fault", "null list"}) {
         INFO(edit);
         CHECK(fire(edit, 10) == (edit == "fault" ? Entity::EventResult::ContinueChain : Entity::EventResult::StopChain));
         CHECK(statics == pick(0, 10));
         CHECK(dynamics == pick(10, 20));
     }
+
+    // An empty entry crosses as it is, and the map generation refuses it
+    CHECK(fire("null entry", 10) == Entity::EventResult::ContinueChain);
+    REQUIRE(dynamics.size() == 21);
+    CHECK_FALSE(dynamics.back().as_nptr());
 
     // Placements are shared between maps, so a write is a fault and leaves the template alone
     CHECK(fire("write", 10) == Entity::EventResult::ContinueChain);

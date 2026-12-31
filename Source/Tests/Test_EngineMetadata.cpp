@@ -959,27 +959,6 @@ TEST_CASE("Native array proxies retain container-owned values after mutation")
     CHECK(*proxy.Get(0).reinterpret_as<string>() == "changed");
 }
 
-TEST_CASE("Native array proxies refuse an empty handle for non-null elements")
-{
-    int32_t target {7};
-    vector<ptr<int32_t>> non_null {make_ptr(&target)};
-    vector<nptr<int32_t>> nullable {};
-    NativeDataProvider::ArrayDataProxy non_null_proxy {non_null};
-    NativeDataProvider::ArrayDataProxy nullable_proxy {nullable};
-    nptr<int32_t> empty {};
-    ptr<int32_t> filled {make_ptr(&target)};
-
-    CHECK_FALSE(non_null_proxy.Accepts(&empty));
-    CHECK(non_null_proxy.Accepts(&filled));
-    CHECK_THROWS_AS(non_null_proxy.Add(&empty), ScriptException);
-    CHECK(non_null.size() == 1);
-
-    CHECK(nullable_proxy.Accepts(&empty));
-    nullable_proxy.Add(&empty);
-    REQUIRE(nullable.size() == 1);
-    CHECK_FALSE(nullable.front());
-}
-
 TEST_CASE("Native dictionary proxies expose stored keys and current iteration order")
 {
     map<string, string> values {{"z", "original"}};

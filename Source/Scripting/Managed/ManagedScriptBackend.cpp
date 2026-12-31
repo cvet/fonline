@@ -603,7 +603,7 @@ static auto BoxNativeCallValue(ptr<const ManagedScriptBackend> backend, const Co
 static auto BoxNativeMethodReturnValue(ptr<const ManagedScriptBackend> backend, const MethodDesc& method, bool is_factory, void* data, const DataAccessor* accessor) -> MonoObject*;
 
 // Event dispatch bridge
-static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ptr<void> dst, ptr<const DataAccessor> accessor, ManagedEventArgResult& result);
+static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ManagedEventArgResult& result);
 static void WriteManagedEventArg(const ComplexTypeDesc& type, const ManagedEventArgResult& result, ptr<void> dst, ptr<const DataAccessor> accessor);
 static auto ResolveEventEntity(ptr<ManagedScriptBackend> backend, const ManagedAbiEventRuntime& entry, void* entity_ptr) -> nptr<Entity>;
 static auto FindManagedEventSubscription(ptr<ManagedScriptBackend> backend, ptr<const Entity> entity, string_view event_name, MonoObject* handler) -> optional<uintptr_t>;
@@ -5962,7 +5962,7 @@ static auto BoxNativeCallValue(ptr<const ManagedScriptBackend> backend, const Co
 
 // Converts an event argument that a [Event] handler could change through a `ref` parameter. The native side changes
 // only in WriteManagedEventArg, once every argument of the call has converted
-static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ptr<void> dst, ptr<const DataAccessor> accessor, ManagedEventArgResult& result)
+static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ManagedEventArgResult& result)
 {
     FO_TRACE_ZONE(Script);
 
@@ -5996,13 +5996,7 @@ static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const Complex
         }
 
         for (size_t i {0}; i < count; i++) {
-            ptr<void> element {MANAGED_DATA_ACCESSOR.GetArrayElement(source, i)};
-
-            if (!accessor->AcceptsArrayElement(dst, element)) {
-                throw ScriptSystemException("Managed event handler left an entry that does not fit the native list: it is null or an entity of another type", type.BaseType.Name, i);
-            }
-
-            result.Elements.emplace_back(element);
+            result.Elements.emplace_back(MANAGED_DATA_ACCESSOR.GetArrayElement(source, i));
         }
     }
     else {
@@ -6163,7 +6157,7 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
                 ManagedEventArgResult& result {results.emplace_back()};
                 result.ArgIndex = i;
                 MonoObject* mutated {GetManagedArrayElement<MonoObject*>(get_args_array(), i)};
-                ReadManagedEventArg(subscription->Backend, subscription->Args[i], mutated, call.ArgsData[i], call.Accessor, result);
+                ReadManagedEventArg(subscription->Backend, subscription->Args[i], mutated, result);
             }
         }
 

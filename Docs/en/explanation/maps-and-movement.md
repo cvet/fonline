@@ -440,7 +440,7 @@ items. The handler can remove, add or replace entries in both lists of immutable
 
 Each run starts with the map's own remaining baked static items and its full
 set of dynamic placements, including inventories and container contents. The
-server checks the placement kind, rejects duplicate entries and checks that
+server checks the placement kind, rejects null and duplicate entries and checks that
 items on the ground fit the map at their authored coordinates. Dynamic owner
 IDs are local to the source map. The server skips a child whose owner was never
 spawned. Omitted dynamic items never receive a live ID or run initialization.

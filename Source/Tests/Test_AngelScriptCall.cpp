@@ -357,18 +357,6 @@ namespace CallTest
         throw("Expected failure after replacement");
     }
 
-    void LeaveEmptyHandle(Entity[]& shortened, Entity[]& broken)
-    {
-        shortened.resize(1);
-        broken.resize(3);
-    }
-
-    void LeaveForeignEntity(Entity[]& shortened, Entity[]& broken)
-    {
-        broken.insertLast(shortened[0]);
-        shortened.resize(1);
-    }
-
     int[] ReturnIntArray()
     {
         int[] values = {4, 5, 6};
@@ -581,27 +569,6 @@ TEST_CASE("AngelScriptCallShapes")
         REQUIRE(entities.size() == 1);
         CHECK(entities.front() == server);
         CHECK(server->GetRefCount() == before);
-    }
-
-    // A list with an entry it cannot hold is refused before any argument of the call changes, a correct one included
-    for (string_view name : {"CallTest::LeaveEmptyHandle", "CallTest::LeaveForeignEntity"}) {
-        CAPTURE(name);
-        auto candidates {server->FindFuncCandidates(fn(name))};
-        REQUIRE(candidates.size() == 1);
-        ptr<ScriptFuncDesc> func_desc {candidates.front()};
-        REQUIRE(func_desc->Call);
-
-        auto proto {safe_alloc::make_refcounted<ProtoItem>(fn("CallTestItem"), server->GetPropertyRegistrar("Item"))};
-        vector<ptr<Entity>> shortened {server, server};
-        vector<ptr<ProtoItem>> broken {proto, proto};
-        NativeDataProvider::ArrayDataProxy shortened_proxy {shortened};
-        NativeDataProvider::ArrayDataProxy broken_proxy {broken};
-        array<ptr<void>, 2> args {&shortened_proxy, &broken_proxy};
-        FuncCallData call {.Accessor = &NativeDataProvider::NATIVE_DATA_ACCESSOR, .ArgsData = args};
-
-        CHECK_THROWS_WITH(func_desc->Call(call), Catch::Matchers::ContainsSubstring("does not fit the native array"));
-        CHECK(shortened == vector<ptr<Entity>> {server, server});
-        CHECK(broken == vector<ptr<ProtoItem>> {proto, proto});
     }
 
     {

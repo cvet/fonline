@@ -627,6 +627,11 @@ void MapManager::CheckDynamicSelection(ptr<const Map> map, const_span<ptr<Static
     unordered_map<hstring, unordered_set<ident_t>> selected_ids {};
 
     for (auto item : selected_items) {
+        // A script list may hold an empty entry, and it crosses into the native one as it is
+        if (!item.as_nptr()) {
+            throw MapManagerException("Handler left a null dynamic map placement", map->GetId());
+        }
+
         hstring origin {item->GetSourceMap()};
         FO_VERIFY_AND_THROW(origin && !item->GetStatic(), "Expected a dynamic map placement", item->GetId());
 
@@ -646,6 +651,10 @@ void MapManager::ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> 
     retained.reserve(selected_items.size());
 
     for (auto item : selected_items) {
+        if (!item.as_nptr()) {
+            throw MapManagerException("Handler left a null static map placement", map->GetId());
+        }
+
         FO_VERIFY_AND_THROW(item->GetSourceMap() && item->GetStatic(), "Expected a static map placement", item->GetId());
 
         if (item->GetSourceMap() != map->GetProtoId()) {
