@@ -54,6 +54,7 @@ SETTING(string, ManagedScript, AnalysisMode); // Analysis mode of the generated 
 SETTING(bool, ManagedScript, DisableAnalyzers, false); // If true, the script compilation skips every Roslyn analyzer, trading the diagnostics gate for build time; the managed host is never analyzed
 SETTING(bool, ManagedScript, ClientDebugSymbols, true); // If false, the Client assembly ships without debug symbols, so players receive no source paths, local names or line numbers; the bake keeps its portable PDB for offline symbolization
 SETTING(vector<string>, ManagedScript, DefineConstants); // Conditional compilation symbols every script target defines besides TRACE and its role symbol, such as one that keeps development tools out of a shipping build
+SETTING(int32_t, ManagedScript, DataSectionStringLength, 0); // String literals of the script assemblies longer than this many characters are stored in the data section instead of the user string heap, which holds at most 16 MB per assembly; 0 keeps every literal in the heap
 SETTING(bool, ManagedScript, BakerDryRun, false); // If true, managed baker writes stub markers instead of compiling assemblies
 SETTING(string, ManagedScript, PatchPointWeaver); // Patch point weaver project path; when set, the script build gives every eligible script method a patch point, so a running process can replace its body (ScriptPatches)
 SETTING(bool, ManagedScript, ServerPatchesEnabled, false); // If true, the server applies script patches (ScriptPatches.Apply); the woven patch points cost the same either way

@@ -59,6 +59,7 @@ The immutable startup settings in the `ManagedScript` group define the generated
 | `ManagedScript.AdditionalFiles` | Analyzer configuration files exposed through MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Optional SDK analysis-level and analysis-mode overrides. |
 | `ManagedScript.DisableAnalyzers` | `False` by default. `True` emits `RunAnalyzers=false` into the script project, so no Roslyn analyzer runs and diagnostics are not gated; it trades that gate for build time and never reaches the managed host. Flipping it regenerates the project and recompiles the scripts. |
+| `ManagedScript.DataSectionStringLength` | `0` by default, which keeps every string literal in the user string heap. A positive value moves literals longer than that many characters to the data section; see [string literals and the heap limit](#string-literals-and-the-heap-limit). Changing it regenerates the project and recompiles the scripts. |
 | `ManagedScript.BakerDryRun` | Structural baker mode for tests; it does not prove executable assemblies. |
 | `ManagedScript.PatchPointWeaver` | Optional path to the Engine patch-point weaver project. When set, server/client script methods are woven during compilation; Mapper methods are not. |
 | `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Per-side runtime permission to apply patches; both default to `false`. Each client reads its own switch. Weaving cost is independent of these switches. |
@@ -105,6 +106,14 @@ Every target embeds its portable PDB, so script frames carry file and line. The 
 `ManagedScript.PatchPointWeaver` runs the Engine Mono.Cecil tool on intermediate server/client assemblies after compilation and before copy/packaging. Weaver sources and inputs trigger recompilation and reweaving; already woven assemblies are skipped. The tool is not shipped as a script dependency.
 
 Property components also generate Has/qualified-field accessors for entities and their prototypes; see the [component authoring and migration contract](../content/prototype-format.md#property-components). They are not restricted to items.
+
+### String literals and the heap limit
+
+The user string heap of a .NET assembly holds at most 16 MB. Literals are stored there as UTF-16, and a script assembly that needs more fails to compile with `CS8103`. Paths that the compiler substitutes for `[CallerFilePath]` arguments count too, so the same scripts can fit in a checkout with a short path and fail in one with a long path. `ManagedScript.DataSectionStringLength` turns on the compiler feature `experimental-data-section-string-literals` for every script target, which stores literals longer than the given number of characters as UTF-8 in the data section.
+
+The compiler gives each moved literal its own nested type inside `<PrivateImplementationDetails>` and decodes the string when code first reads it. A low threshold therefore adds many types to the assembly. Choose the highest one that leaves enough room in the heap, and leave the setting at `0` in a build that does not need it. Moved literals are not interned, so compare strings by value.
+
+CoreScripts enumerates script types through `ScriptTypes.GetAll`, which leaves this storage out. Startup does not decode the literals, and the static cleanup does not report them. Project code that walks `Assembly.GetTypes()` sees the storage types and has to expect them.
 
 ## Authoring shape
 
@@ -462,6 +471,7 @@ First diagnosis routes:
 | Native API fails after `await` | Entity liveness and reacquired synchronization cover. |
 | Callback cannot be registered | Required marker attribute and exact generated delegate signature. |
 | Package starts with missing framework type | `ManagedRuntime/runtime.manifest` and target-specific pack replacement. |
+| `CS8103` stops the script compilation | String literals exceed the 16 MB heap; set or lower `ManagedScript.DataSectionStringLength`. |
 | ABI bind fails before module initialization | Stale generated `*Abi.gen.cs`, native manifest/hash mismatch, or a skipped managed rebuild. |
 | A wrapper unsubscribe leaves the callback active | Subscription ownership on the native entity and delegate equality; do not keep wrapper-local event state. |
 | `FOENTRY*`, `FOVERIFY*` or `FOSTATIC001` fails the build | The rule's contract and the `.editorconfig` severity in [Engine-Contract Analyzers](../project/engine-contract-analyzers.md). |

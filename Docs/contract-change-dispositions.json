@@ -23868,6 +23868,18 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.310-dev, Added and Migration.",
       "compatibility": "The generated compatibility hash changes. Existing saves use their original static removal lists. Runtime additions use the normal runtime layer and are not persisted.",
       "owner": "Engine map maintainers"
+    },
+    {
+      "domain": "api",
+      "change_id": "api-change.model-scope.bd680dafe58f60da",
+      "baseline_contract_sha256": "70a47787f3e4b52d66373257f89e39c41784d64823eb8550a9129e5932a75aef",
+      "current_contract_sha256": "f0141a8aeab1c21ee4093518639e557da941b1b48c20d03c23af8251702e61c9",
+      "classification": "breaking",
+      "rationale": "The native-codegen inventory gains the setting ManagedScript.DataSectionStringLength. Its symbol count changes from 2659 to 2660.",
+      "migration": "Rebuild the baker and bake. No existing setting or call needs rewriting.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, Current - 2026-12-31, Added.",
+      "compatibility": "The setting is additive and its default keeps the generated script project unchanged. Saved data and the network protocol stay the same.",
+      "owner": "scripting-runtime"
     }
   ]
 }

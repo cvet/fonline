@@ -2206,6 +2206,56 @@ TEST_CASE("ManagedScriptBaker switches script analysis off only on request")
 #endif
 }
 
+TEST_CASE("ManagedScriptBaker moves long string literals to the data section only on request")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitStringLength");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    ManagedScriptBaker default_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string default_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
+    CHECK(default_project.find("<Features>") == string::npos);
+
+    OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, 100);
+    ManagedScriptBaker moving_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(moving_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string moving_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
+    CHECK(moving_project.find("<Features>$(Features);experimental-data-section-string-literals=100</Features>") != string::npos);
+
+    string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
+    CHECK(managed_host_project.find("<Features>") == string::npos);
+
+    // A negative length has no meaning, and the compiler would silently ignore the feature
+    OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, -1);
+    ManagedScriptBaker invalid_baker {rig.MakeContext()};
+    CHECK_THROWS_AS(invalid_baker.BakeFiles(rig.GetAllSourceFiles(), ""), ManagedScriptBakerException);
+#endif
+}
+
 TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only on request")
 {
 #if FO_MANAGED_SCRIPTING

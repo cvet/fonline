@@ -275,7 +275,7 @@ def collection_inputs(tmp_path_factory):
     output = tmp_path_factory.mktemp("managed-event-collections")
     managed = output / "managed"
     managed.mkdir()
-    for name in ("ScriptStaticCleanup.cs", "EntityWrapperTracker.cs", "NativeRefTypeLifetime.cs"):
+    for name in ("ScriptStaticCleanup.cs", "ScriptTypes.cs", "EntityWrapperTracker.cs", "NativeRefTypeLifetime.cs"):
         shutil.copyfile(callbacks.CORE / name, managed / name)
     project = callbacks.PROJECT.replace("<TargetFramework>", "<AssemblyName>Probe.Server</AssemblyName><TargetFramework>")
     callbacks.build_probe(dotnet, managed, MANAGED_PROBE, project_source=project)
