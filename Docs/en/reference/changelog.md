@@ -14,6 +14,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2026-12-31
 
+### Fixed
+
+- `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.
+- The movement tests compile, in a unity build too. `Test_ClientServerMovement.cpp` names the test namespace for `MakeClientEngine` and `WaitForServerStart` and captures its constant hexes in the lambdas that use them, and `Test_ServerMoveReconciliation.cpp` no longer declares an unused `server`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.308-dev` and touches only two test sources of the movement.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous file.
+- **Acceptance.** `python3 BuildTools/buildtools.py format-source` leaves the tree unchanged, and the engine unit tests build and pass, also with `FO_UNITY_BUILD=ON`.
+
+## 2026.1.308-dev - 2026-12-31
+
 ### Added
 
 - `Critter.ReleaseDirectMove()` on the client lets go of a direction held with `MoveToDir()`. The movement made for that direction ends, and one the server has ordered since plays on. `StopMove()` ends either. See [held-direction movement](../explanation/runtime/client.md#held-direction-movement).

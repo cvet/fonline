@@ -7,12 +7,26 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"781235d5ab527513dea39dae46affd06421323f96dd44f9092cdf8076bcaa474"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"53be4b08e261a3e0b5368457a5ce6637a4407f05449345c96eb72659a6bde962"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
 ## Current - 2026-12-31
+
+### Исправлено
+
+- `Test_ServerMoveReconciliation.cpp` проходит проверку форматирования `validate`. Перенесённая лямбда и однострочные секции теста отличались от того, что пишет `format-source`.
+- Тесты движения компилируются, в том числе в unity-сборке. `Test_ClientServerMovement.cpp` называет тестовое пространство имён для `MakeClientEngine` и `WaitForServerStart` и захватывает постоянные гексы в лямбдах, которые их используют, а в `Test_ServerMoveReconciliation.cpp` больше нет неиспользуемой переменной `server`.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.308-dev` и затрагивает только два тестовых файла движения.
+- **Шаги.** Не нужны. Поставляемые программы, ресурсы, API скриптов, сохранённые данные и сетевой протокол не меняются.
+- **Откат.** Верните прежний файл.
+- **Приёмка.** `python3 BuildTools/buildtools.py format-source` не меняет дерево, а юнит-тесты движка собираются и проходят, в том числе с `FO_UNITY_BUILD=ON`.
+
+## 2026.1.308-dev - 2026-12-31
 
 ### Добавлено
 
