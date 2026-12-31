@@ -835,19 +835,48 @@ TEST_CASE("InboundMovementValuesAreRefusedAsMalformedFrames")
         msize map_size {50, 50};
         mpos start_hex {20, 20};
         vector<mdir> steps {mdir {hdir {0}}, mdir {hdir {0}}};
+        int32_t max_steps {10};
 
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 1, 2}));
-        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, {}, {}));
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {1}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {3}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2, 1, 2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, {1}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {-1, 20}, steps, {2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {50, 20}, steps, {2}), ClientDataValidationException);
-        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {0, 0}, vector<mdir>(3, mdir {hdir {0}}), {3}), ClientDataValidationException);
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {2}, max_steps));
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 2}, max_steps));
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, {}, {}, max_steps));
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {1}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {3}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {2, 1, 2}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, {1}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {-1, 20}, steps, {2}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {50, 20}, steps, {2}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, mpos {0, 0}, vector<mdir>(3, mdir {hdir {0}}), {3}, max_steps), ClientDataValidationException);
+
+        // A route longer than the client is able to order
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, vector<mdir>(10, mdir {hdir::East}), {10}, max_steps));
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, vector<mdir>(11, mdir {hdir::East}), {11}, max_steps), ClientDataValidationException);
+
+        // A plan is timed by straight lines between its control steps, so a way there and back would take no time
+        vector<mdir> winding_steps {mdir {hdir::East}, mdir {hdir::East}, mdir {hdir::West}, mdir {hdir::West}};
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, winding_steps, {2, 4}, max_steps));
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, winding_steps, {4}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, winding_steps, {1, 4}, max_steps), ClientDataValidationException);
+
+        // Segments without a step would cost everyone who walks the plan through them, however short it is
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {0, 2}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, {1, 1, 2}, max_steps), ClientDataValidationException);
+        vector<uint16_t> empty_segments(std::numeric_limits<uint16_t>::max(), uint16_t {1});
+        empty_segments.back() = 2;
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, steps, empty_segments, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, {0}, max_steps), ClientDataValidationException);
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, {}, vector<uint16_t>(std::numeric_limits<uint16_t>::max()), max_steps), ClientDataValidationException);
+
+        // The critter is drawn on the line between control steps while the game goes by its hexes
+        vector<mdir> bent_steps(5, mdir {hdir::East});
+        bent_steps.insert(bent_steps.end(), 5, mdir {hdir::NorthEast});
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, bent_steps, {5, 10}, max_steps));
+        CHECK_THROWS_AS(ValidateInboundMovePlan(map_size, start_hex, bent_steps, {10}, max_steps), ClientDataValidationException);
+
+        // The hexes of an honest way keep near its line without lying on it
+        vector<mdir> stepped_way {mdir {hdir::East}, mdir {hdir::NorthEast}, mdir {hdir::East}, mdir {hdir::NorthEast}, mdir {hdir::East}, mdir {hdir::NorthEast}};
+        CHECK_NOTHROW(ValidateInboundMovePlan(map_size, start_hex, stepped_way, {6}, max_steps));
     }
 }
 

@@ -743,6 +743,8 @@ namespace EntityLifecycle
         packet.Write(client_hex);
         packet.Write(client_hex_offset);
         packet.Write(client_dir);
+        packet.Write(uint32_t {1}); // Order number
+        packet.Write(uint32_t {0}); // Known refusals
         packet.Write(nanotime::now().milliseconds());
         packet.EndMsg();
 

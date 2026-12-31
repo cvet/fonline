@@ -164,7 +164,7 @@ python3 Engine/BuildTools/move_sync_analysis.py Logs/MoveSync/*.log \
 
 `--geometry` is required and must match the project's `FO_GEOMETRY` (`hexagonal` or `square`), because every distance uses the Engine's grid metric. Logs from one machine share the default `--clock t`; for logs from several machines use `--clock st`, whose cross-process delays are estimates. `--settle-ms` extends each window after its end mark, `--timeline <label>` or `--timeline all` prints the merged event timeline, and `--require-converged` turns a disagreement at the end of any scenario into exit code `1`.
 
-The Markdown table summarizes each scenario; the JSON report holds the details. The most useful keys per scenario are `converged` (server, actor and every observer still in view end on one hex), `settledAtMs`, `server.behindActorMs` and `observerViews.<id>.behindServerMs` (per-hex lag), `actor.snaps` and `correctionPx` (visible corrections), `divergence` (hex-seconds and seconds apart), `frameStallMaxMs` and `server.stallMaxMs` (host starvation rather than protocol), `server.finishOutcomes` and `server.uplinkMs`.
+The Markdown table summarizes each scenario; the JSON report holds the details. The most useful keys per scenario are `converged` (server, actor and every observer still in view end on one hex), `settledAtMs`, `server.behindActorMs` and `observerViews.<id>.behindServerMs` (per-hex lag), `actor.snaps` and `correctionPx` (visible corrections), `divergence` (hex-seconds and seconds apart), `frameStallMaxMs` and `server.stallMaxMs` (host starvation rather than protocol), `server.finishOutcomes` and `server.uplinkMs`. `actor.refusals` counts the orders the server did not carry out. `server.claimedMs` is the walking time the server granted on the word of the player's client, and `server.claimsRefused` counts the stops and arrivals it did not grant. `server.arrivalLagMs` tells how much later than planned the server ended each route that was walked to its end; it is negative when the client reported the arrival first.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -271,7 +271,7 @@ if __name__ == "__main__":
 ```
 
 - **Text packs.** Put language-specific policy (variant parity for selected packs, keys that must not share a text, edition overlays) in `check_project_rules`, reading `.fotxt` with the Engine module `fo_formats` (`parse_fotxt`, `read_fotxt`) rather than a copy of the grammar. Keep the baseline next to the wrapper, one reason per exemption, and remove an exemption in the same change that fixes it; the stale-exemption rule enforces this.
-- **Movement traces.** Import the module and pass `extensions` to `analyze`: each extension receives the scenario window and its report and returns extra data under `extensions.<name>`. The window's events start two minutes before the begin mark, so positions known earlier carry into the scenario; filter by `window.scenario.begin` and `end` when a metric must cover the scenario alone. Lines of a project-written side, such as a network-impairment relay, are read with `--extra-side` or by passing the side to `parse_logs`. Pass/fail thresholds (minimum frame rate, maximum lag per network profile) belong in the wrapper.
+- **Movement traces.** Import the module and pass `extensions` to `analyze`: each extension receives the scenario window and its report and returns extra data under `extensions.<name>`. The window's events start two minutes before the begin mark, so positions known earlier carry into the scenario; filter by `window.scenario.begin` and `end` when a metric must cover the scenario alone. When the acting player moves another critter, such as the vehicle it drives, set `Scenario.driven` to that critter's id and pass the scenarios to `analyze`; the report names it as `critterId`. Lines of a project-written side, such as a network-impairment relay, are read with `--extra-side` or by passing the side to `parse_logs`. Pass/fail thresholds (minimum frame rate, maximum lag per network profile) belong in the wrapper.
 
 ```python
 """Project movement report: the Engine analysis plus a metric over the project's relay lines."""
@@ -309,7 +309,7 @@ if __name__ == "__main__":
 To migrate from a project's own earlier copy:
 
 1. Replace each invocation with the Engine path and add the now explicit inputs: `--geometry` for the analyzer, `--script` and `--sparse` for the lint, `--build-dir` for the locator.
-2. Move project-only rules and metrics into the wrapper or an extension. The analyzer's JSON keys are unchanged, except that the scenario's critter id is `actorId` and project relay metrics are no longer built in.
+2. Move project-only rules and metrics into the wrapper or an extension. The analyzer's JSON keys are unchanged, except that the acting critter's id is `actorId`, `server.speedChangeDiscardedMs` is `server.speedChangeOwedMs` and project relay metrics are no longer built in.
 3. Convert old exemption lists into the baseline format, writing a reason for each row, and run the gate until it passes with no stale exemption.
 4. Delete the old copy and its tests once the wrapper runs in the local aggregate task and in CI.
 

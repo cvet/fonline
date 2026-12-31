@@ -636,10 +636,7 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
         gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gag_callback_func)), self](ptr<const Item> gag) mutable { return gag_cb->Call(self, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
     }
 
-    int16_t clamped_ox {std::clamp(end_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2))};
-    int16_t clamped_oy {std::clamp(end_hex_offset.y, numeric_cast<int16_t>(-GameSettings::MAP_HEX_HEIGHT / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_HEIGHT / 2))};
-    ipos16 clamped_offset {clamped_ox, clamped_oy};
-    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, clamped_offset, std::move(gag_callback), max_path_length)};
+    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, GeometryHelper::ClampHexOffset(hex, ipos32(end_hex_offset)), std::move(gag_callback), max_path_length)};
 
     if (find_path.Result != FindPathOutput::ResultType::Ok) {
         auto state {MovingState::GenericError};

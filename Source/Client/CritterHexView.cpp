@@ -12,6 +12,7 @@
 #include "ModelInstance.h"
 #include "ModelSprites.h"
 #include "Movement.h"
+#include "PathFinding.h"
 #include "ResourceDefaults.h"
 #include "ResourceManager.h"
 #include "Settings.h"
@@ -126,6 +127,16 @@ void CritterHexView::SetMovingCatchUp(timespan time)
 
     _movingCatchUpLeft = time;
     _movingCatchUpTime = _engine->GameTime.GetFrameTime();
+}
+
+void CritterHexView::ChangeMovingSpeed(uint16_t speed)
+{
+    FO_VERIFY_AND_THROW(_moving, "Changing speed needs an active plan", GetId());
+
+    // What is left to make up is way, not time: at the new speed it takes another time
+    timespan catch_up_left {RescaleMovementTime(_movingCatchUpLeft, _moving->GetSpeed(), speed)};
+    _moving->ChangeSpeed(speed, _engine->GameTime.GetFrameTime());
+    _movingCatchUpLeft = catch_up_left;
 }
 
 void CritterHexView::HoldMovingForFrame()
@@ -843,7 +854,7 @@ void CritterHexView::NormalizeHexOffset()
     // declining leaves the offset in place, where the sprite already draws
     auto is_movable {[this](mpos check_hex) { return !GetMap()->GetField(check_hex).MoveBlocked; }};
 
-    if (!GeometryHelper::NormalizeHexOffset(hex, hex_offset, GetMap()->GetSize(), is_movable)) {
+    if (!PathFinding::NormalizeStandingPlace(hex, hex_offset, GetMultihex(), GetMap()->GetSize(), is_movable)) {
         return;
     }
 
@@ -937,7 +948,7 @@ void CritterHexView::ProcessMoving()
     if (progress.Completed && GetHex() == moving->GetEndHex()) {
         mpos end_hex {moving->GetEndHex()};
 
-        // Preserve chosen arrivals and local indirect predictions before StopMoving clears the server UID
+        // Preserve chosen arrivals and the player's own orders to other critters before StopMoving clears the revision
         bool report_arrival {GetIsChosen() || GetMovingServerRevision() == 0};
         ipos16 arrive_offset {GetHexOffset()};
 

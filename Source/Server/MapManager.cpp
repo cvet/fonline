@@ -1342,6 +1342,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
                 return;
             }
 
+            cr->MarkPlacedByGame();
             cr->Send_Teleport(cr, start_hex);
             cr->Broadcast_Teleport(start_hex);
             cr->ClearVisibleEnitites();
@@ -1575,6 +1576,7 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
 
         cr->SetMapId(map->GetId());
         cr->SetHex(hex);
+        cr->SetStandingSince(_engine->GameTime.GetFrameTime());
         cr->ChangeDir(dir);
 
         // The restore index lists critters that have their own records; promotion lists a temporary one
@@ -1800,6 +1802,11 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
 
     if (is_see) {
         if (target->AddVisibleCritter(cr, vis_mode)) {
+            // A walk that started out of sight goes on ahead of unseen work from here
+            if (cr->HasPlayer() && target->IsMoving()) {
+                _engine->MarkCritterMovementObserved(target);
+            }
+
             cr->Send_AddCritter(target);
             ValidateEntityAccess(cr);
             ValidateEntityAccess(target);
@@ -1902,6 +1909,11 @@ void MapManager::ViewMap(ptr<Player> view_player, ptr<Map> map)
 
         if (cr->IsDestroyed() || mode == CritterVisibilityMode::None) {
             continue;
+        }
+
+        // A walk that started out of sight goes on ahead of unseen work from here
+        if (cr->IsMoving()) {
+            _engine->MarkCritterMovementObserved(cr);
         }
 
         view_player->Send_AddObservedCritter(cr, mode);

@@ -94,6 +94,11 @@ its compressed size is the reason `FO_EMBEDDED_DATA_CAPACITY` now defaults to
 `400000`. A project that sets its own capacity must make sure the compressed
 Embedded pack still fits.
 
+The face is drawn by hand at 9, 10, 11, 12, 13 and 14 pixels: each of these sizes
+has its own strike for Latin, Cyrillic, digits, punctuation and the common symbols.
+The line height, ascender and descender follow the bound size as before. Any other
+size, and a letter without a drawing, comes from the outlines.
+
 To change the default look:
 
 - bind other faces to `FontType::Default` from a client script with `Game.BindFont`
@@ -142,7 +147,8 @@ engine default font occupies `FontType::Default` until a script rebinds it.
 
 There is no bind-time scale. Pick the pixel size you want to see: a TrueType face
 scales through its outlines, and a face converted from a bitmap font is exact at
-its native size (see [Converting bitmap fonts](#converting-bitmap-fonts)).
+every size it carries a strike for (see
+[Converting bitmap fonts](#converting-bitmap-fonts)).
 
 ## TrueType fonts
 
@@ -232,6 +238,7 @@ face. It reads a `.fofnt` text descriptor with its image, or a binary BMFont v3
 ```powershell
 python BuildTools\bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" --style Regular
 python BuildTools\bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" --style Regular --check
+python BuildTools\bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" --strike SOURCE-12.fofnt --outlines OUTLINES.ttf
 ```
 
 - **Metrics.** One bitmap pixel is 100 font units, and the native size in pixels
@@ -243,6 +250,15 @@ python BuildTools\bitmap_font_to_ttf.py SOURCE.fofnt OUTPUT.ttf --family "Name" 
   native size, which FreeType draws pixel for pixel in every raster and hinting
   mode, and carry outlines traced from the glyph coverage for every other size.
   A no-op `prep` program stops FreeType from auto-hinting the face.
+- **More drawn sizes.** `--strike SOURCE`, repeatable, adds a bitmap font drawn for
+  another size as one more strike of the same face; its line step names the size.
+  It may leave out glyphs of the main source, which are then drawn from their
+  outlines at that size. A glyph the main source lacks, a repeated size, or a color
+  font on either side is rejected.
+- **Authored outlines.** `--outlines FACE` takes the outlines from another TrueType
+  or OpenType face, scaled to the units of this one. Glyphs that face lacks are
+  still traced. Traced pixels come out soft and uneven when enlarged, so draw the
+  outlines of a face that is bound at sizes without a strike.
 - **Multi-color fonts** (a source with colors beyond the neutral grey) become
   `COLR` v0 layers over a `CPAL` palette: one layer per distinct pixel color,
   built from whole-pixel rectangles, exact at the native size and a scaled pixel
@@ -263,7 +279,7 @@ and run `--check` against the source in its validation.
 
 | Pack | Face | Native size | Replaces |
 | --- | --- | --- | --- |
-| Embedded | `Fonts/FOnline-Regular.ttf` | 10 | `Fonts/Default.fofnt` |
+| Embedded | `Fonts/FOnline-Regular.ttf` | 10, also drawn at 9 and 11-14 | `Fonts/Default.fofnt` |
 | Core | `Fonts/FOnline-Big.ttf` | 26 | `Fonts/Big.fofnt` |
 | Core | `Fonts/FOnline-Fat.ttf` | 20 | `Fonts/Fat.fofnt` |
 | Core | `Fonts/FOnline-Thin.ttf` | 28 | `Fonts/Thin.fofnt` |
@@ -359,7 +375,7 @@ Keep typography data-driven and small:
 1. Define semantic slots such as body, heading, compact numbers, and debug text
    instead of binding a separate slot for every widget.
 2. Bind each slot at the pixel size you reviewed; a converted pixel face is exact
-   at its native size. Do not expect layout-time scaling.
+   at the sizes it carries strikes for. Do not expect layout-time scaling.
 3. Include all source-language and fallback-language codepoints, punctuation,
    digits, and symbols used by gameplay, chat, console, and updater paths.
 4. Put the face, the location of its bitmap source if it is converted, the

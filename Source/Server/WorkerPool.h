@@ -78,9 +78,14 @@ public:
     void Submit(Job job);
     void Submit(timespan delay, Job job);
     void Submit(JobKey key, Job job);
-    void Submit(JobKey key, timespan delay, Job job);
+    void Submit(JobKey key, timespan delay, Job job, bool observed_movement = false);
     auto Wake(JobKey key) -> bool;
     auto Cancel(JobKey key) -> bool;
+    // Observers come and go while a movement lasts. The mark reaches its job wherever that is: queued, running or
+    // waiting for a rerun; a key without a job is ignored
+    void SetObservedMovement(JobKey key, bool observed_movement);
+    // A running connection job leaves something for its next run to do, and that run keeps its place ahead of older work
+    void MarkInputLeft(JobKey key);
     void Clear();
     void WaitIdle() const;
     auto WaitIdle(timespan timeout) const -> bool;
@@ -91,6 +96,8 @@ private:
         nanotime FireTime {};
         JobKey Key {};
         Job Body {};
+        bool ObservedMovement {};
+        bool HasInput {}; // Something may wait for the connection: arrived since its last run or left by it
     };
 
     static auto IsInputJob(WorkerJobType type) noexcept -> bool;
@@ -101,12 +108,12 @@ private:
     nanotime GetSchedulingTime() const noexcept FO_TSA_REQUIRES(_mutex);
     bool IsJobHeld(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
     size_t FindNextRunnableJob() const noexcept FO_TSA_REQUIRES(_mutex);
-    // The job a free worker takes at `now`: a due input job may overtake older due jobs every other time, so a
-    // backlog of world jobs cannot hold back player input and a flood of input cannot stop the world
+    // A connection with input gets first choice, then movement seen by a player. After either overtakes an older job,
+    // the next worker takes the oldest runnable job so the rest of the world keeps advancing
     size_t FindNextJobToRun(nanotime now) const noexcept FO_TSA_REQUIRES(_mutex);
     nanotime GetJobSchedulingTime(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
 
-    void EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept FO_TSA_REQUIRES(_mutex);
+    void EnqueueJob(ScheduledJob entry) noexcept FO_TSA_REQUIRES(_mutex);
     void WorkerEntry(int32_t worker_index) noexcept;
     void StopWorkers() noexcept;
 
@@ -120,11 +127,13 @@ private:
     unordered_map<JobKey, ScheduledJob> _pendingRerun FO_TSA_GUARDED_BY(_mutex) {};
     unordered_set<JobKey> _cancelOnFinish FO_TSA_GUARDED_BY(_mutex) {};
     unordered_set<JobKey> _wakeRequests FO_TSA_GUARDED_BY(_mutex) {};
+    unordered_map<JobKey, bool> _observedOnFinish FO_TSA_GUARDED_BY(_mutex) {}; // The mark a running movement goes on with
+    unordered_set<JobKey> _inputLeftOnFinish FO_TSA_GUARDED_BY(_mutex) {};
     uint64_t _completedJobs FO_TSA_GUARDED_BY(_mutex) {};
     std::condition_variable_any _workSignal {};
     mutable std::condition_variable_any _idleSignal {};
     int32_t _activeWorkers FO_TSA_GUARDED_BY(_mutex) {};
-    bool _inputOvertook FO_TSA_GUARDED_BY(_mutex) {}; // The last taken job was an input job ahead of an older due one
+    bool _serveOldestNext FO_TSA_GUARDED_BY(_mutex) {};
     bool _finish FO_TSA_GUARDED_BY(_mutex) {};
     bool _paused FO_TSA_GUARDED_BY(_mutex) {};
     size_t _anonymousScheduledJobs FO_TSA_GUARDED_BY(_mutex) {};
