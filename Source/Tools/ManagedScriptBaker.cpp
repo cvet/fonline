@@ -1265,6 +1265,11 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         file << "    <RunAnalyzers>false</RunAnalyzers>\n";
     }
 
+    // Literals left in the user string heap share 16 MB per assembly, and the compiler refuses to emit beyond it
+    if (analysis.DataSectionStringLength != 0) {
+        file << "    <Features>$(Features);experimental-data-section-string-literals=" << analysis.DataSectionStringLength << "</Features>\n";
+    }
+
     file << "    <NoWarn>$(NoWarn);8981</NoWarn>\n";
     file << "    <GenerateDependencyFile>false</GenerateDependencyFile>\n";
     file << "    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>\n";
@@ -2118,11 +2123,16 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
 {
     string patch_point_weaver {TrimString(settings.ManagedScript.PatchPointWeaver)};
 
+    if (settings.ManagedScript.DataSectionStringLength < 0) {
+        throw ManagedScriptBakerException("ManagedScript.DataSectionStringLength setting is negative", settings.ManagedScript.DataSectionStringLength);
+    }
+
     return ManagedProjectAnalysis {
         .Level = TrimString(settings.ManagedScript.AnalysisLevel),
         .Mode = TrimString(settings.ManagedScript.AnalysisMode),
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
         .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
+        .DataSectionStringLength = settings.ManagedScript.DataSectionStringLength,
         .DefineConstants = ParseManagedDefineConstants(settings.ManagedScript.DefineConstants),
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),

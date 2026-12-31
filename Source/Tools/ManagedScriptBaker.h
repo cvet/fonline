@@ -21,6 +21,7 @@ struct ManagedProjectAnalysis
     string Mode {};
     bool DisableAnalyzers {false};
     bool ClientDebugSymbols {true};
+    int32_t DataSectionStringLength {};
     vector<string> DefineConstants {};
     vector<string> AnalyzerProjects {};
     vector<pair<string, string>> AnalyzerPackages {};

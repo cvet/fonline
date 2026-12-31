@@ -68,7 +68,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.311-dev` to `2026.1.312-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
+For `2026.1.313-dev` to `2026.1.314-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
 
 1. **Settings.** Follow the [settings guide](../how-to/migration/engine-settings.md): save the baked profiles, replace the names, convert the values, bake and compare. Keep the old start arguments of a server for a rollback. Five changes are not visible in the table of names. A partial project config needs lines for `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs`, for example `10000` and `1000`. `Common.SecretSettingTokens` lost the default `dbstorage`, because `DataBase.Storage` is always hidden. JSON storage keeps the indent 4 and Mongo storage the character `:`; a project that used another character rewrites its stored keys first. Agent hosts of embedded clients listen on `Agent.Port + N`. Native code uses `FrameBalancer(enabled, frame_rate_cap)` with `SetFrameRateCap`, `BakingContextOptions::DryRun` and `GameTimer(ptr<CommonSettings>)`.
 
@@ -109,6 +109,40 @@ internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, 
 8. **Unused parts.** A journal of property changes is a property setter that writes records: stop the old build cleanly, add `History:Int` to `DataBase.CustomCollections` and declare `Game.HistoryRecordsId` to continue the numbers. Fullscreen video is a `VideoPlayback` drawn over the whole screen, with the queue and the music in the project. Replace sprite patterns with `MapSpriteHolder` sprites refreshed on `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` with `Game.GetCritters(CritterFindType.NonPlayers)` filtered by prototype, and `cr.RefreshView()` on the server with `cr.RefreshVisibility()`. Delete unknown property flags that the bake reports.
 
 9. **Correction to step 6 of `2026.1.305-dev`.** Declare the kept key as `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. The printed line has no sync mode, so the bake stops with `Mutable common property has no explicit sync mode`.
+
+## 2026.1.313-dev - 2026-12-31
+
+### Changed
+
+- The `validate` jobs that run the unit tests stop after 150 minutes. A test that never ended held the workflow until the six-hour limit of GitHub, and every push in that time cancelled the run that waited behind it, so several versions stayed unchecked.
+
+### Fixed
+
+- The example configs that name every setting name `ManagedScript.DataSectionStringLength` too. The setting came with `2026.1.312-dev` without them and without the new count of translated descriptions, and three BuildTools tests failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.312-dev` and concerns only the Engine's own GitHub workflow and examples.
+- **Steps.** None. A project that copied the workflow can set `timeout-minutes` on its test jobs above their longest normal time.
+- **Rollback.** Remove `timeout-minutes` from the test jobs in `validate.yml`.
+- **Acceptance.** The test jobs finish within the limit, which leaves half as much again over the longest normal run.
+
+## 2026.1.312-dev - 2026-12-31
+
+### Added
+
+- `ManagedScript.DataSectionStringLength`, `0` by default, moves string literals longer than the given number of characters out of the user string heap of the script assemblies. The heap is limited to 16 MB, and a script assembly beyond it failed to compile with `CS8103`. See [string literals and the heap limit](../how-to/scripting/managed-csharp.md#string-literals-and-the-heap-limit).
+
+### Changed
+
+- The CoreScripts scans of a script assembly at startup and at shutdown leave out the types in which the compiler stores literals and array data. Startup no longer runs their static constructors.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.311-dev`. It adds one bake setting and changes no existing one. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** None. With the default `0` the generated project is the same as before. A project whose script build stops on `CS8103` sets the length in the sub-config that compiles its tests, for example `ManagedScript.DataSectionStringLength = 100`, and bakes again.
+- **Rollback.** Remove the setting and bake. The scripts compile only if their literals fit the heap again.
+- **Acceptance.** The script assemblies compile, the server starts, and the shutdown report counts no literal storage among the statics out of reach.
 
 ## 2026.1.311-dev - 2026-12-31
 

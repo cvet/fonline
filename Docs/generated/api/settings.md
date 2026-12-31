@@ -820,6 +820,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-server-managedscript-clientdebugsymbols-e7a2e9e006"></a>
 - [`symbol-setting-server-managedscript-clientdebugsymbols-e7a2e9e006`](../../en/reference/script-api/settings.md#symbol-setting-server-managedscript-clientdebugsymbols-e7a2e9e006)
 
+<a id="symbol-setting-server-managedscript-datasectionstringlength-0c0b990f0e"></a>
+- [`symbol-setting-server-managedscript-datasectionstringlength-0c0b990f0e`](../../en/reference/script-api/settings.md#symbol-setting-server-managedscript-datasectionstringlength-0c0b990f0e)
+
 <a id="symbol-setting-server-managedscript-defineconstants-244bbf73d7"></a>
 - [`symbol-setting-server-managedscript-defineconstants-244bbf73d7`](../../en/reference/script-api/settings.md#symbol-setting-server-managedscript-defineconstants-244bbf73d7)
 

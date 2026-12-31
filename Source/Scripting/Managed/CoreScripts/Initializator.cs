@@ -34,7 +34,7 @@ public static partial class Initializator
 
     private static void ValidateAsyncMethods()
     {
-        foreach (Type type in typeof(Initializator).Assembly.GetTypes()) {
+        foreach (Type type in ScriptTypes.GetAll(typeof(Initializator).Assembly)) {
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Instance |
                                                           BindingFlags.Public | BindingFlags.NonPublic |
                                                           BindingFlags.DeclaredOnly)) {
@@ -51,7 +51,7 @@ public static partial class Initializator
     {
         Assembly assembly = typeof(Initializator).Assembly;
 
-        foreach (Type type in assembly.GetTypes()) {
+        foreach (Type type in ScriptTypes.GetAll(assembly)) {
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public |
                                                           BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) {
                 if (Attribute.GetCustomAttribute(method, typeof(ScriptFuncRegistrarAttribute)) == null) {
@@ -78,7 +78,7 @@ public static partial class Initializator
 
         Assembly assembly = typeof(Initializator).Assembly;
 
-        foreach (Type type in assembly.GetTypes()) {
+        foreach (Type type in ScriptTypes.GetAll(assembly)) {
             RunClassConstructor(type);
 
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public |

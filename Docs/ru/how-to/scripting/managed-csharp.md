@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"13188c283d98a13f3e0da5b79fc2904e92faa03c1059b396c37bfc8796edc303"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"69ae6d6f63105f0d751e3174da3103b5a8cd83c07d0c439aa6f7e5da412b8903"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -57,6 +57,7 @@ Managed C# встраивает Mono и компилирует скрипты н
 | `ManagedScript.AdditionalFiles` | Файлы конфигурации analyzer, передаваемые как MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Необязательные overrides analysis level/mode SDK. |
 | `ManagedScript.DisableAnalyzers` | По умолчанию `False`. `True` добавляет `RunAnalyzers=false` в проект скриптов: ни один Roslyn-анализатор не запускается, и диагностики не гейтят сборку; это обмен гейта на время сборки, managed host он не затрагивает. Смена значения перегенерирует проект и перекомпилирует скрипты. |
+| `ManagedScript.DataSectionStringLength` | По умолчанию `0`: все строковые литералы остаются в куче строк. Положительное значение переносит литералы длиннее этого числа знаков в секцию данных, см. [строковые литералы и предел кучи](#строковые-литералы-и-предел-кучи). Смена значения перегенерирует проект и перекомпилирует скрипты. |
 | `ManagedScript.PatchPointWeaver` | Необязательный путь к Engine-проекту weaver точек подмены. При заданном значении методы серверных и клиентских скриптов обрабатываются при компиляции; Mapper не обрабатывается. |
 | `Script.ManagedServerPatchesEnabled` / `Script.ManagedClientPatchesEnabled` | Разрешение применять патчи отдельно на сервере и клиенте; оба значения по умолчанию `false`. Каждый клиент читает собственный переключатель. Стоимость вплетённых точек от них не зависит. |
 | `Script.ManagedDeepTrackEntityWrappers` | Opt-in shutdown diagnostics с именами живых entity wrappers; обычный счётчик активен всегда. |
@@ -103,6 +104,14 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 `ManagedScript.PatchPointWeaver` запускает Engine Mono.Cecil tool на промежуточных server/client assemblies после компиляции, до копирования/упаковки. Исходники и inputs weaver вызывают перекомпиляцию и повторную обработку; уже обработанные assemblies пропускаются. Инструмент не поставляется как script dependency.
 
 Компоненты свойств создают Has и доступ к полям для сущностей и их прототипов; см. [авторинг и миграцию компонентов](../content/prototype-format.md#компоненты-свойств). Механизм не ограничен предметами.
+
+### Строковые литералы и предел кучи
+
+Куча строк одной сборки .NET вмещает не больше 16 МБ. Литералы лежат в ней в UTF-16, и сборка скриптов, которой нужно больше, не компилируется с ошибкой `CS8103`. Пути, которые компилятор подставляет в аргументы `[CallerFilePath]`, тоже занимают место, поэтому одни и те же скрипты собираются в рабочей копии с коротким путём и не собираются с длинным. `ManagedScript.DataSectionStringLength` включает для всех целей скриптов возможность компилятора `experimental-data-section-string-literals`: литералы длиннее заданного числа знаков хранятся в UTF-8 в секции данных.
+
+Каждому перенесённому литералу компилятор создаёт отдельный вложенный тип внутри `<PrivateImplementationDetails>`, а строку декодирует при первом чтении. Поэтому низкий порог добавляет в сборку много типов. Выбирайте самый высокий, при котором в куче остаётся достаточно места, а в сборке, которой перенос не нужен, оставляйте `0`. Перенесённые литералы не интернируются, сравнивайте строки по значению.
+
+CoreScripts перебирает типы скриптов через `ScriptTypes.GetAll`, который эти хранилища пропускает. Запуск не декодирует литералы, а очистка статических полей не сообщает о них. Код проекта, который обходит `Assembly.GetTypes()`, видит типы-хранилища и должен их учитывать.
 
 ## Форма авторского кода
 
@@ -462,6 +471,7 @@ Managed-обработчик события, который бросает ис�
 | Native API падает после `await` | Liveness entity и заново полученный synchronization cover. |
 | Callback не регистрируется | Обязательный marker attribute и точная generated delegate signature. |
 | Package не находит framework type | `ManagedRuntime/runtime.manifest` и target-specific замена pack. |
+| Компиляция скриптов останавливается на `CS8103` | Литералы не помещаются в кучу строк на 16 МБ: задайте или понизьте `ManagedScript.DataSectionStringLength`. |
 | ABI bind падает до module initialization | Stale generated `*Abi.gen.cs`, несовпадение native manifest/hash или пропущенная managed rebuild. |
 | Unsubscribe через wrapper оставляет callback активным | Ownership subscription на native entity и delegate equality; wrapper-local event state запрещён. |
 | `FOENTRY*`, `FOVERIFY*` или `FOSTATIC001` ломает сборку | Контракт правила и уровень серьёзности в `.editorconfig` в [Анализаторах контрактов движка](../project/engine-contract-analyzers.md). |

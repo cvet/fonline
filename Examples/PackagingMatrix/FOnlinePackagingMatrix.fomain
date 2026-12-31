@@ -45,6 +45,7 @@ ManagedScript.AnalysisMode =
 ManagedScript.DisableAnalyzers = False
 ManagedScript.ClientDebugSymbols = True
 ManagedScript.DefineConstants =
+ManagedScript.DataSectionStringLength = 0
 ManagedScript.PatchPointWeaver =
 
 # NativeScript
