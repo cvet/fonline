@@ -7,8 +7,8 @@ permalink: /Docs/ru/how-to/migration/engine-settings.html
 ---
 
 # Переход на новые имена настроек движка
-<!-- docs-translation: {"document_id":"engine-settings-migration","locale":"ru","source_path":"Docs/en/how-to/migration/engine-settings.md","source_sha256":"88d23729ec14a3ff04907265bcc8e2b6c8a067801b369d604dd1995cf1f79ffb"} -->
-Версия `2027.1.1-dev` заново делит настройки движка на группы. Одна группа — один предмет и один получатель: в клиентский профиль попадают только группы `Common` и `Client`.
+<!-- docs-translation: {"document_id":"engine-settings-migration","locale":"ru","source_path":"Docs/en/how-to/migration/engine-settings.md","source_sha256":"8d0316c90cda98c732572fa838e02cf5c2a8c49188ffec6b9e611042522cae60"} -->
+Версия `2027.1.2-dev` заново делит настройки движка на группы. Одна группа — один предмет и один получатель: в клиентский профиль попадают только группы `Common` и `Client`.
 Имена, которых здесь нет, не изменились. Старое имя движок не принимает и печатает замену, поэтому забытая строка не потеряет значение молча.
 
 ## Порядок работы
