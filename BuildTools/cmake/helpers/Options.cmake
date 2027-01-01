@@ -38,7 +38,7 @@ function(RequireDeclaredProjectOption command var)
 	endif()
 endfunction()
 
-# Removed FO_ options keep a targeted refusal; FO_DISABLE_MONGO and FO_DISABLE_SQLITE are refused by the Init stage
+# Removed FO_ options keep a targeted refusal
 function(GetRetiredOptionGuidance var outputVar)
 	set(guidance "")
 

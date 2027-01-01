@@ -24420,6 +24420,42 @@
       "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, 2026.1.312-dev, Added, and the Current entry, Migration.",
       "compatibility": "Only the db-cas branch had the setting. The generated script project, saved data and the network protocol keep their contracts.",
       "owner": "Engine managed scripting maintainers"
+    },
+    {
+      "domain": "image-format",
+      "change_id": "image-format-change.modified.51ff0d922a0bc533",
+      "baseline_contract_sha256": "bb5ed9fee370602627fc1b9360e49add548fa2bfc409a11043f59f8644d05108",
+      "current_contract_sha256": "b6173dc0cd9bcc80998eff6d825707ae6bac9bac0ef96cb5e91944f348d1c6f4",
+      "classification": "compatible",
+      "rationale": "The refusal of Move and FrameMoves with its own message expired on 2026-12-31. The canonical-name check rejects both keys.",
+      "migration": "No valid descriptor changes. Replace any remaining old name with the current one from the image format guide, Docs/en/how-to/content/image-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2027-01-01 (version 2027.1.0-dev), sections Removed and Migration.",
+      "compatibility": "Accepted inputs, baked output and the baker version stay the same. Old names still fail the bake, with the general message about unsupported sections and keys.",
+      "owner": "Engine image baker maintainers"
+    },
+    {
+      "domain": "image-format",
+      "change_id": "image-format-change.modified.3cfb73e2eed8ea1c",
+      "baseline_contract_sha256": "bb5ed9fee370602627fc1b9360e49add548fa2bfc409a11043f59f8644d05108",
+      "current_contract_sha256": "b6173dc0cd9bcc80998eff6d825707ae6bac9bac0ef96cb5e91944f348d1c6f4",
+      "classification": "compatible",
+      "rationale": "The refusal of Alias with its own message expired on 2026-12-31. The canonical-name check rejects the key.",
+      "migration": "No valid descriptor changes. Replace any remaining old name with the current one from the image format guide, Docs/en/how-to/content/image-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2027-01-01 (version 2027.1.0-dev), sections Removed and Migration.",
+      "compatibility": "Accepted inputs, baked output and the baker version stay the same. Old names still fail the bake, with the general message about unsupported sections and keys.",
+      "owner": "Engine image baker maintainers"
+    },
+    {
+      "domain": "image-format",
+      "change_id": "image-format-change.modified.36c616da6cd3bd9d",
+      "baseline_contract_sha256": "bb5ed9fee370602627fc1b9360e49add548fa2bfc409a11043f59f8644d05108",
+      "current_contract_sha256": "b6173dc0cd9bcc80998eff6d825707ae6bac9bac0ef96cb5e91944f348d1c6f4",
+      "classification": "compatible",
+      "rationale": "The refusals of the old section and key forms with their own messages expired on 2026-12-31. The canonical-name rule already covers every one of these names.",
+      "migration": "No valid descriptor changes. Replace any remaining old name with the current one from the image format guide, Docs/en/how-to/content/image-format.md.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md, the Current entry dated 2027-01-01 (version 2027.1.0-dev), sections Removed and Migration.",
+      "compatibility": "Accepted inputs, baked output and the baker version stay the same. Old names still fail the bake, with the general message about unsupported sections and keys.",
+      "owner": "Engine image baker maintainers"
     }
   ]
 }

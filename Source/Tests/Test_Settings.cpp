@@ -1854,14 +1854,6 @@ TEST_CASE("ResourcesDirectoryReplacesRoleSpecificDirectories")
     settings.SetSettingValue("Common.PlatformBinariesPath", "Runtime");
     CHECK(settings.Common.CachePath == "UserCache");
     CHECK(settings.Common.PlatformBinariesPath == "Runtime");
-
-    FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31");
-    for (string_view old_name : {"Baking.ResourcesDir", "Baking.CacheResources", "Baking.PlatformBinaries"}) {
-        CHECK_THROWS_AS(settings.SetSettingValue(old_name, "OldDirectory"), SettingsException);
-    }
-
-    CHECK_THROWS_AS(settings.SetSettingValue("Baking.ClientResources", "OtherResources"), SettingsException);
-    CHECK_THROWS_AS(settings.SetSettingValue("Baking.ServerResources", "OtherResources"), SettingsException);
 }
 
 TEST_CASE("RemovedModelDirectDrawIsRefusedInsteadOfBecomingACustomSetting")

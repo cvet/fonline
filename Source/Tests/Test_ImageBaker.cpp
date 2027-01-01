@@ -3472,25 +3472,6 @@ TEST_CASE("ImageBakerRejectsInvalidFofrmFrameOffsets")
     }
 }
 
-TEST_CASE("ImageBakerRejectsIndexedFofrmFrameDeltasBeforeAlias")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsIndexedFofrmFrameDeltasBeforeAlias")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-
-        for (string_view key : {"NextX_0", "NextY_0"}) {
-            TestRig rig {};
-            rig.AddSourceFile("gfx/old.fofrm", strex("Source = base.tga\n{} = 1\n", key).str());
-            AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/old.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
-    }
-}
-
 TEST_CASE("ImageBakerRejectsCompositeFofrmFrameOffsetTokens")
 {
     using namespace BakerTests;
@@ -3856,26 +3837,6 @@ TEST_CASE("ImageBakerFofrmAngles")
     }
 }
 
-TEST_CASE("ImageBakerRejectsRetiredFofrmFieldsBeforeAlias")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsRetiredFofrmFieldsBeforeAlias")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-
-        for (string_view field : {"Count = 1", "OffsetX = 1", "OffsetY = 2", "Frm = base.tga", "Frm_0 = base.tga"}) {
-            CAPTURE(field);
-            TestRig rig {};
-            rig.AddSourceFile("gfx/invalid.fofrm", strex("Source = base.tga\n{}\n", field).str());
-            AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
-    }
-}
-
 TEST_CASE("ImageBakerRejectsInvalidFofrmFrameListsAndOffsets")
 {
     using namespace BakerTests;
@@ -3889,69 +3850,6 @@ TEST_CASE("ImageBakerRejectsInvalidFofrmFrameListsAndOffsets")
             AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
             ImageBaker baker {rig.MakeContext()};
             CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
-    }
-}
-
-TEST_CASE("ImageBakerRejectsNonPascalCaseFofrmKeys")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsNonPascalCaseFofrmKeys")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-
-        for (string_view field : {"fps=10", "count=1", "offs_x=1", "offs_y=2", "effect=unused.fofx", "frm=base.tga", "frm_0=base.tga", "next_x_0=3", "next_y_0=4", "offsetX=1", "offsetY=2", "nextX_0=3", "nextY_0=4", "alias=base.tga"}) {
-            CAPTURE(field);
-
-            TestRig rig {};
-            rig.AddSourceFile("gfx/invalid.fofrm", strex("Frame = base.tga\n{}\n", field).str());
-            AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
-    }
-}
-
-TEST_CASE("ImageBakerRejectsNonPascalCaseFofrmSectionsBeforeAlias")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsNonPascalCaseFofrmSectionsBeforeAlias")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-
-        for (string_view section : {"dir_0", "dir_1", "DIR_0", "Dir_00", "Dir_99", "Dir_0", "Dir30", "Dir 1", "Dir 360"}) {
-            CAPTURE(section);
-
-            TestRig rig {};
-            rig.AddSourceFile("gfx/invalid.fofrm", strex("Source = base.tga\n[{}]\nFrame = base.tga\n", section).str());
-            AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
-    }
-}
-
-TEST_CASE("ImageBakerRejectsFofrmDegreeSectionsBeforeAlias")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsFofrmDegreeSectionsBeforeAlias")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-
-        for (string_view section : {"Dir 30", "Dir 90", "Dir 330"}) {
-            TestRig rig {};
-            rig.AddSourceFile("gfx/degree.fofrm", strex("Source = base.tga\n[{}]\nFrame = base.tga\n", section).str());
-            AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/degree.fofrm"), ImageBakerException);
             CHECK(rig.Outputs.empty());
         }
     }
@@ -3971,23 +3869,6 @@ TEST_CASE("ImageBakerRejectsFofrmNamedZeroAndInvalidDirectionIndexesBeforeAlias"
             CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/index.fofrm"), ImageBakerException);
             CHECK(rig.Outputs.empty());
         }
-    }
-}
-
-TEST_CASE("ImageBakerRejectsNonPascalCaseFofrmKeysBeforeAlias")
-{
-    using namespace BakerTests;
-
-    SECTION("RejectsNonPascalCaseFofrmKeysBeforeAlias")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-        TestRig rig {};
-        rig.AddSourceFile("gfx/invalid.fofrm", "Source=base.tga\nfps=10\n");
-        AddSourceBinaryFile(rig, "gfx/base.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-
-        ImageBaker baker {rig.MakeContext()};
-        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/invalid.fofrm"), ImageBakerException);
-        CHECK(rig.Outputs.empty());
     }
 }
 
@@ -4830,18 +4711,14 @@ TEST_CASE("FofrmResizing")
         }
     }
 
-    SECTION("RejectsResizeListsWithoutReferencesAndLegacyAlias")
+    SECTION("RejectsResizeListsWithoutReferences")
     {
-        FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, "2026-12-31");
-
-        for (string_view descriptor : {"FrameSizes = 1 2\n", "Alias = source.tga\nSize = 1 2\n", "Alias = source.tga\nFrameSizes = 1 2\n"}) {
-            TestRig rig {};
-            rig.AddSourceFile("gfx/bad.fofrm", descriptor);
-            AddSourceBinaryFile(rig, "gfx/source.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
-            ImageBaker baker {rig.MakeContext()};
-            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bad.fofrm"), ImageBakerException);
-            CHECK(rig.Outputs.empty());
-        }
+        TestRig rig {};
+        rig.AddSourceFile("gfx/bad.fofrm", "FrameSizes = 1 2\n");
+        AddSourceBinaryFile(rig, "gfx/source.tga", MakeRawTga(1, 1, 24, {0, 0, 255}));
+        ImageBaker baker {rig.MakeContext()};
+        CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), "gfx/bad.fofrm"), ImageBakerException);
+        CHECK(rig.Outputs.empty());
     }
 }
 

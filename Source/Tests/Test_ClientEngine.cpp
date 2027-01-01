@@ -1614,14 +1614,12 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
     }));
 
     {
-        FO_TEMPORARY_COMPAT(test_model_description_schema4, "2026-12-31");
-
         vector<uint8_t> data {};
         data_writer writer {data};
         writer.write_bytes({MODEL_DESCRIPTION_MAGIC.data(), MODEL_DESCRIPTION_MAGIC.size()});
-        writer.write<uint16_t>(uint16_t {5});
+        writer.write<uint16_t>(numeric_cast<uint16_t>(MODEL_DESCRIPTION_SCHEMA_VERSION + 1));
         writer.write<uint16_t>(MODEL_DESCRIPTION_SUPPORTED_FLAGS);
-        malformed_resources.emplace_back("Models/DescriptionOldSchema.fo3d", std::move(data));
+        malformed_resources.emplace_back("Models/DescriptionUnknownSchema.fo3d", std::move(data));
     }
 
     {
@@ -1694,7 +1692,7 @@ TEST_CASE("ClientEngineRejectsMalformedBakedModelCountsAndBounds")
         {"Models/InvalidSkinWeightSum.fbx", "skin-weight sum"},
         {"Models/ChildCountBomb.fbx", "child count exceeds maximum"},
         {"Models/HierarchyDepthBomb.fbx", "hierarchy depth"},
-        {"Models/DescriptionOldSchema.fo3d", "Unsupported baked model description schema"},
+        {"Models/DescriptionUnknownSchema.fo3d", "Unsupported baked model description schema"},
         {"Models/DescriptionStringBomb.fo3d", "String length exceeds remaining buffer"},
         {"Models/DescriptionLinksBomb.fo3d", "links"},
         {"Models/DescriptionNestedCountBomb.fo3d", "disabled meshes"},

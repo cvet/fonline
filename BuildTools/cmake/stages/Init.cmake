@@ -1,12 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
 
-TemporaryCompat(RetiredDatabaseOptions "2026-12-31")
-foreach(retiredOption FO_DISABLE_MONGO FO_DISABLE_SQLITE)
-    if(DEFINED ${retiredOption} OR DEFINED ENV{${retiredOption}})
-        AbortMessage("${retiredOption} was removed. Select positive FO_DATABASE_MONGO/FO_DATABASE_SQLITE options with SetOptionValues; clear the retired cache entry")
-    endif()
-endforeach()
-
 # === Stage: Init ===
 # Establishes baseline configuration: project options, target platform,
 # compiler/link flags, configurations, output directories, build hash.
