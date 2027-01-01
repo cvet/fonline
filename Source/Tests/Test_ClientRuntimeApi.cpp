@@ -303,8 +303,15 @@ TEST_CASE("ClientRuntimeApi")
         REQUIRE(fs::write_file(runtime_path, "old"));
         REQUIRE(fs::write_file(staging_path, "new"));
 
+        // A build that requires signed updates discards an unsigned runtime here as well and keeps the live one
+#if FO_UPDATE_MANIFEST_SIGNATURE_REQUIRED
+        string published {"old"};
+#else
+        string published {"new"};
+#endif
+
         REQUIRE(PublishStagedClientRuntime(root, runtime_path));
-        CHECK(fs::read_file(runtime_path) == optional<string> {"new"});
+        CHECK(fs::read_file(runtime_path) == optional<string> {published});
         CHECK_FALSE(fs::exists(staging_path));
 
         optional<string> selected {ReadClientRuntimeBootstrapTarget(MakeClientRuntimeBootstrapPath(root).value(), runtime_file_name)};
@@ -312,7 +319,7 @@ TEST_CASE("ClientRuntimeApi")
 
         // The host repeats the call after the runtime that started the new process has returned
         CHECK(PublishStagedClientRuntime(root, runtime_path));
-        CHECK(fs::read_file(runtime_path) == optional<string> {"new"});
+        CHECK(fs::read_file(runtime_path) == optional<string> {published});
     }
 
     SECTION("RelaunchTicketNamesTheParentAndTheRestartInARow")
