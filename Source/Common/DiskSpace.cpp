@@ -9,6 +9,8 @@ FO_BEGIN_NAMESPACE
 static constexpr uint64_t DISK_WRITE_OVERHEAD {1024 * 1024};
 static constexpr uint64_t BYTES_IN_MEGABYTE {1024 * 1024};
 
+static std::atomic<uint64_t> AvailableSpaceLimit {std::numeric_limits<uint64_t>::max()};
+
 static auto GetNearestAvailableSpace(string_view dir) -> optional<uint64_t>;
 static auto GetStorageLocation(string_view path) -> string;
 
@@ -16,6 +18,11 @@ DiskSpaceException::DiskSpaceException(DiskSpaceShortage shortage) noexcept :
     BaseEngineException("DiskSpaceException", nullptr, "Not enough disk space", shortage.Path, shortage.RequiredBytes, shortage.AvailableBytes.value_or(0)),
     _shortage {std::move(shortage)}
 {
+}
+
+void LimitAvailableDiskSpaceForTests(optional<uint64_t> limit) noexcept
+{
+    AvailableSpaceLimit = limit.value_or(std::numeric_limits<uint64_t>::max());
 }
 
 auto FindDiskSpaceShortage(string_view dir, uint64_t required_bytes) -> optional<DiskSpaceShortage>
@@ -83,7 +90,7 @@ static auto GetNearestAvailableSpace(string_view dir) -> optional<uint64_t>
 
     while (true) {
         if (auto available {fs::available_space(probe)}) {
-            return available;
+            return std::min(*available, AvailableSpaceLimit.load());
         }
 
         string parent {strex(probe).extract_dir().str()};

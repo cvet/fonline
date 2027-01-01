@@ -32,6 +32,8 @@ auto FindDiskSpaceShortage(string_view dir, uint64_t required_bytes) -> optional
 auto DiagnoseFailedDiskWrite(string_view dir, uint64_t required_bytes, bool out_of_space = false) -> optional<DiskSpaceShortage>;
 void VerifyDiskSpace(string_view dir, uint64_t required_bytes);
 void ThrowIfDiskWriteLackedSpace(string_view dir, uint64_t required_bytes, bool out_of_space = false);
+// Lets a test fill the volume without writing to it: every check sees at most this much free space until it is lifted
+void LimitAvailableDiskSpaceForTests(optional<uint64_t> limit) noexcept;
 auto MakeDiskSpaceMessage(const DiskSpaceShortage& shortage, string_view message_template = {}) -> string;
 
 FO_END_NAMESPACE

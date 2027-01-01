@@ -26,7 +26,7 @@ namespace TestDiskSpace
     // A volume no test machine has room for, and far from the overflow of the sums over it
     static constexpr uint64_t UNREACHABLE_SIZE {uint64_t {1} << 60};
 
-    // A hole takes no space, so the server can publish a pack larger than the volume the test runs on
+    // A hole takes no space in the published pack
     static auto ExtendWithHole(string_view path, uint64_t size) -> bool
     {
 #if FO_WINDOWS
@@ -313,9 +313,11 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
     }
 
     auto installed_bytes {fs::read_file(installed_pack)};
-    auto available {fs::available_space(writable)};
-    REQUIRE(available.has_value());
-    uint64_t hole_size {*available * 2 + 1024 * MEGABYTE};
+
+    // The server copies and hashes every pack it publishes, so the volume is made small instead of the pack huge
+    uint64_t hole_size {8 * MEGABYTE};
+    LimitAvailableDiskSpaceForTests(hole_size / 2);
+    auto lift_limit {scope_exit([]() noexcept { LimitAvailableDiskSpaceForTests(std::nullopt); })};
 
     if (!WriteOversizedPack(published_pack, "Keep.bin", shared, hole_size)) {
         SKIP("The temporary directory does not support sparse files");
@@ -370,6 +372,8 @@ TEST_CASE("ClientUpdaterReportsAFullDiskAndRecoversOnceSpaceIsFreed")
     }
 
     // The same update at a size that fits stands in for the space the player has freed
+    LimitAvailableDiskSpaceForTests(std::nullopt);
+
     {
         ResourcePackWriter writer {published_pack, {0, 100}};
         writer.AddFile("Huge.bin", metadata);
