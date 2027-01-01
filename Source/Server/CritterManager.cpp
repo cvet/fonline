@@ -287,39 +287,4 @@ void CritterManager::DestroyInventory(ptr<Critter> cr)
     }
 }
 
-auto CritterManager::GetNonPlayerCritters() -> vector<refcount_ptr<Critter>>
-{
-    vector<refcount_ptr<Critter>> all_critters {_engine->EntityMngr.GetCritters()};
-    vector<refcount_ptr<Critter>> result {};
-    result.reserve(all_critters.size());
-
-    for (auto& cr : all_critters) {
-        ValidateEntityAccess(cr);
-
-        if (!cr->GetControlledByPlayer()) {
-            result.emplace_back(cr);
-        }
-    }
-
-    return result;
-}
-
-auto CritterManager::GetPlayerCritters() -> vector<refcount_ptr<Critter>>
-{
-    vector<refcount_ptr<Critter>> all_critters {_engine->EntityMngr.GetCritters()};
-
-    vector<refcount_ptr<Critter>> result {};
-    result.reserve(all_critters.size());
-
-    for (auto& cr : all_critters) {
-        ValidateEntityAccess(cr);
-
-        if (cr->GetControlledByPlayer()) {
-            result.emplace_back(cr);
-        }
-    }
-
-    return result;
-}
-
 FO_END_NAMESPACE

@@ -38,7 +38,6 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A server script can write `Hidden` of an item in an inventory while it holds only the lock of the item. It needs the lock of the critter too only if the project shows the item to others. The write used to need both locks for every item and threw an exception when the value had already changed.
 - Moving an item to a critter, a map or a container that is being destroyed throws an exception before anything changes. The item used to leave its holder and stay without one.
 - When a script stops or restarts the movement of a critter in a reaction to `Hex`, `HexOffset`, `Dir`, `MovingSpeed` or `IsMoving`, the current step ends there. A stop whose reaction has started a new movement does not fire `Game.OnCritterStopMoving`.
-- `Game.CallStaticItemFunction` needs a critter: the parameter is `Critter` instead of `Critter?` in the managed API. A `null` used to stop the server.
 - `Critter.IsSee`, `Critter.GetVisibilityMode` and `Game.DbHasEntity` need no lock of their argument.
 - A script that destroys a map or a location no longer needs the locks of the players who watch it. The engine takes them itself, one after another.
 - In a server script in AngelScript, the `Has<Component>` properties of an entity need the lock of the entity, as its other properties do. The components of `Game` need no `Game.Lock()`.
@@ -60,7 +59,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Fixed
 
-- Server threads no longer use the same data at once in the places that the audit found. They were lists of event handlers and time events, movement plans read by scripts, spectators of a map, engine properties such as the synchronized time, custom settings, the baked content of a map, the choice of a random text variant, the result of `Game.CallStaticItemFunction`, custom entities held by `Game`, and the number of exceptions in the window of the server. A thread that sends to the player of a critter, or works with an off-map group or attached critters, now keeps them in memory meanwhile.
+- Server threads no longer use the same data at once in the places that the audit found. They were lists of event handlers and time events, movement plans read by scripts, spectators of a map, engine properties such as the synchronized time, custom settings, the baked content of a map, the choice of a random text variant, custom entities held by `Game`, and the number of exceptions in the window of the server. A thread that sends to the player of a critter, or works with an off-map group or attached critters, now keeps them in memory meanwhile.
 - The server no longer throws in the middle of an operation, hangs or stops when an event handler destroys an entity that the operation still uses. This was possible when an item was added, moved or refreshed, a critter attached or transferred, a map generated or regenerated, a location created, a player logged in and a movement stopped.
 - Two threads no longer work with the same entity at once after a nested call has waited for locks. During the wait another thread could link a player to a critter or give an entity another holder, and the outer call then went on with locks that no longer kept others away. Now it gets the locks that match the new links and holders.
 - A wait for entity locks that ends because the server stops no longer takes the locks away from the outer calls of the same thread.
@@ -116,12 +115,110 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A server script that corrects a property value in a reaction does it in a transforming by-reference setter instead, because the clients have already got the first value when the reaction runs. A script that hides an entity in a reaction hides it before it writes the public property.
 - A setter or a reaction of a property of `Game` that waits for entity locks starts a time event and takes the locks there.
 - Native code that has to learn about a failed reaction or a failed save of an engine property calls `Properties::SetValue()` itself below a `WorldChangeBan`: `Set<Property>()` opens the ban as well, but only reports the failure.
-- Lock the entity before a server script in AngelScript reads `Has<Component>`, and pass a critter to `Game.CallStaticItemFunction`.
+- Lock the entity before a server script in AngelScript reads `Has<Component>`.
 - A native transport of a project passes host and port to the constructor of `NetworkServerConnection` and no longer assigns `_host` and `_port`. Native code that keeps the result of `GetStaticMap()` or `FindFunc()` changes its type to `shared_ptr<const StaticMap>` and `nptr<const ScriptFuncDesc>`.
 - Replace `FO_REQUIRES_COVER` with `FO_LTA_REQUIRES_COVER` and `FO_PROVIDES_COVER` with `FO_LTA_PROVIDES_COVER` in the native sources of the project. The old names no longer exist, so a source that still uses them does not compile.
 - The managed analysis of server scripts reports more calls with `FOSYNC002` and `FOSYNC009`. Lock the entity before the call, or declare `[RequiresCover]` on the helper that receives it. Only `FO_LTA_REQUIRES_COVER` parameters that the engine already checked at run time are reported, so no working call changes its behavior.
 
 ## Current - 2027-01-01
+
+### Added
+
+- `Render.Backend` names the graphics backend: `OpenGL`, `Direct3D`, `Vulkan` or `SDLGpu`. An empty value takes the preferred backend of the platform. An unknown word and a backend that is not in the build stop the start, but not when a player wrote them.
+- The bake checks every setting that takes a word, in the root config and in each sub-config, and stops at an unknown word.
+- `Packaging.MsiUriScheme` is the link scheme that the Windows installer registers. An empty value registers none.
+- `Game.OnCritterAnimationDrivenBone(cr, boneName, elapsed, bodyTurn, angle)` on the client and in Mapper lets a project turn bones of a critter model on top of the playing clip: steering wheels, skis, turrets. The model description names such a bone with `DrivenBone <bone> <axis> <max-degrees>`. See [driven bones](../how-to/content/model-format.md#mounted-riders-ik-and-driven-bones).
+- A property may name a function of any type: `ScriptFuncType = callback(<result>, <arguments>)`. The server bake checks the authored name against that type for project properties and for entities placed on a map.
+- `Critter.GetTopScreenPos(pos)` on the client gives the middle of the top edge of the critter's view rectangle in screen pixels.
+- Native code may call `MapView::GetMapCompositeRect(draw_area, target_size)` to composite its own map-sized surface.
+
+### Changed
+
+- The settings of the Engine are regrouped: one group covers one subject and has one recipient. 183 names stay, 121 change, 34 settings are gone and one is new. `Hex`, `Animation`, `Timer`, `Input` and `CritterView` disappear. `Script`, `Movement`, `ClientMovement`, `ServerMovement`, `Window`, `Model`, `Updater` and `ServerWindow` are new. The [settings guide](../how-to/migration/engine-settings.md) has the tables.
+- An old name stops the bake, the server and every tool, and the message names the replacement. A client skips an old name in the options that a player saved, and a packaged client also on its command line, so nothing on a player's machine stops the game. The check lasts until 31 December 2027 and now includes `Render.ModelDirectDraw`. A project cannot declare a setting under an old name until then.
+- A client profile holds only `Common` and `Client` groups. Settings of the baker, the script build and Mapper no longer reach players. `Packaging.*` and `Android.*` stand in no profile, so a signing password does not travel in a server package.
+- The packager reads its settings from the project config with the selected sub-config and resolves `$ENV{}`, `$FILE{}`, `$TARGET_ENV{}` and `$TARGET_FILE{}` in all of them. A setting that is missing there or begins with `+` stops the package. `package.py include` requires `-config`.
+- Scripts of every backend see the settings of their own side only. AngelScript showed all of them before.
+- Outside the game world a model rests in the first `Anim` entry of its description, and the bounds of this clip give its frame in the interface. See [the model format](../how-to/content/model-format.md).
+- `Render.FrameRateCap` replaces `Render.FixedFPS` and `Render.Sleep`: 0 means no cap and gives up the processor after every frame.
+- `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs` must be above 0, and `ServerNetwork.MaxMessagesPerProcessPass` must not be negative. The server refuses to start otherwise.
+- An unpackaged start without the baker library logs a warning while a bake output exists. It opened an error dialog before.
+- `Game.SetUserConfig` refuses an old name. A saved value that the current program does not accept is skipped at the next start with a warning instead of stopping it. The same holds for the command line of a packaged client. `ClientNetwork.ProxyType` is never skipped: an old number becomes its word, and the connection refuses an unknown word.
+- Projects own the sight range of a critter and the queries built on it, the fog and attack zones of the map, the functions named by static items, the steering of models, the position of name text, the time without a player and the last controlled critter. The Engine keeps the mechanisms under them: visibility rules, map render events, `Game.OnStaticItemWalk`, driven bones, property reactions.
+- `RotationBone <bone> <share>` names every bone that turns with the look and its share of the turn. The settings `Render.HeadBone`, `Render.LegBones`, `Render.CritterBodyTurnFactor` and `Render.CritterHeadTurnFactor` are gone. Bones outside the turned part always follow the movement clip.
+- `Map.SetDayColors(mapDayColor, mapLightCapacity, globalLightCapacity)` lost the global colour, which nothing drew.
+- An unknown flag in a property declaration stops the bake. It was ignored before. Every error in a declaration names the file and the line.
+
+### Removed
+
+- The script enumeration value `CritterAnimationContext.Preview`, which no event ever carried.
+- The refusal of `Baking.ResourcesDir`, `CacheResources`, `PlatformBinaries`, `ClientResources` and `ServerResources`. It ended with its date, and these names are unknown project settings now.
+- Native `RenderType::Metal`, `GlobalSettings::Draw` and the build flag `FO_HAVE_METAL`. There was no Metal renderer.
+- `Critter.LookDistance`, `Map.GetCrittersWhoSeeHex`, `Map.GetCrittersWhoSeePath`, native `GeometryHelper::IntersectCircleLine`.
+- `FogLayer`, `Map.AddFog`, `Map.RebuildFog`, `EffectType.Fog`, `EffectType.FlushFog`, `Game.OnRenderMap_BeforeFog`, `Game.OnRenderMap_AfterFog`, `Game.OnRenderMap_AfterSpritesAndFog`, the core effects `Primitive_Fog.fofx` and `Flush_Fog.fofx`.
+- `Item.StaticScript`, `Item.TriggerScript`, `Game.CallStaticItemFunction`, the markers `ItemStatic` and `ItemTrigger`.
+- `Critter.GetSteerAngle` and the model token `SteerBone`.
+- `Critter.GetPlayerOfflineTime`, `Player.LastControlledCritterId`, `Critter.NameOffset`, `Critter.GetTextPos`.
+- `Game.PlayVideo`, `Game.IsVideoPlaying`, `Map.RunSpritePattern`, `SpritePattern`, `EffectType.RainSprite`, `Map.GlobalDayColor`, the property flags `Historical` and `Quest`, `Game.HistoryRecordsId`, the built-in `History` collection.
+- `Game.GetAllNpc` and the server method `Critter.RefreshView`, which repeated `Game.GetCritters` and `Critter.RefreshVisibility`.
+
+### Fixed
+
+- The mask of indoor areas follows a change of the window size. Weather covered the wrong part of a roof before.
+- Mapper no longer writes its window size into the options of the game client.
+- The packager ignored sub-configs for web pages, compression levels and the installer, and it looked for Android values in a client profile that has none. An Android package got the application id of the template.
+- `DataBase.OpLogPath` without the extension `.oplog` gave one file for the pending and for the committed log. The committed log is `<name>-committed<extension>` for any name.
+- `Model.Quality = Automatic` follows a frame cap that changes while the client runs.
+- `Packaging.BundleCompressLevel` applies to every entry of a ZIP bundle. Linux executables, the files of a portable package and the files of `package.py include` took the zlib default level before, so the ZIP of a project with a lower level grows.
+- The bake log no longer shows the value of an unknown setting, and the error about an unclosed `$` reference no longer quotes the value.
+- The error about an unknown scope in `Agent.Tokens` names only the label of the entry. It quoted the word before, and a misplaced secret could stand there.
+- A script may dismount, replace or destroy a mounted critter, or release the animation event callback, while the pose of the model is being calculated. The client used freed memory.
+
+### Migration
+
+For `2027.1.1-dev` to `2027.1.2-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
+
+1. **Settings.** Follow the [settings guide](../how-to/migration/engine-settings.md): save the baked profiles, replace the names, convert the values, bake and compare. Keep the old start arguments of a server for a rollback. Five changes are not visible in the table of names. A partial project config needs lines for `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs`, for example `10000` and `1000`. `Common.SecretSettingTokens` lost the default `dbstorage`, because `DataBase.Storage` is always hidden. JSON storage keeps the indent 4 and Mongo storage the character `:`; a project that used another character rewrites its stored keys first. Agent hosts of embedded clients listen on `Agent.Port + N`. Native code uses `FrameBalancer(enabled, frame_rate_cap)` with `SetFrameRateCap`, `BakingContextOptions::DryRun` and `GameTimer(ptr<CommonSettings>)`.
+
+2. **Saved values and project metadata.** The Engine has no migration rules for these names, because a rule would forbid a project to declare them and would drop the stored values. Declare the properties you keep, with the same name, type and flags:
+
+```angelscript
+///@ Property Critter Common int32 LookDistance Mutable OwnerSync Persistent
+///@ Property Critter Common int16 NameOffset Mutable PublicSync Persistent
+///@ Property Player Server ident LastControlledCritterId Mutable Persistent
+///@ MigrationRule Property Item Rename SceneryScript StaticScript
+///@ Property Item Server hstring StaticScript Mutable Persistent ScriptFuncType = callback(bool, Critter, StaticItem, Item, any)
+///@ Property Item Server hstring TriggerScript Mutable Persistent ScriptFuncType = callback(void, Critter, StaticItem, bool, mdir)
+```
+
+   For a name you drop, declare the matching rule instead, for example `///@ MigrationRule Property Critter Remove LookDistance`. Nothing else retires `EffectType.RainSprite`, `EffectType.Fog`, `EffectType.FlushFog`, `Map.GlobalDayColor` and `Game.HistoryRecordsId`: use `///@ MigrationRule Enum EffectType RainSprite None` and `///@ MigrationRule Property Map Remove GlobalDayColor` with the respective names. The numbers of `CritterProperty`, `ItemProperty`, `MapProperty`, `GameProperty` and `PlayerProperty` after a removed value, and all project properties, move down. Use the generated names. Convert raw numeric copies through the old name table before loading them with the new metadata.
+
+3. **Sight.** Call `cr.RefreshVisibility()` in a setter of your range property: the Engine no longer recomputes sight for any critter property. Replace the queries with a loop over `map.GetCritters(findType)`. A hex is seen when `Game.GetDistance(cr.Hex, hex) <= range + radius`. A path is seen when the distance from the critter to the segment is less than the range, so touching does not count. A native extension that claims visibility hooks in `ServerInitHook` should return early while the Engine unit tests run.
+
+4. **Fog.** A project without fog deletes `View.DisableFog`. A project with fog draws it from a native extension. Subscribe to `OnRenderMap_AfterFlatSprites` for a zone under standing sprites and to `OnRenderMap_AfterSprites` with `Low` priority for fog above them. Rasterize with `SpriteManager::DrawPoints` into your own render target of the map target's size and composite it over `MapView::GetMapCompositeRect`. Copy the two core effects if you use them and list them as required resources. The former radius without an explicit value was `LookDistance + 1`. Replace `OnRenderMap_AfterSpritesAndFog` with `OnRenderMap_AfterSprites` and `Lowest` priority.
+
+5. **Functions of static items.** Subscribe to `Game.OnStaticItemWalk`, call the function named by the item by its name (`ScriptFunc.Invoke` in C#, `Invoke` in AngelScript), then check that the critter kept its place and the item is still on the map before doing more. Replace `Game.CallStaticItemFunction` with your own call. In C# declare your own marker attributes with `[EntryPointMarker]` and register them from `[ScriptFuncRegistrar]`. In AngelScript add `ItemTrigger` and `ItemStatic` to `AngelScript.ExtraDirectCallBlockingAttributes`. Rewrite the short values of `ScriptFuncType`: `ItemInit` is `callback(void, Item, bool)`, and `CritterInit`, `MapInit` and `LocationInit` follow the same pattern. The flag belongs to a property that holds one name, not to an array or a dictionary. The [map transition example](../how-to/mechanics/map-transition.md) shows the event.
+
+6. **Models.** In every description with `RotationBone <bone>` write `RotationBone <bone> <old body factor>` and `RotationBone <head bone> <old head factor>`. The defaults were 0.6 and 0.4. Compare the old `Render.LegBones` with the bones that no rotation bone carries: one that was missing from the list now follows the movement clip and gives its clip events. Replace `SteerBone` with `DrivenBone`, arguments unchanged, and subscribe to `Game.OnCritterAnimationDrivenBone` on the client and in Mapper. This handler repeats the former steering:
+
+```csharp
+[Event]
+internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, timespan elapsed, float bodyTurn, ref float angle)
+{
+    bool attack = MathF.Abs(bodyTurn) > MathF.Abs(angle) || bodyTurn * angle < 0.0f;
+    angle += (bodyTurn - angle) * (1.0f - MathF.Exp(-elapsed.nanoseconds / 1e9f / (attack ? 0.06f : 0.35f)));
+}
+```
+
+   Without a handler the bone keeps its clip pose. If other code needs the angle, let the handler store it.
+
+7. **Players and names.** Store the time without a player in a `Server nanotime` property from a deferred setter of `CritterProperty.IsPlayerOffline`, and the last critter from a deferred setter of `PlayerProperty.ControlledCritterId` when the id is not zero. Attaching writes `IsPlayerOffline = false` and then the id, detaching writes zero and then `IsPlayerOffline = true`. `GetTextPos` is `GetTopScreenPos` plus the offsets of the project.
+
+8. **Unused parts.** A journal of property changes is a property setter that writes records: stop the old build cleanly, add `History:Int` to `DataBase.CustomCollections` and declare `Game.HistoryRecordsId` to continue the numbers. Fullscreen video is a `VideoPlayback` drawn over the whole screen, with the queue and the music in the project. Replace sprite patterns with `MapSpriteHolder` sprites refreshed on `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` with `Game.GetCritters(CritterFindType.NonPlayers)` filtered by prototype, and `cr.RefreshView()` on the server with `cr.RefreshVisibility()`. Delete unknown property flags that the bake reports.
+
+9. **Correction to step 6 of `2026.1.305-dev`.** Declare the kept key as `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. The printed line has no sync mode, so the bake stops with `Mutable common property has no explicit sync mode`.
+
+## 2027.1.1-dev - 2027-01-01
 
 ### Fixed
 

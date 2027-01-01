@@ -357,19 +357,19 @@ TEST_CASE("ModelAnimationRuntimePoseAppliesJointSpaceProceduralRotations")
     ModelAnimationRuntimeProceduralTestFixture fixture {BuildModelAnimationRuntimeProceduralTestFixture()};
     ModelAnimationRuntimePose pose {fixture.Rig.get()};
     mat44 root_matrix {glm::translate(mat44 {1.0f}, vec3 {3.0f, -4.0f, 5.0f})};
-    quaternion steer_rotation {glm::angleAxis(glm::radians(25.0f), vec3 {0.0f, 1.0f, 0.0f})};
+    quaternion joint_rotation {glm::angleAxis(glm::radians(25.0f), vec3 {0.0f, 1.0f, 0.0f})};
     array<ModelAnimationRuntimePose::ProceduralLocalRotation, 1> procedural_rotations {
-        ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.HeadJoint, .Rotation = steer_rotation, .JointSpace = true},
+        ModelAnimationRuntimePose::ProceduralLocalRotation {.JointIndex = fixture.HeadJoint, .Rotation = joint_rotation, .JointSpace = true},
     };
 
     pose.Evaluate({}, {}, root_matrix, procedural_rotations);
 
-    // The joint turns about its own axes: its translation stays, its rotation gains the steer on the right
+    // The joint turns about its own axes: its translation stays, its rotation gains the turn on the right
     ModelAnimationRuntimeTransform rest {pose.GetBodyLocalTransform(fixture.HeadJoint)};
-    ModelAnimationRuntimeTransform steered {pose.GetFinalLocalTransform(fixture.HeadJoint)};
-    CheckModelAnimationRuntimeProceduralTestMatrix(ComposeModelAnimationRuntimeProceduralTestTransform(steered), MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * steer_rotation, rest.Scale));
+    ModelAnimationRuntimeTransform turned {pose.GetFinalLocalTransform(fixture.HeadJoint)};
+    CheckModelAnimationRuntimeProceduralTestMatrix(ComposeModelAnimationRuntimeProceduralTestTransform(turned), MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * joint_rotation, rest.Scale));
 
-    mat44 expected_head {pose.GetWorldMatrices()[fixture.BodyJoint] * MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * steer_rotation, rest.Scale)};
+    mat44 expected_head {pose.GetWorldMatrices()[fixture.BodyJoint] * MakeModelAnimationRuntimeProceduralTestMatrix(rest.Translation, rest.Rotation * joint_rotation, rest.Scale)};
     CheckModelAnimationRuntimeProceduralTestMatrix(pose.GetWorldMatrices()[fixture.HeadJoint], expected_head);
 #else
     SUCCEED();

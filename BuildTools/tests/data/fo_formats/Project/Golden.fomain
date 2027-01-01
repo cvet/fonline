@@ -3,7 +3,7 @@ Common.GameName = Golden \
     Project
 Common.GameVersion = $FILE{VERSION}
 Baking.ProtoFileExtensions = fopro fomap
-Baking.BakeLanguages = engl russ
+Common.Languages = engl russ
 Custom.Quoted = "kept # inside quotes" # stripped comment
 Custom.List = one
 Custom.List += two

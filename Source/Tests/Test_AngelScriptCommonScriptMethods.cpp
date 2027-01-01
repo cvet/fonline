@@ -1237,15 +1237,13 @@ namespace CommonMethods
 
     // ========== Critter Script Methods ==========
 
-    int TestCritterGetPlayerOfflineTime()
+    int TestCritterIsPlayerOffline()
     {
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
         // An NPC has no player link to lose, so it is never offline
-        timespan offlineTime = cr.GetPlayerOfflineTime();
-        if (offlineTime.nanoseconds != 0) return -2;
-        if (cr.IsPlayerOffline) return -3;
+        if (cr.IsPlayerOffline) return -2;
 
         Game.DestroyCritter(cr);
         return 0;
@@ -1319,14 +1317,9 @@ namespace CommonMethods
         if (cr1 is null || cr2 is null) return -1;
 
         // Get all NPCs
-        array<Critter> npcs = Game.GetAllNpc();
+        array<Critter> npcs = Game.GetCritters(CritterFindType::NonPlayers);
         if (npcs is null) return -2;
         if (npcs.length() < 2) return -3;
-
-        // Get NPCs by PID
-        array<Critter> byPid = Game.GetAllNpc("TestCritter".hstr());
-        if (byPid is null) return -4;
-        if (byPid.length() < 2) return -5;
 
         Game.DestroyCritter(cr2);
         Game.DestroyCritter(cr1);
@@ -2430,9 +2423,9 @@ TEST_CASE("CritterScriptMethodsAdvanced")
 {
     MAKE_CM_SERVER();
 
-    SECTION("GetPlayerOfflineTime")
+    SECTION("IsPlayerOffline")
     {
-        RUN_CM_FUNC("TestCritterGetPlayerOfflineTime");
+        RUN_CM_FUNC("TestCritterIsPlayerOffline");
     }
 
     SECTION("GetItemByProperty")

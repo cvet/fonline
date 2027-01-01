@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/project-tests.html
 ---
 
 # Добавление и запуск тестов в игровом проекте
-<!-- docs-translation: {"document_id":"project-tests","locale":"ru","source_path":"Docs/en/how-to/project/project-tests.md","source_sha256":"6044351cf9ce77f6c306884d1e395ec189a17f9c45a71c408f17fc3451d237f2"} -->
+<!-- docs-translation: {"document_id":"project-tests","locale":"ru","source_path":"Docs/en/how-to/project/project-tests.md","source_sha256":"e11433807709e6cb274a86c627f4a8a82c792796513bac6c74ea4aa42b66515a"} -->
 Это руководство для игровой команды, которой нужны автоматические тесты сверх
 проверки «запускается». Оно показывает, как выбрать самую дешёвую границу теста,
 способную наблюдать изменение, как добавить нативные unit-тесты через роль
@@ -184,7 +184,7 @@ Testing.Filter =
 Name = ScriptTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ```
 
 Проекты Managed C# объявляют те же теги в файлах `.cs` и читают их как
@@ -362,7 +362,7 @@ AddBakingTarget(Game_ShippingResources
 - Начинайте каждый тест со свежих рабочего каталога, портов, учётных записей и
   пути вывода. Никогда не направляйте тест на production-хранилище, учётные
   данные или сервисы.
-- Для тестов логики используйте `Server.DbStorage = Memory`. Тесту, который
+- Для тестов логики используйте `DataBase.Storage = Memory`. Тесту, который
   заявляет сохранность данных, нужны файловый каталог JSON или SQLite
   (`JSON <directory>`, `SQLite <directory>`), остановка и перезапуск на том же
   каталоге. Формы хранилища описаны на странице

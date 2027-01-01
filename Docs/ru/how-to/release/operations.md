@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/operations.html
 ---
 
 # Эксплуатация релиза
-<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"f8e9aa7273d75fb918f200ab28f1a282d6142d2d1f2d51ea2fab8498313891d4"} -->
+<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"2426b282441318bf7950f6bce32615cacce43b2cd3f00a0aa9cab6ae52b040f4"} -->
 Это руководство описывает переиспользуемый жизненный цикл сервера FOnline: готовность, развёртывание, остановку и откат. [Упаковка и выпуск](packaging.md) владеет артефактами; [Persistence](../../explanation/persistence/) — механикой базы данных; [резервное копирование и восстановление](backup-and-recovery.md) — нейтральной к провайдеру процедурой восстановления. Игра владеет инфраструктурой, политикой данных, целевыми показателями и инцидентами.
 
 ## Решение о rollout
@@ -32,7 +32,7 @@ Engine создаёт бинарные файлы, но не создаёт се
 Неизменяемая единица релиза содержит принятый серверный бинарный файл, запечённые ресурсы и конфигурацию, клиентские пакеты, нативные updater payloads и manifest. Храните изменяемое состояние отдельно, если это требуется для атомарной замены или сохранения возможности отката.
 
 Необязательный health-файл получает имя от executable и размещается под тем же
-writable root, что и log. Read-only `Common.UserWritablePath` разрешается до
+writable root, что и log. `Common.UserWritablePath` разрешается до
 открытия log или config из `--Common.UserWritablePath` либо marker `INSTALLED`
 рядом с executable; если путь непустой, под ним размещаются log,
 health-файл, cache, resource overlay, self-updated binaries и server database.

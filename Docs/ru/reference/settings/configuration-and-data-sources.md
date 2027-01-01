@@ -5,7 +5,7 @@ locale: ru
 document_id: configuration-data-sources
 permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 ---
-<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"a5e94a3fe5018a5953495c3210e0bb089a2a3dabc652a4cb91aba15a0cbe6d06"} -->
+<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"33291fc35ecb424295932604f0e64b73192c7adfdb0d12f6c656973f84f171a9"} -->
 # Конфигурация и источники данных
 
 > Документация движка. Эта страница описывает переиспользуемые механизмы разбора конфигурации, runtime settings, смонтированные источники данных, поиск файлов и хранение кэша. Конкретные значения конфигурации и правила размещения контента принадлежат встраивающему проекту.
@@ -20,7 +20,7 @@ permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 
 - [Процесс сборки](../../how-to/build/) описывает точки входа конфигурации и сборки.
 - [Конвейер baking](../../explanation/content-pipeline/baking.md) описывает производство resource packs.
-- [Текст и локализация](../../how-to/content/text-and-localization.md) описывает `Baking.BakeLanguages`, `Client.Language`, выбор имени text pack и нормализацию при baking.
+- [Текст и локализация](../../how-to/content/text-and-localization.md) описывает `Common.Languages`, `Client.Language`, выбор имени text pack и нормализацию при baking.
 - [Форматы шрифтов и компоновка текста](../../how-to/content/font-format.md) описывает raw-copy для font faces, шрифт по умолчанию, client binding и принадлежащую проекту политику slots.
 - [Сгенерированный API и метаданные](../metadata/index.md) описывает сгенерированные settings и входы metadata.
 - [Клиентский runtime](../../explanation/runtime/client.md), [серверный runtime](../../explanation/runtime/server.md) и [инструменты](../tools/) описывают runtime и tool consumers.
@@ -95,8 +95,9 @@ command-line и runtime lookup используют `Network.ServerPort`. Про
 `Network.ServerPort`. Имя, которое не является ни встроенным, ни проектной
 `///@ Setting`, становится строковой custom setting, доступной через
 `GetCustomSetting`/`FindCustomSetting`; config baker отмечает его как
-`Unknown setting <name> = <value>`, не прерывая bake, и записывает его только в
-baked server profile. Managed-свойства `Settings.Group.Name` доступны только для
+`Unknown setting <name>`, без значения и не прерывая bake, и записывает его только
+в полный серверный профиль. Необъявленное имя `Packaging.*` или `Android.*` не
+попадает ни в один профиль. Managed-свойства `Settings.Group.Name` доступны только для
 чтения. Изменяемые во время работы значения принадлежат API владельца, например
 `MapView::SetVisibleLayers`, `AudioManager::SetMusicVolume` или
 `Application::ScreenState`. Native-обход `BakerTests::OverrideSetting` из
@@ -116,7 +117,8 @@ baked server profile. Managed-свойства `Settings.Group.Name` досту�
 - `SetupInternalConfig()` выбирает встроенный Engine/bootstrap-профиль;
 - `SetupResourceConfig()` выбирает полный ресурсный профиль;
 - `SetupDefaultSettings()` выбирает reference defaults движка;
-- `ApplyConfigFile()` накладывает только присутствующие entries/sections, включая local preferences;
+- `ApplyConfigFile()` накладывает только присутствующие entries/sections авторского конфига;
+- `ApplyLocalConfig()` накладывает [настройки, сохранённые игроком](#настройки-сохранённые-игроком);
 - `ApplyCommandLine()`, `ApplySubConfigSection()`, `ApplyAutoSettings(runtime_name)`,
   `ApplyWritableRoot()`, `ApplyStartupOverrides()` и `ApplyGameSettings()` меняют свои части настроек.
 
@@ -159,10 +161,11 @@ CLI cache override выбирает кэш preferences до заключител
 значений создавайте отдельного чистого кандидата и вызывайте `ApplyGameSettings()`,
 не применяйте другой ресурсный профиль поверх существующего объекта.
 
-`ConfigBaker` независимо разрешает каждый root/sub-config и проверяет полноту
-авторского конфига до фильтрации. Resource profiles сохраняют все ненулевые
-объявленные значения своей стороны. Embedded profiles содержат настройки движка
-и явно выбранные bootstrap game settings. Типизированные numeric/enum zero, false,
+`ConfigBaker` независимо разрешает каждый root/sub-config и до фильтрации проверяет
+[слова настроек с выбором из списка](#значения-из-списка) и полноту авторского
+конфига. Resource profiles сохраняют все ненулевые объявленные значения своей
+стороны, см. [Получатели группы](#получатели-группы). Embedded profiles содержат
+настройки движка и явно выбранные bootstrap game settings. Типизированные numeric/enum zero, false,
 пустые строки и массивы опускаются. Строки `0`/`false`, непустые массивы с нулём,
 малые ненулевые float и неизвестные custom literals сохраняются. Только известные
 boolean сокращаются до `1`; target-runtime directives сохраняются буквально.
@@ -177,16 +180,17 @@ Metadata Setting содержит ровно имя и тип. `MetadataBaker` �
 `Baking.BootstrapGameSettings` выбирает объявленные игровые значения, нужные до
 доступности ресурсов; только эти игровые значения также входят в embedded-профиль.
 
-`GlobalSettings::Save()` по-прежнему выводит только settings из
-`_appliedSettings`, который заполняется keys применённых configs и baking-mode
-allow-list **auto-settings**. Runtime-only settings (platform/build flags, размер
-монитора, command-line/git/compatibility values и разрешённый `Common.UserWritablePath`)
-должны оставаться в этом allow-list. Settings, используемые только
-`BuildTools/package.py`, проверяются как обычные settings. Built-in lookup
-принимает только dotted-форму `Group.Name`; старое unqualified имя становится
-отдельным custom setting и не меняет built-in value. Script
-`SetRuntimeSetting` также отклоняет запись built-in settings как read-only, но
-остаётся доступен для project-owned custom settings.
+`GlobalSettings::Save()` выводит только settings из `_appliedSettings`, который
+заполняется keys применённых configs и baking-mode allow-list **auto-settings**
+из конструктора `GlobalSettings`. Конфиг полон и без настроек этого списка:
+`Common.UnpackagedSubConfig`, `Common.UserWritablePath`, `Common.Packaged`,
+`Network.CompatibilityVersion`, `Render.BackendDebug`, `Geometry.MapHexWidth`,
+`Geometry.MapHexHeight`, `Geometry.MapHexLineHeight`, `Geometry.MapCameraAngle` и
+`Agent.EmbeddedIndex`. Settings, используемые только `BuildTools/package.py`,
+проверяются как обычные settings. Built-in lookup принимает только dotted-форму
+`Group.Name`; имя без группы становится отдельным custom setting и не меняет
+built-in value. Script `SetRuntimeSetting` также отклоняет запись built-in settings
+как read-only, но остаётся доступен для project-owned custom settings.
 
 Managed getters numeric, boolean и enum settings используют typed indexed ABI. Built-in entry читает immutable field `GlobalSettings`, а project entry `///@ Setting` — custom map. Custom value один раз разбирается в typed cell записи ABI и переиспользуется, пока не изменится `GlobalSettings::GetCustomSettingsGeneration()`. Каждый writer custom map (`SetRuntimeSetting`, `SetCustomSetting`, `SetValue`, `CopyFrom`) увеличивает generation. String/list settings сохраняют name-based helpers; оба пути после hash dispatch проверяют полное имя setting, поэтому коллизия hash custom setting не может затенить built-in.
 
@@ -196,7 +200,7 @@ AngelScript и Managed C# предоставляют вложенные пути
 
 Не документируйте содержимое `.fomain` одного встраивающего проекта как универсальное поведение движка. Конкретные значения описываются в документации проекта, а механика их потребления движком - на этой странице.
 
-`Baking.BakeLanguages` является упорядоченным контрактом контента, а не неупорядоченным locale allowlist: text baking использует первое значение как базу нормализации. `Client.Language` выбирает начальный client text pack. `Baking.ProtoTextPacks` сопоставляет каждому типу прототипов его text pack в виде `Type:Pack`. Какие исходные записи являются текстами прототипов и какие записи пакет не берёт, решают правила запекания текстов проекта в коде, а не настройки. Точное поведение `.fotxt`, `$Text`, fallback и runtime lookup описано в разделе [Текст и локализация](../../how-to/content/text-and-localization.md).
+`Common.Languages` является упорядоченным контрактом контента, а не неупорядоченным locale allowlist: text baking использует первое значение как базу нормализации. `Client.Language` выбирает начальный client text pack. `Baking.ProtoTextPacks` сопоставляет каждому типу прототипов его text pack в виде `Type:Pack`. Какие исходные записи являются текстами прототипов и какие записи пакет не берёт, решают правила запекания текстов проекта в коде, а не настройки. Точное поведение `.fotxt`, `$Text`, fallback и runtime lookup описано в разделе [Текст и локализация](../../how-to/content/text-and-localization.md).
 
 До открытия log, config и local-config cache выполняется отдельный startup-шаг. `ResolveWritableRoot(args)` в `Source/Frontend/ApplicationInit.cpp` определяет read-only `Common.UserWritablePath`, не обращаясь к settings: первым приоритетом служит `--Common.UserWritablePath <path>`, marker `INSTALLED` рядом с executable выбирает per-OS user-data directory плюс `FO_NICE_NAME`, а при отсутствии обоих пустое значение сохраняет portable layout относительно working directory. Специальное CLI-значение `*` запрашивает тот же per-user directory, что и marker. На Android launcher передаёт каталог внутреннего хранилища приложения в command line, а marker использует `platform::get_user_data_base()`. Config file не может задавать этот путь, потому что сам config может находиться под ним. Если root не удалось создать, записывается warning и процесс возвращается к working directory. Разрешённое значение применяется к settings snapshot до чтения local cache, затем внутри root создаются cache/resource subdirectories; если этот cache directory создать нельзя, запуск прерывается.
 
@@ -204,27 +208,22 @@ Linked Web browser bootstrap задаёт CLI root `/PersistentData` по умо
 и загружает IDBFS до `main`; явные roots имеют приоритет. См.
 [Web persistence](../../how-to/platforms/web-debugging.md#persistent-data).
 
-Любое непустое `Common.UserWritablePath` в основном config, sub-config,
-local-config cache или упакованном internal config вызывает `SettingsException`
+Любое непустое `Common.UserWritablePath` в основном config, sub-config или
+упакованном internal config вызывает `SettingsException`
 с сообщением `Writable root is resolved before settings`, в том числе при baking.
 Удалите такое присваивание и передайте нужный root через startup command line.
+Значение, сохранённое в `LocalSettings.focfg`, пропускается с предупреждением.
 Пустое сгенерированное присваивание ничего не меняет и сохраняет разрешённое
 значение; обычный CLI-pass тоже оставляет его прежним. Проверка выполняется до
 подстановок setting и разбора append.
 
-Обычный command line по-прежнему применяется к live settings ровно **один раз**, после config, sub-config и local config, поэтому имеет окончательный приоритет, а `+`-append overrides (`-Setting +value`) не накапливаются дважды. Этот проход журналирует каждое переопределение как `Set <name> to <value>`. Settings, чьи имена содержат token из `Common.SecretSettingTokens` (регистронезависимые подстроки, default `secret token password apikey dbstorage`), журналируются как `Set <name> to ***`. `Server.DbStorage` остаётся замаскированным, даже если проект заменяет список tokens. Это не общая защита credentials: raw process arguments и значения settings остаются доступными, а другие logs, settings UI, crash output, baked configs и project code имеют собственные пути утечки. Не передавайте credentials через command line; используйте provisioning для целевого окружения и следуйте разделу [Безопасность и секреты](../../how-to/release/security-and-secrets.md).
+Обычный command line по-прежнему применяется к live settings ровно **один раз**, после config, sub-config и local config, поэтому имеет окончательный приоритет, а `+`-append overrides (`-Setting +value`) не накапливаются дважды. Этот проход журналирует каждое переопределение как `Set <name> to <value>`. Settings, чьи имена содержат token из `Common.SecretSettingTokens` (регистронезависимые подстроки, default `secret token password apikey`), журналируются как `Set <name> to ***`. `DataBase.Storage` маскируется всегда. Это не общая защита credentials: raw process arguments и значения settings остаются доступными, а другие logs, crash output, baked configs и project code имеют собственные пути утечки. Не передавайте credentials через command line; используйте provisioning для целевого окружения и следуйте разделу [Безопасность и секреты](../../how-to/release/security-and-secrets.md).
 
 Начальный `+` выбирает добавление до подстановки `$FILE`, `$ENV`, `$TARGET_FILE` или `$TARGET_ENV`; он не входит в подставляемое значение. Плюс, содержащийся в результате подстановки, остаётся буквальными данными. Раннее разрешение каталогов cache и ресурсов использует тот же порядок, что и применение настроек.
 
 Для встроенной настройки разбор и форматирование кандидата выполняются до фиксации поля и его записанного значения. Поэтому отклонённое значение оставляет прежние поле и записанное значение согласованными; откат остальных настроек, уже применённых из той же конфигурации, не обещается.
 
-Frontend сохраняет каталог cache, выбранный для `LocalSettings.focfg` до применения этого файла: сам файл может изменить `Common.CachePath`. `GlobalSettings::GetLocalConfigCachePath()` предоставляет происхождение загрузки отдельно от значений конфигурации; оно может отсутствовать, пока frontend не выбрал путь. `CopyFrom` сохраняет его, а `ApplyGameSettings` не заменяет. `Game.SetUserConfig` записывает файл в выбранный каталог, если путь известен, и сообщает вызывающему коду об ошибке записи; остальные записи cache остаются в итоговом каталоге cache.
-
-Обновление ресурсов может выбрать другой каталог cache. Пока в этом каталоге нет локального конфига, `ApplyAppSettingsOverrides` применяет настройки работающего клиента, а `PreserveLocalConfig` переносит их туда. Существующий файл назначения сохраняется, в том числе пустой. После обновления только игровых настроек клиент сохраняет свои настройки в новый каталог. Перенос не согласован с другими работающими клиентами: копия может оказаться более старой или заменить файл, который другой клиент создал в тот же момент.
-
-Frontend допускает отсутствующую или пустую локальную конфигурацию. Выявленная ошибка чтения, путь cache не к каталогу или невозможность создать настроенный каталог для записи сообщаются как ошибка, а не считаются пустой конфигурацией.
-
-`CommandLineArgs::IsOption()` считает аргумент опцией, только если после начального дефиса идёт буква. Поэтому `--Render.Sleep -1` и другие отрицательные значения не превращаются в новые опции. Строковая настройка сохраняет текст буквально, включая обратные косые черты Windows и кавычки; список строк делится только по пробелам и табуляции. Числовые, логические и enum-настройки по-прежнему разбирают текст. Грамматика экранированных строк `AnyData` применяется к свойствам, но не к настройкам (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
+`CommandLineArgs::IsOption()` считает аргумент опцией, только если после начального дефиса идёт буква. Поэтому `--Mapper.StartHexX -1` и другие отрицательные значения не превращаются в новые опции. Строковая настройка сохраняет текст буквально, включая обратные косые черты Windows и кавычки; список строк делится только по пробелам и табуляции. Числовые и логические настройки по-прежнему разбирают текст. Грамматика экранированных строк `AnyData` применяется к свойствам, но не к настройкам (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
 
 `CommandLineArgs::GetSettingValue(name, implicit_value = "1")` читает отдельную
 настройку до создания settings snapshot. Передавайте точное имя с учётом регистра
@@ -259,6 +258,79 @@ subconfig требует значения, даже если последующ�
 и `+`-append сохраняют порядок; writable root использует первый явно переданный
 непустой допустимый путь. Эти helpers не загружают конфигурацию и не применяют
 переопределения.
+
+### Получатели группы
+
+Группа посвящена одному предмету и имеет одного получателя. Роль в её строке `///@ ExportSettings` определяет, в какие профили попадают ненулевые значения:
+
+| Роль | Группы | Профили |
+| --- | --- | --- |
+| `Common` | `Common`, `Script`, `AngelScript`, `Network`, `Movement`, `Geometry`, `Agent` | клиентские и серверные, полные и встроенные |
+| `Client` | `ClientNetwork`, `ClientMovement`, `Window`, `View`, `Model`, `Render`, `Audio`, `Web`, `Updater`, `Client` | клиентские и серверные, полные и встроенные |
+| `Mapper` | `Mapper` | серверные, полный и встроенный |
+| `Server` | `ManagedScript`, `NativeScript`, `ServerNetwork`, `ServerMovement`, `SpriteMesh`, `Baking`, `DataBase`, `ServerWindow`, `Server` | серверные, полный и встроенный |
+| `Server` | `Packaging`, `Android` | ни один: упаковщик читает конфиг проекта |
+
+Серверный профиль содержит также клиентские группы и группу Mapper: сервер запускает встроенных клиентов, а упакованный Mapper и просмотрщики стартуют с серверного профиля. Клиентский профиль игрок может прочитать, поэтому то, что читает только сервер, сборка или инструмент, принадлежит группе с ролью `Server` или `Mapper`. Чтение такой группы в native-коде клиента компилируется, но в упакованном клиенте даёт ноль; новое чтение такого рода не пропускает `BuildTools/tests/test_client_setting_reads.py`. Получателя каждой группы перечисляет `Source/Tests/Test_ConfigBaker.cpp`.
+
+Скрипт видит настройки движка только своей стороны: серверный — группы ролей `Common` и `Server`, клиентский — `Common` и `Client`, скрипт Mapper — эти две и `Mapper`.
+
+Новую настройку объявляйте в группе её предмета, роль которой соответствует читателю. Имя длительности заканчивается на `Ms` или `Us`; `Period` означает повтор, `Timeout` — предельный срок.
+
+### Значения из списка
+
+Эти настройки принимают одно слово из списка, написанное точно как здесь. Пустое значение означает слово по умолчанию.
+
+| Настройка | Слова | По умолчанию |
+| --- | --- | --- |
+| `ClientNetwork.ProxyType` | `None`, `Socks4`, `Socks5`, `Http` | `None` |
+| `Model.Quality` | `Fixed`, `Automatic`, `Maximum`, `Balanced`, `Performance` | `Fixed` |
+| `Render.Backend` | `OpenGL`, `Direct3D`, `Vulkan`, `SDLGpu` | предпочтительный backend платформы |
+| `Render.ImGuiColorStyle` | `Light`, `Classic`, `Dark` | `Light` |
+| `Updater.SplashLayout` | `Fit`, `Stretch`, `Fill`, `Center` | `Fit` |
+| `Updater.InfoPosition` | `Top`, `Center`, `Bottom` | `Center` |
+| `Server.ProtoMapGridType`, `Server.MapInstanceGridType` | `Static`, `Chunked`, `Dynamic` | `Dynamic` |
+
+`ConfigBaker` проверяет слова корневого конфига и каждого sub-config. Неизвестное слово прерывает bake ошибкой `Setting does not accept this word`, где названы значение и допустимые слова. Значение со ссылкой `$TARGET_ENV{}` или `$TARGET_FILE{}` проверку проходит, потому что раскрывает его только приложение. Код, который читает настройку, проверяет слово ещё раз и неизвестное не принимает, а `Render.Backend`, которого нет в сборке, останавливает приложение. Только экран обновления пишет предупреждение и берёт слово по умолчанию, поэтому установленный клиент может скачать исправленный конфиг. Неизвестное слово, которое написал игрок, пропускается раньше, см. [ниже](#настройки-сохранённые-игроком).
+
+### Настройки только для чтения и упразднённые имена
+
+Следующие настройки нельзя записать в конфиг. Ошибка называет источник значения.
+
+| Настройка | Источник значения |
+| --- | --- |
+| `Geometry.MapHexWidth` | CMake option `FO_MAP_HEX_WIDTH` |
+| `Geometry.MapHexHeight`, `Geometry.MapHexLineHeight` | CMake option `FO_MAP_HEX_HEIGHT` |
+| `Geometry.MapCameraAngle` | CMake option `FO_MAP_CAMERA_ANGLE` |
+| `Network.CompatibilityVersion` | сборка |
+| `Common.Packaged` | упаковщик |
+| `Agent.EmbeddedIndex` | сервер, для своих встроенных клиентов |
+
+Движок не принимает и упразднённые имена своих настроек: иначе такое имя стало бы custom setting, которая ни на что не влияет. Ошибка `Setting is refused` говорит, что написать вместо него, и никогда не печатает значение. Проект тоже не может дать своей настройке упразднённое имя. Имена перечислены на странице [Переход на новые имена настроек движка](../../how-to/migration/engine-settings.md). Проверка отмечена в коде маркером `FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31")`. После её удаления упразднённое имя станет обычной неизвестной настройкой.
+
+| Где написано имя | Упразднённое имя | Настройка только для чтения |
+| --- | --- | --- |
+| Основной конфиг, применяемый sub-config | ошибка | ошибка |
+| Командная строка сервера, инструмента или неупакованного приложения | ошибка | ошибка |
+| Командная строка упакованного клиента | пропускается с предупреждением, аргумент остаётся в `GetCommandLineArgs()` | так же |
+| `LocalSettings.focfg` | пропускается с предупреждением | так же |
+| `SetSettingValue()`, startup overrides | ошибка | принимается |
+| `GetRuntimeSetting()`, `SetRuntimeSetting()` | ошибка | только чтение |
+| `Game.SetUserConfig()` | ошибка, ничего не сохраняется | сохраняется, при следующем запуске пропускается |
+
+### Настройки, сохранённые игроком
+
+`LocalSettings.focfg` в каталоге cache хранит то, что сохранила `Game.SetUserConfig`. Файл могла записать другая версия игры, поэтому ни одна его строка не останавливает запуск. `ApplyLocalConfig()` читает только корневую section. Она пропускает упразднённое имя, настройку только для чтения и значение, которое настройка не принимает, и пишет в журнал `Saved option is skipped: ...` с именем, но без значения. Такое значение — и `Render.Backend`, которого нет в этой сборке. Если в том же файле есть замена упразднённого имени или та же настройка в группе проекта, записи в журнале нет, поэтому игра может хранить обе строки ради прежней версии. Сохранённый `Client.Language`, которого нет в `Common.Languages`, уступает место первому языку, тоже с предупреждением.
+
+Командную строку упакованного клиента тоже пишет игрок, поэтому `ApplyCommandLine()` пропускает в ней те же имена и значения и пишет в журнал `Command line argument is skipped: ...`. Остаётся значение профиля.
+
+`ClientNetwork.ProxyType` не пропускается ни там, ни там, потому что клиент не должен идти мимо прокси, который выбрал игрок. Число от прежней версии становится словом, а на неизвестном слове подключение завершается ошибкой.
+
+Frontend сохраняет каталог cache, выбранный для `LocalSettings.focfg` до применения этого файла: сам файл может изменить `Common.CachePath`. `GlobalSettings::GetLocalConfigCachePath()` предоставляет происхождение загрузки отдельно от значений конфигурации; оно может отсутствовать, пока frontend не выбрал путь. `CopyFrom` сохраняет его, а `ApplyGameSettings` не заменяет. `Game.SetUserConfig` записывает файл в выбранный каталог, если путь известен, и сообщает вызывающему коду об ошибке записи; остальные записи cache остаются в итоговом каталоге cache.
+
+Обновление ресурсов может выбрать другой каталог cache. Пока в этом каталоге нет локального конфига, `ApplyAppSettingsOverrides` применяет настройки работающего клиента, а `PreserveLocalConfig` переносит их туда. Существующий файл назначения сохраняется, в том числе пустой. После обновления только игровых настроек клиент сохраняет свои настройки в новый каталог. Перенос не согласован с другими работающими клиентами: копия может оказаться более старой или заменить файл, который другой клиент создал в тот же момент.
+
+Frontend допускает отсутствующую или пустую локальную конфигурацию. Выявленная ошибка чтения, путь cache не к каталогу или невозможность создать настроенный каталог для записи сообщаются как ошибка, а не считаются пустой конфигурацией.
 
 ## Resource packs и источники данных
 
@@ -371,8 +443,8 @@ packaged accessors и host-marker skips вне application initialization бол
 - Потребление runtime resources: `Source/Client/ResourceManager.*` и соответствующая runtime documentation.
 - Выбор particle source, компиляция `.spark`/`.efkproj` и runtime consumption `.spk`/`.efk`: `Source/Tools/ParticleBaker.*`, `Source/Client/ParticleRuntime.*`, `Source/Client/VisualParticles.*` и [формат и runtime частиц](../../how-to/content/particle-format.md).
 - Выбор font faces для raw-copy и runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*` и [форматы шрифтов и компоновка текста](../../how-to/content/font-format.md).
-- Audio baking, sound indexing, Vorbis decoding и client playback: `Baking.AudioVorbisQuality`, `Audio.SoundFileExtensions`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*` и [Audio](../../how-to/content/audio.md).
-- Video raw-copy, exact-path loading, Ogg/Theora decode, fullscreen/embedded client playback и владение memory: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*` и [Video](../../how-to/content/video.md).
+- Audio baking, sound indexing, Vorbis decoding и client playback: `Baking.AudioVorbisQuality`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*` и [Audio](../../how-to/content/audio.md).
+- Video raw-copy, exact-path loading, Ogg/Theora decode, управляемое скриптом client playback и владение memory: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Scripting/ClientGlobalScriptMethods.cpp` и [Video](../../how-to/content/video.md).
 - Генерация resource packs: [Конвейер baking](../../explanation/content-pipeline/baking.md) и `Source/Tools/*Baker.*`.
 
 ## Контрольный список проверки
@@ -450,12 +522,10 @@ Baked-профиль начинается комментарием с верси
 профиль до синхронизации: применяется встроенный fallback без разбора старых ключей.
 Это позволяет native updater перезапуститься до обновления соответствующих ресурсов.
 Текущий совместимый профиль применяется один раз; проверки metadata и ресурсов до
-запуска игры сохраняются. Прежние имена настроек не интерпретируются.
+запуска игры сохраняются.
 
-Config baker пишет два профиля для каждой роли и sub-config: `.fomain-server/client` содержит полную конфигурацию ресурсов; `.fomain-embedded-server/client` — только настройки движка и явно перечисленные `Baking.BootstrapGameSettings`. Оба содержат объявления resource packs и пропускают типизированные нули. Упаковщик встраивает меньший профиль в executable и runtime libraries, а полный выбранный профиль оставляет в Metadata. Настройки самой упаковки разрешаются из полного профиля. Отсутствие embedded-профиля прерывает упаковку; игровые значения вместо него не встраиваются. Startup по-прежнему применяет ровно один выбранный основной профиль.
+Config baker пишет два профиля для каждой роли и sub-config: `.fomain-server/client` содержит полную конфигурацию ресурсов; `.fomain-embedded-server/client` — только настройки движка и явно перечисленные `Baking.BootstrapGameSettings`. Оба содержат объявления resource packs и пропускают типизированные нули. Упаковщик встраивает меньший профиль в executable и runtime libraries, а полный выбранный профиль оставляет в Metadata. Пакет Client берёт клиентские профили, а сервер, Mapper и просмотрщики — серверные. Свои настройки упаковщик читает не из профиля, а из конфига проекта с применённым sub-config из `-config`. Отсутствие embedded-профиля прерывает упаковку; игровые значения вместо него не встраиваются. Startup по-прежнему применяет ровно один выбранный основной профиль.
 
 Упаковщик переносит строку `Common.ResourcesPath` главной секции в первую строку каждого встроенного профиля, чтобы bootstrap находил её сразу. Значение и порядок остальных строк сохраняются; полные ресурсные профили и исходные baked-файлы не меняются.
 
 Встроенные игровые клиенты при interthread-соединении используют общую клиентскую раздачу, включая её managed runtime pack. Их handshake запрашивает общее описание обновлений; обычные сетевые игровые клиенты и все updater-соединения сохраняют платформенное описание. В обоих случаях хеши ресурсов проверяются относительно выбранного описания.
-
-Снятая настройка `Render.ModelDirectDraw` отвергается с маркером `FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31")` в реализации и проверке отказа. Маркер задаёт срок удаления этой диагностики и не добавляет runtime-работы или aliases старых имён. У настроек каталогов остались только текущие имена: `Common.ResourcesPath`, `Common.CachePath` и `Common.PlatformBinariesPath`. Прежние имена `Baking.*` стали обычными пользовательскими настройками и ни на что не влияют.

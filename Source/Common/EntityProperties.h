@@ -26,9 +26,6 @@ public:
     // Persistent high-water mark used to allocate durable entity identifiers
     ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(ident_t, LastEntityId);
-    // Persistent high-water mark used to allocate server history-record identifiers
-    ///@ ExportProperty Server Persistent
-    FO_ENTITY_PROPERTY(ident_t, HistoryRecordsId);
     // Monotonic engine time captured for the current frame
     ///@ ExportProperty Common
     FO_ENTITY_PROPERTY(nanotime, FrameTime);
@@ -56,9 +53,6 @@ public:
     // Identifier of the critter currently controlled by this player; zero when none is attached
     ///@ ExportProperty Server
     FO_ENTITY_PROPERTY(ident_t, ControlledCritterId);
-    // Persistent identifier of the most recently controlled critter, retained after detachment for restoration
-    ///@ ExportProperty Server Persistent
-    FO_ENTITY_PROPERTY(ident_t, LastControlledCritterId);
 };
 
 class ItemProperties : public EntityProperties
@@ -74,7 +68,7 @@ public:
     // Maps the legacy Item property name ScriptId to InitScript during Engine migration lookup
     ///@ MigrationRule Property Item Rename ScriptId InitScript
     // Server initialization function called after the item-init event for a newly created or restored item
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = ItemInit
+    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = callback(void, Item, bool)
     FO_ENTITY_PROPERTY(hstring, InitScript);
     // Maps the legacy Item property name IsStatic to Static during Engine migration lookup
     ///@ MigrationRule Property Item Rename IsStatic Static
@@ -188,14 +182,6 @@ public:
     // RGBA tint applied when Colorize is enabled; alpha also supplies the default sprite opacity
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(ucolor, ColorizeColor);
-    // Maps the legacy Item property name SceneryScript to StaticScript during Engine migration lookup
-    ///@ MigrationRule Property Item Rename SceneryScript StaticScript
-    // Server callback invoked when a critter interacts with this static item
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = ItemStatic
-    FO_ENTITY_PROPERTY(hstring, StaticScript);
-    // Server callback invoked when a critter enters or leaves this trigger item
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = ItemTrigger
-    FO_ENTITY_PROPERTY(hstring, TriggerScript);
     // Includes the item in map trigger lookup and movement-trigger processing
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, IsTrigger);
@@ -256,7 +242,7 @@ public:
     // Maps the legacy Critter property name ScriptId to InitScript during Engine migration lookup
     ///@ MigrationRule Property Critter Rename ScriptId InitScript
     // Server initialization function called after the critter-init event for a newly created or restored critter
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = CritterInit
+    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = callback(void, Critter, bool)
     FO_ENTITY_PROPERTY(hstring, InitScript);
     // Identifier of the map currently containing the critter; zero while it is off the map in an off-map group
     ///@ ExportProperty Common Persistent
@@ -326,12 +312,6 @@ public:
     // Selects flat critter rendering
     ///@ ExportProperty Common Mutable PublicSync Persistent
     FO_ENTITY_PROPERTY(bool, DrawFlatten);
-    // Vertical pixel adjustment applied to the critter name label
-    ///@ ExportProperty Common Mutable PublicSync Persistent
-    FO_ENTITY_PROPERTY(int16_t, NameOffset);
-    // Maximum map-view distance in hexes used by server visibility processing
-    ///@ ExportProperty Common Mutable OwnerSync Persistent
-    FO_ENTITY_PROPERTY(int32_t, LookDistance);
     // Enables a client-side map light source centered on this critter
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(bool, LightSource);
@@ -365,7 +345,7 @@ public:
     // Maps the legacy Map property name ScriptId to InitScript during Engine migration lookup
     ///@ MigrationRule Property Map Rename ScriptId InitScript
     // Server initialization function called after the map-init event for a newly created or restored map
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = MapInit
+    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = callback(void, Map, bool)
     FO_ENTITY_PROPERTY(hstring, InitScript);
     // Identifier of the location that owns this map
     ///@ ExportProperty Server Persistent
@@ -403,9 +383,6 @@ public:
     // Current client-side map tint supplied through SetDayColors and consumed by map rendering
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(ucolor, MapDayColor);
-    // Current client-side global daylight color supplied through SetDayColors for scripts and effects
-    ///@ ExportProperty Client
-    FO_ENTITY_PROPERTY(ucolor, GlobalDayColor);
     // Current daylight capacity percentage for ordinary map light sources, clamped to 0 through 100
     ///@ ExportProperty Client
     FO_ENTITY_PROPERTY(int32_t, MapDayLightCapacity);
@@ -417,7 +394,7 @@ public:
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(ScrollDirection, ManualScroll);
     ///@ ApiContract script.property.Map.ManualScrollSpeed experimental Since=2026.1.180-dev
-    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the Hex.ScrollSpeed setting and zero stops manual scrolling
+    // Manual-scroll speed in pixels per second, zero or greater; a new map view starts with the View.MapScrollSpeed setting and zero stops manual scrolling
     ///@ ExportProperty Client Mutable
     FO_ENTITY_PROPERTY(int32_t, ManualScrollSpeed);
 };
@@ -435,7 +412,7 @@ public:
     // Maps the legacy Location property name ScriptId to InitScript during Engine migration lookup
     ///@ MigrationRule Property Location Rename ScriptId InitScript
     // Server initialization function called after the location-init event for a newly created or restored location
-    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = LocationInit
+    ///@ ExportProperty Server Mutable Persistent ScriptFuncType = callback(void, Location, bool)
     FO_ENTITY_PROPERTY(hstring, InitScript);
     // Persistent identifiers of the maps owned by this location, in location-map order
     ///@ ExportProperty Server Persistent NoPostSetter

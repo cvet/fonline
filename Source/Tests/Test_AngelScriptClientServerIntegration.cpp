@@ -382,8 +382,7 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
         CHECK(updated == 2);
     }
 
-    // Fog of war is a client-only path: the mapper's map view returns from PrepareFogToDraw before it
-    // starts, so the shapes and their draw slots are only reachable from a session map
+    // A session map draws, scrolls and zooms over the content that arrived from the server
     {
         auto session_map {client->GetCurMap()};
         REQUIRE(session_map);
@@ -405,11 +404,6 @@ TEST_CASE("AngelScriptClientLogsInThroughARemoteCall")
         io.DeltaTime = 1.0f / 60.0f;
         io.IniFilename = nullptr;
         io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-
-        // A hex-anchored shape and one that follows the chosen critter are the two ways a fog layer is made
-        REQUIRE_NOTHROW(ignore_unused(map_view->AddFog(mpos {8, 8}, DrawOrderType::Light, nullptr).get()));
-        REQUIRE_NOTHROW(ignore_unused(map_view->AddFog(client->GetChosen(), DrawOrderType::Light, nullptr).get()));
-        REQUIRE_NOTHROW(map_view->RebuildFog());
 
         for (int32_t frame {0}; frame < 4; frame++) {
             ImGui::NewFrame();
@@ -882,7 +876,7 @@ TEST_CASE("AngelScriptClientReportsLazyUnresolvedHashWithoutLearningUnsentString
 
     auto server_settings {MakeServerTestSettings(port)};
     // Linux debug stack traces for the expected script exception below can outlive the default ping window
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 120000);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.PingPeriodMs, 120000);
     auto client_settings {MakeClientTestSettings(port)};
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};

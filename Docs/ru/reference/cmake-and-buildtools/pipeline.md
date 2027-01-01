@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/cmake-and-buildtools/pipeline.html
 ---
 
 # Конвейер BuildTools
-<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"6855f3f0b3948d15d97e46e885b1a1aa8eac2e5bcc29b2da10a45cefa227e7ef"} -->
+<!-- docs-translation: {"document_id":"buildtools-pipeline","locale":"ru","source_path":"Docs/en/reference/cmake-and-buildtools/pipeline.md","source_sha256":"f729b48c5f48128eac303c2dfce5ad0508d9adeaeed166a8670e05eaf67eab79"} -->
 Этот документ объясняет поэтапный CMake-конвейер в `BuildTools/cmake/`. Он
 дополняет основанное на исходниках руководство [Build Workflow](../../how-to/build/):
 в нём описан пользовательский подход к сборке, а здесь — владение реализацией.
@@ -378,7 +378,7 @@ handoff и исключить его из публичного payload.
 Для Windows Client package с pack `Wix` `package.py` после staging Raw вызывает
 `msicreator/createmsi.py`: MSI получает временный marker `INSTALLED`,
 используемый разрешением writable path установленного client, регистрирует
-deep-link URI scheme, создаёт Start Menu и Desktop shortcuts и icon в
+deep-link URI scheme, если проект её задал, создаёт Start Menu и Desktop shortcuts и icon в
 Add/Remove Programs и всегда показывает редактируемый диалог выбора
 installation directory. Оба поддерживаемых build hosts используют одно и то же
 inline-описание диалога, поэтому он не пропадает, когда production собирает
@@ -394,19 +394,23 @@ Installer service; ошибки authoring, linker, обычной ICE и fallbac
 ошибкой. В Debian/Ubuntu `wixl` поставляется отдельным apt package `wixl`, а не
 `msitools`; `common-packages` включает `php-cli` в общий runner contract.
 Installer values читаются из
-конфига встраивающего проекта, поэтому packager остаётся game-agnostic:
+конфига встраивающего проекта с применённым выбранным sub-config, поэтому
+packager остаётся game-agnostic:
 
 Сгенерированный диалог выбора каталога выполняется после `CostFinalize`; привязка только перед `ProgressDlg` может заставить `wixl` показать его при ещё пустом `INSTALLDIR` (ошибка MSI 2343). Переиспользуемый контракт порядка и проверки на поддерживаемых hosts описаны в [упаковке и выпуске](../../how-to/release/packaging.md).
 
 - product/manufacturer/comments name берётся из `Common.GameName` с fallback к
   package nice name;
-- `ProductVersion` берётся из `Common.GameVersion`, а `$FILE{...}` разрешается
-  относительно main config directory, поэтому `$FILE{VERSION}` даёт реальную
-  числовую версию, а не fallback `0.0.0`;
-- deep-link URI scheme берётся из `Auth.UriScheme`;
+- `ProductVersion` берётся из `Common.GameVersion`, который должен быть числовым
+  (`x.y.z[.w]`). Packager раскрывает ссылки в каждой настройке, которую читает,
+  а пути файлов отсчитывает от main config directory, поэтому `$FILE{VERSION}`
+  даёт саму версию;
+- deep-link URI scheme берётся из optional `Packaging.MsiUriScheme`, пустое
+  значение не регистрирует схему. Ссылка с этой схемой запускает client с
+  `--DeepLinkUri <link>`;
 - стабильный WiX `UpgradeCode` берётся из `Packaging.MsiUpgradeCode` и не
   должен меняться после первого выпуска MSI;
-- icon Add/Remove Programs берётся из optional `Packaging.AppIcon`;
+- icon Add/Remove Programs берётся из optional `Packaging.MsiIcon`;
 - имя install directory и MSI base name берутся из package nice name; к base name
   добавляется значение `POSTFIX` в виде `_<postfix>`.
 
@@ -433,7 +437,7 @@ Portable Raw/Zip artifacts завершаются до MSI и не содерж�
 
 Managed class libraries остаются resource payload, а не binary companions.
 
-`package.py` пишет каждый не-Embedded target pack как `.fores` из отфильтрованного loose bake output; Embedded остаётся ZIP внутри executable. `Baking.ResourcePackCompressLevel` и `Baking.ResourcePackMinCompressGain` управляют сжатием `.fores`, `Baking.BundleCompressLevel` — Embedded и внешними bundles. Для одного запуска служат `-resource-pack-compress-level` и `-bundle-compress-level`. Формат и правила выбора/восстановления updater описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md) и [разделении client runtime и updater](../../explanation/runtime/client-updater.md).
+`package.py` пишет каждый не-Embedded target pack как `.fores` из отфильтрованного loose bake output; Embedded остаётся ZIP внутри executable. `Packaging.ResourcePackCompressLevel` и `Packaging.ResourcePackMinCompressGain` управляют сжатием `.fores`, `Packaging.BundleCompressLevel` — внешними bundles; Embedded всегда сжимается с уровнем zlib по умолчанию, потому что должен поместиться в поле, зарезервированное в executable. Для одного запуска служат `-resource-pack-compress-level` и `-bundle-compress-level`. Формат и правила выбора/восстановления updater описаны в [формате пакетов ресурсов](../../../ResourcePackFormat.md) и [разделении client runtime и updater](../../explanation/runtime/client-updater.md).
 Когда несколько binary variants разделяют один updater target, `package.py`
 проверяет каждое подготовленное дерево `ManagedRuntime` и выбирает наименее
 квалифицированную подходящую binary entry — обычно default Release build — для
@@ -460,9 +464,11 @@ duplicate ZIP names.
 В универсальной package schema нет binary role `EffekseerEditor`. Отдельно
 собранные tools объявляются рядом с `BINARY` через
 `INCLUDE <source-path-glob> <target-path-in-pack>`. Source glob задаётся
-относительно `FO_OUTPUT_PATH`. После сборки обычных binary parts generic
-packager заменяет included target tree и обновляет существующий `SingleZip`
-без duplicate или stale entries. Этот путь покрыт
+относительно `FO_OUTPUT_PATH`. После сборки обычных binary parts команда
+`package.py include` заменяет included target tree и обновляет существующий
+`SingleZip` без duplicate или stale entries. `CONFIG` пакета она получает
+обязательным аргументом `-config` и сжимает entries с его
+`Packaging.BundleCompressLevel`. Этот путь покрыт
 `BuildTools/tests/test_package_include.py`.
 
 При изменении wiring package target начинайте в `Packages.cmake`. При изменении

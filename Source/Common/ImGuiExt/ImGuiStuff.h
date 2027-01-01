@@ -21,6 +21,7 @@ namespace ImGuiExt
     };
 
     void Init();
+    void ApplyColorStyle(std::string_view color_style);
     auto LoadIniSettingsIfContext(std::string_view ini_data) -> bool;
 
     // Images drawn between the two markers ignore the texture alpha: a presented render target carries blending residue, not coverage

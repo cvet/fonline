@@ -147,8 +147,6 @@ static constexpr array DIRECT_CALL_BLOCKING_ATTRIBUTES {
     string_view {"ServerRemoteCall"},
     string_view {"ClientRemoteCall"},
     string_view {"AdminRemoteCall"},
-    string_view {"ItemTrigger"},
-    string_view {"ItemStatic"},
     string_view {"ModuleInit"},
     string_view {"InvokeEntry"},
 };

@@ -332,7 +332,7 @@ auto ModelSpriteFactory::LoadSprite(hstring path, AtlasType atlas_type) -> share
         return nullptr;
     }
 
-    if (atlas_type == AtlasType::IfaceSprites && UsesModelDetail(_settings->Render.ModelQuality)) {
+    if (atlas_type == AtlasType::IfaceSprites && UsesModelDetail(_modelMngr->GetQuality())) {
         model->ScheduleSprite(MODEL_SPRITE_LEVEL_DETAIL, true);
         model->ApplySpriteQuality();
     }
@@ -491,7 +491,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     auto request_redraw_on_fail {scope_fail([model = model_spr->GetModel()]() mutable noexcept { model->RequestRedraw(); })};
     model_spr->GetModel()->ApplySpriteQuality();
     model_spr->GetModel()->PrepareFrameLayout();
-    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_settings->Render.ModelSpriteMaxTextureWidth, _settings->Render.ModelSpriteMaxTextureHeight, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
+    isize32 max_logical_frame {ResolveModelSpriteMaxLogicalFrame(_settings->Model.MaxSpriteTextureSize, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT)};
     isize32 render_frame_size {model_spr->_requestedFrameSize.value_or(model_spr->GetModel()->GetDrawSize())};
     ModelSpriteFramePlacement start_placement {ClampModelSpriteFramePlacement({.Size = render_frame_size, .Pivot = model_spr->GetModel()->GetFramePivot()}, max_logical_frame)};
     render_frame_size = start_placement.Size;

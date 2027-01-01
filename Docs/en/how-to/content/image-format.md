@@ -411,7 +411,7 @@ Explicit native constructors and `Game.CreateSpriteSequence` accept zero duratio
 
 Concrete positive-size RGBA frames use the requested `AtlasType`, duplicated
 one-pixel edges for linear filtering and an alpha hit mask from
-`Render.SpriteHitValue`. The cache key includes atlas type, allowing separate
+`Render.SpriteHitAlphaThreshold`. The cache key includes atlas type, allowing separate
 interface/map/one-image instances of one path.
 
 With `SpriteMesh.Enabled`, the visible mask is `alpha > AlphaThreshold`.

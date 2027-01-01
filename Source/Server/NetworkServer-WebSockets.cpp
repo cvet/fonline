@@ -394,11 +394,11 @@ NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSet
     _settings {settings}
 {
     if constexpr (Secured) {
-        if (_settings->ServerNetwork.WssPrivateKey.empty()) {
-            throw GenericException("'WssPrivateKey' not provided");
+        if (_settings->ServerNetwork.WssPrivateKeyPath.empty()) {
+            throw GenericException("ServerNetwork.WssPrivateKeyPath is not set");
         }
-        if (_settings->ServerNetwork.WssCertificate.empty()) {
-            throw GenericException("'WssCertificate' not provided");
+        if (_settings->ServerNetwork.WssCertificatePath.empty()) {
+            throw GenericException("ServerNetwork.WssCertificatePath is not set");
         }
     }
 
@@ -585,8 +585,8 @@ auto NetworkServer_WebSockets<Secured>::LoadTlsContext() const -> websocketpp::l
     websocketpp::lib::shared_ptr<ssl_context> ctx {websocketpp::lib::make_shared<ssl_context>(ssl_context::tls_server)};
     ctx->set_options(ssl_context::default_workarounds | ssl_context::no_sslv2 | ssl_context::no_sslv3 | ssl_context::no_tlsv1 | ssl_context::no_tlsv1_1 | ssl_context::single_dh_use);
     SSL_CTX_set_ecdh_auto(ctx->native_handle(), 1);
-    ctx->use_certificate_chain_file(std::string(_settings->ServerNetwork.WssCertificate));
-    ctx->use_private_key_file(std::string(_settings->ServerNetwork.WssPrivateKey), ssl_context::pem);
+    ctx->use_certificate_chain_file(std::string(_settings->ServerNetwork.WssCertificatePath));
+    ctx->use_private_key_file(std::string(_settings->ServerNetwork.WssPrivateKeyPath), ssl_context::pem);
 
     // A key of another type is stored beside the certificate instead of being compared with it
     if (SSL_CTX_check_private_key(ctx->native_handle()) != 1) {

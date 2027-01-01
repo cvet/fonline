@@ -259,7 +259,6 @@ public:
     [[nodiscard]] auto IsMutable() const noexcept -> bool { return _isMutable; }
     [[nodiscard]] auto IsPersistent() const noexcept -> bool { return _isPersistent; }
     [[nodiscard]] auto IsDataBaseStored() const noexcept -> bool { return _isPersistent && !_isNoDataBase; }
-    [[nodiscard]] auto IsHistorical() const noexcept -> bool { return _isHistorical; }
     [[nodiscard]] auto IsNullGetterForProto() const noexcept -> bool { return _isNullGetterForProto; }
     [[nodiscard]] auto IsNullable() const noexcept -> bool { return _isNullable; }
     [[nodiscard]] auto IsTemporary() const noexcept -> bool { return (_isMutable || _isCoreProperty) && !_isPersistent; }
@@ -344,7 +343,6 @@ private:
     bool _isNoSync {};
     bool _isModifiableByClient {};
     bool _isModifiableByAnyClient {};
-    bool _isHistorical {};
     bool _isNullGetterForProto {};
     bool _isNullable {};
     bool _containsFloat {};

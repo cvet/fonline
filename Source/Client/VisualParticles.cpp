@@ -91,14 +91,13 @@ void ParticleManager::Impl::InvalidateResource(string_view name)
 
 ParticleManager::ParticleManager(ptr<RenderSettings> settings, ptr<EffectManager> effect_mngr, ptr<IAppRender> render, ptr<FileSystem> resources, ptr<GameTimer> game_time, ParticleTextureLoader tex_loader, ParticleWireframeQuery draw_wireframe, ParticleSceneBackgroundProvider scene_background_provider) :
     _impl {safe_alloc::make_unique<Impl>(ParticleRuntimeServices {.EffectMngr = effect_mngr, .Render = render, .Resources = resources, .TextureLoader = std::move(tex_loader), .SceneBackgroundProvider = std::move(scene_background_provider), .Settings = settings, .DrawWireframe = std::move(draw_wireframe)})},
-    _settings {settings},
     _gameTime {game_time}
 {
-    if (_settings->Render.Animation3dFPS != 0) {
-        _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(_settings->Render.Animation3dFPS))};
+    if (settings->Render.ModelAndParticleFPS != 0) {
+        _animUpdateThreshold = std::chrono::milliseconds {iround<int32_t>(1000.0f / numeric_cast<float32_t>(settings->Render.ModelAndParticleFPS))};
     }
 
-    for (const string& entry : _settings->Render.ParticleWindResponses) {
+    for (const string& entry : settings->Render.ParticleWindResponses) {
         vector<string_view> parts {strvex(entry).split(',')};
         FO_VERIFY_AND_THROW(parts.size() == 2, "Particle wind response entry must be 'path,response'", entry);
 
@@ -218,22 +217,14 @@ auto ParticleSystem::GetLiveBounds() const noexcept -> optional<ParticleBounds3D
 auto ParticleSystem::ComputeSpriteFrame(const RenderSettings& settings) const -> ParticleSpriteFrame
 {
     // The box corners are projected through the map camera tilt and then grown by the billboard radius, which is a
-    // view-plane length the tilt must not touch; an effect that showed no particle falls back to a default square
+    // view-plane length the tilt must not touch
     optional<ParticleBounds3D> baked {GetBakedBounds()};
-    float32_t proj_factor {settings.Render.ModelProjFactor};
+    FO_VERIFY_AND_THROW(baked, "Particle effect has damaged baked bounds");
+
     ParticleSpriteFrame layout {};
-
-    if (!baked) {
-        layout.DrawSize = {settings.Render.DefaultParticleDrawWidth, settings.Render.DefaultParticleDrawHeight};
-        layout.Offset = {0, settings.Render.DefaultParticleDrawHeight / 4};
-        layout.ProjHeight = numeric_cast<float32_t>(layout.DrawSize.height) / proj_factor;
-        layout.ProjWidth = numeric_cast<float32_t>(layout.DrawSize.width) / proj_factor;
-        layout.World = glm::translate(mat44 {1.0f}, vec3 {layout.ProjWidth / 2.0f, layout.ProjHeight / 4.0f, 0.0f});
-        return layout;
-    }
-
-    float32_t cos_a {std::cos(settings.Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT)};
-    float32_t sin_a {std::sin(settings.Geometry.MapCameraAngle * DEG_TO_RAD_FLOAT)};
+    float32_t proj_factor {settings.Geometry.WorldUnitPixels};
+    float32_t cos_a {std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
+    float32_t sin_a {std::sin(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT)};
     float32_t min_x {std::numeric_limits<float32_t>::max()};
     float32_t max_x {std::numeric_limits<float32_t>::lowest()};
     float32_t min_y {std::numeric_limits<float32_t>::max()};
@@ -303,7 +294,7 @@ void ParticleSystem::Setup(const mat44& proj, const mat44& world, const vec3& po
         .ViewOffset = view_offset,
         .LookDirectionAngle = look_dir_angle,
         .Scale = _scale,
-        .MapCameraAngle = _particleMngr->_settings->Geometry.MapCameraAngle,
+        .MapCameraAngle = GameSettings::MAP_CAMERA_ANGLE,
         .TiltInProjection = tilt_in_proj,
     };
 

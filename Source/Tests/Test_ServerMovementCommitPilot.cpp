@@ -58,7 +58,7 @@ TEST_CASE("ServerMovementCommitBoundaryPilot")
     INFO(scenario);
     REQUIRE(IsTestingInProgress);
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     string grid_name {"default"};
 
     if (scenario == 11) {

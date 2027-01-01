@@ -39,25 +39,6 @@ FO_BEGIN_NAMESPACE
 
 static constexpr std::chrono::milliseconds BAKE_POLL_INTERVAL {100};
 
-namespace BakerStub
-{
-    class Item
-    {
-    };
-    class StaticItem
-    {
-    };
-    class Critter
-    {
-    };
-    class Map
-    {
-    };
-    class Location
-    {
-    };
-}
-
 void SetupBakersHook(span<const string>, vector<unique_ptr<BaseBaker>>&, shared_ptr<BakingContext>);
 
 BaseBaker::BaseBaker(shared_ptr<BakingContext> ctx, string_view baker_name, BakingOutputKind output_kind)
@@ -505,7 +486,7 @@ void MasterBaker::BakeAllInternal()
     logging::write("Start baking");
     VerifyNotCancelled();
 
-    FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because BakeOutput is empty", _settings->GetResourcePacks().size());
+    FO_VERIFY_AND_THROW(!_settings->Baking.BakeOutput.empty(), "Resource baker cannot write outputs because Baking.BakeOutput is empty", _settings->GetResourcePacks().size());
 
     size_t packs_total {_settings->GetResourcePacks().size()};
     ReportProgress("prepare", 0, 0, packs_total);
@@ -596,13 +577,12 @@ auto MasterBaker::MakeContentSelection() const -> string
     append_list("ExcludeContent", baking.ExcludeContent);
     append_list("RawCopyFileExtensions", baking.RawCopyFileExtensions);
     append_list("ProtoFileExtensions", baking.ProtoFileExtensions);
-    append_list("BakeLanguages", baking.BakeLanguages);
+    append_list("Languages", _settings->Common.Languages);
     append_list("ProtoTextPacks", baking.ProtoTextPacks);
     append_list("ClientTextCollections", baking.ClientTextCollections);
-    std::format_to(std::back_inserter(selection), "AllowRepeatedProtoParents={}\nAudioVorbisQuality={}\nDirect3DLevel9Shaders={}\n", baking.AllowRepeatedProtoParents, baking.AudioVorbisQuality, baking.Direct3DLevel9Shaders);
+    std::format_to(std::back_inserter(selection), "AllowRepeatedProtoParents={}\nAudioVorbisQuality={}\nDirect3DLevel9={}\nFootprintCoverage={}\n", baking.AllowRepeatedProtoParents, baking.AudioVorbisQuality, _settings->Render.Direct3DLevel9, baking.FootprintCoverage);
 #if FO_ENABLE_3D
-    std::format_to(std::back_inserter(selection), "ModelBounds={} {} {}\n", baking.PreciseModelBounds, baking.ModelAttachmentMinExtent, baking.ModelAttachmentMaxExtent);
-    std::format_to(std::back_inserter(selection), "PreviewAnimation={} {}\n", static_cast<int32_t>(_settings->Animation.PreviewStateAnim), static_cast<int32_t>(_settings->Animation.PreviewActionAnim));
+    std::format_to(std::back_inserter(selection), "ModelBounds={} {} {}\n", baking.PreciseModelBounds, baking.ModelMinExtent, baking.ModelMaxExtent);
 #endif
 
     return selection;
@@ -1240,13 +1220,15 @@ auto MasterBaker::CreateResourceUsageManifest(const vector<unique_ptr<PackBakeCo
     if (_settings->Baking.FilterResources) {
         usage->CollectReferences(resources);
 
-        for (string_view name : {"Render.ImGuiDefaultEffect", "Render.CritterStubSpriteName", "Render.ItemStubSpriteName"}) {
-            auto value {_settings->FindSettingValue(name)};
-
-            if (value && !value->empty() && resources.IsFileExists(*value)) {
-                usage->AddReference(*value, strex("Setting {}", name));
+        auto add_setting_reference {[&](string_view name, const string& path) {
+            if (!path.empty() && resources.IsFileExists(path)) {
+                usage->AddReference(path, strex("Setting {}", name));
             }
-        }
+        }};
+
+        add_setting_reference(SettingNames::Render_ImGuiDefaultEffect, _settings->Render.ImGuiDefaultEffect);
+        add_setting_reference(SettingNames::Render_CritterStubSpriteName, _settings->Render.CritterStubSpriteName);
+        add_setting_reference(SettingNames::Render_ItemStubSpriteName, _settings->Render.ItemStubSpriteName);
     }
 
     map<string, ptr<const PackBakeContext>> packs {};
@@ -1535,45 +1517,6 @@ auto BaseBaker::GetAllSidesProtoSectionNames() const -> unordered_set<string>
 
 auto BaseBaker::ValidateProperties(const Properties& props, string_view context_str, nptr<const ScriptSystem> script_sys) const -> size_t
 {
-    struct ScriptFuncValidationRule
-    {
-        // Plain function pointers: every rule is a captureless check, so the table needs no wrapper
-        bool (*VerifySignature)(hstring, ptr<const ScriptSystem>) {};
-        bool (*VerifyAttribute)(hstring, ptr<const ScriptSystem>) {};
-        string_view RequiredAttribute {};
-    };
-
-    static const unordered_map<string, ScriptFuncValidationRule> script_func_verify {
-        {"ItemInit",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Item>, bool>(func_name); },
-            }},
-        {"ItemStatic",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<bool, ptr<BakerStub::Critter>, ptr<BakerStub::StaticItem>, nptr<BakerStub::Item>, any_t>(func_name); },
-                .VerifyAttribute = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<bool, ptr<BakerStub::Critter>, ptr<BakerStub::StaticItem>, nptr<BakerStub::Item>, any_t>(func_name, "ItemStatic"); },
-                .RequiredAttribute = "ItemStatic",
-            }},
-        {"ItemTrigger",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Critter>, ptr<BakerStub::StaticItem>, bool, mdir>(func_name); },
-                .VerifyAttribute = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Critter>, ptr<BakerStub::StaticItem>, bool, mdir>(func_name, "ItemTrigger"); },
-                .RequiredAttribute = "ItemTrigger",
-            }},
-        {"CritterInit",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Critter>, bool>(func_name); },
-            }},
-        {"MapInit",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Map>, bool>(func_name); },
-            }},
-        {"LocationInit",
-            ScriptFuncValidationRule {
-                .VerifySignature = [](hstring func_name, ptr<const ScriptSystem> script_sys_) { return script_sys_->CheckFunc<void, ptr<BakerStub::Location>, bool>(func_name); },
-            }},
-    };
-
     FO_VERIFY_AND_THROW(_context->GetBakedFiles(), "Baker context has no baked file registry");
 
     // Resource properties that name a render effect, with the vertex layout of the pass that draws it
@@ -1631,26 +1574,10 @@ auto BaseBaker::ValidateProperties(const Properties& props, string_view context_
         }
 
         if (script_sys && !prop->GetBaseScriptFuncType().empty()) {
-            if (prop->IsPlainData()) {
-                auto func_name {props.GetValue<hstring>(prop)};
+            auto func_name {props.GetValue<hstring>(prop)};
 
-                auto rule_it {script_func_verify.find(prop->GetBaseScriptFuncType())};
-
-                if (rule_it == script_func_verify.end()) {
-                    logging::write("Invalid script func {} of type {} for property {} in {}", func_name, prop->GetBaseScriptFuncType(), prop->GetName(), context_str);
-                    errors++;
-                }
-                else if (func_name && !rule_it->second.VerifySignature(func_name, script_sys)) {
-                    logging::write("Verification failed for func {} of type {} for property {} in {}", func_name, prop->GetBaseScriptFuncType(), prop->GetName(), context_str);
-                    errors++;
-                }
-                else if (func_name && !rule_it->second.RequiredAttribute.empty() && !rule_it->second.VerifyAttribute(func_name, script_sys)) {
-                    logging::write("Function {} assigned to property {} in {} must be marked [[{}]]", func_name, prop->GetName(), context_str, rule_it->second.RequiredAttribute);
-                    errors++;
-                }
-            }
-            else {
-                logging::write("Script {} must be as standalone (not in array or dict) in {}", prop->GetName(), context_str);
+            if (func_name && !script_sys->CheckFunc(func_name, registrar->GetNameResolver()->ResolveComplexType(prop->GetBaseScriptFuncType()))) {
+                logging::write("Verification failed for func {} of type {} for property {} in {}", func_name, prop->GetBaseScriptFuncType(), prop->GetName(), context_str);
                 errors++;
             }
         }
@@ -2036,11 +1963,6 @@ auto BakerDataSource::GetFileNames(string_view dir, bool recursive, string_view 
 BakerServerEngine::BakerServerEngine(const FileSystem& resources) :
     EngineMetadata([&] { RegisterServerStubMetadata(this, &resources); })
 {
-    MapEngineType<BakerStub::Item>(EngineMetadata::GetBaseType("Item"));
-    MapEngineType<BakerStub::StaticItem>(EngineMetadata::GetBaseType("StaticItem"));
-    MapEngineType<BakerStub::Critter>(EngineMetadata::GetBaseType("Critter"));
-    MapEngineType<BakerStub::Map>(EngineMetadata::GetBaseType("Map"));
-    MapEngineType<BakerStub::Location>(EngineMetadata::GetBaseType("Location"));
 }
 
 BakerClientEngine::BakerClientEngine(const FileSystem& resources) :

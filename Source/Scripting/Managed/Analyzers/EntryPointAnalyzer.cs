@@ -53,8 +53,8 @@ public sealed class EntryPointAnalyzer : DiagnosticAnalyzer
         messageFormat: "'{0}' is called by its dispatcher; move the shared logic into a plain helper and call that instead",
         category: Category, defaultSeverity: DiagnosticSeverity.Warning, isEnabledByDefault: true,
         description: "A method carrying a dispatch attribute ([Event], [TimeEvent], [ModuleInit], remote calls, entity " +
-            "init and trigger markers, property getters and setters, [ScriptFuncRegistrar], or " +
-            "any marker declared [EntryPointMarker]) is invoked by the engine, which prepares its execution context " +
+            "init markers, property getters and setters, [ScriptFuncRegistrar], or any marker declared " +
+            "[EntryPointMarker]) is invoked by the engine, which prepares its execution context " +
             "and synchronizes its subject first. An ordinary call skips that preparation and voids the entry " +
             "point's [RequiresCover] declaration. Subscribing the method group remains the prescribed registration.");
 

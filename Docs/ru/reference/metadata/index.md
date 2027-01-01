@@ -5,7 +5,7 @@ locale: ru
 document_id: generated-api-metadata
 permalink: /Docs/ru/reference/metadata/
 ---
-<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"b37bb40c97574358de3e4233751851d28f20ea2b954c4fabaebcf4149153aa48"} -->
+<!-- docs-translation: {"document_id":"generated-api-metadata","locale":"ru","source_path":"Docs/en/reference/metadata/index.md","source_sha256":"aa07dcd304ef0828112cba475521a109dbaa5fbafe84588d5622f5a455f0fce6"} -->
 # Сгенерированный API и метаданные
 
 ## Какой API вы меняете?
@@ -514,7 +514,7 @@ human projection raw-синтаксиса `.fotxt`, упорядоченной �
 prototype `$Text`, runtime lookup, цветовых tags renderer и validation.
 `BuildTools/TextFormatInterface.json` владеет стабильными records rules и methods;
 `BuildTools/docs_text_format.py` проверяет их live source anchors, выводит defaults
-движка для `Baking.BakeLanguages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
+движка для `Common.Languages`, `Baking.ProtoTextPacks` и `Client.Language` и создаёт [generated/text-format.json](../../../generated/text-format.json)
 вместе с шестью Markdown pages.
 
 Регенерация и проверка из корня движка:
@@ -654,11 +654,11 @@ guide по delivery, выбору authoring, diagnostics, границам пр�
 
 [Справочник видео](../../reference/video/index.md) точно отражает текущий primitive
 Ogg/Theora: raw-copy delivery, buffering ресурса целиком, decoding packets/headers/frames,
-CPU conversion YCbCr-to-RGBA, fullscreen queues, interruption вводом, pairing
-отдельной музыки, embedded `VideoPlayback` и границы visible validation.
+CPU conversion YCbCr-to-RGBA, управляемый скриптом `VideoPlayback` и границы
+visible validation.
 `BuildTools/VideoInterface.json` владеет стабильными records; `BuildTools/docs_video.py`
 проверяет их source anchors и создаёт [generated/video.json](../../../generated/video.json),
-семь канонических English pages и durable legacy routes.
+шесть канонических English pages и durable legacy routes.
 
 Модель имеет уровень `experimental` и является revision-pinned. Это не проектная
 система синематиков: контракт не заявляет decoding audio из container, subtitles,
@@ -1002,7 +1002,7 @@ hash. Текущая file version равна `8`; более старый layout
 
 Помимо sections codegen tags, `Target` называет target файла, а `NativeScript` содержит role этого target, когда bake собрала для role native script library. `EngineMetadata::HasNativeScriptLibrary()` сообщает об этом loader; engine, собранный без backend Native, отклоняет такой pack.
 
-`MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `Network.ForceMetadataVersion` существует только для имитации mismatch в tests.
+`MakeMetadataHeader()` и `ReadMetadataHeader()` владеют форматом в `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` читает header до любой section и передаёт значение в `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` читает только header для проверок updater и startup server; runtime получает зарегистрированное значение через `EngineMetadata::GetMetadataVersion()`. Значение вычисляется, а не настраивается. `ClientNetwork.ForceMetadataVersion` существует только для имитации mismatch в tests.
 
 Invariant обеспечивают четыре слоя:
 

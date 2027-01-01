@@ -18,6 +18,10 @@
 
 FO_BEGIN_NAMESPACE
 
+auto GetServerSettings() -> unordered_set<string>;
+auto GetClientSettings() -> unordered_set<string>;
+auto GetMapperSettings() -> unordered_set<string>;
+
 static auto LookupScriptBackend(ptr<AngelScript::asIScriptEngine> as_engine) noexcept -> nptr<AngelScriptBackend>
 {
     return cast_from_void<AngelScriptBackend*>(as_engine->GetUserData());
@@ -709,6 +713,20 @@ void RegisterAngelScriptEnums(ptr<AngelScript::asIScriptEngine> as_engine)
     }
 }
 
+static auto GetReceivedEngineSettings(EngineSideKind side) -> unordered_set<string>
+{
+    switch (side) {
+    case EngineSideKind::ServerSide:
+        return GetServerSettings();
+    case EngineSideKind::ClientSide:
+        return GetClientSettings();
+    case EngineSideKind::MapperSide:
+        return GetMapperSettings();
+    }
+
+    FO_UNREACHABLE_PLACE();
+}
+
 void RegisterAngelScriptGlobals(ptr<AngelScript::asIScriptEngine> as_engine)
 {
     FO_TRACE_ZONE(Script);
@@ -859,7 +877,13 @@ void RegisterAngelScriptGlobals(ptr<AngelScript::asIScriptEngine> as_engine)
     static const GlobalSettings dummy_settings {false};
     ptr<const GlobalSettings> settings {backend->HasGameEngine() ? ptr<const GlobalSettings> {backend->GetGameEngine()->Settings} : make_ptr(&dummy_settings)};
 
-#define SETTING(type, group, name, ...) register_engine_setting.operator()<type>(#group, #name, const_cast<type&>(settings->group.name), false)
+    // A packaged application holds zero in a setting its side does not receive, so scripts of that side do not see it
+    unordered_set<string> received_settings {GetReceivedEngineSettings(meta->GetSide())};
+
+#define SETTING(type, group, name, ...) \
+    if (received_settings.contains(SettingNames::group##_##name)) { \
+        register_engine_setting.operator()<type>(#group, #name, const_cast<type&>(settings->group.name), false); \
+    }
 #define SETTING_GROUP(group, ...)
 #define SETTING_GROUP_END(group)
 #include "Settings.inc"

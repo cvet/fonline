@@ -81,7 +81,7 @@ class ModelFormatDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(
             {entry["name"] for entry in self.model["removed_legacy"]},
-            {"AnimEqual", "CalculateTangentSpace", "Cut", "DrawSize", "RenderFrame", "RenderFrames", "ViewSize"},
+            {"AnimEqual", "CalculateTangentSpace", "Cut", "DrawSize", "RenderFrame", "RenderFrames", "SteerBone", "ViewSize"},
         )
         self.assertTrue(
             set(entry["name"] for entry in self.model["removed_legacy"]).isdisjoint(

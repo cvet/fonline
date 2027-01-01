@@ -481,7 +481,7 @@ void Player::SendMovingState(ptr<const Critter> from_cr, uint32_t refusal_seq)
 
     // Identity alone tells a correction of the recipient's own critter from an observer update, as every recipient
     // send does, so no recipient state is read
-    if (_engine->Settings->Network.MoveSyncTrace) {
+    if (_engine->Settings->Movement.SyncTrace) {
         bool is_own_critter {_controlledCr.load(std::memory_order_acquire) == from_cr.get()};
         mpos hex {from_cr->GetHex()};
 
@@ -627,7 +627,7 @@ void Player::Send_ChosenRemoveItem(ptr<const Item> item)
 
 void Player::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 {
-    if (_engine->Settings->Network.MoveSyncTrace) {
+    if (_engine->Settings->Movement.SyncTrace) {
         bool is_own_critter {_controlledCr.load(std::memory_order_acquire) == cr.get()};
 
         _engine->TraceMoveSync("send", strex("cr={} to={} own={} kind=teleport hex={},{} moving={}", cr->GetId(), GetName(), is_own_critter ? 1 : 0, to_hex.x, to_hex.y, cr->IsMoving() ? 1 : 0).strv());

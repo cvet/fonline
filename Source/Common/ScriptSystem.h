@@ -1050,19 +1050,22 @@ public:
     [[nodiscard]] auto FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<const ScriptFuncDesc>>;
 
     template<typename TRet, typename... Args>
-    [[nodiscard]] auto CheckFunc(hstring func_name, string_view attribute = {}) const noexcept -> bool
+    [[nodiscard]] auto CheckFunc(hstring func_name) const noexcept -> bool
     {
         auto range {_globalFuncMap.equal_range(func_name)};
         array<size_t, sizeof...(Args)> args_arr {ArgMapTypeIndex<Args>()...};
 
         for (auto it {range.first}; it != range.second; ++it) {
-            if (ValidateArgs(it->second, args_arr, ArgMapTypeIndex<TRet>()) && (attribute.empty() || it->second->AttributeChecker(attribute))) {
+            if (ValidateArgs(it->second, args_arr, ArgMapTypeIndex<TRet>())) {
                 return true;
             }
         }
 
         return false;
     }
+
+    // Exact comparison, mutability included, so a function accepted here is one FindFunc<TRet, Args...> finds
+    [[nodiscard]] auto CheckFunc(hstring func_name, const ComplexTypeDesc& callback_type) const -> bool;
 
     void MapScriptTypes(ptr<EngineMetadata> meta);
     FO_LTA_RUNS_SCRIPTS void InitModules();
@@ -1255,20 +1258,6 @@ template<typename T, typename U, typename TContainer>
 auto MakeScriptHandleVectorAs(const TContainer& entries)
 {
     return MakeScriptHandleVectorWith<T>(entries, [](const auto& entry) noexcept -> ptr<U> { return entry.get_no_const(); });
-}
-
-template<typename T, typename U, typename TContainer>
-auto MakeScriptRefHandleVectorAs(const TContainer& entries)
-{
-    vector<ptr<T>> result {};
-    result.reserve(entries.size());
-
-    for (size_t i {0}; i < entries.size(); i++) {
-        auto mutable_entry {make_ptr(const_cast<U*>(std::addressof(*entries[i])))};
-        result.emplace_back(mutable_entry);
-    }
-
-    return result;
 }
 
 FO_END_NAMESPACE

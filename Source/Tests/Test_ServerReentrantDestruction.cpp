@@ -298,7 +298,9 @@ TEST_CASE("ReentrantMasterDestructionInAppearanceEndsAttach", "[server][lifetime
     auto loc {CreateTestLocation(server, 1)};
     ptr<Map> map {loc->GetMaps().front()};
     ptr<Critter> master {CreateTestCritter(server, map, mpos {20, 20})};
-    master->SetLookDistance(20);
+    auto sight_range {master->GetProperties()->GetRegistrar()->FindProperty("SightRange")};
+    REQUIRE(sight_range);
+    master->SetValueAsInt(sight_range, 20);
     ptr<Critter> rider {CreateTestCritter(server, map, mpos {24, 20})};
     auto master_holder {master.hold_ref()};
 

@@ -117,7 +117,8 @@ A skeletal model with one animation and one layer-selected attachment:
 
 ```text
 Model Characters/Human.fbx
-RotationBone Spine
+RotationBone Spine 0.6
+RotationBone Head 0.4
 
 Anim CritterStateAnim.Unarmed CritterActionAnim.Idle ModelFile Idle
 Anim CritterStateAnim.Unarmed CritterActionAnim.Walk ModelFile Walk
@@ -283,9 +284,9 @@ Use `Attach child.fo3d` when the child needs its own:
 
 Use direct `.fbx` / `.obj` attachment for a simple baked hierarchy. A child `.fo3d` is baked and validated independently; the parent validates that the descriptor exists and that the parent `Link` bone is valid.
 
-A direct attachment has no description-level scale correction. Its static maximum-axis extent must remain within `Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`; otherwise baking fails with the measured extent and limit. Use a child `.fo3d` when an explicit scale is part of the composition. Mesh nodes with a negative transform determinant are rejected earlier by `ModelMeshBaker`: reset/freeze mirrored geometry to a positive transform before export instead of relying on the baker to flip normals and winding.
+A direct attachment has no description-level scale correction. Its static maximum-axis extent must remain within `Baking.ModelMinExtent` .. `Baking.ModelMaxExtent`; otherwise baking fails with the measured extent and limit. Use a child `.fo3d` when an explicit scale is part of the composition. Mesh nodes with a negative transform determinant are rejected earlier by `ModelMeshBaker`: reset/freeze mirrored geometry to a positive transform before export instead of relying on the baker to flip normals and winding.
 
-## Mounted riders, IK and steering
+## Mounted riders, IK and driven bones
 
 A vehicle or mount description declares where another critter's live model may sit and which of the rider's limbs it
 pulls; the rider's own description declares its limbs. The engine composes both models in one atlas frame with one
@@ -296,7 +297,7 @@ shadow, so the rider occludes and is occluded per pixel instead of being sorted 
 Seat Seat
 SeatIk Seat HandL Grip_L
 SeatIk Seat HandR Grip_R
-SteerBone Steer Z 30
+DrivenBone Steer Z 30
 
 # Rider body
 IkChain HandL L_UpperArm L_Forearm L_Hand
@@ -309,16 +310,18 @@ IkChain HandR R_UpperArm R_Forearm R_Hand
   evaluated. The end bone origin reaches the target; the bend plane and elbow side come from the evaluated pose; an
   out-of-reach target stretches the limb toward it. A rider that does not declare the chain keeps its animated limb.
 - `IkChain <name> <start> <mid> <end>` names a two-bone limb; the bones must descend from start to mid to end.
-- `SteerBone <bone> <axis> <max-degrees>` turns a bone about its own axis by the model's steering angle, clamped to the
-  bone's limit. The steering angle follows the heading the model still has to turn toward its movement direction:
-  it rises within a few hundredths of a second while the turn grows and settles over about a third of a second. At
-  most six steer bones per model; a steer bone cannot be the `RotationBone`.
+- `DrivenBone <bone> <axis> <max-degrees>` lets client scripts turn a bone about its own axis on top of the playing
+  clip: a steering wheel, front wheels, a turret. The axis is `X`, `Y` or `Z`, or the same with a leading minus, which
+  reverses the turn. The angle comes from the event
+  [`Game.OnCritterAnimationDrivenBone`](model-animation.md#runtime-and-script-lookup), and the pose limits it to
+  the maximum, a value in `(0, 180]`. Without a handler the bone keeps its clip pose. A description holds at most eight
+  `DrivenBone` and [`RotationBone`](#other-flags) entries together, and a bone may appear in only one of them.
 
 Client scripts mount and unmount riders with `Critter.MountCritter(rider, seatBone)` and
 `Critter.UnmountCritter(rider)`. Only a critter attached to this critter can be mounted; the mount ends by itself when
 the attachment ends or either critter leaves the map. While mounted, the rider's own map sprite is hidden, its
 animation, layers and animation callbacks keep working on the mounted model, and `Critter.GetBonePos` on either
-critter resolves bones in the vehicle's frame. `Critter.IsMounted()` and `Critter.GetSteerAngle()` expose the state.
+critter resolves bones in the vehicle's frame. `Critter.IsMounted()` exposes the state.
 Mounting is presentation only: positions, attachment and every server rule stay with the attachment system.
 
 ## Particle attachments
@@ -417,15 +420,17 @@ model descriptions.
 
 ### Map character quality
 
-The main profile must initialize `Render.ModelQuality` and `Render.ModelDisableShadows`. Keep the latter at `False` in ordinary profiles. For debugging and performance measurements set it to `True` to skip projected shadows in atlas sprites together with the frame space reserved for them. These settings leave direct scene drawing alone.
+`Model.Quality` sets the detail and the redraw rate of map characters. It takes one of these words, case-sensitive:
 
-| ModelQuality | Map sprites |
+| `Model.Quality` | Map sprites |
 | --- | --- |
-| 0 | Existing animation threshold, standard mesh, 2× rasterization |
-| 1 | Automatic selection by visible population, frame time, zoom and activity |
-| 2 | Maximum detail for all visible characters |
-| 3 | Population bands with standard detail as the background ceiling |
-| 4 | Lowest background level, standard detail for the player and hovered characters |
+| `Fixed` | Common rate of `Render.ModelAndParticleFPS`, standard mesh, 2× rasterization. An empty value means the same |
+| `Automatic` | Automatic selection by visible population, frame time, zoom and activity |
+| `Maximum` | Maximum detail for all visible characters |
+| `Balanced` | Population bands with standard detail as the background ceiling |
+| `Performance` | Lowest background level, standard detail for the player and hovered characters |
+
+The bake refuses any other word, and so does a client at its start. Keep `Model.DisableShadows` at `False` in ordinary profiles. For debugging and performance measurements set it to `True` to skip projected shadows in atlas sprites together with the frame space reserved for them. Both settings leave direct scene drawing alone.
 
 Automatic selection starts at 60, 30, 20 and 12 updates per second for up to 8, 25, 60 and more than 60 visible characters respectively. Updates rotate through each group with a fractional remainder. Under load the background batch can be capped, so these rates are targets. A single slow frame cannot change the geometry level. The player and hovered actors have a separate budget. Moving actors and one-shot actions get at least the medium quality target. A forced redraw bypasses the update schedule. Animation time comes from the actual interval between poses.
 
@@ -438,19 +443,20 @@ keeps 60 updates per second there. Other characters move to queues of their
 own: 24 updates per second during a one-shot action, because scripts wait for
 its events and its end, 12 while moving and 4 when idle. Authored events such
 as footsteps fire with the pose that reaches them, so off screen they can be
-late by up to one such interval. In modes 1 through 4 these schedules replace `Render.Animation3dFPS` for map characters. That
-setting still paces mode 0 and models outside the map schedule, such as
+late by up to one such interval. In every mode except `Fixed` these schedules replace `Render.ModelAndParticleFPS` for map characters. That
+setting still paces `Fixed` and models outside the map schedule, such as
 interface previews.
 
 Detail drops after 0.3 seconds of sustained demand and rises after
-0.9 seconds, in mode 3 as well. In mode 1 a zoom of 1.75 or closer gives up to
-25 visible characters one more level of detail. Mode 1 also counts frame time as
-load when it stays above limits chosen for 60 FPS. A lower `Render.FixedFPS`
-raises them in proportion while `Render.VSync` is off. Only the desktop client
-paces itself to that setting, so on the web, iOS and Android the limits stay
+0.9 seconds, in `Balanced` as well. In `Automatic` a zoom of 1.75 or closer gives up to
+25 visible characters one more level of detail. `Automatic` also counts frame time as
+load when it stays above limits chosen for 60 FPS. A lower frame rate cap, set by
+`Render.FrameRateCap` at start and by `Game.SetFrameRateCap` later, raises them in
+proportion while `Render.VSync` is off. Only the desktop client
+paces itself to the cap, so on the web, iOS and Android the limits stay
 where they are. Any other limiter, such as vertical synchronization, a driver
 setting or a battery saver, looks the same as a slow computer. With 2 to 25
-visible characters and unscaled limits, mode 1 lowers the detail below about
+visible characters and unscaled limits, `Automatic` lowers the detail below about
 42 FPS. Once it is at one of the two lowest levels, whatever lowered it, the
 upper two levels return only above about 53 FPS.
 
@@ -460,14 +466,14 @@ limit is 32 or half the group rounded up, whichever is greater. A stable group
 can therefore refresh in two frames when all poses are due. Movement off screen
 has the same limit in its own queue. An actor playing a one-shot action uses
 the action queue even while moving. This cap leaves the action queue, player,
-hovered actors and fixed quality modes unchanged.
+hovered actors and the other quality modes unchanged.
 It affects the rendered pose only. Map positions still advance every tick.
-In modes 1 through 4 moving the sprite alone does not force an atlas update.
-Mode 0 draws a new pose at every movement step. In every mode a particle system
+In every mode except `Fixed` moving the sprite alone does not force an atlas update.
+`Fixed` draws a new pose at every movement step. In every mode a particle system
 on the model or any of its attachments still requests an immediate redraw
 to compensate for the movement of the emitter in world space.
 
-An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. Modes 1 through 3 load it automatically, modes 0 and 4 never read it. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
+An optional `Name_Lod0.fbx` next to `Name.fbx` replaces its geometry at maximum detail. `Automatic`, `Maximum` and `Balanced` load it automatically, `Fixed` and `Performance` never read it. Include both files in the client pack. The files must have identical node order, names, skin palette, inverse bind matrices and diffuse texture names. Keep the same bind space and fit the original animated bounds. The two lower levels use the original vertex stream. Active cuts that change topology retain their own clipped geometry.
 
 When the mesh baker can reduce a drawable with at least 64 triangles it sets flag 1 of LFMODMSH schema 1. After the ordinary hierarchy, each drawable in preorder contributes two uint32 counts, each followed immediately by that many indices in the configured width. Target counts are 55% and 25% of the original triangles. Boundary locks and error limits take precedence. An empty stream retains the next finer level. Flag 0 retains the original byte layout. Use a baker and a client of the same Engine revision.
 
@@ -563,8 +569,9 @@ should do the same.
 ### Automatic model-sprite layout
 
 `DrawSize` and `ViewSize` are removed legacy directives. `ModelInfoBaker` writes
-aggregate, project-selected preview view/name, and per-animation bounds to
-`ModelAnimationInfo.foinfo` version 2. At runtime the client projects those bounds for
+aggregate, view/name, and per-animation bounds to `ModelAnimationInfo.foinfo`
+version 2; the view/name bounds are those of the
+[resting clip](model-animation.md#resting-pose). At runtime the client projects those bounds for
 each direction, extends them with enabled child models and layers, and derives the
 offscreen frame, visual anchor, lighting envelope, and interaction/view rectangle.
 
@@ -576,7 +583,7 @@ animation bounds with the selected link envelopes and projects only their
 corners—there is no per-frame weighted-vertex sweep. Live particles can still
 force bounded expansion and rerender when they exceed the baked geometry
 envelope. Authors therefore tune source transforms, animation reach,
-attachments, and `Render.ModelProjFactor`, not fixed pixel rectangles inside
+attachments, and `Geometry.WorldUnitPixels`, not fixed pixel rectangles inside
 `.fo3d`.
 
 Validate every direction and representative animation in a visible client. Use
@@ -589,10 +596,10 @@ runtime contracts.
 ### Other flags
 
 - `DisableShadow` disables model shadow drawing. How far the drawn shadow's edge fades is the
-  `Render.ModelShadowBlur` setting; see [Frontend and Rendering](../../explanation/rendering/#sprite-and-model-atlas-geometry).
+  `Model.ShadowBlur` setting; see [Frontend and Rendering](../../explanation/rendering/#sprite-and-model-atlas-geometry).
 - `DisableAnimationInterpolation` selects nearest-key sampling when the baked runtime rig is loaded.
 - `DisableBackwardAnim` always reports the `Moving` animation context, never `MovingBack`, and aligns look direction with movement.
-- `RotationBone <bone>` enables the movement overlay controller and directional torso/head rotation around a validated body bone.
+- `RotationBone <bone> <share>` enables the movement overlay controller and turns a validated body bone from the body direction toward the look direction by a share, in `(0, 1]`, of the angle between them, about the X axis of its parent joint. Repeat it to spread the turn over several bones. Shares along one chain add up: with `0.6` on the spine and `0.4` on the head, the torso covers 0.6 of the angle and the head all of it. The movement clip poses the bones that no rotation bone carries; see [Runtime timeline and phase callbacks](model-animation.md#runtime-timeline-and-phase-callbacks).
 - `FastTransitionBone <bone>` resets transition state for a newly attached child using that link bone.
 
 ## Animation boundary
@@ -612,7 +619,7 @@ AnimLayerValue <state> <action> <layer> <value>
 StateAnimEqual <from> <to>
 ActionAnimEqual <from> <to>
 FastTransitionBone <bone>
-RotationBone <bone>
+RotationBone <bone> <share>
 DisableAnimationInterpolation
 DisableBackwardAnim
 ```
@@ -671,6 +678,7 @@ Do not mutate or parse the baked binary `.fo3d`, `.fbx`, or `.obj` payloads from
 - invalid layer or texture indices;
 - zero layer values for `Root` / `Attach`;
 - missing bones or drawable mesh references;
+- more than eight rotation and driven bones, a bone declared twice among them, or a share or limit outside its range;
 - malformed include graphs or replacement pairs;
 - invalid or non-finite numbers;
 - negative link `Speed`;

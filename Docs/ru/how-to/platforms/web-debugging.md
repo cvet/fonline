@@ -5,7 +5,7 @@ locale: ru
 document_id: web-debugging
 permalink: /Docs/ru/how-to/platforms/web-debugging.html
 ---
-<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"461d1809448cfe7881da60f7323a093b0688851ae24b02f260cca80f64b1e17f"} -->
+<!-- docs-translation: {"document_id":"web-debugging","locale":"ru","source_path":"Docs/en/how-to/platforms/web-debugging.md","source_sha256":"beafc2f7daeba8372d2efcb24b7a3249960ddaaa51f014e032f2c86f3f2ae888"} -->
 # Сборка, упаковка и отладка FOnline в браузере
 
 Это принадлежащая Engine инструкция по подготовке закреплённого Emscripten toolchain, сборке и упаковке WebAssembly-клиента, его локальной раздаче для диагностики, подключению к серверу проекта и квалификации браузерного deployment. Она следует текущим BuildTools, package shell, Web runtime, networking, renderer, updater, модели поддержки и проверенным project evidence. Встраивающий проект отвечает за bake контента, серверный профиль, аутентификацию, публичный origin, матрицу браузеров, deployment, мониторинг и решение о выпуске.
@@ -130,7 +130,7 @@ Workspace/web-debug/<ProjectDevName>-Client-<Config>-Web/
 - `<ProjectDevName>_Client.js` и `<ProjectDevName>_Client.wasm`;
 - bundles `Resources-<index>.data`, созданные закреплённым Emscripten `file_packager.py` с `--preload` и `--lz4`, не более 256 MiB исходных файлов в каждом, и один `Resources.js`, который загружает их все;
 - target-specific Managed assemblies и class-library resources `ManagedRuntime/` внутри preloaded resource pack при включённом `FO_MANAGED_SCRIPTING`;
-- необязательный `web-loading-image.<ext>` из `Web.LoadingImage`;
+- необязательный `web-loading-image.<ext>` из `Packaging.WebLoadingImage`;
 - `web-server.py`, когда выбран pack token `WebServer`;
 - также архив, если project package declaration выбирает `Zip`.
 
@@ -144,7 +144,7 @@ Web client не загружает библиотеки скриптов во в
 
 Компоновка приложений через Ninja и Makefile зависит от архивов managed runtime и маркера готовности, поэтому замена runtime запускает повторную компоновку. Visual Studio отслеживает архивы как входы компоновщика и при изменении подготовленного runtime компилирует сгенерированный для конфигурации файл маркера, также запуская повторную компоновку.
 
-`Web.LoadingImage` разрешается относительно главного `.fomain`, и packaging завершается ошибкой, если настроенный файл отсутствует. По умолчанию `Web.BackgroundColor` равен `rgb(0, 0, 0)`. Считайте output directory сгенерированным и неизменяемым: изменяйте owning template/config и пересобирайте, а не правьте release files вручную.
+`Packaging.WebLoadingImage` разрешается относительно главного `.fomain`, и packaging завершается ошибкой, если настроенный файл отсутствует. По умолчанию `Packaging.WebBackgroundColor` равен `rgb(0, 0, 0)`. Считайте output directory сгенерированным и неизменяемым: изменяйте owning template/config и пересобирайте, а не правьте release files вручную.
 
 Для release declarations используйте проверенную package grammar и [Packaging and Release](../release/packaging.md). Package declaration всё равно требует свежего bake, совпадающего build hash, полного артефакта, provenance и browser acceptance.
 
@@ -221,7 +221,7 @@ Interpreter-only browser runtime вызывает native-to-managed entries че
 `mono_runtime_invoke`. Он не может предоставить compiled classic thunk или
 `UnmanagedCallersOnly` entry, поэтому эти transports пропускаются, когда
 `RuntimeFeature.IsDynamicCodeCompiled` равен false; production dispatch остаётся
-на runtime-invoke path. Задайте `ManagedScript.InteropProbeOnStart=True` в query
+на runtime-invoke path. Задайте `Script.ManagedInteropProbeOnStart=True` в query
 string, чтобы reusable transport checks выполнились после запуска скриптов.
 Квалификация требует ноль failures во всех `INTEROP-TRANSPORT` checks и итоговой
 summary; native-thread case отсутствует в single-threaded browser.

@@ -1,4 +1,4 @@
-"""Analyse movement synchronization traces written with ``Network.MoveSyncTrace``.
+"""Analyse movement synchronization traces written with ``Movement.SyncTrace``.
 
 The server and every client write one ``MOVESYNC`` log line per movement synchronization event
 (``WriteMoveSyncTrace`` in ``Source/Common/Movement.cpp``). This tool merges those lines from several
@@ -1116,7 +1116,7 @@ def render_markdown(report: dict[str, Any]) -> list[str]:
 
 
 def create_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="move_sync_analysis.py", description="Analyse MOVESYNC movement synchronization traces written with Network.MoveSyncTrace.")
+    parser = argparse.ArgumentParser(prog="move_sync_analysis.py", description="Analyse MOVESYNC movement synchronization traces written with Movement.SyncTrace.")
     parser.add_argument("logs", nargs="+", type=Path, help="log files holding MOVESYNC lines (server and clients)")
     parser.add_argument("--geometry", choices=GEOMETRIES, required=True, help="world grid geometry of the project (FO_GEOMETRY)")
     parser.add_argument("--clock", choices=("t", "st"), default="t", help="t: shared monotonic clock (one machine); st: synchronized time (several machines)")
@@ -1147,7 +1147,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if not events:
-        print("no MOVESYNC lines found; was Network.MoveSyncTrace enabled?", file=sys.stderr)
+        print("no MOVESYNC lines found; was Movement.SyncTrace enabled?", file=sys.stderr)
         return 2
 
     ordered = sorted_events(events, args.clock)

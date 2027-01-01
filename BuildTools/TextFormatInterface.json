@@ -8,7 +8,7 @@
     "support_note": "The contract is generated for a pinned Engine revision. Projects own language policy, pack catalogs, translation workflow, semantic key conventions, and any game-specific lexem or argument formatter.",
     "included": [
       ".fotxt ConfigFile grammar of Collection Language Key1 [Key2 [Key3]] = \"Text\" entries whose section headers prefix their keys, ' \\' line continuation, escaped \\n line breaks, comments, structured keys, and duplicate variants",
-      "BakeLanguages ordering, incremental rebakes, bake-time language normalization, and binary output names",
+      "Common.Languages ordering, incremental rebakes, bake-time language normalization, and binary output names",
       "$Text prototype fields, raw entries a project text binder binds to prototypes, Baking.ProtoTextPacks pack routing, inheritance, escape decoding, and validation",
       "the text baking rules a project registers: the raw text binder and the text filters every written text pack passes together with the excluded content of the bake",
       "client and server script lookup surfaces, language switching, and inline renderer color tags",
@@ -357,7 +357,7 @@
       "id": "text-format.language.identifier",
       "name": "Language identifier",
       "requirement": "The Engine treats the language part of a complete key as an opaque configured string and imposes no fixed character count.",
-      "rationale": "Acceptance is equality against the language names parsed from Baking.BakeLanguages; no length or locale-shape validator exists.",
+      "rationale": "Acceptance is equality against the language names parsed from Common.Languages; no length or locale-shape validator exists.",
       "stability": "experimental",
       "source": [
         {
@@ -371,21 +371,21 @@
     {
       "id": "text-format.language.base",
       "name": "Base language",
-      "requirement": "Baking.BakeLanguages must be non-empty and its first bare language is the default normalization base.",
+      "requirement": "Common.Languages must be non-empty and its first bare language is the default normalization base.",
       "rationale": "TextPack::ParseBakeLanguages validates the ordered declarations before either text baker consumes them.",
       "stability": "experimental",
       "source": [
         {
           "path": "Source/Tools/TextBaker.cpp",
           "anchors": [
-            "BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Baking.BakeLanguages)};",
+            "BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Common.Languages)};",
             "const string& default_lang {bake_languages.Languages.front()};"
           ]
         },
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "BakeLanguages must contain at least one language declaration"
+            "Common.Languages must contain at least one language declaration"
           ]
         }
       ]
@@ -393,7 +393,7 @@
     {
       "id": "text-format.language.fallback-declaration",
       "name": "Fallback declaration",
-      "requirement": "Each BakeLanguages entry is language or child:parent; names are unique and a parent must appear before its child.",
+      "requirement": "Each Common.Languages entry is language or child:parent; names are unique and a parent must appear before its child.",
       "rationale": "An explicit parent forms an ordered bake-time fallback chain, while a bare non-first language falls back to the first language.",
       "stability": "experimental",
       "source": [
@@ -465,7 +465,7 @@
     {
       "id": "text-format.language.unsupported",
       "name": "Unsupported language",
-      "requirement": "A raw entry whose language is absent from Baking.BakeLanguages is skipped, with one warning per file and language.",
+      "requirement": "A raw entry whose language is absent from Common.Languages is skipped, with one warning per file and language.",
       "rationale": "Unsupported raw languages do not create binary packs.",
       "stability": "experimental",
       "source": [
@@ -608,7 +608,7 @@
     {
       "id": "text-format.proto.default-language",
       "name": "Omitted language",
-      "requirement": "When the language token is omitted, a $Text field belongs to the first Baking.BakeLanguages entry.",
+      "requirement": "When the language token is omitted, a $Text field belongs to the first Common.Languages entry.",
       "rationale": "The same ordered base-language contract is shared with raw text packs.",
       "stability": "experimental",
       "source": [
@@ -931,7 +931,7 @@
     {
       "id": "text-format.proto.unsupported-language",
       "name": "Unsupported prototype language",
-      "requirement": "A $Text language absent from Baking.BakeLanguages is warned and omitted.",
+      "requirement": "A $Text language absent from Common.Languages is warned and omitted.",
       "rationale": "Prototype-localized text follows the configured output-language set.",
       "stability": "experimental",
       "source": [
@@ -1546,8 +1546,8 @@
     },
     {
       "id": "text-format.validation.empty-languages",
-      "name": "Empty BakeLanguages",
-      "requirement": "TextBaker, ProtoTextBaker, and TextPack normalization reject an empty Baking.BakeLanguages list.",
+      "name": "Empty Common.Languages",
+      "requirement": "TextBaker, ProtoTextBaker, and TextPack normalization reject an empty Common.Languages list.",
       "rationale": "No deterministic base language can be selected.",
       "stability": "experimental",
       "source": [
@@ -1566,7 +1566,7 @@
         {
           "path": "Source/Common/TextPack.cpp",
           "anchors": [
-            "Text pack normalization cannot choose a base language because BakeLanguages is empty"
+            "Text pack normalization cannot choose a base language because Common.Languages is empty"
           ]
         }
       ]

@@ -133,6 +133,7 @@ LEGACY_OPTIONAL_SOURCE_IDENTITY_FIELDS = {
 # Collections a baseline model may still carry (their entries are reported as removed) or may not carry yet
 RETIRED_OPTIONAL_COLLECTIONS = {
     "font-format": {"fofnt_fields", "bmfont_rules", "authoring_rules"},
+    "video": {"fullscreen_rules"},
 }
 COLLECTIONS = {
     "cmake": ("options", "stages", "helpers"),
@@ -396,9 +397,10 @@ def _flatten_entries(domain: str, model: dict[str, Any]) -> list[dict[str, Any]]
             "embedded_rules",
             "validation_rules",
         ):
-            for index, entry in enumerate(
-                _require_array(model.get(collection), f"video.{collection}")
-            ):
+            values = model.get(collection)
+            if values is None and collection in RETIRED_OPTIONAL_COLLECTIONS["video"]:
+                continue
+            for index, entry in enumerate(_require_array(values, f"video.{collection}")):
                 append_entry(entry, f"video.{collection}[{index}]")
     elif domain == "agent-protocol":
         for collection in docs_agent_protocol.COLLECTION_KINDS:

@@ -25,7 +25,7 @@ struct FindPathInput
     mpos ToHex {};
     ipos16 ToHexOffset {};
     msize MapSize {};
-    int32_t MaxLength {}; // Longest route allowed, in steps (from engine Settings.Geometry.MaxPathFindLength)
+    int32_t MaxLength {}; // Longest route allowed, in steps (from engine Settings.Movement.MaxPathFindLength)
     int32_t EnclosureProbeLimit {}; // Forward hexes after which the target side is flooded back within the same budget; 0 = never
     int32_t CritterDetour {}; // A project-marked critter obstacle costs as much as a detour this many steps long
     int32_t Cut {}; // Stop the search when within this distance of target; 0 = must reach exact target
@@ -61,7 +61,7 @@ struct FindReachableInput
 {
     mpos FromHex {};
     msize MapSize {};
-    int32_t MaxLength {}; // Longest route allowed, in steps (from engine Settings.Geometry.MaxPathFindLength)
+    int32_t MaxLength {}; // Longest route allowed, in steps (from engine Settings.Movement.MaxPathFindLength)
     const_span<mpos> TargetHexes {}; // Hexes to answer for; the flood stops once every one of them is reached
     FO_LTA_NO_SCRIPTS function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
 };

@@ -19,10 +19,13 @@ FO_GCC_IGNORE_WARNINGS_PUSH("-Wignored-attributes")
 // Upper bound on the ids one batch read sends in a single $in filter, keeping the query document far below the 16 MB limit
 static constexpr size_t MONGO_BATCH_READ_SIZE {1000};
 
+// Stands for a dot inside a stored key. Existing databases hold it, so another character would lose their keys
+static constexpr char MONGO_ESCAPED_DOT {':'};
+
 static void InitializeMongoRuntime();
 static void InitializeBsonMemory() noexcept;
-static void DocumentToBson(const AnyData::Document& doc, ptr<bson_t> bson, char escape_dot = 0);
-static void BsonToDocument(ptr<const bson_t> bson, AnyData::Document& doc, char escape_dot = 0);
+static void DocumentToBson(const AnyData::Document& doc, ptr<bson_t> bson);
+static void BsonToDocument(ptr<const bson_t> bson, AnyData::Document& doc);
 static void MongoLogHandler(mongoc_log_level_t log_level, const char* log_domain, const char* message, void* user_data);
 
 class DbMongo final : public DataBaseImpl
@@ -34,16 +37,8 @@ public:
     auto operator=(DbMongo&&) noexcept = delete;
 
     explicit DbMongo(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
-        DataBaseImpl(db_settings, std::move(panic_callback)),
-        _escapeDot {db_settings->DataBase.MongoEscapeChar.empty() ? '\0' : db_settings->DataBase.MongoEscapeChar.front()}
+        DataBaseImpl(db_settings, std::move(panic_callback))
     {
-        if (db_settings->DataBase.MongoEscapeChar.length() > 1) {
-            throw DataBaseException("DbMongo escape char must be empty or a single character", db_settings->DataBase.MongoEscapeChar);
-        }
-        if (_escapeDot == '.') {
-            throw DataBaseException("DbMongo escape char can't be '.'", db_settings->DataBase.MongoEscapeChar);
-        }
-
         InitializeMongoRuntime();
 
         bson_error_t error {};
@@ -313,7 +308,7 @@ protected:
 
         FO_VERIFY_AND_THROW(bson, "Cursor returned a null document");
         AnyData::Document doc {};
-        BsonToDocument(bson, doc, _escapeDot);
+        BsonToDocument(bson, doc);
         return doc;
     }
 
@@ -389,7 +384,7 @@ protected:
                 DataBaseKey id {ReadMongoDbKey(bson, collection_name)};
                 auto it {index_by_id.find(id)};
                 FO_VERIFY_AND_THROW(it != index_by_id.end(), "Batch read returned a record that was not requested", collection_name, FormatMongoDbKey(id));
-                BsonToDocument(bson, docs[it->second], _escapeDot);
+                BsonToDocument(bson, docs[it->second]);
             }
 
             bson_error_t error {};
@@ -418,7 +413,7 @@ protected:
 
         AppendMongoDbKey(&insert, id, collection_name);
 
-        DocumentToBson(doc, &insert, _escapeDot);
+        DocumentToBson(doc, &insert);
 
         bson_error_t error {};
 
@@ -453,7 +448,7 @@ protected:
             throw DataBaseException("DbMongo bson_append_document_begin", collection_name, FormatMongoDbKey(id));
         }
 
-        DocumentToBson(doc, &update_set, _escapeDot);
+        DocumentToBson(doc, &update_set);
 
         if (!bson_append_document_end(&update, &update_set)) {
             throw DataBaseException("DbMongo bson_append_document_end", collection_name, FormatMongoDbKey(id));
@@ -613,7 +608,6 @@ private:
     nptr<mongoc_client_t> _client FO_TSA_GUARDED_BY(_storageLocker) {};
     nptr<mongoc_database_t> _database FO_TSA_GUARDED_BY(_storageLocker) {};
     unordered_map<string, ptr<mongoc_collection_t>> _collections FO_TSA_GUARDED_BY(_storageLocker) {};
-    char _escapeDot {};
 };
 
 auto DataBaseMongo::Create(ptr<DataBaseSettings> db_settings, string_view uri, string_view db_name, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>
@@ -708,10 +702,10 @@ static void InitializeBsonMemory() noexcept
     });
 }
 
-static void ValueToBson(string_view key, const AnyData::Value& value, ptr<bson_t> bson, char escape_dot)
+static void ValueToBson(string_view key, const AnyData::Value& value, ptr<bson_t> bson)
 {
     strex key_buf {strex(key)};
-    string_view escaped_key {escape_dot != 0 ? key_buf.replace('.', escape_dot).strv() : key};
+    string_view escaped_key {key_buf.replace('.', MONGO_ESCAPED_DOT).strv()};
     string_view key_data {escaped_key};
     int32_t key_len {numeric_cast<int32_t>(escaped_key.length())};
     auto key_ptr {make_nptr(key_data.data())};
@@ -756,7 +750,7 @@ static void ValueToBson(string_view key, const AnyData::Value& value, ptr<bson_t
 
         for (const auto& arr_entry : arr) {
             string arr_key {static_cast<string&&>(strex("{}", arr_index++))};
-            ValueToBson(arr_key, arr_entry, &bson_arr, escape_dot);
+            ValueToBson(arr_key, arr_entry, &bson_arr);
         }
 
         if (!bson_append_array_end(aligned_bson, &bson_arr)) {
@@ -773,7 +767,7 @@ static void ValueToBson(string_view key, const AnyData::Value& value, ptr<bson_t
         const auto& dict {value.AsDict()};
 
         for (auto&& [dict_key, dict_value] : dict) {
-            ValueToBson(dict_key, dict_value, &bson_doc, escape_dot);
+            ValueToBson(dict_key, dict_value, &bson_doc);
         }
 
         if (!bson_append_document_end(aligned_bson, &bson_doc)) {
@@ -785,14 +779,14 @@ static void ValueToBson(string_view key, const AnyData::Value& value, ptr<bson_t
     }
 }
 
-static void DocumentToBson(const AnyData::Document& doc, ptr<bson_t> bson, char escape_dot)
+static void DocumentToBson(const AnyData::Document& doc, ptr<bson_t> bson)
 {
     for (auto&& [doc_key, doc_value] : doc) {
-        ValueToBson(doc_key, doc_value, bson, escape_dot);
+        ValueToBson(doc_key, doc_value, bson);
     }
 }
 
-static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Value
+static auto BsonToValue(ptr<bson_iter_t> iter) -> AnyData::Value
 {
     auto value {make_ptr(bson_iter_value(iter.get()))};
 
@@ -827,7 +821,7 @@ static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Valu
         AnyData::Array arr {};
 
         while (bson_iter_next(&arr_iter)) {
-            auto arr_entry {BsonToValue(&arr_iter, escape_dot)};
+            auto arr_entry {BsonToValue(&arr_iter)};
             arr.EmplaceBack(std::move(arr_entry));
         }
 
@@ -844,8 +838,8 @@ static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Valu
 
         while (bson_iter_next(&doc_iter)) {
             auto key {make_ptr(bson_iter_key(&doc_iter))};
-            string unescaped_key {escape_dot != 0 ? strex(key.get()).replace(escape_dot, '.') : string(key.get())};
-            auto dict_value {BsonToValue(&doc_iter, escape_dot)};
+            string unescaped_key {strex(key.get()).replace(MONGO_ESCAPED_DOT, '.').str()};
+            auto dict_value {BsonToValue(&doc_iter)};
             dict.Emplace(std::move(unescaped_key), std::move(dict_value));
         }
 
@@ -856,7 +850,7 @@ static auto BsonToValue(ptr<bson_iter_t> iter, char escape_dot) -> AnyData::Valu
     }
 }
 
-static void BsonToDocument(ptr<const bson_t> bson, AnyData::Document& doc, char escape_dot)
+static void BsonToDocument(ptr<const bson_t> bson, AnyData::Document& doc)
 {
     bson_iter_t iter {};
     auto aligned_bson {std::assume_aligned<BSON_ALIGN_OF_PTR>(bson.get())};
@@ -873,8 +867,8 @@ static void BsonToDocument(ptr<const bson_t> bson, AnyData::Document& doc, char 
             continue;
         }
 
-        auto value {BsonToValue(&iter, escape_dot)};
-        string unescaped_key {escape_dot != 0 ? strex(key_text).replace(escape_dot, '.').str() : string(key_text)};
+        auto value {BsonToValue(&iter)};
+        string unescaped_key {strex(key_text).replace(MONGO_ESCAPED_DOT, '.').str()};
         doc.Emplace(std::move(unescaped_key), std::move(value));
     }
 }

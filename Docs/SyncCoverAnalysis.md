@@ -203,9 +203,8 @@ an argument, and as the thing FOSYNC009 tracks across an await.
 
 One consequence is worth stating because it reads as an inconsistency otherwise. FOSYNC003 skips an
 always-covered parameter when looking for the subject the dispatcher synchronized, since it needed no
-synchronizing. `MapTransfer.OnMapExit` — the sole subscriber to `OnStaticItemWalk` — takes the static item
-first and the critter second, and the critter is the subject; declaring cover on the static half would state
-nothing. Its annotation had in fact been on the static item, which is the defect this modelling turned up.
+synchronizing. A handler of `Game.OnStaticItemWalk` takes the static item first and the critter second, and
+the critter is the subject; declaring cover on the static half would state nothing.
 
 An earlier iteration of this rule went the other way: it excluded the types from "entity" and added a
 diagnostic (`FOSYNC008`) for acquiring one. Both are gone. The exclusion was the upcast hole described above,

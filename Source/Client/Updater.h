@@ -42,8 +42,18 @@ enum class UpdaterSplashLayout : uint8_t
     Center,
 };
 
+enum class UpdaterInfoPosition : uint8_t
+{
+    Top,
+    Center,
+    Bottom,
+};
+
 auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>;
 auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout layout) -> frect32;
+auto ParseUpdaterInfoPosition(string_view value) -> optional<UpdaterInfoPosition>;
+// The part of the screen whose middle the progress text takes
+auto GetUpdaterInfoRect(isize32 viewport, UpdaterInfoPosition position) -> irect32;
 
 auto GetCurrentUpdatePlatform() noexcept -> UpdatePlatform;
 auto GetUpdatePlatformName(UpdatePlatform platform) noexcept -> string_view;
@@ -216,6 +226,7 @@ private:
 
     ptr<GlobalSettings> _settings;
     UpdaterSplashLayout _splashLayout {UpdaterSplashLayout::Fit};
+    UpdaterInfoPosition _infoPosition {UpdaterInfoPosition::Center};
     ClientConnection _conn;
     CacheStorage _cache;
     string _binaryDir {};

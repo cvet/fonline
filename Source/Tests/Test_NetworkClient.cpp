@@ -116,6 +116,35 @@ namespace
 
         return settings;
     }
+
+    // Plays the proxy for one client: answers its requests in turn and returns the first of them
+    static auto AnswerProxyClient(tcp_server& proxy, const vector<vector<uint8_t>>& answers) -> vector<uint8_t>
+    {
+        vector<uint8_t> first_request {};
+
+        if (!proxy.can_accept(std::chrono::seconds {5})) {
+            return first_request;
+        }
+
+        tcp_socket client {proxy.accept()};
+
+        for (const auto& answer : answers) {
+            if (!client.can_read(std::chrono::seconds {5})) {
+                break;
+            }
+
+            array<uint8_t, 256> buf {};
+            int32_t len {client.receive(buf)};
+
+            if (first_request.empty() && len > 0) {
+                first_request.assign(buf.begin(), buf.begin() + numeric_cast<ptrdiff_t>(len));
+            }
+
+            (void)client.send(answer);
+        }
+
+        return first_request;
+    }
 }
 
 TEST_CASE("NetworkClientInterthreadSendReceiveAndDisconnect")
@@ -249,7 +278,6 @@ TEST_CASE("NetworkClientSocketsDeliverDataSentBeforeClosure")
     auto settings {MakeClientNetworkSettings()};
     BakerTests::OverrideSetting(settings.Network.ServerPort, server.local_port());
     BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, 0);
 
     auto conn {NetworkClientConnection::CreateSocketsConnection(&settings)};
     REQUIRE(server.can_accept(std::chrono::seconds {5}));
@@ -285,6 +313,122 @@ TEST_CASE("NetworkClientSocketsDeliverDataSentBeforeClosure")
     REQUIRE(wait_status(false));
     CHECK_THROWS_AS(conn->ReceiveData(), NetworkClientException);
     CHECK_FALSE(conn->IsConnected());
+}
+
+TEST_CASE("NetworkClientSocketsConnectToTheServerItselfWithoutAProxy")
+{
+    REQUIRE(net_sockets::startup());
+
+    tcp_server server {};
+    REQUIRE(server.listen("127.0.0.1", 0));
+    tcp_server proxy {};
+    REQUIRE(proxy.listen("127.0.0.1", 0));
+
+    string proxy_type {GENERATE(string {"None"}, string {})};
+    CAPTURE(proxy_type);
+
+    auto settings {MakeClientNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.ServerPort, server.local_port());
+    BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, proxy_type);
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyPort, proxy.local_port());
+
+    auto conn {NetworkClientConnection::CreateSocketsConnection(&settings)};
+    CHECK(server.can_accept(std::chrono::seconds {5}));
+    CHECK_FALSE(proxy.can_accept());
+}
+
+TEST_CASE("NetworkClientSocketsSpeakTheProtocolOfTheProxyType")
+{
+    REQUIRE(net_sockets::startup());
+
+    string proxy_type {};
+    vector<uint8_t> expected_request {};
+    vector<vector<uint8_t>> answers {};
+
+    SECTION("Socks4")
+    {
+        proxy_type = "Socks4";
+        expected_request = {4, 1, 0x0F, 0xA0, 127, 0, 0, 1, 0};
+        answers.emplace_back(vector<uint8_t> {0, 0x5A});
+    }
+
+    SECTION("Socks5")
+    {
+        proxy_type = "Socks5";
+        expected_request = {5, 1, 2};
+        answers.emplace_back(vector<uint8_t> {5, 0});
+        answers.emplace_back(vector<uint8_t> {5, 0});
+    }
+
+    SECTION("Http")
+    {
+        proxy_type = "Http";
+        string_view request {"CONNECT 127.0.0.1:4000 HTTP/1.0\r\n\r\n"};
+        string_view answer {"HTTP/1.0 200 Connection established\r\n\r\n"};
+        expected_request.assign(request.begin(), request.end());
+        answers.emplace_back(vector<uint8_t>(answer.begin(), answer.end()));
+    }
+
+    tcp_server proxy {};
+    REQUIRE(proxy.listen("127.0.0.1", 0));
+
+    auto settings {MakeClientNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.ServerPort, 4000);
+    BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, proxy_type);
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyPort, proxy.local_port());
+
+    // The connection object talks to the proxy until the way to the server is open, so the proxy needs its own thread
+    vector<uint8_t> first_request {};
+    thread proxy_thread {run_thread("TestProxy", [&] { first_request = AnswerProxyClient(proxy, answers); })};
+
+    unique_nptr<NetworkClientConnection> conn {};
+    CHECK_NOTHROW(conn = NetworkClientConnection::CreateSocketsConnection(&settings));
+    proxy_thread.join();
+
+    CHECK(first_request == expected_request);
+    REQUIRE(conn);
+    CHECK(conn->IsConnected());
+}
+
+TEST_CASE("ClientConnectionReportsAnUnknownProxyTypeWithoutConnecting")
+{
+    REQUIRE(net_sockets::startup());
+
+    tcp_server server {};
+    REQUIRE(server.listen("127.0.0.1", 0));
+
+    string proxy_type {GENERATE(string {"Socks6"}, string {"socks5"}, string {"1"})};
+    CAPTURE(proxy_type);
+
+    auto settings {MakeClientNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.ServerPort, server.local_port());
+    BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, proxy_type);
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyPort, server.local_port());
+
+    CHECK_THROWS_WITH(NetworkClientConnection::CreateSocketsConnection(&settings), Catch::Matchers::ContainsSubstring("expected None, Socks4, Socks5 or Http") && Catch::Matchers::ContainsSubstring("ClientNetwork.ProxyType") && Catch::Matchers::ContainsSubstring(proxy_type.c_str()));
+
+    size_t connect_call_count {0};
+    optional<ClientConnection::ConnectResult> connect_result {};
+    ClientConnection client {&settings, ClientConnection::ResourceMode::Platform};
+
+    client.SetConnectHandler([&](ClientConnection::ConnectResult result) {
+        connect_call_count++;
+        connect_result = result;
+    });
+
+    CHECK_NOTHROW(client.Connect());
+    CHECK(connect_call_count == 1);
+    CHECK(connect_result == ClientConnection::ConnectResult::Failed);
+    CHECK_FALSE(client.IsConnecting());
+
+    // The proxy and the server share one listener here, so neither was contacted
+    CHECK_FALSE(server.can_accept(std::chrono::milliseconds {100}));
 }
 
 TEST_CASE("ClientConnectionRequiredInterthreadNeverFallsBackToSockets")
@@ -384,7 +528,6 @@ TEST_CASE("ClientConnectionInterthreadNotRequiredKeepsSocketAttempt")
     uint16_t port {TestClientPort.fetch_add(1)};
     BakerTests::OverrideSetting(settings.Network.ServerPort, port);
     BakerTests::OverrideSetting(settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-    BakerTests::OverrideSetting(settings.ClientNetwork.ProxyType, 0);
     REQUIRE_FALSE(HasInterthreadListener(port));
 
     SECTION("DefaultSetting")
@@ -563,7 +706,6 @@ TEST_CASE("NetworkClientSocketsTalksToARealServer")
 
     BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
     BakerTests::OverrideSetting(client_settings.Network.ServerPort, port);
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
 
     auto conn {NetworkClientConnection::CreateSocketsConnection(&client_settings)};
 

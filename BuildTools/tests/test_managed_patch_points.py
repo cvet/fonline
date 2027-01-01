@@ -31,9 +31,9 @@ namespace FOnline
 {
     public static class Settings
     {
-        public static class ManagedScript
+        public static class Script
         {
-            public static bool ServerPatchesEnabled => Environment.GetEnvironmentVariable("PROBE_PATCHES_DISABLED") == null;
+            public static bool ManagedServerPatchesEnabled => Environment.GetEnvironmentVariable("PROBE_PATCHES_DISABLED") == null;
         }
     }
 }
@@ -449,4 +449,4 @@ def test_the_compiler_refuses_what_cannot_be_patched(patch_probe):
 
 def test_a_process_with_patches_disabled_refuses_them(patch_probe):
     output = run_probe(patch_probe, "disabled", {"PROBE_PATCHES_DISABLED": "1"})
-    assert "DISABLED InvalidOperationException:Script patches are disabled on this side (ManagedScript.ServerPatchesEnabled / ManagedScript.ClientPatchesEnabled) twice=4" in output
+    assert "DISABLED InvalidOperationException:Script patches are disabled on this side (Script.ManagedServerPatchesEnabled / Script.ManagedClientPatchesEnabled) twice=4" in output

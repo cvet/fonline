@@ -69,10 +69,10 @@ Audio is no longer a `RawCopy` resource family. WAV is converted according to
 All routes verify that the output opens as Vorbis. The baker reports encoded
 and passthrough counts plus input/output byte totals.
 
-`AudioManager.IndexFiles()` records paths with suffixes listed by
-`Audio.SoundFileExtensions` (normally `wav ogg`). The catalog is an inspection
-surface; playback itself receives the exact selected resource path. Projects
-that index ACM paths add `acm` to this setting; its default stays `wav ogg`.
+`AudioManager.IndexFiles()` records the paths of every format that the baker of
+this build accepts: `wav`, `ogg` and, with `FO_AUDIO_ACM`, `acm`.
+`Game.GetSoundNames()` returns them in this order. The catalog is an inspection
+surface; playback itself receives the exact selected resource path.
 
 ## Playing effects
 

@@ -4355,11 +4355,11 @@ TEST_CASE("PropertyRegistrarMetadataBranches")
     PropertyRegistrar registrar {"MetadataEntity", EngineSideKind::ServerSide, &hashes, &resolver};
 
     auto high_group_prop {registrar.RegisterProperty({"Common", "int32", "HighPriority", "Mutable", "Persistent", "PublicSync", "Group", "=", "Main", "^", "10"})};
-    auto low_group_prop {registrar.RegisterProperty({"Common", "int32", "LowPriority", "Mutable", "Persistent", "PublicSync", "Group", "=", "Main", "^", "-5", "Max", "=", "100", "Min", "=", "-100", "Quest", "=", "QuestA"})};
+    auto low_group_prop {registrar.RegisterProperty({"Common", "int32", "LowPriority", "Mutable", "Persistent", "PublicSync", "Group", "=", "Main", "^", "-5", "Max", "=", "100", "Min", "=", "-100"})};
     auto component_prop {registrar.RegisterProperty({"Common", "bool", "Marker", "Component"})};
     auto component_value_prop {registrar.RegisterProperty({"Common", "int32", "Marker.Step", "Mutable", "Persistent", "PublicSync"})};
     auto core_prop {registrar.RegisterProperty({"Common", "int32", "CoreValue", "CoreProperty", "Persistent", "SharedProperty"})};
-    auto resource_prop {registrar.RegisterProperty({"Common", "hstring", "ResourceHash", "Mutable", "Persistent", "PublicSync", "ModifiableByClient", "ModifiableByAnyClient", "Historical", "Resource", "ScriptFuncType", "=", "ResourceCallback"})};
+    auto resource_prop {registrar.RegisterProperty({"Common", "hstring", "ResourceHash", "Mutable", "Persistent", "PublicSync", "ModifiableByClient", "ModifiableByAnyClient", "ScriptFuncType", "=", "callback", "(", "void", ",", "Item", ")", "Resource"})};
     auto virtual_proto_prop {registrar.RegisterProperty({"Common", "ProtoItem", "VirtualProto", "Mutable", "Virtual", "NullGetterForProto", "Nullable"})};
 
     auto groups {registrar.GetPropertyGroups()};
@@ -4379,11 +4379,42 @@ TEST_CASE("PropertyRegistrarMetadataBranches")
     CHECK(resource_prop->IsBaseTypeResource());
     CHECK(resource_prop->IsModifiableByClient());
     CHECK(resource_prop->IsModifiableByAnyClient());
-    CHECK(resource_prop->IsHistorical());
-    CHECK(resource_prop->GetBaseScriptFuncType() == "ResourceCallback");
+    CHECK(resource_prop->GetBaseScriptFuncType() == "callback(void,Item)");
     CHECK(virtual_proto_prop->IsVirtual());
     CHECK(virtual_proto_prop->IsNullGetterForProto());
     CHECK(virtual_proto_prop->IsNullable());
+
+    // A word the registrar does not know must stop the declaration instead of dropping a contract the author relies on
+    size_t registered_count {registrar.GetPropertiesCount()};
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "int32", "Journaled", "Mutable", "Persistent", "PublicSync", "Historical"}), Catch::Matchers::ContainsSubstring("unknown tag") && Catch::Matchers::ContainsSubstring("Historical"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "int32", "Assigned", "Quest", "=", "Intro"}), Catch::Matchers::ContainsSubstring("unknown tag") && Catch::Matchers::ContainsSubstring("Quest"));
+    CHECK_THROWS_AS(registrar.RegisterProperty({"Common", "int32", "Misspelt", "Mutabel"}), PropertiesException);
+    CHECK(registrar.GetPropertiesCount() == registered_count);
+}
+
+TEST_CASE("PropertyRegistrarScriptFuncTypeDeclaration")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"CallbackEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    // The registrar keeps the type as text, so an entity type of the other side stays legal here
+    auto no_args_prop {registrar.RegisterProperty({"Common", "hstring", "NoArgs", "ScriptFuncType", "=", "callback", "(", "bool", ")"})};
+    auto complex_prop {registrar.RegisterProperty({"Common", "hstring", "Complex", "ScriptFuncType", "=", "callback", "(", "void", ",", "OtherSideEntity", ",", "int32", "[", "]", ",", "string", "&", ")", "Mutable", "PublicSync"})};
+    CHECK(no_args_prop->GetBaseScriptFuncType() == "callback(bool)");
+    CHECK(complex_prop->GetBaseScriptFuncType() == "callback(void,OtherSideEntity,int32[],string&)");
+    CHECK(complex_prop->IsMutable());
+    CHECK(complex_prop->IsPublicSync());
+
+    size_t registered_count {registrar.GetPropertiesCount()};
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "hstring", "BareName", "ScriptFuncType", "=", "ItemInit"}), Catch::Matchers::ContainsSubstring("requires a callback(<result>, <arguments>) type") && Catch::Matchers::ContainsSubstring("ItemInit"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "hstring", "Unclosed", "ScriptFuncType", "=", "callback", "(", "void", ",", "Item"}), Catch::Matchers::ContainsSubstring("requires a callback(<result>, <arguments>) type"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "hstring", "NoValue", "ScriptFuncType", "="}), Catch::Matchers::ContainsSubstring("must be followed by '=' and a callback type"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "hstring", "Twice", "ScriptFuncType", "=", "callback", "(", "void", ")", "ScriptFuncType", "=", "callback", "(", "void", ")"}), Catch::Matchers::ContainsSubstring("duplicate ScriptFuncType tag"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "int32", "Number", "ScriptFuncType", "=", "callback", "(", "void", ")"}), Catch::Matchers::ContainsSubstring("hash-backed properties"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "hstring[]", "Many", "ScriptFuncType", "=", "callback", "(", "void", ")"}), Catch::Matchers::ContainsSubstring("names one function"));
+    CHECK_THROWS_WITH(registrar.RegisterProperty({"Common", "int32=>hstring", "ByKey", "ScriptFuncType", "=", "callback", "(", "void", ")"}), Catch::Matchers::ContainsSubstring("names one function"));
+    CHECK(registrar.GetPropertiesCount() == registered_count);
 }
 
 TEST_CASE("PropertiesDictConversions")

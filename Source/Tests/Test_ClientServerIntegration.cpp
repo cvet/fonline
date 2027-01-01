@@ -644,8 +644,8 @@ TEST_CASE("ServerDisconnectsPreLoginConnectionAfterLoginTimeout")
     CAPTURE(simulation_paused, inactivity_timeout);
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     auto server_settings {MakeServerTestSettings(port)};
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityDisconnectTime, inactivity_timeout ? 100 : 0);
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.LoginTimeout, inactivity_timeout ? 0 : 100);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityTimeoutMs, inactivity_timeout ? 100 : 0);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.LoginTimeoutMs, inactivity_timeout ? 0 : 100);
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
 
     auto shutdown {scope_exit([&server]() noexcept {
@@ -975,7 +975,7 @@ TEST_CASE("ClientEndsAnEstablishedUdpSessionInsteadOfReconnectingOverTcp")
 
     // The server listens on both transports, so a wrong fallback would find a TCP listener waiting
     auto server_settings {MakeServerTestSettings(port)};
-    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, true);
 
@@ -983,7 +983,6 @@ TEST_CASE("ClientEndsAnEstablishedUdpSessionInsteadOfReconnectingOverTcp")
     // go through, and the first packet of a big one fails to send, which is how a UDP send error looks to the client
     auto client_settings {MakeClientTestSettings(port)};
     BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
     BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, true);
     BakerTests::OverrideSetting(client_settings.Network.UdpPacketSize, 65535);
 
@@ -1059,6 +1058,55 @@ TEST_CASE("ClientEndsAnEstablishedUdpSessionInsteadOfReconnectingOverTcp")
     CHECK(std::ranges::count_if(log_lines, [](const string& line) { return line.find("fallback to TCP") != string::npos; }) == 0);
 }
 
+TEST_CASE("ClientFallsBackToTcpWhenTheServerDoesNotListenOnUdp")
+{
+    using namespace TestClientServerIntegration;
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, false);
+
+    auto client_settings {MakeClientTestSettings(port)};
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, true);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.UdpConnectTimeoutMs, 200);
+
+    std::mutex log_locker {};
+    vector<string> log_lines {};
+    logging::set_callback("udp-fallback", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        std::scoped_lock locker {log_locker};
+        log_lines.emplace_back(message);
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("udp-fallback", {}); })};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
+
+    auto shutdown {scope_exit([&server, &client]() noexcept {
+        safe_call([&client] { client->Shutdown(); });
+
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    client->Connect();
+    REQUIRE(WaitForConnected(client, server));
+
+    std::scoped_lock locker {log_locker};
+    CHECK(std::ranges::count_if(log_lines, [](const string& line) { return line.find("fallback to TCP") != string::npos; }) == 1);
+    CHECK(std::ranges::count_if(log_lines, [](const string& line) { return line.find("Connected to server") != string::npos && line.find("over UDP") != string::npos; }) == 0);
+}
+
 TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheNextRun")
 {
     using namespace TestClientServerIntegration;
@@ -1129,7 +1177,7 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
         auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
         server_settings.ApplyConfigFile(server_pack_config, "");
         BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
-        BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+        BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
         BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
         BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, true);
         BakerTests::OverrideSetting(server_settings.Network.UpdateFileMaxPortionSize, 8192);
@@ -1149,13 +1197,12 @@ TEST_CASE("ClientUpdaterKeepsConfirmedBytesWhenTheUdpServerDropsAndResumesOnTheN
         BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
         BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
         BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-        BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
         BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, true);
 
         // A lost UDP disconnect packet must time out inside this fixture's processing window
-        BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+        BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeoutMs, 1000);
         // The client gives up only after its whole series of reconnects, and each one first waits for UDP
-        BakerTests::OverrideSetting(client_settings.Network.UdpConnectTimeout, 1000);
+        BakerTests::OverrideSetting(client_settings.ClientNetwork.UdpConnectTimeoutMs, 1000);
 
         auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
         client_settings.ApplyConfigFile(client_pack_config, "");
@@ -1264,7 +1311,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     auto server_pack_config {ConfigFile("[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
     server_settings.ApplyConfigFile(server_pack_config, "");
     BakerTests::OverrideSetting(server_settings.Common.PlatformBinariesPath, strex(published).combine_path("NoBinaries").str());
-    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.EnableUdp, true);
 
@@ -1272,7 +1319,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     BakerTests::OverrideSetting(server_settings.Network.UpdateFileMaxPortionSize, numeric_cast<int32_t>(published_bytes->size()));
     BakerTests::OverrideSetting(server_settings.Network.UdpPacketSize, 1024);
     BakerTests::OverrideSetting(server_settings.Network.UdpWindowSize, 1024);
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.PingPeriodMs, 500);
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto shutdown {scope_exit([&]() noexcept {
@@ -1290,7 +1337,6 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
     BakerTests::OverrideSetting(client_settings.Common.ResourcesPath, install);
     BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
     BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, true);
     auto client_pack_config {ConfigFile("[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = TestMetadata\nClientOnly = True\n[ResourcePack]\nName = Art\nClientOnly = True\n")};
     client_settings.ApplyConfigFile(client_pack_config, "");
@@ -1335,8 +1381,8 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
     // One packet travels per client frame, so the client's pace is the link speed
     BakerTests::OverrideSetting(server_settings.Network.UdpPacketSize, 1024);
     BakerTests::OverrideSetting(server_settings.Network.UdpWindowSize, 1024);
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityDisconnectTime, 1000);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.PingPeriodMs, 500);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.InactivityTimeoutMs, 1000);
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto shutdown {scope_exit([&]() noexcept {
@@ -1398,7 +1444,7 @@ TEST_CASE("ClientUpdaterReconnectsAndResumesWhenTheServerComesBack")
     GlobalSettings client_settings {fixture.MakeClientSettings(port)};
 
     // A lost UDP disconnect packet must time out inside this fixture's processing window
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeout, 1000);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingTimeoutMs, 1000);
 
     Updater updater {&client_settings, &GetApp()->MainWindow};
     bool finished {false};
@@ -1442,15 +1488,14 @@ TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
 
     auto port {IntegrationTestPort.fetch_add(1)};
     auto server_settings {MakeServerTestSettings(port)};
-    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
-    BakerTests::OverrideSetting(server_settings.ServerNetwork.ClientPingTime, 500);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.PingPeriodMs, 500);
 
     auto client_settings {MakeClientTestSettings(port)};
     BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.ProxyType, 0);
     BakerTests::OverrideSetting(client_settings.ClientNetwork.UseUdp, false);
-    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingPeriod, 0);
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.PingPeriodMs, 0);
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto client {TestClientServerIntegration::MakeClientEngine(client_settings)};
@@ -2041,12 +2086,12 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
         MissingDestination,
         ExistingDestination,
         EmptyDestination,
-        InvalidSource,
+        UnreadableSource,
         EngineSettingsChange,
         AbsoluteSource,
     };
 
-    auto config_case {GENERATE(LocalConfigCase::MissingDestination, LocalConfigCase::ExistingDestination, LocalConfigCase::EmptyDestination, LocalConfigCase::InvalidSource, LocalConfigCase::EngineSettingsChange, LocalConfigCase::AbsoluteSource)};
+    auto config_case {GENERATE(LocalConfigCase::MissingDestination, LocalConfigCase::ExistingDestination, LocalConfigCase::EmptyDestination, LocalConfigCase::UnreadableSource, LocalConfigCase::EngineSettingsChange, LocalConfigCase::AbsoluteSource)};
     CAPTURE(config_case);
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     string install {PrepareClientUpdaterBakeOutput()};
@@ -2074,7 +2119,8 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     client_settings.ApplyWritableRoot(writable);
     CacheStorage old_cache {fs::make_writable_path(writable, old_cache_path)};
     CacheStorage new_cache {fs::make_writable_path(writable, "CacheB")};
-    string old_config {"Common.CachePath = CacheB\nClient.Language = ru18\nGame.Preference = kept\nGame.CliMode = local\n"};
+    // What the client may not take, saved or given at its start, is skipped every time the settings are built, by the updater too
+    string old_config {"Common.CachePath = CacheB\nClient.Language = ru18\nGame.Preference = kept\nGame.CliMode = local\nGeometry.MapHexWidth = 8\nView.MapMaxElevation = not-a-number\n"};
     old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
     vector<string> profile_tokens {client_settings.Common.SecretSettingTokens};
     char program[] {"settings_test"};
@@ -2082,8 +2128,10 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     char cli_value[] {"command"};
     char append_option[] {"--Common.SecretSettingTokens"};
     char append_value[] {"+cli-probe"};
-    vector<CommandLineArg> args {program, cli_option, cli_value, append_option, append_value};
-    ApplyAppSettingsOverrides(client_settings, CommandLineArgs {args});
+    char refused_option[] {"--Geometry.MapHexWidth"};
+    char refused_value[] {"8"};
+    vector<CommandLineArg> args {program, cli_option, cli_value, append_option, append_value, refused_option, refused_value};
+    ApplyAppSettingsOverrides(client_settings, CommandLineArgs {args}, nullptr, true);
     BakerTests::OverrideSetting(client_settings.Common.Packaged, true);
     REQUIRE(client_settings.GetCustomSetting("Game.Preference") == "kept");
     REQUIRE(client_settings.GetCustomSetting("Game.CliMode") == "command");
@@ -2109,8 +2157,8 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     if (SettingNames::group##_##name == SettingNames::Common_SecretSettingTokens) { \
         BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, profile_tokens); \
     } \
-    else if (config_case == LocalConfigCase::EngineSettingsChange && SettingNames::group##_##name == SettingNames::SpriteMesh_MaxTriangles) { \
-        next_profile += strex("SpriteMesh.MaxTriangles = {}\n", client_settings.SpriteMesh.MaxTriangles == 1 ? 2 : 1).str(); \
+    else if (config_case == LocalConfigCase::EngineSettingsChange && SettingNames::group##_##name == SettingNames::View_MapMaxElevation) { \
+        next_profile += strex("View.MapMaxElevation = {}\n", client_settings.View.MapMaxElevation + 1).str(); \
     } \
     else if (SettingNames::group##_##name != SettingNames::Common_UserWritablePath) { \
         BakerTests::AppendConfigBakerSetting(next_profile, SettingNames::group##_##name, client_settings.group.name); \
@@ -2118,9 +2166,11 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
 #include "Settings.inc"
     next_profile += "Game.Profile = updated\n[ResourcePack]\nName = Embedded\nClientOnly = True\n[ResourcePack]\nName = Metadata\nClientOnly = True\n";
 
-    if (config_case == LocalConfigCase::InvalidSource) {
-        old_config = "Common.CachePath = CacheB\nSpriteMesh.MaxTriangles = not-a-number\n";
-        old_cache.SetString(LOCAL_CONFIG_NAME, old_config);
+    if (config_case == LocalConfigCase::UnreadableSource) {
+        // A directory under the name of the file exists and cannot be read
+        string old_config_path {strex(fs::make_writable_path(writable, old_cache_path)).combine_path(LOCAL_CONFIG_NAME).str()};
+        REQUIRE(fs::remove_file(old_config_path));
+        REQUIRE(fs::create_directories(old_config_path));
     }
 
     auto metadata {BakerTests::MakeMetadataBlob({})};
@@ -2147,15 +2197,16 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     Updater updater {&client_settings, &GetApp()->MainWindow};
     REQUIRE(WaitForUpdaterResult(updater));
     REQUIRE(client_settings.GetLocalConfigCachePath().has_value());
-    CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
 
-    if (config_case == LocalConfigCase::InvalidSource) {
+    if (config_case == LocalConfigCase::UnreadableSource) {
         CHECK(updater.GetResult() == UpdaterResult::Failed);
         CHECK(client_settings.GetCustomSetting("Game.Preference") == "kept");
         CHECK(*client_settings.GetLocalConfigCachePath() == fs::make_writable_path(writable, old_cache_path));
         CHECK_FALSE(new_cache.HasEntry(LOCAL_CONFIG_NAME));
         return;
     }
+
+    CHECK(old_cache.GetString(LOCAL_CONFIG_NAME) == old_config);
 
     if (config_case == LocalConfigCase::EngineSettingsChange) {
         CHECK(updater.GetResult() == UpdaterResult::SettingsRestartRequired);
@@ -2195,11 +2246,11 @@ TEST_CASE("ClientUpdaterGameOnlyUpdatePreservesLocalConfigAfterRestart", "[clien
     GlobalSettings restarted {false};
     restarted.SetupResourceConfig(next_profile);
     restarted.ApplyWritableRoot(writable);
-    ApplyAppSettingsOverrides(restarted, CommandLineArgs {args});
+    ApplyAppSettingsOverrides(restarted, CommandLineArgs {args}, nullptr, true);
     CHECK(restarted.GetCustomSetting("Game.Preference") == preference);
     CHECK(restarted.GetCustomSetting("Game.CliMode") == "command");
     CHECK(std::ranges::count(restarted.Common.SecretSettingTokens, string {"cli-probe"}) == 1);
-    CHECK((restarted.SpriteMesh.MaxTriangles == client_settings.SpriteMesh.MaxTriangles) == (config_case != LocalConfigCase::EngineSettingsChange));
+    CHECK((restarted.View.MapMaxElevation == client_settings.View.MapMaxElevation) == (config_case != LocalConfigCase::EngineSettingsChange));
 }
 
 TEST_CASE("ClientUpdaterDoesNotSurfaceOutdatedMetadataLayoutBeforeRepair")
@@ -2250,7 +2301,7 @@ TEST_CASE("SingleGameplayWorkerProcessesRequestsFromTwoClientsWithoutLostUpdates
     auto second_settings {MakeClientTestSettings(port)};
     BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
-    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, dedicated_remote_only);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, dedicated_remote_only);
     BakerTests::OverrideSetting(server_settings.Network.WebSocketPort, 0);
     BakerTests::OverrideSetting(first_settings.ClientNetwork.RequireInterthreadTransport, !dedicated_remote_only);
     BakerTests::OverrideSetting(second_settings.ClientNetwork.RequireInterthreadTransport, !dedicated_remote_only);
@@ -2991,7 +3042,7 @@ TEST_CASE("ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives", "[network][m
         ipos32 pos {drawn_pos()};
         float64_t way {std::hypot(numeric_cast<float64_t>(pos.x - last_pos.x), numeric_cast<float64_t>(pos.y - last_pos.y))};
         // The copy may run at the catch-up rate, and a longer way round is walked in the time the server gave the plan
-        float64_t reach {observer->GameTime.GetFrameDeltaTime().to_sec<float64_t>() * move_speed * observer->Settings->Client.MoveCatchUpRate * 1.5};
+        float64_t reach {observer->GameTime.GetFrameDeltaTime().to_sec<float64_t>() * move_speed * observer->Settings->ClientMovement.CatchUpRate * 1.5};
         largest_excess = std::max(largest_excess, way - reach);
         last_pos = pos;
 
@@ -3016,8 +3067,8 @@ TEST_CASE("RidersLeaveWithTheirMasterBeforeTheyAreAnnouncedDetached", "[network]
     BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
     auto rider_settings {MakeClientTestSettings(port)};
     auto observer_settings {MakeClientTestSettings(port)};
-    BakerTests::OverrideSetting(rider_settings.View.FadingDuration, 1000);
-    BakerTests::OverrideSetting(observer_settings.View.FadingDuration, 1000);
+    BakerTests::OverrideSetting(rider_settings.View.FadingDurationMs, 1000);
+    BakerTests::OverrideSetting(observer_settings.View.FadingDurationMs, 1000);
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
     auto rider_client {TestClientServerIntegration::MakeClientEngine(rider_settings)};
@@ -3133,10 +3184,10 @@ TEST_CASE("ClientKeepsTheDepartedMapLivingUntilItsRetainTimeEnds", "[network][ma
     auto server_settings {MakeServerTestSettings(port)};
     BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
     auto traveller_settings {MakeClientTestSettings(port)};
-    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainTime, retain ? retain_time : 0);
-    BakerTests::OverrideSetting(traveller_settings.View.FadingDuration, 200);
+    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainMs, retain ? retain_time : 0);
+    BakerTests::OverrideSetting(traveller_settings.View.FadingDurationMs, 200);
     // The retaining traveller also takes its arrival in budgeted steps, the other one in a single frame
-    BakerTests::OverrideSetting(traveller_settings.View.MapArrivalFrameBudget, retain ? 1 : 0);
+    BakerTests::OverrideSetting(traveller_settings.View.MapArrivalFrameBudgetMs, retain ? 1 : 0);
     auto observer_settings {MakeClientTestSettings(port)};
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
@@ -3274,9 +3325,9 @@ TEST_CASE("ClientDoesNotReportAWalkEndingOnTheDepartedMap", "[network][map]")
     auto server_settings {MakeServerTestSettings(port)};
     BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
     auto traveller_settings {MakeClientTestSettings(port)};
-    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainTime, 3000);
+    BakerTests::OverrideSetting(traveller_settings.View.DepartedMapRetainMs, 3000);
     // The departed copy of the traveller fades out slowly enough to finish its walk first
-    BakerTests::OverrideSetting(traveller_settings.View.FadingDuration, 2000);
+    BakerTests::OverrideSetting(traveller_settings.View.FadingDurationMs, 2000);
     auto observer_settings {MakeClientTestSettings(port)};
 
     auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
@@ -3410,7 +3461,7 @@ static void CheckRpcRuntimeTransport(bool disconnect, bool deferred, bool disabl
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, true);
     BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
     BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallWarningTimeMs, !disconnect && !disabled ? 1000 : 0);
-    BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallDisconnectTimeMs, disconnect ? 1000 : 0);
+    BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallTimeoutMs, disconnect ? 1000 : 0);
     BakerTests::OverrideSetting(settings.ServerNetwork.MaxPendingRemoteCalls, disabled ? 0 : 8);
     auto server {TestClientServerIntegration::MakeServerEngine(settings)};
     auto shutdown {scope_exit([probe, &server]() mutable noexcept {

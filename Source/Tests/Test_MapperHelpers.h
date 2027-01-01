@@ -329,8 +329,7 @@ namespace MapperMergeTest
         map.MoveScreenToHex(mpos(5, 5), ipos16(0, 0), 0, false);
         map.ChangeZoom(1.0f);
         map.RedrawMap();
-        map.RebuildFog();
-        map.SetDayColors(ucolor(20, 20, 30, 255), 100, ucolor(20, 20, 30, 255), 100);
+        map.SetDayColors(ucolor(20, 20, 30, 255), 100, 100);
 
         // Content queries: the map holds tiles at (5,5) and (7,7) and no critters at all
         if (map.GetItems().isEmpty()) return -2;
@@ -383,11 +382,10 @@ namespace MapperMergeTest
         map.SetTransparentEgg(TransparentEggSlot::Primary, mpos(5, 5), ipos(0, 0), isize(10, 10), TransparentEggTarget::AnyOccluder);
         map.ClearTransparentEgg(TransparentEggSlot::Primary);
 
-        // Hex classification and fog
+        // Hex classification
         map.IsHexMovable(mpos(5, 5));
         map.IsHexShootable(mpos(5, 5));
         map.IsOutsideArea(mpos(5, 5));
-        map.AddFog(mpos(5, 5), DrawOrderType::Light, -1);
         map.SetHiddenRoof(mpos(5, 5));
         map.GetHexContentSize(mpos(5, 5));
 
@@ -539,8 +537,8 @@ namespace MapperMergeTest
         if (!cr.GetItems().isEmpty()) return -2;
         if (!cr.GetItems("MapperMergeTileA".hstr()).isEmpty()) return -3;
 
-        ipos textPos;
-        cr.GetTextPos(textPos);
+        ipos topPos;
+        cr.GetTopScreenPos(topPos);
 
         // Animation and bone queries answer for a 2D critter without a model
         cr.IsAnimAvailable(CritterStateAnim(1), CritterActionAnim(1));
@@ -1103,7 +1101,7 @@ namespace MapperMergeTest
         runtime_source->AddFile("MapperMergeTest.fos-bin-mapper", script_blob);
 #endif
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }

@@ -64,7 +64,7 @@ TEST_CASE("ModelSetupFrameProjectionFailurePreservesCommittedLayout")
     resources.emplace_back(string {mesh_path}, mesh);
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh));
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -165,7 +165,7 @@ TEST_CASE("ModelScaleRefreshFailureRequiresOrdinaryPrepareRetry")
     resources.emplace_back(string {mesh_path}, mesh);
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh));
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 
@@ -261,7 +261,7 @@ TEST_CASE("ModelSetupFrameSupportsRepeatedSizesAndSignedPivots")
     resources.emplace_back(string {mesh_path}, mesh);
     resources.emplace_back(string {model_path}, MakeRuntimeModelDescription(model_path, mesh_path, mesh));
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
 

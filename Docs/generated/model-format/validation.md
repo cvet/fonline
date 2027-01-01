@@ -43,6 +43,9 @@ Continue with the [canonical reference](../../en/reference/model-format/validati
 <a id="entry-model-format-rule-first-animation-wins-5d78a9978f"></a>
 - [`entry-model-format-rule-first-animation-wins-5d78a9978f`](../../en/reference/model-format/validation.md#entry-model-format-rule-first-animation-wins-5d78a9978f)
 
+<a id="entry-model-format-rule-first-clip-rests-0b96d3b78d"></a>
+- [`entry-model-format-rule-first-clip-rests-0b96d3b78d`](../../en/reference/model-format/validation.md#entry-model-format-rule-first-clip-rests-0b96d3b78d)
+
 <a id="entry-model-format-rule-runtime-composition-582952d10d"></a>
 - [`entry-model-format-rule-runtime-composition-582952d10d`](../../en/reference/model-format/validation.md#entry-model-format-rule-runtime-composition-582952d10d)
 

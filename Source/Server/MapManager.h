@@ -116,7 +116,6 @@ private:
     auto LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<const StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<const StaticMap>;
-    void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
     void FailStaticMapRead(ptr<const ProtoMap> proto, shared_ptr<StaticMapRead> read_promise, std::exception_ptr error);
     void RetainStaticItems(const_span<refcount_ptr<const StaticItem>> items);

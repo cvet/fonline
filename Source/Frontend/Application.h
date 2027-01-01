@@ -728,7 +728,7 @@ public:
 
     void OpenLink(string_view link);
     void LoadImGuiEffect(const FileSystem& resources);
-    void SetFrameRateCap(int32_t fps) noexcept { _frameBalancer.SetFixedFps(fps); }
+    void SetFrameRateCap(int32_t fps) noexcept { _frameBalancer.SetFrameRateCap(fps); }
     // Runs the frames until a quit is requested, then calls the finish once; a failed begin or end of a frame ends the process.
     // Returns false on iOS and Web, where the platform keeps calling the frame: the caller leaves main without any teardown
     auto RunMainLoop(void (*frame)() noexcept, void (*finish)() noexcept = nullptr) -> bool;
@@ -899,7 +899,7 @@ auto IsErrorDialogWanted(bool show_message_on_exception, bool packaged, bool fat
 auto GetApp() noexcept -> ptr<Application>;
 void ResetApp() noexcept;
 auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None) -> GlobalSettings;
-void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous = {});
+void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous = {}, bool installed_client = false);
 void InitApp(CommandLineArgs args, AppInitFlags flags = AppInitFlags::None);
 void InitAppForTesting(AppInitFlags flags = AppInitFlags::None);
 auto GetExeLogFileName() -> string;

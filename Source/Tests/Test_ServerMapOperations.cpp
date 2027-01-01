@@ -38,7 +38,6 @@ auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex)
 auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item) -> int32_t;
 auto Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<refcount_ptr<StaticItem>>;
 auto Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<refcount_ptr<StaticItem>>;
-auto Server_Game_CallStaticItemFunction(ptr<ServerEngine> server, ptr<Critter> cr, ptr<StaticItem> staticItem, nptr<Item> usedItem, any_t param) -> bool;
 auto Server_Item_AddItem(ptr<Item> self, hstring pid) -> ptr<Item>;
 auto Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto) -> ptr<Item>;
 auto Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc) -> void;
@@ -204,10 +203,9 @@ TEST_CASE("StaticTriggersFollowCritterFootprintAndMergeIdenticalNeighbors")
 TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
 {
     bool entering {GENERATE(false, true)};
-    string action {GENERATE(as<string> {}, "keep", "remove", "replace", "remove by own script")};
+    string action {GENERATE(as<string> {}, "keep", "remove", "replace", "remove own")};
     CAPTURE(entering, action);
 
-    array<ScriptFuncDesc, 2> scripts {};
     auto settings {ServerMapOperationsTests::MakeSettings()};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
     auto shutdown {scope_exit([&server]() noexcept {
@@ -256,7 +254,6 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
     array<ident_t, 2> triggers {ident_t {201}, ident_t {202}};
     array<int32_t, 2> outside_refs {};
     vector<ident_t> invoked {};
-    vector<ident_t> scripted {};
     bool other_held {};
     uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&invoked)};
     Entity::EventCallbackData walk {};
@@ -281,6 +278,9 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
                 server->MapMngr.UnloadRuntimeStaticItems(map, runtime_ids);
                 runtime_ids = load_triggers();
             }
+            else if (action == "remove own") {
+                map->RemoveStaticItem(id);
+            }
         }
 
         return Entity::EventResult::ContinueChain;
@@ -291,34 +291,16 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
     for (size_t i {0}; i < triggers.size(); i++) {
         auto static_item {map->GetStaticItem(triggers[i])};
         REQUIRE(static_item);
-
-        if (action == "remove by own script") {
-            scripts[i].Name = server->Hashes.to_hashed_string("ServerMapOperationsTest::TriggerScript");
-            scripts[i].Call = [&, id = triggers[i]](FuncCallData&) {
-                scripted.emplace_back(id);
-
-                if (scripted.size() == 1) {
-                    map->RemoveStaticItem(id);
-                }
-            };
-            MakeMutableScriptHandle(static_item.as_ptr())->TriggerScriptFunc = ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> {&scripts[i]};
-        }
-
         outside_refs[i] = static_item->GetRefCount();
     }
 
     map->VerifyTrigger(cr, from, to, mdir {GeometryHelper::GetHexDir(from, to)});
-    CHECK(invoked.size() == (action == "keep" ? 2 : 1));
-    CHECK(scripted.size() == (action == "remove by own script" ? 2 : 0));
+    CHECK(other_held);
 
-    // The own script removes the first trigger before any event, so the only event has no other trigger ahead
-    if (action != "remove by own script") {
-        CHECK(other_held);
-    }
-
-    for (ident_t id : invoked) {
-        CHECK(map->GetStaticItem(id));
-    }
+    // A trigger that removes itself leaves the rest of the step in force, the other one is still on the map
+    REQUIRE(invoked.size() == (action == "keep" || action == "remove own" ? 2 : 1));
+    CHECK(map->GetStaticItem(invoked.back()));
+    CHECK(static_cast<bool>(map->GetStaticItem(invoked.front())) == (action != "remove own"));
 }
 
 TEST_CASE("ItemTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
@@ -1611,12 +1593,9 @@ TEST_CASE("StaticContentStaysWithItsMapsAndRefusesEveryChange", "[server][map][l
     }
 }
 
-// Only the lists of its map hold a static item that was made at run time, and the function of the item may unload it
-TEST_CASE("StaticItemOutlivesItsFunctionThatUnloadsIt", "[server][map][lifetime]")
+// Only the lists of its map hold a static item that was made at run time, and a handler of its walk event may unload it
+TEST_CASE("StaticItemOutlivesItsEventThatUnloadsIt", "[server][map][lifetime]")
 {
-    // The server keeps a plain pointer to the description of a function
-    ScriptFuncDesc item_func {};
-
     MAKE_SERVER;
 
     vector<hstring> map_pids {get_func("TestMap")};
@@ -1626,72 +1605,47 @@ TEST_CASE("StaticItemOutlivesItsFunctionThatUnloadsIt", "[server][map][lifetime]
     ident_t item_id {ident_t {1001}};
     mpos item_hex {30, 30};
     int32_t calls {0};
-    int32_t map_refs {0};
-    int32_t call_refs {0};
+    int32_t event_refs {0};
     mpos hex_after_unload {};
 
-    auto add_static_item {[&](hstring pid, const function<void(ptr<StaticItem>)>& bind_func) {
-        auto proto {server->GetProtoItem(pid)};
-        REQUIRE(proto);
-        Properties props {proto->GetProperties()->Copy()};
-        ItemProperties view {props};
-        view.SetOwnership(ItemOwnership::MapHex);
-        view.SetHex(item_hex);
+    auto proto {server->GetProtoItem(get_func("TestStaticTrigger"))};
+    REQUIRE(proto);
+    Properties props {proto->GetProperties()->Copy()};
+    ItemProperties view {props};
+    view.SetOwnership(ItemOwnership::MapHex);
+    view.SetHex(item_hex);
 
-        vector<refcount_ptr<StaticItem>> items {safe_alloc::make_refcounted<StaticItem>(server, item_id, proto, make_nptr(&props))};
-        items.front()->SetEntityLock(nullptr);
-        bind_func(items.front());
-        map->AddRuntimeStaticItems(items);
-        items.clear();
-        map_refs = map->GetStaticItem(item_id)->GetRefCount();
-    }};
+    vector<refcount_ptr<StaticItem>> items {safe_alloc::make_refcounted<StaticItem>(server, item_id, proto, make_nptr(&props))};
+    items.front()->SetEntityLock(nullptr);
+    map->AddRuntimeStaticItems(items);
+    items.clear();
+    int32_t map_refs {map->GetStaticItem(item_id)->GetRefCount()};
 
-    auto unload_own_item {[&](FuncCallData& call) {
-        auto item {NativeDataProvider::ReadTypedHandleSlot<Entity>(call.ArgsData[1]).dyn_cast<StaticItem>()};
-        FO_VERIFY_AND_THROW(item, "Static item function has got no static item");
+    uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&calls)};
+    Entity::EventCallbackData walk {};
+    walk.SubscriptionPtr = subscription_id;
+    walk.Callback = [&](FuncCallData& call) {
+        ptr<void> data {call.ArgsData[0]};
+        auto item {make_nptr(*cast_from_void<Entity**>(data.get())).dyn_cast<StaticItem>()};
+        FO_VERIFY_AND_THROW(item, "Static trigger event carries no static item");
         calls++;
-        call_refs = item->GetRefCount() - map_refs;
+        event_refs = item->GetRefCount() - map_refs;
 
-        // With the references of the map alone the unload frees the item in the middle of its function
-        if (call_refs > 0) {
+        // With the references of the map alone the unload frees the item in the middle of its event
+        if (event_refs > 0) {
             server->MapMngr.UnloadRuntimeStaticItems(map, vector<ident_t> {item_id});
             hex_after_unload = item->GetHex();
         }
-    }};
 
-    SECTION("StaticFunction")
-    {
-        auto make_type {[&server](string_view name) { return ComplexTypeDesc {.Kind = ComplexTypeKind::Simple, .BaseType = server->GetBaseType(name)}; }};
-        item_func.Name = get_func("UnloadsItsOwnItem");
-        item_func.Ret = make_type("bool");
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnStaticItemWalk.Subscribe(std::move(walk));
+    auto unsubscribe {scope_exit([&]() noexcept { safe_call([&] { server->OnStaticItemWalk.Unsubscribe(subscription_id); }); })};
 
-        for (string_view arg_type : {"Critter", "StaticItem", "Item", "any"}) {
-            item_func.Args.emplace_back(ArgDesc {.Name = string {arg_type}, .Type = make_type(arg_type)});
-        }
-
-        item_func.Call = [&](FuncCallData& call) {
-            unload_own_item(call);
-            *cast_from_void<bool*>(call.RetData.get()) = true;
-        };
-        server->AddGlobalScriptFunc(&item_func);
-        add_static_item(get_func("TestStaticItem"), [&](ptr<StaticItem> item) { item->StaticScriptFunc = server->FindFunc<bool, ptr<Critter>, ptr<StaticItem>, nptr<Item>, any_t>(item_func.Name); });
-
-        auto item {MakeMutableScriptHandle(map->GetStaticItem(item_id))};
-        REQUIRE(item);
-        REQUIRE(item->StaticScriptFunc);
-        CHECK(Server_Game_CallStaticItemFunction(server, cr, item.as_ptr(), nullptr, any_t {}));
-    }
-
-    SECTION("TriggerFunction")
-    {
-        item_func.Call = [&](FuncCallData& call) { unload_own_item(call); };
-        add_static_item(get_func("TestStaticTrigger"), [&](ptr<StaticItem> item) { item->TriggerScriptFunc = ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> {&item_func}; });
-
-        map->VerifyTrigger(cr, cr->GetHex(), item_hex, mdir {});
-    }
+    map->VerifyTrigger(cr, cr->GetHex(), item_hex, mdir {});
 
     CHECK(calls == 1);
-    CHECK(call_refs > 0);
+    CHECK(event_refs > 0);
     CHECK(hex_after_unload == item_hex);
     CHECK_FALSE(map->HasStaticItem(item_id));
     server->MapMngr.DestroyLocation(location);
@@ -2380,7 +2334,6 @@ TEST_CASE("ServerMapGeometryMoves")
 
     // An observer that sees the origin counts how many times the item appears to it
     auto observer {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {24, 24}, mdir {0})};
-    observer->SetLookDistance(10);
     int32_t appeared_count {0};
     Entity::EventCallbackData appeared {};
     appeared.SubscriptionPtr = reinterpret_cast<uintptr_t>(&appeared_count);
@@ -2444,7 +2397,6 @@ TEST_CASE("ServerMapGeometryMoves")
     SECTION("NestedVisibilityRefreshPublishesOneAppearancePerObserver")
     {
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
-        other->SetLookDistance(10);
 
         int32_t refreshes {};
         int32_t other_appearances {};
@@ -2489,7 +2441,6 @@ TEST_CASE("ServerMapGeometryMoves")
     {
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
         auto held_other {other.hold_ref()};
-        other->SetLookDistance(10);
         auto item {add_item(geometry_pid, mdir {0})};
         REQUIRE(other->CheckVisibleItem(item->GetId()));
 
@@ -2519,7 +2470,6 @@ TEST_CASE("ServerMapGeometryMoves")
         CAPTURE(action);
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
         auto held_other {other.hold_ref()};
-        other->SetLookDistance(10);
         auto other_location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
         ptr<Map> other_map {other_location->GetMaps().front()};
         auto item {add_item(geometry_pid, mdir(0))};

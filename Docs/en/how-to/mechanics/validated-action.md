@@ -223,7 +223,7 @@ The `validated-action` scenario in `mechanics-smoke.json` starts a server with t
 Name = RecipeNetworkTests
 Testing.Enabled = True
 Testing.TestTimeout = 60000
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ```
 
 `RecipeClient` turns on `Sandbox.ClientAutomation` with a null renderer and no audio. The client connects, enters the sandbox map through `Sandbox::EnterSandbox`, and the server test sends it one drill: a device the actor owns on another map, a device owned by nobody, an owned device eight hexes away, the valid device, and the valid device again with no energy left.

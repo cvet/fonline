@@ -1584,12 +1584,6 @@ class DocumentationValidatorTests(unittest.TestCase):
                 for extension in audio_outputs["raw_copy_extensions"]
             )
             + ");\n"
-            + "SETTING(vector<string>, Audio, SoundFileExtensions, "
-            + ", ".join(
-                f'"{extension}"'
-                for extension in audio_outputs["indexed_extensions"]
-            )
-            + ");\n"
             f'SETTING(bool, Audio, DisableAudio, {str(audio_outputs["audio_settings"]["DisableAudio"]).lower()})\n'
             f'SETTING(int32_t, Audio, SoundVolume, {audio_outputs["audio_settings"]["SoundVolume"]})\n'
             f'SETTING(int32_t, Audio, MusicVolume, {audio_outputs["audio_settings"]["MusicVolume"]})\n'
@@ -1683,14 +1677,6 @@ class DocumentationValidatorTests(unittest.TestCase):
                 "th_decode_packetin();\n"
                 "TH_PF_420 TH_PF_422 TH_PF_444\n"
                 "pixel.comp.a = 0xFF;\n"
-            ),
-            video_manifest["sources"]["client"]: (
-                "strex(video_name).split('|');\n"
-                "Resources.ReadFile(names.front());\n"
-                "SndMngr.PlayMusic(names[1]);\n"
-                "SprMngr.DrawTexture(_video->Tex, false);\n"
-                "OnRenderIface.Fire();\n"
-                "ProcessVideo();\n"
             ),
             video_manifest["sources"]["client_global_scripts"]: (
                 "Client_Game_CreateVideoPlayback\n"

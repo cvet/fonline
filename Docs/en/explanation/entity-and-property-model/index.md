@@ -165,10 +165,11 @@ In a project declaration, write `///@ Property <Entity> <Side> <Type> <Name>` fo
 | Where does the value come from? | A constant can come from the prototype. `Mutable` allows runtime changes. A temporary mutable field cannot be initialized from prototype text. A `Virtual` property computes its value and takes neither persistence nor sync flags, even `NoSync`. |
 | Who receives changes? | For a stored `Common` property with `Mutable`, choose exactly one of `NoSync` (independent values), `OwnerSync` or `PublicSync`. Leave all three off side-specific properties. |
 | Can a client write back? | By default the server owns synchronized values. `ModifiableByClient` requires synchronization. `ModifiableByAnyClient` requires `PublicSync`. Both require `Mutable`. For an action with costs or permissions use a [validated request](../../how-to/mechanics/validated-action.md). |
-| Can the server save it? | Add `Persistent` to a stored `Mutable` property on `Server` or `Common`. The entity itself must also be persistent. `Historical` requests a history entry when the server saves a change. |
+| Can the server save it? | Add `Persistent` to a stored `Mutable` property on `Server` or `Common`. The entity itself must also be persistent. |
 | Can a reference be absent? | `Nullable` applies to prototype or FixedType references. |
+| Does the value name a script function? | Add `ScriptFuncType = callback(<result>, <arguments>)` to an `hstring` property on `Server` or `Common`. Server baking then rejects a name without a function of that signature. See [init scripts](../../how-to/content/prototype-format.md#init-scripts). |
 
-`Source/Tools/MetadataBaker.cpp` and `PropertyRegistrar::RegisterProperty` in `Source/Common/Properties.cpp` validate these combinations. Native queries such as `IsServerOnly()`, `IsSynced()` and `IsTemporary()` describe the result. Do not copy `ServerOnly`, `Synced` or `Temporary` into declarations. The Engine can also persist or synchronize its own `CoreProperty` values without granting scripts write access.
+`Source/Tools/MetadataBaker.cpp` and `PropertyRegistrar::RegisterProperty` in `Source/Common/Properties.cpp` validate these combinations. Native queries such as `IsServerOnly()`, `IsSynced()` and `IsTemporary()` describe the result. Do not copy `ServerOnly`, `Synced` or `Temporary` into declarations: an unknown flag stops the metadata bake with the file and line of the declaration. The Engine can also persist or synchronize its own `CoreProperty` values without granting scripts write access.
 
 In `Source/Common/Properties.h`, the registrar owns the metadata and layout for one entity type. Each `Property` describes a field and its callbacks. Each entity has its own `Properties` storage, which may inherit a prototype base. `PropertyRawData` carries a value through conversion and callbacks.
 
@@ -261,7 +262,7 @@ Only a callback with an explicit result decides the chain: it stops it by return
 
 `StartTimeEvent()` rejects both destroyed and destroying entities, so finish or cancellation callbacks cannot re-arm work after entity teardown has started.
 
-External dispatchers may measure a scheduled delay with a clock that advances differently from the engine frame clock, for example while `DeltaTimeCap` clamps a debugger or no-networking run. `TimeEventManager::FireAndAdvance()` rechecks the stored engine-clock `FireTime` before invoking script; an early dispatcher wake returns the remaining delay and keeps the callback pending.
+External dispatchers may measure a scheduled delay with a clock that advances differently from the engine frame clock, for example while `Common.DebugFrameTimeCapMs` clamps the frame time of a debugger or no-networking run. `TimeEventManager::FireAndAdvance()` rechecks the stored engine-clock `FireTime` before invoking script; an early dispatcher wake returns the remaining delay and keeps the callback pending.
 
 ## Releasing explicit critter persistence
 

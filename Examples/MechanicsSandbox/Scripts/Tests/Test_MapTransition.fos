@@ -21,6 +21,7 @@ const hstring HallPid = "MapTransition_Hall".hstr();
 const hstring CellarPid = "MapTransition_Cellar".hstr();
 const hstring NpcPid = "MapTransition_Npc".hstr();
 const hstring KeyItemPid = "MapTransition_Key".hstr();
+const hstring NaivePadPid = "MapTransition_NaivePad".hstr();
 const mpos HallPad = mpos(30, 25);
 const mpos CellarPad = mpos(30, 27);
 const mpos KeyPad = mpos(30, 29);
@@ -43,6 +44,7 @@ void InitTestMapTransition()
 
     if (Settings.Testing.Enabled) {
         Game.OnStaticItemWalk.Subscribe(CountStaticWalk);
+        Game.OnStaticItemWalk.Subscribe(TransferFromNaivePad);
         Game.OnCritterTransfer.Subscribe(RecordTransfer);
         Game.OnMapCritterIn.Subscribe(ProbeTransferLock);
     }
@@ -90,10 +92,10 @@ bool AllowMove(Critter cr, Item gag)
 }
 
 // Negative control: the transfer starts inside the walking step, where only the walking map is covered
-[[ItemTrigger]]
-void OnNaivePad(Critter cr, StaticItem pad, bool entered, mdir dir)
+[[Event]]
+void TransferFromNaivePad(StaticItem pad, Critter cr, bool entered, mdir dir)
 {
-    if (!entered) {
+    if (!entered || pad.ProtoId != NaivePadPid) {
         return;
     }
 
@@ -278,7 +280,7 @@ void PollScene(TimeEventContext timer)
         Testing::ExpectEq(ctx, a.TestTransfers, 1, "OnCritterTransfer fired once");
         Testing::Expect(ctx, a.TestPrevMapId == yard.GetMapByIndex(0).Id, "It reported the yard as the previous map");
         Testing::ExpectEq(ctx, a.TestLockedInside, 1, "The critter was locked while the transfer ran");
-        Testing::Expect(ctx, a.TestStaticWalks >= 1, "The engine also fired OnStaticItemWalk for the pad");
+        Testing::Expect(ctx, a.TestStaticWalks >= 1, "Every subscriber of OnStaticItemWalk saw the pad");
         Testing::Expect(ctx, Game.GetDistance(a, ExitHex) <= 2, "The critter stands near the exit hex");
         Testing::Expect(ctx, !a.MapTransfersLocked, "The lock is gone after the transfer");
         Game.DestroyLocation(yard);

@@ -7,9 +7,8 @@ $Text russ = "Площадка выхода"
 NoBlock = True
 ShootThru = True
 IsTrigger = True
-TriggerScript = MapTransition::OnExitPad
 
-# Negative control: its trigger script transfers the critter inside the walking step
+# Negative control: its walk handler transfers the critter inside the walking step
 [ProtoItem]
 $Name = MapTransition_NaivePad
 $Text engl = "Immediate pad"
@@ -17,7 +16,6 @@ $Text russ = "Мгновенная площадка"
 NoBlock = True
 ShootThru = True
 IsTrigger = True
-TriggerScript = Test_MapTransition::OnNaivePad
 
 # Carrying this item opens the locked pad
 [ProtoItem]

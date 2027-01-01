@@ -404,7 +404,7 @@ The top-level lifecycle fields are:
   `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, or
   `missing_build_hash`. A missing build hash forces all checks even if the remaining markers permit keeping the cache.
 
-`Resources.content-selection` is a private, versioned record. A missing record or a change to the pack definitions, sides, bakers, resolved inputs, filters or conversion settings triggers a full rebuild. These settings include the ordered language fallback declarations, prototype routing and parent policy, client text collections, audio quality, shader level and model bounds. A profile switch can change them even when the complete set of baked configuration files stays identical. Archive compression and scheduling alone do not invalidate conversions.
+`Resources.content-selection` is a private, versioned record. A missing record or a change to the pack definitions, sides, bakers, resolved inputs, filters or conversion settings triggers a full rebuild. These settings include the ordered language fallback declarations, prototype routing and parent policy, client text collections, audio quality, shader level, footprint coverage and model bounds. A profile switch can change them even when the complete set of baked configuration files stays identical. Archive compression and scheduling alone do not invalidate conversions.
 
 For aggregate script, metadata, prototype, map and text inputs the record also tracks each pack's sorted source names and providers. A membership change rechecks that pack even when the newest timestamp has not advanced. Text filters also depend on excluded names across packs. A changed output or removal of the final metadata or prototype aggregate invalidates later orders. The output sweep distinguishes text collections and languages and removes obsolete files before scanning map and prototype references for export. Editing a file in place while preserving its timestamp may still require a forced bake.
 
@@ -719,16 +719,16 @@ required root-space contracts to every model section:
   animation envelopes, with exact static geometry used only when the model has
   no animation mappings;
 - `ViewBoundsMin*` / `ViewBoundsMax*` store a deterministic reference envelope:
-  the configured `Animation.PreviewStateAnim` / `Animation.PreviewActionAnim`
-  pair first, then the first valid animation or the static fallback;
+  the bounds of the [resting clip](../../how-to/content/model-animation.md#resting-pose),
+  the first valid `Anim` entry, or the static fallback without clips;
 - `BoundsStateAnimations` / `BoundsActionAnimations` and the parallel `BoundsMin*` /
   `BoundsMax*` arrays store the individual animation AABBs used by the runtime
   tight-crop predictor.
 
 The baker samples every animation key, the midpoint between neighbouring keys,
 and a 60 Hz grid. That common timeline prevents a fast arc from being missed
-and keeps deterministic envelopes independent of camera angle, projection
-factor, model-sprite resolution, and renderer backend.
+and keeps deterministic envelopes independent of camera angle, world scale,
+model-sprite resolution, and renderer backend.
 
 `Baking.PreciseModelBounds` selects the geometry measurement at each sample:
 
@@ -850,7 +850,7 @@ For `.fomap` section order, placement IDs, ownership references, static/dynamic 
 
 `ModelMeshBaker` imports current `.fbx` / `.obj` inputs before `ModelInfoBaker` validates and emits concrete `.fo3d` descriptions. For lexical syntax, includes, layers, attachments, transforms, materials, cuts, runtime composition, and validation, use [Model Format](../../how-to/content/model-format.md) and its generated reference. For animation tuples, `AnimSpeed`, one-step `StateAnimEqual` / `ActionAnimEqual` semantics, `ModelAnimationInfo.foinfo`, runtime distribution, and missing-data behavior, use [Model Animation](../../how-to/content/model-animation.md). Baked mesh/description/config layouts are private baker/runtime contracts and must not be parsed by embedding-project scripts.
 
-`TextBaker` parses every raw `.fotxt` file, whose entry keys and section headers name the collection and language of each text, groups the entries by collection and language, completes the language sets of changed collections, and normalizes them against the first `Baking.BakeLanguages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the raw entries that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the collections `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those collections and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
+`TextBaker` parses every raw `.fotxt` file, whose entry keys and section headers name the collection and language of each text, groups the entries by collection and language, completes the language sets of changed collections, and normalizes them against the first `Common.Languages` entry. `ProtoTextBaker` merges inherited `$Text` fields with the raw entries that the project's raw text binder (`TextBakingRules`) binds to prototypes and with the other entries of the collections `Baking.ProtoTextPacks` names, and emits those packs; when a resource pack requests both bakers, `TextBaker` leaves those collections and every bound entry to it. Both write through `BakingContext::WriteTextPack`, which runs the project's text filters. Use [Text and Localization](../../how-to/content/text-and-localization.md) and the generated [text-format reference](../../reference/text-format/index.md) for exact syntax, fallback, runtime lookup, color-tag, and project-formatting boundaries.
 
 `ImageBaker` imports PNG/TGA and ten legacy/descriptor extensions, composes FOFRM sequences/directions/options, and writes the private RGBA sprite container consumed by the stock client. Use [Image And Sprite Formats](../../how-to/content/image-format.md) and its generated [image-format reference](../../reference/image-format/index.md) for exact source support, FOFRM grammar, legacy selectors, output naming, runtime factory coverage, atlas/cache behavior, and validation. Signed per-frame `Motion` then enters the narrower movement-driven presentation contract in [Sprite Root Motion](../../how-to/content/sprite-root-motion.md).
 
@@ -870,14 +870,14 @@ Video also has no dedicated baker or transcoder. Runtime `.ogv` bytes are copied
 unchanged and loaded by exact client resource path into the experimental
 Ogg/Theora decoder. Use [Video](../../how-to/content/video.md) and the generated
 [video reference](../../reference/video/index.md) for whole-resource memory ownership,
-fullscreen/embedded behavior, separate audio, diagnostics, and the mandatory
+script-owned playback, separate audio, diagnostics, and the mandatory
 visible-client gate.
 
 `EffectBaker` compiles each `.fofx` pass once with glslang (Vulkan 1.0 client, SPIR-V 1.0) and emits, per stage, the native `-spv` (consumed by `Rendering-Vulkan`, and cross-compiled by SPIRV-Cross to `-glsl` / `-glsl_es` and to intermediate HLSL that becomes `-dxbc`) plus, for the opt-in SDL_GPU backend, a `-spv_sdl` flavor and SDL-remapped `-msl_mac`/`-msl_ios`. The native SPIR-V follows the engine's 2-set descriptor convention (set 0 = uniform buffers, set 1 = combined image samplers, shared by both stages); `-spv_sdl` is that same SPIR-V with its descriptor decorations rewritten in place to SDL_GPU's per-stage convention (vertex samplers = set 0 / UBOs = set 1, fragment samplers = set 2 / UBOs = set 3, dense 0..N-1 slots). The per-pass `-info` artifact carries two sections: `[EffectInfo]` (program-wide bindings the GL/D3D/Vulkan backends consume, plus a `CHECK_BUF` size validation against the `RenderEffect` uniform structs) and `[EffectInfoSdl]` (per-stage SDL slot per resource plus the sampler/UBO counts `SDL_CreateGPUShader` needs). The baker hard-fails an effect that exceeds SDL_GPU per-stage limits (4 uniform buffers, 16 samplers), declares storage buffers/images, uses duplicate/missing explicit bindings, or declares a resource it never uses. Use [Effect Format](../../how-to/content/effect-format.md) and the generated [effect-format reference](../../reference/effect-format/index.md) for the owning authoring, resource, runtime-cache, script-value, and validation contract.
 
 Direct3D consumes baked `-dxbc`, produced from SPIRV-Cross HLSL by vendored
 vkd3d-shader, not runtime HLSL compilation. Optional
-`Baking.Direct3DLevel9Shaders` invokes `Direct3DLevel9.cpp` to add an `Aon9`
+`Render.Direct3DLevel9` invokes `Direct3DLevel9.cpp` to add an `Aon9`
 level-9.3 chunk to non-model effects only. Unsupported 9.3 constructs fail
 the bake. A 3D-enabled renderer cannot use a 9.3 device, and 9.1/9.2 are not
 supported; see [Effect Format](../../how-to/content/effect-format.md#baking-outputs).
@@ -1137,7 +1137,7 @@ flipping normals and winding; freeze the mirrored object back to a positive
 scale in the authoring tool.
 
 `ModelInfoBaker` also checks model scale against
-`Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`. A
+`Baking.ModelMinExtent` .. `Baking.ModelMaxExtent`. A
 direct `Attach` link to a bare `.fbx` is checked from its static maximum-axis
 extent. Each `.fo3d` section is checked from its aggregate `ModelBounds`: the
 union of animation envelopes, or static geometry when the model has no
@@ -1150,7 +1150,7 @@ file, measured extent, and limit.
 Baker code does not use the build host's `AppRender::MAX_ATLAS_WIDTH` /
 `HEIGHT` as a device contract. Portable layout math uses
 `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE`. Runtime preview zoom can still push
-a valid envelope beyond `Render.ModelSpriteMaxTextureWidth` / `Height`;
+a valid envelope beyond `Model.MaxSpriteTextureSize`;
 `RefreshFrameLayout` clamps that scratch texture and draws cropped instead of
 terminating.
 
@@ -1336,13 +1336,14 @@ animation-only tracks are identity, while a separate presence byte remains
 zero.
 
 The baked `.fo3d` contract is explicitly versioned. Every description starts
-with `LFMODINF`, schema `6`, and zero flags, followed by the positional
+with `LFMODINF`, schema `7`, and zero flags, followed by the positional
 description and one required length-prefixed `LFOZZRIG` schema-2 payload. Every
 geometry link carries the union AABB and the counted,
 `(StateAnim, ActionAnim)`-keyed per-animation boxes described above, so the client
 uses the active clip's envelope instead of the union for every pose. The
-description also stores IK chains, seats and their IK targets, steer bones, cut
-primitives, and sever bones. Any change of the `LFMODINF` layout is incompatible: it
+description also stores IK chains, seats and their IK targets, rotation bones with
+their shares, driven bones with their axes and limits, cut primitives, and sever
+bones. Any change of the `LFMODINF` layout is incompatible: it
 bumps `MODEL_DESCRIPTION_SCHEMA_VERSION` in the same change, and a new runtime and
 a full resource bake travel together. The rig
 payload stores the canonical rig/cache signatures, canonical skeleton, base
@@ -1366,7 +1367,7 @@ The generated Ozz rig is the only production clip/pose payload. The client does
 not load a parallel TRS representation, and `ModelAnimationController` stores
 only LF timeline/event state plus direct Ozz clip index, duration, reverse, and
 bound-joint metadata. Sampling, per-joint body blending, movement replacement,
-procedural pre-rotations, and local-to-model evaluation are per-instance Ozz
+procedural joint rotations, and local-to-model evaluation are per-instance Ozz
 runtime work. Cross-model clip sharing or a persisted conversion cache remains
 an optional optimization that must be justified by measured pack and runtime
 memory results.
@@ -1431,7 +1432,7 @@ Use the smallest test that matches the baker you changed. If CMake target names 
 - Image import, FOFRM composition, baked sprite records, or stock client loading/atlas/cache behavior: update `BuildTools/ImageFormatInterface.json`, [Image And Sprite Formats](../../how-to/content/image-format.md), regenerate its model/reference, run `test_docs_image_format.py`, include it in the aggregate contract diff, run focused image/atlas tests, and rebake plus visibly inspect an affected embedding project.
 - Font face delivery, `Baking.RawCopyFileExtensions`, the default font, the bitmap-font converter, binding, layout, or rendering: update `BuildTools/FontFormatInterface.json`, [Font Formats And Text Layout](../../how-to/content/font-format.md), regenerate its model/reference, run `test_docs_font_format.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project.
 - Audio baking, WAV/Ogg validation and conversion, `AudioManager`, sound-name indexing, playback handles, spatial updates, settings, or frontend mixing: update `BuildTools/AudioInterface.json`, [Audio](../../how-to/content/audio.md), regenerate its model/reference, run `test_docs_audio.py`, include it in the aggregate contract diff, run native tests, and rebake plus audibly inspect an affected embedding project on every claimed platform.
-- Video raw-copy delivery, Ogg/Theora decoding, `VideoClip`, fullscreen queue/input/music/drawing, or script-owned playback: update `BuildTools/VideoInterface.json`, [Video](../../how-to/content/video.md), regenerate its model/reference, run `test_docs_video.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project on every claimed platform.
+- Video raw-copy delivery, Ogg/Theora decoding, `VideoClip`, or script-owned playback: update `BuildTools/VideoInterface.json`, [Video](../../how-to/content/video.md), regenerate its model/reference, run `test_docs_video.py`, include it in the aggregate contract diff, run native tests, and rebake plus visibly inspect an affected embedding project on every claimed platform.
 - Effect parsing/baking/resources/runtime selection: update `BuildTools/EffectFormatInterface.json`, [Effect Format](../../how-to/content/effect-format.md), regenerate its model/reference, run `test_docs_effect_format.py`, include it in the aggregate contract diff, run focused effect-baker tests, and validate affected backends in a visible embedding-project scene.
 - AngelScript bake behavior: update `Source/Tools/AngelScriptBaker.*`, the AngelScript tests, and [Scripting](../scripting-runtime/).
 - Managed C# bake, generated-project, assembly, or runtime-payload behavior: update `Source/Tools/ManagedScriptBaker.*`, [Managed C# Scripting](../../how-to/scripting/managed-csharp.md), the native/Python managed tests, and the affected package/platform route.
@@ -1457,4 +1458,4 @@ The config bakers omit typed zeros after author completeness checks. Metadata
 Setting stores name/type only. Rebuild the native roles and rebake once with the
 matching baker before distributing these profiles.
 
-The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
+The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Settings that only the server or the Mapper reads are absent from the client profiles; a server profile carries the client ones too, see [recipients of a group](../../reference/settings/configuration-and-data-sources.md#recipients-of-a-group). The groups `Packaging` and `Android` reach no profile: the packager reads them from the project config with the selected sub-config applied. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.

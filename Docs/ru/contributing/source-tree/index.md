@@ -5,7 +5,7 @@ locale: ru
 document_id: source-tree
 permalink: /Docs/ru/contributing/source-tree/
 ---
-<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"907d7d485339589dc6a708c3aff7a2aac6c9b6b04b89146c6fe9c224436a017c"} -->
+<!-- docs-translation: {"document_id":"source-tree","locale":"ru","source_path":"Docs/en/contributing/source-tree/index.md","source_sha256":"50048d4da3137205176c12ad076ba29d109e9a717be8461fb023d5befa900548"} -->
 # Руководство по дереву исходного кода
 
 Это руководство объясняет, откуда начинать навигацию по `Source/`. Оно дополняет краткий [Source README](../../../../Source/README.ru.md).
@@ -87,8 +87,8 @@ Formatter, layout-валидатор и обычная проверка Git whit
 Ошибочная или пустая область возвращает ненулевой код. Расширения проекта проверяются
 с `--root <project> --source-dir SourceExt --shallow`, чтобы исключить вложенные
 импортированные библиотеки. Generated build output и `ThirdParty/` не входят в
-authored scope. Оба валидатора и их регрессии обязательны в CI. Также проверяются
-`--source-dir Examples` и `--source-dir BuildTools/validation-project`.
+authored scope. Оба валидатора и их регрессии обязательны в CI. Проверяйте также
+`--source-dir Examples`.
 
 `Examples/NativeExtensionSample/SourceExt/NativeExtensionCore.h` принадлежит
 самостоятельной C++-библиотеке, собираемой без заголовков Engine: он сохраняет

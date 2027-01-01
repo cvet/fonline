@@ -152,7 +152,7 @@ void ResourceUsage::CollectReferences(const FileSystem& resources)
         File file {File::Load(header)};
         ConfigFile config {file.GetStr()};
 
-        for (string_view setting : {"Render.ImGuiDefaultEffect", "Render.CritterStubSpriteName", "Render.ItemStubSpriteName"}) {
+        for (string_view setting : {SettingNames::Render_ImGuiDefaultEffect, SettingNames::Render_CritterStubSpriteName, SettingNames::Render_ItemStubSpriteName}) {
             string value {config.GetAsStr("", setting)};
 
             if (!value.empty()) {

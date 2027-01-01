@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Триггер, отправляющий персонажа на другую карту
-<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"9ee7fced8a18a6f7f05c529347be8563b58f5ce9e2c2697b28eb3498e5e59275"} -->
+<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"e5f95e492c157e66c5fc12076b5d1bf44dd561210f61041c01405e44198ea67e"} -->
 Этот рецепт строит площадку выхода: статический предмет на полу одной карты, который отправляет каждое наступившее на него существо на гекс другой карты. Площадка несёт пункт назначения как данные, а ключ может её запирать. Перенос нельзя выполнять внутри callback триггера: движок вызывает триггер, когда покрыта только карта, по которой идёт существо; рецепт запускает time event с нулевой задержкой, который покрывает существо, обе карты и локацию назначения и только потом вызывает `TransferToMap`. Песочница хранит вариант с переносом внутри триггера как отрицательный контроль и показывает его сбой.
 
 | Backend | Статус |
@@ -43,11 +43,10 @@ recipe_kind: primitive
 | Символ | Сторона | Роль в рецепте |
 | --- | --- | --- |
 | `script.property.Item.IsTrigger` | сервер | Включает площадку в поиск триггеров и обработку триггеров при движении |
-| `script.property.Item.TriggerScript` | сервер | Называет функцию `[[ItemTrigger]]`, которую движок вызывает при каждом входе и выходе |
 | `script.property.Item.TriggerPolicy` | сервер | Площадка использует стандартный режим `GroupBoundary`. Отдельные площадки и повторные входы описаны в [политике срабатывания триггеров](../content/map-format.md). |
 | `script.property.Item.NoBlock` | сервер | У площадки должно быть true, иначе движение не сможет закончиться на её гексе |
 | `script.property.Item.ShootThru` | сервер | Тоже должно быть true; площадка, останавливающая выстрелы, блокирует и движение |
-| `script.event.server.Game.OnStaticItemWalk` | сервер | Вызывается для того же пересечения после скрипта триггера; тест считает его вызовы |
+| `script.event.server.Game.OnStaticItemWalk` | сервер | Вызывается при каждом входе на любой статический триггер и выходе с него; рецепт обрабатывает свои площадки, а тест считает вызовы |
 | `script.method.server.Entity.StartTimeEvent#b494dfd4a4fa81ea` | сервер | `StartTimeEvent(timespan delay, callback(void,Entity,any[]) func, any[] data)` передаёт пункт назначения отложенной половине |
 | `script.method.server.Game.GetMap#28a9744f2e2f208e` | сервер | `GetMap(hstring mapPid, int32 skipCount = 0)` находит карту назначения по id прототипа |
 | `script.method.server.Critter.GetMap` | сервер | Называет исходную карту |
@@ -62,7 +61,7 @@ recipe_kind: primitive
 | `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | сервер | `LoadCritter(ident crId, bool forPlayer)` восстанавливает запись вне карты, в новую группу вне карты |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | сервер | `LoadCritter(ident crId, bool forPlayer, Map map)` восстанавливает её на карту |
 
-`[[ItemTrigger]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` и `ZERO_TIMESPAN` — встроенные средства backend, а строки `///@ Property` — метаданные проекта.
+`[[ModuleInit]]`, `[[Event]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` и `ZERO_TIMESPAN` — встроенные средства backend, а строки `///@ Property` — метаданные проекта.
 
 ## Минимальный пример
 
@@ -78,7 +77,7 @@ recipe_kind: primitive
 ///@ Property Item Server bool ExitNeedsKey
 ```
 
-Прототип называет функцию триггера и делает предмет триггером. `NoBlock` и `ShootThru` обязательны: движок помечает гекс заблокированным для движения, если у статического предмета нет `NoBlock`, и заблокированным и для выстрелов, и для движения, если нет `ShootThru` (`StaticMap::ApplyItemToField` в `Source/Server/StaticMap.cpp`), поэтому движение к такому гексу сразу заканчивается как `HexBusy`:
+Прототип делает предмет триггером. `NoBlock` и `ShootThru` обязательны: движок помечает гекс заблокированным для движения, если у статического предмета нет `NoBlock`, и заблокированным и для выстрелов, и для движения, если нет `ShootThru` (`StaticMap::ApplyItemToField` в `Source/Server/StaticMap.cpp`), поэтому движение к такому гексу сразу заканчивается как `HexBusy`:
 
 ```ini
 [ProtoItem]
@@ -88,7 +87,6 @@ $Text russ = "Площадка выхода"
 NoBlock = True
 ShootThru = True
 IsTrigger = True
-TriggerScript = MapTransition::OnExitPad
 ```
 
 Размещение в файле карты задаёт пункт назначения, а `ExitNeedsKey` запирает площадку:
@@ -104,14 +102,14 @@ ExitHex = 10 10
 ExitNeedsKey = True
 ```
 
-Триггер вызывается при каждом входе на гекс и каждом выходе с него, в шаге движения, после смены гекса существа (`Map::VerifyTrigger` в `Source/Server/Map.cpp`, вызывается из `ServerEngine::ProcessCritterMovingBySteps`). Игнорируйте выходы, применяйте правило, которому нужны только существо и площадка, а остальное передайте time event. Пункт назначения передаётся как данные таймера, поэтому в отложенную половину попадают одни значения:
+`InitMapTransition` с атрибутом `[[ModuleInit]]` подписывает один обработчик на `Game.OnStaticItemWalk`. Движок вызывает это событие при входе на каждый статический триггер и выходе с него, в шаге движения, после смены гекса существа (`Map::VerifyTrigger` в `Source/Server/Map.cpp`, вызывается из `ServerEngine::ProcessCritterMovingBySteps`). Игнорируйте выходы и триггеры других механик, применяйте правило, которому нужны только существо и площадка, а остальное передайте time event. Пункт назначения передаётся как данные таймера, поэтому в отложенную половину попадают одни значения:
 
 ```angelscript
-// The pad names this function in its TriggerScript; the engine calls it once for each entry and each exit of a hex
-[[ItemTrigger]]
-void OnExitPad(Critter cr, StaticItem pad, bool entered, mdir dir)
+// The engine reports every static trigger here, once for each entry and each exit, so the handler picks its own pads
+[[Event]]
+void OnStaticItemWalk(StaticItem pad, Critter cr, bool entered, mdir dir)
 {
-    if (!entered) {
+    if (!entered || pad.ProtoId != PadPid) {
         return;
     }
 
@@ -182,7 +180,7 @@ void CompleteExit(Critter cr, any[] data)
 
 ### Наивный вариант не работает
 
-`MapTransition_NaivePad` в `Content/MapTransition.fopro` называет скрипт триггера из `Scripts/Tests/Test_MapTransition.fos`, который вызывает `TransferToMap` прямо внутри шага движения. Шаг движения покрывает идущее существо и его карту, поэтому карта назначения не покрыта:
+У `MapTransition_NaivePad` из `Content/MapTransition.fopro` есть собственный обработчик `OnStaticItemWalk` в `Scripts/Tests/Test_MapTransition.fos`, который вызывает `TransferToMap` прямо внутри шага движения. Шаг движения покрывает идущее существо и его карту, поэтому карта назначения не покрыта:
 
 ```angelscript
     try {
@@ -250,7 +248,7 @@ error=GenericException: Critter data base loading error
 error=GenericException: Cannot restore critter on stored map
 ```
 
-Сценарий с клиентом запускает сервер с sub-config `RecipeNetworkTests` (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `Server.DbStorage = Memory`), ждёт `map_transition_waiting_for_client` и запускает клиент без графического интерфейса с sub-config `RecipeClient`. Тест ждёт существа игрока на дворе, ведёт его к площадке зала и требует двух переносов, второй — со двора, и сообщения клиента `map_transition_client_map_loaded`.
+Сценарий с клиентом запускает сервер с sub-config `RecipeNetworkTests` (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `DataBase.Storage = Memory`), ждёт `map_transition_waiting_for_client` и запускает клиент без графического интерфейса с sub-config `RecipeClient`. Тест ждёт существа игрока на дворе, ведёт его к площадке зала и требует двух переносов, второй — со двора, и сообщения клиента `map_transition_client_map_loaded`.
 
 Чтобы запустить набор внутри процесса на готовой сборке ресурсов, из каталога сборки (PowerShell; в Linux используйте `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
 
@@ -258,11 +256,11 @@ error=GenericException: Cannot restore critter on stored map
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "map_transition."
 ```
 
-Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` с фильтрами `map_transition_restart_write.` и затем `map_transition_restart_verify.` на одном каталоге.
+Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` с фильтрами `map_transition_restart_write.` и затем `map_transition_restart_verify.` на одном каталоге.
 
 ## Managed C#
 
-Статус `shape`: тест движка разбирает `Managed/Recipes/MapTransition.cs` и сравнивает его строки `///@` с модулем AngelScript; ни одна линия движка не компилирует и не запускает его. Триггер — метод `[ItemTrigger]`, отложенная половина — метод `[TimeEvent]`, оба `internal`, потому что их вызывает движок. Оба cover становятся ожидаемыми вспомогательными вызовами, которые возвращают `false`, когда сущности уже нет, поэтому каждый является отдельным условием; расширение выглядит так:
+Статус `shape`: тест движка разбирает `Managed/Recipes/MapTransition.cs` и сравнивает его строки `///@` с модулем AngelScript; ни одна линия движка не компилирует и не запускает его. Обработчик триггера — метод `[Event]`, который подписывает метод `[ModuleInit]`, а отложенная половина — метод `[TimeEvent]`; все три `internal`, потому что их вызывает движок. Оба cover становятся ожидаемыми вспомогательными вызовами, которые возвращают `false`, когда сущности уже нет, поэтому каждый является отдельным условием; расширение выглядит так:
 
 ```csharp
         // Entering a map also enters its location, which only a covered map can name; widening may hand the cover over
@@ -284,7 +282,7 @@ error=GenericException: Cannot restore critter on stored map
 ///@ Event Server Game OnMapTransition(Critter cr, Map? from, Map to)
 ```
 
-- **Что остаётся в игровом проекте.** Какие площадки существуют, их ключи и цены, что видит игрок во время смены и правило для временных пунктов назначения. Движок даёт вызов триггера, перенос и поведение сохранения; последовательность cover — код проекта.
+- **Что остаётся в игровом проекте.** Какие площадки существуют, их ключи и цены, что видит игрок во время смены и правило для временных пунктов назначения. Движок даёт событие триггера, перенос и поведение сохранения; последовательность cover — код проекта.
 
 ## См. также
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/data-migrations.html
 ---
 
 # Миграция сохранённых данных и контента в игровом проекте
-<!-- docs-translation: {"document_id":"project-data-migrations","locale":"ru","source_path":"Docs/en/how-to/project/data-migrations.md","source_sha256":"39dab617087f8ac00731db874080326c8776f57820194d108a4b491369734abe"} -->
+<!-- docs-translation: {"document_id":"project-data-migrations","locale":"ru","source_path":"Docs/en/how-to/project/data-migrations.md","source_sha256":"420a9813f7a450f3b2067da6a7c128c1ef46fd5c0040f0e2d5643e17328bcf54"} -->
 Работающая игра хранит данные, записанные более старыми сборками. Руководство
 объясняет, какие имена и значения считаются сохраняемыми идентичностями, как
 объявлять записи `///@ MigrationRule`, когда одна из них меняется, как
@@ -282,7 +282,7 @@ public static partial class GameMigrations
    [Восстановите безопасно](../release/backup-and-recovery.md#восстановите-безопасно),
    и сохраните неизменённую базовую копию до первого запуска с миграцией.
 2. Направьте один headless-сервер на копию через отдельную подконфигурацию:
-   сеть отключена, а `Server.DbStorage` задан как `JSON <directory>` или
+   сеть отключена, а `DataBase.Storage` задан как `JSON <directory>` или
    `SQLite <directory>` для копии. Никогда не используйте повторно строку
    подключения, которая указывает на реальные данные.
 3. Запустите сборку-кандидат. При запуске постоянные сущности загружаются до

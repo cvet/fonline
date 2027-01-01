@@ -41,7 +41,6 @@ public:
     [[nodiscard]] auto GetObserverPlayers() const -> vector<refcount_ptr<Player>>;
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
-    [[nodiscard]] auto GetOfflineTime() const -> timespan;
     [[nodiscard]] auto CheckFind(CritterFindType find_type) const noexcept -> bool;
     [[nodiscard]] auto HasItems() const noexcept -> bool;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
@@ -207,7 +206,6 @@ private:
     optional<mpos> _reservedMoveDestination {};
     mutable atomic_mutex _playerLinkLocker {};
     FO_LTA_PROVIDES_COVER std::atomic<Player*> _player {};
-    nanotime _playerDetachTime {};
     vector<refcount_ptr<Critter>> _attachedCritters {};
     FO_LTA_PROVIDES_COVER vector<ptr<Item>> _invItems {};
     FO_LTA_HOLDER_COVER vector<ptr<Critter>> _visibleCrWhoSeeMe {};

@@ -446,7 +446,7 @@ auto TextPack::ParseBakeLanguages(const_span<string> declarations) -> BakeLangua
 {
     FO_TRACE_ZONE(Core);
 
-    FO_VERIFY_AND_THROW(!declarations.empty(), "BakeLanguages must contain at least one language declaration");
+    FO_VERIFY_AND_THROW(!declarations.empty(), "Common.Languages must contain at least one language declaration");
 
     BakeLanguageConfig result {};
 
@@ -473,7 +473,7 @@ auto TextPack::ParseBakeLanguages(const_span<string> declarations) -> BakeLangua
 auto TextPack::GetFallbackLanguage(const BakeLanguageConfig& bake_languages, string_view language) -> string_view
 {
     bool is_declared {std::ranges::find(bake_languages.Languages, language) != bake_languages.Languages.end()};
-    FO_VERIFY_AND_THROW(is_declared, "Fallback is requested for a language absent from BakeLanguages", language);
+    FO_VERIFY_AND_THROW(is_declared, "Fallback is requested for a language absent from Common.Languages", language);
 
     // The base language ends every fallback chain
     if (language == bake_languages.Languages.front()) {
@@ -488,7 +488,7 @@ void TextPack::FixPacks(const BakeLanguageConfig& bake_languages, vector<pair<st
 {
     FO_TRACE_ZONE(Core);
 
-    FO_VERIFY_AND_THROW(!bake_languages.Languages.empty(), "Text pack normalization cannot choose a base language because BakeLanguages is empty", lang_packs.size());
+    FO_VERIFY_AND_THROW(!bake_languages.Languages.empty(), "Text pack normalization cannot choose a base language because Common.Languages is empty", lang_packs.size());
 
     // Add default language
     if (lang_packs.empty() || lang_packs.front().first != bake_languages.Languages.front()) {

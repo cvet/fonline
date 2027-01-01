@@ -72,7 +72,7 @@ struct AgentHostConfig
     int32_t MaxConnections {4};
     int32_t MaxQueuedOperations {64};
     int32_t MaxRunningOperations {32}; // Started and unfinished operations at which further main-loop and worker calls are refused
-    int32_t MaxEvents {1024};
+    int32_t MaxEvents {2048};
     int32_t MaxRetainedOperations {256};
     int32_t OperateCallsPerMinute {30}; // Operate calls one token label may start per minute, dry runs included; 0 removes the limit
 };

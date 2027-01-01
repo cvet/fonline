@@ -328,15 +328,6 @@ FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, FO_LT
     map_mngr.RegroupOffMap(self, groupCr->GetId());
 }
 
-// Recompute this critter's visible critters and items
-///@ ExportMethod
-FO_SCRIPT_API void Server_Critter_RefreshView(ptr<Critter> self)
-{
-    ValidateEntityAccess(self->GetParentRaw());
-
-    self->GetEngine()->MapMngr.ProcessVisibleEntities(self);
-}
-
 // Change this critter's direction and broadcast it when the direction differs
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_SetDir(ptr<Critter> self, mdir dir)
@@ -746,7 +737,7 @@ FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpo
 }
 
 // A request whose route would be longer than maxPathLength steps is refused as HexTooFar, and the refusal costs
-// no more than a search of that depth; 0 keeps Geometry.MaxPathFindLength
+// no more than a search of that depth; 0 keeps Movement.MaxPathFindLength
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t maxPathLength, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
@@ -879,14 +870,7 @@ FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Critter_GetAttachedCritters(p
     return vector<refcount_ptr<Critter>>(attached_critters.begin(), attached_critters.end());
 }
 
-// Return the offline duration of this critter's player link
-///@ ExportMethod
-FO_SCRIPT_API timespan Server_Critter_GetPlayerOfflineTime(ptr<Critter> self)
-{
-    return self->GetOfflineTime();
-}
-
-// Recompute this critter's visible critters and items
+// Recompute which critters and items this critter sees and which critters see it
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_RefreshVisibility(ptr<Critter> self)
 {

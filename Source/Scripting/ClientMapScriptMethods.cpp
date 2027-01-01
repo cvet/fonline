@@ -175,18 +175,11 @@ FO_SCRIPT_API void Client_Map_UnloadRuntimeStaticItems(ptr<MapView> self, readon
     self->UnloadRuntimeStaticItems(runtimeStaticItemIds);
 }
 
-// Rebuilds this map view's fog geometry and rendering state from its current fog layers
+// Replaces the map day color and the light capacities of ordinary and global light sources for this client map view
 ///@ ExportMethod
-FO_SCRIPT_API void Client_Map_RebuildFog(ptr<MapView> self)
+FO_SCRIPT_API void Client_Map_SetDayColors(ptr<MapView> self, ucolor mapDayColor, int32_t mapLightCapacity, int32_t globalLightCapacity)
 {
-    self->RebuildFog();
-}
-
-// Replaces the map-local and global day colors together with their light-capacity values for this client map view
-///@ ExportMethod
-FO_SCRIPT_API void Client_Map_SetDayColors(ptr<MapView> self, ucolor mapDayColor, int32_t mapLightCapacity, ucolor globalDayColor, int32_t globalLightCapacity)
-{
-    self->SetDayColors(mapDayColor, mapLightCapacity, globalDayColor, globalLightCapacity);
+    self->SetDayColors(mapDayColor, mapLightCapacity, globalLightCapacity);
 }
 
 // Returns the current pixel size of the map view's rendering viewport
@@ -1005,50 +998,6 @@ FO_SCRIPT_API bool Client_Map_IsOutsideArea(ptr<MapView> self, mpos hex)
     }
 
     return self->IsOutsideArea(hex);
-}
-
-// Adds and returns a fog layer attached to an optional critter at the requested draw order, using an offscreen flush effect when its subtype is nonnegative
-///@ ExportMethod
-FO_SCRIPT_API ptr<FogLayer> Client_Map_AddFog(ptr<MapView> self, nptr<CritterView> cr, DrawOrderType drawOrder, int32_t flushEffectSubtype = -1)
-{
-    nptr<RenderEffect> customFlushEffect {nullptr};
-
-    if (flushEffectSubtype >= 0) {
-        customFlushEffect = self->GetEngine()->GetOffscreenEffect(flushEffectSubtype);
-    }
-
-    auto fog {self->AddFog(cr, drawOrder, customFlushEffect)};
-    return fog;
-}
-
-// Adds and returns a fog layer at a valid hex and draw order, using an offscreen flush effect when its subtype is nonnegative; an invalid hex throws
-///@ ExportMethod
-FO_SCRIPT_API ptr<FogLayer> Client_Map_AddFog(ptr<MapView> self, mpos hex, DrawOrderType drawOrder, int32_t flushEffectSubtype = -1)
-{
-    if (!self->GetSize().is_valid_pos(hex)) {
-        throw ScriptException("Invalid hex arg");
-    }
-
-    nptr<RenderEffect> customFlushEffect {nullptr};
-
-    if (flushEffectSubtype >= 0) {
-        customFlushEffect = self->GetEngine()->GetOffscreenEffect(flushEffectSubtype);
-    }
-
-    auto fog {self->AddFog(hex, drawOrder, customFlushEffect)};
-    return fog;
-}
-
-// Starts a named sprite pattern with a positive frame count and returns its controller, or null when the pattern cannot be created
-///@ ExportMethod
-FO_SCRIPT_API nptr<SpritePattern> Client_Map_RunSpritePattern(ptr<MapView> self, string_view spriteName, int32_t spriteCount)
-{
-    if (spriteCount < 1) {
-        throw ScriptException("Invalid sprite count");
-    }
-
-    auto sprite_pattern {self->RunSpritePattern(spriteName, numeric_cast<size_t>(spriteCount))};
-    return sprite_pattern;
 }
 
 // Returns the aggregate pixel size of content associated with the supplied hex in this map view

@@ -94,10 +94,6 @@ Continue with the [canonical English explanation](en/explanation/rendering/#open
 
 Continue with the [canonical English explanation](en/explanation/rendering/#direct3d-renderer).
 
-### Direct Metal placeholder
-
-Continue with the [canonical English explanation](en/explanation/rendering/#direct-metal-placeholder).
-
 ### Vulkan renderer
 
 Continue with the [canonical English explanation](en/explanation/rendering/#vulkan-renderer).
@@ -109,6 +105,10 @@ Continue with the [canonical English explanation](en/explanation/rendering/#sdl_
 ## Render targets and client bridge
 
 Continue with the [canonical English explanation](en/explanation/rendering/#render-targets-and-client-bridge).
+
+### Map drawing order and project layers
+
+Continue with the [canonical English explanation](en/explanation/rendering/#map-drawing-order-and-project-layers).
 
 ## Screen size, resolution, and letterboxing
 

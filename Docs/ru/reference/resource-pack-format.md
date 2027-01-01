@@ -6,7 +6,7 @@ document_id: resource-pack-format
 permalink: /Docs/ru/reference/resource-pack-format.html
 ---
 
-<!-- docs-translation: {"document_id":"resource-pack-format","locale":"ru","source_path":"Docs/en/reference/resource-pack-format.md","source_sha256":"5c2f5204e4d58eed6d8a26d24929dad94ce38437858a8df55a1fedfd247d92b8"} -->
+<!-- docs-translation: {"document_id":"resource-pack-format","locale":"ru","source_path":"Docs/en/reference/resource-pack-format.md","source_sha256":"7e972786af3dbc39d27434788ce1912a8aa0f62615fe9bdc1e3d2cdfb3692d15"} -->
 # Формат пакета ресурсов
 
 Логический пакет состоит из полного `Pack.fores` и, при необходимости, изменяемого `Pack.patch.fores`. Патч содержит новые данные и полный актуальный каталог: каждая запись ссылается на данные в базе или патче, а удалённые пути просто отсутствуют. Цепочек патчей, файлов наборов ресурсов и частей пакетов нет. `Resources.foindex` — удаляемый кеш объединённого поиска по выбранным парам.
@@ -129,7 +129,7 @@ Python-packager проверяет каждый декодированный б�
 
 ## Кодеки
 
-Кодек 0 хранит байты без изменений; кодек 1 — поток zlib Deflate. Упаковка берёт уровень из `Baking.ResourcePackCompressLevel`, а минимальный выигрыш из `Baking.ResourcePackMinCompressGain` (по умолчанию 5). Блок сжимается только если экономия превышает `size * gain / 100` при целочисленном делении. Блоки меньше 64 байт не сжимаются. То же правило применяется к каталогам. Для каталогов и кешей, которые пишет сам клиент (`patch`, `.foindex`), действуют значения `ResourcePackWriteSettings`: уровень 6, выигрыш 5. Совпадающее декодированное содержимое может использовать старый диапазон даже при другом кодировании на сервере.
+Кодек 0 хранит байты без изменений; кодек 1 — поток zlib Deflate. Упаковка берёт уровень из `Packaging.ResourcePackCompressLevel`, а минимальный выигрыш из `Packaging.ResourcePackMinCompressGain` (по умолчанию 5). Блок сжимается только если экономия превышает `size * gain / 100` при целочисленном делении. Блоки меньше 64 байт не сжимаются. То же правило применяется к каталогам. Для каталогов и кешей, которые пишет сам клиент (`patch`, `.foindex`), действуют значения `ResourcePackWriteSettings`: уровень 6, выигрыш 5. Совпадающее декодированное содержимое может использовать старый диапазон даже при другом кодировании на сервере.
 
 ## Объединённый кеш `.foindex`
 

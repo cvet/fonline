@@ -2816,20 +2816,29 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             FO_VERIFY_AND_THROW(!prop->_isModifiableByAnyClient, "Property declaration contains duplicate ModifiableByAnyClient tag", _typeName, prop->GetName(), i);
             prop->_isModifiableByAnyClient = true;
         }
-        else if (tokens[i] == "Historical") {
-            FO_VERIFY_AND_THROW(!prop->_isHistorical, "Property declaration contains duplicate Historical tag", _typeName, prop->GetName(), i);
-            prop->_isHistorical = true;
-        }
         else if (tokens[i] == "Resource") {
             FO_VERIFY_AND_THROW(prop->IsBaseTypeHash(), "Property Resource tag can only be applied to hash-backed properties", _typeName, prop->GetName(), prop->_viewTypeName);
             FO_VERIFY_AND_THROW(!prop->_isResourceHash, "Property declaration contains duplicate Resource tag", _typeName, prop->GetName(), i);
             prop->_isResourceHash = true;
         }
         else if (tokens[i] == "ScriptFuncType") {
-            FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "Property ScriptFuncType tag must be followed by '=' and a function type", prop->GetName(), i, tokens.size(), i + 1 < tokens.size() ? tokens[i + 1] : string_view {});
+            FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "Property ScriptFuncType tag must be followed by '=' and a callback type", prop->GetName(), i, tokens.size(), i + 1 < tokens.size() ? tokens[i + 1] : string_view {});
             FO_VERIFY_AND_THROW(prop->IsBaseTypeHash(), "Property ScriptFuncType tag can only be applied to hash-backed properties", _typeName, prop->GetName(), prop->_viewTypeName);
-            prop->_scriptFuncType = tokens[i + 2];
-            i += 2;
+            FO_VERIFY_AND_THROW(prop->IsPlainData(), "Property ScriptFuncType tag names one function, not an array or a dictionary", _typeName, prop->GetName(), prop->_viewTypeName);
+            FO_VERIFY_AND_THROW(prop->_scriptFuncType.empty(), "Property declaration contains duplicate ScriptFuncType tag", _typeName, prop->GetName(), i);
+
+            // A callback takes no callback argument, so its first closing parenthesis ends the type.
+            // The type itself is resolved by the owning side, because the other one may not know its entities
+            auto type_tokens {tokens.subspan(i + 2)};
+            auto type_end {std::ranges::find(type_tokens, string_view {")"})};
+
+            if (type_tokens.front() != "callback" || type_end == type_tokens.end()) {
+                throw PropertiesException("Property ScriptFuncType tag requires a callback(<result>, <arguments>) type", _typeName, prop->GetName(), type_tokens.front());
+            }
+
+            size_t type_length {numeric_cast<size_t>(std::distance(type_tokens.begin(), type_end)) + 1};
+            prop->_scriptFuncType = strex("").join(type_tokens.first(type_length)).str();
+            i += 1 + type_length;
         }
         else if (tokens[i] == "Max") {
             FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "Property Max tag must be followed by '=' and a value", prop->GetName(), i, tokens.size(), i + 1 < tokens.size() ? tokens[i + 1] : string_view {});
@@ -2847,10 +2856,6 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
             apply_value_limit(tokens[i], ReadNumericTagValue(tokens, value_index), true);
             i = value_index - 1;
         }
-        else if (tokens[i] == "Quest") {
-            FO_VERIFY_AND_THROW(i + 2 < tokens.size() && tokens[i + 1] == "=", "Property Quest tag must be followed by '=' and a quest identifier", prop->GetName(), i, tokens.size(), i + 1 < tokens.size() ? tokens[i + 1] : string_view {});
-            i += 2;
-        }
         else if (tokens[i] == "NullGetterForProto") {
             FO_VERIFY_AND_THROW(!prop->_isNullGetterForProto, "Property declaration contains duplicate NullGetterForProto tag", _typeName, prop->GetName(), i);
             prop->_isNullGetterForProto = true;
@@ -2861,6 +2866,9 @@ auto PropertyRegistrar::RegisterProperty(const span<const string_view>& tokens) 
         }
         else if (tokens[i] == "SharedProperty") {
             // For internal use, skip
+        }
+        else {
+            throw PropertiesException("Property declaration contains an unknown tag", _typeName, prop->GetName(), tokens[i]);
         }
     }
 

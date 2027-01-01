@@ -6623,10 +6623,10 @@
         "ci-maintainer"
       ],
       "invocation_owner": "embedding-project movement playtests and direct developer diagnostics",
-      "description": "Merge Network.MoveSyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports.",
-      "parser_description": "Analyse MOVESYNC movement synchronization traces written with Network.MoveSyncTrace.",
+      "description": "Merge Movement.SyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports.",
+      "parser_description": "Analyse MOVESYNC movement synchronization traces written with Movement.SyncTrace.",
       "usage": "usage: move_sync_analysis.py [-h] --geometry {hexagonal,square} [--clock {t,st}] [--actor ACTOR] [--settle-ms SETTLE_MS] [--extra-side EXTRA_SIDE] [--timeline TIMELINE] [--json JSON] [--markdown MARKDOWN] [--require-converged]\n                             logs [logs ...]",
-      "help_output": "usage: move_sync_analysis.py [-h] --geometry {hexagonal,square} [--clock {t,st}] [--actor ACTOR] [--settle-ms SETTLE_MS] [--extra-side EXTRA_SIDE] [--timeline TIMELINE] [--json JSON] [--markdown MARKDOWN] [--require-converged]\n                             logs [logs ...]\n\nAnalyse MOVESYNC movement synchronization traces written with Network.MoveSyncTrace.\n\npositional arguments:\n  logs                  log files holding MOVESYNC lines (server and clients)\n\noptions:\n  -h, --help            show this help message and exit\n  --geometry {hexagonal,square}\n                        world grid geometry of the project (FO_GEOMETRY)\n  --clock {t,st}        t: shared monotonic clock (one machine); st: synchronized time (several machines)\n  --actor ACTOR         analyse the whole trace as one scenario of this critter id instead of mark-delimited scenarios\n  --settle-ms SETTLE_MS\n                        extend each scenario window by this many milliseconds after its end mark\n  --extra-side EXTRA_SIDE\n                        also read MOVESYNC lines of this project-written side into timelines (repeatable)\n  --timeline TIMELINE   print the merged timeline of a scenario label (repeatable, or 'all')\n  --json JSON           write the full report as JSON\n  --markdown MARKDOWN   write the Markdown summary table\n  --require-converged   exit 1 when any scenario ends with the views disagreeing\n",
+      "help_output": "usage: move_sync_analysis.py [-h] --geometry {hexagonal,square} [--clock {t,st}] [--actor ACTOR] [--settle-ms SETTLE_MS] [--extra-side EXTRA_SIDE] [--timeline TIMELINE] [--json JSON] [--markdown MARKDOWN] [--require-converged]\n                             logs [logs ...]\n\nAnalyse MOVESYNC movement synchronization traces written with Movement.SyncTrace.\n\npositional arguments:\n  logs                  log files holding MOVESYNC lines (server and clients)\n\noptions:\n  -h, --help            show this help message and exit\n  --geometry {hexagonal,square}\n                        world grid geometry of the project (FO_GEOMETRY)\n  --clock {t,st}        t: shared monotonic clock (one machine); st: synchronized time (several machines)\n  --actor ACTOR         analyse the whole trace as one scenario of this critter id instead of mark-delimited scenarios\n  --settle-ms SETTLE_MS\n                        extend each scenario window by this many milliseconds after its end mark\n  --extra-side EXTRA_SIDE\n                        also read MOVESYNC lines of this project-written side into timelines (repeatable)\n  --timeline TIMELINE   print the merged timeline of a scenario label (repeatable, or 'all')\n  --json JSON           write the full report as JSON\n  --markdown MARKDOWN   write the Markdown summary table\n  --require-converged   exit 1 when any scenario ends with the views disagreeing\n",
       "global_arguments": [
         {
           "id": "helper-cli.move-sync-analysis.argument.logs",
@@ -6811,7 +6811,7 @@
       "description": "Check raw .fotxt files for parse errors, keys repeated across files, duplicate variants, wrong-script text and language key parity before baking.",
       "parser_description": "Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.",
       "usage": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]",
-      "help_output": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]\n\nLint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.\n\npositional arguments:\n  roots                 text directories to scan recursively; each root is checked as one resource-pack input\n\noptions:\n  -h, --help            show this help message and exit\n  --languages LANGUAGES\n                        ordered Baking.BakeLanguages declarations, such as 'engl russ'\n  --config CONFIG       main .fomain config whose Baking.BakeLanguages is read\n  --sub-config SUB_CONFIG\n                        sub-config applied over the main config section (with --config)\n  --script LANGUAGE=SCRIPTS\n                        letter scripts a language allows, such as engl=latin (repeatable)\n  --ignore-pattern REGEX\n                        text removed before the script check, such as project placeholders (repeatable)\n  --sparse LANGUAGE     language that intentionally inherits missing packs and keys from its fallback (repeatable)\n  --strict-variant-counts\n                        also report keys whose variant count differs from the fallback language\n  --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)\n  --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)\n  --json JSON           also write the remaining findings as JSON\n",
+      "help_output": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]\n\nLint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.\n\npositional arguments:\n  roots                 text directories to scan recursively; each root is checked as one resource-pack input\n\noptions:\n  -h, --help            show this help message and exit\n  --languages LANGUAGES\n                        ordered Common.Languages declarations, such as 'engl russ'\n  --config CONFIG       main .fomain config whose Common.Languages is read\n  --sub-config SUB_CONFIG\n                        sub-config applied over the main config section (with --config)\n  --script LANGUAGE=SCRIPTS\n                        letter scripts a language allows, such as engl=latin (repeatable)\n  --ignore-pattern REGEX\n                        text removed before the script check, such as project placeholders (repeatable)\n  --sparse LANGUAGE     language that intentionally inherits missing packs and keys from its fallback (repeatable)\n  --strict-variant-counts\n                        also report keys whose variant count differs from the fallback language\n  --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)\n  --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)\n  --json JSON           also write the remaining findings as JSON\n",
       "global_arguments": [
         {
           "id": "helper-cli.check-text-packs.argument.roots",
@@ -6841,7 +6841,7 @@
           "choices": null,
           "default": null,
           "type": null,
-          "description": "ordered Baking.BakeLanguages declarations, such as 'engl russ'"
+          "description": "ordered Common.Languages declarations, such as 'engl russ'"
         },
         {
           "id": "helper-cli.check-text-packs.argument.config",
@@ -6857,7 +6857,7 @@
           "choices": null,
           "default": null,
           "type": "Path",
-          "description": "main .fomain config whose Baking.BakeLanguages is read"
+          "description": "main .fomain config whose Common.Languages is read"
         },
         {
           "id": "helper-cli.check-text-packs.argument.sub_config",
@@ -7149,5 +7149,5 @@
     "global_argument_count": 175,
     "command_argument_count": 209
   },
-  "contract_digest": "3b72823bdf22f2898209892ea12f813eac4ddb9ba622b25746a0a82a505e4de3"
+  "contract_digest": "ea3538a1786718a82e7f2ee2d0f0809fd50dbef02ee2b7a50029d9e00299f44d"
 }

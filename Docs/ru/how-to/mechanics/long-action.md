@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Прерываемое длительное действие
-<!-- docs-translation: {"document_id":"recipe-long-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/long-action.md","source_sha256":"df2bd7bf76774ca8c15382166c128f19399c647fb650250dafa924690ea5aee7"} -->
+<!-- docs-translation: {"document_id":"recipe-long-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/long-action.md","source_sha256":"bad1e752e2e0d4ce71b3c8d6cffd9ad0e4337e71caf4c98665d4669d93ff80d3"} -->
 Этот рецепт строит добычу, которая занимает время: игрок просит добыть ресурс из месторождения, сервер запускает одну задачу для существа, и когда время выходит, месторождение выдаёт один результат и теряет один заряд — если только что-то не прервало задачу раньше. Уход с места, перенос, нокаут, смерть и отключение игрока отменяют задачу через одну функцию `Cancel`. Токен отличает живое завершение от устаревшего, потому что остановка таймера не останавливает завершение, которое уже выполняется; песочница хранит вариант только с таймером как отрицательный контроль и показывает, что он выдаёт результат после остановки.
 
 | Backend | Статус |
@@ -264,7 +264,7 @@ reason=disconnected
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "long_action."
 ```
 
-Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` с фильтрами `long_action_restart_write.` и затем `long_action_restart_verify.` на одном каталоге.
+Для пары перезапуска используйте `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` с фильтрами `long_action_restart_write.` и затем `long_action_restart_verify.` на одном каталоге.
 
 ## Managed C#
 

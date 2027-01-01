@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/native-cpp.html
 ---
 
 # Нативные скрипты C++
-<!-- docs-translation: {"document_id":"native-cpp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/native-cpp.md","source_sha256":"d3ce59e750eee7d616cdc28a158a4d6e93642c186e3cc1c6ee30e7f89d77410a"} -->
+<!-- docs-translation: {"document_id":"native-cpp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/native-cpp.md","source_sha256":"bd7d7d8a35c18fe23d31fb46e4e0bc65503b09fb139fdc258bfd0a72e061bb5a"} -->
 > Принадлежащее движку руководство по нативному backend скриптов; игровые модули и политика принадлежат подключающему проекту.
 
 Нативные скрипты выполняют игровую логику, написанную в виде модулей C++20. Baker компилирует модули проекта в одну библиотеку на роль, а сервер, клиент и Mapper загружают библиотеку своей роли при запуске. Модуль работает с теми же сущностями, свойствами, событиями и удалёнными вызовами, что и скрипты AngelScript и Managed C#, через API, сгенерированный из запечённых метаданных.
@@ -58,11 +58,11 @@ Backend опционален и экспериментален: `FO_NATIVE_SCRIP
 
    Один пакет может обслуживать и baker Managed, и baker Native. В сборке без backend нет baker `NativeScript`, и она его пропускает, а её baker метаданных не читает файлы модулей.
 
-3. Инициализируйте настройки группы `NativeScript` в основном конфиге, как и настройки любой другой группы.
+3. Инициализируйте в основном конфиге настройки группы `NativeScript` и общий для всех script backend порог `Script.OverrunReportMs`, как и настройки любой другой группы.
 
 | Настройка | Значение |
 | --- | --- |
-| `NativeScript.OverrunReportTime` | Время выполнения или ожидания блокировки сущностей в миллисекундах, после которого движок сообщает об обратном вызове; `0` отключает отчёт. |
+| `Script.OverrunReportMs` | Время выполнения или ожидания блокировки сущностей в миллисекундах, после которого движок сообщает об обратном вызове; `0` отключает отчёт. |
 | `NativeScript.CMake` | Команда CMake, которая собирает библиотеки. Пустое значение выбирает CMake, которым сконфигурирован движок. |
 | `NativeScript.ConfigureArgs` | Аргументы configure вместо аргументов по умолчанию. Пустое значение повторяет генератор, платформу, toolset и компилятор сборки движка. |
 | `NativeScript.BuildConfig` | Конфигурация сборки библиотек, по умолчанию `RelWithDebInfo`. |
@@ -342,7 +342,7 @@ Baker вычисляет `#if`, `#ifdef`, `#ifndef`, `#elif` и `#else` вокр
 | `Native script library the resources were baked with is missing` | Библиотека потеряна после запекания; повторите запекание или упаковку |
 | `Native script library uses another ABI version`, `is built from other metadata` или `is built in another bake than its metadata` | Повторите запекание и пересоберите каждый исполняемый файл, который линкует библиотеку |
 
-Строка лога `Native scripting: <role> library started from <origin>` подтверждает запуск. Обратный вызов, превысивший `NativeScript.OverrunReportTime`, попадает в лог как `native <kind> <name>`. Код модулей отлаживайте нативным отладчиком платформы с символами той же сборки; см. [Отладка](../../troubleshooting/debugging.md).
+Строка лога `Native scripting: <role> library started from <origin>` подтверждает запуск. Обратный вызов, превысивший `Script.OverrunReportMs`, попадает в лог как `native <kind> <name>`. Код модулей отлаживайте нативным отладчиком платформы с символами той же сборки; см. [Отладка](../../troubleshooting/debugging.md).
 
 ## Устройство границы
 

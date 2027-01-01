@@ -422,7 +422,7 @@ TEST_CASE("ServerConnectionCountsOnlyNewUpdateBytesAsLoginProgress")
 {
     auto settings {MakeServerNetworkSettings()};
 
-    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeoutMs, 100);
 
     SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
@@ -469,7 +469,7 @@ TEST_CASE("ServerConnectionBoundsServedUpdateRanges")
 {
     auto settings {MakeServerNetworkSettings()};
 
-    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeout, 100);
+    BakerTests::OverrideSetting(settings.ServerNetwork.LoginTimeoutMs, 100);
 
     SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
@@ -504,7 +504,7 @@ TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
     auto settings {MakeServerNetworkSettings()};
 
     // A response is sized to drain within a quarter of the ping interval, one second here
-    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
+    BakerTests::OverrideSetting(settings.ServerNetwork.PingPeriodMs, 4000);
 
     SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
@@ -561,8 +561,8 @@ TEST_CASE("ServerConnectionSizesUpdatePortionsToTheMeasuredLink")
 TEST_CASE("ServerConnectionWaitsForAPeerThatStillTakesAnUpdaterResponse")
 {
     auto settings {MakeServerNetworkSettings()};
-    BakerTests::OverrideSetting(settings.ServerNetwork.ClientPingTime, 4000);
-    BakerTests::OverrideSetting(settings.ServerNetwork.InactivityDisconnectTime, 10000);
+    BakerTests::OverrideSetting(settings.ServerNetwork.PingPeriodMs, 4000);
+    BakerTests::OverrideSetting(settings.ServerNetwork.InactivityTimeoutMs, 10000);
 
     SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
@@ -842,7 +842,7 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
 TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
 {
     auto settings {MakeServerNetworkSettings()};
-    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 100);
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeoutMs, 100);
     SecureChannelIdentity identity {MakeTestChannelKey(0x42)};
     auto net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
     nanotime transport_time {net_connection->GetConnectionTime()};
@@ -857,7 +857,7 @@ TEST_CASE("ServerConnectionHandshakeTimeoutIsAbsolute")
 
     CHECK_FALSE(connection->IsHandshakeTimedOut(after_deadline));
 
-    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeout, 0);
+    BakerTests::OverrideSetting(settings.ServerNetwork.HandshakeTimeoutMs, 0);
     auto unlimited_net_connection {safe_alloc::make_shared<SendProbeConnection>(&settings)};
     auto unlimited_connection {safe_alloc::make_unique<ServerConnection>(&settings, unlimited_net_connection, identity)};
 
@@ -2561,6 +2561,19 @@ TEST_CASE("NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt")
     CHECK(refusal.starts_with("HTTP/1.1 413"));
 }
 
+TEST_CASE("NetworkServerWebSocketsNamesTheMissingCertificateSetting")
+{
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, true);
+
+    auto start_server {[&settings] { return NetworkServer::StartWebSocketsServer(&settings, [](shared_ptr<NetworkServerConnection> conn) { ignore_unused(conn); }); }};
+
+    CHECK_THROWS_WITH(start_server(), Catch::Matchers::ContainsSubstring("ServerNetwork.WssPrivateKeyPath is not set"));
+
+    BakerTests::OverrideSetting(settings.ServerNetwork.WssPrivateKeyPath, string {"key.pem"});
+    CHECK_THROWS_WITH(start_server(), Catch::Matchers::ContainsSubstring("ServerNetwork.WssCertificatePath is not set"));
+}
+
 #if !FO_MEMORY_SANITIZER
 // LibreSSL takes random bytes from libc and hashes in assembler. Neither is instrumented, so the memory sanitizer
 // reports the buffers they fill as uninitialized
@@ -2670,8 +2683,8 @@ TEST_CASE("NetworkServerWebSocketsKeepsListeningWhileCertificateIsUnreadable")
 
     auto settings {MakeServerNetworkSettings()};
     BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, true);
-    BakerTests::OverrideSetting(settings.ServerNetwork.WssCertificate, certificate_path);
-    BakerTests::OverrideSetting(settings.ServerNetwork.WssPrivateKey, key_path);
+    BakerTests::OverrideSetting(settings.ServerNetwork.WssCertificatePath, certificate_path);
+    BakerTests::OverrideSetting(settings.ServerNetwork.WssPrivateKeyPath, key_path);
 
     auto server {StartWebSocketsServerOnFreePort(settings, [](shared_ptr<NetworkServerConnection> conn) { ignore_unused(conn); })};
     auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};

@@ -340,9 +340,9 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _inBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _outBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _channel {channel_identity},
-    _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
+    _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _uplinkSilence {std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
-    _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
+    _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallTimeoutMs, _settings->ServerNetwork.RemoteCallWarningPeriodMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
     {
         scoped_lock locker {_activityLocker};
@@ -517,25 +517,25 @@ auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
 {
     scoped_lock locker {_activityLocker};
 
-    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeoutMs != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeoutMs};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
 {
-    if (_settings->ServerNetwork.InactivityDisconnectTime == 0 || IsUpdateDelivering(time)) {
+    if (_settings->ServerNetwork.InactivityTimeoutMs == 0 || IsUpdateDelivering(time)) {
         return false;
     }
 
     scoped_lock locker {_activityLocker};
 
-    return time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityDisconnectTime};
+    return time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityTimeoutMs};
 }
 
 auto ServerConnection::IsLoginTimedOut(nanotime time) const noexcept -> bool
 {
     scoped_lock locker {_activityLocker};
 
-    return _settings->ServerNetwork.LoginTimeout != 0 && time - _activity.LastLoginProgressTime >= std::chrono::milliseconds {_settings->ServerNetwork.LoginTimeout};
+    return _settings->ServerNetwork.LoginTimeoutMs != 0 && time - _activity.LastLoginProgressTime >= std::chrono::milliseconds {_settings->ServerNetwork.LoginTimeoutMs};
 }
 
 auto ServerConnection::NeedPing(nanotime time) const noexcept -> bool
@@ -563,7 +563,7 @@ auto ServerConnection::IsUpdateDelivering(nanotime time) const noexcept -> bool
 
     scoped_lock locker {_activityLocker};
 
-    return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
 }
 
 auto ServerConnection::GetRoundTrip() const noexcept -> timespan
@@ -617,7 +617,7 @@ void ServerConnection::RegisterPingRequest(nanotime time) noexcept
 {
     scoped_lock locker {_activityLocker};
 
-    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = false;
     _activity.PingRequestTime = time;
 }
@@ -715,7 +715,7 @@ void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
 {
     scoped_lock locker {_activityLocker};
 
-    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = true;
 
     // A sample carries the client's frame time on top of the transport delay, so it is smoothed into an upper
@@ -755,7 +755,7 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
 
     scoped_lock locker {_activityLocker};
 
-    if (_settings->ServerNetwork.LoginTimeout == 0) {
+    if (_settings->ServerNetwork.LoginTimeoutMs == 0) {
         _activity.LastLoginProgressTime = time;
         return;
     }
@@ -819,7 +819,7 @@ auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t m
     // The client asks again only once the previous response has arrived, so the pause bounds its delivery time
     if (transfer.SentPortionSize != 0 && time > transfer.SentPortionTime) {
         timespan delivery_time {time - transfer.SentPortionTime};
-        timespan target_time {std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime / UPDATE_PORTION_PING_SHARE}};
+        timespan target_time {std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs / UPDATE_PORTION_PING_SHARE}};
 
         // A full response measures the link both ways, while a shorter tail can only show a slow one
         if (transfer.SentPortionSize >= size_limit || delivery_time > target_time) {

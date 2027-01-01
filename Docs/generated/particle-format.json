@@ -2612,14 +2612,13 @@
       "id": "particle-format.runtime.sprite-frame",
       "name": "Automatic particle sprite frame",
       "stability": "experimental",
-      "requirement": "ParticleSystem projects baked bounds through the map-camera tilt, adds billboard and antialiasing margins, and derives atlas size, emitter offset, and world transform automatically. Invalid or unavailable bounds fall back to Render.DefaultParticleDrawWidth/Height.",
+      "requirement": "ParticleSystem projects baked bounds through the map-camera tilt, adds billboard and antialiasing margins, and derives atlas size, emitter offset, and world transform automatically. An effect without valid baked bounds is damaged data and fails.",
       "rationale": "ParticleSprite allocation follows measured effect content without an authored draw-size field.",
       "source": [
         {
           "path": "Source/Client/VisualParticles.cpp",
           "anchors": [
             "ParticleSystem::ComputeSpriteFrame",
-            "DefaultParticleDrawWidth",
             "baked->BillboardRadius",
             "layout.DrawSize"
           ]
@@ -2653,13 +2652,13 @@
       "id": "particle-format.runtime.update-cadence",
       "name": "Update cadence",
       "stability": "experimental",
-      "requirement": "Render.Animation3dFPS sets the millisecond particle update threshold; zero leaves the threshold at zero and therefore permits an update every frame.",
-      "rationale": "Particle simulation cadence shares the 3D animation setting rather than owning an independent particle FPS.",
+      "requirement": "Render.ModelAndParticleFPS sets the millisecond particle update threshold; zero leaves the threshold at zero and therefore permits an update every frame.",
+      "rationale": "Models and particles share one update rate rather than owning independent settings.",
       "source": [
         {
           "path": "Source/Client/VisualParticles.cpp",
           "anchors": [
-            "Animation3dFPS != 0",
+            "Render.ModelAndParticleFPS != 0",
             "_animUpdateThreshold",
             "NeedDraw() const"
           ]
@@ -2667,7 +2666,7 @@
         {
           "path": "Source/Common/Settings.inc",
           "anchors": [
-            "Animation3dFPS, 30"
+            "ModelAndParticleFPS, 30"
           ]
         }
       ]
@@ -2741,20 +2740,20 @@
       "id": "particle-format.runtime.world-scale",
       "name": "Shared model and particle scale",
       "stability": "experimental",
-      "requirement": "Render.ModelProjFactor is screen pixels per 3D world unit for models and in-scene particles. The Engine default is 40.0; embedding projects may override it consistently.",
+      "requirement": "Geometry.WorldUnitPixels is screen pixels per 3D world unit for models and in-scene particles. The Engine default is 32.0, which makes a unit one stock hex wide; embedding projects may override it consistently.",
       "rationale": "ParticleSprite and model projection use the same scale setting, so project overrides affect both.",
       "source": [
         {
           "path": "Source/Common/Settings.inc",
           "anchors": [
-            "ModelProjFactor, 40.0f",
-            "scales 3D models and in-scene particles"
+            "WorldUnitPixels, 32.0f",
+            "Scales 3D models and in-scene particles"
           ]
         },
         {
           "path": "Source/Client/ParticleSprites.cpp",
           "anchors": [
-            "settings.Render.ModelProjFactor"
+            "settings.Geometry.WorldUnitPixels"
           ]
         }
       ]
@@ -3133,5 +3132,5 @@
       "stable": 4
     }
   },
-  "contract_digest": "72a01be935861857ddc7c896736db0f5b7ea9ed3bb6fd815b1f8ea48d842a3ae"
+  "contract_digest": "d02b440df87424fc669131264b530845ee1bada015cb2b964a55bcf8144cecfc"
 }

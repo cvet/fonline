@@ -211,7 +211,8 @@
         "script-methods-map",
         "buildtools-readme",
         "documentation-site-publication",
-        "script-owned-sprite-animations"
+        "script-owned-sprite-animations",
+        "engine-settings-migration"
       ]
     },
     "public_manifest": {
@@ -348,6 +349,7 @@
           "engine-versioning",
           "engine-changelog",
           "script-owned-sprite-animations",
+          "engine-settings-migration",
           "buildtools-pipeline",
           "configuration-data-sources",
           "resource-pack-format",
@@ -944,21 +946,18 @@
         "Docs/en/reference/video/formats.md",
         "Docs/en/reference/video/delivery.md",
         "Docs/en/reference/video/decoding.md",
-        "Docs/en/reference/video/fullscreen.md",
         "Docs/en/reference/video/embedded.md",
         "Docs/en/reference/video/validation.md",
         "Docs/ru/reference/video/index.md",
         "Docs/ru/reference/video/formats.md",
         "Docs/ru/reference/video/delivery.md",
         "Docs/ru/reference/video/decoding.md",
-        "Docs/ru/reference/video/fullscreen.md",
         "Docs/ru/reference/video/embedded.md",
         "Docs/ru/reference/video/validation.md",
         "Docs/generated/video/index.md",
         "Docs/generated/video/formats.md",
         "Docs/generated/video/delivery.md",
         "Docs/generated/video/decoding.md",
-        "Docs/generated/video/fullscreen.md",
         "Docs/generated/video/embedded.md",
         "Docs/generated/video/validation.md"
       ]
@@ -3333,6 +3332,34 @@
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Source/Tests/Test_SpriteSheet.cpp",
         "Source/Tests/Test_ClientEngine.cpp",
+        "VERSION"
+      ]
+    },
+    "Docs/en/how-to/migration/engine-settings.md": {
+      "id": "engine-settings-migration",
+      "title": "Migrate Engine Settings",
+      "audiences": [
+        "game-developer",
+        "engine-contributor",
+        "release-operator",
+        "ai-agent"
+      ],
+      "classification": {
+        "diataxis": "how-to",
+        "visibility": "public",
+        "human": true,
+        "translation": "required"
+      },
+      "owner": "content-data",
+      "state": "current",
+      "disposition": "retain",
+      "target": "Docs/en/how-to/migration/engine-settings.md",
+      "sources": [
+        "Source/Common/Settings.inc",
+        "Source/Common/Settings.cpp",
+        "Source/Frontend/ApplicationInit.cpp",
+        "Source/Tools/ConfigBaker.cpp",
+        "BuildTools/package.py",
         "VERSION"
       ]
     },
@@ -9209,7 +9236,6 @@
         "Source/Client/VideoClip.h",
         "Source/Client/VideoClip.cpp",
         "Source/Client/Client.h",
-        "Source/Client/Client.cpp",
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Source/Client/SpriteManager.cpp",
         "Source/Common/Settings.inc",
@@ -9370,7 +9396,6 @@
         "BuildTools/VideoInterface.json",
         "Source/Common/Settings.inc",
         "Source/Tools/RawCopyBaker.cpp",
-        "Source/Client/Client.cpp",
         "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Docs/generated/video.json"
       ]
@@ -9452,60 +9477,6 @@
         "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
       ]
     },
-    "Docs/en/reference/video/fullscreen.md": {
-      "id": "generated-video-fullscreen",
-      "title": "Fullscreen Video Contract",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "reference",
-        "visibility": "public",
-        "human": true,
-        "translation": "required"
-      },
-      "owner": "frontend",
-      "state": "current",
-      "disposition": "retain",
-      "target": "Docs/en/reference/video/fullscreen.md",
-      "sources": [
-        "BuildTools/VideoInterface.json",
-        "Source/Client/Client.h",
-        "Source/Client/Client.cpp",
-        "Source/Client/SpriteManager.cpp",
-        "Source/Scripting/ClientGlobalScriptMethods.cpp",
-        "Docs/generated/video.json"
-      ]
-    },
-    "Docs/generated/video/fullscreen.md": {
-      "id": "legacy-generated-video-fullscreen-route",
-      "title": "Legacy Fullscreen Video Contract Route",
-      "audiences": [
-        "game-developer",
-        "content-author",
-        "engine-contributor",
-        "ai-agent"
-      ],
-      "classification": {
-        "diataxis": "none",
-        "visibility": "public",
-        "human": false,
-        "translation": "not-required"
-      },
-      "owner": "frontend",
-      "state": "redirect",
-      "disposition": "replace",
-      "target": "Docs/en/reference/video/fullscreen.md",
-      "redirect_to": "generated-video-fullscreen",
-      "sources": [
-        "Docs/en/reference/video/fullscreen.md",
-        "Docs/ru/reference/video/fullscreen.md",
-        "Docs/en/contributing/decisions/0006-documentation-version-locale-routing.md"
-      ]
-    },
     "Docs/en/reference/video/embedded.md": {
       "id": "generated-video-embedded",
       "title": "Embedded Video Contract",
@@ -9582,7 +9553,7 @@
         "BuildTools/tests/test_docs_video.py",
         "Source/Tests/README.md",
         "Source/Client/VideoClip.cpp",
-        "Source/Client/Client.cpp",
+        "Source/Scripting/ClientGlobalScriptMethods.cpp",
         "Docs/generated/video.json"
       ]
     },
@@ -15833,7 +15804,7 @@
         "Source/Server/Server.cpp",
         "Source/Server/MapManager.cpp",
         "Source/Common/TimeEvents.cpp",
-        "BuildTools/validation-project/TestServerExtension.cpp",
+        "Examples/MinimalMultiplayer/SourceExt/ServerExtension.cpp",
         "Docs/en/reference/native-extension/hooks.md",
         "Docs/generated/api.json"
       ]

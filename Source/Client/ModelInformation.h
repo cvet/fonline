@@ -81,11 +81,19 @@ struct ModelSeatInfo
     vector<ModelSeatIkTarget> IkTargets {};
 };
 
-struct ModelSteerJoint
+// Takes a share of the angle between the look and the movement direction, about the X axis of its parent joint
+struct ModelRotationJoint
+{
+    uint32_t JointIndex {};
+    float32_t Share {};
+};
+
+// Turned by scripts about its own axis on top of the playing clip
+struct ModelDrivenJoint
 {
     uint32_t JointIndex {};
     vec3 Axis {};
-    float32_t MaxAngle {};
+    float32_t MaxAngle {}; // Degrees
 };
 
 struct MeshData;
@@ -113,7 +121,6 @@ public:
     [[nodiscard]] auto GetRootBone() const -> ptr<const ModelBone>;
     [[nodiscard]] auto FindSeat(hstring seat_bone) const noexcept -> nptr<const ModelSeatInfo>;
     [[nodiscard]] auto FindIkChain(hstring chain_name) const noexcept -> nptr<const ModelIkChainInfo>;
-    [[nodiscard]] auto GetSteerJoints() const noexcept -> const_span<ModelSteerJoint> { return _steerJoints; }
 
 private:
     struct BakedModelDescriptionSever
@@ -151,7 +158,12 @@ private:
         vector<array<string, 4>> IkChains {}; // Name, start, mid, end
         vector<string> Seats {};
         vector<array<string, 3>> SeatIks {}; // Seat, chain, target
-        vector<tuple<string, vec3, float32_t>> SteerBones {}; // Bone, axis, max angle
+    };
+
+    struct BakedModelDescriptionProceduralBones
+    {
+        vector<pair<string, float32_t>> RotationBones {}; // Bone, share
+        vector<tuple<string, vec3, float32_t>> DrivenBones {}; // Bone, axis, max angle
     };
 
     auto Load(string_view name) -> bool;
@@ -162,7 +174,10 @@ private:
     auto ReadBakedModelDescriptionAnimationEntry(data_reader& reader) const -> BakedModelDescriptionAnimationEntry;
     auto ReadBakedModelDescriptionAnimLayerValue(data_reader& reader) const -> BakedModelDescriptionAnimLayerValue;
     auto ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> BakedModelDescriptionMounting;
+    auto ReadBakedModelDescriptionProceduralBones(data_reader& reader, string_view context) const -> BakedModelDescriptionProceduralBones;
+    auto ResolvePoseJoint(string_view bone_name, string_view token) const -> uint32_t;
     void ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig);
+    void ResolveProceduralBones(const BakedModelDescriptionProceduralBones& bones, const ModelAnimationRuntimeRig& rig);
 
     void IndexDirectPoseJoints();
     void IndexAnimationPoseJoints(const ModelAnimationRuntimeRig& rig);
@@ -184,8 +199,6 @@ private:
     unordered_map<hstring, uint32_t> _poseJointIndexes {};
     unordered_map<ptr<const ModelBone>, uint32_t> _poseBoneJointIndexes {};
     vector<ModelPoseJoint> _restPoseJoints {};
-    optional<uint32_t> _bodyRotationJointIndex {};
-    optional<uint32_t> _headRotationJointIndex {};
     unordered_map<CritterStateAnim, CritterStateAnim> _stateAnimEquals {};
     unordered_map<CritterActionAnim, CritterActionAnim> _actionAnimEquals {};
     unordered_map<pair<CritterStateAnim, CritterActionAnim>, int32_t> _animIndexes {};
@@ -201,10 +214,11 @@ private:
     vector<unique_ptr<ModelSeverData>> _severs {};
     bool _shadowDisabled {};
     bool _disableBackwardAnim {};
-    hstring _rotationBone {};
     unordered_map<hstring, ModelIkChainInfo> _ikChains {};
     unordered_map<hstring, ModelSeatInfo> _seats {};
-    vector<ModelSteerJoint> _steerJoints {};
+    vector<ModelRotationJoint> _rotationJoints {};
+    unordered_set<hstring> _movementBones {}; // Runtime names of the joints that no rotation joint carries
+    vector<ModelDrivenJoint> _drivenJoints {};
 };
 
 FO_END_NAMESPACE

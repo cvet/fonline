@@ -33,9 +33,6 @@ public:
     auto operator=(CritterManager&&) noexcept = delete;
     ~CritterManager() = default;
 
-    [[nodiscard]] auto GetNonPlayerCritters() -> vector<refcount_ptr<Critter>>;
-    [[nodiscard]] auto GetPlayerCritters() -> vector<refcount_ptr<Critter>>;
-
     FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateCritterOnMap(hstring proto_id, nptr<const Properties> props, ptr<Map> map, mpos hex, mdir dir) -> ptr<Critter>;
     FO_LTA_RUNS_SCRIPTS void DestroyCritter(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
     FO_LTA_RUNS_SCRIPTS void DestroyInventory(FO_LTA_OWNS_DESTRUCTION ptr<Critter> cr);

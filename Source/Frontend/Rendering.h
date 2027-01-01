@@ -38,21 +38,10 @@ using RenderEffectLoader = function<string(string_view)>;
 enum class RenderType : uint8_t
 {
     Null,
-#if FO_HAVE_OPENGL
     OpenGL,
-#endif
-#if FO_HAVE_DIRECT_3D
     Direct3D,
-#endif
-#if FO_HAVE_METAL
-    Metal,
-#endif
-#if FO_HAVE_VULKAN
     Vulkan,
-#endif
-#if FO_HAVE_SDL_GPU
     SDLGpu,
-#endif
 };
 
 enum class EffectUsage : uint8_t
@@ -766,5 +755,8 @@ private:
 };
 
 #endif
+
+// The backend that Render.Backend names; an empty name takes the preferred one of those built into this program
+auto ResolveRenderType(string_view backend, const_span<RenderType> built_types) -> RenderType;
 
 FO_END_NAMESPACE

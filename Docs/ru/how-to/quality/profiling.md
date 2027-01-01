@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/quality/profiling.html
 ---
 
 # Профилирование
-<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"a3ddc1379edae0dc0d333841ee5ece16c72075304121145423e98e10ea9e8db2"} -->
+<!-- docs-translation: {"document_id":"profiling","locale":"ru","source_path":"Docs/en/how-to/quality/profiling.md","source_sha256":"c1536a89ae33f22202bca958b477acde9b86f7307f858c9c25b83850fdb47ec6"} -->
 > Документация движка о переиспользуемой интеграции Tracy, границах захвата
 > и сопоставимых измерениях производительности. Рабочие сцены, оркестрация
 > процессов и критерии приемки конкретной игры принадлежат игровому проекту.
@@ -379,7 +379,7 @@ JIT. Для измерения startup используйте `Profiling_Total`.
 а не напрямую с `RelWithDebInfo`.
 
 Чтобы измерить затраты платформы, где доступен только интерпретатор, например
-Web, задайте `ManagedScript.InterpreterOnly = True` и профилируйте desktop-приложение.
+Web, задайте `Script.ManagedInterpreterOnly = True` и профилируйте desktop-приложение.
 По умолчанию настройка выключена, а абсолютное время не равно времени в браузере.
 
 Lifecycle profiler hook, image filter, исключение tail call и общий cache

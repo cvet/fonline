@@ -725,4 +725,43 @@ TEST_CASE("MapBakerDynamicItemOverridesRequireClientDelivery")
     }
 }
 
+#if FO_ANGELSCRIPT_SCRIPTING
+TEST_CASE("MapBakerVerifiesProjectCallbacksOfPlacedEntities")
+{
+    using namespace BakerTests;
+
+    TestRig rig {};
+    ConfigureMapSourceExtensions(rig);
+    AddMapBakerMetadataAndProto(rig, "CallbackMap");
+    auto metadata {MakeMetadataBlob({{"Property", {{"Item", "Server", "hstring", "TestCallback", "Mutable", "Persistent", "ScriptFuncType", "=", "callback", "(", "void", ")"}}}})};
+    rig.AddBakedFile("Metadata.fometa-server", metadata);
+    rig.AddBakedFile("Metadata.fometa-client", metadata);
+
+    BakerServerEngine server {rig.BakedFiles};
+    BakerClientEngine client {rig.BakedFiles};
+    vector<pair<string, function<void(ProtoItem&)>>> protos {};
+    protos.emplace_back("CallbackItem", [](ProtoItem&) { });
+    rig.AddBakedFile("Items.fopro-bin-server", MakeMultiProtoResourceBlob<ProtoItem>(server, server.Hashes.to_hashed_string("Item"), protos));
+    rig.AddBakedFile("Items.fopro-bin-client", MakeMultiProtoResourceBlob<ProtoItem>(client, client.Hashes.to_hashed_string("Item"), protos));
+
+    auto bake_map {[&rig](string_view callback) {
+        rig.AddSourceFile("CallbackMap.fomap", strex("[ProtoMap]\n$Name = CallbackMap\n[$Name/Item]\n$Id = 1\n$Proto = CallbackItem\nHex = 8 8\nTestCallback = {}\n", callback).str());
+        MapBaker baker {rig.MakeContext("Maps")};
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+    }};
+
+    SECTION("A function of the declared type is accepted")
+    {
+        CHECK_NOTHROW(bake_map("MapBakerScripts::Dummy"));
+        CHECK(rig.Outputs.contains("CallbackMap.fomap-bin-server"));
+    }
+
+    SECTION("An unknown function stops the bake before either output is written")
+    {
+        CHECK_THROWS_AS(bake_map("MapBakerScripts::Missing"), MapBakerException);
+        CHECK(rig.Outputs.empty());
+    }
+}
+#endif
+
 FO_END_NAMESPACE

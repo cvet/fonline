@@ -14,7 +14,7 @@ FO_BEGIN_NAMESPACE
 
 constexpr int32_t MODEL_SPRITE_FRAME_SCALE {2};
 
-// Values of the Render.ModelQuality setting
+// Modes named by the words of the Model.Quality setting
 constexpr int32_t MODEL_QUALITY_FIXED {0};
 constexpr int32_t MODEL_QUALITY_AUTOMATIC {1};
 constexpr int32_t MODEL_QUALITY_MAXIMUM {2};
@@ -32,7 +32,7 @@ constexpr float32_t SHADOW_CAMERA_ANGLE_COS {0.9010770213221f};
 constexpr float32_t SHADOW_CAMERA_ANGLE_SIN {0.4336590845875f};
 constexpr float32_t SHADOW_ANGLE_TAN {0.2548968037538f};
 
-// Upper bound of Render.ModelShadowBlur in logical pixels: the shadow frame margin and the mask downscale grow with it
+// Upper bound of Model.ShadowBlur in logical pixels: the shadow frame margin and the mask downscale grow with it
 constexpr float32_t MODEL_SHADOW_BLUR_MAX {16.0f};
 // The blurred shadow stays inside this multiple of the blur radius, so frame bounds reserve it around the shadow
 constexpr float32_t MODEL_SHADOW_BLUR_MARGIN_FACTOR {1.25f};
@@ -120,7 +120,7 @@ auto AllocateModelSpriteUpdates(ModelSpriteRotation& rotation, size_t count, int
 auto CalculateModelSpriteFrameSize(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, bool clamp_to_max_frame = false, isize32 max_logical_frame = {}) -> optional<isize32>;
 auto CalculateModelSpriteFramePlacement(float32_t min_x, float32_t min_y, float32_t max_x, float32_t max_y, ipos32 current_pivot, float32_t guard_padding, isize32 minimum_size) -> optional<ModelSpriteFramePlacement>;
 auto MergeModelSpriteFramePlacements(ModelSpriteFramePlacement current, ModelSpriteFramePlacement required) -> optional<ModelSpriteFramePlacement>;
-auto ResolveModelSpriteMaxLogicalFrame(int32_t max_texture_width, int32_t max_texture_height, int32_t device_atlas_width, int32_t device_atlas_height) -> isize32;
+auto ResolveModelSpriteMaxLogicalFrame(int32_t max_texture_size, int32_t device_atlas_width, int32_t device_atlas_height) -> isize32;
 auto ClampModelSpriteFramePlacement(ModelSpriteFramePlacement placement, isize32 max_logical_frame) -> ModelSpriteFramePlacement;
 auto ResolveModelShadowBlur(float32_t blur) noexcept -> float32_t;
 auto GetModelShadowBlurMargin(float32_t blur) noexcept -> float32_t;

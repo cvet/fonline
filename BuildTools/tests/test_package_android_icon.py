@@ -4,31 +4,25 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 BUILDTOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUILDTOOLS))
 import foconfig
 import package
 
 
-def make_packager(tmp_path: Path, icon: str | None) -> package.Packager:
-    lines = []
-    if icon is not None:
-        lines.append(f"Android.Icon = {icon}")
+def make_packager(tmp_path: Path, icon: str) -> package.Packager:
+    maincfg = str(tmp_path / "Game.fomain")
     config = foconfig.ConfigParser()
-    config.loadFromLines(lines)
+    config.loadFromLines([f"Android.Icon = {icon}"])
     packager = package.Packager.__new__(package.Packager)
-    packager.fomain = config
-    packager.target_config = None
-    packager.args = SimpleNamespace(maincfg=str(tmp_path / "Game.fomain"), target="Client")
+    packager.settings = package.PackageSettings(config, maincfg, "")
+    packager.args = SimpleNamespace(maincfg=maincfg, target="Client")
     packager.target_output_path = str(tmp_path / "Output")
     return packager
 
 
-@pytest.mark.parametrize("icon", [None, ""])
-def test_omitted_icon_preserves_platform_launcher(tmp_path: Path, icon: str | None) -> None:
-    packager = make_packager(tmp_path, icon)
+def test_empty_icon_preserves_platform_launcher(tmp_path: Path) -> None:
+    packager = make_packager(tmp_path, "")
     launcher = Path(packager.target_output_path) / "app/src/main/res/mipmap-mdpi/ic_launcher.png"
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes(b"platform launcher")

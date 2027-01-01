@@ -467,7 +467,7 @@ namespace
         settings.ApplyAutoSettings({});
 
         BakerTests::ApplySelfContainedServerSettings(settings);
-        BakerTests::OverrideSetting(settings.Server.DbStorage, string {"Memory"});
+        BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
         BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
         BakerTests::OverrideSetting(settings.Common.Packaged, false);
         BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
@@ -578,7 +578,6 @@ namespace
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
 
         not_logged_in_player->SetName(name);
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
         return server->LoginPlayerToNewRecord(not_logged_in_player);
     }
@@ -782,8 +781,16 @@ namespace
                 adjust_settings(_settings);
             }
 
-            // A critter sees as far as its look distance
-            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) { hooks.SetCritterVisibility("WalkRig", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); });
+            // The walker sees as far as the test allows it, everyone else sees the whole map
+            _server = safe_alloc::make_refcounted<ServerEngine>(&_settings, MakeResources(), std::nullopt, [this](ServerHooks& hooks) {
+                hooks.SetCritterVisibility("WalkRig", [this](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) {
+                    if (observer == _walker && GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) > _walkerSight) {
+                        return CritterVisibilityMode::None;
+                    }
+
+                    return CritterVisibilityMode::Full;
+                });
+            });
         }
         WalkRig(const WalkRig&) = delete;
         WalkRig(WalkRig&&) noexcept = delete;
@@ -843,8 +850,6 @@ namespace
 
             _watcher = _server->CreateCritter(fn("TestCritter"), true).hold_ref();
             _walker = _server->CreateCritter(fn("TestCritter"), true).hold_ref();
-            _watcher->SetLookDistance(100);
-            _walker->SetLookDistance(100);
             _server->MapMngr.TransferToMap(_watcher.as_ptr(), _map, mpos {100, 120}, mdir {}, std::nullopt);
             _server->MapMngr.TransferToMap(_walker.as_ptr(), _map, GetWayHex(walker_steps), mdir {}, std::nullopt);
             _server->SwitchPlayerCritter(GetPlayer(), _walker);
@@ -1006,7 +1011,7 @@ namespace
         // The walker's claims since the start have taken no more than that out of its allowance
         auto IsAllowanceLeft(timespan claimed_time) -> bool
         {
-            timespan limit {std::chrono::milliseconds {_server->Settings->Server.MoveBridgeCatchUpMaxMs}};
+            timespan limit {std::chrono::milliseconds {_server->Settings->ServerMovement.BridgeCatchUpMaxMs}};
             return _walker->TakeMoveCatchUp(limit - claimed_time, limit, _server->GameTime.GetFrameTime());
         }
 
@@ -1027,6 +1032,12 @@ namespace
 
         // Something else than its own steps has brought the walker to where it is
         void ForgetSteps() { _enteredHexes.clear(); }
+
+        void LimitWalkerSight(int32_t distance)
+        {
+            _walkerSight = distance;
+            _server->MapMngr.ProcessVisibleCritters(GetWalker());
+        }
 
         void CheckEveryStep()
         {
@@ -1054,6 +1065,7 @@ namespace
         refcount_nptr<Critter> _watcher {};
         vector<pair<mpos, mpos>> _enteredHexes {};
         int32_t _stopsCount {};
+        int32_t _walkerSight {100};
         int32_t _speedLimit {std::numeric_limits<int32_t>::max()};
         bool _movesRefused {};
         bool _controlTaken {};
@@ -1203,9 +1215,9 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         REQUIRE(static_cast<bool>(moving));
         mpos end_hex {moving->GetEndHex()};
 
-        // The allowance is min(round trip / 2, MoveFinishCatchUpMaxMs) + CritterMovingPeriodMs. This movement
+        // The allowance is min(round trip / 2, FinishCatchUpMaxMs) + UpdatePeriodMs of ServerMovement. This movement
         // is authored to fit inside it, and the guard fails loudly if the hex metric or the defaults change
-        int32_t allowed_catch_up_ms {std::min(400, server->Settings->Server.MoveFinishCatchUpMaxMs) + server->Settings->Server.CritterMovingPeriodMs};
+        int32_t allowed_catch_up_ms {std::min(400, server->Settings->ServerMovement.FinishCatchUpMaxMs) + server->Settings->ServerMovement.UpdatePeriodMs};
         REQUIRE(moving->GetWholeTime().to_ms<float64_t>() < numeric_cast<float32_t>(allowed_catch_up_ms));
 
         // Reporting arrival one hex in must settle the critter there, short of where the plan ends. Left to
@@ -1292,7 +1304,6 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         REQUIRE(static_cast<bool>(map));
 
         auto observer {server->CreateCritter(fn("TestCritter"), true)};
-        observer->SetLookDistance(40);
         server->MapMngr.TransferToMap(observer, map, mpos {20, 20}, mdir {}, std::nullopt);
         server->SwitchPlayerCritter(player, observer);
         REQUIRE(player->GetControlledCritter() == observer.get());
@@ -2831,8 +2842,7 @@ TEST_CASE("ServerAnswersOrdersItDoesNotCarryOut")
         CHECK(states.front().Hex == stranger_hex);
         CHECK(states.front().RefusalSeq == 1);
 
-        walker->SetLookDistance(1);
-        server->MapMngr.ProcessVisibleCritters(walker);
+        rig.LimitWalkerSight(1);
         REQUIRE_FALSE(walker->IsSeeCritter(stranger->GetId()));
         CHECK(order_stranger().empty());
         CHECK_FALSE(rig.GetPlayer()->GetConnection()->IsHardDisconnected());
@@ -2846,7 +2856,7 @@ TEST_CASE("OrderMeetsWhatBecomesOfTheWayBeforeIt")
 {
     constexpr mpos teleport_hex {60, 60};
 
-    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, 30000); }};
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000); }};
     rig.Start();
 
     auto server {rig.GetServer()};
@@ -2981,7 +2991,7 @@ TEST_CASE("RefusalOutlivesACritterTheGameDestroys")
 // has been made yet, and a stop there leads it round the turn
 TEST_CASE("StopPastATurnIsWalkedRoundIt")
 {
-    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, 30000); }};
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000); }};
     rig.Start();
 
     vector<mdir> steps(4, mdir {hdir::East});
@@ -3033,7 +3043,7 @@ TEST_CASE("LongWayToThePlanIsToldOrRefused")
     bool held {GENERATE(false, true)};
     CAPTURE(held);
 
-    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Server.MoveBridgeCatchUpMaxMs, 0); }};
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, 0); }};
     rig.Start(way_steps);
 
     auto walker {rig.GetWalker()};
@@ -3121,7 +3131,7 @@ TEST_CASE("OrdersFromEachNewHexDoNotOutrunTheCritter")
     PlanEnd plan_end {GENERATE(PlanEnd::NextOrder, PlanEnd::RefusedOrder, PlanEnd::RefusedStop)};
     CAPTURE(static_cast<int32_t>(plan_end));
 
-    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, 10); }};
+    WalkRig rig {[](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 10); }};
     rig.Start();
 
     auto walker {rig.GetWalker()};
@@ -3196,7 +3206,7 @@ TEST_CASE("OneSilenceDoesNotExcuseEveryOrderAfterIt")
     constexpr timespan allowance {std::chrono::milliseconds {300}};
 
     // Pays for an order that reaches the server late in the test itself, but not for the way back
-    WalkRig rig {[allowance](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.Server.MoveBridgeCatchUpMaxMs, numeric_cast<int32_t>(allowance.milliseconds())); }};
+    WalkRig rig {[allowance](GlobalSettings& settings) { BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, numeric_cast<int32_t>(allowance.milliseconds())); }};
     rig.Start();
 
     auto server {rig.GetServer()};
@@ -3219,7 +3229,7 @@ TEST_CASE("OneSilenceDoesNotExcuseEveryOrderAfterIt")
 
         // The critter's steps lag by up to a period of their job, and the order brings them up
         size_t entered {rig.GetEnteredHexes().size() - entered_before};
-        timespan steps_lag {std::chrono::milliseconds {server->Settings->Server.CritterMovingPeriodMs}};
+        timespan steps_lag {std::chrono::milliseconds {server->Settings->ServerMovement.UpdatePeriodMs}};
         float64_t walkable {(nanotime::now() - order_time + steps_lag + allowance).to_sec<float64_t>() * WalkRig::SPEED / WalkRig::HEX_WIDTH};
 
         if (i < excused_orders) {
@@ -3327,7 +3337,7 @@ TEST_CASE("OrdersLeftByAPassGoAheadOfOlderWork")
 
     WalkRig rig {[](GlobalSettings& settings) {
         BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, true);
-        BakerTests::OverrideSetting(settings.Server.ConnectionProcessPeriodMs, 10);
+        BakerTests::OverrideSetting(settings.ServerNetwork.ConnectionProcessPeriodMs, 10);
         BakerTests::OverrideSetting(settings.ServerNetwork.MaxMessagesPerProcessPass, 1);
     }};
     rig.Start();
@@ -3439,7 +3449,7 @@ TEST_CASE("PlanGoesOnFromWhereTheCritterStands")
 
     WalkRig rig {[bridged](GlobalSettings& settings) {
         if (bridged) {
-            BakerTests::OverrideSetting(settings.Server.MoveBridgeCatchUpMaxMs, 0);
+            BakerTests::OverrideSetting(settings.ServerMovement.BridgeCatchUpMaxMs, 0);
         }
     }};
     rig.Start(walked_steps);
@@ -3452,7 +3462,7 @@ TEST_CASE("PlanGoesOnFromWhereTheCritterStands")
     CHECK(route->GetEndHex() == rig.GetWayHex(plan_steps));
 
     // The first few hexes of the plan are left out rather than walked back to; past them the way back is walked
-    if (walked_steps <= numeric_cast<size_t>(rig.GetServer()->Settings->Network.MovePlanJoinMaxSteps)) {
+    if (walked_steps <= numeric_cast<size_t>(rig.GetServer()->Settings->Movement.PlanJoinMaxSteps)) {
         CHECK(route->GetStartHex() == rig.GetWayHex(walked_steps));
         CHECK(route->GetSteps().size() == plan_steps - walked_steps);
     }
@@ -4020,7 +4030,7 @@ TEST_CASE("ServerMovementAuthority")
             REQUIRE(wait([&] { return vehicle->GetMoving()->IsHeldByLease(); }));
 
             // The job of the plan asks for the same grant, and it is the renewal that has to meet the destruction
-            BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, 30000);
+            BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, 30000);
             (void)WaitForUnlockedServerCondition(server, locked, [] { return false; }, std::chrono::milliseconds {150});
             cover();
 
@@ -4129,7 +4139,7 @@ TEST_CASE("ServerMovementSessionIdentity")
     auto settings {MakeSettings()};
 
     // Keep the first submitted plan alive across logout/login without racing its next movement tick
-    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources())};
 
     auto shutdown {scope_exit([&server]() noexcept {
@@ -4240,7 +4250,7 @@ TEST_CASE("ServerMovementAuthorityAfterCommitPilot")
     auto settings {MakeSettings()};
 
     if (route == 1) {
-        BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+        BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     }
 
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(true))};
@@ -5402,9 +5412,9 @@ TEST_CASE("ServerMovementTransportClock")
         TransportPacketSnapshot expected_move {packets[1]};
         TransportPacketSnapshot expected_lease {packets[2]};
 
-        timespan catch_up_min {std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMinMs}};
-        timespan catch_up_max {std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMaxMs}};
-        auto make_estimator {[&server] { return LinkDelayEstimator {std::chrono::milliseconds {server->Settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {server->Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayRebaseMs}}; }};
+        timespan catch_up_min {std::chrono::milliseconds {server->Settings->Network.LinkDelayLateMs}};
+        timespan catch_up_max {std::chrono::milliseconds {server->Settings->Movement.LateCatchUpMaxMs}};
+        auto make_estimator {[&server] { return LinkDelayEstimator {std::chrono::milliseconds {server->Settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {server->Settings->Network.LinkDelayRebaseMs}}; }};
         auto evaluate_catch_up {[&](timespan late) { return EvaluateLateCatchUp(late, catch_up_min, catch_up_max); }};
         auto check_move_payload {[&](const TransportPacketSnapshot& actual, const TransportPacketSnapshot& expected) {
             CHECK(actual.Message == NetMessage::CritterMove);

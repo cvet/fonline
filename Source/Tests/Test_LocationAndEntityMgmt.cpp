@@ -644,7 +644,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
 
     {
         auto settings {LocationAndEntityMgmtTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
 
         refcount_ptr<ServerEngine> server {LocationAndEntityMgmtTests::MakeServerEngine(settings)};
         string startup_error {LocationAndEntityMgmtTests::WaitForStart(server)};
@@ -670,7 +670,7 @@ TEST_CASE("PersistedCustomInnerEntitiesAreReloadedFromDisk")
 
     {
         auto settings {LocationAndEntityMgmtTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
 
         refcount_ptr<ServerEngine> server {LocationAndEntityMgmtTests::MakeServerEngine(settings)};
 

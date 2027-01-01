@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/security-and-secrets.html
 ---
 
 # Безопасность и секреты
-<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"5130daa5b509df382e72a1326bb2ef0a7a680867e1477123d2105fe6a46b420a"} -->
+<!-- docs-translation: {"document_id":"security-and-secrets","locale":"ru","source_path":"Docs/en/how-to/release/security-and-secrets.md","source_sha256":"f265b1b275a40e220d3bae3ace74be666f43273321e32c89a44a0d20b6ae27e2"} -->
 Это руководство определяет переиспользуемые границы FOnline для credentials, подстановки конфигурации, подписи пакетов, CI, диагностики и incident response. Оно не выбирает secret manager, поставщика сертификатов, production account, срок хранения или incident policy для подключающей игры.
 
 Используйте [Project Configuration](../build/project-configuration.md) для общего precedence `.fomain`, [Packaging and Release](packaging.md) для производства артефактов и [Client Updater](../../explanation/runtime/client-updater.md) для границы загружаемого native runtime.
@@ -23,11 +23,11 @@ directives, generated files, process state или произвольные logs.
 
 Не помещайте signing material в staged artifacts. Передавайте native signing
 через `Packaging.CodeSigningHook`, project-owned процесс которого читает credentials
-из своей защищённой среды. Текущий Android packager не имеет host-only secret
-input: он читает пароли из baked target config, а затем копирует их в
-`FO_ANDROID_RELEASE_STORE_PASSWORD` и `FO_ANDROID_RELEASE_KEY_PASSWORD` для
-Gradle. Не помещайте production passwords в этот config; до появления отдельного
-handoff используйте project-owned защищённую стадию signing. После утечки ограничьте доступ, отзовите затронутый credential,
+из своей защищённой среды. Пароли подписи Android передавайте упаковщику в виде
+`$TARGET_ENV{NAME}`: он раскрывает их на машине, где собирается пакет, и отдаёт
+Gradle через `FO_ANDROID_RELEASE_STORE_PASSWORD` и
+`FO_ANDROID_RELEASE_KEY_PASSWORD`, а в профили baking они не попадают. Сам
+пароль в config не пишите. После утечки ограничьте доступ, отзовите затронутый credential,
 выполните rotate замен, пересоберите или разверните заново затронутые artifacts
 и проверьте использование. Rewriting git history является очисткой, а не revoke.
 
@@ -39,7 +39,7 @@ handoff используйте project-owned защищённую стадию s
 
 | Asset | Типичные пути раскрытия | Владелец |
 |---|---|---|
-| Runtime credentials | tracked config, запечённый internal config, process arguments, logs, crash reports, settings UI, memory | подключающий проект и deployment operator |
+| Runtime credentials | tracked config, запечённый internal config, process arguments, logs, crash reports, memory | подключающий проект и deployment operator |
 | Signing credentials | CI variables, local environment, keystore/certificate files, session signing provider, build logs | release operator |
 | Целостность релиза | скомпрометированный runner, изменённый после подписи binary, mutable artifact, непроверенный updater payload | release pipeline проекта |
 | Данные игроков и эксплуатации | credentials базы данных, backups, support exports, telemetry payloads | operations проекта |
@@ -58,12 +58,12 @@ Engine предоставляет механику подстановки, од�
 | literal | разбор config | копируется как значение | только публичная несекретная конфигурация |
 | `$ENV{NAME}` | процесс, читающий authored config | разрешается на baking host, поэтому конкретное значение может попасть в baked config | несекретный build input, который намеренно встраивается |
 | `$FILE{path}` | процесс, читающий authored config; путь относительно owning config directory | читается на baking host, поэтому содержимое файла может попасть в baked config | несекретные generated metadata, например version |
-| `$TARGET_ENV{NAME}` | runtime целевого приложения | остаётся directive при baking | runtime secret, который нельзя запекать |
-| `$TARGET_FILE{path}` | runtime целевого приложения | остаётся directive при baking | защищённый файл target host, содержимое которого нужно runtime |
+| `$TARGET_ENV{NAME}` | runtime целевого приложения; для настроек упаковщика — машина, где собирается пакет | остаётся directive при baking | runtime secret или secret подписи, который не должен попасть в профиль |
+| `$TARGET_FILE{path}` | так же, как `$TARGET_ENV{NAME}` | остаётся directive при baking | защищённый файл этой машины, содержимое которого нужно на ней |
 
 Для runtime credentials предпочитайте `$TARGET_ENV{...}`. Используйте `$TARGET_FILE{...}` только когда deployment владеет путём и правами файла. Абсолютный путь читается как написан. Относительный путь в авторском config разрешается от каталога этого config; в config, запечённом в packaged application, он разрешается от каталога исполняемого файла приложения, то есть корня пакета, поэтому Windows service или Linux daemon читает один и тот же файл при любом рабочем каталоге. Относительный путь из командной строки разрешается от рабочего каталога.
 
-Не предполагайте, что packager разрешает target directives. Android packaging читает уже запечённый effective target config; сохранённое значение `$TARGET_ENV{...}` остаётся строкой directive, а не package-host lookup секрета. Windows signing читает `Packaging.CodeSigningHook` как путь из project config и также не имеет resolver target directives. Не помещайте package credentials ни в authored, ни в baked config.
+Упаковщик читает свои настройки не из baked-профиля, а из project config с выбранным sub-config. Для этих значений целью служит машина, где собирается пакет, поэтому он раскрывает на ней все четыре формы; относительный путь файла отсчитывается от каталога основного config. Если переменная не задана или файла нет, упаковка останавливается. `ConfigBaker` не пишет значений `Packaging.*` и `Android.*` ни в один профиль. Для package credentials используйте `$TARGET_ENV{...}`: переменную из `$ENV{...}` читал бы и каждый bake.
 
 ```ini
 # Values, paths, and aliases below are examples of variable names, not credentials.
@@ -77,26 +77,24 @@ Android.KeyPassword = $TARGET_ENV{MYGAME_ANDROID_KEY_PASSWORD}
 Packaging.CodeSigningHook = Tools/SignWindowsArtifacts
 ```
 
-Строки Android выше только иллюстрируют синтаксис runtime directives; текущий packager не разрешает их для signing. Путь Windows hook несекретен. Его executable получает credentials из защищённой среды, которую Engine не исследует.
+Первую строку раскрывает приложение, строки Android — упаковщик. Путь Windows hook несекретен. Его executable получает credentials из защищённой среды, которую Engine не исследует.
 
-Не передавайте secret как command-line setting. `Common.SecretSettingTokens` маскирует совпадающие значения только в строке лога `ApplyCommandLine()` вида `Set <name> to <value>`. Raw argument всё ещё может быть виден в shell history, process inspection, `Common.CommandLine`, `Common.CommandLineArgs`, debugger или crash dump.
+Не передавайте secret как command-line setting. `Common.SecretSettingTokens` маскирует значение в строке лога `Set <name> to <value>`, которую пишет `ApplyCommandLine()`, но не сам аргумент. Raw argument всё ещё может быть виден в shell history, process inspection, `GlobalSettings::GetCommandLineArgs()`, debugger или crash dump.
 
 ## Поймите ограничения redaction
 
-Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password`, `apikey` и `dbstorage`. Логи command-line override для `Server.DbStorage` маскируются всегда, даже если проект заменяет этот список, поскольку значения подключения Mongo могут содержать credentials. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
+Значения `Common.SecretSettingTokens` по умолчанию являются case-insensitive подстроками имени: `secret`, `token`, `password` и `apikey`. `DataBase.Storage` маскируется всегда, даже если проект заменяет этот список, поскольку значения подключения Mongo могут содержать credentials. Расширяйте список проектными именами, например `dsn`, но считайте это только defense in depth.
 
-Engine **не** определяет тип credential, не шифрует settings, не обнуляет memory, не заменяет значения и не гарантирует redaction за пределами одной строки лога command-line override. В частности:
+Engine **не** определяет тип credential, не шифрует settings, не обнуляет memory, не заменяет значения и не гарантирует redaction нигде, кроме двух мест: строки лога command-line override и agent host, который маскирует те же имена в ответах `settings`, записях аудита и свойствах сущностей. В частности:
 
 - config values после разрешения являются обычными strings;
 - `GlobalSettings::Save()` выводит применённые значения в baking mode;
-- `ConfigBaker` записывает применимые значения в side-specific internal configs;
+- `ConfigBaker` записывает значения всех групп, кроме `Packaging` и `Android`, в side-specific internal configs;
   game settings из `Baking.BootstrapGameSettings` попадают также в меньший
   профиль, который упаковщик встраивает в executables и runtime libraries;
-- `GlobalSettings::Draw()` отображает зарегистрированные setting values;
-- project code, third-party libraries, crash handlers, CI shells и signing tools могут логировать свои inputs;
-- custom setting, признанный неизвестным во время baking, логируется вместе с текущим значением.
+- project code, third-party libraries, crash handlers, CI shells и signing tools могут логировать свои inputs.
 
-Поэтому target-time directives являются default для runtime secrets, production logs и crash attachments требуют независимого redaction review, а settings/debug UI нельзя давать недоверенным операторам. Никогда не тестируйте redaction реальным credential. Используйте уникальный synthetic canary в изолированной lane, затем удалите logs и artifacts этой lane.
+Поэтому target-time directives являются default для runtime secrets, production logs и crash attachments требуют независимого redaction review, а debug UI нельзя давать недоверенным операторам. Никогда не тестируйте redaction реальным credential. Используйте уникальный synthetic canary в изолированной lane, затем удалите logs и artifacts этой lane.
 
 ## Упакуйте и подпишите без копирования credentials
 
@@ -104,13 +102,13 @@ Engine **не** определяет тип credential, не шифрует sett
 
 `Packaging.CodeSigningHook` называет принадлежащий проекту executable. Packager вызывает его как `<hook> <absolute-binary-path>` после binary patching и до создания archive или MSI. Engine не передаёт signing credential аргументом командной строки. Hook получает provider session или credentials из защищённой среды packaging host и должен завершаться ненулевым кодом при ошибке подписи или её проверки.
 
-Путь hook должен быть непосредственно используемым несекретным путём; packager не разрешает в нём `$TARGET_ENV{...}`. Держите executable вне workspace, доступного недоверенной записи, pin или hash его, ограничьте право замены и заставьте его проверять итоговую signature и timestamp. Текущий hook Engine подписывает staged `.exe` и `.dll`; подпись внешнего installer или publication metadata остаётся ответственностью проекта.
+Путь hook не является секретом. Он отсчитывается от основного config и, как любая настройка упаковщика, может быть ссылкой. Держите executable вне workspace, доступного недоверенной записи, pin или hash его, ограничьте право замены и заставьте его проверять итоговую signature и timestamp. Текущий hook Engine подписывает staged `.exe` и `.dll`; подпись внешнего installer или publication metadata остаётся ответственностью проекта.
 
 ### Android
 
-Android release packaging читает `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias` и `Android.KeyPassword` из baked effective target config. Если задан любой member, требуется полный tuple. Затем `package.py` передаёт две строки password в Gradle через `FO_ANDROID_RELEASE_STORE_PASSWORD` и `FO_ANDROID_RELEASE_KEY_PASSWORD`; generated `build.gradle` читает эти environment variables и не содержит passwords.
+Android release packaging читает `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias` и `Android.KeyPassword` из project config с выбранным sub-config и раскрывает их ссылки на машине, где собирается пакет. Если задан любой member, требуется полный tuple. Затем `package.py` передаёт две строки password в Gradle через `FO_ANDROID_RELEASE_STORE_PASSWORD` и `FO_ANDROID_RELEASE_KEY_PASSWORD`; generated `build.gradle` читает эти environment variables и не содержит passwords.
 
-Этот Gradle handoff предотвращает подстановку password в `build.gradle`, но не делает input host-only: конкретный пароль уже прошёл через baked config, а directive `$TARGET_ENV{...}` не разрешается. Поэтому текущий Engine не предоставляет безопасную для production границу Android signing secrets. Оставляйте tuple пустым для development output либо используйте защищённую project-owned стадию Android signing, credentials которой никогда не попадают в authored или baked Engine config.
+Baked-профили не содержат значений `Android.*`, поэтому пароли не попадают ни в `Baking/Metadata`, ни в пакет. Пишите их как `$TARGET_ENV{...}` и задавайте переменные только на защищённом шаге, который собирает релизный пакет. Для development output оставляйте tuple пустым.
 
 Keystore path и key alias встраиваются в generated project и не считаются passwords. Защищайте сам keystore, generated Gradle tree, `GRADLE_USER_HOME`, process memory и worker logs. APK, созданный через fallback к debug key, является development artifact, а не production release.
 
@@ -179,11 +177,11 @@ python BuildTools/docs_validate.py
 1. проверьте authored `.fomain` и выбранный sub-config на literals;
 2. выполните bake и убедитесь, что runtime secrets остаются directives `$TARGET_*` в `Baking/Metadata`, а package credentials отсутствуют;
 3. создайте development package и проверьте generated tree, raw package, archives, logs и manifest;
-4. убедитесь, что Windows signing hook получает credentials из своей защищённой среды, либо проверьте project-owned Android signing stage без помещения секретов в Engine config;
+4. убедитесь, что Windows signing hook и ссылки подписи Android берут credentials из защищённой среды шага упаковки;
 5. установите или разверните, запустите packaged application и проверьте updater/network behavior;
 6. отзовите или удалите synthetic credentials и очистите isolated evidence согласно test policy.
 
-Успешные Engine tests доказывают runtime substitution и текущие границы packager, включая отсутствие Android host-only handoff. Они не доказывают безопасность provider account, runner, secret manager, application log, database, distribution store или incident process.
+Успешные Engine tests доказывают runtime substitution и границы packager, включая передачу паролей Android в Gradle. Они не доказывают безопасность provider account, runner, secret manager, application log, database, distribution store или incident process.
 
 Используйте [Release Operations](operations.md) для preflight целевого хоста, staged rollout, сохранения evidence и rollback. Используйте [Backup and Recovery](backup-and-recovery.md) для зашифрованных recovery sets, доступа restore role, key identifiers и sidecar manifests без секретов. Не помещайте credentials и чувствительный incident material в обе эксплуатационные записи.
 
@@ -193,10 +191,10 @@ python BuildTools/docs_validate.py
 |---|---|
 | Конкретный credential появился в `Baking/Metadata` | замените `$ENV`/`$FILE` на target form и повторите bake из чистого output |
 | Command-line log показывает credential | имя setting и `Common.SecretSettingTokens`; замените значение, поскольку сохраняются другие пути раскрытия arguments |
-| Packaging сообщает об отсутствующем path/file | baked target config или root project config, выбранный sub-config и permissions файла; не помещайте туда secret |
+| Packaging сообщает об отсутствующей переменной, path или file | project config, выбранный sub-config, environment машины, где собирается пакет, и permissions файла; не помещайте secret в config |
 | Android release использует debug key | полный signing tuple из четырёх полей и выбранный package config |
 | Generated Gradle file содержит password | regression реализации packaging; остановитесь и выполните rotation до publication |
-| Windows hook пропущен | literal path `Packaging.CodeSigningHook` в project config и доступность hook file |
+| Windows hook пропущен | `Packaging.CodeSigningHook` в project config с выбранным sub-config и доступность hook file |
 | Signature отсутствует после успешного hook | contract проверки и failure hook и порядок post-sign mutation |
 | Secret появился в logs, artifacts, cache или history | сначала revoke/rotate, ограничьте доступ, сохраните очищенное evidence, затем удалите копии |
 | Недоверенный CI job достигает protected material | workflow event, permissions, environment approval, runner isolation и scope cache/artifact |

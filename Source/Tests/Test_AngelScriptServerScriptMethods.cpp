@@ -361,9 +361,8 @@ namespace ScriptMethodsTest
         Map? observerMap = observer.GetMap();
         if (observerMap is null || observerMap.Id != map.Id) return -17;
 
-        observer.RefreshView();
         observer.RefreshVisibility();
-        target.RefreshView();
+        target.RefreshVisibility();
 
         array<Critter> seen = observer.GetCritters(CritterSeeType::Any, CritterFindType::Any);
 
@@ -576,7 +575,6 @@ namespace ScriptMethodsTest
         array<Item> items = {item};
         cr.SendItems(items);
         cr.SendItems(items, true, true, 1);
-        cr.GetPlayerOfflineTime();
 
         try {
             cr.IsOnline();
@@ -636,35 +634,6 @@ namespace ScriptMethodsTest
         Entity? zero_entity = Game.GetEntity(ZERO_IDENT);
         if (zero_entity !is null) return -6;
 
-        return 0;
-    }
-
-    int TestGameGetAllNpc()
-    {
-        Critter cr1 = Game.CreateCritter("TestCritter".hstr(), false);
-        Critter cr2 = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr1 is null || cr2 is null) return -1;
-
-        // Get all NPCs
-        array<Critter> all_npc = Game.GetAllNpc();
-        if (all_npc.length() < 2) return -2;
-
-        // Get NPCs by proto
-        array<Critter> by_pid = Game.GetAllNpc("TestCritter".hstr());
-        if (by_pid.length() < 2) return -3;
-
-        ProtoCritter proto = Game.GetProtoCritter("TestCritter".hstr());
-        if (proto is null) return -4;
-
-        array<Critter> by_proto = Game.GetAllNpc(proto);
-        if (by_proto.length() < 2) return -5;
-
-        hstring empty_pid;
-        array<Critter> by_empty_pid = Game.GetAllNpc(empty_pid);
-        if (by_empty_pid.length() < 2) return -6;
-
-        Game.DestroyCritter(cr1);
-        Game.DestroyCritter(cr2);
         return 0;
     }
 
@@ -1246,7 +1215,7 @@ namespace ScriptMethodsTest
             critters.insertLast(cr);
         }
 
-        array<Critter> all = Game.GetAllNpc("TestCritter".hstr());
+        array<Critter> all = Game.GetCritters(CritterFindType::NonPlayers);
         if (all.length() < 5) return -10;
 
         Game.DestroyCritters(critters);
@@ -1495,7 +1464,7 @@ namespace ScriptMethodsTest
         Critter cr1 = Game.CreateCritter(proto, false);
         if (cr1 is null) return -2;
 
-        dict<CritterProperty, any> anyProps = {{CritterProperty::LookDistance, 7}};
+        dict<CritterProperty, any> anyProps = {{CritterProperty::ScaleFactor, 7}};
 
         Critter cr2 = Game.CreateCritter("TestCritter".hstr(), false, anyProps);
         if (cr2 is null) return -3;
@@ -1512,7 +1481,7 @@ namespace ScriptMethodsTest
 
     int TestGameCreateCritterInvalidProtoPropsThrows()
     {
-        dict<CritterProperty, any> anyProps = {{CritterProperty::LookDistance, 7}};
+        dict<CritterProperty, any> anyProps = {{CritterProperty::ScaleFactor, 7}};
 
         try {
             Critter cr = Game.CreateCritter("MissingCritter".hstr(), false, anyProps);
@@ -2472,17 +2441,17 @@ namespace ScriptMethodsTest
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
-        cr.SetAsInt(CritterProperty::LookDistance, 9);
-        if (cr.GetAsInt(CritterProperty::LookDistance) != 9) {
+        cr.SetAsInt(CritterProperty::ScaleFactor, 9);
+        if (cr.GetAsInt(CritterProperty::ScaleFactor) != 9) {
             Game.DestroyCritter(cr);
             return -2;
         }
 
-        any look_any = "11";
-        cr.SetAsAny(CritterProperty::LookDistance, look_any);
-        any read_look_any = cr.GetAsAny(CritterProperty::LookDistance);
-        int look_from_any = read_look_any;
-        if (look_from_any != 11) {
+        any scale_any = "11";
+        cr.SetAsAny(CritterProperty::ScaleFactor, scale_any);
+        any read_scale_any = cr.GetAsAny(CritterProperty::ScaleFactor);
+        int scale_from_any = read_scale_any;
+        if (scale_from_any != 11) {
             Game.DestroyCritter(cr);
             return -3;
         }
@@ -2526,7 +2495,7 @@ namespace ScriptMethodsTest
         int baseSize = 0;
         bool isSynced = false;
 
-        Game.GetPropertyInfo(CritterProperty::LookDistance, isDisabled, isVirtual, isDict, isArray, isStringLike, enumName, isInt, isFloat, isBool, baseSize, isSynced);
+        Game.GetPropertyInfo(CritterProperty::ScaleFactor, isDisabled, isVirtual, isDict, isArray, isStringLike, enumName, isInt, isFloat, isBool, baseSize, isSynced);
         if (isDisabled || isVirtual || isDict || isArray || isStringLike) return -1;
         if (!isInt || isFloat || isBool) return -2;
         if (baseSize != 4) return -3;
@@ -2627,27 +2596,27 @@ namespace ScriptMethodsTest
     }
 
     [[PropertyGetter]]
-    int OnLookDistanceGetter(Critter cr)
+    int OnScaleFactorGetter(Critter cr)
     {
-        return cr.LookDistance;
+        return cr.ScaleFactor;
     }
 
     [[PropertySetter]]
-    void OnLookDistanceSetter(Critter cr)
+    void OnScaleFactorSetter(Critter cr)
     {
         PropertySetterCallCount++;
     }
 
     [[PropertySetter]]
-    void OnLookDistanceTransformSetter(Critter cr, CritterProperty prop, int& value)
+    void OnScaleFactorTransformSetter(Critter cr, CritterProperty prop, int& value)
     {
         value += 4;
     }
 
     [[PropertySetter]]
-    int OnInvalidLookDistanceSetter(Critter cr)
+    int OnInvalidScaleFactorSetter(Critter cr)
     {
-        return cr.LookDistance;
+        return cr.ScaleFactor;
     }
 
     int PropertySetterCallCount = 0;
@@ -2656,7 +2625,7 @@ namespace ScriptMethodsTest
     int PropertySetterSyncIsolationError = 0;
 
     [[PropertySetter]] [[Async]]
-    void OnLookDistanceSyncIsolationSetter(Critter cr)
+    void OnScaleFactorSyncIsolationSetter(Critter cr)
     {
         PropertySetterSyncIsolationCallCount++;
 
@@ -2664,7 +2633,7 @@ namespace ScriptMethodsTest
             PropertySetterSyncIsolationError = -12;
             return;
         }
-        if (cr.LookDistance != 41) {
+        if (cr.ScaleFactor != 41) {
             PropertySetterSyncIsolationError = -13;
             return;
         }
@@ -2685,22 +2654,22 @@ namespace ScriptMethodsTest
 
     void TestPropertyGetterNoneThrows()
     {
-        Game.SetPropertyGetter(CritterProperty::None, OnLookDistanceGetter);
+        Game.SetPropertyGetter(CritterProperty::None, OnScaleFactorGetter);
     }
 
     void TestPropertyGetterNonVirtualThrows()
     {
-        Game.SetPropertyGetter(CritterProperty::LookDistance, OnLookDistanceGetter);
+        Game.SetPropertyGetter(CritterProperty::ScaleFactor, OnScaleFactorGetter);
     }
 
     void TestPropertySetterNoneThrows()
     {
-        Game.AddPropertySetter(CritterProperty::None, OnLookDistanceSetter);
+        Game.AddPropertySetter(CritterProperty::None, OnScaleFactorSetter);
     }
 
     void TestPropertySetterInvalidFunctionThrows()
     {
-        Game.AddPropertySetter(CritterProperty::LookDistance, OnInvalidLookDistanceSetter);
+        Game.AddPropertySetter(CritterProperty::ScaleFactor, OnInvalidScaleFactorSetter);
     }
 
     int TestPropertySetterCallback()
@@ -2709,9 +2678,9 @@ namespace ScriptMethodsTest
         if (cr is null) return -1;
 
         PropertySetterCallCount = 0;
-        Game.AddPropertySetter(CritterProperty::LookDistance, OnLookDistanceSetter);
+        Game.AddPropertySetter(CritterProperty::ScaleFactor, OnScaleFactorSetter);
 
-        cr.LookDistance = 31;
+        cr.ScaleFactor = 31;
         if (PropertySetterCallCount != 1) {
             Game.DestroyCritter(cr);
             return -2;
@@ -2723,12 +2692,12 @@ namespace ScriptMethodsTest
 
     void TestPropertySetterTransformEnginePropertyThrows()
     {
-        Game.AddPropertySetter(CritterProperty::LookDistance, OnLookDistanceTransformSetter);
+        Game.AddPropertySetter(CritterProperty::ScaleFactor, OnScaleFactorTransformSetter);
     }
 
     void TestPropertySetterOfEngineIdListThrows()
     {
-        Game.AddPropertySetter(CritterProperty::ItemIds, OnLookDistanceSetter);
+        Game.AddPropertySetter(CritterProperty::ItemIds, OnScaleFactorSetter);
     }
 
     [[Async]]
@@ -2741,12 +2710,12 @@ namespace ScriptMethodsTest
         PropertySetterSyncIsolationTarget = other;
         PropertySetterSyncIsolationCallCount = 0;
         PropertySetterSyncIsolationError = 0;
-        Game.AddPropertySetter(CritterProperty::LookDistance, OnLookDistanceSyncIsolationSetter);
+        Game.AddPropertySetter(CritterProperty::ScaleFactor, OnScaleFactorSyncIsolationSetter);
 
         Game.Sync(cr);
         if (!Game.IsEntityLocked(cr)) return -2;
 
-        cr.LookDistance = 41;
+        cr.ScaleFactor = 41;
         if (PropertySetterSyncIsolationCallCount != 1) return -3;
         if (PropertySetterSyncIsolationError != 0) return PropertySetterSyncIsolationError;
         if (!Game.IsEntityLocked(cr)) return -4;
@@ -3156,14 +3125,6 @@ TEST_CASE("ServerGameCritterQueries")
     SECTION("GetCritterById")
     {
         auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestGameGetCritter"))};
-        REQUIRE(func);
-        REQUIRE(func.Call());
-        CHECK(func.GetResult() == 0);
-    }
-
-    SECTION("GetAllNpc")
-    {
-        auto func {server->FindFunc<int32_t>(get_func("ScriptMethodsTest::TestGameGetAllNpc"))};
         REQUIRE(func);
         REQUIRE(func.Call());
         CHECK(func.GetResult() == 0);
@@ -3719,7 +3680,6 @@ TEST_CASE("ServerMiscScriptOperations")
             auto not_logged_in_player {server->CreateNotLoggedInPlayer(NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected))};
 
             not_logged_in_player->SetName(name);
-            not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
             return not_logged_in_player;
         }};

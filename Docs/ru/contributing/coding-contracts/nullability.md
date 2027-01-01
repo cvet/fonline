@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/nullability.html
 ---
 
 # Nullable-типы
-<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"c36b578f3353cfeff1ad90d0034e83f9455089eb62155d08e38c50d7c93e88e5"} -->
+<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"7c05fc2994a83634632463839a26095226fdebd5acc3d2a8e846a03e6092c513"} -->
 > Документация принадлежит движку. Эта страница задаёт переиспользуемый контракт компилятора, среды выполнения и нативной границы. Анализаторы на стороне проекта могут вводить более строгие правила написания кода, но частью контракта движка они не являются.
 
 Здесь описаны соглашение о значениях, допускающих null, и его проверка во время выполнения в AngelScript, Managed C#, нативных скриптах C++ и на границе с нативным кодом движка. О скриптовой среде выполнения в целом см. [Скриптовый runtime](../../explanation/scripting-runtime/); о том, каким файлам принадлежат экспортированные нативные методы, см. [Карту методов скриптового API](../../reference/script-api/method-ownership.md).
@@ -419,7 +419,7 @@ int m = maybeItem == null ? 0 : maybeItem.Id;            // else-branch narrowed
 **Область проверки:** проверяется каждый **скриптовый handle**, который пересекает границу между скриптом и нативным кодом. Конкретно кодогенерация создаёт проверку, если метатип — один из следующих:
 - имя `///@ ExportEntity` (`Critter`, `Item`, `Map`, `Location`, `Player`, `Game`, `ImGui`) или общий `Entity`,
 - родственный тип сущности (`Abstract<Entity>`, `Proto<Entity>`, `Static<Entity>` — сейчас это `AbstractItem`, `ProtoCritter`, `ProtoItem`, `ProtoLocation`, `ProtoMap`, `StaticItem`),
-- класс `///@ ExportRefType` (`MovingContext`, `MapSpriteHolder`, `SpritePattern`, `FogLayer`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
+- класс `///@ ExportRefType` (`MovingContext`, `MapSpriteHolder`, `VideoPlayback`, `TimeEventContext`, `ServerImage`).
 
 На стороне движка в C++ сюда входят все соответствующие формы указателей (`ptr<Critter>` / `nptr<Critter>`, `ptr<CritterView>` / `nptr<CritterView>`, `ptr<Map>` / `nptr<Map>`, `ptr<ProtoItem>`, `ptr<StaticItem>`, `ptr<MovingContext>`, …). Принадлежность типа проверяет `is_validated_pointer_meta_type(...)` в [../BuildTools/codegen.py](../../../../BuildTools/codegen.py), и только она принимает это решение: кодогенерация считает экспортированные handle `ptr<T>` ненулевыми, а `nptr<T>` — допускающими null. Сырые указатели на handle отвергаются до регистрации.
 

@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"4f681ee59a7a84fafeaf6b7f865d510a75628a9755c367a59a89ca537de4173a"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"24a56c33a16403cdc18bf6ecd59f88dfe3dea29850f18fdb120b9271385e35ef"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript, ошибок compile/load/callback Managed C# и нативных C++ библиотек скриптов. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -108,7 +108,7 @@ Engine отвечает за:
 | Native assertion, C++ exception, signal, SEH failure или lifecycle invariant | Соответствующие нативные символы, исходный лог, затем минимальная нативная цель под отладчиком | Сфокусированный случай `Source/Tests/Test_*.cpp`, если граница переиспользуема. |
 | Ошибка компиляции, binding, remote call или nullability в скрипте | [Scripting Runtime](../explanation/scripting-runtime/) и [Testing](../contributing/testing/) до живого подключения | Минимальная compile/bake fixture или owning test; attach нужен только для вопросов о состоянии выполнения. |
 | Breakpoint, stepping, script stack или local value AngelScript | Development-конфигурация с `AngelScript.DebuggerEnabled = True`, затем профиль подключения `fos` | Проверенная остановка в нужном процессе и нужной ревизии исходников. |
-| Ошибка compiler/analyzer Managed C# | Первая diagnostic `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln` и настроенный набор source/reference/analyzer | Воспроизведите с теми же `ManagedScript.TargetFramework`, SDK, assemblies и generated API. |
+| Ошибка compiler/analyzer Managed C# | Первая diagnostic `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln` и настроенный набор source/reference/analyzer | Воспроизведите с теми же .NET SDK, references и generated API. |
 | Ошибка load, callback, async или lifetime Managed C# | Лог managed baker/runtime и узкий `Test_ManagedScriptBaker` либо `test_managed_*.py` | Сверьте content-hashed assemblies, runtime payload, backend load scope, target role и continuation context до interactive attach. |
 | Ошибка compile, load или callback нативного C++ скрипта | Первая diagnostic компилятора при bake или `ScriptSystemException`, называющее роль и библиотеку; затем native debugger с символами библиотеки | `Source/Tests/Test_NativeScripting.cpp` или сбойный модуль из того же bake. |
 | Смешанное исключение script/native | Сначала unified trace в логе Engine, затем нативный отладчик | Сохранить origin throw и catch site; изолировать переиспользуемую границу нативным тестом. |
@@ -227,7 +227,7 @@ Engine записывает crash diagnostics в свой лог. Сейчас �
 - Процесс загружает библиотеку не из этого каталога. Он восстанавливает копию из resource pack в `NativeScripts/<content hash>/` каталога cache (`Common.CachePath`) и загружает её. Если отладчик не находит PDB, добавьте `Build/Output/` в путь поиска символов. У статически связанной роли библиотеки нет, её символы находятся в символах executable.
 - Библиотека никогда не выгружается и не перезагружается. Чтобы выполнить изменённые модули, повторите bake и перезапустите процесс.
 - Библиотеку и Engine соединяет только граница C. Исключение, покинувшее callback, и ошибка Engine, вернувшаяся в библиотеку, проходят её как текст сообщения. Отчёт показывает стек той стороны, которая бросила исключение заново, поэтому для поиска источника останавливайтесь на C++ throw.
-- `NativeScript.OverrunReportTime` пишет в лог `Script execution overrun` и `Script lock wait overrun` для медленных callback-ов. Процесс, запущенный под native debugger, и Engine, собранный с `FO_DEBUG=1`, их не пишут.
+- `Script.OverrunReportMs` пишет в лог `Script execution overrun` и `Script lock wait overrun` для медленных callback-ов. Процесс, запущенный под native debugger, и Engine, собранный с `FO_DEBUG=1`, их не пишут.
 
 ## Визуализаторы Visual Studio
 
@@ -358,13 +358,13 @@ Recoverable assertion ImGui несёт только строковое выра�
 
 ## Эмуляция сетевой задержки
 
-`Network.ArtificalLags` в миллисекундах (`0` отключает) задерживает как входящие, так и исходящие client batches в `ClientConnection::ProcessConnection`. Каждый batch независимо выбирает `ArtificalLags / 2 .. ArtificalLags`; `Network.ArtificalLagsJitter` добавляет ещё `0 .. jitter` миллисекунд. Эмуляция откладывает delivery, но не ограничивает работу network pump.
+`ClientNetwork.ArtificialLagMs` в миллисекундах (`0` отключает) задерживает как входящие, так и исходящие client batches в `ClientConnection::ProcessConnection`. Каждый batch независимо выбирает задержку от половины этого значения до полного; `ClientNetwork.ArtificialLagJitterMs` добавляет ещё `0 .. jitter` миллисекунд. Эмуляция откладывает delivery, но не ограничивает работу network pump.
 
 Обе настройки клиент читает, когда создаёт соединение. Чтобы сменить задержку работающего клиента, например на один шаг теста, вызовите в клиентском скрипте `Game.SimulateLinkDelay(delayMs, jitterMs)`. Новые значения действуют до следующего вызова, в том числе после переподключения, а нули убирают задержку.
 
 Оба направления нужны для воспроизведения расхождения authority. Inbound delay заставляет клиента поздно узнавать server state, outbound delay — сервер поздно узнавать client actions. Связанные сообщения получают независимые samples, поэтому расхождение создаёт разность задержек, тогда как полностью одинаковая фиксированная задержка сократилась бы. Умеренный base и больший jitter моделируют редкие stalls.
 
-Server-to-client movement содержит `offset_time`, поэтому клиент может fast-forward поздно полученное движение. Приказ клиента несёт время, когда игрок его отдал. Приказ с обычной для канала задержкой `Process_Move` начинает с текущего frame time сервера, поэтому authoritative critter во время ходьбы отстаёт от клиента примерно на one-way delay. Приказ, опоздавший сверх этого не менее чем на `Network.MoveLateCatchUpMinMs`, начинается со своим возрастом на часах. Settings входят в generated compatibility hash; добавление или переименование setting не требует ручного изменения compatibility marker.
+Server-to-client movement содержит `offset_time`, поэтому клиент может fast-forward поздно полученное движение. Приказ клиента несёт время, когда игрок его отдал. Приказ с обычной для канала задержкой `Process_Move` начинает с текущего frame time сервера, поэтому authoritative critter во время ходьбы отстаёт от клиента примерно на one-way delay. Приказ, опоздавший сверх этого не менее чем на `Network.LinkDelayLateMs`, начинается со своим возрастом на часах. Settings входят в generated compatibility hash; добавление или переименование setting не требует ручного изменения compatibility marker.
 
 ## Отладчик AngelScript
 
@@ -444,14 +444,14 @@ Client, server и mapper используют общий UDP discovery port `430
 Разделяйте ошибки Managed C# на четыре слоя. Сохраняйте первый сбой слоя-владельца вместо отладки последнего wrapper exception:
 
 1. **Generation** — проверьте generated `.gen.cs`, `.gen.csproj` и `.gen.sln` в `ManagedScript.GeneratedDir`, а при пустой настройке — в `GeneratedSource/Managed` каталога сборки. Отсутствующий или устаревший native export является проблемой code generation, а не Mono.
-2. **Compilation и analysis** — запустите `CompileManagedScripts` и прочитайте первую diagnostic Roslyn/MSBuild. Проверьте `ManagedScript.TargetFramework`, `ManagedScript.Dirs`, extra sources/references, analyzers, настроенные assemblies и выбранный .NET SDK. Synchronization diagnostics используют IDs `FOSYNC`, описанные в [Скриптах Managed C#](../how-to/scripting/managed-csharp.md).
+2. **Compilation и analysis** — запустите `CompileManagedScripts` и прочитайте первую diagnostic Roslyn/MSBuild. Проверьте `ManagedScript.Dirs`, extra sources/references, analyzers и то, что выбранный .NET SDK собирает `net10.0`, framework всех script assemblies. Synchronization diagnostics используют IDs `FOSYNC`, описанные в [Скриптах Managed C#](../how-to/scripting/managed-csharp.md).
 3. **Bake и delivery** — проверьте ожидаемую target assembly и payload ManagedRuntime в каждом resource pack и выбор target-specific runtime упаковщиком. Отсутствующие assemblies допустимы в намеренно минимальных fixtures Engine; проект с включённым backend должен считать это дефектом packaging/configuration.
 4. **Runtime execution** — по логу managed backend различайте ошибки assembly/load-context, несовпадение bind/hash/count indexed ABI, регистрацию P/Invoke, signature/invocation callback, нарушение scheduler context, synchronization cover и дефекты GC-root/lifetime. Generated hot paths сообщают об ошибке через `CallMethodIndexed`, complex fallback calls сохраняют `CallMethodBoxed`. Оба пути сохраняют исходное native exception в активном managed entry и не позволяют C++ unwind пройти через Mono. До attach сверяйте content hash и роль процесса.
 
 Потенциально ошибочный internal call возвращает error payload, а `Native.cs` выбрасывает `NativeCallException` после выхода Mono из native frame. Место исходного native throw хранится в активной managed entry по идентичности объекта сообщения, не по тексту: одинаковые строки не смешивают ошибки, а moving GC не разрушает связь. При report просматриваются текущая и внешние entries; reflection и aggregate с одной причиной прозрачны, но смысловой managed wrapper сохраняет собственные frames. Если исходная entry завершилась до отложенного report, остаётся только managed-описание ошибки. Сбой после `await` сначала исследуйте на этой границе, а не по более позднему assertion при unwind entry.
 
 Для диагностики transport без managed debugger включите
-`ManagedScript.InteropProbeOnStart` или вызовите engine-owned `InteropProbe` из
+`Script.ManagedInteropProbeOnStart` или вызовите engine-owned `InteropProbe` из
 контролируемого теста. Его `INTEROP-TRANSPORT` checks отделяют доступность
 runtime-invoke/thunk/`UnmanagedCallersOnly` от production dispatch, создания
 wrappers, lookups, GC handles и allocations. Failed checks являются дефектами

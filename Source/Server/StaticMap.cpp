@@ -172,7 +172,7 @@ auto StaticMap::CreateHexField(string_view grid_type) -> unique_ptr<TwoDimension
     if (grid_type == "Chunked") {
         return safe_alloc::make_unique<ChunkedTwoDimensionalGrid<Field, mpos, msize, GameSettings::SERVER_MAP_CHUNK_SIDE>>(_mapSize);
     }
-    if (grid_type == "Dynamic") {
+    if (grid_type == "Dynamic" || grid_type.empty()) {
         return safe_alloc::make_unique<DynamicTwoDimensionalGrid<Field, mpos, msize>>(_mapSize);
     }
 

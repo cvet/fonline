@@ -280,11 +280,6 @@ auto Critter::GetObserverPlayers() const -> vector<refcount_ptr<Player>>
     return players;
 }
 
-auto Critter::GetOfflineTime() const -> timespan
-{
-    return GetControlledByPlayer() && _player.load(std::memory_order_acquire) == nullptr ? _engine->GameTime.GetFrameTime() - _playerDetachTime : timespan::zero;
-}
-
 auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
 {
     if (find_type == CritterFindType::Any) {
@@ -311,7 +306,6 @@ void Critter::MarkIsForPlayer()
 
     SetControlledByPlayer(true);
     SetIsPlayerOffline(true);
-    _playerDetachTime = _engine->GameTime.GetFrameTime();
 
     if (map) {
         map->RefreshCritterPlayerState(this);
@@ -363,8 +357,7 @@ void Critter::AttachPlayer(ptr<Player> player)
 
     player->SetControlledCritter(this);
 
-    // The handlers of these properties find the link whole
-    player->SetLastControlledCritterId(GetId());
+    // The handlers of this property find the link whole
     player->SetControlledCritterId(GetId());
 }
 
@@ -381,7 +374,6 @@ void Critter::DetachPlayer()
     EnsureEntitySynced(player);
 
     UnlinkPlayer(player);
-    _playerDetachTime = _engine->GameTime.GetFrameTime();
 
     // The handlers of these properties find the two parted, and only the observers learn that the critter is offline: the
     // departing player is already unlinked

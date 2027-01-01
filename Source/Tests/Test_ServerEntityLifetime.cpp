@@ -19,7 +19,7 @@ static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
     settings.SetupDefaultSettings();
     settings.ApplyAutoSettings({});
     BakerTests::ApplySelfContainedServerSettings(settings);
-    BakerTests::OverrideSetting(settings.Server.DbStorage, string {"Memory"});
+    BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
     BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
     BakerTests::OverrideSetting(settings.Server.WorkerThreads, int32_t {1});
     BakerTests::OverrideSetting(settings.Common.Packaged, false);
@@ -228,7 +228,7 @@ TEST_CASE("ServerMapGridSelectionPreservesFieldBehavior", "[server][map][grid]")
 TEST_CASE("ServerMapGridTypesRejectInvalidSettings", "[server][map][grid]")
 {
     bool prototype_setting {GENERATE(false, true)};
-    string invalid_type {GENERATE(string {}, string {"static"}, string {"chunked"}, string {"Hash"}, string {"Unknown"})};
+    string invalid_type {GENERATE(string {"static"}, string {"chunked"}, string {"Hash"}, string {"Unknown"})};
     CAPTURE(prototype_setting, invalid_type);
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
     CHECK(settings.Server.ProtoMapGridType == "Dynamic");
@@ -246,6 +246,28 @@ TEST_CASE("ServerMapGridTypesRejectInvalidSettings", "[server][map][grid]")
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE_FALSE(WaitForServerEntityLifetimeStartup(server));
     CHECK(server->IsStartingError());
+}
+
+TEST_CASE("ServerMapGridTypesTakeAnEmptyWordForDynamic", "[server][map][grid]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.ProtoMapGridType, string {});
+    BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, string {});
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), vector<hstring> {server->Hashes.to_hashed_string("LifetimeMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(map);
+
+        mpos hex {1, 1};
+        CHECK(map->IsHexMovable(hex));
+        map->SetHexManualBlock(hex, true, true);
+        CHECK_FALSE(map->IsHexMovable(hex));
+        server->MapMngr.DestroyLocation(loc);
+    }));
 }
 
 TEST_CASE("ServerMapInvalidGridConstructionUnwindsEntityOwner", "[server][map][grid][lifetime]")
@@ -535,8 +557,8 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
             GlobalSettings settings {MakeServerEntityLifetimeSettings()};
             BakerTests::OverrideSetting(settings.Server.ProtoMapGridType, grid_types[numeric_cast<size_t>(proto_mode)]);
             BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, grid_types[numeric_cast<size_t>(instance_mode)]);
-            BakerTests::OverrideSetting(settings.Geometry.MapFreeMovement, true);
-            BakerTests::OverrideSetting(settings.Geometry.MaxPathFindLength, int32_t {500});
+            BakerTests::OverrideSetting(settings.Movement.FreeMovement, true);
+            BakerTests::OverrideSetting(settings.Movement.MaxPathFindLength, int32_t {500});
             auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true, map_size))};
             auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
             REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -867,7 +889,6 @@ TEST_CASE("CritterAttachmentTeardown", "[server][entity][attachments]")
     auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
     auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
     not_logged_in_player->SetName("AttachmentTeardown");
-    not_logged_in_player->SetLastControlledCritterId(ident_t {1});
     auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
     auto master {server->CreateCritter(fn("LifetimeCritter"), false).hold_ref()};
     auto peer {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
@@ -988,7 +1009,6 @@ TEST_CASE("AddCritterCarriesAttachmentState", "[server][entity][attachments]")
     auto test_connection {safe_alloc::make_shared<AttachmentTestConnection>(server->Settings)};
     auto not_logged_in_player {server->CreateNotLoggedInPlayer(test_connection)};
     not_logged_in_player->SetName("AddCritterAttachment");
-    not_logged_in_player->SetLastControlledCritterId(ident_t {1});
     auto player {server->LoginPlayerToNewRecord(not_logged_in_player)};
     auto master {server->CreateCritter(fn("LifetimeCritter"), false).hold_ref()};
     auto peer {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
@@ -1149,7 +1169,7 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
     REQUIRE(static_cast<bool>(map));
 
     auto cr {server->CreateCritter(fn("LifetimeCritter"), true).hold_ref()};
-    cr->SetLookDistance(12);
+    cr->SetScaleFactor(12);
     cr->SetHideSprite(true);
     server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
     server->EntityMngr.MakePersistent(cr, true, true);
@@ -1166,7 +1186,7 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
         Entity::EventCallbackData callback {};
         callback.Callback = [&cr, &callback_called](FuncCallData&) {
             callback_called = cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
-            cr->SetLookDistance(42);
+            cr->SetScaleFactor(42);
             cr->SetHideSprite(false);
             return Entity::EventResult::ContinueChain;
         };
@@ -1178,7 +1198,7 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
         Entity::EventCallbackData teardown_callback {};
         teardown_callback.Callback = [&cr, &teardown_called](FuncCallData&) {
             teardown_called = !cr->IsUnloading() && cr->IsDestroying() && !cr->IsDestroyed();
-            cr->SetLookDistance(77);
+            cr->SetScaleFactor(77);
             return Entity::EventResult::ContinueChain;
         };
         teardown_callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&teardown_called);
@@ -1205,7 +1225,7 @@ TEST_CASE("ServerCritterUnloadPersistsCallbackChanges", "[server][entity][lifeti
 
     auto loaded_cr {server->LoadCritter(cr_id, true)};
     CHECK(loaded_cr->GetId() == cr_id);
-    CHECK(loaded_cr->GetLookDistance() == 42);
+    CHECK(loaded_cr->GetScaleFactor() == 42);
     CHECK_FALSE(loaded_cr->GetHideSprite());
 
     server->UnloadCritter(loaded_cr);
@@ -1225,7 +1245,7 @@ TEST_CASE("ServerCritterFinishDoesNotPersistChangesOrRecreateRecords", "[server]
 
     hstring collection {server->Hashes.to_hashed_string("Critters")};
     auto cr {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref()};
-    cr->SetLookDistance(12);
+    cr->SetScaleFactor(12);
     server->EntityMngr.MakePersistent(cr, true, true);
     ident_t cr_id {cr->GetId()};
     bool callback_called {false};
@@ -1234,9 +1254,9 @@ TEST_CASE("ServerCritterFinishDoesNotPersistChangesOrRecreateRecords", "[server]
     Entity::EventCallbackData callback {};
     callback.Callback = [&server, &cr, &callback_called, &retained_value, collection, cr_id](FuncCallData&) {
         callback_called = cr->IsDestroying() && !cr->IsUnloading() && !cr->IsDestroyed();
-        cr->SetLookDistance(99);
+        cr->SetScaleFactor(99);
         auto doc {server->DbStorage.Get(collection, cr_id)};
-        retained_value = doc["LookDistance"].AsInt64();
+        retained_value = doc["ScaleFactor"].AsInt64();
         return Entity::EventResult::ContinueChain;
     };
     callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&callback_called);
@@ -1246,7 +1266,7 @@ TEST_CASE("ServerCritterFinishDoesNotPersistChangesOrRecreateRecords", "[server]
     REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(cr));
     CHECK(callback_called);
     CHECK(retained_value == 12);
-    CHECK(cr->GetLookDistance() == 99);
+    CHECK(cr->GetScaleFactor() == 99);
     CHECK(cr->IsDestroyed());
     CHECK(server->DbStorage.Get(collection, cr_id).Empty());
     server->DbStorage.WaitCommitChanges();
@@ -3001,7 +3021,6 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         sync.GetContext().SyncEntities(roots);
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
-        observer->SetLookDistance(2);
         observer->SetHex(mpos {0, 0});
         ipos32 subject_hex {10, 10};
 
@@ -3026,7 +3045,6 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
         CHECK(map->GetSpectatorCritterVisibility(player->GetId(), target->GetId()) == server->Hooks.CheckViewMapCritterVisibility(map, observer, mpos {10, 10}, target));
         CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
 
-        observer->SetLookDistance(4);
         player->RefreshViewMapVisibility(map);
         CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()) == server->Hooks.CheckViewMapItemVisibility(map, observer, mpos {10, 10}, item));
         item->SetHidden(true);
@@ -3085,7 +3103,6 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
         sync.GetContext().SyncEntities(roots);
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
-        observer->SetLookDistance(10);
         map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 3, observer);
 
@@ -3163,7 +3180,6 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
         sync.GetContext().SyncEntities(roots);
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
-        observer->SetLookDistance(10);
         target->SetHex(mpos {10, 10});
         map->AddCritter(target);
         player->SetViewMap(map, mpos {10, 10}, 3, observer);
@@ -3251,7 +3267,6 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         sync.GetContext().SyncEntities(roots);
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
-        observer->SetLookDistance(10);
         target->SetHex(mpos {10, 12});
         item->SetNoBlock(false);
         other_item->SetNoBlock(false);
@@ -3357,7 +3372,6 @@ TEST_CASE("MapViewIsRefreshedAgainAfterARefreshThatFailed", "[server][map][obser
         sync.GetContext().SyncEntities(roots);
         observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
         observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
-        observer->SetLookDistance(10);
         item->SetNoBlock(false);
         map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
         player->SetViewMap(map, mpos {10, 10}, 5, observer);

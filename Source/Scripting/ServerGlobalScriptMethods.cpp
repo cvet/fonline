@@ -1703,52 +1703,6 @@ FO_SCRIPT_API void Server_Game_DbRemoveRecord(ptr<ServerEngine> server, hstring 
     }
 }
 
-// Return all non-player critters
-///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server)
-{
-    vector<refcount_ptr<Critter>> npcs {server->CrMngr.GetNonPlayerCritters()};
-    return MakeScriptRefHandleVectorAs<Critter, Critter>(npcs);
-}
-
-// Return non-player critters matching the optional prototype id
-///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, hstring pid)
-{
-    vector<refcount_ptr<Critter>> npcs {server->CrMngr.GetNonPlayerCritters()};
-    vector<ptr<Critter>> result {};
-    result.reserve(npcs.size());
-
-    for (size_t i {0}; i != npcs.size(); i++) {
-        auto cr {npcs[i].as_ptr()};
-
-        if (!pid || pid == cr->GetProtoId()) {
-            result.emplace_back(cr);
-        }
-    }
-
-    return result;
-}
-
-// Return non-player critters matching the given prototype descriptor
-///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Critter>> Server_Game_GetAllNpc(ptr<ServerEngine> server, ptr<ProtoCritter> proto)
-{
-    vector<ptr<Critter>> result {};
-    vector<refcount_ptr<Critter>> npcs {server->CrMngr.GetNonPlayerCritters()};
-    result.reserve(npcs.size());
-
-    for (size_t i {0}; i != npcs.size(); i++) {
-        auto cr {npcs[i].as_ptr()};
-
-        if (proto->GetProtoId() == cr->GetProtoId()) {
-            result.emplace_back(cr);
-        }
-    }
-
-    return result;
-}
-
 // Set the global synchronized game time
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Game_SetSynchronizedTime(ptr<ServerEngine> server, synctime time)
@@ -1758,27 +1712,6 @@ FO_SCRIPT_API void Server_Game_SetSynchronizedTime(ptr<ServerEngine> server, syn
 
     server->GameTime.SetSynchronizedTime(time);
     server->SetSynchronizedTime(time);
-}
-
-// Call a static item script function for a critter and optional used item
-///@ ExportMethod
-FO_SCRIPT_API bool Server_Game_CallStaticItemFunction(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr, ptr<StaticItem> staticItem, FO_LTA_REQUIRES_COVER nptr<Item> usedItem, any_t param)
-{
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(usedItem);
-
-    // The function may unload a runtime static item, which its map then frees
-    auto static_item_holder {staticItem.hold_ref()};
-    ignore_unused(static_item_holder);
-
-    if (!staticItem->StaticScriptFunc) {
-        return false;
-    }
-
-    // All threads share the item, and a function object keeps the result of its call, so every call gets an object of its own
-    auto func {server->FindFunc<bool, ptr<Critter>, ptr<StaticItem>, nptr<Item>, any_t>(staticItem->StaticScriptFunc.GetName().first)};
-
-    return func.Call(cr, staticItem, usedItem, param) && func.GetResult();
 }
 
 // Read the baked content of a prototype map into the cache, now or on a worker thread; a request before that read ends waits for it

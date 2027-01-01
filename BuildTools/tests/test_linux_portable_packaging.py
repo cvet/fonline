@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import foconfig
 import package
 
 
@@ -26,7 +27,9 @@ def packager_fixture(tmp_path: Path):
     Path(packager.target_output_path).mkdir(parents=True)
     packager.logical_file_modes = {}
     packager.resolve_binary_input_dir = lambda arch, variant, name: str(tmp_path / 'input' / arch / name)
-    packager.resolve_game_version = lambda: '0.3.1588'
+    config = foconfig.ConfigParser()
+    config.loadFromLines(['Common.GameVersion = 0.3.1588'])
+    packager.settings = package.PackageSettings(config, str(tmp_path / 'Game.fomain'), '')
     packager.build_tools_path = str(Path(package.__file__).parent)
 
     def binary(input_path, input_name, output_name, extension, *args, **kwargs):

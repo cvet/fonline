@@ -11,16 +11,6 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerMapOperationsTests;
 
-// Without a hook of the project every critter of a map is seen. The hooks of a started server are sealed, so a new object takes
-// their place while the test holds the server
-static void SeeByLookDistance(ptr<ServerEngine> server)
-{
-    std::destroy_at(&server->Hooks);
-    std::construct_at(&server->Hooks);
-
-    server->Hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; });
-}
-
 TEST_CASE("AngelScriptMapItemOperations")
 {
     MAKE_SERVER;
@@ -163,16 +153,6 @@ TEST_CASE("AngelScriptMapCritterOperations")
     SECTION("GetCrittersInRadiusInvalidHexThrows")
     {
         RUN_FUNC_THROWS("MapOpsTest::TestMapGetCrittersInRadiusInvalidHexThrows", "Invalid hex arg");
-    }
-
-    SECTION("GetCrittersWhoSeeHex")
-    {
-        RUN_FUNC("MapOpsTest::TestMapGetCrittersWhoSeeHex");
-    }
-
-    SECTION("GetCrittersWhoSeePath")
-    {
-        RUN_FUNC("MapOpsTest::TestMapGetCrittersWhoSeePath");
     }
 }
 
@@ -732,19 +712,16 @@ TEST_CASE("AngelScriptMapReentrantEvents")
 
     SECTION("CritterAppearedEventMayDestroyTarget")
     {
-        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
     }
 
     SECTION("CritterAppearedEventMayTransferTarget")
     {
-        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
     }
 
     SECTION("CritterDisappearedEventMayTransferTarget")
     {
-        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
     }
 

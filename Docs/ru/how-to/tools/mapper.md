@@ -5,7 +5,7 @@ locale: ru
 document_id: mapper-tools
 permalink: /Docs/ru/how-to/tools/mapper.html
 ---
-<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"e71bc91ff68765f44061f9d034a9dffe5ee851df576cbdf73481ee1c857992eb"} -->
+<!-- docs-translation: {"document_id":"mapper-tools","locale":"ru","source_path":"Docs/en/how-to/tools/mapper.md","source_sha256":"8f2f2a108eba9a9bf6b3e19e68e51da3fb7ce5e46c3723a305ce21cccb271b65"} -->
 # Инструменты Mapper
 
 > Документация движка по переиспользуемым API жизненного цикла Mapper,
@@ -55,7 +55,7 @@ overlay inputs делают captures сравнимыми, но не обеща�
 - загрузкой, отображением, обработкой, сохранением и завершением карт в
   `MapperEngine`;
 - скриптовыми методами `Game.*` на стороне Mapper;
-- внеэкранным режимом хоста `Render.HeadlessWindow`;
+- внеэкранным режимом хоста `Window.Hidden`;
 - управлением камерой, оверлеями, видимостью и прокруткой для автоматизации;
 - чтением PNG-снимков и PNG-диагностикой атласов из render target Mapper;
 - независимым от подсистемы предпросмотром частиц и редактором исходников
@@ -322,7 +322,7 @@ runtime-атласа. Точные цвета и правила времени �
 
 ## Интеграция headless-захвата
 
-`Render.HeadlessWindow=True` создаёт скрытое окно render host, сохраняя
+`Window.Hidden=True` создаёт скрытое окно render host, сохраняя
 графический путь для внеэкранного рисования. Настройка не определяет пакетный
 протокол; этой оркестрацией владеет mapper-скрипт встраивающего проекта.
 
@@ -423,7 +423,7 @@ Script method непосредственно создаёт PNG. Конвейе�
    снимает, выгружает карту и завершает процесс.
 3. Выполните один видимый интерактивный smoke-тест Mapper, чтобы подтвердить
    неизменность поведения редактора.
-4. Выполните один захват с `Render.HeadlessWindow=True` и проверьте размеры и
+4. Выполните один захват с `Window.Hidden=True` и проверьте размеры и
    неоднородность пикселей.
 5. Захватите одно видимое окно приложения platform screenshot tool и проверьте
    наличие требуемых меню и окон инструмента.

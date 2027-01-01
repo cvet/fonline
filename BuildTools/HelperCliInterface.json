@@ -305,7 +305,7 @@
       "owner": "networking",
       "audiences": ["game-developer", "engine-contributor", "ci-maintainer"],
       "invocation_owner": "embedding-project movement playtests and direct developer diagnostics",
-      "description": "Merge Network.MoveSyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports."
+      "description": "Merge Movement.SyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports."
     },
     {
       "id": "helper-cli.check-text-packs",

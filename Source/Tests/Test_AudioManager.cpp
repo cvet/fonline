@@ -250,6 +250,36 @@ namespace AudioManagerDynamicTests
     };
 }
 
+TEST_CASE("AudioManagerIndexesTheFormatsOfTheBuild")
+{
+    using namespace AudioManagerDynamicTests;
+
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+
+    FileSystem resources {};
+    auto data_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("AudioManagerResources")};
+
+    for (string_view name : {"Music/Theme.acm", "Music/Theme.ogg", "Sfx/Shot.wav", "Sfx/Notes.txt"}) {
+        data_source->AddFile(name, "content is not read by the index");
+    }
+
+    resources.AddCustomSource(std::move(data_source));
+
+    TestAudioDevice device {};
+    AudioManager audio {&settings, &resources, &device};
+    CHECK(audio.GetSoundNames().empty());
+
+    audio.IndexFiles();
+
+    vector<string> expected_names {"Sfx/Shot.wav", "Music/Theme.ogg"};
+#if FO_AUDIO_ACM
+    expected_names.emplace_back("Music/Theme.acm");
+#endif
+
+    CHECK(to_vector(audio.GetSoundNames()) == expected_names);
+}
+
 TEST_CASE("AudioManagerDynamicPlacement")
 {
     using namespace AudioManagerDynamicTests;

@@ -21,48 +21,48 @@ def resolve_engine_root() -> Path:
 ENGINE_ROOT = resolve_engine_root()
 
 sys.path.insert(0, str(ENGINE_ROOT / "BuildTools"))
-from example_config_settings import parse_enum_constants, parse_runtime_managed_settings, resolve_enum_constant
+from example_config_settings import parse_runtime_managed_settings
 
 OUTPUT_PATH = PROJECT_ROOT / "FOnlineContentShowcase.fomain"
 
 OVERRIDES = {
     "Common.GameName": "FOnline Content Showcase",
     "Common.GameVersion": "0.1.0",
+    "Common.Languages": "engl russ",
+    "Common.ResourcesPath": "Resources-Baked",
+    "Common.CachePath": "Cache",
+    "Common.PlatformBinariesPath": "PlatformBinaries",
     "Network.ServerPort": "4020",
     "Network.WebSocketPort": "4021",
-    "Client.Language": "engl",
-    "ClientNetwork.ServerHost": "127.0.0.1",
+    "ServerNetwork.DisableNetworking": "False",
     # Throwaway local secure-channel identity, created in the ignored Workspace/ before every bake and run.
     # The server reads its secret at run time; the bake embeds the public pin, so packaged clients need no file
     "ServerNetwork.ChannelSecretKey": "$TARGET_FILE{Workspace/ShowcaseChannel.key}",
     "ClientNetwork.ChannelServerKeys": "$FILE{Workspace/ShowcaseChannel.pub}",
-    "Server.DbStorage": "Memory",
-    "Server.WorkerThreads": "2",
-    "Server.EntityStartId": "11000000001",
-    "Server.EntityIdReserveBatch": "1000",
-    "ServerNetwork.DisableNetworking": "False",
-    "Baking.ForceBaking": "False",
-    "Baking.SingleThreadBaking": "False",
-    "Baking.IgnoreMissingBakerWarning": "False",
-    "Baking.RawCopyFileExtensions": "ttf acm ogg wav ogv json ini",
-    "Baking.ProtoFileExtensions": "fopro fomap",
-    "Baking.BakeLanguages": "engl russ",
-    "Baking.BakeOutput": "Baking",
-    "Common.ResourcesPath": "Resources-Baked",
-    "Common.PlatformBinariesPath": "PlatformBinaries",
-    "Common.CachePath": "Cache",
-    "Baking.ResourcePackCompressLevel": "1",
-    "Baking.BundleCompressLevel": "1",
+    "ClientNetwork.ServerHost": "127.0.0.1",
+    "Geometry.WorldUnitPixels": "40.0",
+    "Window.Width": "1280",
+    "Window.Height": "800",
+    "Window.Resizable": "False",
+    "Render.FrameRateCap": "60",
+    "Render.ImGuiDefaultEffect": "Effects/ImGui_Default.fofx",
+    "Web.AspectFactor": "0.625f",
     "SpriteMesh.Enabled": "False",
     "SpriteMesh.AlphaThreshold": "0",
     "SpriteMesh.MaxTriangles": "4096",
     "SpriteMesh.AreaSavingsWeight": "32.0",
-    "View.ScreenWidth": "1280",
-    "View.ScreenHeight": "800",
-    "Web.AspectFactor": "0.625f",
-    "Render.WindowResizable": "False",
-    "Render.FixedFPS": "60",
-    "Render.ImGuiDefaultEffect": "Effects/ImGui_Default.fofx",
+    "Baking.ForceBaking": "False",
+    "Baking.SingleThreadBaking": "False",
+    "Baking.BakeOutput": "Baking",
+    "Baking.RawCopyFileExtensions": "ttf acm ogg wav ogv json ini",
+    "Baking.ProtoFileExtensions": "fopro fomap",
+    "Packaging.ResourcePackCompressLevel": "1",
+    "Packaging.BundleCompressLevel": "1",
+    "DataBase.Storage": "Memory",
+    "Client.Language": "engl",
+    "Server.WorkerThreads": "2",
+    "Server.EntityStartId": "11000000001",
+    "Server.EntityIdReserveBatch": "1000",
 }
 
 PROJECT_SECTIONS = """
@@ -82,31 +82,28 @@ ServerNetwork.DisableNetworking = True
 [SubConfig]
 Name = ShowcaseSmoke
 Showcase.Automation = True
-Baking.IgnoreMissingBakerWarning = True
-Render.HeadlessWindow = True
+Window.Hidden = True
 Render.NullRenderer = True
-Render.FixedFPS = 30
+Render.FrameRateCap = 30
 Audio.DisableAudio = True
 
 [SubConfig]
 Name = ShowcaseCapture
 Showcase.Automation = True
 Showcase.Capture = True
-Baking.IgnoreMissingBakerWarning = True
-Render.ForceDirect3D = True
-Render.FixedFPS = 60
-View.ScreenWidth = 1280
-View.ScreenHeight = 800
+Render.Backend = Direct3D
+Render.FrameRateCap = 60
+Window.Width = 1280
+Window.Height = 800
 
 [SubConfig]
 Name = ShowcaseCaptureOpenGL
 Showcase.Automation = True
 Showcase.Capture = True
-Baking.IgnoreMissingBakerWarning = True
-Render.ForceOpenGL = True
-Render.FixedFPS = 60
-View.ScreenWidth = 1280
-View.ScreenHeight = 800
+Render.Backend = OpenGL
+Render.FrameRateCap = 60
+Window.Width = 1280
+Window.Height = 800
 
 [ResourcePack]
 Name = Metadata
@@ -222,7 +219,7 @@ def decode_string(value: str) -> str:
     return value
 
 
-def serialize_default(setting: Setting, enum_constants: dict[str, int]) -> str:
+def serialize_default(setting: Setting) -> str:
     values = [decode_string(value) for value in setting.defaults]
     if setting.value_type.startswith("vector<"):
         return " ".join(values)
@@ -230,7 +227,7 @@ def serialize_default(setting: Setting, enum_constants: dict[str, int]) -> str:
         value = values[0]
         if setting.value_type == "bool":
             return "True" if value.lower() == "true" else "False"
-        return resolve_enum_constant(value, enum_constants)
+        return value
     if setting.value_type == "bool":
         return "False"
     if setting.value_type == "string" or setting.value_type.startswith("vector<"):
@@ -241,7 +238,6 @@ def serialize_default(setting: Setting, enum_constants: dict[str, int]) -> str:
 def render_config(engine_root: Path = ENGINE_ROOT) -> str:
     settings = parse_settings(engine_root / "Source/Common/Settings.inc")
     runtime_managed = parse_runtime_managed_settings(engine_root / "Source/Common/Settings.cpp")
-    enum_constants = parse_enum_constants(engine_root / "Source")
     unknown_overrides = sorted(set(OVERRIDES) - {setting.name for setting in settings})
     if unknown_overrides:
         raise ValueError(f"overrides reference unknown settings: {', '.join(unknown_overrides)}")
@@ -261,7 +257,7 @@ def render_config(engine_root: Path = ENGINE_ROOT) -> str:
                 lines.append("")
             lines.append(f"# {group}")
             last_group = group
-        value = OVERRIDES.get(setting.name, serialize_default(setting, enum_constants))
+        value = OVERRIDES.get(setting.name, serialize_default(setting))
         lines.append(f"{setting.name} = {value}" if value else f"{setting.name} =")
 
     lines.extend(["", PROJECT_SECTIONS.rstrip()])

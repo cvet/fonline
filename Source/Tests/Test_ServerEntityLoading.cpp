@@ -20,7 +20,7 @@ static auto MakeEntityLoadingSettings() -> GlobalSettings
     settings.SetupDefaultSettings();
     settings.ApplyAutoSettings({});
     BakerTests::ApplySelfContainedServerSettings(settings);
-    BakerTests::OverrideSetting(settings.Server.DbStorage, string {"Memory"});
+    BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
     BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
     BakerTests::OverrideSetting(settings.Server.WorkerThreads, int32_t {1});
     BakerTests::OverrideSetting(settings.Common.Packaged, false);

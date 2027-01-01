@@ -10,7 +10,6 @@
 #include "EntityProperties.h"
 #include "EntityProtos.h"
 #include "FileSystem.h"
-#include "FogOfWar.h"
 #include "Geometry.h"
 #include "ItemHexView.h"
 #include "MapSprite.h"
@@ -21,8 +20,6 @@
 #include "TwoDimensionalGrid.h"
 
 FO_BEGIN_NAMESPACE
-
-inline constexpr timespan FOG_DEFAULT_TRANSITION_DURATION {std::chrono::milliseconds {150}};
 
 FO_DECLARE_EXCEPTION(MapViewLoadException);
 
@@ -44,65 +41,6 @@ enum class LightFlag : uint16_t
     StopDir5 = 0x80,
     StopDir6 = 0x100,
     StopDir7 = 0x200,
-};
-
-// Map-owned controller that places copies of a named sprite on matching visible hexes until finished or the map is destroyed
-///@ ExportRefType Client RefCounted Export = Finished, EveryHex, InteractWithRoof, CheckTileProperty, TileProperty, ExpectedTilePropertyValue, Finish
-class SpritePattern : public refcounted<SpritePattern>
-{
-public:
-    // Clears the pattern sprites and marks the controller finished; repeated calls are harmless
-    void Finish();
-
-    // Reports whether Finish has stopped this pattern and released its sprite instances
-    bool Finished {};
-    // Positive nonzero X/Y hex intervals used as modulo divisors when selecting placement cells
-    ipos32 EveryHex {1, 1};
-    // Makes hidden roofs suppress the pattern and places matching roof sprites in the roof-particle draw order
-    bool InteractWithRoof {};
-    // Enables the required ground-tile property filter; false currently suppresses all pattern placement
-    bool CheckTileProperty {};
-    // Ground-tile item property read when CheckTileProperty is enabled
-    ItemProperty TileProperty {};
-    // Integer value that the selected ground-tile property must equal for sprite placement
-    int32_t ExpectedTilePropertyValue {};
-    vector<shared_ptr<Sprite>> Sprites {};
-};
-
-// Map-owned fog or traced-zone layer whose shape and compositing parameters are rebuilt from mutable script fields each frame
-///@ ExportRefType Client RefCounted Export = Enabled, Distance, Radius, ExtraLength, TransitionDuration, OvalRoundness, EdgeNoise, Depth, ClearRadius, TintColor, OverlayColor, CenterColor, Traced, CheckShootBlocks, OriginHex, Disposed, Dispose
-class FogLayer : public refcounted<FogLayer>
-{
-public:
-    // Marks this layer for removal during the map's next fog preparation pass; repeated calls are harmless
-    void Dispose() noexcept;
-
-    // Script-tunable configuration (exported as properties)
-    bool Enabled {true}; // Enables shape generation while preserving transition state when toggled
-    int32_t Distance {}; // Zone reach in hexes (traced overlay); 0 = derive from the look distance
-    int32_t Radius {}; // Look radius in hexes; 0 = use the origin critter's look distance
-    int32_t ExtraLength {1}; // Extra look length added to the derived radius
-    timespan TransitionDuration {FOG_DEFAULT_TRANSITION_DURATION}; // Grow/move/shrink morph duration
-    float32_t OvalRoundness {1.0f}; // 0 = raw hexagon, 1 = full smooth oval
-    float32_t EdgeNoise {0.15f}; // Drifting-mist rim ripple strength
-    float32_t Depth {0.15f}; // Extra darkening with distance past the edge
-    float32_t ClearRadius {0.85f}; // Fraction kept crisp before the edge fade (lower = wider border)
-    ucolor TintColor {10, 13, 20, 255}; // Cold dim tint of the unseen area (rgb used; a ignored)
-    ucolor OverlayColor {}; // Traced-overlay (zone) color
-    ucolor CenterColor {}; // Traced-overlay center color
-    bool Traced {}; // Positive traced overlay (attack/observation zone) vs inverse look fog
-    bool CheckShootBlocks {true}; // Includes shoot-blocking map geometry when tracing the fog boundary
-    mpos OriginHex {}; // Origin for a hex-anchored fog (ignored when following a critter)
-    bool Disposed {}; // Script-readable status: true once Dispose() ran or the owning map was destroyed (recreate then)
-
-    // Engine-internal (not exported to script)
-    DrawOrderType DrawOrder {};
-    bool FollowCritter {};
-    ident_t OriginCritterId {};
-    ipos32 OriginWorldPos {}; // Origin's absolute world-pixel pos (camera-independent); anchors edge noise to the world so it flows as the fog moves
-    nptr<RenderEffect> CustomFogEffect {}; // Rasterizes the fog points; null = engine default
-    nptr<RenderEffect> CustomFlushEffect {}; // Flushes the fog to the map; null = engine default
-    FogShape Shape {};
 };
 
 class MapView final : public ClientEntity, public EntityWithProto, public MapProperties
@@ -215,6 +153,8 @@ public:
     void Process();
 
     void DrawMap();
+    // Part of a map-sized target that the flush of one chunk can show, with the margin for shake and refraction
+    static auto GetMapCompositeRect(const irect32& draw_area, isize32 target_size) noexcept -> irect32;
     auto DrawEntitySprite(ptr<ClientEntity> entity, ptr<RenderEffect> effect, ucolor color, int32_t padding) -> bool;
 
     auto FindPath(nptr<CritterHexView> cr, mpos start_hex, mpos& target_hex, int32_t cut, ipos16 target_hex_offset = {}, const function<bool(ptr<const ItemHexView>)>& gag_callback = {}) -> optional<FindPathResult>;
@@ -234,9 +174,6 @@ public:
     auto IsOutsideArea(mpos hex) const -> bool;
 
     void RebuildMap();
-    void RebuildFog();
-    auto AddFog(nptr<CritterView> cr, DrawOrderType draw_order, nptr<RenderEffect> custom_flush_effect) -> ptr<FogLayer>;
-    auto AddFog(mpos hex, DrawOrderType draw_order, nptr<RenderEffect> custom_flush_effect) -> ptr<FogLayer>;
     auto MeasureMapBorders(ptr<const Sprite> spr, ipos32 offset) -> bool;
     auto MeasureMapBorders(ptr<const ItemHexView> item) -> bool;
     void RecacheHexFlags(mpos hex);
@@ -245,7 +182,7 @@ public:
     void ChangeZoom(float32_t new_zoom, fpos32 anchor);
     void InstantZoom(float32_t new_zoom, fpos32 anchor);
 
-    void SetDayColors(ucolor map_color, int32_t map_light_capacity, ucolor global_color, int32_t global_light_capacity);
+    void SetDayColors(ucolor map_color, int32_t map_light_capacity, int32_t global_light_capacity);
     void ScrollToHex(mpos hex, ipos16 hex_offset, int32_t speed, bool can_stop);
     void ApplyScrollOffset(ipos32 offset, int32_t speed, bool can_stop);
     void SetExtraScrollOffset(fpos32 offset);
@@ -304,8 +241,6 @@ public:
 
     auto AddMapSprite(ptr<const Sprite> spr, mpos hex, DrawOrderType draw_order, int8_t draw_order_sub_layer, ipos32 offset, nptr<const ipos32> poffset, nptr<const uint8_t> palpha, nptr<bool> callback) -> ptr<MapSprite>;
 
-    auto RunSpritePattern(string_view name, size_t count) -> nptr<SpritePattern>;
-
     auto IsFastPid(hstring pid) const -> bool;
     auto IsIgnorePid(hstring pid) const -> bool;
     void AddFastPid(hstring pid);
@@ -331,8 +266,8 @@ private:
         bool Valid {};
     };
 
-    void ProcessScroll(timespan step_dt, int32_t steps);
-    void ProcessZoom(timespan step_dt, int32_t steps);
+    void ProcessScroll(int32_t steps);
+    void ProcessZoom(int32_t steps);
     void RefreshMinZoom();
 #if FO_ENABLE_3D
     void ScheduleCritterSprites();
@@ -375,11 +310,8 @@ private:
     void AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden);
     void InvalidateSpriteChain(ptr<Field> field);
 
-    auto HasFogLayers() const noexcept -> bool;
-    void PrepareFogToDraw();
-    void DrawSpritesWithFog(const irect32& draw_area);
-    void DrawFogSlot(const irect32& draw_area, DrawOrderType draw_order);
-    auto GetMapCompositeRect(const irect32& draw_area) const -> irect32;
+    void DrawSpriteLayers(const irect32& draw_area);
+    void PrepareIndoorMaskTarget();
 
     void UpdateTransparentEgg(TransparentEggSlot slot);
     void UpdateTransparentEggs();
@@ -418,6 +350,7 @@ private:
     vector<refcount_ptr<CritterHexView>> _critters {};
     unordered_map<ident_t, ptr<CritterHexView>> _crittersMap {};
 #if FO_ENABLE_3D
+    int32_t _modelQuality {};
     ModelSpriteBudget _spriteBudget {};
     array<ModelSpriteRotation, 7> _spriteRotations {};
 #endif
@@ -454,7 +387,7 @@ private:
 
     nptr<RenderTarget> _rtMap {};
     nptr<RenderTarget> _rtIndoorMask {}; // Currently-hidden-roof alpha mask; tells the weather shader where the player can see inside and should not be visually obstructed by snow/rain/dust
-    nptr<RenderTarget> _rtLight {}; // Lighting and fog intermediate target
+    nptr<RenderTarget> _rtLight {}; // Lighting accumulation target
     optional<irect32> _currentRenderDrawArea {};
 
     isize32 _maxScroll {};
@@ -468,9 +401,6 @@ private:
     int32_t _wVisible {};
     int32_t _hVisible {};
     vector<ViewField> _viewField {};
-
-    static constexpr size_t FOG_SLOT_COUNT {static_cast<size_t>(DrawOrderType::Last) + 1};
-    array<vector<refcount_ptr<FogLayer>>, FOG_SLOT_COUNT> _fogs {};
 
     vector<ucolor> _hexTargetLight {};
     nanotime _hexLightTime {};
@@ -499,7 +429,6 @@ private:
 
     unordered_set<hstring> _fastPids {};
     unordered_set<hstring> _ignorePids {};
-    vector<refcount_ptr<SpritePattern>> _spritePatterns {};
 };
 
 FO_END_NAMESPACE

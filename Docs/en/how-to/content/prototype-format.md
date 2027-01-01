@@ -301,11 +301,20 @@ void Function(Map map, bool firstTime)
 void Function(Location location, bool firstTime)
 ```
 
-The property's `ScriptFuncType` metadata selects the exact signature. During server baking, `BaseBaker::ValidateProperties()` resolves every non-empty callback and rejects a missing function or mismatched signature. The signature check for these four init functions has no extra attribute test. The function still needs to be registered under that name. A delegate cannot be stored as the name.
+The property's `ScriptFuncType` flag declares the exact signature as a callback type, for example `callback(void, Item, bool)` for `Item.InitScript`. During server baking, `BaseBaker::ValidateProperties()` looks up every non-empty name in prototypes and map entities and rejects a missing function or a mismatched signature. The result, the number of arguments and every argument type must match, including `&` on a by-reference argument. Nullability is not compared, and the check requires no attribute. The function still needs to be registered under that name. A delegate cannot be stored as the name.
 
 - In AngelScript the [tonic example](../mechanics/data-driven-item.md) declares the global function `DataDrivenItem::InitRemedy` without a marker.
 - In [Managed C#](../scripting/managed-csharp.md), mark the `internal static` method with `[ItemInit]`, `[CritterInit]`, `[MapInit]` or `[LocationInit]` to register it during `InitializeEarly`. The built-in registrar uses `TypeName::MethodName`, without the C# namespace. A correctly typed method alone will not register itself.
-- A static map fixture has a separate path. `MapManager::ReadStaticMap` binds `StaticScript` and `TriggerScript` for static items. Their checks require `ItemStatic` and `ItemTrigger` respectively. Use a dynamic placement for an ordinary item's initialization and lifetime.
+
+A project can declare its own function properties with the same flag:
+
+```text
+///@ Property Item Server hstring UseScript Mutable Persistent ScriptFuncType = callback(bool, Critter, Item)
+```
+
+The value must be a single `hstring`, not an array or a dictionary. A type in the signature that the owning side does not know stops the metadata bake with the file and line of the declaration. The Engine checks the authored names of `Server` and `Common` properties and leaves the calls to project scripts. In Managed C#, register the methods with a project marker attribute from a `[ScriptFuncRegistrar]` method.
+
+A static map item has no initialization step, so its `InitScript` is never called. Use a dynamic placement for an item that needs one.
 
 `CallInit` marks the entity initialized and fires the corresponding `Game.On*Init` event before invoking `InitScript`. A callback that destroys the entity prevents the later steps. A function name that cannot be resolved at runtime is a hard `ScriptException`; the engine does not silently skip it. The initialized flag is already set, so this remains the documented entity-lifecycle `Basic` guarantee rather than a rollback. An exception thrown by the script body itself is reported by `ScriptFunc::Call` and converted to a `false` result instead of propagating from the script body.
 

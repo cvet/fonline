@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/lifecycle-and-concurrency.html
 ---
 
 # Жизненный цикл и конкурентность скриптов
-<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"4e1dea1666c02f6dbb23ef5b3029c65ce409e6a84ce4f978554d33bfceaf72bb"} -->
+<!-- docs-translation: {"document_id":"script-lifecycle-concurrency","locale":"ru","source_path":"Docs/en/how-to/scripting/lifecycle-and-concurrency.md","source_sha256":"b8e1046a80b39bc5fd2a9a266618f752f380c5e73f33bd6b54211ae43fa6038e"} -->
 > Документация движка. Это руководство описывает переиспользуемое поведение lifecycle и concurrency, общее для всех скриптовых backend, а затем явно называет правила каждого: AngelScript — в основном тексте, Managed C# и Native C++ — в отдельных разделах. Модули проекта, gameplay policies и проектные synchronization helpers принадлежат подключающей игре.
 
 ## Назначение
@@ -437,13 +437,12 @@ acquisition возвращённый handle уже может относитьс
 сущность до вставки в массив backend. Это владение не добавляет entity cover
 и не меняет существующих требований доступа у фильтров.
 
-Другие фильтры `Game.GetCritters` и все перегрузки `Game.GetAllNpc` читают mutable
-состояние кандидатов. Вызывающий должен заранее покрыть каждого криттера в snapshot
-реестра, включая исключённых фильтром принадлежности игроку или prototype кандидатов.
-Отсутствие cover вызывает обычное script exception до защищённого native property
-read; scan не получает отсутствующий lock. Для выборочной работы начните с `Any`,
-явно получите cover нужных сущностей и фильтруйте только при удержании необходимого
-им cover.
+Фильтры `Players` и `NonPlayers` у `Game.GetCritters` читают mutable состояние
+кандидатов. Вызывающий должен заранее покрыть каждого криттера в snapshot реестра,
+включая кандидатов, которых фильтр отбрасывает. Отсутствие cover вызывает обычное
+script exception до защищённого native property read; scan не получает
+отсутствующий lock. Для выборочной работы начните с `Any`, явно получите cover
+нужных сущностей и фильтруйте только при удержании необходимого им cover.
 
 ### Cover нативного входа
 

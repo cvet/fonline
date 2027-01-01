@@ -15,6 +15,8 @@ FO_DISABLE_WARNINGS_POP()
 
 FO_BEGIN_NAMESPACE
 
+static constexpr int32_t DB_JSON_INDENT {4};
+
 class DbJson final : public DataBaseImpl
 {
 public:
@@ -25,8 +27,7 @@ public:
 
     explicit DbJson(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
-        _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)},
-        _jsonIndent {db_settings->DataBase.JsonIndent}
+        _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)}
     {
         (void)fs::create_directories(_storageDir);
         StartCommitThread();
@@ -145,7 +146,7 @@ protected:
 
         nlohmann::json pretty_json {};
         pretty_json = DataBaseSerialization::ToJson(doc);
-        auto pretty_json_dump {pretty_json.dump(_jsonIndent > 0 ? _jsonIndent : -1)};
+        auto pretty_json_dump {pretty_json.dump(DB_JSON_INDENT)};
 
         FO_VERIFY_AND_THROW(pretty_json_dump.size() <= DataBaseSerialization::MAX_DOCUMENT_BYTES, "Database document size limit exceeded", pretty_json_dump.size());
 
@@ -182,7 +183,7 @@ protected:
             existing.Assign(key, value.Copy());
         }
 
-        auto pretty_json_dump {DataBaseSerialization::ToJson(existing).dump(_jsonIndent > 0 ? _jsonIndent : -1)};
+        auto pretty_json_dump {DataBaseSerialization::ToJson(existing).dump(DB_JSON_INDENT)};
 
         FO_VERIFY_AND_THROW(pretty_json_dump.size() <= DataBaseSerialization::MAX_DOCUMENT_BYTES, "Database document size limit exceeded", pretty_json_dump.size());
 
@@ -253,7 +254,6 @@ private:
 
     mutable mutex _storageLocker {};
     string _storageDir {};
-    int32_t _jsonIndent {};
 };
 
 auto DataBaseJson::Create(ptr<DataBaseSettings> db_settings, string_view storage_dir, DataBasePanicCallback panic_callback) -> unique_ptr<DataBaseImpl>

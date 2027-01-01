@@ -16,12 +16,12 @@ ClientConnection::ClientConnection(ptr<ClientNetworkSettings> settings, Resource
     _resourceMode {resource_mode},
     _netIn(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _netOut(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
-    _downlinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}}
+    _downlinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}}
 {
     _connectCallback = [](auto&&) FO_DEFERRED { };
     _disconnectCallback = []() FO_DEFERRED { };
 
-    SetArtificalLag(_settings->Network.ArtificalLags, _settings->Network.ArtificalLagsJitter);
+    SetArtificialLag(_settings->ClientNetwork.ArtificialLagMs, _settings->ClientNetwork.ArtificialLagJitterMs);
 
     AddMessageHandler(NetMessage::Disconnect, [this]() FO_DEFERRED { Disconnect(); });
     AddMessageHandler(NetMessage::Ping, [this]() FO_DEFERRED { Net_OnPing(); });
@@ -45,14 +45,14 @@ void ClientConnection::AddMessageHandler(NetMessage msg, MessageCallback handler
     _handlers.emplace(msg, std::move(handler));
 }
 
-void ClientConnection::SetArtificalLag(int32_t lag_ms, int32_t jitter_ms)
+void ClientConnection::SetArtificialLag(int32_t lag_ms, int32_t jitter_ms)
 {
     // A negative value builds a distribution whose lower bound exceeds its upper bound, which is undefined
     // rather than merely odd
-    FO_VERIFY_AND_THROW(lag_ms >= 0 && jitter_ms >= 0, "Artifical lag must not be negative", lag_ms, jitter_ms);
+    FO_VERIFY_AND_THROW(lag_ms >= 0 && jitter_ms >= 0, "Artificial lag must not be negative", lag_ms, jitter_ms);
 
-    _artificalLag = lag_ms;
-    _artificalLagJitter = jitter_ms;
+    _artificialLag = lag_ms;
+    _artificialLagJitter = jitter_ms;
 }
 
 void ClientConnection::QueueRemoteCall(hstring name, nptr<const uint8_t> data, size_t size)
@@ -211,10 +211,10 @@ void ClientConnection::ProcessConnection()
     // no other way to tell. Any arriving data proves it alive, so a large portion ahead of the answer is no silence
     bool awaits_answer {_pingTime || (_channel && !_channel->IsEstablished())};
 
-    if (awaits_answer && _settings->ClientNetwork.PingTimeout != 0 && !is_run_in_debugger()) {
+    if (awaits_answer && _settings->ClientNetwork.PingTimeoutMs != 0 && !is_run_in_debugger()) {
         nanotime silent_since {std::max(_pingTime, _lastReceiveTime)};
 
-        if (nanotime::now() - silent_since >= std::chrono::milliseconds {_settings->ClientNetwork.PingTimeout}) {
+        if (nanotime::now() - silent_since >= std::chrono::milliseconds {_settings->ClientNetwork.PingTimeoutMs}) {
             logging::write(logging::type::warning, "Connection lost: the server has sent nothing for {} ms", (nanotime::now() - silent_since).to_ms<int32_t>());
             Disconnect();
             return;
@@ -238,7 +238,7 @@ void ClientConnection::ProcessConnection()
             }
 #endif
 
-            if (_settings->ClientNetwork.DebugNet) {
+            if (_settings->ClientNetwork.LogMessages) {
                 _msgCount++;
                 logging::write("{}) Input net message {}", _msgCount, msg);
             }
@@ -263,7 +263,7 @@ void ClientConnection::ProcessConnection()
 
     bool handshake_sent {_channel && _channel->IsEstablished()};
 
-    if (handshake_sent && _netOut.IsEmpty() && !_pingTime && _settings->ClientNetwork.PingPeriod != 0 && nanotime::now() >= _pingCallTime) {
+    if (handshake_sent && _netOut.IsEmpty() && !_pingTime && _settings->ClientNetwork.PingPeriodMs != 0 && nanotime::now() >= _pingCallTime) {
         _netOut.StartMsg(NetMessage::Ping);
         _netOut.Write(false);
         _netOut.Write(nanotime::now().milliseconds());
@@ -354,8 +354,8 @@ void ClientConnection::ResetConnectionState() noexcept
     _pingCallTime = nanotime::zero;
     _downlinkDelay.Reset();
     _lastReceiveTime = nanotime::zero;
-    _artificalInboundLagTime.reset();
-    _artificalOutboundLagTime.reset();
+    _artificialInboundLagTime.reset();
+    _artificialOutboundLagTime.reset();
     _inboundDeadline.reset();
     _netIn.ResetBuf();
     _netOut.ResetBuf();
@@ -398,18 +398,18 @@ void ClientConnection::SendData()
 
 auto ClientConnection::IsInboundLagged() -> bool
 {
-    return IsArtificalLagPending(_artificalInboundLagTime, _netIn.NeedProcess());
+    return IsArtificialLagPending(_artificialInboundLagTime, _netIn.NeedProcess());
 }
 
 auto ClientConnection::IsOutboundLagged() -> bool
 {
     bool has_data {!_netOut.IsEmpty() || !_sealedOut.empty() || (_channel && _channel->HasHandshakeOutput())};
-    return IsArtificalLagPending(_artificalOutboundLagTime, has_data);
+    return IsArtificialLagPending(_artificialOutboundLagTime, has_data);
 }
 
-auto ClientConnection::IsArtificalLagPending(optional<nanotime>& deadline, bool has_data) -> bool
+auto ClientConnection::IsArtificialLagPending(optional<nanotime>& deadline, bool has_data) -> bool
 {
-    if ((_artificalLag == 0 && _artificalLagJitter == 0) || !has_data) {
+    if ((_artificialLag == 0 && _artificialLagJitter == 0) || !has_data) {
         deadline.reset();
         return false;
     }
@@ -417,10 +417,10 @@ auto ClientConnection::IsArtificalLagPending(optional<nanotime>& deadline, bool 
     if (!deadline.has_value()) {
         // Both values are free-form milliseconds, so accumulate wide enough that their sum cannot
         // overflow before the duration is built
-        int64_t lag_ms {_randomGenerator.next_between(_artificalLag / 2, _artificalLag)};
+        int64_t lag_ms {_randomGenerator.next_between(_artificialLag / 2, _artificialLag)};
 
-        if (_artificalLagJitter != 0) {
-            lag_ms += _randomGenerator.next_between(0, _artificalLagJitter);
+        if (_artificialLagJitter != 0) {
+            lag_ms += _randomGenerator.next_between(0, _artificialLagJitter);
         }
 
         deadline = nanotime::now() + std::chrono::milliseconds {lag_ms};
@@ -548,7 +548,7 @@ void ClientConnection::Net_OnPing()
         nanotime time {nanotime::now()};
         _ping = (time - _pingTime).to_ms<int32_t>();
         _pingTime = nanotime::zero;
-        _pingCallTime = time + std::chrono::milliseconds(_settings->ClientNetwork.PingPeriod);
+        _pingCallTime = time + std::chrono::milliseconds(_settings->ClientNetwork.PingPeriodMs);
     }
     else {
         _netOut.StartMsg(NetMessage::Ping);

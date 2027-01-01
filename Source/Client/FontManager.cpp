@@ -750,7 +750,6 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
     }
 
     auto font {GetFont(format.Font)};
-    color = _sprMngr->ApplyColorBrightness(color);
     auto fi {GetOrFormat(format, format.Font, rect, color, FormatMode::Draw, str)};
 
     auto flags {format.Flags};
@@ -771,7 +770,6 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
                     color = ucolor {fi->TextColor[numeric_cast<size_t>(i)], color.comp.a};
                 }
 
-                color = _sprMngr->ApplyColorBrightness(color);
                 break;
             }
         }
@@ -802,8 +800,6 @@ void FontManager::DrawText(irect32 rect, string_view str, ucolor color, TextForm
                 else {
                     color = ucolor {new_color, color.comp.a};
                 }
-
-                color = _sprMngr->ApplyColorBrightness(color);
             }
         }
 

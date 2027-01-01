@@ -283,11 +283,8 @@ namespace LocEntity
         Critter cr3 = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr1 is null || cr2 is null || cr3 is null) return -1;
 
-        array<Critter> npcs = Game.GetAllNpc();
+        array<Critter> npcs = Game.GetCritters(CritterFindType::NonPlayers);
         if (npcs.length() < 3) return -2;
-
-        array<Critter> byProto = Game.GetAllNpc("TestCritter".hstr());
-        if (byProto.length() < 3) return -3;
 
         Game.DestroyCritter(cr3);
         Game.DestroyCritter(cr2);
@@ -577,17 +574,17 @@ namespace LocEntity
     }
 
     // Self-entity callbacks the native time-event tests fire through the manager. They record their
-    // effect on the critter's LookDistance so C++ can observe that the dispatch really happened
+    // effect on the critter's ScaleFactor so C++ can observe that the dispatch really happened
     void OnCritterTickTimer(Entity self)
     {
         Critter cr = cast<Critter>(self);
-        cr.LookDistance = cr.LookDistance + 1;
+        cr.ScaleFactor = cr.ScaleFactor + 1;
     }
 
     void OnCritterThrowingTimer(Entity self)
     {
         Critter cr = cast<Critter>(self);
-        cr.LookDistance = cr.LookDistance + 1000;
+        cr.ScaleFactor = cr.ScaleFactor + 1000;
         throw("Time event callback failure for the native dispatch test");
     }
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/troubleshooting/setup.html
 ---
 
 # Устранение неполадок настройки проекта
-<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"360a9b20ad87a57f317a3c7ad4bcd1a9825cc9a2847bb94786319bf16f6a5a8d"} -->
+<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"a18250fd6fe4224cd59844a6e8396af14dccc1ee0606292a1da736acd44e242c"} -->
 Эта страница сопоставляет сбои, с которыми новый игровой проект сталкивается
 между чистой машиной и первой зелёной сборкой, с их причинами и способами
 исправления. Каждая запись приводит сообщение дословно в том виде, в каком его
@@ -339,7 +339,7 @@ Build hash file <path> has wrong hash
 1. Пересоберите и перезапеките из единого чистого состояния: повторите configure, пересоберите цели, выполните `ForceBakeResources`.
 2. Разверните пакеты сервера в `Common.ResourcesPath` и клиентский дистрибутив в его дочернем каталоге `Client` вместе.
 3. После переключения коммитов повторите configure и пересоберите проект до нового запекания. `FO_BUILD_HASH` вкомпилирован в бинарные файлы и записывается в маркеры запекания, поэтому более старый бинарный файл не может завершить более новое запекание.
-4. Сохраняйте `Network.ForceMetadataVersion` для имитации устаревшего клиента в тестах; это не исправление.
+4. Сохраняйте `ClientNetwork.ForceMetadataVersion` для имитации устаревшего клиента в тестах; это не исправление.
 
 При локальном запуске перед пересборкой сверьте фактические каталоги.
 Путь к конфигурации и путь к результатам сборки ресурсов определяются
@@ -459,7 +459,7 @@ Invalid boolean environment override FO_MANAGED_SCRIPTING='maybe'. Use 1/0, ON/O
 | Симптом | Страница |
 | --- | --- |
 | `ConfigBakerException: Main config baking error`, `Nothing was built in the module`, отсутствие `WorldTime` или `GuiScreens`, `[starter-smoke] server timed out` | [Первый headless-проект FOnline](../tutorials/first-project.md#устранение-неполадок) |
-| `Config file not found`, `Sub config not found`, `Resource pack name not specified`, опечатка, ставшая пользовательской настройкой | [Конфигурация игрового проекта](../how-to/build/project-configuration.md#частые-ошибки) |
+| `Config file not found`, `Sub config not found`, `Resource pack name not specified`, `Setting is refused`, `Setting does not accept this word`, опечатка, ставшая пользовательской настройкой | [Конфигурация игрового проекта](../how-to/build/project-configuration.md#частые-ошибки) |
 | Сгенерированный исходный код не компилируется, инкрементальные ресурсы остаются устаревшими, стороны метаданных расходятся | [Работа с генерируемым содержимым](../how-to/build/generated-content.md#восстановление) |
 | Падения, трассировки стека, отладчик скриптов и сбои загрузки Managed C# | [Нативная отладка, AngelScript и Managed C#](debugging.md) |
 | Подготовка toolchain для Web и Android | Руководства по сборке для [Web](../how-to/platforms/web-debugging.md) и [Android](../how-to/platforms/android-debugging.md) |

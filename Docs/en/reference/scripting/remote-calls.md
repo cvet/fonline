@@ -133,7 +133,7 @@ Rules enforced by `MetadataBaker` include:
 - arguments are comma-separated;
 - `?` is recorded separately from the resolved type.
 - an argument may start with a bracketed list of its own limits; each limit must name a node the argument type has, as in the table above, and appears at most once per argument. `MaxCollectionSize` and limits such as `Item.MaxCount` are unknown and fail the bake;
-- a limit value is a positive integer or the `Group.Name` of an integer setting: an engine setting or a `///@ Setting` whose target is `Common` or the call's receiving side; when the bake configuration sets that setting, its value must be a positive integer too;
+- a limit value is a positive integer or the `Group.Name` of an integer setting that the call's receiving side has: an engine setting or a `///@ Setting` whose [role](../settings/configuration-and-data-sources.md#recipients-of-a-group) or target is `Common` or that side; when the bake configuration sets that setting, its value must be a positive integer too;
 - `0` is rejected, and an omitted limit leaves that node without its own limit;
 - a `Server` call must bound every level of every argument: each collection declares `MaxCount`, a nested array also `Value.MaxCount`, and each string or ref-type value declares `MaxBytes` at its own node, such as `Item.MaxBytes` for the items of `string[]`. A whole-argument `MaxBytes` does not replace them; on a collection it only narrows the bound they give. Only a `Client` call, which the trusted server sends, may leave a node unbounded;
 - nothing may follow the closing parenthesis. Limits written there before per-argument limits existed fail the bake with a message that names the new form.
@@ -282,8 +282,8 @@ The server monitors each connection independently with these `ServerNetwork` set
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `RemoteCallWarningTimeMs` | `1000` | Warn when an unfinished inbound RPC or a complete queued input frame reaches this age. |
-| `RemoteCallDisconnectTimeMs` | `30000` | Disconnect that client when either age reaches this threshold. |
-| `RemoteCallWarningIntervalMs` | `10000` | Minimum interval between warnings on one connection; `0` warns once per continuous violating episode. |
+| `RemoteCallTimeoutMs` | `30000` | Disconnect that client when either age reaches this threshold. |
+| `RemoteCallWarningPeriodMs` | `10000` | Minimum period between warnings on one connection; `0` warns once per continuous violating episode. |
 | `MaxPendingRemoteCalls` | `256` | Maximum accepted unfinished handlers on one connection; reject the next call and disconnect before invoking it. |
 
 Zero disables each age reaction or the pending-count ceiling independently.

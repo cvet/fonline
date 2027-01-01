@@ -154,7 +154,7 @@ def _validate_sources(root: Path, raw: object) -> dict[str, object]:
 def _extract_setting_defaults(root: Path, settings_path: str) -> dict[str, object]:
     text = (root / settings_path).read_text(encoding="utf-8")
     bake_match = re.search(
-        r'SETTING\(vector<string>, Baking, BakeLanguages,\s*(?P<defaults>[^;]+)\);',
+        r'SETTING\(vector<string>, Common, Languages,\s*(?P<defaults>[^;]+)\);',
         text,
     )
     client_match = re.search(
@@ -171,14 +171,14 @@ def _extract_setting_defaults(root: Path, settings_path: str) -> dict[str, objec
         raise ValueError("unable to derive Baking.ProtoTextPacks from Settings.inc")
     bake_defaults = re.findall(r'"([^"]+)"', bake_match.group("defaults"))
     if not bake_defaults:
-        raise ValueError("Baking.BakeLanguages must declare at least one default")
+        raise ValueError("Common.Languages must declare at least one default")
     proto_pack_defaults = re.findall(r'"([^"]+)"', proto_packs_match.group("defaults"))
     if not proto_pack_defaults or not all(
         re.fullmatch(r"[A-Za-z0-9_]+:[A-Za-z0-9_]+", item) for item in proto_pack_defaults
     ):
         raise ValueError("Baking.ProtoTextPacks defaults must be Type:Pack entries")
     return {
-        "Baking.BakeLanguages": bake_defaults,
+        "Common.Languages": bake_defaults,
         "Baking.ProtoTextPacks": proto_pack_defaults,
         "Client.Language": client_match.group("default"),
     }
@@ -557,10 +557,10 @@ def _render_languages(model: dict[str, object]) -> str:
         ("Setting", "Source default", "Meaning"),
         [
             (
-                "`Baking.BakeLanguages`",
+                "`Common.Languages`",
                 ", ".join(
                     docs_cli._code(item)
-                    for item in settings["Baking.BakeLanguages"]
+                    for item in settings["Common.Languages"]
                 ),
                 "Ordered output languages; the first is the normalization base.",
             ),
@@ -597,7 +597,7 @@ def _render_proto_text(model: dict[str, object]) -> str:
             "",
             "The complete key is the type's text pack, prototype id, optional Key2, "
             "and optional Key3. Omitting the language selects the first configured "
-            "BakeLanguages entry.",
+            "`Common.Languages` entry.",
             "",
             "The same texts may live in any raw text file of that language when the "
             "project registers a raw text binder (`TextBakingRules::SetRawTextBinder` "
@@ -778,8 +778,8 @@ RUSSIAN_REPLACEMENTS = {
     "Initial current-language pack loaded by the client.": "Начальный пакет текущего языка, загружаемый клиентом.",
     "Prototype-localized text is authored inside any valid prototype section:":
         "Локализованный текст прототипа задаётся внутри любой допустимой секции прототипа:",
-    "The complete key is the type's text pack, prototype id, optional Key2, and optional Key3. Omitting the language selects the first configured BakeLanguages entry.":
-        "Полный ключ состоит из текстового пакета типа, id прототипа, необязательного Key2 и необязательного Key3. Если язык опущен, выбирается первый настроенный элемент `BakeLanguages`.",
+    "The complete key is the type's text pack, prototype id, optional Key2, and optional Key3. Omitting the language selects the first configured `Common.Languages` entry.":
+        "Полный ключ состоит из текстового пакета типа, id прототипа, необязательного Key2 и необязательного Key3. Если язык опущен, выбирается первый настроенный элемент `Common.Languages`.",
     "## Prototype text packs": "## Текстовые пакеты прототипов",
     "The generated API reference owns the exact exported signatures. This page explains selection, missing-data behavior, and side availability.":
         "Точными экспортируемыми сигнатурами владеет сгенерированный справочник API. Эта страница описывает выбор, поведение при отсутствии данных и доступность по сторонам.",

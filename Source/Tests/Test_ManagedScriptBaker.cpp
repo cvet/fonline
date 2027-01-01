@@ -244,6 +244,15 @@ static auto MakeManagedGeneratedCs(string_view body) -> string
         .str();
 }
 
+// For tests of what the baker generates around the build: no compiler runs
+static auto MakeDryRunContext(BakerTests::TestRig& rig, BakeCheckerCallback bake_checker = BakeCheckerCallback {}) -> shared_ptr<BakingContext>
+{
+    BakingContextOptions options {rig.MakeContextOptions("TestPack", std::move(bake_checker))};
+    options.DryRun = true;
+
+    return safe_alloc::make_shared<BakingContext>(std::move(options));
+}
+
 struct ManagedAssemblyImageShape
 {
     bool Pe32Plus {};
@@ -1000,10 +1009,6 @@ TEST_CASE("ManagedScriptBaker")
         "namespace Demo { public static class ServerOnly {\n"
         "[ItemInit]\n"
         "public static void InitDoor(Item item, bool firstTime) {}\n"
-        "[ItemStatic]\n"
-        "public static bool UseStatic(Critter cr, StaticItem staticItem, Item item, any param) { return true; }\n"
-        "[ItemTrigger]\n"
-        "public static void EnterTrigger(Critter cr, StaticItem staticItem, bool entered, byte dir) {}\n"
         "[CritterInit]\n"
         "public static void InitCritter(Critter cr, bool firstTime) {}\n"
         "[MapInit]\n"
@@ -1030,19 +1035,17 @@ TEST_CASE("ManagedScriptBaker")
 
     TestRig rig {"ManagedRoot.fomain", temp_dir.Path().string()};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {"ManagedSupport/CoreScripts", "Scripts/Managed"});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, "Scripts/Managed");
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ExtraSources,
         vector<string> {
-            "UnitManaged,Server,Scripts/Managed/ServerOnly.cs",
-            "UnitManaged,Client,Scripts/Managed/ClientOnly.cs",
-            "UnitManaged,Mapper,Scripts/Managed/MapperOnly.cs",
-            "UnitManaged,All,Scripts/Managed/Shared.cs",
-            "UnitManaged,All,Scripts/Managed/Tilde~1.cs",
+            "Server,Scripts/Managed/ServerOnly.cs",
+            "Client,Scripts/Managed/ClientOnly.cs",
+            "Mapper,Scripts/Managed/MapperOnly.cs",
+            "*,Scripts/Managed/Shared.cs",
+            "*,Scripts/Managed/Tilde~1.cs",
         });
-    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"UnitManaged,Server,System.Xml", "UnitManaged,Server,ManagedSupport/References/ManagedDependency.dll", "UnitManaged,All,System.Core", "UnitManaged,Server,ManagedSupport/Compiler/UnitCompiler.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"Server,System.Xml", "Server,ManagedSupport/References/ManagedDependency.dll", "*,System.Core", "Server,ManagedSupport/Compiler/UnitCompiler.csproj"});
     OverrideSetting(rig.Settings.ManagedScript.Analyzers, vector<string> {"ManagedSupport/Analyzers/ManagedAnalyzer.csproj"});
     OverrideSetting(rig.Settings.ManagedScript.AnalyzerPackages, vector<string> {"Unit.Analyzer,1.2.3", "Unit.Banned.Analyzer,4.5.6"});
     OverrideSetting(rig.Settings.ManagedScript.AdditionalFiles, vector<string> {"ManagedSupport/Analyzers/BannedSymbols.txt"});
@@ -1067,6 +1070,7 @@ TEST_CASE("ManagedScriptBaker")
     vector<string> steps {};
     BakingContextOptions context_options {rig.MakeContextOptions()};
     context_options.Step = [&steps](string_view step) { steps.emplace_back(step); };
+    context_options.DryRun = true;
 
     ManagedScriptBaker baker {safe_alloc::make_shared<BakingContext>(std::move(context_options))};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
@@ -1145,6 +1149,7 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(unified_project.find("<AssemblyName>TestPack.Server</AssemblyName>") != string::npos);
     CHECK(unified_project.find("<AssemblyName>TestPack.Client</AssemblyName>") != string::npos);
     CHECK(unified_project.find("<AssemblyName>TestPack.Mapper</AssemblyName>") != string::npos);
+    CHECK(unified_project.find("<TargetFramework>net10.0</TargetFramework>") != string::npos);
     CHECK(unified_project.find("TRACE;SERVER") != string::npos);
     CHECK(unified_project.find("<OutputPath>$(FOnlineBakeRoot)/") != string::npos);
     CHECK(unified_project.find("/TestPack/Assemblies/ServerAssemblies/</OutputPath>") != string::npos);
@@ -1193,6 +1198,7 @@ TEST_CASE("ManagedScriptBaker")
 
     string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
     CHECK(managed_host_project.find("<AssemblyName>FOnline.ManagedHost</AssemblyName>") != string::npos);
+    CHECK(managed_host_project.find("<TargetFramework>net10.0</TargetFramework>") != string::npos);
     // Restore writes project.assets.json per intermediate directory, and the script project shares this directory, so
     // the host restores into its own one, named before the SDK props read it
     size_t host_intermediate_pos {managed_host_project.find("<BaseIntermediateOutputPath>obj/FOnline.ManagedHost/</BaseIntermediateOutputPath>")};
@@ -1354,6 +1360,14 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(server_entities.find("public static GameOnManagedTestEvent OnManagedTest") != string::npos);
     CHECK(server_entities.find("__event_OnManagedTest") == string::npos);
     CHECK(server_entities.find("return new GameOnManagedTestEvent(IntPtr.Zero);") != string::npos);
+    CHECK(server_entities.find("public static List<Critter> GetCritters(CritterFindType findType)") != string::npos);
+    CHECK(server_entities.find("public void RefreshVisibility()") != string::npos);
+
+    string client_entities {ReadTextFile(script_dir / "ClientEntities.gen.cs")};
+    CHECK(client_entities.find("public void RefreshView()") != string::npos);
+    CHECK(client_entities.find("public void SetDayColors(ucolor mapDayColor, int mapLightCapacity, int globalLightCapacity)") != string::npos);
+    CHECK(client_entities.find("public static VideoPlayback CreateVideoPlayback(string videoName, bool looped)") != string::npos);
+    CHECK(client_entities.find("public static void DrawVideoPlayback(VideoPlayback? video, ipos pos, isize size)") != string::npos);
 
     string server_abi {ReadTextFile(script_dir / "ServerAbi.gen.cs")};
     CHECK(server_abi.find("global::FOnline.Native.RegisterWrapperFactory<Critter>(static nativePtr => new Critter(nativePtr));") != string::npos);
@@ -1438,18 +1452,18 @@ TEST_CASE("ManagedScriptBaker")
     CHECK(client_types.find("global::System.GC.KeepAlive(this);") != string::npos);
     CHECK(client_types.find("public partial class MapSpriteHolder : global::System.IDisposable\n") != string::npos);
     CHECK(client_types.find("public void Dispose()\n    {\n        _refLifetime.Dispose();\n    }") != string::npos);
-    CHECK(client_types.find("public partial class FogLayer : global::System.IDisposable\n") != string::npos);
     CHECK(client_types.find("void global::System.IDisposable.Dispose()\n") == string::npos);
-    size_t fog_begin {client_types.find("public partial class FogLayer : global::System.IDisposable\n")};
-    REQUIRE(fog_begin != string::npos);
-    string fog_type {client_types.substr(fog_begin, client_types.find("public partial class ", fog_begin + 1) - fog_begin)};
-    CHECK(fog_type.find("public void Dispose()\n") != string::npos);
-    CHECK(fog_type.find("public void Dispose()\n") == fog_type.rfind("public void Dispose()\n"));
 
-    for (string_view native_type : {"SpritePattern", "FogLayer", "VideoPlayback", "TimeEventContext", "MovingContext"}) {
+    for (string_view native_type : {"VideoPlayback", "TimeEventContext", "MovingContext"}) {
         INFO(native_type);
         CHECK(client_types.find(strex("public {}()", native_type)) == string::npos);
         CHECK(client_types.find(strex("internal {}(IntPtr refPtr)", native_type)) != string::npos);
+
+        size_t type_begin {client_types.find(strex("public partial class {} : global::System.IDisposable\n", native_type))};
+        REQUIRE(type_begin != string::npos);
+        string type_text {client_types.substr(type_begin, client_types.find("public partial class ", type_begin + 1) - type_begin)};
+        CHECK(type_text.find("public void Dispose()\n") != string::npos);
+        CHECK(type_text.find("public void Dispose()\n") == type_text.rfind("public void Dispose()\n"));
     }
 
     CHECK(client_types.find("global::FOnline.Native.CallMethodBoxed(") != string::npos);
@@ -1547,7 +1561,7 @@ TEST_CASE("ManagedScriptBaker")
     WriteTextFile(script_dir / "NoWorkObsolete.gen.cs", MakeManagedGeneratedCs("namespace Demo { public static class NoWorkObsoleteGeneratedCode {} }\n"));
 
     unordered_set<string> checked_output_paths {};
-    ManagedScriptBaker no_work_baker {rig.MakeContext("TestPack", [&](string_view path, uint64_t) {
+    ManagedScriptBaker no_work_baker {MakeDryRunContext(rig, [&](string_view path, uint64_t) {
         checked_output_paths.emplace(path);
         return false;
     })};
@@ -1587,17 +1601,15 @@ TEST_CASE("ManagedScriptBaker project output preserves absolute and relocatable 
     ScopedCurrentPath current_path {temp_dir.Path()};
 
     TestRig rig {};
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {fs::path_to_string(core_scripts_dir), fs::path_to_string(script_dir)});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, fs::path_to_string(script_dir));
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitProject");
     OverrideSetting(rig.Settings.Baking.BakeOutput, fs::path_to_string(bake_output));
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
 
     string project {ReadTextFile(script_dir / "UnitProject.gen.csproj")};
@@ -1611,6 +1623,75 @@ TEST_CASE("ManagedScriptBaker project output preserves absolute and relocatable 
     CHECK(project.find("<FOnlineBakeRoot Condition=\" '$(FOnlineBakeRoot)' == '' \">$(MSBuildThisFileDirectory)..</FOnlineBakeRoot>") != string::npos);
     CHECK((project.find("<OutputPath>$(FOnlineBakeRoot)/") == string::npos) == absolute_output);
 #endif
+}
+
+TEST_CASE("ManagedScriptBaker gives an extra input to the targets its entry names")
+{
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path core_dir {temp_dir.Path() / "CoreScripts"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts"};
+    WriteTextFile(core_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(temp_dir.Path() / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+    WriteTextFile(temp_dir.Path() / "Extra" / "ServerExtra.cs", "namespace Demo { public static class ServerExtra {} }\n");
+    WriteTextFile(temp_dir.Path() / "Extra" / "EveryExtra.cs", "namespace Demo { public static class EveryExtra {} }\n");
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitExtraInputs");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    SECTION("OneTargetOrEveryTarget")
+    {
+        OverrideSetting(rig.Settings.ManagedScript.ExtraSources, vector<string> {"Server,Extra/ServerExtra.cs", " * , Extra/EveryExtra.cs "});
+        OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"Client,System.Xml", "*,System.Core"});
+        ManagedScriptBaker baker {MakeDryRunContext(rig)};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+        string project {ReadTextFile(script_dir / "UnitExtraInputs.gen.csproj")};
+
+        for (string_view target : {"Server", "Client", "Mapper"}) {
+            CAPTURE(target);
+            string group_start {strex("<ItemGroup Condition=\" &apos;$(Configuration)&apos; == &apos;{}&apos; \">", target).str()};
+            string items {};
+
+            for (size_t pos {project.find(group_start)}; pos != string::npos; pos = project.find(group_start, pos + 1)) {
+                items += project.substr(pos, project.find("</ItemGroup>", pos) - pos);
+            }
+
+            CHECK((items.find("Extra/ServerExtra.cs") != string::npos) == (target == "Server"));
+            CHECK((items.find("\"System.Xml\"") != string::npos) == (target == "Client"));
+            CHECK(items.find("Extra/EveryExtra.cs") != string::npos);
+            CHECK(items.find("\"System.Core\"") != string::npos);
+        }
+    }
+
+    // An entry the baker does not understand would otherwise leave its input out of the assembly without a message
+    SECTION("MalformedEntryStopsTheBake")
+    {
+        string_view entry {GENERATE("Extra/ServerExtra.cs", "FOnline,Server,Extra/ServerExtra.cs", "server,Extra/ServerExtra.cs", "All,Extra/ServerExtra.cs", ",Extra/ServerExtra.cs", "Server,", "Server,Extra/ServerExtra.cs,")};
+        bool as_reference {GENERATE(false, true)};
+        CAPTURE(entry, as_reference);
+
+        if (as_reference) {
+            OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {string(entry)});
+        }
+        else {
+            OverrideSetting(rig.Settings.ManagedScript.ExtraSources, vector<string> {string(entry)});
+        }
+
+        ManagedScriptBaker baker {MakeDryRunContext(rig)};
+        string_view expected_form {as_reference ? "ManagedScript.ExtraReferences entry must be 'target,reference' with the target Server, Client, Mapper or *" : "ManagedScript.ExtraSources entry must be 'target,path' with the target Server, Client, Mapper or *"};
+        REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring(std::string {expected_form}) && Catch::Matchers::ContainsSubstring(std::string {entry}));
+        CHECK_FALSE(std::filesystem::exists(script_dir / "UnitExtraInputs.gen.csproj"));
+    }
 }
 
 TEST_CASE("ManagedScriptBaker rejects flattened dynamic RefType property collisions")
@@ -1633,10 +1714,8 @@ TEST_CASE("ManagedScriptBaker rejects flattened dynamic RefType property collisi
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitCollision");
     rig.AddBakedFile("Metadata.fometa-server",
         MakeMetadataBlob({
@@ -1645,7 +1724,7 @@ TEST_CASE("ManagedScriptBaker rejects flattened dynamic RefType property collisi
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed dynamic RefType property name collision"));
 #endif
@@ -1666,17 +1745,15 @@ TEST_CASE("ManagedScriptBaker rejects invalid nested setting names")
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     string setting_name {GENERATE(string {}, string {"Ungrouped"}, string {"Android..Name"}, string {".Android.Name"}, string {"Android.Name."}, string {"Android.Group"}, string {"Game.Game.Value"}, string {"Android.Android"}, string {"Settings.Name"}, string {"Example._1.1.Flag"})};
     CAPTURE(setting_name);
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{setting_name, "string"}, {"Android.Group.Name", "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed setting"));
 }
@@ -1696,17 +1773,15 @@ TEST_CASE("ManagedScriptBaker rejects escaped nested namespace collisions")
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     string second_setting {GENERATE(string {"Example._1.Other"})};
     CAPTURE(second_setting);
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{"Example.1.Flag", "string"}, {second_setting, "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed setting"));
     CHECK_FALSE(std::filesystem::exists(script_dir / "ServerSettings.gen.cs"));
@@ -1727,17 +1802,15 @@ TEST_CASE("ManagedScriptBaker rejects escaped nested namespace and property coll
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     string second_setting {GENERATE(string {"Example._1"})};
     CAPTURE(second_setting);
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{"Example.1.Flag", "string"}, {second_setting, "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed setting"));
     CHECK_FALSE(std::filesystem::exists(script_dir / "ServerSettings.gen.cs"));
@@ -1758,17 +1831,15 @@ TEST_CASE("ManagedScriptBaker rejects escaped root namespace collisions")
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     string second_setting {GENERATE(string {"_1.Group.Other"})};
     CAPTURE(second_setting);
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{"1.Group.Flag", "string"}, {second_setting, "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed setting"));
     CHECK_FALSE(std::filesystem::exists(script_dir / "ServerSettings.gen.cs"));
@@ -1789,17 +1860,15 @@ TEST_CASE("ManagedScriptBaker rejects escaped setting property collisions")
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     string second_setting {GENERATE(string {"Example._1"})};
     CAPTURE(second_setting);
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{"Example.1", "string"}, {second_setting, "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed setting"));
     CHECK_FALSE(std::filesystem::exists(script_dir / "ServerSettings.gen.cs"));
@@ -1820,15 +1889,13 @@ TEST_CASE("ManagedScriptBaker preserves duplicate canonical settings from metada
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitSettings");
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"Setting", {{"Common.GameName", "string"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string settings {ReadTextFile(script_dir / "ServerSettings.gen.cs")};
@@ -1853,15 +1920,13 @@ TEST_CASE("ManagedScriptBaker emits the remote caller surface with the server cr
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitRemoteCalls");
     rig.AddBakedFile("Metadata.fometa-server", MakeMetadataBlob({{"RemoteCall", {{"ManagedObserverProbe", "UnitManaged.cs", "Out", "int32", "", "power", "0"}}}}));
     rig.AddBakedFile("Metadata.fometa-client", MakeMetadataBlob({{"RemoteCall", {{"ManagedServerProbe", "UnitManaged.cs", "Out", "int32", "", "step", "0"}}}}));
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
 
@@ -1899,10 +1964,8 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDirectGetters");
     vector<uint8_t> properties {MakeMetadataBlob({{"Property",
         {
@@ -1915,7 +1978,7 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
     rig.AddBakedFile("Metadata.fometa-server", properties);
     rig.AddBakedFile("Metadata.fometa-client", properties);
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), "Metadata.fometa-server"));
     REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
 
@@ -1966,17 +2029,15 @@ TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources cha
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitEditorConfig");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
     vector<uint64_t> stamps {};
-    ManagedScriptBaker baker {rig.MakeContext("TestPack", [&stamps](string_view path, uint64_t write_time) {
+    ManagedScriptBaker baker {MakeDryRunContext(rig, [&stamps](string_view path, uint64_t write_time) {
         ignore_unused(path);
         stamps.emplace_back(write_time);
         return false;
@@ -2022,21 +2083,19 @@ TEST_CASE("ManagedScriptBaker tracks analyzer and helper inputs for the roles th
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {"ManagedSupport/CoreScripts"});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, "Generated");
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitProjectInputs");
     OverrideSetting(rig.Settings.ManagedScript.Analyzers, vector<string> {"ManagedSupport/Analyzers/Rules.csproj"});
     OverrideSetting(rig.Settings.ManagedScript.DisableAnalyzers, GENERATE(false, true));
-    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"UnitManaged,Server,ManagedSupport/Compiler/Compiler.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"Server,ManagedSupport/Compiler/Compiler.csproj"});
     OverrideSetting(rig.Settings.ManagedScript.PatchPointWeaver, "ManagedSupport/Weaver/Weaver.csproj");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
     map<string, uint64_t> stamps {};
-    ManagedScriptBaker baker {rig.MakeContext("TestPack", [&stamps](string_view path, uint64_t write_time) {
+    ManagedScriptBaker baker {MakeDryRunContext(rig, [&stamps](string_view path, uint64_t write_time) {
         stamps.emplace(string {path}, write_time);
         return false;
     })};
@@ -2091,17 +2150,15 @@ TEST_CASE("ManagedScriptBaker stamp includes generated API files so a generator-
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitAbiStamp");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
     vector<pair<string, uint64_t>> first_checks {};
-    ManagedScriptBaker baker {rig.MakeContext("TestPack", [&first_checks](string_view path, uint64_t write_time) {
+    ManagedScriptBaker baker {MakeDryRunContext(rig, [&first_checks](string_view path, uint64_t write_time) {
         first_checks.emplace_back(string {path}, write_time);
         return false;
     })};
@@ -2124,7 +2181,7 @@ TEST_CASE("ManagedScriptBaker stamp includes generated API files so a generator-
     uint64_t generated_stamp {fs::last_write_time(strex("{}", abi_path.string()).str())};
 
     vector<pair<string, uint64_t>> second_checks {};
-    ManagedScriptBaker rebaker {rig.MakeContext("TestPack", [&second_checks](string_view path, uint64_t write_time) {
+    ManagedScriptBaker rebaker {MakeDryRunContext(rig, [&second_checks](string_view path, uint64_t write_time) {
         second_checks.emplace_back(string {path}, write_time);
         return false;
     })};
@@ -2169,10 +2226,8 @@ TEST_CASE("ManagedScriptBaker rejects an analyzer package without an exact versi
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitPackages");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
@@ -2183,7 +2238,7 @@ TEST_CASE("ManagedScriptBaker rejects an analyzer package without an exact versi
     string_view rejected_entry {GENERATE("Unit.Analyzer,1.2.*", "Unit.Analyzer,[1.2.3,2.0.0)", "Unit.Analyzer,", "Unit.Analyzer", ",1.2.3")};
     OverrideSetting(rig.Settings.ManagedScript.AnalyzerPackages, vector<string> {string(rejected_entry)});
 
-    ManagedScriptBaker baker {rig.MakeContext()};
+    ManagedScriptBaker baker {MakeDryRunContext(rig)};
     REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Analyzer package"));
 #endif
 }
@@ -2208,24 +2263,22 @@ TEST_CASE("ManagedScriptBaker switches script analysis off only on request")
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDisableAnalyzers");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
     // The default leaves the SDK behavior alone: the project states nothing about analyzers being skipped
-    ManagedScriptBaker analyzed_baker {rig.MakeContext()};
+    ManagedScriptBaker analyzed_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(analyzed_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string analyzed_project {ReadTextFile(script_dir / "UnitDisableAnalyzers.gen.csproj")};
     CHECK(analyzed_project.find("<RunAnalyzers>") == string::npos);
 
     // The switch lands in the script project, so a flip in either direction regenerates it and recompiles the scripts
     OverrideSetting(rig.Settings.ManagedScript.DisableAnalyzers, true);
-    ManagedScriptBaker skipping_baker {rig.MakeContext()};
+    ManagedScriptBaker skipping_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(skipping_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string skipping_project {ReadTextFile(script_dir / "UnitDisableAnalyzers.gen.csproj")};
     CHECK(skipping_project.find("<RunAnalyzers>false</RunAnalyzers>") != string::npos);
@@ -2256,22 +2309,20 @@ TEST_CASE("ManagedScriptBaker moves long string literals to the data section onl
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitStringLength");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
 
-    ManagedScriptBaker default_baker {rig.MakeContext()};
+    ManagedScriptBaker default_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string default_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
     CHECK(default_project.find("<Features>") == string::npos);
 
     OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, 100);
-    ManagedScriptBaker moving_baker {rig.MakeContext()};
+    ManagedScriptBaker moving_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(moving_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string moving_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
     CHECK(moving_project.find("<Features>$(Features);experimental-data-section-string-literals=100</Features>") != string::npos);
@@ -2281,7 +2332,7 @@ TEST_CASE("ManagedScriptBaker moves long string literals to the data section onl
 
     // A negative length has no meaning, and the compiler would silently ignore the feature
     OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, -1);
-    ManagedScriptBaker invalid_baker {rig.MakeContext()};
+    ManagedScriptBaker invalid_baker {MakeDryRunContext(rig)};
     CHECK_THROWS_AS(invalid_baker.BakeFiles(rig.GetAllSourceFiles(), ""), ManagedScriptBakerException);
 #endif
 }
@@ -2306,10 +2357,8 @@ TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitClientSymbols");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
@@ -2328,14 +2377,14 @@ TEST_CASE("ManagedScriptBaker strips debug symbols from the client assembly only
         CHECK(project.find("<EnableSourceLink>") == client_group_pos + client_group.find("<EnableSourceLink>"));
     }};
 
-    ManagedScriptBaker default_baker {rig.MakeContext()};
+    ManagedScriptBaker default_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string default_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
     CHECK(default_project.find("== 'Client|AnyCPU' \">\n    <DebugType>embedded</DebugType>") != string::npos);
     check_client_provenance(default_project);
 
     OverrideSetting(rig.Settings.ManagedScript.ClientDebugSymbols, false);
-    ManagedScriptBaker stripping_baker {rig.MakeContext()};
+    ManagedScriptBaker stripping_baker {MakeDryRunContext(rig)};
     REQUIRE_NOTHROW(stripping_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
     string stripping_project {ReadTextFile(script_dir / "UnitClientSymbols.gen.csproj")};
     CHECK(stripping_project.find("== 'Client|AnyCPU' \">\n    <DebugType>portable</DebugType>") != string::npos);
@@ -2365,10 +2414,8 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
 
     TestRig rig {};
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
-    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDefines");
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
     rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
@@ -2377,7 +2424,7 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
     SECTION("SymbolsFollowTheRoleSymbolOfEachTarget")
     {
         OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {" DEVTOOLS ", "", "Extra_2", "DEVTOOLS"});
-        ManagedScriptBaker baker {rig.MakeContext()};
+        ManagedScriptBaker baker {MakeDryRunContext(rig)};
         REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
         string project {ReadTextFile(script_dir / "UnitDefines.gen.csproj")};
         string_view native_define {FO_NATIVE_SCRIPTING ? ";NATIVE_SCRIPTING" : ""};
@@ -2396,7 +2443,7 @@ TEST_CASE("ManagedScriptBaker defines the configured symbols in every script tar
     {
         string_view rejected_symbol {GENERATE("CLIENT", "SERVER", "MAPPER", "TRACE", "DEV;TOOLS", "1DEV", "DEV-TOOLS")};
         OverrideSetting(rig.Settings.ManagedScript.DefineConstants, vector<string> {string(rejected_symbol)});
-        ManagedScriptBaker baker {rig.MakeContext()};
+        ManagedScriptBaker baker {MakeDryRunContext(rig)};
         REQUIRE_THROWS_WITH(baker.BakeFiles(rig.GetAllSourceFiles(), ""), Catch::Matchers::ContainsSubstring("Managed define constant"));
     }
 #endif
@@ -2473,8 +2520,7 @@ TEST_CASE("ManagedScriptBaker packs helper assemblies")
     OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
     OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
-    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
-    OverrideSetting(rig.Settings.ManagedScript.ExtraSources, vector<string> {strex("UnitManaged,All,{}", shared_source.string()).str()});
+    OverrideSetting(rig.Settings.ManagedScript.ExtraSources, vector<string> {strex("*,{}", shared_source.string()).str()});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitProject");
     OverrideSetting(rig.Settings.ManagedScript.MsBuild, fake_msbuild.string());
     rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());

@@ -33,6 +33,12 @@ protected:
     ConfigBaker(shared_ptr<BakingContext> ctx, string_view baker_name);
 
     virtual auto IsClientOnly() const -> bool { return false; }
+
+private:
+    // Whether the name belongs to the packager, which reads the project config; a script may declare an open name of its own
+    [[nodiscard]] static auto IsPackagerSetting(string_view name) -> bool;
+
+    static void VerifySettingWords(string_view profile_name, const map<string, string>& settings);
 };
 
 class ClientConfigBaker final : public ConfigBaker

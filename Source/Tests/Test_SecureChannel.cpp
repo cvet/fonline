@@ -766,7 +766,7 @@ TEST_CASE("ServerRpcQueueDeadlineSurvivesLaterArrivalCoalescing", "[rpc-runtime]
     auto settings {MakeTestSettings()};
     BakerTests::OverrideSetting(settings.Network.DisableZlibCompression, true);
     BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallWarningTimeMs, 1000);
-    BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallDisconnectTimeMs, 0);
+    BakerTests::OverrideSetting(settings.ServerNetwork.RemoteCallTimeoutMs, 0);
     SecureChannelIdentity identity {crypto::generate_secret_key()};
     auto transport {safe_alloc::make_shared<ProbeConnection>(&settings)};
     auto connection {safe_alloc::make_unique<ServerConnection>(&settings, transport, identity)};

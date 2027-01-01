@@ -239,7 +239,7 @@ namespace FOnline
         public static void Unlock() { }
 
         // The rest of the surface, which shares the type but takes entities as ordinary arguments
-        public static bool CallStaticItemFunction(Critter? cr, StaticItem staticItem, Item? usedItem, string param) { return true; }
+        public static bool IsVisibleFrom(Critter? cr, StaticItem staticItem) { return true; }
     }
 
     // The scope that owns the raw pair; its own calls are the implementation
@@ -1983,7 +1983,7 @@ namespace LastFrontier
     using FOnline;
     public static class Probe
     {
-        public static void Uses(StaticItem item) { Game.CallStaticItemFunction(null, item, null, """"); }
+        public static void Uses(StaticItem item) { Game.IsVisibleFrom(null, item); }
     }
 }");
 

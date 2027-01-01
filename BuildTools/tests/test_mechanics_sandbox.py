@@ -189,8 +189,8 @@ def test_config_defines_every_declared_setting_and_the_test_sub_configs() -> Non
     assert root["Testing.Enabled"] == "False"
     assert root["AngelScript.MutableGlobalsAllowedNamespaces"] == "Testing"
     assert list(sub_configs) == SUB_CONFIGS
-    assert sub_configs["RecipeTests"]["Server.DbStorage"] == "Memory"
-    assert sub_configs["RecipeRestart"]["Server.DbStorage"].startswith("JSON ")
+    assert sub_configs["RecipeTests"]["DataBase.Storage"] == "Memory"
+    assert sub_configs["RecipeRestart"]["DataBase.Storage"].startswith("JSON ")
     for name in ("RecipeTests", "RecipeRestart", "RecipeNetworkTests"):
         assert sub_configs[name]["Testing.Enabled"] == "True", name
     assert sub_configs["RecipeClient"]["Sandbox.ClientAutomation"] == "True"
@@ -261,7 +261,7 @@ def test_restart_scenarios_share_one_runner_controlled_database() -> None:
         commands = [by_id[scenario]["processes"][0]["command"] for scenario in restart]
         for command in commands:
             assert command[command.index("-ApplySubConfig") + 1] == "RecipeRestart"
-            assert command[command.index("-Server.DbStorage") + 1] == f"JSON {{restart_db}}/{entry['slug']}"
+            assert command[command.index("-DataBase.Storage") + 1] == f"JSON {{restart_db}}/{entry['slug']}"
 
 
 def _authored_files() -> list[Path]:

@@ -713,8 +713,8 @@ namespace EntityOps
             }
         }
 
-        // GetAllNpc should include them
-        array<Critter> allNpc = Game.GetAllNpc("TestCritter".hstr());
+        // The non-player registry query should include them
+        array<Critter> allNpc = Game.GetCritters(CritterFindType::NonPlayers);
         if (allNpc.length() < 10) return -30;
 
         // Destroy all
@@ -750,8 +750,8 @@ namespace EntityOps
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         if (cr is null) return -1;
 
-        cr.LookDistance = 14;
-        if (cr.LookDistance != 14) {
+        cr.ScaleFactor = 14;
+        if (cr.ScaleFactor != 14) {
             Game.DestroyCritter(cr);
             return -2;
         }
@@ -761,7 +761,7 @@ namespace EntityOps
             Game.DestroyCritter(cr);
             return -3;
         }
-        if (crProto.LookDistance < 0) {
+        if (crProto.ScaleFactor < 0) {
             Game.DestroyCritter(cr);
             return -4;
         }
@@ -805,8 +805,8 @@ namespace EntityOps
         Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
         Game.DestroyCritter(cr);
 
-        int lookDistance = cr.LookDistance;
-        if (lookDistance < 0) return;
+        int scaleFactor = cr.ScaleFactor;
+        if (scaleFactor < 0) return;
     }
 
     int TestEntityCastHelpers()

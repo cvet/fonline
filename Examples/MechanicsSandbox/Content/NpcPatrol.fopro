@@ -3,7 +3,6 @@
 $Name = NpcPatrol_Guard
 $Text engl = "Patrol guard"
 $Text russ = "Страж патруля"
-LookDistance = 12
 InitScript = NpcPatrol::InitPatroller
 
 [ProtoCritter]

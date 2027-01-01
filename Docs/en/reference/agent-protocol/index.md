@@ -27,7 +27,7 @@ This reference defines the FOnline Agent Protocol that the Engine agent host ser
 | Event page | <code>100 / 500</code> |
 | Entries | 70 |
 | Source manifest | [BuildTools/AgentProtocol.json](https://github.com/cvet/fonline/blob/master/BuildTools/AgentProtocol.json) |
-| Contract digest | <code>aaba4024949a3a2b4613aec97060f334fbb1abbe633ac2d452f376b272680818</code> |
+| Contract digest | <code>be1f31ad6a83d7194aebc085592e45b17c61408ab65442b51071bf99cc74a296</code> |
 
 | Reference | Purpose |
 | --- | --- |

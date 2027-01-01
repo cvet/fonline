@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"4e9f8b93d792e6977ae9c0149dcdb3403548c02bbaca18a970a26f177806e82a"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"f90a45d9670ae3365fb36f8d49f60b33ce2c2f9fe2f0d2c16477043afaefa041"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -436,9 +436,9 @@ server → client: UpdateFileData { update_portion: int32, raw bytes[update_port
 
 Сервер ограничивает portion настройкой `Network.UpdateFileMaxPortionSize` (по умолчанию 1 000 000 bytes) и отвергает неверные границы, несовпадение ожидаемого hash и ошибку чтения. Клиент запрашивает остаток ограниченного диапазона. Полная загрузка файла возобновляется от размера временного файла после reconnect без server-side состояния; ресурсный диапазон охватывает каталог либо целый закодированный ресурс, но не бинарную дельту внутри него.
 
-В пределах этого ограничения сервер подбирает размер каждого response по доставке предыдущего, `ServerConnection::TakeUpdatePortionSize()`. Ping сервера стоит в той же queue, что и updater responses, и должен получить ответ до следующего ping (см. [ping watchdog](../authority-and-networking/index.md#абстракция-серверного-соединения)), поэтому response рассчитывается так, чтобы при измеренной скорости уйти за четверть `ServerNetwork.ClientPingTime`. Клиент запрашивает следующую portion только после получения предыдущей, поэтому время от постановки response в queue до следующего запроса ограничивает его доставку сверху. Первый response соединения проверяет канал размером `ServerConnection::UPDATE_PORTION_PROBE_SIZE` (16 KiB), и ниже этого размера ограничение не опускается. Response полного размера меняет размер в обе стороны; более короткий хвост только уменьшает его, и только если пришёл с опозданием. За один шаг размер не более чем удваивается относительно response, который действительно дошёл: маленький response помещается в буферы канала и доходит за одну круговую задержку, поэтому по одному его времени канал выглядит намного быстрее настоящего. Размер сохраняется для connection между файлами. Клиент, запросивший больше, просто дозапрашивает остаток, поэтому протокол не меняется.
+В пределах этого ограничения сервер подбирает размер каждого response по доставке предыдущего, `ServerConnection::TakeUpdatePortionSize()`. Ping сервера стоит в той же queue, что и updater responses, и должен получить ответ до следующего ping (см. [ping watchdog](../authority-and-networking/index.md#абстракция-серверного-соединения)), поэтому response рассчитывается так, чтобы при измеренной скорости уйти за четверть `ServerNetwork.PingPeriodMs`. Клиент запрашивает следующую portion только после получения предыдущей, поэтому время от постановки response в queue до следующего запроса ограничивает его доставку сверху. Первый response соединения проверяет канал размером `ServerConnection::UPDATE_PORTION_PROBE_SIZE` (16 KiB), и ниже этого размера ограничение не опускается. Response полного размера меняет размер в обе стороны; более короткий хвост только уменьшает его, и только если пришёл с опозданием. За один шаг размер не более чем удваивается относительно response, который действительно дошёл: маленький response помещается в буферы канала и доходит за одну круговую задержку, поэтому по одному его времени канал выглядит намного быстрее настоящего. Размер сохраняется для connection между файлами. Клиент, запросивший больше, просто дозапрашивает остаток, поэтому протокол не меняется.
 
-Если канал замедлился, пока response в пути, ответ на ping всё равно может задержаться дольше `ServerNetwork.ClientPingTime`. Поэтому transport сообщает, когда peer последний раз принял данные из очереди, `NetworkServerConnection::GetLastDeliveryTime()`: ordered UDP — по подтверждениям, TCP — по частям batch, которые приняла система. Пока updater response отдан и это время свежее одного ping interval, `ServerConnection::IsUpdateDelivering()` удерживает ping watchdog и ограничение неактивности. Доставку одного response по-прежнему ограничивает `ServerNetwork.LoginTimeout`, поэтому медленными подтверждениями нельзя занимать slot вечно. WebSocket transport не сообщает о частичной доставке и полагается только на размер response. Успешный login прекращает действие этого правила.
+Если канал замедлился, пока response в пути, ответ на ping всё равно может задержаться дольше `ServerNetwork.PingPeriodMs`. Поэтому transport сообщает, когда peer последний раз принял данные из очереди, `NetworkServerConnection::GetLastDeliveryTime()`: ordered UDP — по подтверждениям, TCP — по частям batch, которые приняла система. Пока updater response отдан и это время свежее одного ping interval, `ServerConnection::IsUpdateDelivering()` удерживает ping watchdog и ограничение неактивности. Доставку одного response по-прежнему ограничивает `ServerNetwork.LoginTimeoutMs`, поэтому медленными подтверждениями нельзя занимать slot вечно. WebSocket transport не сообщает о частичной доставке и полагается только на размер response. Успешный login прекращает действие этого правила.
 
 Когда первый `UpdateFileData` поставлен в очередь, сервер фиксирует plaintext output ceiling этого pre-login connection на уровне уже ожидающих bytes плюс один максимальный response и небольшой запас (`ServerConnection::UPDATE_OUTPUT_CONTROL_RESERVE`, 1024 bytes) под ping answers и time syncs, которые делят эту queue. Transport может удерживать один sealed batch, пока ожидает эта ограниченная plaintext queue, но следующий updater response, который в неё не помещается, завершает connection с `UpdaterError`. Успешный login снимает updater-only ceiling до отправки обычного player state.
 
@@ -466,7 +466,7 @@ Updater connection участвует и в общем протоколе connec
 Backward-compatible fallback отсутствует: client и server обязаны совпадать по
 `FO_UPDATER_VERSION`.
 
-Updater держит lock writable resource directory на протяжении всего запуска. Второй клиент с тем же каталогом ждёт и повторяет попытку, не соревнуясь за запись. Под lock восстанавливаются прерванные замены `.fobackup`; полная база продвигается только после проверки physical hash и каталога, а patch удаляется только после успешного продвижения. Append записывает и flush-ит payload и полный каталог до commit footer, поэтому ошибка оставляет прежний commit читаемым. Перед `ResourcesReady` повторно сверяются все объявленные ресурсы, затем — metadata. Packs фиксируются независимо; частичный набор не допускается в игру, но общего atomic switch и rollback всех packs нет. Ошибка обработчика обновления означает `Failed`, даже если вызванный ею disconnect случился при наличии ожидаемых файлов; действительно молчащий сервер ограничен `ClientNetwork.PingTimeout`. Сбой транспорта после ответа сервера на рукопожатие, например ошибка отправки UDP посреди скачивания, идёт тем же путём: `ClientConnection` сам не открывает сессию заново, потому что новое соединение — это новая серверная сессия со своим списком обновления.
+Updater держит lock writable resource directory на протяжении всего запуска. Второй клиент с тем же каталогом ждёт и повторяет попытку, не соревнуясь за запись. Под lock восстанавливаются прерванные замены `.fobackup`; полная база продвигается только после проверки physical hash и каталога, а patch удаляется только после успешного продвижения. Append записывает и flush-ит payload и полный каталог до commit footer, поэтому ошибка оставляет прежний commit читаемым. Перед `ResourcesReady` повторно сверяются все объявленные ресурсы, затем — metadata. Packs фиксируются независимо; частичный набор не допускается в игру, но общего atomic switch и rollback всех packs нет. Ошибка обработчика обновления означает `Failed`, даже если вызванный ею disconnect случился при наличии ожидаемых файлов; действительно молчащий сервер ограничен `ClientNetwork.PingTimeoutMs`. Сбой транспорта после ответа сервера на рукопожатие, например ошибка отправки UDP посреди скачивания, идёт тем же путём: `ClientConnection` сам не открывает сессию заново, потому что новое соединение — это новая серверная сессия со своим списком обновления.
 
 Сессию заново открывает updater. При разрыве после handshake, когда список или файлы ещё не получены, он закрывает файлы на запись, сбрасывает принятый список и подключается снова, как при обычном запуске начиная с UDP. Новая сессия присылает свой список, а байты на диске докачиваются с теми же проверками, что и после перезапуска клиента. Lock каталога между сессиями сохраняется. После пяти попыток подряд, не сохранивших ничего нового, updater завершается с `ConnectionFailed`. Пауза перед каждой следующей попыткой растёт на секунду, а любые сохранённые байты начинают счёт заново. Самое первое подключение, которое не удалось, по-прежнему сразу завершает запуск, как и ошибка самого клиента, например заполненный диск. После `ConnectionFailed` сохранённые байты остаются на диске для следующего запуска.
 
@@ -509,9 +509,9 @@ version с версией, загруженной server. Server исполня�
 
 | Настройка | Область | Назначение |
 |-----------|---------|------------|
-| `Network.UpdateFileMaxPortionSize` | top-level | максимум bytes в одном `UpdateFileData`; медленный канал получает меньшие responses, рассчитанные по `ServerNetwork.ClientPingTime`; влияет на throughput и память message, default 1 000 000 |
+| `Network.UpdateFileMaxPortionSize` | top-level | максимум bytes в одном `UpdateFileData`; медленный канал получает меньшие responses, рассчитанные по `ServerNetwork.PingPeriodMs`; влияет на throughput и память message, default 1 000 000 |
 | `ServerNetwork.UpdateFilesInMemory` | top-level и `[SubConfig]` | `True` держит packaged payload в RAM, `False` читает portions с disk; default `False` |
-| `Network.ForceMetadataVersion` | top-level | только для tests: переопределяет metadata version, сообщаемую client, чтобы смоделировать mismatch без второй bake; в shipped configs должна быть empty |
+| `ClientNetwork.ForceMetadataVersion` | top-level | только для tests: переопределяет metadata version, сообщаемую client, чтобы смоделировать mismatch без второй bake; в shipped configs должна быть empty |
 | `Common.PlatformBinariesPath` | top-level | каталог чтения и package staging target-specific runtime, default `PlatformBinaries` |
 | `Common.UserWritablePath` | common | **Read-only** writable root для всех runtime-записей: logs, cache, resource overlay, self-updated binaries и server database. Он разрешается до чтения config и не задаётся в нём: `--Common.UserWritablePath <path>` указывает путь; иначе marker `INSTALLED` рядом с executable выбирает per-OS user-data directory плюс имя проекта; при отсутствии обоих значение остаётся пустым и пути считаются от working directory. |
 
@@ -534,11 +534,15 @@ Resolution идемпотентен и создаёт выбранный root. �
 в updater читают уже загруженный снимок `Common.Packaged`; из него же caller передаёт
 явный режим монтирования в файловую систему. Прямые проверки marker исполняемого
 файла остаются только в application bootstrap.
-`Client.UpdaterSplashLayout` задаёт раскладку заставки в первом кадре и во всех кадрах прогресса.
+`Updater.SplashLayout` задаёт раскладку заставки в первом кадре и во всех кадрах прогресса.
 `Fit` (по умолчанию) целиком вписывает изображение по центру с сохранением пропорций. `Stretch`
 растягивает изображение по двум осям. `Fill` заполняет область просмотра с сохранением пропорций
 и обрезает края. `Center` центрирует изображение в исходном размере и обрезает выходящие за края части.
-Регистр символов важен. При неизвестном значении апдейтер пишет предупреждение и использует `Fit`.
+`Updater.InfoPosition` задаёт место текста о ходе обновления: `Top` и `Bottom` ставят его в середину
+своей половины области просмотра, `Center` (по умолчанию) — в середину всей области. Текст появляется
+через `Updater.InfoDelayMs` миллисекунд после старта. Регистр слов обеих настроек важен, другие слова
+запекание отклоняет. Если неизвестное слово всё же дошло до клиента, апдейтер пишет предупреждение
+и берёт значение по умолчанию.
 
 Этот же precedence является путём восстановления после смены `METADATA_FILE_VERSION`:
 новый runtime считает нечитаемый старый install pack не имеющим локальной metadata
@@ -588,8 +592,7 @@ command line. MSI packager добавляет marker только во врем�
 
 Bundled runtime и server-staged runtime проходят тот же package-time patch, что и
 обычные executable: embedded resources, internal config и packaged mark.
-Variant config применяется к payload, который реально выполняет игру; например,
-Windows OpenGL runtime получает `ForceOpenGL=1`. Embedded zip создаётся с
+Все варианты клиента получают один internal config. Embedded zip создаётся с
 фиксированными timestamp и permissions, поэтому bundled runtime и соответствующий
 server payload остаются byte-identical при раздельной упаковке Server/Client.
 
@@ -807,7 +810,10 @@ server missing payload, repeated outdated launches, selector на каждой
 скачанный файл с сохранённым ресурсным текстом. Неизменный текст повторно не
 разбирается. Изменённый профиль один раз применяется к чистому кандидату;
 `ApplyAppSettingsOverrides` восстанавливает local preferences, сохранённые CLI
-operations и auto в обычном порядке запуска. Если профиль выбирает другой cache
+operations и auto в обычном порядке запуска. Сохранённая настройка, которую новый
+профиль не принимает, и упразднённое или доступное только для чтения имя в командной строке
+[пропускаются с предупреждением](../../reference/settings/configuration-and-data-sources.md#настройки-только-для-чтения-и-упразднённые-имена)
+и не срывают обновление. Если профиль выбирает другой cache
 path, где preferences ещё нет, действуют текущие, а `PreserveLocalConfig`
 переносит их туда.
 

@@ -16,10 +16,17 @@ FO_END_NAMESPACE
 
 void FO_NAMESPACE ServerInitHook(ptr<ServerEngine> server)
 {
-    // A critter sees another within its look distance
+    // The engine's own unit tests run in the same test program and choose their rules themselves
+    if (IsTestingInProgress) {
+        return;
+    }
+
+    // A critter sees another within a fixed range in hexes
     server->Hooks.SetCritterVisibility("ServerExtension", [](ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) -> CritterVisibilityMode {
         ignore_unused(map);
 
-        return GeometryHelper::GetDistance(cr->GetHex(), target->GetHex()) <= cr->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None;
+        constexpr int32_t sight_range {20};
+
+        return GeometryHelper::GetDistance(cr->GetHex(), target->GetHex()) <= sight_range ? CritterVisibilityMode::Full : CritterVisibilityMode::None;
     });
 }
