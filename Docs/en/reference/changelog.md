@@ -123,6 +123,20 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Current - 2027-01-01
 
+### Fixed
+
+- After a transfer within one map the player's client no longer keeps the critters and items that the new place does not show. The server forgot what the player had seen but did not tell the client to remove it, so they stood where they had last been seen until the player saw them again or left the map.
+- A critter that nobody sees and that is far behind its route no longer keeps the map until it has made up every step. It makes one step at a time and lets the work that has become due go first, so players and the critters they see wait less on a busy map.
+
+### Migration
+
+- **Scope.** The change follows `2027.1.0-dev` and concerns only the server. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** Rebuild the server. A client script may now get `OnCritterOut` and `OnItemMapOut` right after such a transfer.
+- **Rollback.** Return to the previous server build.
+- **Acceptance.** `WatcherSeesTheWalkInAnyOrderOfMessages` passes: after the transfer the client has neither the critter nor the item out of sight and keeps those still in sight. `OverdueRouteNobodySeesTakesTurnsWithOtherWork` passes: an overdue route without an observer takes turns with other work and still reaches its end.
+
+## 2027.1.0-dev - 2027-01-01
+
 ### Removed
 
 - Compatibility that was dated to the end of 2026 is gone, as its markers require:
