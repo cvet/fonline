@@ -29,7 +29,7 @@ This section follows a game repository from the first workstation to routine mai
 | Setting up the editor | [Set Up a VS Code Workspace for an FOnline Project](vscode-workspace.md) |
 | Deciding where a piece of game data lives | [Choose How to Represent Game Data](../../explanation/entity-and-property-model/choosing-a-representation.md) |
 | Formatting, analyzers, warnings and baselines | [Keep a Game Project Healthy](quality-gates.md) |
-| Auditing native code for allocation, pointer and local-variable rules | [Audit Native Source Rules in a Game Project](native-source-audits.md) |
+| Auditing native code for allocation, pointer, local-variable and entity-lifetime rules | [Audit Native Source Rules in a Game Project](native-source-audits.md) |
 | Auditing native entity cover, lock annotations and exception-safety levels | [Audit Entity Cover, Locks and Exception Safety in a Game Project](native-safety-audits.md) |
 | Checking script bindings, handler nullability and AngelScript module hygiene | [Check Script Bindings and AngelScript Hygiene](script-and-binding-checks.md) |
 | Enforcing Managed C# entry-point, invariant and script-static rules | [Engine-Contract Analyzers for Managed C# Projects](engine-contract-analyzers.md) |

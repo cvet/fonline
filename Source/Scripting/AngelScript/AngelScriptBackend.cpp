@@ -22,12 +22,16 @@
 #include "AngelScriptTypes.h"
 #include "ResourceDefaults.h"
 #include "Settings.h"
+#include "WorldChangeBan.h"
 
 #include <angelscript.h>
+#include <as_scriptengine.h> // For AngelScript::asCScriptEngine::ExecuteScriptDestructor and SearchGarbageApart
 #include <preprocessor.h>
 FO_DISABLE_WARNINGS_PUSH()
 #include <json.hpp>
 FO_DISABLE_WARNINGS_POP()
+
+#include "WinApiUndef.inc" // Remove garbage from includes above
 
 FO_BEGIN_NAMESPACE
 
@@ -38,6 +42,14 @@ static constexpr uint8_t AS_BYTECODE_CONFIG_MANAGED {0x01};
 static constexpr uint8_t AS_BYTECODE_POINTER_SIZE {sizeof(void*)};
 static constexpr uint8_t AS_BYTECODE_ENDIAN_TAG {std::endian::native == std::endian::little ? 1 : 2};
 static constexpr AngelScript::asPWORD AS_PREPROCESSOR_LNT_USER_DATA {5};
+
+// A destructor of a script class runs wherever the last reference goes, also in the middle of the work of the engine
+static auto ExecuteScriptDestructor(AngelScript::asIScriptContext* raw_ctx) -> int32_t
+{
+    WorldChangeBan change_ban {};
+
+    return ExecuteNestedScriptCall(make_ptr(raw_ctx));
+}
 
 static void AngelScriptMessage(const AngelScript::asSMessageInfo* msg, void* param)
 {
@@ -103,6 +115,10 @@ AngelScriptBackend::~AngelScriptBackend()
 {
     FO_TRACE_ZONE(Script);
 
+    // The last script objects run their destructors here, and no code that destroys the backend expects a script to
+    // change the world
+    WorldChangeBan change_ban {};
+
     if (_debuggerEndpointServer) {
         _debuggerEndpointServer->Stop();
         _debuggerEndpointServer.reset();
@@ -167,6 +183,10 @@ void AngelScriptBackend::RegisterMetadata(ptr<EngineMetadata> meta)
     _entityMngr = meta.dyn_cast<EntityManagerApi>();
     _asEngine = as_engine;
 
+    auto as_engine_impl {as_engine.dyn_cast<AngelScript::asCScriptEngine>()};
+    FO_VERIFY_AND_THROW(as_engine_impl, "Script engine implementation cast failed");
+    as_engine_impl->ExecuteScriptDestructor = ExecuteScriptDestructor;
+
     FO_AS_VERIFY(as_engine->SetMessageCallback(asFUNCTION(AngelScriptMessage), make_nptr(as_engine.get()).void_cast(), AngelScript::asCALL_CDECL));
 
     FO_AS_VERIFY(as_engine->SetEngineProperty(AngelScript::asEP_ALLOW_UNSAFE_REFERENCES, true));
@@ -212,6 +232,50 @@ void AngelScriptBackend::RegisterMetadata(ptr<EngineMetadata> meta)
             }
         }
     }
+}
+
+auto AngelScriptBackend::IsGarbageSearchDue() const -> bool
+{
+    if (_garbageSearchRequested.load()) {
+        return true;
+    }
+
+    AngelScript::asUINT objects_count {};
+    _asEngine->GetGCStatistics(&objects_count);
+
+    return objects_count >= _garbageSearchThreshold;
+}
+
+void AngelScriptBackend::DeferGarbageSearch()
+{
+    auto as_engine_impl {_asEngine.dyn_cast<AngelScript::asCScriptEngine>()};
+    FO_VERIFY_AND_THROW(as_engine_impl, "Script engine implementation cast failed");
+
+    as_engine_impl->SearchGarbageApart = true;
+    _garbageSearchDeferred = true;
+}
+
+void AngelScriptBackend::RequestGarbageSearch()
+{
+    if (_garbageSearchDeferred) {
+        _garbageSearchRequested.store(true);
+    }
+    else {
+        SearchGarbage();
+    }
+}
+
+void AngelScriptBackend::SearchGarbage()
+{
+    FO_TRACE_ZONE(Script);
+
+    _garbageSearchRequested.store(false);
+    FO_AS_VERIFY(_asEngine->GarbageCollect(AngelScript::asGC_FULL_CYCLE));
+
+    // The objects that stay are read by every search, so the next one waits until as many new ones have come
+    AngelScript::asUINT objects_count {};
+    _asEngine->GetGCStatistics(&objects_count);
+    _garbageSearchThreshold = std::max(MIN_GARBAGE_SEARCH_OBJECTS, static_cast<size_t>(objects_count) * 2);
 }
 
 void AngelScriptBackend::SetMessageCallback(function<void(string_view)> message_callback)
@@ -709,7 +773,7 @@ void AngelScriptBackend::BindRequiredStuff()
 
             // Check for special module init functions
             if (func_desc->Call && func_desc->Args.empty() && func_desc->Ret.Kind == ComplexTypeKind::None) {
-                auto func_wrapper {ScriptFunc<void>(unique_del_nptr<ScriptFuncDesc>(MakeAngelScriptFuncDescBorrow(func_desc, refcount_ptr<AngelScript::asIScriptFunction>::from_addref(func.get()))))};
+                auto func_wrapper {ScriptFunc<void>(unique_del_nptr<const ScriptFuncDesc>(MakeAngelScriptFuncDescBorrow(func_desc, refcount_ptr<AngelScript::asIScriptFunction>::from_addref(func.get()))))};
 
                 if (string_view raw_init_attr {FindFunctionAttribute(func.get(), "ModuleInit")}; !raw_init_attr.empty()) {
                     int32_t priority {0};

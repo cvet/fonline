@@ -1515,6 +1515,7 @@ DataBaseImpl::RecoveryLogHandle::RecoveryLogHandle(string path) :
     }
 
     _content = strex(normalized_content).split('\n');
+    _linesCount = _content.size();
     _textSize = normalized_content.size();
 
     fd_guard.release();
@@ -1579,6 +1580,7 @@ auto DataBaseImpl::RecoveryLogHandle::Truncate() noexcept -> bool
     }
 
     _content.clear();
+    _linesCount = 0;
     _textSize = 0;
     return true;
 }
@@ -1682,6 +1684,7 @@ auto DataBaseImpl::RecoveryLogHandle::Append(string_view text) noexcept -> bool
         _content.emplace_back(std::move(line));
     }
 
+    _linesCount = _content.size();
     _textSize += normalized_content.size();
 
     return true;

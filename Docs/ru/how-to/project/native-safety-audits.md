@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 ---
 
 # Аудит покрытия сущностей, блокировок и безопасности исключений в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-safety-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-safety-audits.md","source_sha256":"243d7d7b6a52ad4ddacd167387ca9ef001d277a022f2ba469209b4890a9aa0f0"} -->
+<!-- docs-translation: {"document_id":"project-native-safety-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-safety-audits.md","source_sha256":"6c663149a20afe8f68a5a5d34ea4a9dae9a0b859d9f316f0f7033f86f8037474"} -->
 `BuildTools/native_safety_audit.py` проверяет нативные исходники C++ на
 соответствие трём контрактам движка: нативный код, достижимый из серверного
 скриптового экспорта, не должен получать, заменять или освобождать покрытие
@@ -46,7 +46,7 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 
 | Команда | Правило движка | Владеющий контракт | Ошибка возникает при |
 |---|---|---|---|
-| `sync-scope` | Обычные серверные скриптовые вызовы поставляют полное покрытие сущностей; нативные вызываемые функции могут вызывать `ValidateEntityAccess` и `EnsureEntitySynced`, но не должны восполнять недостающее покрытие через `SyncEntity`/`SyncEntities`, `ScopedSyncContext::Sync`, прямое использование `EntityLock`, зондирование покрытия, а также блокировку, сон и повторы при получении покрытия. Сами терминалы удержания покрытия остаются неблокирующими. | `AGENTS.md` (раздел об инвариантах, синхронизации и времени жизни), [нативное удержание покрытых сущностей](../scripting/lifecycle-and-concurrency.md#нативное-удержание-покрытых-сущностей), [серверная синхронизация сущностей](../scripting/managed-csharp.md#серверная-синхронизация-сущностей) | Скриптовом экспорте или зарегистрированном callback `FO_SCRIPT_GENERIC`, граф вызовов которого достигает запрещенного стока |
+| `sync-scope` | Обычные серверные скриптовые вызовы поставляют полное покрытие сущностей; нативные вызываемые функции могут вызывать `ValidateEntityAccess` и `EnsureEntitySynced`, но не должны восполнять недостающее покрытие через `SyncEntity`/`SyncEntities`, `ScopedSyncContext::Sync`, прямое использование `EntityLock`, зондирование покрытия, а также блокировку, сон и повторы при получении покрытия. Сами терминалы удержания покрытия остаются неблокирующими. Три проверенные функции могут ждать блокировку во вложенном контексте, потому что ни один скрипт не может назвать эту сущность заранее: `CritterManager::DestroyCritter` и `ServerEngine::UnloadCritter` ждут карту, на которой обработчик оставил существо, а `MapManager::DestroyMapInternal` — каждого наблюдателя карты. | `AGENTS.md` (раздел об инвариантах, синхронизации и времени жизни), [нативное удержание покрытых сущностей](../scripting/lifecycle-and-concurrency.md#нативное-удержание-покрытых-сущностей), [серверная синхронизация сущностей](../scripting/managed-csharp.md#серверная-синхронизация-сущностей) | Скриптовом экспорте или зарегистрированном callback `FO_SCRIPT_GENERIC`, граф вызовов которого достигает запрещенного стока |
 | `lock-annotations` | Каждый `mutex`, `recursive_mutex`, `shared_mutex` и `atomic_mutex` назван хотя бы одним атрибутом `FO_TSA_*` в своём файле либо в парном заголовке или исходнике, а нативный код использует блокировки движка вместо блокировок `std::`. Essentials, заголовок SDK нативных скриптов и тесты могут использовать типы `std::`. | [Анализ потокобезопасности](../../contributing/coding-contracts/thread-safety-analysis.md) | Mutex, который не назван ни одним атрибутом; `std::` mutex, `lock_guard`, `scoped_lock`, `unique_lock` или `shared_lock` в остальных местах |
 | `exception-safety` | Уровень безопасности исключений каждой функции (`NoThrow`, `Strong`, `Basic`, `None`) выводится из ее тела и выводится заново при изменении тела. | [Безопасность исключений, раздел 8](../../contributing/coding-contracts/exception-safety.md#8-классификация-безопасности-исключений-по-функциям-уровни-es) | Новой функции с зоной или экспортом, измененной или удаленной функции без соответствующей строки, строке без причины, неклассифицированной строке, некорректной строке; с `--require-classified` также функции без зоны, способной бросить исключение, но без строки |
 
@@ -60,7 +60,7 @@ permalink: /Docs/ru/how-to/project/native-safety-audits.html
 строка baseline. Чтобы тихий пропуск не скрыл новую функцию, способную бросить
 исключение, `exception-safety` дополнительно сканирует каждое определение без
 зоны и без строки и сообщает о тех, где есть `throw`, `FO_VERIFY_AND_THROW`,
-`FO_STRONG_ASSERT`, `FO_VALIDATE_ENTITY`, `numeric_cast` или `safe_alloc`, либо
+`FO_STRONG_ASSERT`, `numeric_cast` или `safe_alloc`, либо
 вызов функции с тем же именем, которую baseline классифицирует как `Strong`,
 `Basic` или `None`. Сообщение является предупреждением; `--require-classified`
 превращает его в ошибку. Тот же флаг отвергает строку, у которой есть уровень, а

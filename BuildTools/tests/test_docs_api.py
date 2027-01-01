@@ -100,6 +100,28 @@ class DocumentationApiModelTests(unittest.TestCase):
                 "Restores the initial sample state.",
             )
 
+    def test_lifetime_marks_are_not_taken_for_type_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_path = root / "Source/Common/TestMarkedTypes.h"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(
+                "///@ ExportRefType Common RefCounted Export = Count\n"
+                "class FO_LTA_ENTITY_STORAGE SampleState final : public RefCounted<SampleState>\n"
+                "{\n"
+                "public:\n"
+                "    int32_t Count {};\n"
+                "};\n",
+                encoding="utf-8",
+            )
+
+            symbols = {symbol["id"] for symbol in docs_api.generate_api_model(root)["symbols"]}
+            self.assertLessEqual({"script.ref-type.common.SampleState", "script.ref-field.common.SampleState.Count"}, symbols)
+
+        lines = ["class FO_LTA_ENTITY_STORAGE SampleProperties : public Base", "{", "    ///@ ExportProperty", "    int32_t Value;"]
+        self.assertEqual(docs_api.codegen.find_enclosing_property_entity(["", *lines], 3), "Sample")
+        self.assertEqual(docs_api.codegen.find_enclosing_class_name(["", *lines], 3), "SampleProperties")
+
     def test_pre_export_comments_describe_layout_fields_without_changing_the_runtime_hash(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

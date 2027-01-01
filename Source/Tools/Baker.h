@@ -191,7 +191,6 @@ public:
 
     // Entity API stub
     auto CreateCustomInnerEntity(ptr<Entity> /*holder*/, hstring /*entry*/, hstring /*pid*/) -> nptr<Entity> override { return nullptr; }
-    auto CreateCustomEntity(hstring /*type_name*/, hstring /*pid*/) -> nptr<Entity> override { return nullptr; }
     auto GetCustomEntity(hstring /*type_name*/, ident_t /*id*/) -> refcount_nptr<Entity> override { return nullptr; }
     void DestroyEntity(ptr<Entity> /*entity*/) override { }
 };

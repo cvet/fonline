@@ -27,8 +27,11 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
     auto item_holder {item.hold_ref()};
     ignore_unused(cr_holder);
     ignore_unused(item_holder);
-    ValidateEntityAccess(cr);
+    EnsureEntitySynced(cr);
     EnsureEntitySynced(item);
+
+    // The new holder refuses such an item too, but only after the placement is written
+    FO_VERIFY_AND_THROW(!item->GetParent(), "Item has not left its holder yet", cr->GetId(), item->GetId());
 
     item->SetOwnership(ItemOwnership::CritterInventory);
     item->SetCritterId(cr->GetId());
@@ -71,9 +74,6 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
 {
     FO_TRACE_ZONE(Entity);
 
-    ValidateEntityAccess(cr);
-    EnsureEntitySynced(item);
-
     bool was_public {item->CanSendItem(true)};
 
     cr->RemoveItem(item);
@@ -109,7 +109,6 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(map->GetSize().is_valid_pos(hex), "Critter creation hex is outside target map bounds", proto_id, map->GetId(), hex, map->GetSize());
 
     auto proto {_engine->GetProtoCritter(proto_id)};
@@ -117,6 +116,8 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
     if (!proto) {
         throw CritterManagerException("Critter proto not found", proto_id);
     }
+
+    WorldChangeBan::VerifyInactive();
 
     int32_t multihex {};
 
@@ -168,8 +169,9 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
 
         if (!cr->IsDestroyed()) {
             _engine->EntityMngr.CallInit(cr, true);
-            _engine->MapMngr.ProcessVisibleCritters(cr);
-            _engine->MapMngr.ProcessVisibleItems(cr);
+        }
+        if (!map->IsDestroyed() && map->GetCritter(cr->GetId()) == cr) {
+            _engine->MapMngr.ProcessVisibleEntities(cr);
         }
     }
 
@@ -197,13 +199,16 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
     ignore_unused(cr_holder);
 
     EnsureEntitySynced(cr);
-    FO_VERIFY_AND_THROW(!cr->GetControlledByPlayer(), "Critter is controlled by a player in an NPC-only operation");
 
     // Skip redundant calls
     if (cr->IsDestroying() || cr->IsDestroyed()) {
         return;
     }
 
+    FO_VERIFY_AND_THROW(!cr->GetControlledByPlayer(), "Critter is controlled by a player in an NPC-only operation");
+    WorldChangeBan::VerifyInactive();
+    SyncContext::VerifyWaitAllowed(cr);
+    cr->EnsureAttachmentSynced();
     cr->MarkAsDestroying();
 
     // Finish event
@@ -215,14 +220,16 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
         cr->LockMapTransfers();
         auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
 
-        if (cr->GetMapId()) {
-            auto map {cr->GetParent<Map>()};
-            FO_VERIFY_AND_THROW(map, "Missing map instance");
-            ValidateEntityAccess(map);
-        }
+        // The handlers may have left the critter on a map that the caller does not cover. What it leaves behind there stays covered
+        ScopedSyncContext map_context {};
+        map_context.SyncHolder(cr);
 
         for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->GetMapId() || cr->GetRawOffMapGroup() || cr->HasItems() || cr->HasInnerEntities() || cr->GetIsAttached() || cr->HasAttachedCritters();) {
             try {
+                // A pass that fails in a wait gives its own locks up, so every pass takes them anew
+                ScopedSyncContext pass_context {};
+                pass_context.SyncHolder(cr);
+
                 DestroyInventory(cr);
 
                 if (cr->HasInnerEntities()) {
@@ -235,13 +242,13 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
 
                 if (cr->HasAttachedCritters()) {
                     for (ptr<Critter> attached_cr : copy_hold_ref(cr->GetAttachedCritters())) {
+                        ValidateEntityAccess(attached_cr);
                         attached_cr->DetachFromCritter();
                     }
                 }
 
                 if (cr->GetMapId()) {
-                    auto map {cr->GetParent<Map>()};
-                    FO_VERIFY_AND_THROW(map, "Missing map instance");
+                    auto map {require_refcount_ptr(cr->GetParent<Map>())};
                     ValidateEntityAccess(map);
                     _engine->MapMngr.RemoveCritterFromMap(cr, map);
                 }
@@ -261,8 +268,7 @@ void CritterManager::DestroyCritter(ptr<Critter> cr)
         }
     }
 
-    _engine->TimeEventMngr.CancelAllForEntity(cr);
-    cr->SetParent(nullptr);
+    FO_STRONG_ASSERT(!cr->GetParentRaw(), "Destroyed critter still has a holder", cr->GetId());
     cr->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterCritter(cr, true);
 }
@@ -271,12 +277,9 @@ void CritterManager::DestroyInventory(ptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 
-    ValidateEntityAccess(cr);
-
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; cr->HasItems();) {
         ptr<Item> item {cr->GetInvItems().front()};
-        ValidateEntityAccess(item);
-        _engine->ItemMngr.DestroyItem(item);
+        _engine->ItemMngr.DestroyHeldItem(item);
 
         size_t remaining_deps {cr->GetInvItems().size()};
         FO_STRONG_ASSERT(remaining_deps < prev_deps, "Critter inventory destruction made no progress", cr->GetId(), remaining_deps, prev_deps);

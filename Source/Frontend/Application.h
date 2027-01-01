@@ -591,9 +591,8 @@ class AppRender final : public IAppRender
 public:
     static constexpr int32_t MAX_ATLAS_SIZE {8192};
     static constexpr int32_t MIN_ATLAS_SIZE {2048};
-    static int32_t MAX_ATLAS_WIDTH;
-    static int32_t MAX_ATLAS_HEIGHT;
-    static int32_t MAX_BONES;
+    static std::atomic<int32_t> MAX_ATLAS_WIDTH;
+    static std::atomic<int32_t> MAX_ATLAS_HEIGHT;
 
     [[nodiscard]] auto GetRenderTarget() -> nptr<RenderTexture> override;
     [[nodiscard]] auto IsRenderTargetFlipped() const -> bool override;

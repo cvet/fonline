@@ -11,6 +11,7 @@
 #include "AngelScriptDict.h"
 #include "EngineBase.h"
 #include "EntityProtos.h"
+#include "WorldChangeBan.h"
 
 #include <angelscript.h>
 
@@ -103,6 +104,17 @@ void CheckScriptEntityAccessAndNonDestroyed(nptr<const Entity> entity)
         if (entity->IsDestroyed()) {
             throw ScriptException("Access to destroyed entity");
         }
+    }
+}
+
+// Methods and events of the engine take the Game lock themselves where they need it
+void CheckScriptEntityReceiver(nptr<const Entity> entity)
+{
+    if (entity && entity->IsGlobal()) {
+        CheckScriptEntityNonDestroyed(entity);
+    }
+    else {
+        CheckScriptEntityAccessAndNonDestroyed(entity);
     }
 }
 
@@ -675,7 +687,7 @@ void ConvertPropsToScriptObject(ptr<const Property> prop, PropertyRawData& prop_
                 for (uint32_t i {0}; i < arr_size; i++) {
                     auto value_data {span_read_bytes(data_span, data_pos, sizeof(hstring::hash_t))};
                     auto fixed_type {resolve_fixed_type(value_data)};
-                    arr->SetValue(numeric_cast<int32_t>(i), fixed_type.get_pp());
+                    arr->SetValue(numeric_cast<int32_t>(i), make_ptr(fixed_type.get_pp()).reinterpret_as<void>());
                 }
             }
         }
@@ -783,7 +795,7 @@ void ConvertPropsToScriptObject(ptr<const Property> prop, PropertyRawData& prop_
                             for (uint32_t i {0}; i < arr_size; i++) {
                                 auto value_data {span_read_aligned_bytes(data_span, data_pos, sizeof(hstring::hash_t), alignment_for_size(sizeof(hstring::hash_t)))};
                                 auto fixed_type {resolve_fixed_type(value_data)};
-                                arr->SetValue(numeric_cast<int32_t>(i), fixed_type.get_pp());
+                                arr->SetValue(numeric_cast<int32_t>(i), make_ptr(fixed_type.get_pp()).reinterpret_as<void>());
                             }
                         }
                         else if (prop->IsBaseTypeHash()) {
@@ -1870,6 +1882,11 @@ void ReturnGenericEntity(ptr<AngelScript::asIScriptGeneric> gen, nptr<Entity> en
     new (gen->GetAddressOfReturnLocation()) Entity*(entity.get());
 }
 
+void ReturnGenericOwnedEntity(ptr<AngelScript::asIScriptGeneric> gen, refcount_nptr<Entity>&& entity) noexcept
+{
+    new (gen->GetAddressOfReturnLocation()) Entity*(entity.release_ownership());
+}
+
 void ReturnGenericScriptArray(ptr<AngelScript::asIScriptGeneric> gen, ptr<ScriptArray> arr) noexcept
 {
     new (gen->GetAddressOfReturnLocation()) ScriptArray*(arr.get());
@@ -1887,6 +1904,9 @@ void SetScriptObjectFromHandleSlot(ptr<AngelScript::asIScriptContext> ctx, ptr<v
 
 void SetScriptArgObjectFromHandleSlot(ptr<AngelScript::asIScriptContext> ctx, uint32_t arg_index, ptr<void> slot)
 {
+    // Only an argument that the function takes by value would be copied by the code of its class
+    WorldChangeBan change_ban {};
+
     FO_AS_VERIFY(ctx->SetArgObject(arg_index, NativeDataProvider::ReadHandleSlot(slot).get()));
 }
 
@@ -1910,9 +1930,9 @@ auto GetContextAddressOfReturnValue(ptr<AngelScript::asIScriptContext> ctx) noex
     return return_value;
 }
 
-auto MakeAngelScriptFuncDescBorrow(ptr<ScriptFuncDesc> func_desc, refcount_ptr<AngelScript::asIScriptFunction> func_lifetime) -> unique_del_ptr<ScriptFuncDesc>
+auto MakeAngelScriptFuncDescBorrow(ptr<const ScriptFuncDesc> func_desc, refcount_ptr<AngelScript::asIScriptFunction> func_lifetime) -> unique_del_ptr<const ScriptFuncDesc>
 {
-    return make_unique_del_ptr(func_desc, [func_lifetime = std::move(func_lifetime)](ptr<ScriptFuncDesc> released_func_desc) noexcept { ignore_unused(released_func_desc, func_lifetime); });
+    return make_unique_del_ptr(func_desc, [func_lifetime = std::move(func_lifetime)](ptr<const ScriptFuncDesc> released_func_desc) noexcept { ignore_unused(released_func_desc, func_lifetime); });
 }
 
 FO_END_NAMESPACE

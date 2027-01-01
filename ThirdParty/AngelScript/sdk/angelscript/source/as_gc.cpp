@@ -106,7 +106,8 @@ int asCGarbageCollector::AddScriptObjectToGC(void *obj, asCObjectType *objType)
 				// Run one step of DetectGarbage
 				if( gcOldObjects.GetLength() )
 				{
-					IdentifyGarbageWithCyclicRefs();
+					if( !engine->SearchGarbageApart ) // (FOnline Patch)
+						IdentifyGarbageWithCyclicRefs();
 					DestroyOldGarbage();
 				}
 
@@ -239,7 +240,7 @@ int asCGarbageCollector::GarbageCollect(asDWORD flags, asUINT iterations)
 				}
 
 				// Run another incremental step of the identification of cyclic references
-				if( doDetect && gcOldObjects.GetLength() > 0 )
+				if( doDetect && !engine->SearchGarbageApart && gcOldObjects.GetLength() > 0 ) // (FOnline Patch)
 					IdentifyGarbageWithCyclicRefs();
 			}
 		}

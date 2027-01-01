@@ -134,8 +134,10 @@ explicit product decision, not as part of a mechanical refresh.
 A dependency whose vendored copy carries extensive semantic `(FOnline Patch)`
 edits (the current example is AngelScript, which embeds the engine's nullable
 `T?` type system, VM stack-alignment layout, native-call argument
-normalization, an added bytecode instruction, and a modern-threads mode on top
-of the original library) is **not** covered by the
+normalization, an added bytecode instruction, a modern-threads mode, a hook
+that runs script destructors in a scope of the engine, and a switch that leaves
+the search for cyclic garbage to full cycles, on top of the original library) is
+**not** covered by the
 mechanical copy-then-prune workflow above. Moving it to a new version of the
 original means reconciling every patched region — for AngelScript, by merging
 the original into its [engine-maintained fork](#engine-maintained-forks). Treat

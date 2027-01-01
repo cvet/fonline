@@ -51,7 +51,7 @@ class DataBaseImpl;
 
 class DataBase
 {
-    friend auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, DataBasePanicCallback panic_callback) -> DataBase;
+    friend auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) -> DataBase;
 
 public:
     using Collection = DataBaseCollection;
@@ -93,7 +93,7 @@ private:
     unique_nptr<DataBaseImpl> _impl {};
 };
 
-auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, DataBasePanicCallback panic_callback) -> DataBase;
+auto ConnectToDataBase(ptr<DataBaseSettings> db_settings, string_view connection_info, const DataBaseCollectionSchemas& collection_schemas, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) -> DataBase;
 
 class DataBaseImpl
 {
@@ -111,7 +111,7 @@ public:
         ~RecoveryLogHandle() noexcept;
 
         [[nodiscard]] auto GetPath() const noexcept -> string_view { return _path; }
-        [[nodiscard]] auto GetLinesCount() const noexcept -> size_t { return _content.size(); }
+        [[nodiscard]] auto GetLinesCount() const noexcept -> size_t { return _linesCount; }
         [[nodiscard]] auto GetTextSize() const noexcept -> size_t { return _textSize; }
         [[nodiscard]] auto GetContent() const noexcept -> const_span<string> { return _content; }
 
@@ -123,11 +123,13 @@ public:
 
         string _path;
         FdType _fd {-1};
-        size_t _textSize {};
         vector<string> _content {};
+        // Copies for the database page, which reads them while other threads write the log
+        std::atomic<size_t> _linesCount {};
+        std::atomic<size_t> _textSize {};
     };
 
-    explicit DataBaseImpl(ptr<DataBaseSettings> db_settings, DataBasePanicCallback panic_callback);
+    explicit DataBaseImpl(ptr<DataBaseSettings> db_settings, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback);
     DataBaseImpl(const DataBaseImpl&) = delete;
     DataBaseImpl(DataBaseImpl&&) noexcept = delete;
     auto operator=(const DataBaseImpl&) = delete;
@@ -242,7 +244,7 @@ private:
     timespan _panicShutdownTimeout {};
     timespan _reconnectRetryPeriod {};
     nanotime _reconnectRetryTime {};
-    DataBasePanicCallback _panicCallback {};
+    FO_LTA_NO_SCRIPTS DataBasePanicCallback _panicCallback {};
     mutable mutex _dbRequestsMetricLocker {};
     mutable vector<DbRequestsPerMinuteBucket> _dbRequestsPerMinuteBuckets FO_TSA_GUARDED_BY(_dbRequestsMetricLocker) {vector<DbRequestsPerMinuteBucket>(60)};
     mutable std::atomic_size_t _dbRequestsPerMinute {};

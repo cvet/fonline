@@ -31,8 +31,8 @@ struct FindPathInput
     int32_t Cut {}; // Stop the search when within this distance of target; 0 = must reach exact target
     int32_t Multihex {}; // Multihex radius; 0 = single hex; >0 = directional perimeter check per step
     bool FreeMovement {}; // Use LineTracer optimization for control steps and continuous end offset
-    function<bool(mpos)> CheckTarget {}; // Optional exact multi-target predicate; replaces ToHex/Cut when set
-    function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
+    FO_LTA_NO_SCRIPTS function<bool(mpos)> CheckTarget {}; // Optional exact multi-target predicate; replaces ToHex/Cut when set
+    FO_LTA_NO_SCRIPTS function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
 };
 
 struct FindPathOutput
@@ -63,7 +63,7 @@ struct FindReachableInput
     msize MapSize {};
     int32_t MaxLength {}; // Longest route allowed, in steps (from engine Settings.Movement.MaxPathFindLength)
     const_span<mpos> TargetHexes {}; // Hexes to answer for; the flood stops once every one of them is reached
-    function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
+    FO_LTA_NO_SCRIPTS function<HexBlockResult(mpos)> CheckHex {}; // Check if a single hex blocks movement
 };
 
 struct TraceLineInput
@@ -74,8 +74,8 @@ struct TraceLineInput
     float32_t Angle {};
     msize MapSize {};
     bool CheckLastMovable {};
-    function<bool(mpos)> IsHexBlocked {}; // Return true if hex is blocked (stops trace)
-    function<bool(mpos)> IsHexMovable {}; // Optional: return true if hex is movable
+    FO_LTA_NO_SCRIPTS function<bool(mpos)> IsHexBlocked {}; // Return true if hex is blocked (stops trace)
+    FO_LTA_NO_SCRIPTS function<bool(mpos)> IsHexMovable {}; // Optional: return true if hex is movable
 };
 
 struct TraceLineOutput
@@ -100,7 +100,7 @@ struct TraceDirectionInput
     int32_t Multihex {};
     bool Slide {}; // Step round a blocked hex toward the direction instead of stopping at it
     msize MapSize {};
-    function<HexBlockResult(mpos)> CheckHex {}; // Anything but Passable blocks: a held direction does not route through gags or critters
+    FO_LTA_NO_SCRIPTS function<HexBlockResult(mpos)> CheckHex {}; // Anything but Passable blocks: a held direction does not route through gags or critters
 };
 
 struct TraceDirectionOutput
@@ -115,11 +115,11 @@ namespace PathFinding
 {
     // Check the movement-direction front arc for a single hex or multihex perimeter.
     // Return the worst result in Blocked > DeferCritter > DeferGag > Passable order
-    auto CheckHexWithMultihex(mpos hex, mdir dir, int32_t multihex, msize map_size, const function<HexBlockResult(mpos)>& check_hex) -> HexBlockResult;
+    auto CheckHexWithMultihex(mpos hex, mdir dir, int32_t multihex, msize map_size, FO_LTA_NO_SCRIPTS const function<HexBlockResult(mpos)>& check_hex) -> HexBlockResult;
 
     // Names the place a standing critter is drawn at by the hex it lies in, unless the critter could not step into that hex
     // from its own one. Return false and leave the place as it is then, and when the place is off the map
-    auto NormalizeStandingPlace(mpos& hex, ipos16& hex_offset, int32_t multihex, msize map_size, const function<bool(mpos)>& is_movable) -> bool;
+    auto NormalizeStandingPlace(mpos& hex, ipos16& hex_offset, int32_t multihex, msize map_size, FO_LTA_NO_SCRIPTS const function<bool(mpos)>& is_movable) -> bool;
 
     // Core pathfinding algorithm (A* with deferred routing through gags/critters)
     auto FindPath(const FindPathInput& input) -> FindPathOutput;

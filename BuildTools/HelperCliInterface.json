@@ -162,7 +162,7 @@
       "owner": "quality",
       "audiences": ["engine-contributor", "embedding-project-build-system", "ci-maintainer"],
       "invocation_owner": "Engine validation CI, embedding-project native audit wrappers and direct developer use",
-      "description": "Audit native C++ scopes for allocator, smart-pointer and local-variable contract violations with Engine-owned and project baselines."
+      "description": "Audit native C++ scopes for allocator, smart-pointer, local-variable and entity-lifetime contract violations with Engine-owned and project baselines."
     },
     {
       "id": "helper-cli.native-safety-audit",

@@ -94,11 +94,11 @@ public:
     [[nodiscard]] virtual auto GetArrayElement(ptr<void> /*data*/, size_t /*index*/) const -> ptr<void> { throw InvalidCallException(FO_LINE_STR); }
     [[nodiscard]] virtual auto GetDictSize(ptr<void> /*data*/) const -> size_t { throw InvalidCallException(FO_LINE_STR); }
     [[nodiscard]] virtual auto GetDictElement(ptr<void> /*data*/, size_t /*index*/) const -> pair<ptr<void>, ptr<void>> { throw InvalidCallException(FO_LINE_STR); }
-    [[nodiscard]] virtual auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<ScriptFuncDesc> { throw InvalidCallException(FO_LINE_STR); }
+    [[nodiscard]] virtual auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<const ScriptFuncDesc> { throw InvalidCallException(FO_LINE_STR); }
     virtual void ClearArray(ptr<void> /*data*/) const { throw InvalidCallException(FO_LINE_STR); }
-    virtual void AddArrayElement(ptr<void> /*data*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
+    FO_LTA_RUNS_SCRIPTS virtual void AddArrayElement(ptr<void> /*data*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
     virtual void ClearDict(ptr<void> /*data*/) const { throw InvalidCallException(FO_LINE_STR); }
-    virtual void AddDictElement(ptr<void> /*data*/, ptr<void> /*key*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
+    FO_LTA_RUNS_SCRIPTS virtual void AddDictElement(ptr<void> /*data*/, ptr<void> /*key*/, ptr<void> /*value*/) const { throw InvalidCallException(FO_LINE_STR); }
     virtual auto ReadArrayRaw(ptr<void> /*data*/, span<uint8_t> /*dest*/) const -> bool { return false; }
     virtual auto WriteArrayRaw(ptr<void> /*data*/, const_span<uint8_t> /*src*/) const -> bool { return false; }
     virtual ~DataAccessor() = default;
@@ -108,7 +108,7 @@ class ScriptCallReturnValueOwner final
 {
 public:
     ScriptCallReturnValueOwner() noexcept = default;
-    explicit ScriptCallReturnValueOwner(function<void()>&& cleanup) noexcept :
+    explicit ScriptCallReturnValueOwner(FO_LTA_NO_SCRIPTS function<void()>&& cleanup) noexcept :
         _cleanup {std::move(cleanup)}
     {
     }
@@ -134,9 +134,9 @@ public:
 
     ~ScriptCallReturnValueOwner() noexcept { Reset(); }
 
-    void Reset(function<void()>&& cleanup = {}) noexcept
+    void Reset(FO_LTA_NO_SCRIPTS function<void()>&& cleanup = {}) noexcept
     {
-        function<void()> previous {std::move(_cleanup)};
+        FO_LTA_NO_SCRIPTS function<void()> previous {std::move(_cleanup)};
         _cleanup = std::move(cleanup);
 
         if (previous) {
@@ -145,14 +145,14 @@ public:
     }
 
 private:
-    function<void()> _cleanup {};
+    FO_LTA_NO_SCRIPTS function<void()> _cleanup {};
 };
 
 // Detached RPC accounting token; captured by the backend-independent completion callback
 class ScriptCallCompletion final
 {
 public:
-    explicit ScriptCallCompletion(function<void()> cleanup) :
+    explicit ScriptCallCompletion(FO_LTA_NO_SCRIPTS function<void()> cleanup) :
         _cleanup {std::move(cleanup)}
     {
         FO_VERIFY_AND_THROW(_cleanup, "Script call completion requires cleanup");
@@ -162,7 +162,7 @@ public:
     ~ScriptCallCompletion() noexcept { _cleanup(); }
 
 private:
-    function<void()> _cleanup;
+    FO_LTA_NO_SCRIPTS function<void()> _cleanup;
 };
 
 struct FuncCallData
@@ -211,10 +211,10 @@ namespace NativeDataProvider
         void Clear() { _clearCallback(); }
 
     private:
-        function<size_t()> _sizeCallback {};
-        function<ptr<void>(size_t)> _getCallback {};
-        function<void()> _clearCallback {};
-        function<void(ptr<void>)> _addCallback {};
+        FO_LTA_NO_SCRIPTS function<size_t()> _sizeCallback {};
+        FO_LTA_NO_SCRIPTS function<ptr<void>(size_t)> _getCallback {};
+        FO_LTA_NO_SCRIPTS function<void()> _clearCallback {};
+        FO_LTA_NO_SCRIPTS function<void(ptr<void>)> _addCallback {};
     };
 
     class DictDataProxy
@@ -293,9 +293,9 @@ namespace NativeDataProvider
 
         mutable vector<pair<ptr<void>, ptr<void>>> _ptrs {};
         mutable bool _dirty {true};
-        function<void(vector<pair<ptr<void>, ptr<void>>>&)> _refreshCallback {};
-        function<void()> _clearCallback {};
-        function<void(ptr<void>, ptr<void>)> _addCallback {};
+        FO_LTA_NO_SCRIPTS function<void(vector<pair<ptr<void>, ptr<void>>>&)> _refreshCallback {};
+        FO_LTA_NO_SCRIPTS function<void()> _clearCallback {};
+        FO_LTA_NO_SCRIPTS function<void(ptr<void>, ptr<void>)> _addCallback {};
     };
 
     using StorageEntryType = variant<int32_t, ArrayDataProxy, DictDataProxy, nptr<Entity>>;
@@ -308,7 +308,7 @@ namespace NativeDataProvider
         [[nodiscard]] auto GetArrayElement(ptr<void> data, size_t index) const -> ptr<void> override { return cast_from_void<ArrayDataProxy*>(data.get())->Get(index); }
         [[nodiscard]] auto GetDictSize(ptr<void> data) const -> size_t override { return cast_from_void<DictDataProxy*>(data.get())->Size(); }
         [[nodiscard]] auto GetDictElement(ptr<void> data, size_t index) const -> pair<ptr<void>, ptr<void>> override { return cast_from_void<DictDataProxy*>(data.get())->Get(index); }
-        [[nodiscard]] auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<ScriptFuncDesc> override { throw NotSupportedException(FO_LINE_STR); }
+        [[nodiscard]] auto GetCallback(ptr<void> /*data*/) const -> unique_del_nptr<const ScriptFuncDesc> override { throw NotSupportedException(FO_LINE_STR); }
 
         void ClearArray(ptr<void> data) const override { cast_from_void<ArrayDataProxy*>(data.get())->Clear(); }
         void AddArrayElement(ptr<void> data, ptr<void> value) const override { cast_from_void<ArrayDataProxy*>(data.get())->Add(value); }
@@ -319,7 +319,7 @@ namespace NativeDataProvider
     static constexpr NativeDataAccessor NATIVE_DATA_ACCESSOR {};
 
     template<class T>
-    static auto NormalizeArg(T&& arg, StorageEntryType& temp_storage) -> ptr<void> // NOLINT(cppcoreguidelines-missing-std-forward)
+    static auto NormalizeArg(FO_LTA_ACCEPTS_DESTROYED T&& arg, StorageEntryType& temp_storage) -> ptr<void> // NOLINT(cppcoreguidelines-missing-std-forward)
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -348,6 +348,8 @@ namespace NativeDataProvider
     }
 }
 
+// Threads share the description of a function without a lock, so it is complete before anybody else gets it and constant
+// from then on
 struct ScriptFuncDesc
 {
     using CallType = function<void(FuncCallData&)>;
@@ -358,19 +360,19 @@ struct ScriptFuncDesc
     vector<ArgDesc> Args {};
     ComplexTypeDesc Ret {};
     CallType Call {};
-    AttributeCheckerType AttributeChecker {};
-    ReturnValueCleanerType ReturnValueCleaner {};
+    FO_LTA_NO_SCRIPTS AttributeCheckerType AttributeChecker {};
+    FO_LTA_NO_SCRIPTS ReturnValueCleanerType ReturnValueCleaner {};
     uintptr_t DelegateObj {};
 };
 
 using ScriptFuncName = pair<hstring, uintptr_t>; // Name + Delegate object address
 
-inline void IgnoreBorrowedScriptFuncDesc(ptr<ScriptFuncDesc> func) noexcept
+inline void IgnoreBorrowedScriptFuncDesc(ptr<const ScriptFuncDesc> func) noexcept
 {
     ignore_unused(func);
 }
 
-inline auto MakeBorrowedScriptFuncDesc(ptr<ScriptFuncDesc> func) -> unique_del_ptr<ScriptFuncDesc>
+inline auto MakeBorrowedScriptFuncDesc(ptr<const ScriptFuncDesc> func) -> unique_del_ptr<const ScriptFuncDesc>
 {
     return make_unique_del_ptr(func, IgnoreBorrowedScriptFuncDesc);
 }
@@ -381,7 +383,7 @@ class ScriptFunc final
 public:
     ScriptFunc() noexcept = default;
 
-    explicit ScriptFunc(ptr<ScriptFuncDesc> func) noexcept :
+    explicit ScriptFunc(ptr<const ScriptFuncDesc> func) noexcept :
         _func {MakeBorrowedScriptFuncDesc(func)}
     {
         if constexpr (!std::is_same_v<TRet, void>) {
@@ -389,7 +391,7 @@ public:
         }
     }
 
-    explicit ScriptFunc(unique_del_nptr<ScriptFuncDesc> func) noexcept :
+    explicit ScriptFunc(unique_del_nptr<const ScriptFuncDesc> func) noexcept :
         _func {std::move(func)}
     {
         if constexpr (!std::is_same_v<TRet, void>) {
@@ -484,9 +486,38 @@ public:
         }
     }
 
-    auto Call(const Args&... args) noexcept -> bool { return CallWithCompletion({}, args...); }
+    // Without a result the call leaves the object as it is, so the script functions of shared content run through a const one.
+    // A result stays in the object until GetResult() reads it
+    FO_LTA_RUNS_SCRIPTS auto Call(FO_LTA_ACCEPTS_DESTROYED const Args&... args) const noexcept -> bool
+        requires(std::is_void_v<TRet>)
+    {
+        return CallWithCompletion({}, args...);
+    }
 
-    auto CallWithCompletion(function<void(bool)> completion, const Args&... args) noexcept -> bool
+    FO_LTA_RUNS_SCRIPTS auto Call(FO_LTA_ACCEPTS_DESTROYED const Args&... args) noexcept -> bool
+        requires(!std::is_void_v<TRet>)
+    {
+        return CallWithCompletion({}, args...);
+    }
+
+    FO_LTA_RUNS_SCRIPTS auto CallWithCompletion(function<void(bool)> completion, FO_LTA_ACCEPTS_DESTROYED const Args&... args) const noexcept -> bool
+        requires(std::is_void_v<TRet>)
+    {
+        return Invoke(nullptr, std::move(completion), args...);
+    }
+
+    FO_LTA_RUNS_SCRIPTS auto CallWithCompletion(function<void(bool)> completion, FO_LTA_ACCEPTS_DESTROYED const Args&... args) noexcept -> bool
+        requires(!std::is_void_v<TRet>)
+    {
+        return Invoke(&_ret, std::move(completion), args...);
+    }
+
+private:
+    static constexpr bool HANDLE_RETURN {specialization_of<TRet, ptr> || specialization_of<TRet, nptr>};
+    using ReturnStorage = std::conditional_t<HANDLE_RETURN, nptr<void>, std::conditional_t<std::is_same_v<TRet, void>, int32_t, TRet>>;
+    using ReturnValueCleanerStorage = std::conditional_t<std::is_same_v<TRet, void>, std::nullptr_t, ScriptFuncDesc::ReturnValueCleanerType>;
+
+    FO_LTA_RUNS_SCRIPTS auto Invoke([[maybe_unused]] nptr<ReturnStorage> ret, function<void(bool)> completion, FO_LTA_ACCEPTS_DESTROYED const Args&... args) const noexcept -> bool
     {
         if (!_func) {
             if (completion) {
@@ -513,10 +544,10 @@ public:
 
         if constexpr (HANDLE_RETURN) {
             // Argument normalization would redirect the returned handle into temporary storage
-            call.RetData = make_ptr(_ret.get_pp()).void_cast();
+            call.RetData = make_ptr(ret->get_pp()).void_cast();
         }
         else if constexpr (!std::is_same_v<TRet, void>) {
-            call.RetData = NativeDataProvider::NormalizeArg(_ret, temp_storage[storage_index]);
+            call.RetData = NativeDataProvider::NormalizeArg(*ret, temp_storage[storage_index]);
         }
 
         try {
@@ -530,7 +561,6 @@ public:
         return call_result;
     }
 
-private:
     void ClearStoredReturn() noexcept
     {
         if constexpr (!std::is_same_v<TRet, void>) {
@@ -545,12 +575,8 @@ private:
         }
     }
 
-    static constexpr bool HANDLE_RETURN {specialization_of<TRet, ptr> || specialization_of<TRet, nptr>};
-    using ReturnStorage = std::conditional_t<HANDLE_RETURN, nptr<void>, std::conditional_t<std::is_same_v<TRet, void>, int32_t, TRet>>;
-    using ReturnValueCleanerStorage = std::conditional_t<std::is_same_v<TRet, void>, std::nullptr_t, ScriptFuncDesc::ReturnValueCleanerType>;
-
-    unique_del_nptr<ScriptFuncDesc> _func {};
-    FO_NO_UNIQUE_ADDRESS ReturnValueCleanerStorage _returnValueCleaner {};
+    unique_del_nptr<const ScriptFuncDesc> _func {};
+    FO_LTA_NO_SCRIPTS FO_NO_UNIQUE_ADDRESS ReturnValueCleanerStorage _returnValueCleaner {};
     ReturnStorage _ret {};
 };
 
@@ -666,6 +692,10 @@ namespace NativeDataCaller
     template<typename T>
     concept entity_handle_collection = vector_collection<T> && entity_handle_arg<typename T::value_type>;
 
+    // A dictionary with entity handles as its values
+    template<typename T>
+    concept entity_handle_dict = map_collection<T> && entity_handle_arg<typename T::mapped_type>;
+
     // Plain numbers have one layout in every backend, so an array of them can be copied as bytes
     template<typename T>
     concept raw_array_value = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
@@ -690,7 +720,7 @@ namespace NativeDataCaller
     // AllowDestroyedEntityArgs exists for the synchronization primitives, which answer "is this entity still
     // reachable": rejecting the argument would make their recoverable-false contract impossible to honour
     template<typename T, typename U, bool AllowDestroyedEntityArgs = false>
-    auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
+    FO_LTA_RUNS_SCRIPTS auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -802,8 +832,56 @@ namespace NativeDataCaller
         }
     }
 
+    // Owners of the entities in a collection argument, or nothing for any other argument
+    template<typename T>
+    auto HoldCollectionEntities(const T& arg)
+    {
+        if constexpr (entity_handle_collection<T>) {
+            using entity_t = typename T::value_type::element_type;
+            vector<refcount_nptr<entity_t>> owners {};
+            owners.reserve(arg.size());
+
+            for (nptr<entity_t> entity : arg) {
+                owners.emplace_back(entity.try_hold_ref());
+            }
+
+            return owners;
+        }
+        else if constexpr (entity_handle_dict<T>) {
+            using entity_t = typename T::mapped_type::element_type;
+            vector<refcount_nptr<entity_t>> owners {};
+            owners.reserve(arg.size());
+
+            for (const auto& entry : arg) {
+                nptr<entity_t> entity {entry.second};
+                owners.emplace_back(entity.try_hold_ref());
+            }
+
+            return owners;
+        }
+        else {
+            ignore_unused(arg);
+            return std::monostate {};
+        }
+    }
+
+    // The entities of a collection live as long as the call: a script that it runs may take them out of its own collection
+    template<typename T, bool AllowDestroyedEntityArgs, typename U, typename OwnersT>
+    FO_LTA_RUNS_SCRIPTS auto ConvertCallArg(ptr<void> data, const DataAccessor& accessor, U& temp, OwnersT& owners) -> T
+    {
+        if constexpr (std::is_same_v<OwnersT, std::monostate>) {
+            ignore_unused(owners);
+            return ConvertArg<T, U, AllowDestroyedEntityArgs>(data, accessor, temp);
+        }
+        else {
+            T arg {ConvertArg<T, U, AllowDestroyedEntityArgs>(data, accessor, temp)};
+            owners = HoldCollectionEntities(arg);
+            return arg;
+        }
+    }
+
     template<typename T, typename U>
-    void ReturnArg(ptr<void> data, const DataAccessor& accessor, U& temp)
+    FO_LTA_RUNS_SCRIPTS void ReturnArg(ptr<void> data, const DataAccessor& accessor, U& temp)
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -864,18 +942,19 @@ namespace NativeDataCaller
     }
 
     template<bool AllowDestroyedEntityArgs, typename R, typename... Args, size_t... I>
-    auto NativeCallImpl(R (*fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
+    FO_LTA_RUNS_SCRIPTS auto NativeCallImpl(R (*fn)(Args...), FuncCallData& call, std::index_sequence<I...> /**/)
     {
         tuple<optional<std::remove_cvref_t<Args>>...> temp_data {};
+        tuple<decltype(HoldCollectionEntities(std::declval<const std::remove_cvref_t<Args>&>()))...> entity_owners {};
         ptr<const DataAccessor> accessor {call.Accessor};
 
         if constexpr (!std::is_void_v<R>) {
-            R&& r {fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...)};
+            R&& r {fn(ConvertCallArg<Args, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data), std::get<I>(entity_owners))...)};
             optional<std::remove_cvref_t<R>> temp_r {std::move(r)};
             ReturnArg<std::add_lvalue_reference_t<R>>(call.RetData, *accessor, temp_r);
         }
         else {
-            fn(ConvertArg<Args, optional<std::remove_cvref_t<Args>>, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data))...);
+            fn(ConvertCallArg<Args, AllowDestroyedEntityArgs>(call.ArgsData[I], *accessor, std::get<I>(temp_data), std::get<I>(entity_owners))...);
         }
 
         (void)std::initializer_list<int> {(ReturnArg<Args>(call.ArgsData[I], *accessor, std::get<I>(temp_data)), 0)...};
@@ -903,7 +982,7 @@ public:
     static constexpr int32_t NATIVE_BACKEND_INDEX {2};
     virtual ~ScriptSystemBackend() = default;
 
-    virtual void Process() { }
+    FO_LTA_RUNS_SCRIPTS virtual void Process() { }
 };
 
 namespace ScriptTypeIndex
@@ -965,10 +1044,10 @@ public:
         return {};
     }
 
-    [[nodiscard]] auto FindFunc(hstring func_name, const_span<size_t> arg_types) noexcept -> nptr<ScriptFuncDesc>;
-    [[nodiscard]] auto FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types) noexcept -> nptr<ScriptFuncDesc>;
-    [[nodiscard]] auto FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types, const ComplexTypeDesc& ret_type) noexcept -> nptr<ScriptFuncDesc>;
-    [[nodiscard]] auto FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<ScriptFuncDesc>>;
+    [[nodiscard]] auto FindFunc(hstring func_name, const_span<size_t> arg_types) noexcept -> nptr<const ScriptFuncDesc>;
+    [[nodiscard]] auto FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types) noexcept -> nptr<const ScriptFuncDesc>;
+    [[nodiscard]] auto FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types, const ComplexTypeDesc& ret_type) noexcept -> nptr<const ScriptFuncDesc>;
+    [[nodiscard]] auto FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<const ScriptFuncDesc>>;
 
     template<typename TRet, typename... Args>
     [[nodiscard]] auto CheckFunc(hstring func_name) const noexcept -> bool
@@ -989,13 +1068,13 @@ public:
     [[nodiscard]] auto CheckFunc(hstring func_name, const ComplexTypeDesc& callback_type) const -> bool;
 
     void MapScriptTypes(ptr<EngineMetadata> meta);
-    void InitModules();
+    FO_LTA_RUNS_SCRIPTS void InitModules();
     void FreezeGlobalVars() noexcept { _globalVarsFrozen.store(true, std::memory_order_release); }
     void UnfreezeGlobalVars() noexcept { _globalVarsFrozen.store(false, std::memory_order_release); }
 
     void RegisterBackend(size_t index, unique_ptr<ScriptSystemBackend> backend);
     void ShutdownBackends();
-    void ProcessBackends();
+    FO_LTA_RUNS_SCRIPTS void ProcessBackends();
 
     template<typename TRet, typename... Args>
         requires(!std::is_void_v<TRet>)
@@ -1040,7 +1119,7 @@ public:
 
     auto ValidateArgs(ptr<const ScriptFuncDesc> func, const_span<size_t> arg_types, size_t ret_type) const noexcept -> bool;
 
-    void AddGlobalScriptFunc(ptr<ScriptFuncDesc> func);
+    void AddGlobalScriptFunc(ptr<const ScriptFuncDesc> func);
     void AddInitFunc(ScriptFunc<void> func, int32_t priority);
 
     template<typename T>
@@ -1113,7 +1192,7 @@ private:
 
     unordered_map<size_t, unique_ptr<ScriptSystemBackend>> _backends {};
     unordered_map<size_t, ComplexTypeDesc> _engineTypes {};
-    unordered_multimap<hstring, ptr<ScriptFuncDesc>> _globalFuncMap {};
+    unordered_multimap<hstring, ptr<const ScriptFuncDesc>> _globalFuncMap {};
     vector<pair<ScriptFunc<void>, int32_t>> _initFunc {};
     std::atomic_bool _globalVarsFrozen {};
 };
@@ -1131,7 +1210,7 @@ namespace ScriptHelpers
     // Returns false only when the init function itself threw; that exception is already reported by ScriptFunc::Call.
     // An unresolvable init function is a hard error and throws, so it can never degrade into a silent no-op
     template<typename T>
-    auto CallInitScript(ptr<ScriptSystem> script_sys, ptr<T> entity, hstring init_script, bool first_time) -> bool
+    FO_LTA_RUNS_SCRIPTS auto CallInitScript(ptr<ScriptSystem> script_sys, ptr<T> entity, hstring init_script, bool first_time) -> bool
     {
         if (init_script) {
             auto init_func {script_sys->FindFunc<void, ptr<T>, bool>(init_script)};
@@ -1150,7 +1229,7 @@ namespace ScriptHelpers
 }
 
 template<typename T, typename TContainer, typename TResolver>
-auto MakeScriptHandleVectorWith(const TContainer& entries, TResolver&& resolver)
+auto MakeScriptHandleVectorWith(const TContainer& entries, FO_LTA_NO_SCRIPTS TResolver&& resolver)
 {
     vector<ptr<T>> result {};
     result.reserve(entries.size());

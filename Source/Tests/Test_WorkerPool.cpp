@@ -841,6 +841,103 @@ TEST_CASE("WorkerPoolExceptionHandling")
         pool.WaitIdle();
         CHECK(success.load() == 5);
     }
+
+    SECTION("KeyedJobGoesOnAfterAFailedRun")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic_int runs {0};
+        std::atomic_int reports {0};
+        WorkerJobKey key {WorkerJobType::Player, 1};
+
+        auto prev_callback {exceptions::get_callback()};
+        exceptions::set_callback([&reports](string_view, const stack_trace::catched_data&, bool) { reports.fetch_add(1); });
+        auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+        WorkerPool pool {"test", 2, &shutdown_flag};
+
+        pool.Submit(key, [&]() -> std::optional<timespan> {
+            if (runs.fetch_add(1) < 2) {
+                throw std::runtime_error("boom");
+            }
+
+            return std::nullopt;
+        });
+
+        REQUIRE(WaitFor([&] { return runs.load() == 3; }, std::chrono::milliseconds {5000}));
+        pool.WaitIdle();
+        CHECK(runs.load() == 3);
+        CHECK(reports.load() == 2);
+        CHECK_FALSE(pool.IsKeyActive(key));
+    }
+
+    SECTION("AnonymousJobRunsOnceEvenWhenItFails")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic_int runs {0};
+        std::atomic_int reports {0};
+
+        auto prev_callback {exceptions::get_callback()};
+        exceptions::set_callback([&reports](string_view, const stack_trace::catched_data&, bool) { reports.fetch_add(1); });
+        auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+        WorkerPool pool {"test", 1, &shutdown_flag};
+
+        pool.Submit([&]() -> std::optional<timespan> {
+            runs.fetch_add(1);
+            throw std::runtime_error("boom");
+        });
+
+        REQUIRE(WaitFor([&] { return runs.load() == 1; }));
+        pool.WaitIdle();
+        CHECK(pool.GetPendingJobCount() == 0);
+        CHECK(runs.load() == 1);
+        CHECK(reports.load() == 1);
+    }
+
+    SECTION("CancelEndsAJobThatKeepsFailing")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic_int runs {0};
+        WorkerJobKey key {WorkerJobType::Player, 1};
+
+        auto prev_callback {exceptions::get_callback()};
+        exceptions::set_callback([](string_view, const stack_trace::catched_data&, bool) { });
+        auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+        WorkerPool pool {"test", 1, &shutdown_flag};
+
+        pool.Submit(key, [&]() -> std::optional<timespan> {
+            runs.fetch_add(1);
+            throw std::runtime_error("boom");
+        });
+
+        REQUIRE(WaitFor([&] { return runs.load() >= 2; }, std::chrono::milliseconds {5000}));
+        CHECK(pool.IsKeyActive(key));
+        pool.Cancel(key);
+        pool.WaitIdle();
+        CHECK_FALSE(pool.IsKeyActive(key));
+        CHECK(pool.GetPendingJobCount() == 0);
+    }
+
+    SECTION("ShutdownEndsAJobThatFails")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic_int runs {0};
+        WorkerJobKey key {WorkerJobType::Player, 1};
+        WorkerPool pool {"test", 1, &shutdown_flag};
+
+        pool.Submit(key, [&]() -> std::optional<timespan> {
+            runs.fetch_add(1);
+            shutdown_flag.store(true, std::memory_order_release);
+            throw std::runtime_error("boom");
+        });
+
+        REQUIRE(WaitFor([&] { return runs.load() == 1; }));
+        pool.WaitIdle();
+        CHECK(runs.load() == 1);
+        CHECK_FALSE(pool.IsKeyActive(key));
+        CHECK(pool.GetPendingJobCount() == 0);
+    }
 }
 
 // ============================================================================
@@ -909,6 +1006,77 @@ TEST_CASE("WorkerPoolClearAndParallelism")
         pool.WaitIdle();
         CHECK(counter.load() == total);
         CHECK(pool.GetThreadCount() == 4);
+    }
+}
+
+// ============================================================================
+// WorkerPool — the end of the workers before the end of the pool
+// ============================================================================
+
+TEST_CASE("WorkerPoolStop")
+{
+    SECTION("StoppedPoolRefusesOnlyNewJobs")
+    {
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic_int runs {0};
+        WorkerJobKey key {WorkerJobType::Player, 1};
+        WorkerPool pool {"test", 2, &shutdown_flag};
+        auto job {[&]() -> std::optional<timespan> {
+            runs.fetch_add(1);
+            return std::nullopt;
+        }};
+
+        pool.Submit(key, std::chrono::minutes {10}, job);
+        pool.Stop();
+
+        CHECK_THROWS_AS(pool.Submit(job), EntitySyncException);
+        CHECK_THROWS_AS(pool.Submit(key, job), EntitySyncException);
+        CHECK_FALSE(pool.Wake(WorkerJobKey {WorkerJobType::Player, 2}));
+        CHECK(pool.GetDiagnostics().ScheduledJobs == 1);
+        CHECK(pool.Cancel(key));
+        CHECK(pool.GetDiagnostics().ScheduledJobs == 0);
+        CHECK_NOTHROW(pool.Clear());
+        CHECK(runs.load() == 0);
+    }
+
+    SECTION("DroppedJobMayUseThePool")
+    {
+        class PoolUser final
+        {
+        public:
+            explicit PoolUser(ptr<const WorkerPool> pool, ptr<std::atomic<size_t>> scheduled_jobs) :
+                _pool {pool},
+                _scheduledJobs {scheduled_jobs}
+            {
+            }
+            PoolUser(const PoolUser&) = delete;
+            PoolUser(PoolUser&&) noexcept = delete;
+            auto operator=(const PoolUser&) = delete;
+            auto operator=(PoolUser&&) noexcept = delete;
+            ~PoolUser()
+            {
+                safe_call([this] { _scheduledJobs->store(_pool->GetDiagnostics().ScheduledJobs); });
+            }
+
+        private:
+            ptr<const WorkerPool> _pool;
+            ptr<std::atomic<size_t>> _scheduledJobs;
+        };
+
+        constexpr size_t not_dropped {std::numeric_limits<size_t>::max()};
+        std::atomic<bool> shutdown_flag {false};
+        std::atomic<size_t> scheduled_jobs {not_dropped};
+        WorkerPool pool {"test", 1, &shutdown_flag};
+
+        pool.Submit(std::chrono::minutes {10}, [user = safe_alloc::make_shared<PoolUser>(&pool, &scheduled_jobs)]() -> std::optional<timespan> {
+            ignore_unused(user);
+            return std::nullopt;
+        });
+        REQUIRE(pool.GetDiagnostics().ScheduledJobs == 1);
+        REQUIRE(scheduled_jobs.load() == not_dropped);
+
+        pool.Clear();
+        CHECK(scheduled_jobs.load() == 0);
     }
 }
 

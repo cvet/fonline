@@ -55,8 +55,8 @@ public:
     auto GetEnumNames() const -> refcount_ptr<ScriptArray>;
     auto GetEnumValues() const -> refcount_ptr<ScriptArray>;
 
-    void Instantiate(ptr<void*> out, int out_type_id) const;
-    void InstantiateCopy(ptr<void> in, int in_type_id, ptr<void*> out, int out_type_id) const;
+    FO_LTA_RUNS_SCRIPTS void Instantiate(ptr<void*> out, int out_type_id) const;
+    FO_LTA_RUNS_SCRIPTS void InstantiateCopy(ptr<void> in, int in_type_id, ptr<void*> out, int out_type_id) const;
 
 protected:
     ptr<AngelScript::asITypeInfo> _typeInfo;

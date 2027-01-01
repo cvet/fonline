@@ -31,17 +31,20 @@ public:
     auto operator=(ItemManager&&) noexcept = delete;
     ~ItemManager() = default;
 
-    auto CreateItem(hstring pid, nptr<const Properties> props) -> ptr<Item>;
-    auto CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>;
-    auto CloneItem(ptr<Item> source) -> ptr<Item>;
-    void DestroyItem(ptr<Item> item);
-    auto MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>;
-    auto MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>;
-    auto MoveItem(ptr<Item> item, ptr<Item> to_cont) -> nptr<Item>;
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateItem(hstring pid, nptr<const Properties> props) -> ptr<Item>;
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid, nptr<const Properties> props) -> ptr<Item>;
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CloneItem(ptr<Item> source) -> ptr<Item>;
+    FO_LTA_RUNS_SCRIPTS void DestroyItem(FO_LTA_ACCEPTS_DESTROYED ptr<Item> item);
+    // For a holder that goes away: an item already being destroyed further up the stack only leaves the holder
+    FO_LTA_RUNS_SCRIPTS void DestroyHeldItem(ptr<Item> item);
+    FO_LTA_RUNS_SCRIPTS void ReleaseEndingItem(ptr<Item> item);
+    FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>;
+    FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>;
+    FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Item> to_cont) -> nptr<Item>;
 
 private:
-    auto GetItemHolder(ptr<Item> item) -> ptr<Entity>;
-    void RemoveItemHolder(ptr<Item> item, ptr<Entity> holder);
+    FO_LTA_HOLDER_COVER auto GetItemHolder(ptr<Item> item) -> ptr<Entity>;
+    FO_LTA_RUNS_SCRIPTS void RemoveItemHolder(ptr<Item> item, ptr<Entity> holder);
     auto GetMoveSourceHolder(ptr<Item> item) -> nptr<Entity>;
 
     ptr<ServerEngine> _engine;

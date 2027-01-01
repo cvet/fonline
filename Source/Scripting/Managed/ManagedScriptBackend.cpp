@@ -20,6 +20,7 @@
 #include "RemoteCall.h"
 #include "ResourceDefaults.h"
 #include "Settings.h"
+#include "WorldChangeBan.h"
 
 #if FO_WINDOWS
 #define WIN32_LEAN_AND_MEAN
@@ -435,8 +436,9 @@ static auto GetTargetName(EngineSideKind side) -> string_view;
 static auto GetBackendSettings(ptr<ManagedScriptBackend> backend) -> nptr<GlobalSettings>;
 
 // Script entries, exceptions and stack traces
-static auto InvokeManagedScript(ptr<const ManagedScriptBackend> backend, MonoMethod* method, MonoObject* obj, void** args, string_view context) -> MonoObject*;
-static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend, MonoObject* delegate_obj, string_view context);
+FO_LTA_RUNS_SCRIPTS static auto InvokeManagedScript(ptr<const ManagedScriptBackend> backend, MonoMethod* method, MonoObject* obj, void** args, string_view context) -> MonoObject*;
+FO_LTA_RUNS_SCRIPTS static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend, MonoObject* delegate_obj, string_view context);
+static auto InvokeManagedHelper(MonoMethod* method, MonoObject* obj, void** args, MonoObject** exception) -> MonoObject*;
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback);
 static void ReportManagedScriptOverrun(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, timespan total_duration, timespan lock_wait_duration, const function<MonoObject*()>& get_entry);
 [[maybe_unused]] static auto DescribeManagedScriptEntry(ptr<ManagedScriptBackend> backend, const function<MonoObject*()>& get_entry) -> string;
@@ -480,7 +482,7 @@ static auto NativeGetHash(void* backend_ptr, MonoString* text, MonoString** erro
 static auto NativeGetHashStr(void* value) noexcept -> MonoString*;
 static auto NativeGetHashStrFromHash(void* backend_ptr, uint64_t value, MonoString** error) noexcept -> MonoString*;
 static auto NativeResolveHash(void* backend_ptr, uint64_t hash, MonoString** error) noexcept -> void*;
-static auto NativeRunScriptContinuation(void* backend_ptr, MonoObject* continuation) noexcept -> MonoString*;
+FO_LTA_RUNS_SCRIPTS static auto NativeRunScriptContinuation(void* backend_ptr, MonoObject* continuation) noexcept -> MonoString*;
 static auto NativeCompleteScriptCall(void* backend_ptr, uint64_t id, mono_bool success) noexcept -> MonoString*;
 static void NativeSignalContinuationsReady(void* backend_ptr) noexcept;
 static auto NativeLoadDynamicAssembly(void* backend_ptr, MonoArray* image, MonoArray* symbols, MonoString** error) noexcept -> MonoObject*;
@@ -581,24 +583,24 @@ static void SetSettingValueFromString(nptr<GlobalSettings> settings, string_view
 static void SetSettingValueFromString(ptr<ManagedScriptBackend> backend, MonoString* name, string value);
 
 // Property getter/setter callback bridge
-static auto InvokeManagedCallbackHandler(ptr<ManagedScriptBackend> backend, MonoObject* handler, MonoArray* args_array) -> MonoObject*;
+FO_LTA_RUNS_SCRIPTS static auto InvokeManagedCallbackHandler(ptr<ManagedScriptBackend> backend, MonoObject* handler, MonoArray* args_array) -> MonoObject*;
 static auto ResolveVirtualPropertyForCallback(ptr<ManagedScriptBackend> backend, MonoString* owner_type, MonoString* property_name, bool require_virtual, bool require_marshalable_value) -> ptr<const Property>;
 static auto MakeManagedCallbackPlan(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& ret, vector<ComplexTypeDesc> args, MonoObject* handler) -> shared_ptr<ManagedCallbackPlan>;
 static auto FindCallbackAdapter(ptr<ManagedScriptBackend> backend, string_view key) -> nptr<MonoMethod>;
-static void DispatchManagedCallback(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
-static void DispatchManagedCallbackInContext(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
-static auto TryDispatchManagedCallbackTyped(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call) -> bool;
-static void DispatchManagedCallbackBoxed(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
+FO_LTA_RUNS_SCRIPTS static void DispatchManagedCallback(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
+FO_LTA_RUNS_SCRIPTS static void DispatchManagedCallbackInContext(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
+FO_LTA_RUNS_SCRIPTS static auto TryDispatchManagedCallbackTyped(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call) -> bool;
+FO_LTA_RUNS_SCRIPTS static void DispatchManagedCallbackBoxed(ptr<ManagedScriptBackend> backend, uint32_t handler_handle, const ManagedCallbackPlan& plan, FuncCallData& call);
 static auto NativeGetAndResetTypedCallbackDispatches(void* backend_ptr, MonoString** error) noexcept -> int64_t;
 static auto NativeGetAndResetBoxedCallbackDispatches(void* backend_ptr, MonoString** error) noexcept -> int64_t;
 static auto NativeGetAndResetContinuationPumps(void* backend_ptr, MonoString** error) noexcept -> int64_t;
 static auto NativeGetAndResetListItemCrossings(void* backend_ptr, MonoString** error) noexcept -> int64_t;
-static auto NativeProbeCallbackTransport(void* backend_ptr, MonoObject* handler, int32_t mode, int32_t iterations, void* uco_entry, int32_t registration_id, MonoString** error) noexcept -> int64_t;
+FO_LTA_RUNS_SCRIPTS static auto NativeProbeCallbackTransport(void* backend_ptr, MonoObject* handler, int32_t mode, int32_t iterations, void* uco_entry, int32_t registration_id, MonoString** error) noexcept -> int64_t;
 static auto NativeReadInteropCounters(mono_bool enable, int64_t* gc_handles, int64_t* metadata_lookups, int64_t* managed_objects, int64_t* native_allocations, int64_t* native_bytes) noexcept -> mono_bool;
-static void NativeProbeTransportScenario(void* backend_ptr, MonoObject* handler, int32_t transport, int32_t adapter_kind, int32_t iterations, mono_bool external_thread, void* uco_entry, int32_t registration_id, int32_t* faults, MonoString** error) noexcept;
+FO_LTA_RUNS_SCRIPTS static void NativeProbeTransportScenario(void* backend_ptr, MonoObject* handler, int32_t transport, int32_t adapter_kind, int32_t iterations, mono_bool external_thread, void* uco_entry, int32_t registration_id, int32_t* faults, MonoString** error) noexcept;
 static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, FuncCallData& call);
 static void CopyManagedCallbackByRefArg(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ptr<void> arg_data);
-static auto CreateManagedCallbackDesc(ptr<const ManagedCallbackBridgeData> callback) -> unique_del_nptr<ScriptFuncDesc>;
+static auto CreateManagedCallbackDesc(ptr<const ManagedCallbackBridgeData> callback) -> unique_del_nptr<const ScriptFuncDesc>;
 static auto BoxNativeCallValue(ptr<const ManagedScriptBackend> backend, const ComplexTypeDesc& type, void* data, const DataAccessor* accessor) -> MonoObject*;
 static auto BoxNativeMethodReturnValue(ptr<const ManagedScriptBackend> backend, const MethodDesc& method, bool is_factory, void* data, const DataAccessor* accessor) -> MonoObject*;
 
@@ -608,8 +610,8 @@ static void WriteManagedEventArg(const ComplexTypeDesc& type, const ManagedEvent
 static auto ResolveEventEntity(ptr<ManagedScriptBackend> backend, const ManagedAbiEventRuntime& entry, void* entity_ptr) -> nptr<Entity>;
 static auto FindManagedEventSubscription(ptr<ManagedScriptBackend> backend, ptr<const Entity> entity, string_view event_name, MonoObject* handler) -> optional<uintptr_t>;
 static auto GetManagedEventSubscriptionOwner(ptr<const ManagedScriptBackend> backend) noexcept -> uintptr_t;
-static auto DispatchManagedEvent(shared_ptr<ManagedEventSubscription> subscription, FuncCallData& call) -> Entity::EventResult;
-static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> subscription, FuncCallData& call) -> Entity::EventResult;
+FO_LTA_RUNS_SCRIPTS static auto DispatchManagedEvent(shared_ptr<ManagedEventSubscription> subscription, FuncCallData& call) -> Entity::EventResult;
+FO_LTA_RUNS_SCRIPTS static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> subscription, FuncCallData& call) -> Entity::EventResult;
 
 // Remote-call argument marshaling
 static auto SerializeManagedRemoteCallArgs(ptr<ManagedScriptBackend> backend, const vector<ArgDesc>& call_args, MonoArray* args_array, string_view name) -> vector<uint8_t>;
@@ -623,7 +625,7 @@ static void AppendAlignedRawValue(vector<uint8_t>& data, const T& value, size_t 
 // Managed object creation and native<->managed values
 static auto CreateHashObject(ptr<const ManagedScriptBackend> backend, const hstring& value) -> MonoObject*;
 static auto CreateAnyObject(ptr<const ManagedScriptBackend> backend, string_view text) -> MonoObject*;
-static auto CreateEntityObject(ptr<const ManagedScriptBackend> backend, string_view type_name, nptr<Entity> entity) -> MonoObject*;
+static auto CreateEntityObject(ptr<const ManagedScriptBackend> backend, string_view type_name, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> entity) -> MonoObject*;
 static auto CreatePropertyEnumObject(ptr<const ManagedScriptBackend> backend, string_view owner_type_name, ptr<const Property> prop) -> MonoObject*;
 static void InvokeManagedConstructor(ptr<const ManagedScriptBackend> backend, MonoClass* klass, MonoObject* obj, int32_t args_count, void** args, string_view context);
 static auto CreateNativeRefTypeObject(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& base_type, void* ref_ptr, bool adopt_reference = false) -> MonoObject*;
@@ -673,7 +675,7 @@ static auto ManagedObjectClassMatchesOrDerives(MonoObject* value, MonoClass* exp
 static auto CanConvertManagedSimpleObjectToNative(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& base_type, MonoObject* value) -> bool;
 static auto CanConvertManagedObjectToNative(ptr<const ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value) -> bool;
 static auto BoxNativeSimpleValue(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& base_type, void* data) -> MonoObject*;
-static void ValidateManagedEntityKind(const BaseTypeDesc& base_type, nptr<Entity> entity);
+static void ValidateManagedEntityKind(const BaseTypeDesc& base_type, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> entity);
 static void PropertyDataToValue(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& type, uint8_t* data);
 static void ValueToPropertyData(const BaseTypeDesc& type, uint8_t* data);
 static void ValidateManagedFrameHandle(const ManagedAbiSlot& slot, const ArgDesc& arg, const uint8_t* slot_data, string_view owner, string_view name);
@@ -715,7 +717,7 @@ static auto ResolveCoveredEntity(ptr<ManagedScriptBackend> backend, void* entity
 static auto ResolveProtoEntityFromRawData(ptr<const ManagedScriptBackend> backend, const BaseTypeDesc& base_type, span<const uint8_t> raw_data) -> nptr<Entity>;
 static auto ExtractProtoHashFromManagedEntity(MonoObject* value) -> hstring::hash_t;
 static void ValidateManagedInnerEntity(ptr<const Entity> entity);
-static auto CollectManagedInnerEntities(ptr<ManagedScriptBackend> backend, ptr<Entity> holder, hstring entry) -> vector<ptr<Entity>>;
+static auto CollectManagedInnerEntities(ptr<ManagedScriptBackend> backend, ptr<const Entity> holder, hstring entry) -> vector<ptr<const Entity>>;
 
 // Extraction and hash primitives
 static auto ExtractEntityPtr(MonoObject* obj) -> Entity*;
@@ -760,7 +762,8 @@ struct ManagedScalarValue
     string Text {};
     any_t Any {};
     hstring Hash {};
-    nptr<Entity> EntityPtr {};
+    // The managed wrapper of a passed entity may go while the value is still in use
+    refcount_nptr<Entity> EntityOwner {};
     refcount_nptr<DynamicRefTypeInstance> DynamicRefType {};
     nptr<void> RefTypePtr {};
 };
@@ -847,7 +850,7 @@ struct ManagedArrayBridgeData
     ComplexTypeDesc Type {};
     vector<ManagedScalarValue> Elements {};
     // What an entity list holds instead of Elements: its items come over together and need no conversion storage
-    vector<nptr<Entity>> Entities {};
+    vector<refcount_nptr<Entity>> Entities {};
     // Entities native code returned, held until the managed list is built from all of them at once
     vector<refcount_nptr<Entity>> ReturnedEntities {};
     bool HasReturnedEntities {};
@@ -960,7 +963,7 @@ public:
         return {native_key, native_value};
     }
 
-    [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<ScriptFuncDesc> override { return CreateManagedCallbackDesc(data.reinterpret_as<ManagedCallbackBridgeData>()); }
+    [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<const ScriptFuncDesc> override { return CreateManagedCallbackDesc(data.reinterpret_as<ManagedCallbackBridgeData>()); }
 
     void ClearArray(ptr<void> data) const override
     {
@@ -1038,6 +1041,8 @@ static const ManagedDataAccessor MANAGED_DATA_ACCESSOR {};
 
 struct ManagedNativeValue : ManagedScalarValue
 {
+    // Native code writes here the entity that it returns or puts into a mutable argument
+    nptr<Entity> EntitySlot {};
     unique_nptr<ManagedArrayBridgeData> Array {};
     unique_nptr<ManagedDictBridgeData> Dict {};
     unique_nptr<ManagedCallbackBridgeData> Callback {};
@@ -1046,7 +1051,6 @@ struct ManagedNativeValue : ManagedScalarValue
 // What a handler left in one mutable event argument, converted but not yet written. The storage backs every pointer
 struct ManagedEventArgResult
 {
-    size_t ArgIndex {};
     ManagedNativeValue Storage {};
     nptr<void> Value {};
     vector<ptr<void>> Elements {};
@@ -1100,16 +1104,47 @@ struct ManagedAbiEventRuntime
     uint16_t FrameSize {};
 };
 
+// Parsed copy of a project custom setting, valid while the custom map generation it was parsed at holds
+class ManagedCustomSettingCache final
+{
+public:
+    [[nodiscard]] auto Find(uint64_t generation) const noexcept -> optional<uint64_t>
+    {
+        if (_generation.load(std::memory_order_acquire) != generation) {
+            return std::nullopt;
+        }
+
+        return _value.load(std::memory_order_relaxed);
+    }
+
+    // Only a newer reading replaces the kept one, or a late worker would leave its old value under a newer generation
+    void Keep(uint64_t generation, uint64_t value) FO_TSA_EXCLUDES(_storeLocker)
+    {
+        scoped_lock locker {_storeLocker};
+        uint64_t kept_generation {_generation.load(std::memory_order_relaxed)};
+
+        if (kept_generation == NO_GENERATION || kept_generation < generation) {
+            _value.store(value, std::memory_order_relaxed);
+            _generation.store(generation, std::memory_order_release);
+        }
+    }
+
+private:
+    static constexpr uint64_t NO_GENERATION {std::numeric_limits<uint64_t>::max()};
+
+    // Readers take no lock, so the value is stored before the generation that vouches for it, by one worker at a time
+    mutex _storeLocker {};
+    std::atomic<uint64_t> _generation {NO_GENERATION};
+    std::atomic<uint64_t> _value {};
+};
+
 struct ManagedAbiSettingRuntime
 {
     string Name {};
     ManagedAbiValueKind Kind {};
     bool UsesTypedBridge {};
     nptr<const NumericSettingAccess> Builtin {};
-    // Parsed copy of a project custom setting, valid while the custom map generation it was parsed at holds. Any
-    // worker may fill it, so the value is stored before the generation that vouches for it
-    std::atomic<uint64_t> CustomGeneration {std::numeric_limits<uint64_t>::max()};
-    std::atomic<uint64_t> CustomValue {};
+    ManagedCustomSettingCache Custom {};
 };
 
 struct ManagedAbiInnerRuntime
@@ -1219,7 +1254,7 @@ void ManagedScriptBackend::UnbindBackend()
 {
     for (nptr<void> unbind : _backendUnbinds) {
         MonoObject* exception {nullptr};
-        (void)mono_runtime_invoke(unbind.reinterpret_as<MonoMethod>().get(), nullptr, nullptr, &exception);
+        (void)InvokeManagedHelper(unbind.reinterpret_as<MonoMethod>().get(), nullptr, nullptr, &exception);
         ThrowIfManagedException(this, exception, "Managed backend unbinding failed");
     }
 
@@ -1415,6 +1450,14 @@ static void InvokeManagedScriptDelegate(ptr<const ManagedScriptBackend> backend,
     ThrowIfManagedException(backend, exception, context, &entry);
 }
 
+// Helpers of the core scripts do not need a script entry, but some of them ask the scripts all the same: a collection for its
+// items, an exception for its text. Such code must not change the world under native code that only converts a value
+static auto InvokeManagedHelper(MonoMethod* method, MonoObject* obj, void** args, MonoObject** exception) -> MonoObject*
+{
+    WorldChangeBan change_ban {};
+    return mono_runtime_invoke(method, obj, args, exception);
+}
+
 // Every native entry into script code runs its synchronization context here, so one place measures it against
 // Script.OverrunReportMs; a run that throws is reported by its exception instead
 static void RunManagedScriptEntry(ptr<ManagedScriptBackend> backend, ptr<BaseEngine> engine, const function<MonoObject*()>& get_entry, const function<void()>& callback)
@@ -1500,6 +1543,11 @@ static void NativeReportException(MonoString* summary, MonoString* native_error,
 static auto MakeManagedNativeError(const std::exception& ex) -> MonoString*
 {
     MonoString* message {mono_string_new(mono_domain_get(), ex.what())};
+
+    // No managed string comes out of a text that is not valid UTF-8, and null would tell the caller of success
+    if (!message) {
+        message = mono_string_new(mono_domain_get(), "Native call failed with a message that is not valid UTF-8");
+    }
 
     if (nptr<ManagedScriptEntryScope> entry {ManagedScriptEntryScope::GetInnermostRunning()}) {
         entry->SetCrossedNativeException(std::current_exception(), message);
@@ -1629,7 +1677,7 @@ static auto DescribeManagedException(ptr<const ManagedScriptBackend> backend, Mo
     void* args[] {exception};
     MonoObject* describe_exception {nullptr};
     ManagedObjectRoot result {};
-    result.SetObject(mono_runtime_invoke(describe_method, nullptr, args, &describe_exception));
+    result.SetObject(InvokeManagedHelper(describe_method, nullptr, args, &describe_exception));
     FO_VERIFY_AND_THROW(describe_exception == nullptr && result.GetObject() != nullptr, "Managed exception description failed", ManagedObjectToString(describe_exception), ManagedObjectToString(exception));
 
     auto parts {reinterpret_cast<MonoArray*>(result.GetObject())};
@@ -2324,7 +2372,7 @@ static auto InvokeEntityWrapperTrackerCollect(ptr<const ManagedScriptBackend> ba
 {
     void* args[] {&pass_limit};
     MonoObject* exception {nullptr};
-    MonoObject* result {mono_runtime_invoke(method, nullptr, args, &exception)};
+    MonoObject* result {InvokeManagedHelper(method, nullptr, args, &exception)};
     ThrowIfManagedException(backend, exception, "Managed entity wrapper collection failed");
     FO_VERIFY_AND_THROW(result != nullptr, "Managed entity wrapper collection returned no count");
 
@@ -2334,7 +2382,7 @@ static auto InvokeEntityWrapperTrackerCollect(ptr<const ManagedScriptBackend> ba
 static auto InvokeEntityWrapperTrackerDump(ptr<const ManagedScriptBackend> backend, MonoMethod* method) -> string
 {
     MonoObject* exception {nullptr};
-    MonoObject* result {mono_runtime_invoke(method, nullptr, nullptr, &exception)};
+    MonoObject* result {InvokeManagedHelper(method, nullptr, nullptr, &exception)};
     ThrowIfManagedException(backend, exception, "Managed entity wrapper report failed");
     FO_VERIFY_AND_THROW(result != nullptr, "Managed entity wrapper report returned no result");
 
@@ -2791,7 +2839,7 @@ static auto NativeHasInnerEntities(void* backend_ptr, void* holder_ptr, int32_t 
 {
     return CaptureNativeError(error, [&]() -> mono_bool {
         auto backend {ResolveBoundBackend(backend_ptr)};
-        auto holder {ResolveEntity(backend, holder_ptr)};
+        ptr<const Entity> holder {ResolveEntity(backend, holder_ptr)};
         ValidateEntityAccess(holder);
 
         hstring entry {ResolveAbiInner(backend, entry_id).Entry};
@@ -2804,7 +2852,7 @@ static auto NativeGetInnerEntity(void* backend_ptr, void* holder_ptr, int32_t en
 {
     return CaptureNativeError(error, [&]() -> void* {
         auto backend {ResolveBoundBackend(backend_ptr)};
-        auto holder {ResolveEntity(backend, holder_ptr)};
+        ptr<const Entity> holder {ResolveEntity(backend, holder_ptr)};
         ValidateEntityAccess(holder);
 
         hstring entry {ResolveAbiInner(backend, entry_id).Entry};
@@ -2815,11 +2863,11 @@ static auto NativeGetInnerEntity(void* backend_ptr, void* holder_ptr, int32_t en
             return nullptr;
         }
 
-        for (auto& entity : *entities) {
+        for (const auto& entity : *entities) {
             ValidateManagedInnerEntity(entity.get());
 
             if (entity->GetId() == entity_id) {
-                return entity.get();
+                return entity.get_no_const();
             }
         }
 
@@ -2848,7 +2896,7 @@ static auto NativeFillInnerEntities(void* backend_ptr, void* holder_ptr, int32_t
         FO_VERIFY_AND_THROW(required == 0 || buffer != nullptr, "Managed inner-entity fill buffer is null");
 
         for (int32_t i {0}; i < required; i++) {
-            buffer[i] = entities[numeric_cast<size_t>(i)].get_no_const();
+            buffer[i] = const_cast<Entity*>(entities[numeric_cast<size_t>(i)].get());
         }
 
         return required;
@@ -3401,13 +3449,12 @@ static auto NativeGetSettingValue(void* backend_ptr, int32_t setting_id, void* v
         // only after the map changed, so a warmed read is a generation compare and a copy
         uint64_t generation {settings->GetCustomSettingsGeneration()};
 
-        if (entry.CustomGeneration.load(std::memory_order_acquire) == generation) {
-            uint64_t cached {entry.CustomValue.load(std::memory_order_relaxed)};
-            WriteSettingBytes(value, size, &cached, numeric_cast<size_t>(size));
+        if (optional<uint64_t> cached {entry.Custom.Find(generation)}) {
+            WriteSettingBytes(value, size, &*cached, numeric_cast<size_t>(size));
             return nullptr;
         }
 
-        const string& text {settings->GetCustomSetting(entry.Name)};
+        string text {settings->GetCustomSetting(entry.Name)};
 
         switch (entry.Kind) {
         case ManagedAbiValueKind::Bool: {
@@ -3472,8 +3519,8 @@ static auto NativeGetSettingValue(void* backend_ptr, int32_t setting_id, void* v
 
         uint64_t parsed_bits {0};
         memory::copy(&parsed_bits, value, numeric_cast<size_t>(size));
-        entry.CustomValue.store(parsed_bits, std::memory_order_relaxed);
-        entry.CustomGeneration.store(generation, std::memory_order_release);
+        entry.Custom.Keep(generation, parsed_bits);
+
         return nullptr;
     }
     catch (const std::exception& ex) {
@@ -3509,7 +3556,10 @@ static void NativeSubscribeEventImpl(void* backend_ptr, int32_t event_id, void* 
 
     nptr<Entity> entity {ResolveEventEntity(backend, entry, entity_ptr)};
     FO_VERIFY_AND_THROW(entity, "Managed event target is destroyed", entry.Owner, entry.Name);
-    entity->ValidateAccess();
+
+    if (!entity->IsGlobal()) {
+        entity->ValidateAccess();
+    }
 
     // A handler holds one subscription per entity event, whichever wrapper of the entity it arrives through
     if (FindManagedEventSubscription(backend, entity, entry.Name, handler).has_value()) {
@@ -3600,7 +3650,7 @@ static auto ResolveEventEntity(ptr<ManagedScriptBackend> backend, const ManagedA
 {
     FO_VERIFY_AND_THROW(entry.IsGlobal == (entity_ptr == nullptr), "Managed event target does not match the event owner", entry.Owner, entry.Name);
 
-    nptr<Entity> entity {entity_ptr ? nptr<Entity>(static_cast<Entity*>(entity_ptr)) : backend->GetGlobalEntity()};
+    nptr<Entity> entity {entity_ptr ? nptr<Entity>(static_cast<Entity*>(entity_ptr)) : nptr<Entity>(backend->GetEngine())};
     FO_VERIFY_AND_THROW(entity, "Managed event target is null", entry.Owner, entry.Name);
 
     if (entity->IsDestroyed()) {
@@ -3647,7 +3697,6 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
     FO_VERIFY_AND_THROW(entry.Desc && entry.Event, "Managed ABI event descriptor is null", entry.Owner, entry.Name);
     FO_VERIFY_AND_THROW(!entry.Event->Exported, "Only the engine can fire an exported event", entry.Owner, entry.Name);
 
-    auto entity {ResolveCoveredEntity(backend, entity_ptr)};
     size_t args_count {args != nullptr ? mono_array_length(args) : 0};
 
     if (args_count != entry.Event->Args.size()) {
@@ -3672,7 +3721,7 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
 
     array<void*, MAX_CALL_ARGS> args_data {};
     array<ManagedNativeValue, MAX_CALL_ARGS> native_args {};
-    Entity* self_entity {entity.get_no_const()};
+    Entity* self_entity {};
 
     if (!entry.IsGlobal) {
         args_data[0] = make_ptr(&self_entity).void_cast();
@@ -3713,6 +3762,10 @@ static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime&
             reconcile_ref_type_owners();
         }
     })};
+
+    // Converting the arguments may run managed code, so the lock of the receiver is checked right before the handlers
+    auto entity {ResolveCoveredEntity(backend, entity_ptr)};
+    self_entity = entity.get_no_const();
 
     auto result {entity->FireEvent(entry.Name, call)};
     reconcile_ref_type_owners();
@@ -3836,7 +3889,10 @@ static auto NativeGetPropertyImpl(void* backend_ptr, void* entity_ptr, int32_t p
         return nullptr;
     }
 
-    return BoxPropertyValue(backend, prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
+    // Managed code that builds the objects may write this very property; own the bytes before invoking it
+    PropertyRawData own_data {};
+    own_data.Set(prop_data.GetPtr(), prop_data.GetSize());
+    return BoxPropertyValue(backend, prop, {own_data.GetPtrAs<uint8_t>().get(), own_data.GetSize()});
 }
 
 static auto NativeGetProperty(void* backend_ptr, void* entity_ptr, int32_t prop_index, MonoString** error) noexcept -> MonoObject*
@@ -3857,10 +3913,6 @@ static void NativeSetPropertyImpl(void* backend_ptr, void* entity_ptr, int32_t p
 {
     auto backend {ResolveBoundBackend(backend_ptr)};
     auto entity {ResolveEntity(backend, entity_ptr)};
-    entity->LockForPropertyAccess();
-    auto auto_unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
-
-    entity->ValidateAccess();
     auto nullable_prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
 
     if (!nullable_prop) {
@@ -3883,7 +3935,13 @@ static void NativeSetPropertyImpl(void* backend_ptr, void* entity_ptr, int32_t p
         }
     }
 
+    // Converting the value may run managed code, so the locks are taken and checked after it
     PropertyRawData prop_data {ConvertManagedObjectToPropertyData(backend, prop, value)};
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
+
+    entity->ValidateAccess();
     entity->GetPropertiesForEdit()->SetValue(prop, prop_data);
 }
 
@@ -4503,7 +4561,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
                 ret_data = &ret_storage.Hash;
             }
             else if (ret_base.IsEntity) {
-                ret_data = &ret_storage.EntityPtr;
+                ret_data = &ret_storage.EntitySlot;
             }
             else if (ret_base.IsRefType) {
                 ret_data = &ret_storage.RefTypePtr;
@@ -4552,12 +4610,12 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
     method->Call(call);
     reconcile_ref_type_owners();
 
-    // A PassOwnership export returns an entity carrying the caller's reference, while the managed wrapper takes a
-    // reference of its own, so the handed one is adopted here and dropped once the result is boxed
-    refcount_nptr<Entity> passed_entity_ownership {};
+    // The managed wrapper takes a reference of its own, so the returned entity is held here until the result is boxed,
+    // by the reference that a PassOwnership export hands over or by a new one
+    refcount_nptr<Entity> returned_entity {};
 
-    if (method->PassOwnership && method->Ret.Kind == ComplexTypeKind::Simple && method->Ret.BaseType.IsEntity && !method->Ret.BaseType.IsGlobalEntity) {
-        passed_entity_ownership = refcount_nptr<Entity>::from_adopted_ref(ret_storage.EntityPtr.get());
+    if (method->Ret.Kind == ComplexTypeKind::Simple && method->Ret.BaseType.IsEntity && !method->Ret.BaseType.IsGlobalEntity) {
+        returned_entity = method->PassOwnership ? refcount_nptr<Entity>::from_adopted_ref(ret_storage.EntitySlot.get()) : ret_storage.EntitySlot.try_hold_ref();
     }
 
     // The bridge has already built the managed collection native code filled, so it is the result itself, not a source
@@ -4789,7 +4847,7 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
 
     auto candidates {script_sys->FindFuncCandidates(hashed_func_name)};
 
-    for (ptr<ScriptFuncDesc> func_desc : candidates) {
+    for (ptr<const ScriptFuncDesc> func_desc : candidates) {
         bool is_void_call {!IsTypeDefined(func_desc->Ret) && func_desc->Args.size() == args_count};
         bool is_result_call {IsTypeDefined(func_desc->Ret) && func_desc->Args.size() + 1 == args_count};
 
@@ -4859,7 +4917,7 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
                     ret_data = &ret_storage.Hash;
                 }
                 else if (ret_base.IsEntity) {
-                    ret_data = &ret_storage.EntityPtr;
+                    ret_data = &ret_storage.EntitySlot;
                 }
                 else if (ret_base.IsRefType) {
                     ret_data = &ret_storage.RefTypePtr;
@@ -4999,7 +5057,7 @@ static void NativeRegisterGlobalScriptFuncImpl(void* backend_ptr, MonoString* fu
 
     auto candidates {script_sys->FindFuncCandidates(hashed_func_name)};
 
-    for (ptr<ScriptFuncDesc> candidate : candidates) {
+    for (ptr<const ScriptFuncDesc> candidate : candidates) {
         if (!candidate->Call || candidate->Ret != ret || candidate->Args.size() != args.size() || !candidate->AttributeChecker || !candidate->AttributeChecker(attr_name_str)) {
             continue;
         }
@@ -5341,6 +5399,8 @@ static void NativeLoopbackRemoteCallImpl(void* backend_ptr, MonoObject* caller, 
     }
 
     auto data {SerializeManagedRemoteCallArgs(backend, inbound_call.Args, args_array, name)};
+
+    ValidateEntityAccess(caller_entity);
 
     engine->HandleInboundRemoteCall(name_hashed, caller_entity, data);
 }
@@ -5803,13 +5863,17 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
         *ret_data.reinterpret_as<hstring>() = *static_cast<hstring*>(native_value);
     }
     else if (base_type.IsEntity || base_type.IsFixedType || base_type.IsEntityProto) {
-        nptr<Entity> entity {*static_cast<Entity**>(native_value)};
-
-        if (accessor->GetBackendIndex() == ScriptSystemBackend::ANGELSCRIPT_BACKEND_INDEX && entity) {
-            entity->AddRef();
-        }
-
+        refcount_nptr<Entity> entity {std::move(storage.EntityOwner)};
         *ret_data.reinterpret_as<Entity*>() = entity.get_no_const();
+
+        // An AngelScript caller takes the reference over, and the other script callers read the result while their call holds it.
+        // ScriptFunc::GetResult() reads it after the call and only borrows it
+        if (accessor->GetBackendIndex() == ScriptSystemBackend::ANGELSCRIPT_BACKEND_INDEX) {
+            (void)entity.release_ownership();
+        }
+        else {
+            call.RetValueOwner.Reset([entity = std::move(entity)]() noexcept { ignore_unused(entity); });
+        }
     }
     else if (base_type.IsRefType) {
         if (IsDynamicManagedRefType(base_type)) {
@@ -5838,7 +5902,7 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
     }
 }
 
-static auto CreateManagedCallbackDesc(ptr<const ManagedCallbackBridgeData> callback) -> unique_del_nptr<ScriptFuncDesc>
+static auto CreateManagedCallbackDesc(ptr<const ManagedCallbackBridgeData> callback) -> unique_del_nptr<const ScriptFuncDesc>
 {
     if (callback->Handler.GetHandle() == 0) {
         return nullptr;
@@ -5879,7 +5943,8 @@ static auto CreateManagedCallbackDesc(ptr<const ManagedCallbackBridgeData> callb
     func_desc->AttributeChecker = [](string_view /*attribute*/) -> bool { return true; };
 
     nptr<MonoDomain> domain {callback->Handler.GetDomain()};
-    return make_unique_del_ptr(std::move(func_desc).release(), [domain, handler_handle](ScriptFuncDesc* desc) mutable {
+    ptr<const ScriptFuncDesc> released_func_desc {std::move(func_desc).release()};
+    return make_unique_del_ptr(released_func_desc, [domain, handler_handle](const ScriptFuncDesc* desc) mutable {
         ReleaseManagedGcHandle(domain, handler_handle);
         delete desc;
     });
@@ -6150,19 +6215,19 @@ static auto DispatchManagedEventInContext(shared_ptr<ManagedEventSubscription> s
     // The edits of a handler apply together or not at all: neither a fault nor a rejected value leaves half of them
     if (faulted == 0) {
         vector<ManagedEventArgResult> results {};
-        results.reserve(numeric_cast<size_t>(std::ranges::count_if(subscription->Args, [](const ComplexTypeDesc& arg) { return arg.IsMutable; })));
+        results.resize(subscription->Args.size());
 
         for (size_t i {0}; i < subscription->Args.size(); i++) {
             if (subscription->Args[i].IsMutable) {
-                ManagedEventArgResult& result {results.emplace_back()};
-                result.ArgIndex = i;
                 MonoObject* mutated {GetManagedArrayElement<MonoObject*>(get_args_array(), i)};
-                ReadManagedEventArg(subscription->Backend, subscription->Args[i], mutated, result);
+                ReadManagedEventArg(subscription->Backend, subscription->Args[i], mutated, results[i]);
             }
         }
 
-        for (const ManagedEventArgResult& result : results) {
-            WriteManagedEventArg(subscription->Args[result.ArgIndex], result, call.ArgsData[result.ArgIndex], call.Accessor);
+        for (size_t i {0}; i < subscription->Args.size(); i++) {
+            if (subscription->Args[i].IsMutable) {
+                WriteManagedEventArg(subscription->Args[i], results[i], call.ArgsData[i], call.Accessor);
+            }
         }
     }
 
@@ -6302,7 +6367,7 @@ static auto CreateAnyObject(ptr<const ManagedScriptBackend> backend, string_view
     return mono_value_box(domain, any_class, &managed_text);
 }
 
-static auto CreateEntityObject(ptr<const ManagedScriptBackend> backend, string_view type_name, nptr<Entity> entity) -> MonoObject*
+static auto CreateEntityObject(ptr<const ManagedScriptBackend> backend, string_view type_name, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> entity) -> MonoObject*
 {
     CountManagedObject();
 
@@ -6322,7 +6387,7 @@ static auto CreateEntityObject(ptr<const ManagedScriptBackend> backend, string_v
     void* entity_ptr {entity.void_cast()};
     void* args[] {&entity_ptr};
     MonoObject* exception {nullptr};
-    mono_runtime_invoke(wrapper.PointerCtor.get_no_const(), obj.GetObject(), args, &exception);
+    (void)InvokeManagedHelper(wrapper.PointerCtor.get_no_const(), obj.GetObject(), args, &exception);
     ThrowIfManagedException(backend, exception, "Managed entity wrapper constructor failed");
     return obj.GetObject();
 }
@@ -6345,7 +6410,7 @@ static void InvokeManagedConstructor(ptr<const ManagedScriptBackend> backend, Mo
     }
 
     MonoObject* exception {nullptr};
-    mono_runtime_invoke(ctor, obj, args, &exception);
+    (void)InvokeManagedHelper(ctor, obj, args, &exception);
 
     if (exception != nullptr) {
         ThrowIfManagedException(backend, exception, strex("{} constructor failed", context).str());
@@ -6392,18 +6457,18 @@ static auto CreateNativeRefTypeObject(ptr<const ManagedScriptBackend> backend, c
 
     void* args[] {&ref_ptr};
     MonoObject* exception {nullptr};
-    mono_runtime_invoke(wrapper.PointerCtor.get_no_const(), obj.GetObject(), args, &exception);
+    (void)InvokeManagedHelper(wrapper.PointerCtor.get_no_const(), obj.GetObject(), args, &exception);
     ThrowIfManagedException(backend, exception, "Managed ref type wrapper constructor failed");
 
     if (adopt_reference) {
         FO_VERIFY_AND_THROW(wrapper.AdoptNativeReference, "Managed RefType ownership adapter not found", base_type.Name);
         exception = nullptr;
-        mono_runtime_invoke(wrapper.AdoptNativeReference.get_no_const(), obj.GetObject(), nullptr, &exception);
+        (void)InvokeManagedHelper(wrapper.AdoptNativeReference.get_no_const(), obj.GetObject(), nullptr, &exception);
         ThrowIfManagedException(backend, exception, "Managed RefType ownership adoption failed");
     }
     else if (wrapper.AcquireNativeReference) {
         exception = nullptr;
-        mono_runtime_invoke(wrapper.AcquireNativeReference.get_no_const(), obj.GetObject(), nullptr, &exception);
+        (void)InvokeManagedHelper(wrapper.AcquireNativeReference.get_no_const(), obj.GetObject(), nullptr, &exception);
         ThrowIfManagedException(backend, exception, "Managed RefType ownership acquisition failed");
     }
 
@@ -6564,7 +6629,7 @@ static auto GetManagedPropertyValue(ptr<const ManagedScriptBackend> backend, Mon
     ManagedDynamicFieldAccessors accessors {ResolveDynamicRefTypeField(backend, obj, field_prop)};
     FO_VERIFY_AND_THROW(accessors.Getter, "Managed property getter not found", field_prop->GetName());
     MonoObject* exception {nullptr};
-    MonoObject* result {mono_runtime_invoke(accessors.Getter.get_no_const(), obj, nullptr, &exception)};
+    MonoObject* result {InvokeManagedHelper(accessors.Getter.get_no_const(), obj, nullptr, &exception)};
 
     if (exception != nullptr) {
         ThrowIfManagedException(backend, exception, strex("Managed property getter failed: {}", field_prop->GetName()).str());
@@ -6583,7 +6648,7 @@ static void SetManagedPropertyValue(ptr<const ManagedScriptBackend> backend, Mon
     void* arg {value != nullptr && (mono_class_is_valuetype(mono_object_get_class(value)) != 0) ? mono_object_unbox(value) : value};
     void* args[] {arg};
     MonoObject* exception {nullptr};
-    mono_runtime_invoke(accessors.Setter.get_no_const(), obj, args, &exception);
+    (void)InvokeManagedHelper(accessors.Setter.get_no_const(), obj, args, &exception);
 
     if (exception != nullptr) {
         ThrowIfManagedException(backend, exception, strex("Managed property setter failed: {}", field_prop->GetName()).str());
@@ -6676,7 +6741,7 @@ static void ReadManagedEntityList(ptr<ManagedArrayBridgeData> array)
     for (size_t i {0}; i < count; i++) {
         nptr<Entity> entity {static_cast<Entity*>(entity_ptrs[i])};
         ValidateManagedEntityKind(array->Type.BaseType, entity);
-        array->Entities.emplace_back(entity);
+        array->Entities.emplace_back(entity.try_hold_ref());
     }
 }
 
@@ -6963,7 +7028,7 @@ static auto InvokeNativeHelper(ptr<const ManagedScriptBackend> backend, const ch
 {
     MonoMethod* method {FindNativeMethod(backend, method_name, numeric_cast<int32_t>(args_count))};
     MonoObject* exception {nullptr};
-    MonoObject* result {mono_runtime_invoke(method, nullptr, args, &exception)};
+    MonoObject* result {InvokeManagedHelper(method, nullptr, args, &exception)};
 
     // The context string is built only for a failure, not on every helper call
     if (exception != nullptr) {
@@ -7069,9 +7134,10 @@ static auto ConvertManagedSimpleObjectToNative(ptr<ManagedScriptBackend> backend
         return &storage.Hash;
     }
     if (base_type.IsEntity || base_type.IsFixedType || base_type.IsEntityProto) {
-        storage.EntityPtr = ExtractEntityPtr(value);
-        ValidateManagedEntityKind(base_type, storage.EntityPtr);
-        return &storage.EntityPtr;
+        nptr<Entity> entity {ExtractEntityPtr(value)};
+        storage.EntityOwner = entity.try_hold_ref();
+        ValidateManagedEntityKind(base_type, entity);
+        return storage.EntityOwner.get_pp();
     }
     if (base_type.IsRefType) {
         if (IsDynamicManagedRefType(base_type)) {
@@ -7107,7 +7173,15 @@ static auto ConvertManagedSimpleObjectToNative(ptr<ManagedScriptBackend> backend
 static auto ConvertManagedObjectToNative(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ManagedNativeValue& storage) -> void*
 {
     if (type.Kind == ComplexTypeKind::Simple) {
-        return ConvertManagedSimpleObjectToNative(backend, type.BaseType, value, storage);
+        void* native {ConvertManagedSimpleObjectToNative(backend, type.BaseType, value, storage)};
+
+        // The callee may write another entity into a mutable argument, past the counter of the handle that holds this one
+        if (type.IsMutable && native == storage.EntityOwner.get_pp()) {
+            storage.EntitySlot = storage.EntityOwner.as_nptr();
+            return &storage.EntitySlot;
+        }
+
+        return native;
     }
     if (type.Kind == ComplexTypeKind::Array) {
         storage.Array = safe_alloc::make_unique<ManagedArrayBridgeData>();
@@ -7758,7 +7832,7 @@ static auto GetPropertyRawData(ptr<Entity> entity, ptr<const Property> prop) -> 
             throw ScriptSystemException("Property getter not set", prop->GetName());
         }
 
-        prop_data = (*getter)(entity, prop);
+        prop_data = prop->CallGetter(entity);
     }
     else {
         auto props {entity->GetProperties()};
@@ -8184,7 +8258,7 @@ static auto MakeManagedGlobalSimpleType(ptr<EngineMetadata> meta, string_view ty
 
 static auto ResolveEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -> ptr<Entity>
 {
-    nptr<Entity> entity {entity_ptr ? nptr<Entity>(static_cast<Entity*>(entity_ptr)) : backend->GetGlobalEntity()};
+    nptr<Entity> entity {entity_ptr ? nptr<Entity>(static_cast<Entity*>(entity_ptr)) : nptr<Entity>(backend->GetEngine())};
 
     if (!entity) {
         throw ScriptSystemException("Managed entity target is null");
@@ -8196,12 +8270,16 @@ static auto ResolveEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -
     return entity;
 }
 
-// The receiver of an exported method or event is checked for cover before the native body runs: a body that reads a
-// property reaches a noexcept accessor, where the same check terminates the process instead of throwing
+// The cover of a receiver is checked before the native body runs, because the body relies on it and checks nothing. A
+// method of the engine takes the Game lock itself where it needs it
 static auto ResolveCoveredEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -> ptr<Entity>
 {
     ptr<Entity> entity {ResolveEntity(backend, entity_ptr)};
-    entity->ValidateAccess();
+
+    if (!entity->IsGlobal()) {
+        entity->ValidateAccess();
+    }
+
     return entity;
 }
 
@@ -8235,19 +8313,18 @@ static auto ExtractProtoHashFromManagedEntity(MonoObject* value) -> hstring::has
     return proto->GetProtoId().as_hash();
 }
 
+// The lock of the holder, which the caller has checked, covers the entity too
 static void ValidateManagedInnerEntity(ptr<const Entity> entity)
 {
-    entity->ValidateAccess();
-
     if (entity->IsDestroyed()) {
         throw ScriptSystemException("Access to destroyed inner entity");
     }
 }
 
-static auto CollectManagedInnerEntities(ptr<ManagedScriptBackend> backend, ptr<Entity> holder, hstring entry) -> vector<ptr<Entity>>
+static auto CollectManagedInnerEntities(ptr<ManagedScriptBackend> backend, ptr<const Entity> holder, hstring entry) -> vector<ptr<const Entity>>
 {
     auto entities {holder->GetInnerEntities(entry)};
-    vector<ptr<Entity>> result {};
+    vector<ptr<const Entity>> result {};
 
     if (!entities || entities->empty()) {
         backend->AddInnerEntityVisits(0);
@@ -8256,7 +8333,7 @@ static auto CollectManagedInnerEntities(ptr<ManagedScriptBackend> backend, ptr<E
 
     result.reserve(entities->size());
 
-    for (auto& entity : *entities) {
+    for (const auto& entity : *entities) {
         ValidateManagedInnerEntity(entity.get());
         result.emplace_back(entity.get());
     }
@@ -8308,7 +8385,7 @@ static auto ExtractRefPtr(ptr<const ManagedScriptBackend> backend, MonoObject* o
 
     FO_VERIFY_AND_THROW(getter != nullptr, "Managed RefType wrapper has no native pointer getter");
     MonoObject* exception {nullptr};
-    MonoObject* result {mono_runtime_invoke(getter, obj, nullptr, &exception)};
+    MonoObject* result {InvokeManagedHelper(getter, obj, nullptr, &exception)};
     ThrowIfManagedException(backend, exception, "Managed RefType pointer access failed");
     FO_VERIFY_AND_THROW(result != nullptr, "Managed RefType pointer getter returned no value");
     return *static_cast<void**>(mono_object_unbox(result));
@@ -8806,8 +8883,15 @@ static auto ManagedObjectToString(MonoObject* obj) -> string
         return {};
     }
 
-    MonoString* str {mono_object_to_string(obj, nullptr)};
+    // The object may answer with script code, as in InvokeManagedHelper
+    WorldChangeBan change_ban {};
+    MonoObject* exception {nullptr};
+    MonoString* str {mono_object_to_string(obj, &exception)};
 
+    // Without a place for it Mono would throw the failure of the script code through the native frames
+    if (exception != nullptr) {
+        return string {mono_class_get_name(mono_object_get_class(obj))};
+    }
     if (str == nullptr) {
         return {};
     }
@@ -8884,7 +8968,7 @@ auto ManagedScriptBackend::CreateLoadScope(const std::filesystem::path& host_ass
 
     void* create_args[] {managed_context_name, managed_assembly_paths, managed_entry_paths};
     MonoObject* exception {nullptr};
-    MonoObject* load_scope {mono_runtime_invoke(create_method, nullptr, create_args, &exception)};
+    MonoObject* load_scope {InvokeManagedHelper(create_method, nullptr, create_args, &exception)};
     ThrowIfManagedException(this, exception, "Managed load-context creation failed");
 
     if (load_scope == nullptr) {
@@ -8900,7 +8984,7 @@ auto ManagedScriptBackend::CreateLoadScope(const std::filesystem::path& host_ass
 
     void* get_entries_args[] {load_scope};
     exception = nullptr;
-    MonoArray* entry_assembly_objects {reinterpret_cast<MonoArray*>(mono_runtime_invoke(get_entries_method, nullptr, get_entries_args, &exception))};
+    MonoArray* entry_assembly_objects {reinterpret_cast<MonoArray*>(InvokeManagedHelper(get_entries_method, nullptr, get_entries_args, &exception))};
     ThrowIfManagedException(this, exception, "Managed entry assembly query failed");
 
     if (entry_assembly_objects == nullptr || mono_array_length(entry_assembly_objects) != entry_assembly_paths.size()) {
@@ -8956,7 +9040,7 @@ void ManagedScriptBackend::ReleaseLoadScope() noexcept
             else {
                 void* release_args[] {load_scope};
                 MonoObject* exception {nullptr};
-                mono_runtime_invoke(release_method, nullptr, release_args, &exception);
+                (void)InvokeManagedHelper(release_method, nullptr, release_args, &exception);
 
                 if (exception != nullptr) {
                     logging::write("Managed load-context release failed: {}", ManagedObjectToString(exception));
@@ -9022,6 +9106,9 @@ ManagedScriptBackend::~ManagedScriptBackend()
     FO_TRACE_ZONE(Script);
 
     if (_domain) {
+        // Clearing the script statics may run their type initializers, and no code that destroys the backend
+        // expects a script to change the world
+        WorldChangeBan change_ban {};
         bool managed_teardown_complete {false};
 
         safe_call([this, &managed_teardown_complete] {
@@ -9049,13 +9136,20 @@ ManagedScriptBackend::~ManagedScriptBackend()
             // the ones this cannot reach (generic types, thread statics, references inside value-type statics) static analysis forbids
             ClearScriptStatics();
 
-            for (uint32_t gc_handle : _persistentGcHandles) {
+            vector<uint32_t> persistent_gc_handles {};
+
+            {
+                scoped_lock lock {_persistentGcHandlesLocker};
+
+                persistent_gc_handles.swap(_persistentGcHandles);
+            }
+
+            for (uint32_t gc_handle : persistent_gc_handles) {
                 if (gc_handle != 0) {
                     mono_gchandle_free(gc_handle);
                 }
             }
 
-            _persistentGcHandles.clear();
             _globalFuncs.clear();
 
             for (nptr<void> shutdown : _refTypeShutdowns) {
@@ -9083,7 +9177,6 @@ ManagedScriptBackend::~ManagedScriptBackend()
     _snapshotWorkCounters.clear();
     _refTypePumps.clear();
     _refTypeShutdowns.clear();
-    _persistentGcHandles.clear();
     _globalFuncs.clear();
     _images.clear();
 
@@ -9151,10 +9244,12 @@ void ManagedScriptBackend::SignalContinuationsReady()
 
 void ManagedScriptBackend::AdoptPersistentGcHandle(uint32_t gc_handle)
 {
+    scoped_lock lock {_persistentGcHandlesLocker};
+
     _persistentGcHandles.emplace_back(gc_handle);
 }
 
-void ManagedScriptBackend::AddManagedGlobalFunc(unique_ptr<ScriptFuncDesc> desc)
+void ManagedScriptBackend::AddManagedGlobalFunc(unique_ptr<const ScriptFuncDesc> desc)
 {
     FO_VERIFY_AND_THROW(desc->Name, "Script function descriptor has no name");
 
@@ -9203,9 +9298,8 @@ void ManagedScriptBackend::RegisterMetadata(ptr<EngineMetadata> meta)
     // The embedding engine is both metadata and script system, so take the script system here to register managed
     // global funcs into the cross-backend func map
     _scriptSys = meta.dyn_cast<ScriptSystem>();
-    // Every global call and script entry asks for these two, and a cast across the engine's bases is slow
+    // Every global call and script entry asks for it, and a cast across the engine's bases is slow
     _engine = meta.dyn_cast<BaseEngine>();
-    _globalEntity = meta.dyn_cast<Entity>();
     BuildAbiTables();
 }
 
@@ -9493,7 +9587,7 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
             void* self_ptr {make_ptr(this).void_cast()};
             void* bind_args[] {&self_ptr};
             MonoObject* bind_exception {nullptr};
-            (void)mono_runtime_invoke(bind, nullptr, bind_args, &bind_exception);
+            (void)InvokeManagedHelper(bind, nullptr, bind_args, &bind_exception);
             ThrowIfManagedException(this, bind_exception, "Managed backend binding failed");
 
             InvokeInitializator(assembly.get(), "InitializeEarly");
@@ -9504,7 +9598,8 @@ void ManagedScriptBackend::LoadAssemblies(const FileSystem& resources, string_vi
                 InvokeInitializator(assembly.get_no_const(), "Initialize");
             };
 
-            unique_del_nptr<ScriptFuncDesc> init_func_desc {static_cast<unique_del_nptr<ScriptFuncDesc>>(make_unique_del_ptr(std::move(init_func).release(), [](ScriptFuncDesc* desc) { delete desc; }))};
+            ptr<const ScriptFuncDesc> released_init_func {std::move(init_func).release()};
+            unique_del_nptr<const ScriptFuncDesc> init_func_desc {static_cast<unique_del_nptr<const ScriptFuncDesc>>(make_unique_del_ptr(released_init_func, [](const ScriptFuncDesc* desc) { delete desc; }))};
             _scriptSys->AddInitFunc(ScriptFunc<void>(std::move(init_func_desc)), 0);
 
             loaded_count++;
@@ -9548,7 +9643,7 @@ auto ManagedScriptBackend::LoadDynamicAssembly(ptr<void> image, nptr<void> symbo
 
     void* load_args[] {load_scope, managed_assembly_name, image.get(), symbols.get()};
     MonoObject* exception {nullptr};
-    MonoObject* assembly {mono_runtime_invoke(load_method, nullptr, load_args, &exception)};
+    MonoObject* assembly {InvokeManagedHelper(load_method, nullptr, load_args, &exception)};
     ThrowIfManagedException(this, exception, "Managed dynamic assembly load failed");
     FO_VERIFY_AND_THROW(assembly != nullptr, "Managed load-context host returned a null assembly", assembly_name);
 

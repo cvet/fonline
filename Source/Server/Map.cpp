@@ -15,26 +15,28 @@
 
 FO_BEGIN_NAMESPACE
 
-Map::Map(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoMap> proto, nptr<Location> location, ptr<StaticMap> static_map, nptr<const Properties> props) :
+Map::Map(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoMap> proto, shared_ptr<const StaticMap> static_map, nptr<const Properties> props) :
     ServerEntity(engine, id, engine->GetPropertyRegistrar(ENTITY_TYPE_NAME), props ? props : nptr<const Properties> {proto->GetProperties()}, proto->GetProperties()),
     EntityWithProto(proto),
     MapProperties(*GetInitRef()),
     _protoMap {proto},
-    _staticMap {static_map},
+    _staticMap {std::move(static_map)},
     _mapSize {GetSize()},
-    _hexField {CreateHexField(engine->Settings->Server.MapInstanceGridType)},
-    _mapLocation {location}
+    _hexField {CreateHexField(engine->Settings->Server.MapInstanceGridType)}
 {
-    FO_VALIDATE_ENTITY(NONE);
+    FO_VERIFY_AND_THROW(_staticMap, "Map is created without its static content", id, proto->GetName());
 
     SetEntityLock(&_ownedLock);
 }
 
 Map::~Map()
 {
-    FO_VALIDATE_ENTITY(NONE);
+    {
+        scoped_lock locker {_spectatorLock};
 
-    FO_VERIFY_AND_CONTINUE(_spectatorPlayers.empty(), "Server map has spectator players during destruction", GetId(), _spectatorPlayers.size());
+        FO_VERIFY_AND_CONTINUE(_spectatorPlayers.empty(), "Server map has spectator players during destruction", GetId(), _spectatorPlayers.size());
+    }
+
     FO_VERIFY_AND_CONTINUE(_critters.empty(), "Server map has critters during destruction", GetId(), _critters.size());
     FO_VERIFY_AND_CONTINUE(_crittersMap.empty(), "Server map has critter map entries during destruction", GetId(), _crittersMap.size());
     FO_VERIFY_AND_CONTINUE(_playerCritters.empty(), "Server map has player critters during destruction", GetId(), _playerCritters.size());
@@ -45,13 +47,11 @@ Map::~Map()
 
 void Map::ClearAllAssociations() noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     {
         scoped_lock locker {_spectatorLock};
 
         _spectatorPlayers.clear();
-        _spectatorAreas.clear();
+        _spectatorSights.clear();
     }
 
     _critters.clear();
@@ -79,74 +79,66 @@ auto Map::CreateHexField(string_view grid_type) -> unique_ptr<TwoDimensionalGrid
 
 auto Map::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _protoMap->GetName();
 }
 
 auto Map::GetStaticMap() const noexcept -> ptr<const StaticMap>
 {
-    FO_VALIDATE_ENTITY(NONE);
+    return _staticMap.as_ptr();
+}
+
+auto Map::HoldStaticMap() const noexcept -> shared_ptr<const StaticMap>
+{
     return _staticMap;
 }
 
 auto Map::GetProtoMap() const noexcept -> ptr<const ProtoMap>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _protoMap;
 }
 
 auto Map::GetLocation() noexcept -> nptr<Location>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _mapLocation;
 }
 
 auto Map::GetLocation() const noexcept -> nptr<const Location>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _mapLocation;
 }
 
 auto Map::HasItems() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !_items.empty();
 }
 
 auto Map::GetItems() noexcept -> span<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _items;
 }
 
 auto Map::GetItems() const noexcept -> const_span<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _items;
 }
 
 auto Map::HasCritters() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !_critters.empty();
 }
 
 auto Map::GetCritters() noexcept -> span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _critters;
 }
 
 auto Map::GetCritters() const noexcept -> const_span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _critters;
 }
 
 auto Map::GetCritters(CritterFindType find_type) -> vector<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     span<ptr<Critter>> source {_critters};
 
     if (find_type == CritterFindType::Players) {
@@ -170,50 +162,26 @@ auto Map::GetCritters(CritterFindType find_type) -> vector<ptr<Critter>>
 
 auto Map::GetPlayerCritters() noexcept -> span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _playerCritters;
 }
 
 auto Map::GetPlayerCritters() const noexcept -> const_span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _playerCritters;
 }
 
 auto Map::GetNonPlayerCritters() noexcept -> span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _nonPlayerCritters;
 }
 
 auto Map::GetNonPlayerCritters() const noexcept -> const_span<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _nonPlayerCritters;
 }
 
-bool Map::HasSpectatorPlayers() const noexcept FO_TSA_NO_ANALYSIS
+auto Map::GetStaticItems() const noexcept -> const_span<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return !_spectatorPlayers.empty();
-}
-
-span<ptr<Player>> Map::GetSpectatorPlayers() noexcept FO_TSA_NO_ANALYSIS
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _spectatorPlayers;
-}
-
-const_span<ptr<Player>> Map::GetSpectatorPlayers() const noexcept FO_TSA_NO_ANALYSIS
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    return _spectatorPlayers;
-}
-
-auto Map::GetStaticItems() const noexcept -> const_span<ptr<StaticItem>>
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     bool has_runtime {_runtimeStatics && !_runtimeStatics->GetStaticItems().empty()};
 
     if (_removedStaticItems.empty()) {
@@ -230,133 +198,128 @@ auto Map::GetStaticItems() const noexcept -> const_span<ptr<StaticItem>>
 
 void Map::AddSpectatorPlayer(ptr<Player> player)
 {
-    FO_VALIDATE_ENTITY(NOT_DESTROYED, NOT_DESTROYING);
-
     scoped_lock lock {_spectatorLock};
 
-    vec_add_unique_value(_spectatorPlayers, player);
+    vec_add_unique_value(_spectatorPlayers, player.hold_ref());
 }
 
 void Map::RemoveSpectatorPlayer(ptr<Player> player)
 {
-    FO_VALIDATE_ENTITY(NOT_DESTROYED);
-
     scoped_lock lock {_spectatorLock};
 
-    vec_remove_unique_value(_spectatorPlayers, player);
-    _spectatorAreas.erase(player->GetId());
+    vec_remove_unique_value(_spectatorPlayers, player.hold_ref());
+    _spectatorSights.erase(player->GetId());
 }
 
 void Map::SetSpectatorArea(ptr<Player> player, mpos hex, int32_t radius, nptr<Entity> context)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    auto area {safe_alloc::make_shared<SpectatorArea>()};
-    area->Hex = hex;
-    area->Radius = radius;
-    area->Context = context.try_hold_ref();
-
-    if (context) {
-        context->ValidateAccess();
-    }
+    shared_ptr<const SpectatorArea> area {safe_alloc::make_shared<SpectatorArea>(SpectatorArea {.Hex = hex, .Radius = radius, .Context = context.try_hold_ref()})};
+    SpectatorSight sight {.Area = area};
 
     for (auto cr : copy_hold_ref(_critters)) {
         CritterVisibilityMode mode {GetSpectatorCritterVisibility(*area, cr)};
 
         if (mode != CritterVisibilityMode::None) {
-            area->VisibleEntities.emplace(cr->GetId());
-            area->CritterModes.emplace(cr->GetId(), mode);
+            sight.VisibleEntities.emplace(cr->GetId());
+            sight.CritterModes.emplace(cr->GetId(), mode);
         }
     }
     for (auto item : copy_hold_ref(_items)) {
         if (IsSpectatorItemVisible(*area, item)) {
-            area->VisibleEntities.emplace(item->GetId());
+            sight.VisibleEntities.emplace(item->GetId());
         }
     }
 
     scoped_lock lock {_spectatorLock};
 
-    _spectatorAreas.insert_or_assign(player->GetId(), std::move(area));
+    _spectatorSights.insert_or_assign(player->GetId(), std::move(sight));
 }
 
 void Map::RefreshSpectatorVisibility(ptr<Player> player)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    shared_ptr<SpectatorArea> area {};
+    shared_ptr<const SpectatorArea> area {};
 
     {
         shared_lock lock {_spectatorLock};
 
-        auto it {_spectatorAreas.find(player->GetId())};
-        FO_VERIFY_AND_THROW(it != _spectatorAreas.end(), "Map view subscription is missing", GetId(), player->GetId());
-        area = it->second;
-    }
-
-    if (area->Context && !area->Context->IsDestroyed() && !area->Context->IsDestroying()) {
-        area->Context->ValidateAccess();
+        auto it {_spectatorSights.find(player->GetId())};
+        FO_VERIFY_AND_THROW(it != _spectatorSights.end(), "Map view subscription is missing", GetId(), player->GetId());
+        area = it->second.Area;
     }
 
     RefreshSpectatorVisibility(player, area);
 }
 
-auto Map::GetSpectatorAreas() -> vector<pair<refcount_ptr<Player>, shared_ptr<SpectatorArea>>>
+auto Map::GetSpectatorAreas() -> vector<pair<refcount_ptr<Player>, shared_ptr<const SpectatorArea>>>
 {
     shared_lock lock {_spectatorLock};
 
-    vector<pair<refcount_ptr<Player>, shared_ptr<SpectatorArea>>> areas {};
+    vector<pair<refcount_ptr<Player>, shared_ptr<const SpectatorArea>>> areas {};
     areas.reserve(_spectatorPlayers.size());
 
-    for (auto player : _spectatorPlayers) {
-        auto it {_spectatorAreas.find(player->GetId())};
+    for (auto& player : _spectatorPlayers) {
+        auto it {_spectatorSights.find(player->GetId())};
 
-        if (it != _spectatorAreas.end()) {
-            areas.emplace_back(player.hold_ref(), it->second);
+        if (it != _spectatorSights.end()) {
+            areas.emplace_back(player, it->second.Area);
         }
     }
 
     return areas;
 }
 
+auto Map::FindSpectatorSight(ident_t player_id, const shared_ptr<const SpectatorArea>& area) -> nptr<SpectatorSight>
+{
+    auto it {_spectatorSights.find(player_id)};
+    return it != _spectatorSights.end() && it->second.Area == area ? make_nptr(&it->second) : nullptr;
+}
+
 bool Map::IsSpectatorEntityVisible(ident_t player_id, ident_t entity_id)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     shared_lock lock {_spectatorLock};
 
-    auto area {_spectatorAreas.find(player_id)};
-    return area != _spectatorAreas.end() && (!area->second->Context || (!area->second->Context->IsDestroyed() && !area->second->Context->IsDestroying())) && area->second->VisibleEntities.contains(entity_id);
+    auto it {_spectatorSights.find(player_id)};
+
+    if (it == _spectatorSights.end()) {
+        return false;
+    }
+
+    const auto& [area, visible_entities, critter_modes, refresh_pending] {it->second};
+    ignore_unused(critter_modes, refresh_pending);
+    return (!area->Context || (!area->Context->IsDestroyed() && !area->Context->IsDestroying())) && visible_entities.contains(entity_id);
 }
 
 auto Map::GetSpectatorCritterVisibility(ident_t player_id, ident_t critter_id) -> CritterVisibilityMode
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     shared_lock lock {_spectatorLock};
 
-    auto area {_spectatorAreas.find(player_id)};
+    auto it {_spectatorSights.find(player_id)};
 
-    if (area == _spectatorAreas.end() || (area->second->Context && (area->second->Context->IsDestroyed() || area->second->Context->IsDestroying()))) {
+    if (it == _spectatorSights.end() || (it->second.Area->Context && (it->second.Area->Context->IsDestroyed() || it->second.Area->Context->IsDestroying()))) {
         return CritterVisibilityMode::None;
     }
 
-    auto mode {area->second->CritterModes.find(critter_id)};
-    return mode != area->second->CritterModes.end() ? mode->second : CritterVisibilityMode::None;
+    auto mode {it->second.CritterModes.find(critter_id)};
+    return mode != it->second.CritterModes.end() ? mode->second : CritterVisibilityMode::None;
 }
 
 auto Map::GetSpectatorPlayersForSend(ident_t entity_id, mpos hex) -> vector<refcount_ptr<Player>>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     shared_lock lock {_spectatorLock};
 
     vector<refcount_ptr<Player>> recipients {};
 
-    for (auto player : _spectatorPlayers) {
-        auto area {_spectatorAreas.find(player->GetId())};
+    for (auto& player : _spectatorPlayers) {
+        auto it {_spectatorSights.find(player->GetId())};
 
-        if (area != _spectatorAreas.end() && (!area->second->Context || (!area->second->Context->IsDestroyed() && !area->second->Context->IsDestroying())) && area->second->VisibleEntities.contains(entity_id) && (area->second->Radius == 0 || GeometryHelper::GetDistance(area->second->Hex, hex) <= area->second->Radius)) {
-            recipients.emplace_back(player.hold_ref());
+        if (it == _spectatorSights.end() || !it->second.VisibleEntities.contains(entity_id)) {
+            continue;
+        }
+
+        const SpectatorArea& area {*it->second.Area};
+
+        if ((!area.Context || (!area.Context->IsDestroyed() && !area.Context->IsDestroying())) && (area.Radius == 0 || GeometryHelper::GetDistance(area.Hex, hex) <= area.Radius)) {
+            recipients.emplace_back(player);
         }
     }
 
@@ -365,9 +328,6 @@ auto Map::GetSpectatorPlayersForSend(ident_t entity_id, mpos hex) -> vector<refc
 
 void Map::RefreshAreaSpectators(ptr<const Critter> cr, bool removed)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     for (auto& [player, area] : GetSpectatorAreas()) {
         if (removed || HasSpectatorContextCover(*area)) {
             RefreshSpectatorCritter(player, area, cr, removed, true);
@@ -381,9 +341,6 @@ void Map::RefreshAreaSpectators(ptr<const Critter> cr, bool removed)
 
 void Map::RefreshAreaSpectators(ptr<const Item> item, bool removed)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     for (auto& [player, area] : GetSpectatorAreas()) {
         if (removed || HasSpectatorContextCover(*area)) {
             RefreshSpectatorItem(player, area, item, removed);
@@ -411,6 +368,11 @@ auto Map::GetSpectatorCritterVisibility(const SpectatorArea& area, ptr<const Cri
         return CritterVisibilityMode::None;
     }
 
+    // The context belongs to the viewer, so nothing ties it to the locks of the thread that changes the map
+    if (area.Context) {
+        area.Context->ValidateAccess();
+    }
+
     return _engine->Hooks.CheckViewMapCritterVisibility(this, area.Context, area.Hex, cr);
 }
 
@@ -420,38 +382,38 @@ auto Map::IsSpectatorItemVisible(const SpectatorArea& area, ptr<const Item> item
         return false;
     }
 
+    // The context belongs to the viewer, so nothing ties it to the locks of the thread that changes the map
+    if (area.Context) {
+        area.Context->ValidateAccess();
+    }
+
     return _engine->Hooks.CheckViewMapItemVisibility(this, area.Context, area.Hex, item);
 }
 
-void Map::ScheduleSpectatorRefresh(ptr<Player> player, shared_ptr<SpectatorArea> area)
+void Map::ScheduleSpectatorRefresh(ptr<Player> player, shared_ptr<const SpectatorArea> area)
 {
     {
         scoped_lock lock {_spectatorLock};
 
-        auto current {_spectatorAreas.find(player->GetId())};
+        auto sight {FindSpectatorSight(player->GetId(), area)};
 
-        if (current == _spectatorAreas.end() || current->second != area || area->RefreshPending) {
+        if (!sight || sight->RefreshPending) {
             return;
         }
 
-        area->RefreshPending = true;
+        sight->RefreshPending = true;
     }
 
-    bool submitted {false};
-    auto clear_pending_on_failure {scope_exit([&]() noexcept {
-        if (!submitted) {
-            scoped_lock lock {_spectatorLock};
-
-            area->RefreshPending = false;
-        }
-    })};
+    auto clear_pending_on_failure {scope_fail([&]() noexcept { ClearPendingRefresh(player->GetId(), area); })};
 
     // A fresh dispatcher acquires the complete cover without releasing the mutating caller's locks
     _engine->ScheduleDelayedCallback(timespan::zero, [map = refcount_ptr<Map>::from_addref(this), recipient = player.hold_ref(), area]() mutable FO_DEFERRED {
+        // A refresh that fails must not stand in the way of the next one
+        auto clear_pending {scope_fail([&]() noexcept { map->ClearPendingRefresh(recipient->GetId(), area); })};
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, recipient};
 
-        if (auto context {area->Context.dyn_cast<ServerEntity>()}) {
+        if (auto context {make_nptr(area->Context.get_no_const()).dyn_cast<ServerEntity>()}) {
             roots.emplace_back(context);
         }
 
@@ -463,29 +425,32 @@ void Map::ScheduleSpectatorRefresh(ptr<Player> player, shared_ptr<SpectatorArea>
 
         map->RefreshSpectatorVisibility(recipient, area);
     });
-
-    submitted = true;
 }
 
-void Map::RefreshSpectatorVisibility(ptr<Player> player, shared_ptr<SpectatorArea> area)
+void Map::ClearPendingRefresh(ident_t player_id, const shared_ptr<const SpectatorArea>& area) noexcept
+{
+    scoped_lock lock {_spectatorLock};
+
+    if (auto sight {FindSpectatorSight(player_id, area)}) {
+        sight->RefreshPending = false;
+    }
+}
+
+void Map::RefreshSpectatorVisibility(ptr<Player> player, shared_ptr<const SpectatorArea> area)
 {
     {
         scoped_lock lock {_spectatorLock};
 
-        auto current {_spectatorAreas.find(player->GetId())};
+        auto sight {FindSpectatorSight(player->GetId(), area)};
 
-        if (current == _spectatorAreas.end() || current->second != area) {
+        if (!sight) {
             return;
         }
 
-        area->RefreshPending = true;
+        sight->RefreshPending = true;
     }
 
-    auto finish_refresh {scope_exit([&]() noexcept {
-        scoped_lock lock {_spectatorLock};
-
-        area->RefreshPending = false;
-    })};
+    auto finish_refresh {scope_exit([&]() noexcept { ClearPendingRefresh(player->GetId(), area); })};
 
     for (auto cr : copy_hold_ref(_critters)) {
         RefreshSpectatorCritter(player, area, cr, false, false);
@@ -495,31 +460,31 @@ void Map::RefreshSpectatorVisibility(ptr<Player> player, shared_ptr<SpectatorAre
     }
 }
 
-void Map::RefreshSpectatorCritter(ptr<Player> player, shared_ptr<SpectatorArea> area, ptr<const Critter> cr, bool removed, bool send_movement)
+void Map::RefreshSpectatorCritter(ptr<Player> player, shared_ptr<const SpectatorArea> area, ptr<const Critter> cr, bool removed, bool send_movement)
 {
     CritterVisibilityMode mode {removed ? CritterVisibilityMode::None : GetSpectatorCritterVisibility(*area, cr)};
 
     scoped_lock lock {_spectatorLock};
 
-    auto current {_spectatorAreas.find(player->GetId())};
+    auto sight {FindSpectatorSight(player->GetId(), area)};
 
-    if (current == _spectatorAreas.end() || current->second != area) {
+    if (!sight) {
         return;
     }
 
-    auto previous {area->CritterModes.find(cr->GetId())};
-    CritterVisibilityMode old_mode {previous != area->CritterModes.end() ? previous->second : CritterVisibilityMode::None};
+    auto previous {sight->CritterModes.find(cr->GetId())};
+    CritterVisibilityMode old_mode {previous != sight->CritterModes.end() ? previous->second : CritterVisibilityMode::None};
 
     if (mode == CritterVisibilityMode::None) {
         if (old_mode != CritterVisibilityMode::None) {
-            area->VisibleEntities.erase(cr->GetId());
-            area->CritterModes.erase(cr->GetId());
+            sight->VisibleEntities.erase(cr->GetId());
+            sight->CritterModes.erase(cr->GetId());
             player->Send_RemoveCritter(cr);
         }
     }
     else if (old_mode == CritterVisibilityMode::None) {
-        area->VisibleEntities.emplace(cr->GetId());
-        area->CritterModes.emplace(cr->GetId(), mode);
+        sight->VisibleEntities.emplace(cr->GetId());
+        sight->CritterModes.emplace(cr->GetId(), mode);
 
         // A walk that started out of sight goes on ahead of unseen work from here
         if (cr->IsMoving()) {
@@ -539,58 +504,52 @@ void Map::RefreshSpectatorCritter(ptr<Player> player, shared_ptr<SpectatorArea> 
     }
 }
 
-void Map::RefreshSpectatorItem(ptr<Player> player, shared_ptr<SpectatorArea> area, ptr<const Item> item, bool removed)
+void Map::RefreshSpectatorItem(ptr<Player> player, shared_ptr<const SpectatorArea> area, ptr<const Item> item, bool removed)
 {
     bool visible {!removed && IsSpectatorItemVisible(*area, item)};
 
     scoped_lock lock {_spectatorLock};
 
-    auto current {_spectatorAreas.find(player->GetId())};
+    auto sight {FindSpectatorSight(player->GetId(), area)};
 
-    if (current == _spectatorAreas.end() || current->second != area) {
+    if (!sight) {
         return;
     }
 
-    bool known {area->VisibleEntities.contains(item->GetId())};
+    bool known {sight->VisibleEntities.contains(item->GetId())};
 
     if (visible && !known) {
-        area->VisibleEntities.emplace(item->GetId());
+        sight->VisibleEntities.emplace(item->GetId());
         player->Send_AddItemOnMap(item);
     }
     else if (!visible && known) {
-        area->VisibleEntities.erase(item->GetId());
+        sight->VisibleEntities.erase(item->GetId());
         player->Send_RemoveItemFromMap(item);
     }
 }
 
 auto Map::GetSpectatorPlayersForSend() -> vector<refcount_ptr<Player>>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     shared_lock lock {_spectatorLock};
 
-    vector<refcount_ptr<Player>> recipients {};
-    recipients.reserve(_spectatorPlayers.size());
-
-    for (auto player : _spectatorPlayers) {
-        recipients.emplace_back(player.hold_ref());
-    }
-
-    return recipients;
+    return _spectatorPlayers;
 }
 
-void Map::SetLocation(nptr<Location> loc) noexcept
+void Map::SetLocation(ptr<Location> loc)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    _mapLocation = loc;
     SetParent(loc);
+    _mapLocation = loc;
+}
+
+void Map::LeaveLocation()
+{
+    _mapLocation = nullptr;
+    SetParent(nullptr);
 }
 
 auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool skip_unsafe) const -> optional<mpos>
 {
     FO_TRACE_ZONE(Map);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     if (IsHexesMovable(hex, multihex) && !(skip_unsafe && (IsTriggerStaticItemOnHex(hex) || IsTriggerItemOnHex(hex)))) {
         return hex;
@@ -634,10 +593,12 @@ auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool ski
 
 void Map::AddCritter(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Cannot add a critter to an already destroyed map", GetId());
     FO_VERIFY_AND_THROW(!IsDestroying(), "Cannot add a critter to a map that is being destroyed", GetId());
     FO_VERIFY_AND_THROW(!_crittersMap.count(cr->GetId()), "Server map already contains a critter with the same id", GetId(), cr->GetId());
+
+    // Whoever finds the critter in a list relies on the lock of the map, so the map becomes its holder first
+    cr->SetParent(this);
 
     _crittersMap.emplace(cr->GetId(), cr);
     SetCritterMoveDestinations(cr->GetId(), cr->GetMoveDestinations());
@@ -650,8 +611,6 @@ void Map::AddCritter(ptr<Critter> cr)
         vec_add_unique_value(_nonPlayerCritters, cr);
     }
 
-    cr->SetParent(this);
-
     AddCritterToField(cr);
 
     if (IsPersistent()) {
@@ -661,7 +620,6 @@ void Map::AddCritter(ptr<Critter> cr)
 
 void Map::RemoveCritter(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     auto it {_crittersMap.find(cr->GetId())};
     FO_VERIFY_AND_THROW(it != _crittersMap.end(), "Lookup failed in critters map");
     _crittersMap.erase(it);
@@ -669,16 +627,14 @@ void Map::RemoveCritter(ptr<Critter> cr)
 
     vec_remove_unique_value(_critters, cr);
 
-    if (cr->GetControlledByPlayer()) {
-        vec_remove_unique_value(_playerCritters, cr);
-    }
-    else {
-        vec_remove_unique_value(_nonPlayerCritters, cr);
-    }
-
-    cr->SetParent(nullptr);
+    bool removed_from_players {vec_safe_remove_unique_value(_playerCritters, cr)};
+    bool removed_from_non_players {vec_safe_remove_unique_value(_nonPlayerCritters, cr)};
+    FO_VERIFY_AND_CONTINUE(removed_from_players != removed_from_non_players, "Critter was not in exactly one map critter bucket", GetId(), cr->GetId());
 
     RemoveCritterFromField(cr);
+
+    // Only now nothing on the map leads to the critter any more, so it may lose the lock of the map
+    cr->SetParent(nullptr);
 
     if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(cr, false);
@@ -688,8 +644,6 @@ void Map::RemoveCritter(ptr<Critter> cr)
 void Map::SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes)
 {
     // Callers hold the critter's cover, not necessarily the map's; the index lock guards these containers alone
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock locker {_moveDestinationsLock};
 
     auto prev_it {_critterMoveDestinations.find(cr_id)};
@@ -725,7 +679,6 @@ void Map::SetCritterMoveDestinations(ident_t cr_id, small_vector<mpos, 2> hexes)
 
 void Map::RefreshCritterPlayerState(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(_crittersMap.count(cr->GetId()), "Server map is refreshing a critter that is absent from the map critter lookup", GetId(), cr->GetId(), _crittersMap.size());
 
     bool removed_from_players {vec_safe_remove_unique_value(_playerCritters, cr)};
@@ -756,66 +709,67 @@ void Map::RefreshCritterPlayerState(ptr<Critter> cr)
 
 void Map::AddCritterToField(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     auto hex {cr->GetHex()};
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Server map cannot add critter to a field outside map bounds", GetId(), cr->GetId(), hex, _mapSize);
 
-    auto field {_hexField->GetCellForWriting(hex)};
-
-    vec_add_unique_value(field->Critters, cr);
-    RecacheHexFlags(field);
-    SetMultihexCritter(cr, true);
+    AddCritterToHexes(cr, hex);
 }
 
 void Map::RemoveCritterFromField(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     auto hex {cr->GetHex()};
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Server map cannot remove critter from a field outside map bounds", GetId(), cr->GetId(), hex, _mapSize);
 
-    auto field {_hexField->GetCellForWriting(hex)};
-
-    vec_remove_unique_value(field->Critters, cr);
-    RecacheHexFlags(field);
-    SetMultihexCritter(cr, false);
+    RemoveCritterFromHexes(cr, hex);
 }
 
 void Map::MoveCritterOnField(ptr<Critter> cr, mpos hex)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    ValidateEntityAccess(cr);
     FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(hex), "Critter field movement target is outside map bounds", hex, _mapSize);
     FO_VERIFY_AND_THROW(GetCritter(cr->GetId()) == cr, "Critter is not registered on its field movement map", cr->GetId());
 
-    mpos old_hex {cr->GetHex()};
-    int32_t multihex {cr->GetMultihex()};
-
-    auto set_field_membership {[&](mpos center_hex, bool set) {
-        int32_t hexes_count {multihex != 0 ? GeometryHelper::HexesInRadius(multihex) : 1};
-
-        for (int32_t i {0}; i < hexes_count; i++) {
-            mpos field_hex {center_hex};
-
-            if (i != 0 && !GeometryHelper::MoveHexAroundAway(field_hex, i, _mapSize)) {
-                continue;
-            }
-
-            auto field {_hexField->GetCellForWriting(field_hex)};
-
-            if (set) {
-                vec_add_unique_value(field->Critters, cr);
-            }
-            else {
-                vec_remove_unique_value(field->Critters, cr);
-            }
-
-            field->HasCritter = !field->Critters.empty();
-        }
-    }};
-
-    set_field_membership(old_hex, false);
-    set_field_membership(hex, true);
+    RemoveCritterFromHexes(cr, cr->GetHex());
+    AddCritterToHexes(cr, hex);
     cr->SetHex(hex);
+}
+
+// A critter is listed in every hex that it takes up, and its size never changes
+void Map::AddCritterToHexes(ptr<Critter> cr, mpos center_hex)
+{
+    int32_t multihex {cr->GetMultihex()};
+    int32_t hexes_count {multihex != 0 ? GeometryHelper::HexesInRadius(multihex) : 1};
+
+    for (int32_t i {0}; i < hexes_count; i++) {
+        mpos hex {center_hex};
+
+        if (i != 0 && !GeometryHelper::MoveHexAroundAway(hex, i, _mapSize)) {
+            continue;
+        }
+
+        auto field {_hexField->GetCellForWriting(hex)};
+
+        vec_add_unique_value(field->Critters, cr);
+        field->HasCritter = true;
+    }
+}
+
+void Map::RemoveCritterFromHexes(ptr<Critter> cr, mpos center_hex)
+{
+    int32_t multihex {cr->GetMultihex()};
+    int32_t hexes_count {multihex != 0 ? GeometryHelper::HexesInRadius(multihex) : 1};
+
+    for (int32_t i {0}; i < hexes_count; i++) {
+        mpos hex {center_hex};
+
+        if (i != 0 && !GeometryHelper::MoveHexAroundAway(hex, i, _mapSize)) {
+            continue;
+        }
+
+        auto field {_hexField->GetCellForWriting(hex)};
+
+        vec_remove_unique_value(field->Critters, cr);
+        field->HasCritter = !field->Critters.empty();
+    }
 }
 
 auto Map::GetStaticItemHexes(ptr<const StaticItem> item) const -> vector<mpos>
@@ -834,9 +788,9 @@ auto Map::GetStaticItemHexes(ptr<const StaticItem> item) const -> vector<mpos>
 }
 
 // Identical triggers (same prototype, same data apart from the placement: hex, facing and mesh) that touch each other act as one trigger
-auto Map::GetLinkedStaticTriggers(ptr<StaticItem> item) -> vector<ptr<StaticItem>>
+auto Map::GetLinkedStaticTriggers(ptr<const StaticItem> item) -> vector<ptr<const StaticItem>>
 {
-    vector<ptr<StaticItem>> linked {};
+    vector<ptr<const StaticItem>> linked {};
     small_vector<ptr<const Property>, 3> ignore_props {item->GetPropertyHex(), item->GetPropertyDir(), item->GetPropertyMultihexMesh()};
 
     for (mpos cell : GetStaticItemHexes(item)) {
@@ -850,7 +804,7 @@ auto Map::GetLinkedStaticTriggers(ptr<StaticItem> item) -> vector<ptr<StaticItem
                 continue;
             }
 
-            for (auto other : GetTriggerStaticItemsOnHex(hex)) {
+            for (ptr<const StaticItem> other : GetTriggerStaticItemsOnHex(hex)) {
                 if (other != item && other->GetProtoId() == item->GetProtoId() && !vec_exists(linked, other) && item->GetProperties()->CompareData(*other->GetProperties(), ignore_props, true)) {
                     linked.emplace_back(other);
                 }
@@ -893,32 +847,6 @@ auto Map::GetLinkedItemTriggers(ptr<Item> item) -> vector<ptr<Item>>
     return linked;
 }
 
-void Map::SetMultihexCritter(ptr<Critter> cr, bool set)
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    int32_t multihex {cr->GetMultihex()};
-
-    if (multihex != 0) {
-        auto hex {cr->GetHex()};
-        int32_t hexes_around {GeometryHelper::HexesInRadius(multihex)};
-
-        for (int32_t i {1}; i < hexes_around; i++) {
-            if (auto hex_around {hex}; GeometryHelper::MoveHexAroundAway(hex_around, i, _mapSize)) {
-                auto field {_hexField->GetCellForWriting(hex_around)};
-
-                if (set) {
-                    vec_add_unique_value(field->Critters, cr);
-                }
-                else {
-                    vec_remove_unique_value(field->Critters, cr);
-                }
-
-                RecacheHexFlags(field);
-            }
-        }
-    }
-}
-
 // Refusals of a placement, checked by a move before it detaches the item from its current holder
 void Map::ValidateCanAddItem(ptr<const Item> item, mpos hex) const
 {
@@ -930,9 +858,9 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     ValidateCanAddItem(item, hex);
-    EnsureEntitySynced(item);
+    // The new holder refuses such an item too, but only after the placement is written
+    FO_VERIFY_AND_THROW(!item->GetParent(), "Item has not left its holder yet", GetId(), item->GetId());
     auto map_holder {refcount_ptr<Map>::from_addref(this)};
     auto item_holder {item.hold_ref()};
     ignore_unused(map_holder);
@@ -961,16 +889,14 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
 
     // Process critters view
     for (auto cr : copy_hold_ref(_critters)) {
-        if (cr->IsDestroyed()) {
+        // The map lock covers only the critters that earlier handlers left on the map
+        if (GetCritter(cr->GetId()) != cr) {
             continue;
         }
 
         // An earlier observer's callback may already have refreshed this observer's view
         if (cr->CanSeeItemOnMap(item) && cr->AddVisibleItem(item->GetId())) {
             cr->Send_AddItemOnMap(item);
-            ValidateEntityAccess(cr);
-            ValidateEntityAccess(item);
-            ValidateEntityAccess(dropper);
             cr->OnItemOnMapAppeared.Fire(item, dropper);
 
             if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
@@ -985,15 +911,14 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
 
 void Map::SetItem(ptr<Item> item)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Cannot add an item to an already destroyed map", GetId());
     FO_VERIFY_AND_THROW(!IsDestroying(), "Cannot add an item to a map that is being destroyed", GetId());
     FO_VERIFY_AND_THROW(!_itemsMap.count(item->GetId()), "Server map already contains an item with the same id", GetId(), item->GetId(), item->GetProtoId());
     EnsureEntitySynced(item);
 
+    item->SetParent(this);
     _itemsMap.emplace(item->GetId(), item);
     vec_add_unique_value(_items, item);
-    item->SetParent(this);
 
     auto hex {item->GetHex()};
     auto field {_hexField->GetCellForWriting(hex)};
@@ -1009,7 +934,6 @@ void Map::RemoveItem(ident_t item_id)
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(item_id, "Missing required item id");
     auto it {_itemsMap.find(item_id)};
     FO_VERIFY_AND_THROW(it != _itemsMap.end(), "Lookup failed in items map");
@@ -1027,6 +951,8 @@ void Map::RemoveItem(ident_t item_id)
     auto field {_hexField->GetCellForWriting(hex)};
 
     vec_remove_unique_value(field->Items, item);
+    RecacheHexFlags(field);
+    UnregisterItemFootprint(item);
 
     item->SetParent(nullptr);
     item->SetOwnership(ItemOwnership::Nowhere);
@@ -1045,31 +971,25 @@ void Map::RemoveItem(ident_t item_id)
         _engine->EntityMngr.MakePersistent(item, false);
     }
 
-    RecacheHexFlags(field);
+    // Every observer loses sight of the item before the first handler, which may end it or put it back onto the map
+    vector<refcount_ptr<Critter>> observers {};
 
-    UnregisterItemFootprint(item);
-
-    // Publish the removal to every observer before a handler can destroy or place the detached item again
-    ref_hold_vector<ptr<Critter>> observers {_critters.size()};
-
-    for (auto cr : _critters) {
-        if (!cr->IsDestroyed() && cr->RemoveVisibleItem(item_id)) {
-            observers.add(cr);
+    for (ptr<Critter> cr : _critters) {
+        if (cr->RemoveVisibleItem(item_id)) {
             cr->Send_RemoveItemFromMap(item);
+            observers.emplace_back(cr.hold_ref());
         }
     }
 
-    for (auto cr : observers) {
-        if (cr->IsDestroyed() || GetCritter(cr->GetId()) != cr) {
-            continue;
-        }
-
-        ValidateEntityAccess(cr);
-        ValidateEntityAccess(item);
-        cr->OnItemOnMapDisappeared.Fire(item, nullptr);
-
+    for (auto& cr : observers) {
+        // Whoever has placed the item anew has told its new observers already
         if (IsDestroyed() || item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere) {
             return;
+        }
+
+        // The map lock covers only the critters that earlier handlers left on the map
+        if (GetCritter(cr->GetId()) == cr) {
+            cr->OnItemOnMapDisappeared.Fire(item, nullptr);
         }
     }
 }
@@ -1078,10 +998,8 @@ void Map::RefreshItemFootprint(ptr<Item> item)
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex && item->GetMapId() == GetId(), "Item is not placed on this map hex", GetId(), item->GetId(), item->GetProtoId());
     FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance", GetId(), item->GetId());
-    EnsureEntitySynced(item);
 
     UnregisterItemFootprint(item);
     RegisterItemFootprint(item);
@@ -1131,78 +1049,71 @@ void Map::SendProperty(NetProperty type, ptr<const Property> prop, ptr<ServerEnt
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    if (type == NetProperty::Map || type == NetProperty::Location) {
-        if (type == NetProperty::Map) {
-            auto map {entity.dyn_cast<Map>()};
-            FO_VERIFY_AND_THROW(map == this, "Map callback was invoked for a different map instance");
-        }
-        else {
-            auto loc {entity.dyn_cast<Location>()};
-            FO_VERIFY_AND_THROW(loc, "Missing location instance");
-            FO_VERIFY_AND_THROW(GetLocation() == loc, "Location callback was invoked for a map outside the location");
-        }
-
-        // Pure fan-out to every map critter's player plus the spectators (both resolved lock-free, pinned).
-        // Send_Property validates the subject (this map) and reads its data live; the map is in sync here
-        for (auto cr : _critters) {
-            if (auto player {cr->GetPlayerForSend()}) {
-                player->Send_Property(type, prop, entity);
-            }
-        }
-
-        for (auto player : GetSpectatorPlayersForSend()) {
-            player->Send_Property(type, prop, entity);
-        }
-    }
-    else if (type == NetProperty::MapItem) {
-        auto item {entity.dyn_cast<Item>()};
-        FO_VERIFY_AND_THROW(item, "Missing item instance");
-
-        FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
-        FO_VERIFY_AND_THROW(item->GetMapId() == GetId(), "Item belongs to a different map");
-        FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance");
-        auto map_holder {refcount_ptr<Map>::from_addref(this)};
-        auto item_holder {item.hold_ref()};
-        ignore_unused(map_holder);
-        ignore_unused(item_holder);
-
-        ident_t initial_item_map_id {item->GetMapId()};
-        mpos initial_item_hex {item->GetHex()};
-
-        for (auto cr : copy_hold_ref(_critters)) {
-            if (cr->IsDestroyed() || cr->GetMapId() != initial_item_map_id) {
-                continue;
-            }
-
-            if (cr->CheckVisibleItem(item->GetId())) {
-                cr->Send_Property(type, prop, entity);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(item);
-                cr->OnItemOnMapChanged.Fire(item);
-
-                if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
-                    return;
-                }
-            }
-        }
-
-        RefreshAreaSpectators(item);
-
-        for (refcount_ptr<Player> player : GetSpectatorPlayersForSend(item->GetId(), item->GetHex())) {
-            player->Send_Property(type, prop, entity);
-        }
+    if (type == NetProperty::Map) {
+        auto map {entity.dyn_cast<Map>()};
+        FO_VERIFY_AND_THROW(map == this, "Map callback was invoked for a different map instance");
     }
     else {
-        FO_UNREACHABLE_PLACE();
+        FO_VERIFY_AND_THROW(type == NetProperty::Location, "Map fan-out supports only map and location properties");
+        auto loc {entity.dyn_cast<Location>()};
+        FO_VERIFY_AND_THROW(loc, "Missing location instance");
+        FO_VERIFY_AND_THROW(GetLocation() == loc, "Location callback was invoked for a map outside the location");
+    }
+
+    // Pure fan-out to every map critter's player plus the spectators (both resolved lock-free, pinned).
+    // Send_Property validates the subject (this map) and reads its data live; the map is in sync here
+    for (auto cr : _critters) {
+        if (auto player {cr->GetPlayerForSend()}) {
+            player->Send_Property(type, prop, entity);
+        }
+    }
+
+    for (auto player : GetSpectatorPlayersForSend()) {
+        player->Send_Property(type, prop, entity);
+    }
+}
+
+void Map::SendItemProperty(ptr<const Property> prop, ptr<Item> item)
+{
+    FO_TRACE_ZONE(Entity);
+
+    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
+    FO_VERIFY_AND_THROW(item->GetMapId() == GetId(), "Item belongs to a different map");
+    FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance");
+    EnsureEntitySynced(item);
+    auto map_holder {refcount_ptr<Map>::from_addref(this)};
+    auto item_holder {item.hold_ref()};
+    ignore_unused(map_holder);
+    ignore_unused(item_holder);
+
+    ident_t initial_item_map_id {item->GetMapId()};
+    mpos initial_item_hex {item->GetHex()};
+
+    for (auto cr : copy_hold_ref(_critters)) {
+        // The map lock covers only the critters that earlier handlers left on the map
+        if (GetCritter(cr->GetId()) != cr) {
+            continue;
+        }
+
+        if (cr->CheckVisibleItem(item->GetId())) {
+            cr->Send_Property(NetProperty::MapItem, prop, item);
+            cr->OnItemOnMapChanged.Fire(item);
+
+            if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
+                return;
+            }
+        }
+    }
+
+    RefreshAreaSpectators(item);
+
+    for (refcount_ptr<Player> player : GetSpectatorPlayersForSend(item->GetId(), item->GetHex())) {
+        player->Send_Property(NetProperty::MapItem, prop, item);
     }
 }
 
 auto Map::IsHexMovable(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
     const auto& static_field {GetStaticField(hex)};
 
@@ -1213,8 +1124,6 @@ auto Map::IsHexMovable(mpos hex) const noexcept -> bool
 // unless it cannot step there. Only an offset inside its own hex or one the client declines is settled
 auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset, int32_t multihex) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     mpos normalized_hex {hex};
     ipos16 normalized_offset {hex_offset};
     auto is_movable {[this](mpos check_hex) { return IsHexMovable(check_hex); }};
@@ -1224,8 +1133,6 @@ auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset, int32_t multihex) cons
 
 auto Map::IsHexShootable(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
     const auto& static_field {GetStaticField(hex)};
 
@@ -1234,7 +1141,6 @@ auto Map::IsHexShootable(mpos hex) const noexcept -> bool
 
 auto Map::IsHexesMovable(mpos hex, int32_t radius) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     int32_t hexes_around {GeometryHelper::HexesInRadius(radius)};
 
     for (int32_t i {0}; i < hexes_around; i++) {
@@ -1252,7 +1158,6 @@ auto Map::GetMovableHexesInSight(mpos origin, int32_t radius) const -> vector<mp
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(radius >= 0, "Sight radius must not be negative", radius);
 
     msize map_size {GetSize()};
@@ -1304,8 +1209,6 @@ auto Map::GetMovableHexesInSight(mpos origin, int32_t radius) const -> vector<mp
 
 auto Map::HasPathfindingObstacle(mpos hex, nptr<const Critter> ignore_cr) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     for (auto cr : field.Critters) {
@@ -1323,10 +1226,10 @@ void Map::ChangeViewItem(ptr<Item> item)
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
     FO_VERIFY_AND_THROW(item->GetMapId() == GetId(), "Item belongs to a different map");
     FO_VERIFY_AND_THROW(GetItem(item->GetId()) == item, "Map item index returned a different item instance");
+    EnsureEntitySynced(item);
     auto map_holder {refcount_ptr<Map>::from_addref(this)};
     auto item_holder {item.hold_ref()};
     ignore_unused(map_holder);
@@ -1337,7 +1240,8 @@ void Map::ChangeViewItem(ptr<Item> item)
     RefreshAreaSpectators(item);
 
     for (auto cr : copy_hold_ref(_critters)) {
-        if (cr->IsDestroyed()) {
+        // The map lock covers only the critters that earlier handlers left on the map
+        if (GetCritter(cr->GetId()) != cr) {
             continue;
         }
 
@@ -1345,8 +1249,6 @@ void Map::ChangeViewItem(ptr<Item> item)
             if (!cr->CanSeeItemOnMap(item)) {
                 cr->RemoveVisibleItem(item->GetId());
                 cr->Send_RemoveItemFromMap(item);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(item);
                 cr->OnItemOnMapDisappeared.Fire(item, nullptr);
 
                 if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
@@ -1357,8 +1259,6 @@ void Map::ChangeViewItem(ptr<Item> item)
         else if (cr->CanSeeItemOnMap(item)) {
             cr->AddVisibleItem(item->GetId());
             cr->Send_AddItemOnMap(item);
-            ValidateEntityAccess(cr);
-            ValidateEntityAccess(item);
             cr->OnItemOnMapAppeared.Fire(item, nullptr);
 
             if (IsMapItemContextChanged(item, initial_item_map_id, initial_item_hex)) {
@@ -1370,10 +1270,7 @@ void Map::ChangeViewItem(ptr<Item> item)
 
 auto Map::IsMapItemContextChanged(ptr<const Item> item, ident_t map_id, mpos hex) const -> bool
 {
-    // NOT NOT_DESTROYED: OnItemOnMapAppeared may destroy this map before post-event revalidation.
-    // Report that state through the return value instead of asserting
-    FO_VALIDATE_ENTITY(LOCKED);
-
+    // OnItemOnMapAppeared may destroy this map before the caller asks again
     if (IsDestroyed() || item->IsDestroyed()) {
         return true;
     }
@@ -1392,8 +1289,6 @@ auto Map::IsMapItemContextChanged(ptr<const Item> item, ident_t map_id, mpos hex
 
 auto Map::IsBlockItemOnHex(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     return field.HasNoMoveItem;
@@ -1401,8 +1296,6 @@ auto Map::IsBlockItemOnHex(mpos hex) const noexcept -> bool
 
 auto Map::IsTriggerItemOnHex(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     return field.HasTriggerItem;
@@ -1410,8 +1303,6 @@ auto Map::IsTriggerItemOnHex(mpos hex) const noexcept -> bool
 
 auto Map::GetItem(ident_t item_id) noexcept -> nptr<Item>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     auto it {_itemsMap.find(item_id)};
 
     if (it != _itemsMap.end()) {
@@ -1423,7 +1314,6 @@ auto Map::GetItem(ident_t item_id) noexcept -> nptr<Item>
 
 auto Map::GetItemOnHex(mpos hex, hstring item_pid, nptr<const Critter> picker) -> nptr<Item>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.Items.empty()) {
@@ -1432,7 +1322,8 @@ auto Map::GetItemOnHex(mpos hex, hstring item_pid, nptr<const Critter> picker) -
 
     auto field2 {_hexField->GetCellForWriting(hex)};
 
-    for (auto item : field2->Items) {
+    // A script that answers for the visibility may write a property that takes an item off this hex or brings another one
+    for (auto item : copy_hold_ref(field2->Items)) {
         if ((!item_pid || item->GetProtoId() == item_pid) && (!picker || picker->CanSeeItemOnMap(item))) {
             return item;
         }
@@ -1443,8 +1334,6 @@ auto Map::GetItemOnHex(mpos hex, hstring item_pid, nptr<const Critter> picker) -
 
 auto Map::GetItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.Items.empty()) {
@@ -1457,7 +1346,6 @@ auto Map::GetItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>
 
 auto Map::GetItemsInRadius(mpos hex, int32_t radius) -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Item>> items {};
 
     int32_t hexes_around {GeometryHelper::HexesInRadius(radius)};
@@ -1486,8 +1374,6 @@ auto Map::GetItemsInRadius(mpos hex, int32_t radius) -> vector<ptr<Item>>
 
 auto Map::GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.Items.empty()) {
@@ -1508,7 +1394,6 @@ auto Map::GetTriggerItemsOnHex(mpos hex) noexcept -> vector<ptr<Item>>
 
 void Map::RecacheHexFlags(mpos hex)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     auto field {_hexField->GetCellForWriting(hex)};
 
     RecacheHexFlags(field);
@@ -1516,8 +1401,6 @@ void Map::RecacheHexFlags(mpos hex)
 
 void Map::RecacheHexFlags(ptr<Field> field)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     field->HasCritter = !field->Critters.empty();
     field->HasTriggerItem = false;
     field->HasNoMoveItem = false;
@@ -1548,7 +1431,6 @@ void Map::RecacheHexFlags(ptr<Field> field)
 
 void Map::SetHexManualBlock(mpos hex, bool enable, bool full)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     auto field {_hexField->GetCellForWriting(hex)};
 
     field->ManualBlock = enable;
@@ -1559,7 +1441,6 @@ void Map::SetHexManualBlock(mpos hex, bool enable, bool full)
 
 auto Map::IsCritterOnHex(mpos hex, CritterFindType find_type) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.HasCritter) {
@@ -1579,8 +1460,6 @@ auto Map::IsCritterOnHex(mpos hex, CritterFindType find_type) const -> bool
 
 auto Map::IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.HasCritter) {
@@ -1596,8 +1475,6 @@ auto Map::IsCritterOnHex(mpos hex, ptr<const Critter> cr) const -> bool
 
 auto Map::GetCritter(ident_t cr_id) noexcept -> nptr<Critter>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (auto it {_crittersMap.find(cr_id)}; it != _crittersMap.end()) {
         return it->second;
     }
@@ -1607,8 +1484,6 @@ auto Map::GetCritter(ident_t cr_id) noexcept -> nptr<Critter>
 
 auto Map::GetCritterOnHex(mpos hex, CritterFindType find_type) noexcept -> nptr<Critter>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& field {_hexField->GetCellForReading(hex)};
 
     if (field.HasCritter) {
@@ -1626,7 +1501,6 @@ auto Map::GetCritterOnHex(mpos hex, CritterFindType find_type) noexcept -> nptr<
 
 auto Map::GetCrittersOnHex(mpos hex, CritterFindType find_type) -> vector<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Critter>> critters {};
     const auto& field {_hexField->GetCellForReading(hex)};
 
@@ -1645,7 +1519,6 @@ auto Map::GetCrittersOnHex(mpos hex, CritterFindType find_type) -> vector<ptr<Cr
 
 auto Map::GetCrittersOnHex(mpos hex, CritterFindType find_type) const -> vector<ptr<const Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<const Critter>> critters {};
     const auto& field {_hexField->GetCellForReading(hex)};
 
@@ -1662,7 +1535,6 @@ auto Map::GetCrittersOnHex(mpos hex, CritterFindType find_type) const -> vector<
 
 auto Map::GetCrittersInRadius(mpos hex, int32_t radius, CritterFindType find_type) -> vector<ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Critter>> critters {};
 
     int32_t hexes_in_radius {GeometryHelper::HexesInRadius(radius)};
@@ -1706,16 +1578,13 @@ auto Map::GetCrittersInRadius(mpos hex, int32_t radius, CritterFindType find_typ
 
 auto Map::IsTriggerStaticItemOnHex(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& static_field {GetStaticField(hex)};
 
     return !static_field.TriggerItems.empty();
 }
 
-auto Map::GetStaticItem(ident_t id) const noexcept -> nptr<StaticItem>
+auto Map::GetStaticItem(ident_t id) const noexcept -> nptr<const StaticItem>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (_runtimeStatics) {
         if (auto runtime_item {_runtimeStatics->GetStaticItem(id)}) {
             return runtime_item;
@@ -1729,16 +1598,15 @@ auto Map::GetStaticItem(ident_t id) const noexcept -> nptr<StaticItem>
     return _staticMap->GetStaticItem(id);
 }
 
-auto Map::GetStaticItemOnHex(mpos hex, hstring pid) const noexcept -> nptr<StaticItem>
+auto Map::GetStaticItemOnHex(mpos hex, hstring pid) const noexcept -> nptr<const StaticItem>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& static_field {GetStaticField(hex)};
 
     if (static_field.StaticItems.empty()) {
         return nullptr;
     }
 
-    for (ptr<StaticItem> static_item : static_field.StaticItems) {
+    for (ptr<const StaticItem> static_item : static_field.StaticItems) {
         if (!pid || static_item->GetProtoId() == pid) {
             return static_item;
         }
@@ -1747,12 +1615,11 @@ auto Map::GetStaticItemOnHex(mpos hex, hstring pid) const noexcept -> nptr<Stati
     return nullptr;
 }
 
-auto Map::GetStaticItems(hstring pid) const -> vector<ptr<StaticItem>>
+auto Map::GetStaticItems(hstring pid) const -> vector<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    vector<ptr<StaticItem>> items {};
+    vector<refcount_ptr<const StaticItem>> items {};
 
-    for (auto static_item : GetStaticItems()) {
+    for (const auto& static_item : GetStaticItems()) {
         if (!pid || static_item->GetProtoId() == pid) {
             items.emplace_back(static_item);
         }
@@ -1761,9 +1628,8 @@ auto Map::GetStaticItems(hstring pid) const -> vector<ptr<StaticItem>>
     return items;
 }
 
-auto Map::GetStaticItemsOnHex(mpos hex) const noexcept -> const_span<ptr<StaticItem>>
+auto Map::GetStaticItemsOnHex(mpos hex) const noexcept -> const_span<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     // Reuse the guaranteed shared prototype cell without invoking mutating GetCellForWriting.
     // Runtime-map locks do not serialize this cross-map static grid
     const auto& static_field {GetStaticField(hex)};
@@ -1775,10 +1641,9 @@ auto Map::GetStaticItemsOnHex(mpos hex) const noexcept -> const_span<ptr<StaticI
     return static_field.StaticItems;
 }
 
-auto Map::GetStaticItemsInRadius(mpos hex, int32_t radius, hstring pid) const -> vector<ptr<StaticItem>>
+auto Map::GetStaticItemsInRadius(mpos hex, int32_t radius, hstring pid) const -> vector<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    vector<ptr<StaticItem>> items {};
+    vector<refcount_ptr<const StaticItem>> items {};
 
     int32_t hexes_in_radius {GeometryHelper::HexesInRadius(radius)};
     unordered_set<ptr<const StaticItem>> seen {};
@@ -1792,7 +1657,7 @@ auto Map::GetStaticItemsInRadius(mpos hex, int32_t radius, hstring pid) const ->
                 continue;
             }
 
-            for (ptr<StaticItem> static_item : static_field.StaticItems) {
+            for (const auto& static_item : static_field.StaticItems) {
                 if (seen.insert(static_item).second && (!pid || static_item->GetProtoId() == pid)) {
                     items.emplace_back(static_item);
                 }
@@ -1803,9 +1668,8 @@ auto Map::GetStaticItemsInRadius(mpos hex, int32_t radius, hstring pid) const ->
     return items;
 }
 
-auto Map::GetTriggerStaticItemsOnHex(mpos hex) const noexcept -> const_span<ptr<StaticItem>>
+auto Map::GetTriggerStaticItemsOnHex(mpos hex) const noexcept -> const_span<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& static_field {GetStaticField(hex)};
 
     if (static_field.TriggerItems.empty()) {
@@ -1817,16 +1681,12 @@ auto Map::GetTriggerStaticItemsOnHex(mpos hex) const noexcept -> const_span<ptr<
 
 auto Map::HasStaticItem(ident_t static_item_id) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     // Asks the baked map, so a removed item still answers true. GetStaticItem() is the query that hides it
     return _staticMap->HasStaticItem(static_item_id) || IsRuntimeStaticItem(static_item_id);
 }
 
-auto Map::GetRuntimeStaticItems() const noexcept -> const_span<ptr<StaticItem>>
+auto Map::GetRuntimeStaticItems() const noexcept -> const_span<refcount_ptr<const StaticItem>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (_runtimeStatics) {
         return _runtimeStatics->GetStaticItems();
     }
@@ -1836,43 +1696,32 @@ auto Map::GetRuntimeStaticItems() const noexcept -> const_span<ptr<StaticItem>>
 
 auto Map::IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     return _runtimeStatics && _runtimeStatics->HasStaticItem(static_item_id);
 }
 
 auto Map::HasRemovedStaticItems() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     return !_removedStaticItems.empty();
 }
 
 auto Map::IsGenerationLocked() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     return _generationLocked;
 }
 
 void Map::LockGeneration() noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     _generationLocked = true;
 }
 
 void Map::UnlockGeneration() noexcept
 {
     // Runs on every way out of a generation, also after a handler has destroyed the map or given up its cover
-    FO_VALIDATE_ENTITY(NONE);
-
     _generationLocked = false;
 }
 
 auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(HasStaticItem(static_item_id), "Map has no static item with this id", GetId(), GetProtoId(), static_item_id);
 
     // The removal list persists baked ids only; a runtime static item leaves through RemoveRuntimeStaticItems
@@ -1881,6 +1730,8 @@ auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
     if (_removedStaticItems.count(static_item_id) != 0) {
         return false;
     }
+
+    WorldChangeBan::VerifyInactive();
 
     vector<ident_t> removed_ids {GetRemovedStaticItemIds()};
     removed_ids.emplace_back(static_item_id);
@@ -1892,8 +1743,6 @@ auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
 
 void Map::RefreshRemovedStaticItems()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     unordered_set<ident_t> removed {};
 
     if (IsNonEmptyRemovedStaticItemIds()) {
@@ -1919,8 +1768,6 @@ void Map::RefreshRemovedStaticItems()
 
 auto Map::GetStaticField(mpos hex) const noexcept -> const StaticMap::Field&
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     const auto& baked_field {_staticMap->GetField(hex)};
 
     // An override stands only over a baked cell with content, so the empty cells most queries meet need no lookup
@@ -1954,7 +1801,7 @@ void Map::RebuildStaticOverlay()
     }
 
     if (_runtimeStatics) {
-        for (ptr<StaticItem> runtime_item : _runtimeStatics->GetStaticItems()) {
+        for (ptr<const StaticItem> runtime_item : _runtimeStatics->GetStaticItems()) {
             _runtimeStatics->ForEachItemHex(runtime_item->GetId(), [this, &dirty_hexes](mpos item_hex) {
                 const auto& baked_field {_staticMap->GetField(item_hex)};
 
@@ -1975,7 +1822,7 @@ void Map::RebuildStaticOverlay()
 void Map::RefreshStaticFieldOverride(mpos hex)
 {
     const auto& baked_field {_staticMap->GetField(hex)};
-    bool baked_removed {!_removedStaticItems.empty() && std::ranges::any_of(baked_field.StaticItems, [this](ptr<StaticItem> item) { return _removedStaticItems.count(item->GetId()) != 0; })};
+    bool baked_removed {!_removedStaticItems.empty() && std::ranges::any_of(baked_field.StaticItems, [this](ptr<const StaticItem> item) { return _removedStaticItems.count(item->GetId()) != 0; })};
     nptr<const StaticMap::Field> runtime_field {_runtimeStatics ? nptr<const StaticMap::Field> {&_runtimeStatics->GetField(hex)} : nullptr};
     bool has_runtime {runtime_field && !runtime_field->StaticItems.empty()};
     bool has_baked {!baked_field.StaticItems.empty() || baked_field.ScrollBlocked};
@@ -1985,8 +1832,7 @@ void Map::RefreshStaticFieldOverride(mpos hex)
         return;
     }
 
-    // Both maps hand their items to the override from their own fields; the baked cell holds content here, so taking
-    // it for writing allocates nothing in the grid other instances share
+    // Both maps hand their items to the override from their own fields
     StaticMap::Field field {_staticMap->BuildFieldWithout(hex, _removedStaticItems)};
 
     if (has_runtime) {
@@ -2007,17 +1853,17 @@ void Map::RebuildVisibleStaticItems()
         return;
     }
 
-    const_span<ptr<StaticItem>> baked_items {_staticMap->GetStaticItems()};
+    const_span<refcount_ptr<const StaticItem>> baked_items {_staticMap->GetStaticItems()};
     _visibleStaticItems.reserve(baked_items.size() + (has_runtime ? _runtimeStatics->GetStaticItems().size() : 0));
 
-    for (ptr<StaticItem> static_item : baked_items) {
+    for (const auto& static_item : baked_items) {
         if (_removedStaticItems.count(static_item->GetId()) == 0) {
             _visibleStaticItems.emplace_back(static_item);
         }
     }
 
     if (has_runtime) {
-        for (ptr<StaticItem> runtime_item : _runtimeStatics->GetStaticItems()) {
+        for (const auto& runtime_item : _runtimeStatics->GetStaticItems()) {
             _visibleStaticItems.emplace_back(runtime_item);
         }
     }
@@ -2026,12 +1872,13 @@ void Map::RebuildVisibleStaticItems()
 void Map::AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items)
 {
     FO_TRACE_ZONE(Map);
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     for (const auto& static_item : static_items) {
         FO_VERIFY_AND_THROW(!HasStaticItem(static_item->GetId()), "Map already has a static item with this id", GetId(), GetProtoId(), static_item->GetId());
         FO_VERIFY_AND_THROW(_mapSize.is_valid_pos(static_item->GetHex()), "Runtime static item is outside the map", GetId(), GetProtoId(), static_item->GetId(), static_item->GetHex());
     }
+
+    WorldChangeBan::VerifyInactive();
 
     // The footprint can throw, so it is assigned before the runtime static map is touched
     for (auto& static_item : static_items) {
@@ -2043,9 +1890,7 @@ void Map::AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items)
     }
 
     for (auto& static_item : static_items) {
-        ident_t static_item_id {static_item->GetId()};
-        _runtimeStatics->AddOwnedItemBillet(static_item_id, static_item);
-        _runtimeStatics->AddStaticItem(static_item_id, static_item);
+        _runtimeStatics->AddStaticItem(static_item->GetId(), static_item);
     }
 
     unordered_set<mpos> merged_hexes {};
@@ -2070,13 +1915,13 @@ void Map::AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items)
 void Map::RemoveRuntimeStaticItems(const unordered_set<ident_t>& static_item_ids)
 {
     FO_TRACE_ZONE(Map);
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
 
     if (static_item_ids.empty()) {
         return;
     }
 
     FO_VERIFY_AND_THROW(_runtimeStatics, "Map has no runtime static items", GetId(), GetProtoId());
+    WorldChangeBan::VerifyInactive();
 
     unordered_set<mpos> merged_hexes {};
 
@@ -2101,7 +1946,6 @@ void Map::RemoveRuntimeStaticItems(const unordered_set<ident_t>& static_item_ids
 
 auto Map::IsOutsideArea(mpos hex) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     irect32 scroll_area {GetScrollAxialArea()};
 
     if (!scroll_area.is_zero()) {
@@ -2118,8 +1962,6 @@ auto Map::IsOutsideArea(mpos hex) const noexcept -> bool
 
 auto Map::IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     small_vector<ident_t, 2> claimants {};
 
     {
@@ -2151,7 +1993,7 @@ auto Map::IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Crit
 
 void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
+    EnsureEntitySynced(cr);
 
     ident_t initial_cr_map_id {cr->GetMapId()};
     mpos initial_cr_hex {cr->GetHex()};
@@ -2201,11 +2043,11 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     auto to_footprint {get_footprint(to_hex)};
 
     auto collect_static_triggers {[this](const vector<mpos>& footprint) {
-        vector<ptr<StaticItem>> static_items {};
+        vector<ptr<const StaticItem>> static_items {};
 
         for (mpos hex : footprint) {
             if (IsTriggerStaticItemOnHex(hex)) {
-                for (auto static_item : GetTriggerStaticItemsOnHex(hex)) {
+                for (ptr<const StaticItem> static_item : GetTriggerStaticItemsOnHex(hex)) {
                     if (!vec_exists(static_items, static_item)) {
                         static_items.emplace_back(static_item);
                     }
@@ -2292,8 +2134,8 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return selected;
     }};
 
-    auto select_static {[this, &select_triggers](const vector<ptr<StaticItem>>& touched, const vector<ptr<StaticItem>>& other, bool step_arrival) { //
-        return select_triggers(touched, other, step_arrival, [this](ptr<StaticItem> item) { return GetLinkedStaticTriggers(item); });
+    auto select_static {[this, &select_triggers](const vector<ptr<const StaticItem>>& touched, const vector<ptr<const StaticItem>>& other, bool step_arrival) { //
+        return select_triggers(touched, other, step_arrival, [this](ptr<const StaticItem> item) { return GetLinkedStaticTriggers(item); });
     }};
 
     auto select_items {[this, &select_triggers](const vector<ptr<Item>>& touched, const vector<ptr<Item>>& other, bool step_arrival) { //
@@ -2312,13 +2154,13 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     auto exited_static_triggers {select_static(from_static_triggers, collect_static_triggers(to_footprint), false)};
     auto exited_item_triggers {select_items(from_item_triggers, collect_item_triggers(to_footprint), false)};
 
-    for (auto static_item : exited_static_triggers) {
-        if (GetStaticItem(static_item->GetId()) != static_item) {
+    for (auto trigger_item : exited_static_triggers) {
+        if (GetStaticItem(trigger_item->GetId()) != trigger_item) {
             continue;
         }
 
-        ValidateEntityAccess(static_item);
-        ValidateEntityAccess(cr);
+        auto static_item {MakeMutableScriptHandle(trigger_item)};
+
         _engine->OnStaticItemWalk.Fire(static_item, cr, false, dir);
 
         if (is_trigger_context_changed()) {
@@ -2327,13 +2169,13 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 
     // Read after the exit callbacks: a removed static item contributes no trigger
-    for (auto static_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
-        if (GetStaticItem(static_item->GetId()) != static_item) {
+    for (auto trigger_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
+        if (GetStaticItem(trigger_item->GetId()) != trigger_item) {
             continue;
         }
 
-        ValidateEntityAccess(static_item);
-        ValidateEntityAccess(cr);
+        auto static_item {MakeMutableScriptHandle(trigger_item)};
+
         _engine->OnStaticItemWalk.Fire(static_item, cr, true, dir);
 
         if (is_trigger_context_changed()) {
@@ -2341,13 +2183,12 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         }
     }
 
+    // An item that earlier callbacks took off the map contributes no trigger, and the map lock no longer covers it
     for (auto item : exited_item_triggers) {
         if (GetItem(item->GetId()) != item) {
             continue;
         }
 
-        ValidateEntityAccess(item);
-        ValidateEntityAccess(cr);
         item->OnCritterWalk.Fire(cr, false, dir);
 
         if (is_trigger_context_changed()) {
@@ -2357,12 +2198,10 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 
     for (auto item : copy_hold_ref(select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex))) {
         // Unlike a static item, this one can also move away or stop being a trigger while it stays on the map
-        if (!vec_exists(collect_item_triggers(to_footprint), item)) {
+        if (GetItem(item->GetId()) != item || !vec_exists(collect_item_triggers(to_footprint), item)) {
             continue;
         }
 
-        ValidateEntityAccess(item);
-        ValidateEntityAccess(cr);
         item->OnCritterWalk.Fire(cr, true, dir);
 
         if (is_trigger_context_changed()) {
@@ -2371,28 +2210,8 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 }
 
-auto Map::CheckGagItems(mpos hex, int32_t radius, const function<bool(ptr<const Item>)>& gag_callback) const -> bool
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    int32_t hexes_around {GeometryHelper::HexesInRadius(radius)};
-
-    for (int32_t i {0}; i < hexes_around; i++) {
-        if (mpos check_hex {hex}; GeometryHelper::MoveHexAroundAway(check_hex, i, _mapSize)) {
-            if (IsHexMovable(check_hex)) {
-                continue;
-            }
-            if (!CheckGagItem(check_hex, gag_callback)) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
 auto Map::CheckGagItem(mpos hex, const function<bool(ptr<const Item>)>& gag_callback) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     const auto& static_field {GetStaticField(hex)};
 
     if (static_field.MoveBlocked) {
@@ -2405,8 +2224,16 @@ auto Map::CheckGagItem(mpos hex, const function<bool(ptr<const Item>)>& gag_call
         return false;
     }
 
-    for (auto item : field.Items) {
-        if (item->GetIsGag() && (!gag_callback || !gag_callback(item))) {
+    // Without a predicate nobody lets a gag through, and such a hex has at least one
+    if (!gag_callback) {
+        return false;
+    }
+
+    // The callback may write a property that takes an item off this hex or brings another one
+    vector<ptr<const Item>> items {field.Items.begin(), field.Items.end()};
+
+    for (ptr<const Item> item : copy_hold_ref(items)) {
+        if (item->GetIsGag() && !gag_callback(item)) {
             return false;
         }
     }

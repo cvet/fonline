@@ -23,7 +23,7 @@ enum class DisconnectReason : uint8_t
     InactivityTimeout = 2, // Indicates that no inbound message arrived before the configured inactivity deadline
     PingTimeout = 3, // Indicates that the peer did not answer the previous server ping
     LoginTimeout = 4, // Indicates that a pre-login connection exceeded its handshake or login deadline
-    ProtocolError = 5, // Indicates malformed or unexpected protocol data or failed connection publication
+    ProtocolError = 5, // Indicates malformed or unexpected protocol data, output that the server could not build or hand over, or failed connection publication
     UpdaterError = 6, // Indicates that the client requested an invalid updater file or range
     ServerShutdown = 7, // Indicates an orderly server shutdown
     ScriptRequest = 8, // Indicates that server script called Player.HardDisconnect()
@@ -151,7 +151,7 @@ public:
     static auto IsRuntimeStateActive(ptr<const RuntimeState> state) -> bool;
     static void CheckRuntimeState(ptr<RuntimeState> state, nanotime now);
 
-    void SetDataArrivedCallback(DataArrivedCallback callback);
+    void SetDataArrivedCallback(FO_LTA_NO_SCRIPTS DataArrivedCallback callback);
     void SetHashDelivery(unique_ptr<NetHashDelivery> hash_delivery);
     void SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery);
     void MarkHandshakeComplete() noexcept;
@@ -221,34 +221,39 @@ private:
 
     void StartAsyncSend();
     auto AsyncSendData() -> vector<uint8_t>;
+    vector<uint8_t> MakeOutputBatch() FO_TSA_REQUIRES(_outBufLocker, _channelLocker);
     void AsyncReceiveData(const_span<uint8_t> buf);
+    // Only latches the failure, also that of an output: the job that owns the connection disconnects
     void RejectInput(const std::exception& ex, bool report) noexcept;
     void RecordDisconnectReason(DisconnectReason reason) noexcept;
     void UpdateInputDiagnostics(size_t added_bytes = 0) FO_TSA_REQUIRES(_inBufLocker);
 
-    ptr<ServerNetworkSettings> _settings;
-    shared_ptr<NetworkServerConnection> _netConnection {};
+    const ptr<const ServerNetworkSettings> _settings;
+    FO_LTA_ANY_THREAD shared_ptr<NetworkServerConnection> _netConnection;
     mutex _inBufLocker {};
-    NetInBuffer _inBuf;
+    NetInBuffer _inBuf FO_TSA_GUARDED_BY(_inBufLocker);
     mutex _outBufLocker {};
-    NetOutBuffer _outBuf;
+    NetOutBuffer _outBuf FO_TSA_GUARDED_BY(_outBufLocker);
     optional<size_t> _updateOutputLimit FO_TSA_GUARDED_BY(_outBufLocker) {};
-    stream_compressor _compressor {};
-    vector<uint8_t> _compressedBuf {};
+    stream_compressor _compressor FO_TSA_GUARDED_BY(_outBufLocker) {};
+    vector<uint8_t> _compressedBuf FO_TSA_GUARDED_BY(_outBufLocker) {};
+    bool _outputBroken FO_TSA_GUARDED_BY(_outBufLocker) {};
     // Taken inside either buffer lock and never around another, since the receive side decrypts under the input
     // lock while the send side seals under the output lock
     mutex _channelLocker {};
     SecureChannel _channel FO_TSA_GUARDED_BY(_channelLocker);
-    vector<uint8_t> _channelPlaintext {};
-    ActivityState _activity {};
-    LinkDelayEstimator _uplinkDelay;
-    LinkSilenceTracker _uplinkSilence;
-    UpdateFileTransferState _updateFileTransfer {};
-    DataArrivedCallback _dataArrivedCallback {};
-    bool _gracefulDisconnected {};
+    vector<uint8_t> _channelPlaintext FO_TSA_GUARDED_BY(_inBufLocker) {};
+    // A leaf lock: whoever holds the connection may ask, also without the lock of its player
+    mutable mutex _activityLocker {};
+    ActivityState _activity FO_TSA_GUARDED_BY(_activityLocker) {};
+    LinkDelayEstimator _uplinkDelay FO_TSA_GUARDED_BY(_activityLocker);
+    LinkSilenceTracker _uplinkSilence FO_TSA_GUARDED_BY(_activityLocker);
+    UpdateFileTransferState _updateFileTransfer FO_TSA_GUARDED_BY(_activityLocker) {};
+    FO_LTA_NO_SCRIPTS DataArrivedCallback _dataArrivedCallback FO_TSA_GUARDED_BY(_inBufLocker) {};
+    std::atomic_bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};
     std::atomic<int32_t> _hashReportLogs {};
-    shared_ptr<RuntimeState> _runtimeState {};
+    FO_LTA_ANY_THREAD shared_ptr<RuntimeState> _runtimeState;
     size_t _accountedInputBytes FO_TSA_GUARDED_BY(_inBufLocker) {};
 };
 

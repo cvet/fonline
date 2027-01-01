@@ -44,12 +44,12 @@ environments need not choose the same locations.
 |---|---|---|
 | `<Game>_Server` | Windowed server with the application frontend | Local development and attended diagnosis |
 | `<Game>_ServerHeadless` | Foreground, no rendering; waits until quit or startup failure | Preferred process under an external supervisor or container |
-| `<Game>_ServerService` | Windows-only SCM integration; reports `RUNNING` after `ServerEngine::IsStarted()`, stops cleanly on startup failure, and handles `SERVICE_CONTROL_STOP` | A project-qualified native Windows service route |
+| `<Game>_ServerService` | Windows-only SCM integration; reports `RUNNING` after `ServerEngine::IsStarted()`, stops with the service-specific exit code 1 on startup failure, and handles `SERVICE_CONTROL_STOP` and `SERVICE_CONTROL_SHUTDOWN` | A project-qualified native Windows service route |
 | `<Game>_ServerDaemon` | Non-Windows process calls `fork()`, closes standard streams and calls `setsid()` in the child; the current app ignores the returned failure flag and can continue in the original process when `fork()` fails | Legacy detached launch requiring project qualification, PID ownership, and child monitoring |
 
 Prefer the foreground headless binary under a supervisor. The daemon's parent exits before the child completes startup, so successful launch exit is not readiness evidence; it writes no PID file and implements no manager protocol.
 
-The Windows helper registers fixed SCM name `FOnlineServer` as demand-start. Running the service executable without a recognized control flag registers or updates a command composed from the quoted executable path, the current command line, and `--server-service-start`. Registration and dispatcher selection share `CommandLineSettings::ServerServiceStart`; `--server-service-delete` removes the registration. Existing registrations with the previously unrecognized `--server-service` suffix require an administrator to update their startup command or recreate the registration. Registration alone does not prove service startup: qualify the command under SCM on the target Windows system. The helper configures no working directory, account, dependencies, recovery actions, or product-specific name.
+The Windows helper registers fixed SCM name `FOnlineServer` as demand-start. Running the service executable without a recognized control flag registers or updates a command composed from the quoted executable path, the current command line, and `--server-service-start`. The service reads its settings from this command and from the start parameters that SCM passes. The start parameters win, except for `Common.UserWritablePath`: when the registered command sets it, that value stays. Registration and dispatcher selection share `CommandLineSettings::ServerServiceStart`; `--server-service-delete` removes the registration. Existing registrations with the previously unrecognized `--server-service` suffix require an administrator to update their startup command or recreate the registration. Registration alone does not prove service startup: qualify the command under SCM on the target Windows system. The helper configures no working directory, account, dependencies, recovery actions, or product-specific name.
 
 ## Define readiness and health
 
@@ -99,7 +99,7 @@ Before traffic returns, check [Client Runtime Split and Updater](../../explanati
 
 ## Stop safely
 
-On Linux/macOS, send `SIGTERM` or `SIGINT` to headless or the daemon child; the loop converts the latched signal to quit. On Windows service use `SERVICE_CONTROL_STOP`. Forced termination bypasses Engine shutdown.
+On Linux/macOS, send `SIGTERM` or `SIGINT` to headless or the daemon child; the loop converts the latched signal to quit. On Windows service use `SERVICE_CONTROL_STOP`. The request returns while the service is still `STOP_PENDING`, so wait for `STOPPED` before you touch the data of the server; `Server stopped!` appears in the log a moment earlier, while the database is still open. A server that quits by itself ends the service too. So does a failed start or a panic of the database, with the service-specific exit code 1; the log has the reason. A failure before that, in the settings or the metadata, ends the process with exit code 1 and without `STOPPED`. The service also stops the server when Windows shuts down, but Windows ends the process after a short time whether the server is ready or not. Stop the service yourself before a planned restart of the machine. Forced termination bypasses Engine shutdown.
 
 Windows console Ctrl+C and Ctrl+Break handling is installed unconditionally
 after frontend initialization. The handler only latches a quit flag; each

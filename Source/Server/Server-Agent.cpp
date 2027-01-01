@@ -212,6 +212,9 @@ auto ServerEngine::AgentDispatchJob() -> std::optional<timespan>
         }
 
         exceptions::report_and_continue(ex);
+
+        // The calls behind the failed one have used their wakeups
+        return WorkerPool::FAILED_RUN_DELAY;
     }
 
     return AGENT_DISPATCH_IDLE_PERIOD;

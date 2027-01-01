@@ -119,7 +119,8 @@ static void Global_RunScriptGC()
     auto ctx {make_nptr(AngelScript::asGetActiveContext())};
     FO_VERIFY_AND_THROW(ctx, "Missing script execution context");
     ptr<AngelScript::asIScriptEngine> as_engine {ctx->GetEngine()};
-    as_engine->GarbageCollect(AngelScript::asGC_FULL_CYCLE);
+    auto backend {GetScriptBackend(as_engine)};
+    backend->RequestGarbageSearch();
 }
 
 static auto ResolveInvokeArgTypes(ptr<AngelScript::asIScriptGeneric> gen, AngelScript::asUINT first_arg) -> vector<ComplexTypeDesc>
@@ -270,7 +271,7 @@ static void Global_InvokeByNameWithResult(AngelScript::asIScriptGeneric* gen)
     hstring hashed_func_name {engine->Hashes.to_hashed_string(func_name)};
     auto result_type {ResolveInvokeResultType(gen, 1)};
     auto arg_types {ResolveInvokeArgTypes(gen, 2)};
-    nptr<ScriptFuncDesc> nullable_func_desc {engine->FindFunc(hashed_func_name, span(arg_types), result_type)};
+    nptr<const ScriptFuncDesc> nullable_func_desc {engine->FindFunc(hashed_func_name, span(arg_types), result_type)};
 
     if (!nullable_func_desc) {
         throw ScriptException("Script function not found", func_name);
@@ -539,7 +540,7 @@ static void Setting_GetValue(AngelScript::asIScriptGeneric* gen)
     ptr<AngelScript::asIScriptEngine> as_engine {gen->GetEngine()};
     auto engine {GetGameEngine(as_engine)};
     const auto& type {engine->GetGameSetting(*name)};
-    const any_t& value {engine->Settings->GetCustomSetting(*name)};
+    any_t value {engine->Settings->GetCustomSetting(*name)};
 
     if (type.IsString) {
         if (type.Name == "any") {
@@ -675,7 +676,7 @@ static void Setting_SetValue(AngelScript::asIScriptGeneric* gen)
         FO_UNREACHABLE_PLACE();
     }
 
-    engine->Settings->SetCustomSetting(*name, any_t(std::move(value)));
+    engine->Settings->SetRuntimeSetting(*name, value);
 }
 
 static void Setting_GetGroup(AngelScript::asIScriptGeneric* gen)
@@ -799,9 +800,9 @@ void RegisterAngelScriptGlobals(ptr<AngelScript::asIScriptEngine> as_engine)
             FO_AS_VERIFY(as_engine->RegisterGlobalFunction(strex("array<{}Property>@+ get_{}()", registrar->GetTypeName(), group_name).c_str(), FO_SCRIPT_GENERIC(Global_GetPropertyGroup), FO_SCRIPT_GENERIC_CONV, make_nptr(enums_arr.get()).void_cast()));
             FO_AS_VERIFY(as_engine->SetDefaultNamespace(""));
 
-            // Hand the array's owned reference to the shutdown cleanup so it outlives this scope but is
-            // released exactly once at teardown (the `get_*()` accessor returns a borrowed auto-handle)
-            backend->AddCleanupCallback([raw = enums_arr.release_ownership()]() FO_DEFERRED { raw->Release(); });
+            // The `get_*()` accessor returns a borrowed auto-handle, so the array has to stay until the teardown
+            refcount_nptr<ScriptArray> held_arr {std::move(enums_arr)};
+            backend->AddCleanupCallback([held_arr = std::move(held_arr)]() mutable FO_DEFERRED { held_arr.reset(); });
         }
     }
 
@@ -873,8 +874,8 @@ void RegisterAngelScriptGlobals(ptr<AngelScript::asIScriptEngine> as_engine)
         }
     }};
 
-    static GlobalSettings dummy_settings {false};
-    auto settings {backend->HasGameEngine() ? backend->GetGameEngine()->Settings : make_ptr(&dummy_settings)};
+    static const GlobalSettings dummy_settings {false};
+    ptr<const GlobalSettings> settings {backend->HasGameEngine() ? ptr<const GlobalSettings> {backend->GetGameEngine()->Settings} : make_ptr(&dummy_settings)};
 
     // A packaged application holds zero in a setting its side does not receive, so scripts of that side do not see it
     unordered_set<string> received_settings {GetReceivedEngineSettings(meta->GetSide())};

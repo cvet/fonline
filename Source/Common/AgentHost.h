@@ -180,10 +180,10 @@ public:
     void RegisterTool(AgentToolDesc desc, AgentToolHandler handler);
     void RegisterResource(AgentResourceDesc desc);
     void SetAuditHandler(AgentAuditHandler handler);
-    void SetCallPolicy(AgentCallPolicy policy);
+    void SetCallPolicy(FO_LTA_NO_SCRIPTS AgentCallPolicy policy);
     // An owner that dispatches on demand is told about queued main-loop calls and pending audit records; any host
     // thread calls it, so it only signals the owner and never calls back into the host
-    void SetMainLoopWakeup(AgentMainLoopWakeup wakeup);
+    void SetMainLoopWakeup(FO_LTA_NO_SCRIPTS AgentMainLoopWakeup wakeup);
     void Start(AgentHostConfig config);
     void SetReady(bool ready, string_view detail);
     void PublishResource(string_view uri, string_view json);
@@ -192,7 +192,7 @@ public:
     void CompleteOperation(uint64_t operation_id, AgentToolResult result);
     // Ends a running operation as cancelled; only an operation the peer asked to cancel may end so
     void CancelOperation(uint64_t operation_id, string_view message);
-    void DispatchMainLoop();
+    FO_LTA_RUNS_SCRIPTS void DispatchMainLoop();
     void Stop();
 
 private:
@@ -256,13 +256,13 @@ private:
     void AcceptConnections();
     int32_t CountLiveConnectionsLocked() const FO_TSA_REQUIRES(_locker);
     void ReapConnections(bool all);
-    void ServeConnection(ptr<Connection> connection);
-    auto ProcessInput(tcp_socket& socket, string& input, Session& session) -> bool;
+    FO_LTA_RUNS_SCRIPTS void ServeConnection(ptr<Connection> connection);
+    FO_LTA_RUNS_SCRIPTS auto ProcessInput(tcp_socket& socket, string& input, Session& session) -> bool;
     auto SendResponse(tcp_socket& socket, string_view response) -> bool;
-    auto HandleLine(string_view line, Session& session) -> string;
+    FO_LTA_RUNS_SCRIPTS auto HandleLine(string_view line, Session& session) -> string;
     auto HandleInitialize(const Request& request, Session& session) -> string;
     auto HandleToolsList(const Request& request, const Session& session) const -> string;
-    auto HandleToolsCall(const Request& request, const Session& session) -> string;
+    FO_LTA_RUNS_SCRIPTS auto HandleToolsCall(const Request& request, const Session& session) -> string;
     auto HandleOperationsGet(const Request& request, const Session& session) -> string;
     auto HandleOperationsCancel(const Request& request, const Session& session) -> string;
     auto HandleResourcesList(const Request& request, const Session& session) const -> string;
@@ -278,15 +278,15 @@ private:
     string BuildEventsJsonLocked(uint64_t after_seq, int32_t limit, const vector<string>& topics, const Session& session) const FO_TSA_REQUIRES(_locker);
     bool HasMatchingEventsLocked(uint64_t after_seq, const vector<string>& topics, const Session& session) const FO_TSA_REQUIRES(_locker);
     auto TakeQueuedOperation(AgentExecution execution, uint64_t& operation_id, AgentCall& call, nptr<ToolEntry>& tool) -> bool;
-    void RunWorker();
-    void RunOperation(uint64_t operation_id, const AgentCall& call, ToolEntry& tool, bool rethrow);
+    FO_LTA_RUNS_SCRIPTS void RunWorker();
+    FO_LTA_RUNS_SCRIPTS void RunOperation(uint64_t operation_id, const AgentCall& call, ToolEntry& tool, bool rethrow);
     auto FinishOperation(uint64_t operation_id, AgentToolResult result, bool cancelled) -> bool;
     void PruneFinishedOperationsLocked() FO_TSA_REQUIRES(_locker);
     void FailUnfinishedOperations(string_view message);
     void AppendEvent(string_view topic, string_view data_json);
     void AppendEventLocked(string_view topic, string_view data_json) FO_TSA_REQUIRES(_locker);
     bool WriteAudit(string_view record_json) FO_TSA_EXCLUDES(_auditLocker);
-    void DeliverAuditRecords();
+    FO_LTA_RUNS_SCRIPTS void DeliverAuditRecords();
     void WriteEndpointFile();
     void RemoveEndpointFile() noexcept;
     void SetLastError(string_view error);
@@ -309,8 +309,8 @@ private:
     std::atomic_bool _running {};
     string _logCallbackKey {};
     AgentAuditHandler _auditHandler {};
-    AgentCallPolicy _callPolicy {};
-    AgentMainLoopWakeup _mainLoopWakeup {};
+    FO_LTA_NO_SCRIPTS AgentCallPolicy _callPolicy {};
+    FO_LTA_NO_SCRIPTS AgentMainLoopWakeup _mainLoopWakeup {};
 
     mutable mutex _locker {};
     mutable std::condition_variable_any _signal {};

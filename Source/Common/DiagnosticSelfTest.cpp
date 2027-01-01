@@ -159,7 +159,7 @@ FO_GCC_IGNORE_WARNINGS_POP()
 
 static auto GetStackOverflowRecursor() -> StackOverflowRecursor
 {
-    static StackOverflowRecursor volatile recursor {RecurseUntilStackOverflow};
+    static const volatile StackOverflowRecursor recursor {RecurseUntilStackOverflow};
 
     return recursor;
 }

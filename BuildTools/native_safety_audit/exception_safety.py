@@ -39,10 +39,9 @@ TSV_COLUMNS = ('file', 'kind', 'function', 'signature', 'body_hash', 'level', 's
 ENGINE_BASELINE = Path('BuildTools') / 'audit_baselines' / 'exception-safety.tsv'
 CONTRACT = 'Docs/en/contributing/coding-contracts/exception-safety.md section 8'
 
-# Throw points, allocations and the entity precondition that make a markerless function worth a baseline row; matched
-# on the comment- and literal-stripped body. FO_VALIDATE_ENTITY is ignored when deriving a level but marks an entity
-# method that carries a row like its siblings
-THROW_SIGNAL_RE = re.compile(r'\b(throw|FO_VERIFY_AND_THROW|FO_STRONG_ASSERT|FO_VALIDATE_ENTITY|numeric_cast|safe_alloc)\b')
+# Throw points and allocations that make a markerless function worth a baseline row; matched on the comment- and
+# literal-stripped body
+THROW_SIGNAL_RE = re.compile(r'\b(throw|FO_VERIFY_AND_THROW|FO_STRONG_ASSERT|numeric_cast|safe_alloc)\b')
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 # Shorter names collide with container and library methods too often to prove a call to a classified function
 MIN_CALLEE_NAME_LENGTH = 6

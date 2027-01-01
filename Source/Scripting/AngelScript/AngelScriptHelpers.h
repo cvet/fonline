@@ -62,8 +62,9 @@ auto GetScriptBackend(ptr<AngelScript::asIScriptEngine> as_engine) -> ptr<AngelS
 auto GetEngineMetadata(ptr<AngelScript::asIScriptEngine> as_engine) -> ptr<const EngineMetadata>;
 auto GetGameEngine(ptr<AngelScript::asIScriptEngine> as_engine) -> ptr<BaseEngine>;
 void CheckScriptEntityNonNull(nptr<const Entity> entity);
-void CheckScriptEntityNonDestroyed(nptr<const Entity> entity);
-void CheckScriptEntityAccessAndNonDestroyed(nptr<const Entity> entity);
+void CheckScriptEntityNonDestroyed(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity);
+void CheckScriptEntityAccessAndNonDestroyed(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity);
+void CheckScriptEntityReceiver(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity);
 
 auto MakeScriptTypeName(const BaseTypeDesc& type) -> string;
 auto MakeScriptTypeName(const ComplexTypeDesc& type) -> string;
@@ -99,8 +100,12 @@ auto GetGenericAddressArg(ptr<AngelScript::asIScriptGeneric> gen, uint32_t arg_i
 auto GetNullableHandleSlotAddress(ptr<nptr<void>> slot) noexcept -> ptr<void>;
 auto GetContextAddressOfArg(ptr<AngelScript::asIScriptContext> ctx, uint32_t arg_index) noexcept -> ptr<void>;
 auto GetContextAddressOfReturnValue(ptr<AngelScript::asIScriptContext> ctx) noexcept -> ptr<void>;
-auto MakeAngelScriptFuncDescBorrow(ptr<ScriptFuncDesc> func_desc, refcount_ptr<AngelScript::asIScriptFunction> func_lifetime) -> unique_del_ptr<ScriptFuncDesc>;
+auto MakeAngelScriptFuncDescBorrow(ptr<const ScriptFuncDesc> func_desc, refcount_ptr<AngelScript::asIScriptFunction> func_lifetime) -> unique_del_ptr<const ScriptFuncDesc>;
+// Adds no reference: the library adds it after the call when the return is declared with an auto handle (@+), and a type
+// registered without counting has none
 void ReturnGenericEntity(ptr<AngelScript::asIScriptGeneric> gen, nptr<Entity> entity) noexcept;
+// Gives the reference to the script handle, so the return must be declared with a plain handle (@) of a counted type
+void ReturnGenericOwnedEntity(ptr<AngelScript::asIScriptGeneric> gen, FO_LTA_ACCEPTS_DESTROYED refcount_nptr<Entity>&& entity) noexcept;
 void ReturnGenericScriptArray(ptr<AngelScript::asIScriptGeneric> gen, ptr<ScriptArray> arr) noexcept;
 void ReturnGenericScriptArray(ptr<AngelScript::asIScriptGeneric> gen, refcount_ptr<ScriptArray>&& arr) noexcept;
 void SetScriptObjectFromHandleSlot(ptr<AngelScript::asIScriptContext> ctx, ptr<void> slot);

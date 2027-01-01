@@ -83,45 +83,49 @@ public:
     }
 
     void InitEntityIdBoundary();
-    void LoadEntities();
-    void InitLoadedEntities();
-    auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
-    auto LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>;
-    auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>;
+    FO_LTA_RUNS_SCRIPTS void LoadEntities();
+    FO_LTA_RUNS_SCRIPTS void InitLoadedEntities();
+    FO_LTA_RUNS_SCRIPTS auto LoadLocation(ident_t loc_id, bool& is_error) noexcept -> refcount_nptr<Location>;
+    FO_LTA_RUNS_SCRIPTS auto LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount_nptr<Map>;
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto LoadCritter(ident_t cr_id, bool for_player, nptr<ident_t> stored_map_id, bool& is_error) noexcept -> refcount_nptr<Critter>;
     auto LoadItem(ident_t item_id, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto LoadItems(const vector<ident_t>& item_ids, bool& is_error) noexcept -> vector<refcount_nptr<Item>>;
 
-    void CallInit(ptr<Location> loc, bool first_time);
-    void CallInit(ptr<Map> map, bool first_time);
-    void CallInit(ptr<Critter> cr, bool first_time);
-    void CallInit(ptr<Item> item, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Location> loc, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Map> map, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Critter> cr, bool first_time);
+    FO_LTA_RUNS_SCRIPTS void CallInit(ptr<Item> item, bool first_time);
 
     void RegisterPlayer(ptr<Player> player, ident_t id, bool persistent = true);
-    void UnregisterPlayer(ptr<Player> player);
+    void UnregisterPlayer(FO_LTA_ACCEPTS_DESTROYED ptr<Player> player);
     void RegisterLocation(ptr<Location> loc);
-    void UnregisterLocation(ptr<Location> loc);
+    void UnregisterLocation(FO_LTA_ACCEPTS_DESTROYED ptr<Location> loc);
     void RegisterMap(ptr<Map> map);
-    void UnregisterMap(ptr<Map> map);
+    void UnregisterMap(FO_LTA_ACCEPTS_DESTROYED ptr<Map> map);
     void RegisterCritter(ptr<Critter> cr);
-    void UnregisterCritter(ptr<Critter> cr, bool delete_from_db);
+    void UnregisterCritter(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, bool delete_from_db);
     void RegisterItem(ptr<Item> item);
-    void UnregisterItem(ptr<Item> item, bool delete_from_db);
+    void UnregisterItem(FO_LTA_ACCEPTS_DESTROYED ptr<Item> item, bool delete_from_db);
     void RegisterCustomEntity(ptr<CustomEntity> custom_entity);
-    void UnregisterCustomEntity(ptr<CustomEntity> custom_entity, bool delete_from_db);
+    void UnregisterCustomEntity(FO_LTA_ACCEPTS_DESTROYED ptr<CustomEntity> custom_entity, bool delete_from_db);
     void MakePersistent(ptr<ServerEntity> entity, bool persistent, bool explicitly_requested = false);
     void ReleaseCritterExplicitPersistence(ptr<Critter> cr, ptr<Map> map);
 
     auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> ptr<CustomEntity>;
-    auto CreateCustomEntity(hstring type_name, hstring pid) -> ptr<CustomEntity>;
     auto LoadCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, bool& is_error) noexcept -> refcount_nptr<CustomEntity>;
     auto LoadCustomEntities(ptr<Entity> holder, hstring type_name, const vector<ident_t>& ids, bool& is_error) noexcept -> vector<refcount_nptr<CustomEntity>>;
     auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<CustomEntity>;
-    void DestroyCustomEntity(ptr<CustomEntity> entity);
-    void ForEachCustomEntityView(ptr<CustomEntity> entity, const function<void(ptr<Player> player, bool owner)>& callback);
+    void DestroyCustomEntity(FO_LTA_ACCEPTS_DESTROYED ptr<CustomEntity> entity);
+    void ForEachCustomEntityView(ptr<CustomEntity> entity, FO_LTA_NO_SCRIPTS FO_LTA_ACCEPTS_DESTROYED const function<void(ptr<Player> player, bool owner)>& callback);
+    // The players that get what the entry holds, each with whether it owns the holder. What the engine itself holds is sent only
+    // with the login
+    auto CollectEntryViewers(ptr<Entity> holder, hstring entry) -> vector<pair<refcount_ptr<Player>, bool>>;
+    // The way up has no fixed length, so each step asks at run time whether the next holder is locked
+    void ForEachHolderView(ptr<ServerEntity> holder, EntityHolderEntrySync sync, FO_LTA_NO_SCRIPTS FO_LTA_ACCEPTS_DESTROYED const function<void(ptr<Player> player, bool owner)>& callback);
 
-    void DestroyEntity(ptr<Entity> entity);
+    FO_LTA_RUNS_SCRIPTS void DestroyEntity(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity);
     void DestroyInnerEntities(ptr<Entity> holder);
-    void DestroyAllEntities();
+    FO_LTA_WORLD_LOCKED void DestroyAllEntities(FO_LTA_ACCEPTS_DESTROYED span<const refcount_ptr<Player>> not_logged_in_players = {});
     void FlushExactEntityId();
 
 private:
@@ -129,11 +133,11 @@ private:
     void MakeNonPersistentRecursive(ptr<ServerEntity> entity, unordered_set<ptr<ServerEntity>>& processed);
     void UpdateHolderRestoreIndex(ptr<ServerEntity> entity, bool persistent);
     auto GetRestoreIndexHolder(ptr<ServerEntity> entity) -> refcount_nptr<Entity>;
-    void ForEachPersistentChildEntity(ptr<ServerEntity> entity, const function<void(ptr<ServerEntity> child)>& callback) const;
+    void ForEachPersistentChildEntity(ptr<ServerEntity> entity, FO_LTA_NO_SCRIPTS const function<void(ptr<ServerEntity> child)>& callback) const;
 
     void LoadInnerEntities(ptr<Entity> holder, bool& is_error) noexcept;
     void LoadInnerEntitiesEntry(ptr<Entity> holder, hstring entry, bool& is_error) noexcept;
-    void PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, const function<void()>& prune_ids);
+    void PruneRestoredEntityIds(ptr<ServerEntity> entity, bool is_error, FO_LTA_NO_SCRIPTS const function<void()>& prune_ids);
     auto RestoreItem(ident_t item_id, const AnyData::Document& item_doc, hstring item_pid, bool& is_error) noexcept -> refcount_nptr<Item>;
     auto RestoreCustomEntity(ptr<Entity> holder, hstring type_name, ident_t id, const AnyData::Document& doc, hstring pid, bool& is_error) noexcept -> refcount_nptr<CustomEntity>;
     auto LoadEntityDoc(hstring type_name, hstring collection_name, ident_t id, bool expect_proto, bool& is_error) noexcept -> tuple<AnyData::Document, hstring>;
@@ -149,17 +153,17 @@ private:
     void ReserveEntityIdRange() FO_TSA_EXCLUDES(_registryLock);
     void CaptureFreshEntity(ptr<ServerEntity> entity) FO_TSA_REQUIRES(_registryLock);
     void RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id) FO_TSA_REQUIRES(_registryLock);
-    void UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db) FO_TSA_REQUIRES(_registryLock);
+    void UnregisterEntity(FO_LTA_ACCEPTS_DESTROYED ptr<ServerEntity> entity, bool delete_from_db) FO_TSA_REQUIRES(_registryLock);
 
     ptr<ServerEngine> _engine;
 
     mutable shared_mutex _registryLock {};
-    unordered_map<ident_t, ptr<Player>> _allPlayers FO_TSA_GUARDED_BY(_registryLock) {};
-    unordered_map<ident_t, ptr<Location>> _allLocations FO_TSA_GUARDED_BY(_registryLock) {};
-    unordered_map<ident_t, ptr<Map>> _allMaps FO_TSA_GUARDED_BY(_registryLock) {};
-    unordered_map<ident_t, ptr<Critter>> _allCritters FO_TSA_GUARDED_BY(_registryLock) {};
-    unordered_map<ident_t, ptr<Item>> _allItems FO_TSA_GUARDED_BY(_registryLock) {};
-    unordered_map<hstring, unordered_map<ident_t, ptr<CustomEntity>>> _allCustomEntities FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<ident_t, refcount_ptr<Player>> _allPlayers FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<ident_t, refcount_ptr<Location>> _allLocations FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<ident_t, refcount_ptr<Map>> _allMaps FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<ident_t, refcount_ptr<Critter>> _allCritters FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<ident_t, refcount_ptr<Item>> _allItems FO_TSA_GUARDED_BY(_registryLock) {};
+    unordered_map<hstring, unordered_map<ident_t, refcount_ptr<CustomEntity>>> _allCustomEntities FO_TSA_GUARDED_BY(_registryLock) {};
     unordered_map<ident_t, refcount_ptr<ServerEntity>> _allEntities FO_TSA_GUARDED_BY(_registryLock) {};
 
     mutex _entityIdLock {};

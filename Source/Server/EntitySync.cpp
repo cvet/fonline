@@ -29,10 +29,18 @@ static constexpr int32_t NON_PARKING_SPIN_BUDGET {64};
 static constexpr int32_t BACKOFF_YIELD_ONLY_ATTEMPTS {8};
 static constexpr int32_t BACKOFF_MAX_SHIFT {6};
 
+// From this length on a list finds its locks through an index
+static constexpr size_t INDEXED_LOCK_LIST_SIZE {32};
+
 static thread_local nptr<SyncContext> CurrentContext {};
 static std::atomic<uint64_t> TicketCounter {};
 
 EntityLock::EntityLock()
+{
+}
+
+EntityLock::EntityLock(ptr<ServerEntity> owner) :
+    _owner {owner}
 {
 }
 
@@ -464,6 +472,22 @@ auto EntityLock::IsLockedByCurrentThread() const noexcept -> bool
     return _ownerThread.load(std::memory_order_acquire) == std::this_thread::get_id();
 }
 
+auto EntityLock::IsHeldByCurrentThread() const noexcept -> bool
+{
+    if (IsLockedByCurrentThread()) {
+        return true;
+    }
+
+    scoped_lock locker {_mutex};
+
+    return _sharedHolders.contains(std::this_thread::get_id());
+}
+
+auto EntityLock::GetOwner() const noexcept -> nptr<ServerEntity>
+{
+    return _owner.get_no_const();
+}
+
 auto EntityLock::WaiterCount() const noexcept -> size_t
 {
     scoped_lock locker {_mutex};
@@ -486,7 +510,7 @@ auto EntityLock::GetExclusiveRecursionForCurrentThread() const noexcept -> int32
 
 // Pure logging of the parent and widen chains with their lock states, so the violation the caller is about to
 // throw is debuggable; the coverage decision was already made
-static void LogUncoveredEntity(nptr<const ServerEntity> entity) noexcept
+static void LogUncoveredEntity(FO_LTA_ACCEPTS_DESTROYED nptr<const ServerEntity> entity) noexcept
 {
     auto try_hold_entity {[](nptr<const ServerEntity> e) -> refcount_nptr<const ServerEntity> { return e.try_hold_ref(); }};
 
@@ -541,13 +565,17 @@ auto IsEntityAccessValid(nptr<const ServerEntity> entity, bool diagnose) noexcep
     FO_STRONG_ASSERT(current_ctx, "Entity access validation needs active sync context");
     ignore_unused(current_ctx);
 
-    auto try_hold_entity {[](nptr<const ServerEntity> e) -> refcount_nptr<const ServerEntity> { return e.try_hold_ref(); }};
+    // The caller keeps the entity alive, so the answer most accesses get, its own lock, costs no reference counting.
+    // Only its ancestors have to be pinned
+    auto lock_covers {[](nptr<const EntityLock> lock) -> bool { return !lock || lock->IsLockedByCurrentThread(); }};
 
-    auto chain_covers {[&try_hold_entity](nptr<const ServerEntity> start) -> bool {
-        for (auto current {try_hold_entity(start)}; current; current = current->GetParentRaw()) {
-            auto lock {current->GetEntityLock()};
+    if (lock_covers(entity->GetEntityLock())) {
+        return true;
+    }
 
-            if (!lock || lock->IsLockedByCurrentThread()) {
+    auto chain_covers {[&lock_covers](refcount_nptr<const ServerEntity> current) -> bool {
+        for (; current; current = current->GetParentRaw()) {
+            if (lock_covers(current->GetEntityLock())) {
                 return true;
             }
         }
@@ -555,7 +583,7 @@ auto IsEntityAccessValid(nptr<const ServerEntity> entity, bool diagnose) noexcep
         return false;
     }};
 
-    if (chain_covers(entity) || chain_covers(entity->GetSyncWidenEntity())) {
+    if (chain_covers(entity->GetParentRaw()) || chain_covers(entity->GetSyncWidenEntity())) {
         return true;
     }
 
@@ -574,8 +602,8 @@ SyncContext::~SyncContext()
 {
     // Holders must drain their locks with an explicit Release() before destruction, so a non-empty bucket here
     // is a buggy path; asserting beats throwing from a destructor, which would terminate anyway
-    FO_STRONG_ASSERT(_heldLocks.empty(), "SyncContext destroyed with held entity locks", _heldLocks.size());
-    FO_STRONG_ASSERT(_heldDescendantHolds.empty(), "SyncContext destroyed with held descendant-hold marks", _heldDescendantHolds.size());
+    FO_STRONG_ASSERT(_cover.Locks.IsEmpty(), "SyncContext destroyed with held entity locks", _cover.Locks.GetCount());
+    FO_STRONG_ASSERT(_cover.Marks.IsEmpty(), "SyncContext destroyed with held descendant-hold marks", _cover.Marks.GetCount());
     FO_STRONG_ASSERT(_singletonLocks.empty(), "SyncContext destroyed with held singleton locks", _singletonLocks.size());
 
     if (CurrentContext == this) {
@@ -607,42 +635,136 @@ void SyncContext::RecordLockWait(timespan duration) noexcept
     }
 }
 
-// The held-lock set must pin the lock's owning ancestor, not a propagated child: a child reparented out of the
-// cover mid-hold would let the owner, and the lock storage `_heldLocks` points at, be freed
-static auto FindLockOwner(ptr<ServerEntity> entity, nptr<EntityLock> lock) noexcept -> refcount_ptr<ServerEntity>
-{
-    auto owner {entity.hold_ref()};
+SyncLockList::SyncLockList() = default;
 
-    for (auto parent {entity->GetParentRaw()}; parent && parent->GetEntityLock() == lock; parent = parent->GetParentRaw()) {
-        owner = require_refcount_ptr(parent);
+SyncLockList::SyncLockList(SyncLockList&& other) noexcept = default;
+
+auto SyncLockList::operator=(SyncLockList&& other) noexcept -> SyncLockList& = default;
+
+SyncLockList::~SyncLockList() = default;
+
+auto SyncLockList::Contains(ptr<const EntityLock> lock) const noexcept -> bool
+{
+    if (_locks.size() < INDEXED_LOCK_LIST_SIZE) {
+        return std::ranges::any_of(_locks, [lock](const ptr<EntityLock>& listed) noexcept { return listed == lock; });
     }
 
-    return owner;
+    return _index.contains(lock);
 }
 
-// Retention relies on an ancestor this thread holds exclusively, which alone keeps every other thread out of the
-// subtree; a lock-less link proves nothing of the kind, and the Critter-Player widen link is not a parent chain
-static auto IsCoveredThroughOwnChain(ptr<ServerEntity> entity) noexcept -> bool
+auto SyncLockList::Add(ptr<ServerEntity> entity) noexcept -> bool
 {
-    auto own_lock {entity->GetEntityLock()};
+    auto lock {entity->GetEntityLock()};
 
-    if (own_lock && own_lock->IsLockedByCurrentThread()) {
-        return true;
+    if (!lock || Contains(lock)) {
+        return false;
     }
 
-    for (auto parent {entity->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
-        auto parent_lock {parent->GetEntityLock()};
+    // An entity that shares the lock of another one keeps that one in memory. The engine outlives those who share its lock
+    auto owner {lock->GetOwner()};
+    _owners.emplace_back(owner ? owner.as_ptr().hold_ref() : entity.hold_ref());
+    _locks.emplace_back(lock);
 
-        if (parent_lock && parent_lock->IsLockedByCurrentThread()) {
-            return true;
+    if (_locks.size() == INDEXED_LOCK_LIST_SIZE) {
+        for (auto listed : _locks) {
+            _index.emplace(listed);
+        }
+    }
+    else if (_locks.size() > INDEXED_LOCK_LIST_SIZE) {
+        _index.emplace(lock);
+    }
+
+    return true;
+}
+
+auto SyncLockList::TakeLast() noexcept -> pair<ptr<EntityLock>, refcount_ptr<ServerEntity>>
+{
+    pair<ptr<EntityLock>, refcount_ptr<ServerEntity>> last {_locks.back(), std::move(_owners.back())};
+    _locks.pop_back();
+    _owners.pop_back();
+
+    if (_locks.size() < INDEXED_LOCK_LIST_SIZE) {
+        _index.clear();
+    }
+    else {
+        _index.erase(last.first);
+    }
+
+    return last;
+}
+
+// The cover of the entities as their links are now: whoever holds nothing of it reads them unprotected, so it has to be
+// checked once the locks are there
+static auto MakeSyncCover(FO_LTA_ACCEPTS_DESTROYED const_span<refcount_ptr<ServerEntity>> entities) noexcept -> SyncCover
+{
+    SyncCover cover {};
+
+    for (const auto& entity : entities) {
+        cover.Locks.Add(entity.get_no_const());
+    }
+
+    // Critter and Player are linked outside SetParent, so no parent walk finds the other half. The list grows while it is
+    // walked, which would follow a longer chain of partners too
+    for (size_t i {0}; i < cover.Locks.GetCount(); i++) {
+        if (auto partner {cover.Locks.GetOwners()[i]->GetSyncWidenEntity()}) {
+            cover.Locks.Add(partner);
         }
     }
 
-    return false;
+    // An exclusive hold already excludes everybody below it, so only the other ancestors need a mark
+    for (auto& owner : cover.Locks.GetOwners()) {
+        for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
+            if (auto lock {parent->GetEntityLock()}; lock && !cover.Locks.Contains(lock)) {
+                cover.Marks.Add(parent);
+            }
+        }
+    }
+
+    return cover;
+}
+
+// Whether the held entities still have only the ancestors and partners that the cover names. This is what makes it
+// impossible for two threads to cover one entity, each through another way
+static auto IsSyncCoverClosed(const SyncCover& cover) noexcept -> bool
+{
+    for (const auto& owner : cover.Locks.GetOwners()) {
+        if (auto partner {owner->GetSyncWidenEntity()}) {
+            if (auto lock {partner->GetEntityLock()}; lock && !cover.Locks.Contains(lock)) {
+                return false;
+            }
+        }
+
+        for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
+            if (auto lock {parent->GetEntityLock()}; lock && !cover.Locks.Contains(lock) && !cover.Marks.Contains(lock)) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+// An exclusive lock of this thread on the entity or above it keeps every other thread out of the entity, and so does one
+// on its widen partner or above that, because no cover has one of the two without the other
+static auto IsKeptFromOthers(ptr<const ServerEntity> entity) noexcept -> bool
+{
+    auto is_locked {[](nptr<const EntityLock> lock) noexcept -> bool { return lock && lock->IsLockedByCurrentThread(); }};
+
+    auto chain_is_locked {[&is_locked](refcount_nptr<const ServerEntity> current) noexcept -> bool {
+        for (; current; current = current->GetParentRaw()) {
+            if (is_locked(current->GetEntityLock())) {
+                return true;
+            }
+        }
+
+        return false;
+    }};
+
+    return is_locked(entity->GetEntityLock()) || chain_is_locked(entity->GetParentRaw()) || chain_is_locked(entity->GetSyncWidenEntity());
 }
 
 // Recomputing immediately would re-race the same in-flight reparent, so the first attempts yield and later
-// ones sleep briefly, letting the transfer settle. Called with no locks held
+// ones sleep briefly, letting the transfer settle
 static void BackoffBeforeSyncRetry(int32_t attempt) noexcept
 {
     FO_TRACE_ZONE(Threading);
@@ -656,10 +778,29 @@ static void BackoffBeforeSyncRetry(int32_t attempt) noexcept
     }
 }
 
-// An op is one recursion unit of a lock, exclusive or a descendant-mark; `skip_index` marks one the caller
-// already holds from a kept park grant, and SIZE_MAX means none
+// One recursion unit of a lock; bool = is-exclusive, otherwise a descendant-mark
+using SyncLockOp = pair<ptr<EntityLock>, bool>;
 
-static auto TryAcquireOps(const_span<pair<ptr<EntityLock>, bool>> ops, size_t skip_index) noexcept -> size_t
+// Marks an op that the caller already holds from a kept park grant; this value means none
+static constexpr size_t NO_SYNC_LOCK_OP {std::numeric_limits<size_t>::max()};
+
+static void AddSyncCoverOps(SyncCover& cover, vector<SyncLockOp>& ops) noexcept
+{
+    for (auto lock : cover.Locks.GetLocks()) {
+        ops.emplace_back(lock, true);
+    }
+    for (auto lock : cover.Marks.GetLocks()) {
+        ops.emplace_back(lock, false);
+    }
+}
+
+// One total order across both kinds, so that threads after the same locks meet at the first of them
+static void SortSyncLockOps(vector<SyncLockOp>& ops) noexcept
+{
+    std::ranges::sort(ops, [](const SyncLockOp& a, const SyncLockOp& b) { return !(a.first == b.first) ? a.first < b.first : a.second && !b.second; });
+}
+
+static auto TryAcquireOps(const_span<SyncLockOp> ops, size_t skip_index) noexcept -> size_t
 {
     for (size_t i {0}; i < ops.size(); i++) {
         if (i == skip_index) {
@@ -677,7 +818,7 @@ static auto TryAcquireOps(const_span<pair<ptr<EntityLock>, bool>> ops, size_t sk
     return ops.size();
 }
 
-static void ReleaseOp(const pair<ptr<EntityLock>, bool>& op) noexcept
+static void ReleaseOp(const SyncLockOp& op) noexcept
 {
     auto lock {op.first};
 
@@ -689,7 +830,7 @@ static void ReleaseOp(const pair<ptr<EntityLock>, bool>& op) noexcept
     }
 }
 
-static void RollbackOps(const_span<pair<ptr<EntityLock>, bool>> ops, size_t count, size_t skip_index) noexcept
+static void RollbackOps(const_span<SyncLockOp> ops, size_t count, size_t skip_index) noexcept
 {
     for (size_t i {0}; i < count; i++) {
         if (i != skip_index && ops[i].second) {
@@ -708,24 +849,89 @@ static void RollbackOps(const_span<pair<ptr<EntityLock>, bool>> ops, size_t coun
 
 // The rest of stage 1 once the first attempt met contention: that attempt stays unzoned because every uncontended sync
 // makes it, while this spin is a wait on other threads' locks and shows in a capture as one
-static auto SpinForContendedOps(const_span<pair<ptr<EntityLock>, bool>> ops) noexcept -> bool
+static auto SpinForContendedOps(const_span<SyncLockOp> ops) noexcept -> bool
 {
     FO_TRACE_ZONE(Threading);
 
     for (int32_t spins {1}; spins < NON_PARKING_SPIN_BUDGET; spins++) {
         std::this_thread::yield();
 
-        size_t acquired {TryAcquireOps(ops, std::numeric_limits<size_t>::max())};
+        size_t acquired {TryAcquireOps(ops, NO_SYNC_LOCK_OP)};
 
         if (acquired == ops.size()) {
             return true;
         }
 
-        RollbackOps(ops, acquired, std::numeric_limits<size_t>::max());
+        RollbackOps(ops, acquired, NO_SYNC_LOCK_OP);
     }
 
     std::this_thread::yield();
     return false;
+}
+
+// Stage 1: the whole set or nothing, without parking
+static auto TryAcquireOpsWithoutParking(const_span<SyncLockOp> ops) noexcept -> bool
+{
+    size_t acquired {TryAcquireOps(ops, NO_SYNC_LOCK_OP)};
+
+    if (acquired == ops.size()) {
+        return true;
+    }
+
+    RollbackOps(ops, acquired, NO_SYNC_LOCK_OP);
+    return SpinForContendedOps(ops);
+}
+
+// Stage 2: takes the whole set, parking on one lock at a time while holding nothing, so no wait-for cycle passes through
+// a parked thread and nobody camps on a lock while waiting for another. An aborted park throws and leaves nothing held
+static void AcquireOpsInTurn(const_span<SyncLockOp> ops)
+{
+    // One ticket for the whole acquire gives wound-wait seniority, which is this unbounded loop's progress
+    // argument; the periodic diagnostic keeps a pathological spin from stalling silently
+    uint64_t park_ticket {NextSyncTicket()};
+    size_t parked_index {NO_SYNC_LOCK_OP}; // The op held over from the last park's grant
+
+    for (int64_t round {1};; round++) {
+        size_t acquired {TryAcquireOps(ops, parked_index)};
+
+        if (acquired == ops.size()) {
+            return;
+        }
+
+        // Rolled back to zero including the kept park grant, because the park below must hold nothing; exclusive
+        // holds always go before any descendant mark
+        if (parked_index != NO_SYNC_LOCK_OP && ops[parked_index].second) {
+            ReleaseOp(ops[parked_index]);
+        }
+
+        RollbackOps(ops, acquired, parked_index);
+
+        if (parked_index != NO_SYNC_LOCK_OP && !ops[parked_index].second) {
+            ReleaseOp(ops[parked_index]);
+        }
+
+        if (round % 10000 == 0) {
+            logging::write("Fair lock acquire is spinning: round {} over {} ops", round, ops.size());
+        }
+
+        // Park on the contended op alone (blocking, FIFO ticket), holding nothing
+        auto contended_lock {ops[acquired].first};
+        bool contended_exclusive {ops[acquired].second};
+
+        if (contended_exclusive) {
+            contended_lock->Acquire(park_ticket);
+        }
+        else {
+            contended_lock->RegisterDescendantHold(park_ticket);
+        }
+
+        parked_index = acquired;
+    }
+}
+
+static void ThrowSyncRetriesExhausted()
+{
+    throw EntitySyncRetriesExhaustedException("SyncEntities retry budget exhausted — entity reparenting or widen relinking raced lock acquisition repeatedly");
 }
 
 void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
@@ -744,6 +950,7 @@ void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
         throw EntitySyncException("Cannot call Sync() while holding a singleton lock (e.g. Game.Lock()) — Unlock first to avoid the per-property auto-lock deadlock");
     }
 
+    VerifyNoNestedContext();
     CurrentContext = this;
 
     // Callers hand over borrowed handles, and the retry path below drops the whole cover before recomputing it,
@@ -755,220 +962,108 @@ void SyncContext::SyncEntities(const_span<ptr<ServerEntity>> entities)
         requested.emplace_back(entity.hold_ref());
     }
 
+    // Whoever waits gives the locks of the whole thread away, while the engine code above a ban relies on them, so
+    // there only what this thread keeps from the others anyway can be locked
+    bool must_not_wait {WorldChangeBan::IsActive()};
+
+    if (must_not_wait) {
+        for (const auto& entity : requested) {
+            if (entity->GetEntityLock() && !IsKeptFromOthers(entity)) {
+                throw WorldChangeBanException("Cannot wait for the lock of an entity while the engine writes a property or asks a predicate, do it from an event or a time event", entity->GetTypeName(), entity->GetId());
+            }
+        }
+    }
+    else if (!requested.empty()) {
+        VerifyWaitAllowed(requested.front());
+    }
+
     if (TryRetainCoveredRequest(entities)) {
         return;
     }
 
-    // The cover is computed from lock-free parent reads, which a concurrent reparent can invalidate while
-    // AcquireLocks waits, so the held set is verified afterwards and recomputed if anything escaped
-    for (int32_t attempt {0};; attempt++) {
-        // Collect all entity locks, then reduce to minimal covering set:
-        // if two entities share a common ancestor, use the ancestor's lock
-        unordered_map<ptr<EntityLock>, refcount_ptr<ServerEntity>> lock_to_entity {};
-
-        for (auto& entity : requested) {
-            auto lock {entity->GetEntityLock()};
-
-            if (!lock) {
-                continue;
-            }
-
-            lock_to_entity.emplace(lock, entity);
-        }
-
-        // Critter and Player are linked outside SetParent, so the parent walk covers only one half; the loop
-        // runs to a fixed point in case a future pair chains, and the verify below re-checks the linkage
-        {
-            bool widened {true};
-
-            while (widened) {
-                widened = false;
-
-                vector<ptr<ServerEntity>> snapshot {};
-                snapshot.reserve(lock_to_entity.size() + requested.size());
-
-                for (auto& entity : lock_to_entity | std::views::values) {
-                    snapshot.emplace_back(entity);
-                }
-
-                for (auto& entity : requested) {
-                    snapshot.emplace_back(entity);
-                }
-
-                for (auto entity : snapshot) {
-                    auto widen {entity->GetSyncWidenEntity()};
-
-                    if (!widen) {
-                        continue;
-                    }
-
-                    auto widen_lock {widen->GetEntityLock()};
-
-                    if (!widen_lock) {
-                        continue;
-                    }
-
-                    if (lock_to_entity.emplace(widen_lock, widen.take_not_null()).second) {
-                        widened = true;
-                    }
-                }
-            }
-        }
-
-        // Exactly the requested entities and their widen partners, with no escalation onto a shared parent:
-        // that would leave a sibling merely covered rather than exclusively held, manufacturing contention
-
-        SyncLockList new_locks {};
-        vector<refcount_ptr<ServerEntity>> new_owners {};
-        new_locks.reserve(lock_to_entity.size());
-        new_owners.reserve(lock_to_entity.size());
-
-        for (auto& [lock, entity] : lock_to_entity) {
-            new_locks.emplace_back(lock);
-            // The lock's owner is pinned rather than the requested entity, because an inner child reparented
-            // out of the cover mid-hold would let the owning ancestor and its lock storage be freed
-            new_owners.emplace_back(FindLockOwner(entity, lock));
-        }
-
-        // Marks every separate-lock ancestor so no other thread takes one exclusively above a descendant we
-        // hold; an ancestor already in the cover is dropped, since an exclusive hold excludes its descendants
-        SyncLockList new_holds {};
-        vector<refcount_ptr<ServerEntity>> new_hold_owners {};
-
-        for (auto& owner : new_owners) {
-            for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
-                auto parent_lock {parent->GetEntityLock()};
-
-                if (!parent_lock) {
-                    continue;
-                }
-                if (std::ranges::find(new_locks, parent_lock) != new_locks.end()) {
-                    continue; // covered exclusively
-                }
-                if (std::ranges::find(new_holds, parent_lock) != new_holds.end()) {
-                    continue; // already marked
-                }
-
-                new_holds.emplace_back(parent_lock);
-                new_hold_owners.emplace_back(require_refcount_ptr(parent));
-            }
-        }
-
+    // Below a ban the former cover stays until the new one is there, because it may be what keeps the others out
+    if (!must_not_wait) {
         ReleaseLocks();
+    }
 
-        AcquireLocks(new_locks, std::move(new_owners), new_holds, std::move(new_hold_owners));
+    // Exactly the requested entities and their widen partners, with no escalation onto a shared parent:
+    // that would leave a sibling merely covered rather than exclusively held, manufacturing contention
+    for (int32_t attempt {0};; attempt++) {
+        SyncCover cover {MakeSyncCover(requested)};
+        vector<SyncLockOp> ops {};
+        AddSyncCoverOps(cover, ops);
+        SortSyncLockOps(ops);
 
-        // An entity whose parent chain no longer passes through a held lock escaped during AcquireLocks, so
-        // everything is released and the cover recomputed
-        auto held_contains {[this](nptr<EntityLock> lock) noexcept { return lock && std::ranges::find(_heldLocks, lock) != _heldLocks.end(); }};
+        bool acquired {TryAcquireOpsWithoutParking(ops)};
 
-        bool all_covered {true};
-
-        for (auto& entity : requested) {
-            auto own_lock {entity->GetEntityLock()};
-
-            if (!own_lock) {
-                continue;
-            }
-
-            // Walk the entity's CURRENT parent chain and look for any held lock
-            bool covered {held_contains(own_lock)};
-
-            if (!covered) {
-                auto current {entity->GetParentRaw()};
-
-                while (current) {
-                    if (held_contains(current->GetEntityLock())) {
-                        covered = true;
-                        break;
-                    }
-
-                    current = current->GetParentRaw();
-                }
-            }
-
-            if (!covered) {
-                all_covered = false;
-                break;
-            }
-
-            // A widen target counts as covered through an ancestor too, not only its own lock: escalation may
-            // legitimately have replaced it with the parent, and demanding the own lock would exhaust the budget
-            auto widen {entity->GetSyncWidenEntity()};
-
-            if (widen) {
-                auto widen_lock {widen->GetEntityLock()};
-
-                if (widen_lock) {
-                    bool widen_covered {held_contains(widen_lock)};
-
-                    if (!widen_covered) {
-                        auto current {widen->GetParentRaw()};
-
-                        while (current) {
-                            if (held_contains(current->GetEntityLock())) {
-                                widen_covered = true;
-                                break;
-                            };
-
-                            current = current->GetParentRaw();
-                        }
-                    }
-
-                    if (!widen_covered) {
-                        all_covered = false;
-                        break;
-                    }
-                }
-            }
+        // Another thread has a part of a kept set only until its own attempt fails
+        while (!acquired && must_not_wait) {
+            acquired = TryAcquireOpsWithoutParking(ops);
         }
 
-        // A stale mark left by an ancestor that reparented during AcquireLocks would leave a hole in the
-        // ancestor/descendant exclusion, so the layout is recomputed instead
-        if (all_covered) {
-            auto marked {[this](nptr<EntityLock> lock) noexcept { //
-                return std::ranges::find(_heldLocks, lock.get()) != _heldLocks.end() || std::ranges::find(_heldDescendantHolds, lock.get()) != _heldDescendantHolds.end();
-            }};
-
-            for (auto& owner : _heldLockOwners) {
-                for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
-                    auto parent_lock {parent->GetEntityLock()};
-
-                    if (parent_lock && !marked(parent_lock)) {
-                        all_covered = false;
-                        break;
-                    }
-                }
-
-                if (!all_covered) {
-                    break;
-                }
-            }
-        }
-
-        if (all_covered) {
+        if (!acquired) {
+            SyncEntitiesInTurn(requested);
             return;
         }
 
-        if (attempt + 1 >= MAX_SYNC_RETRIES) {
+        // The links were read without a lock, so a concurrent reparent or relink may have made the cover a wrong one
+        if (IsSyncCoverClosed(cover)) {
             ReleaseLocks();
-            throw EntitySyncException("SyncEntities retry budget exhausted — entity reparenting or widen relinking raced lock acquisition repeatedly");
+            _cover = std::move(cover);
+            return;
         }
 
-        // The stale cover is released so other threads are not blocked while waiting, and the back-off keeps
-        // the recompute from re-racing the same in-flight transfer
-        ReleaseLocks();
+        RollbackOps(ops, ops.size(), NO_SYNC_LOCK_OP);
+
+        if (attempt + 1 >= MAX_SYNC_RETRIES) {
+            ThrowSyncRetriesExhausted();
+        }
+
         BackoffBeforeSyncRetry(attempt);
+    }
+}
+
+void SyncContext::SyncEntitiesInTurn(const_span<refcount_ptr<ServerEntity>> requested)
+{
+    FO_TRACE_ZONE(Threading);
+
+    // This context holds nothing here, so these are the covers of the outer ones
+    GiveThreadCoverAway();
+
+    try {
+        for (int32_t attempt {0};; attempt++) {
+            if (_previousContext) {
+                _previousContext->RenewThreadCover();
+            }
+
+            _cover = MakeSyncCover(requested);
+
+            if (TryTakeThreadCover()) {
+                return;
+            }
+            if (attempt + 1 >= MAX_SYNC_RETRIES) {
+                ThrowSyncRetriesExhausted();
+            }
+
+            BackoffBeforeSyncRetry(attempt);
+        }
+    }
+    catch (...) {
+        // A handler may catch this, and then the code that has called it goes on with its own entities. So the outer
+        // contexts get their covers back before anybody learns of the failure
+        _cover = {};
+        TakeThreadCoverBack();
+        throw;
     }
 }
 
 void SyncContext::WidenEntities(const_span<ptr<ServerEntity>> extras)
 {
     vector<ptr<ServerEntity>> request {};
-    request.reserve(_heldLockOwners.size() + extras.size());
+    request.reserve(_cover.Locks.GetCount() + extras.size());
 
     // A held owner being destroyed stays: only its destroyer's thread can hold it, and its handlers still work on it
-    for (auto& owner : _heldLockOwners) {
+    for (auto& owner : _cover.Locks.GetOwners()) {
         if (!owner->IsDestroyed()) {
             request.emplace_back(owner);
         }
@@ -989,42 +1084,160 @@ void SyncContext::YieldLocks()
     if (!_singletonLocks.empty()) {
         throw EntitySyncException("Cannot yield sync cover while holding a singleton lock (e.g. Game.Lock()) - Unlock first");
     }
+    if (WorldChangeBan::IsActive()) {
+        throw WorldChangeBanException("Cannot give locks away while the engine writes a property or asks a predicate, do it from an event or a time event");
+    }
 
-    unordered_map<ptr<EntityLock>, int32_t> reacquire_count {};
-    unordered_map<ptr<EntityLock>, int32_t> reregister_count {};
-    CollectHeldUnion(this, reacquire_count, reregister_count);
+    VerifyNoNestedContext();
 
-    if (reacquire_count.empty() && reregister_count.empty()) {
+    bool holds_anything {false};
+
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        holds_anything |= !context->IsEmpty();
+
+        if (!context->_cover.Locks.IsEmpty()) {
+            VerifyWaitAllowed(context->_cover.Locks.GetOwners().front());
+        }
+    }
+
+    if (!holds_anything) {
         return;
     }
 
-    // Each release hands a lock to its queued waiter, and the fresh ticket of the re-take queues behind it, so the
-    // waiter finishes its work before this thread continues
-    ReacquireUnionOrderedFair(this, reacquire_count, reregister_count, true);
+    // Each release hands a lock to its parked waiter, and the fresh ticket of the re-take queues behind it, so the waiter
+    // finishes its work before this thread continues. The slice also lets a thread that has not parked yet take one
+    GiveThreadCoverAway();
+    std::this_thread::yield();
 
-    // An owner reparented while released keeps its old ancestor marks, so this context re-proves its cover the way a
-    // retained request does; outer contexts get theirs back exactly as the stage-2 escalation restores them
-    if (!_heldLocks.empty()) {
-        WidenEntities({});
+    if (!TakeThreadCoverBack()) {
+        throw EntityLockWaitAbortedException("Yield of the sync cover aborted: shutdown in progress");
+    }
+}
+
+void SyncContext::GiveThreadCoverAway() noexcept
+{
+    // Marks go last, because a mark must outlive the descendant it stands for
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        for (auto lock : context->_cover.Locks.GetLocks()) {
+            lock->Release();
+        }
+        for (auto lock : context->_singletonLocks) {
+            lock->Release();
+        }
+    }
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        for (auto lock : context->_cover.Marks.GetLocks()) {
+            lock->UnregisterDescendantHold();
+        }
+    }
+}
+
+void SyncContext::RenewThreadCover() noexcept
+{
+    // Nothing of a former cover is dropped, because the code above holds it for a reason that is not known here
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        context->_cover = MakeSyncCover(context->_cover.Locks.GetOwners());
+    }
+}
+
+auto SyncContext::TryTakeThreadCover() -> bool
+{
+    vector<SyncLockOp> ops {};
+
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        AddSyncCoverOps(context->_cover, ops);
+
+        for (auto lock : context->_singletonLocks) {
+            ops.emplace_back(lock, true);
+        }
+    }
+
+    SortSyncLockOps(ops);
+    AcquireOpsInTurn(ops);
+
+    for (nptr<SyncContext> context {this}; context; context = context->_previousContext) {
+        if (!IsSyncCoverClosed(context->_cover)) {
+            RollbackOps(ops, ops.size(), NO_SYNC_LOCK_OP);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+auto SyncContext::TakeThreadCoverBack() noexcept -> bool
+{
+    bool is_aborted {false};
+
+    for (int32_t attempt {0};; attempt++) {
+        RenewThreadCover();
+
+        try {
+            if (TryTakeThreadCover()) {
+                return !is_aborted;
+            }
+        }
+        catch (const EntityLockWaitAbortedException&) {
+            // The code above relies on its locks whatever happens, so an aborted wait only starts over
+            is_aborted = true;
+        }
+
+        BackoffBeforeSyncRetry(attempt);
+    }
+}
+
+void SyncContext::VerifyNoNestedContext() const
+{
+    // A wait gives away the locks of this context and of the outer ones, so a nested one would keep its own
+    if (CurrentContext && CurrentContext != this) {
+        throw EntitySyncException("Cannot wait for entity locks in an outer sync context while a nested one is active");
+    }
+}
+
+void SyncContext::VerifyWaitAllowed(ptr<const ServerEntity> entity)
+{
+    // Nothing ever waits there
+    if (IsSingleThreadedLogic(entity)) {
+        return;
+    }
+
+    auto engine_lock {entity->GetEngine()->GetEntityLock()};
+
+    if (!engine_lock->IsLockedByCurrentThread()) {
+        return;
+    }
+
+    // A handler of an engine property runs under a lock of the engine that no context lists, so no wait gives it away,
+    // while the thread that this one waits for may need the engine next
+    size_t listed {0};
+
+    for (nptr<SyncContext> context {CurrentContext}; context; context = context->_previousContext) {
+        listed += context->_cover.Locks.Contains(engine_lock) ? 1 : 0;
+        listed += numeric_cast<size_t>(std::ranges::count(context->_singletonLocks, engine_lock));
+    }
+
+    if (numeric_cast<size_t>(engine_lock->GetExclusiveRecursionForCurrentThread()) > listed) {
+        throw EntitySyncException("Cannot wait for entity locks while a property of the engine is written, do it from an event or a time event");
     }
 }
 
 auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requested) -> bool
 {
-    if (_heldLocks.empty()) {
+    if (_cover.Locks.IsEmpty()) {
         return false;
     }
 
-    // A nested transfer can leave this context's ancestor marks on the old chain; retention must not bypass
-    // the full acquisition's re-proof of the current ancestors, even when every requested own lock is held
-    for (auto& owner : _heldLockOwners) {
-        for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
-            auto parent_lock {parent->GetEntityLock()};
+    // A nested transfer leaves this context a mark on every former ancestor, and only a new cover drops those
+    SyncLockList ancestors {};
 
-            if (parent_lock && std::ranges::find(_heldLocks, parent_lock) == _heldLocks.end() && std::ranges::find(_heldDescendantHolds, parent_lock) == _heldDescendantHolds.end()) {
-                return false;
-            }
+    for (auto& owner : _cover.Locks.GetOwners()) {
+        for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
+            ancestors.Add(parent);
         }
+    }
+
+    if (!std::ranges::all_of(_cover.Marks.GetLocks(), [&ancestors](const ptr<EntityLock>& mark) { return ancestors.Contains(mark); })) {
+        return false;
     }
 
     SyncLockList requested_locks {};
@@ -1037,26 +1250,17 @@ auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requeste
             continue;
         }
 
-        requested_locks.emplace_back(lock);
+        requested_locks.Add(entity);
 
-        // The full path re-proves a Critter-Player link under the acquired cover, which retention cannot, so a
-        // partner outside the held set sends the request there
-        if (auto widen {entity->GetSyncWidenEntity()}) {
-            auto widen_lock {widen->GetEntityLock()};
-
-            if (widen_lock) {
-                if (std::ranges::find(_heldLocks, widen_lock) == _heldLocks.end()) {
-                    return false;
-                }
-
-                requested_locks.emplace_back(widen_lock);
-            }
+        // The partner comes with the entity, so a request for one of the two does not leave the other out
+        if (auto partner {(lock->GetOwner() ? lock->GetOwner() : entity.as_nptr())->GetSyncWidenEntity()}) {
+            requested_locks.Add(partner);
         }
 
-        if (std::ranges::find(_heldLocks, lock) != _heldLocks.end()) {
+        if (_cover.Locks.Contains(lock)) {
             continue;
         }
-        if (!IsCoveredThroughOwnChain(entity)) {
+        if (!IsKeptFromOthers(entity)) {
             return false;
         }
 
@@ -1064,8 +1268,8 @@ auto SyncContext::TryRetainCoveredRequest(const_span<ptr<ServerEntity>> requeste
     }
 
     // A held lock the request leaves out means the caller replaces the cover rather than widens it
-    for (auto held_lock : _heldLocks) {
-        if (std::ranges::find(requested_locks, held_lock) == requested_locks.end()) {
+    for (auto held_lock : _cover.Locks.GetLocks()) {
+        if (!requested_locks.Contains(held_lock)) {
             return false;
         }
     }
@@ -1087,10 +1291,36 @@ void SyncContext::SyncEntity(nptr<ServerEntity> entity)
     SyncEntities(sync_entities);
 }
 
+void SyncContext::SyncHolder(ptr<ServerEntity> entity)
+{
+    auto entity_holder {entity.hold_ref()};
+    ignore_unused(entity_holder);
+
+    int32_t attempt {0};
+
+    for (auto holder {entity->GetParent()}; holder && !IsEntityAccessValid(holder, false); holder = entity->GetParent()) {
+        // A refusal is no failed wait: a new attempt would not cure it
+        try {
+            SyncEntity(holder);
+        }
+        catch (const EntityLockWaitAbortedException&) {
+            BackoffBeforeSyncRetry(attempt++);
+        }
+        catch (const EntitySyncRetriesExhaustedException&) {
+            BackoffBeforeSyncRetry(attempt++);
+        }
+    }
+}
+
 void SyncContext::EnsureEntitySynced(nptr<ServerEntity> entity)
 {
     if (!entity) {
         return;
+    }
+
+    // Every thread reads the static content of maps, and no lock could keep them away from a change
+    if (!entity->GetEntityLock()) {
+        throw EntitySyncException("Entity without a lock is shared by all threads and cannot be changed", entity->GetName(), entity->GetId());
     }
 
     if (IsSingleThreadedLogic(entity)) {
@@ -1130,52 +1360,30 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
 
     // Ownership by another active context is not enough, because this one must keep the lock alive when that
     // context releases; it also makes repeated retention idempotent
-    if (std::ranges::find(_heldLocks, lock) != _heldLocks.end() || std::ranges::find(_singletonLocks, lock) != _singletonLocks.end()) {
+    if (_cover.Locks.Contains(lock) || std::ranges::find(_singletonLocks, lock) != _singletonLocks.end()) {
         return;
     }
 
-    // Retention only, never a release-and-reacquire: the own lock and the marks up to the cover are taken as
-    // one ascending-address transaction, so nothing cycles even though the new lock sits below held ones
-    SyncLockList add_marks {};
-    vector<refcount_ptr<ServerEntity>> add_mark_owners {};
+    // Retention only, never a release-and-reacquire: what this context lacks of the cover is taken as one
+    // ascending-address transaction. Nobody else can change the links of a covered entity, so one reading is enough
+    refcount_ptr<ServerEntity> pinned_entity {entity.hold_ref()};
+    SyncCover cover {MakeSyncCover(const_span<refcount_ptr<ServerEntity>> {&pinned_entity, 1})};
+    SyncCover lacking {};
 
-    for (auto parent {entity->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
-        auto parent_lock {parent->GetEntityLock()};
-
-        if (!parent_lock || parent_lock == lock) {
-            continue; // no lock, or shares `entity`'s lock — not a separate ancestor
+    for (auto& owner : cover.Locks.GetOwners()) {
+        if (auto owner_lock {owner->GetEntityLock()}; owner_lock && !_cover.Locks.Contains(owner_lock)) {
+            lacking.Locks.Add(owner);
         }
-        if (std::ranges::find(_heldLocks, parent_lock) != _heldLocks.end()) {
-            continue; // already covered exclusively
+    }
+    for (auto& owner : cover.Marks.GetOwners()) {
+        if (auto owner_lock {owner->GetEntityLock()}; owner_lock && !_cover.Locks.Contains(owner_lock) && !_cover.Marks.Contains(owner_lock)) {
+            lacking.Marks.Add(owner);
         }
-        if (std::ranges::find(_heldDescendantHolds, parent_lock) != _heldDescendantHolds.end()) {
-            continue; // already marked
-        }
-        if (std::ranges::find(add_marks, parent_lock) != add_marks.end()) {
-            continue;
-        }
-
-        add_marks.emplace_back(parent_lock);
-        add_mark_owners.emplace_back(require_refcount_ptr(parent));
     }
 
-    // Every allocating step runs before the lock is touched, so recording the retention is a no-throw commit
-    // and no acquired lock can end up missing from this context's release lists
-    auto lock_owner {FindLockOwner(entity, lock)};
-    _heldLocks.reserve(_heldLocks.size() + 1);
-    _heldLockOwners.reserve(_heldLockOwners.size() + 1);
-    _heldDescendantHolds.reserve(_heldDescendantHolds.size() + add_marks.size());
-    _heldDescendantHoldOwners.reserve(_heldDescendantHoldOwners.size() + add_mark_owners.size());
-
-    small_vector<pair<ptr<EntityLock>, bool>, 8> ops {}; // bool = is-exclusive
-    ops.reserve(add_marks.size() + 1);
-    ops.emplace_back(lock, true);
-
-    for (auto mark : add_marks) {
-        ops.emplace_back(mark, false);
-    }
-
-    std::ranges::sort(ops, [](const auto& a, const auto& b) { return a.first < b.first; });
+    vector<SyncLockOp> ops {};
+    AddSyncCoverOps(lacking, ops);
+    SortSyncLockOps(ops);
 
     // Only ever adds to the held set, and the exclusively held ancestor already excludes the whole subtree, so
     // the acquisition is mandatory and throws only on a broken cover contract, never on ordinary contention
@@ -1233,7 +1441,7 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
             state_locked.clear();
 
             if (attempt + 1 >= MAX_SYNC_RETRIES) {
-                throw EntitySyncException("EnsureEntitySynced: covered entity lock is contended", entity->GetName(), entity->GetId());
+                throw EntitySyncRetriesExhaustedException("EnsureEntitySynced: covered entity lock is contended", entity->GetName(), entity->GetId());
             }
 
             BackoffBeforeSyncRetry(attempt);
@@ -1247,14 +1455,11 @@ void FO_TSA_NO_ANALYSIS SyncContext::EnsureEntitySyncedImpl(ptr<ServerEntity> en
         }
     }
 
-    // The lock's owner is pinned rather than `entity`, which for a propagated lock is a child that could be
-    // reparented out mid-hold and free the storage `_heldLocks` still references
-    _heldLocks.emplace_back(lock);
-    _heldLockOwners.emplace_back(std::move(lock_owner));
-
-    for (size_t i {0}; i < add_marks.size(); i++) {
-        _heldDescendantHolds.emplace_back(add_marks[i]);
-        _heldDescendantHoldOwners.emplace_back(std::move(add_mark_owners[i]));
+    for (auto& owner : lacking.Locks.GetOwners()) {
+        _cover.Locks.Add(owner);
+    }
+    for (auto& owner : lacking.Marks.GetOwners()) {
+        _cover.Marks.Add(owner);
     }
 }
 
@@ -1269,9 +1474,9 @@ void SyncContext::Release() noexcept
 auto SyncContext::GetHeldEntities() -> vector<ptr<ServerEntity>>
 {
     vector<ptr<ServerEntity>> entities {};
-    entities.reserve(_heldLockOwners.size());
+    entities.reserve(_cover.Locks.GetCount());
 
-    for (auto& owner : _heldLockOwners) {
+    for (auto& owner : _cover.Locks.GetOwners()) {
         entities.emplace_back(owner);
     }
 
@@ -1287,7 +1492,7 @@ void SyncContext::LockSingleton(ptr<EntityLock> lock)
     uint64_t ticket {NextSyncTicket()};
     lock->Acquire(ticket);
 
-    // Separate from `_heldLocks`, which `SyncEntities` replaces wholesale, because a `Game.Lock()` singleton
+    // Separate from the cover, which `SyncEntities` replaces wholesale, because a `Game.Lock()` singleton
     // must survive every later `Sync::Lock(...)` in the same job
     _singletonLocks.emplace_back(lock);
 }
@@ -1334,296 +1539,26 @@ auto SyncContext::ValidateAccess(nptr<const ServerEntity> entity) const noexcept
     return lock->IsLockedByCurrentThread();
 }
 
-// Dedup a lock list while keeping its parallel owner list aligned. A simple sort-unique on `locks`
-// alone would lose the lock↔owner correspondence, so pair them, sort+unique by lock, and rebuild both
-static void DedupLockOwners(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>& owners)
-{
-    vector<pair<ptr<EntityLock>, refcount_ptr<ServerEntity>>> paired {};
-    paired.reserve(locks.size());
-
-    for (size_t i {0}; i < locks.size(); ++i) {
-        paired.emplace_back(locks[i], std::move(owners[i]));
-    }
-
-    std::ranges::sort(paired, [](const auto& a, const auto& b) { return a.first < b.first; });
-    auto last {std::ranges::unique(paired, [](const auto& a, const auto& b) { return a.first == b.first; })};
-    paired.erase(last.begin(), last.end());
-
-    locks.clear();
-    owners.clear();
-    locks.reserve(paired.size());
-    owners.reserve(paired.size());
-
-    for (auto& [lock, owner] : paired) {
-        locks.emplace_back(lock);
-        owners.emplace_back(std::move(owner));
-    }
-}
-
-void SyncContext::AcquireLocks(SyncLockList& locks, vector<refcount_ptr<ServerEntity>>&& owners, SyncLockList& holds, vector<refcount_ptr<ServerEntity>>&& hold_owners)
-{
-    FO_VERIFY_AND_THROW(locks.size() == owners.size(), "Entity lock list and owner list have different sizes before lock acquisition", locks.size(), owners.size());
-    FO_VERIFY_AND_THROW(holds.size() == hold_owners.size(), "Intention lock list and owner list have different sizes before lock acquisition", holds.size(), hold_owners.size());
-
-    DedupLockOwners(locks, owners);
-    DedupLockOwners(holds, hold_owners);
-
-    // An exclusive hold already excludes that node's descendants, so a mark on it would be redundant and
-    // would double-acquire the same lock in the combined pass
-    {
-        auto in_cover {[&locks](ptr<EntityLock> l) { return std::ranges::find(locks, l) != locks.end(); }};
-
-        SyncLockList filtered_holds {};
-        vector<refcount_ptr<ServerEntity>> filtered_hold_owners {};
-        filtered_holds.reserve(holds.size());
-        filtered_hold_owners.reserve(holds.size());
-
-        for (size_t i {0}; i < holds.size(); i++) {
-            if (!in_cover(holds[i])) {
-                filtered_holds.emplace_back(holds[i]);
-                filtered_hold_owners.emplace_back(std::move(hold_owners[i]));
-            }
-        }
-
-        holds = std::move(filtered_holds);
-        hold_owners = std::move(filtered_hold_owners);
-    }
-
-    // One total order across both kinds is what makes the mixed acquire deadlock-free: a thread blocks only on
-    // its lowest not-yet-taken lock while holding strictly lower ones
-    small_vector<pair<ptr<EntityLock>, bool>, 8> ops {}; // bool = is-exclusive
-    ops.reserve(locks.size() + holds.size());
-
-    for (auto lock : locks) {
-        ops.emplace_back(lock, true);
-    }
-    for (auto hold : holds) {
-        ops.emplace_back(hold, false);
-    }
-
-    std::ranges::sort(ops, [](const auto& a, const auto& b) { return a.first < b.first; });
-
-    // Stage 1 tries the whole sorted set without parking, rolling the prefix back on contention; stage 2 is the
-    // deadlock breaker for nested contexts and parks holding nothing
-    size_t acquired {TryAcquireOps(ops, std::numeric_limits<size_t>::max())};
-    bool acquired_all {acquired == ops.size()};
-
-    if (!acquired_all) {
-        RollbackOps(ops, acquired, std::numeric_limits<size_t>::max());
-        acquired_all = SpinForContendedOps(ops);
-    }
-    if (!acquired_all) {
-        AcquireLocksOrderedFair(locks, holds);
-    }
-
-    _heldLocks = std::move(locks);
-    _heldLockOwners = std::move(owners);
-    _heldDescendantHolds = std::move(holds);
-    _heldDescendantHoldOwners = std::move(hold_owners);
-}
-
-void SyncContext::AcquireLocksOrderedFair(const_span<ptr<EntityLock>> locks, const_span<ptr<EntityLock>> holds)
-{
-    FO_TRACE_ZONE(Threading);
-
-    // Counted so the union can be released to zero and restored exactly; one lock may be exclusive in one
-    // context and marked in another, which is why the two maps stay independent
-    unordered_map<ptr<EntityLock>, int32_t> reacquire_count {};
-    unordered_map<ptr<EntityLock>, int32_t> reregister_count {};
-    CollectHeldUnion(_previousContext, reacquire_count, reregister_count);
-
-    // The targets of THIS acquire each need one extra hold on top of whatever ancestors already hold
-    for (auto lock : locks) {
-        reacquire_count[lock] += 1;
-    }
-    for (auto lock : holds) {
-        reregister_count[lock] += 1;
-    }
-
-    ReacquireUnionOrderedFair(_previousContext, reacquire_count, reregister_count, false);
-}
-
-void SyncContext::CollectHeldUnion(nptr<SyncContext> first, unordered_map<ptr<EntityLock>, int32_t>& reacquire_count, unordered_map<ptr<EntityLock>, int32_t>& reregister_count)
-{
-    auto add_excl {[&reacquire_count](ptr<EntityLock> lock) {
-        if (!reacquire_count.contains(lock)) {
-            reacquire_count.emplace(lock, lock->GetExclusiveRecursionForCurrentThread());
-        }
-    }};
-
-    auto add_hold {[&reregister_count](ptr<EntityLock> lock) {
-        if (!reregister_count.contains(lock)) {
-            reregister_count.emplace(lock, lock->GetDescendantHoldCountForCurrentThread());
-        }
-    }};
-
-    for (auto context {first}; context; context = context->_previousContext) {
-        for (auto lock : context->_heldLocks) {
-            add_excl(lock);
-        }
-        for (auto lock : context->_singletonLocks) {
-            add_excl(lock);
-        }
-        for (auto lock : context->_heldDescendantHolds) {
-            add_hold(lock);
-        }
-    }
-}
-
-void SyncContext::ReacquireUnionOrderedFair(nptr<SyncContext> first, const unordered_map<ptr<EntityLock>, int32_t>& reacquire_count, const unordered_map<ptr<EntityLock>, int32_t>& reregister_count, bool yield_between)
-{
-    // Dropping the whole union to zero is what breaks a cross-hold cycle; exclusives go first because a mark
-    // must outlive the descendant it represents, and no entity state is observed across the transition
-    for (auto& [lock, count] : reacquire_count) {
-        auto lock_ref {lock};
-        int32_t held {lock_ref->GetExclusiveRecursionForCurrentThread()};
-
-        for (int32_t i {0}; i < held; i++) {
-            lock_ref->Release();
-        }
-    }
-    for (auto& [lock, count] : reregister_count) {
-        auto lock_ref {lock};
-        int32_t held {lock_ref->GetDescendantHoldCountForCurrentThread()};
-
-        for (int32_t i {0}; i < held; i++) {
-            lock_ref->UnregisterDescendantHold();
-        }
-    }
-
-    // A release already handed each lock to its parked waiter; the slice also lets a thread still in its
-    // non-parking stage take one before this thread asks again
-    if (yield_between) {
-        std::this_thread::yield();
-    }
-
-    // Parking holds nothing, so no wait-for cycle passes through a parked thread and nobody camps an in-subtree
-    // lock while waiting on a mark; re-parks reuse the original ticket, which keeps FIFO seniority
-    vector<pair<ptr<EntityLock>, bool>> ops {}; // bool = is-exclusive
-    ops.reserve(reacquire_count.size() + reregister_count.size());
-
-    for (auto& [lock, count] : reacquire_count) {
-        auto lock_ref {lock};
-
-        for (int32_t i {0}; i < count; i++) {
-            ops.emplace_back(lock_ref, true);
-        }
-    }
-    for (auto& [lock, count] : reregister_count) {
-        auto lock_ref {lock};
-
-        for (int32_t i {0}; i < count; i++) {
-            ops.emplace_back(lock_ref, false);
-        }
-    }
-
-    std::ranges::sort(ops, [](const pair<ptr<EntityLock>, bool>& a, const pair<ptr<EntityLock>, bool>& b) { //
-        return !(a.first == b.first) ? a.first < b.first : a.second && !b.second;
-    });
-
-    // A shutdown abort while parked would leave the union half-restored and the contexts listing locks this
-    // thread no longer holds, so the recovery drops everything to a clean holds-nothing state
-    auto restore_on_abort {scope_fail([first, &reacquire_count, &reregister_count]() noexcept {
-        for (auto& [lock, count] : reacquire_count) {
-            auto lock_ref {lock};
-            int32_t held {lock_ref->GetExclusiveRecursionForCurrentThread()};
-
-            for (int32_t i {0}; i < held; i++) {
-                lock_ref->Release();
-            }
-        }
-        for (auto& [lock, count] : reregister_count) {
-            auto lock_ref {lock};
-            int32_t held {lock_ref->GetDescendantHoldCountForCurrentThread()};
-
-            for (int32_t i {0}; i < held; i++) {
-                lock_ref->UnregisterDescendantHold();
-            }
-        }
-
-        for (auto context {first}; context; context = context->_previousContext) {
-            context->_heldLocks.clear();
-            context->_heldLockOwners.clear();
-            context->_heldDescendantHolds.clear();
-            context->_heldDescendantHoldOwners.clear();
-            context->_singletonLocks.clear();
-        }
-    })};
-
-    // One ticket for the whole re-acquire gives wound-wait seniority, which is this unbounded loop's progress
-    // argument; the periodic diagnostic keeps a pathological spin from stalling silently
-    uint64_t park_ticket {NextSyncTicket()};
-    size_t parked_index {std::numeric_limits<size_t>::max()}; // op held over from the last park's grant
-
-    for (int64_t round {1};; round++) {
-        size_t acquired {TryAcquireOps(ops, parked_index)};
-
-        if (acquired == ops.size()) {
-            break; // full union held
-        }
-
-        // Rolled back to zero including the kept park grant, because the park below must hold nothing; exclusive
-        // holds always go before any descendant mark
-        if (parked_index != std::numeric_limits<size_t>::max() && ops[parked_index].second) {
-            ReleaseOp(ops[parked_index]);
-        }
-
-        RollbackOps(ops, acquired, parked_index);
-
-        if (parked_index != std::numeric_limits<size_t>::max() && !ops[parked_index].second) {
-            ReleaseOp(ops[parked_index]);
-        }
-
-        if (round % 10000 == 0) {
-            logging::write("Fair lock re-acquire is spinning: round {} over {} ops", round, ops.size());
-        }
-
-        // Park on the contended op alone (blocking, FIFO ticket), holding nothing
-        auto contended_lock {ops[acquired].first};
-        bool contended_exclusive {ops[acquired].second};
-
-        if (contended_exclusive) {
-            contended_lock->Acquire(park_ticket);
-        }
-        else {
-            contended_lock->RegisterDescendantHold(park_ticket);
-        }
-
-        parked_index = acquired;
-    }
-
-    restore_on_abort.release();
-}
-
 void SyncContext::ReleaseLocks() noexcept
 {
-    // While we hold an entity's own lock its refcount is stable, so a sole remaining pin proves it unreachable
-    // and it is destroyed under the lock; children go before parents, and marks are released last
-    FO_STRONG_ASSERT(_heldLocks.size() == _heldLockOwners.size(), "Held lock/owner arrays desynchronized", _heldLocks.size(), _heldLockOwners.size());
+    SyncCover cover {std::exchange(_cover, SyncCover {})};
 
-    for (size_t i {_heldLocks.size()}; i-- > 0;) {
-        auto lock {_heldLocks[i]};
-        // Steal the owner pin so it drops at the end of this iteration, after any lock release
-        auto owner {std::move(_heldLockOwners[i])};
+    // While we hold an entity's own lock its refcount is stable, so a sole remaining pin proves it unreachable. Such an
+    // entity dies at the end of the iteration together with its lock, which must not be released afterwards
+    while (!cover.Locks.IsEmpty()) {
+        auto [lock, owner] {cover.Locks.TakeLast()};
+        bool dies_with_its_lock {lock->GetOwner() == owner && owner->GetRefCount() == 1};
 
-        if (owner->GetEntityLock() == lock && owner->GetRefCount() == 1) {
-            // Destroyed under the lock as the stolen pin dies, so its `_ownedLock` storage goes with it and must
-            // not be released afterwards
-        }
-        else {
+        if (!dies_with_its_lock) {
             lock->Release();
         }
     }
 
-    _heldLocks.clear();
-    _heldLockOwners.clear();
-
-    for (auto it {_heldDescendantHolds.rbegin()}; it != _heldDescendantHolds.rend(); ++it) {
-        (*it)->UnregisterDescendantHold();
+    // A mark must outlive the descendant it stands for
+    while (!cover.Marks.IsEmpty()) {
+        auto [lock, owner] {cover.Marks.TakeLast()};
+        lock->UnregisterDescendantHold();
     }
-
-    _heldDescendantHolds.clear();
-    _heldDescendantHoldOwners.clear();
 }
 
 auto SyncContext::GetCurrentOnThisThread() noexcept -> nptr<SyncContext>
@@ -1646,26 +1581,83 @@ auto SyncContext::GetOutermostOnThisThread() noexcept -> nptr<SyncContext>
     return ctx;
 }
 
-void SyncContext::RetainEntityPairInCurrentChain(nptr<ServerEntity> first, nptr<ServerEntity> second)
+void SyncContext::RetainEntityPairInCurrentChain(ptr<ServerEntity> first, ptr<ServerEntity> second)
 {
-    FO_VERIFY_AND_THROW(first && second, "Missing entity in sync pair");
-
     auto first_lock {first->GetEntityLock()};
     auto second_lock {second->GetEntityLock()};
-
     FO_VERIFY_AND_THROW(first_lock && second_lock, "Missing lock in sync pair");
 
-    // A nested operation publishing a new non-parented link retains both locks in every context owning either
-    // half, so the outer cover stays continuous once the temporary context releases
+    // Whoever holds one half of the new link has to hold the other one too, and the outer contexts still hold theirs when
+    // this one is gone
     for (auto ctx {CurrentContext}; ctx; ctx = ctx->_previousContext) {
-        bool owns_first {std::ranges::find(ctx->_heldLocks, first_lock) != ctx->_heldLocks.end()};
-        bool owns_second {std::ranges::find(ctx->_heldLocks, second_lock) != ctx->_heldLocks.end()};
-
-        if (owns_first || owns_second) {
+        if (ctx->_cover.Locks.Contains(first_lock) || ctx->_cover.Locks.Contains(second_lock)) {
             ctx->EnsureEntitySynced(first);
             ctx->EnsureEntitySynced(second);
         }
     }
+}
+
+void SyncContext::MarkNewAncestorsInCurrentChain(ptr<ServerEntity> entity) noexcept
+{
+    auto lock {entity->GetEntityLock()};
+
+    if (!lock) {
+        return;
+    }
+
+    // A context that holds the entity or something in it has marks on the former ancestors only
+    for (auto ctx {CurrentContext}; ctx; ctx = ctx->_previousContext) {
+        if (ctx->_cover.Locks.Contains(lock) || ctx->_cover.Marks.Contains(lock)) {
+            ctx->MarkAncestors(entity);
+        }
+    }
+}
+
+void SyncContext::MarkAncestors(ptr<ServerEntity> entity) noexcept
+{
+    for (auto parent {entity->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
+        auto lock {parent->GetEntityLock()};
+
+        if (!lock || _cover.Locks.Contains(lock) || _cover.Marks.Contains(lock)) {
+            continue;
+        }
+
+        // This thread covers the new holder, so another one has the lock only until its own attempt fails
+        for (int32_t attempt {0}; !lock->TryRegisterDescendantHold(); attempt++) {
+            if (!IsKeptFromOthers(parent)) {
+                FO_VERIFY_AND_CONTINUE(false, "Entity got a holder that this thread does not cover", entity->GetName(), entity->GetId(), parent->GetName(), parent->GetId());
+                return;
+            }
+
+            BackoffBeforeSyncRetry(attempt);
+        }
+
+        _cover.Marks.Add(parent);
+    }
+}
+
+thread_local optional<SyncContext> ThreadSyncScope::_ctx {};
+
+auto ThreadSyncScope::IsOpen() noexcept -> bool
+{
+    return _ctx.has_value();
+}
+
+void ThreadSyncScope::Open() noexcept
+{
+    FO_STRONG_ASSERT(!IsOpen(), "Sync scope of this thread is already open");
+
+    _ctx.emplace();
+    _ctx->Activate();
+}
+
+void ThreadSyncScope::Close() noexcept
+{
+    FO_STRONG_ASSERT(IsOpen(), "Sync scope of this thread is not open");
+
+    _ctx->Release();
+    _ctx->Deactivate();
+    _ctx.reset();
 }
 
 auto NextSyncTicket() noexcept -> uint64_t

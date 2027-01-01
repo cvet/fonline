@@ -11,6 +11,7 @@
 #include "AngelScriptCall.h"
 #include "AngelScriptDict.h"
 #include "AngelScriptHelpers.h"
+#include "WorldChangeBan.h"
 
 #include <angelscript.h>
 
@@ -43,7 +44,7 @@ auto ScriptDataAccessor::GetDictElement(ptr<void> data, size_t index) const -> p
     return pair<ptr<void>, ptr<void>>(it->first, it->second);
 }
 
-auto ScriptDataAccessor::GetCallback(ptr<void> data) const -> unique_del_nptr<ScriptFuncDesc>
+auto ScriptDataAccessor::GetCallback(ptr<void> data) const -> unique_del_nptr<const ScriptFuncDesc>
 {
     auto func {NativeDataProvider::ReadTypedHandleSlot<AngelScript::asIScriptFunction>(data)};
 
@@ -192,9 +193,9 @@ auto ResolveScriptFuncType(ptr<AngelScript::asIScriptEngine> as_engine, int32_t 
     return type;
 }
 
-auto IndexScriptFunc(ptr<AngelScript::asIScriptFunction> func) -> ptr<ScriptFuncDesc>
+auto IndexScriptFunc(ptr<AngelScript::asIScriptFunction> func) -> ptr<const ScriptFuncDesc>
 {
-    if (auto func_desc {cast_from_void<ScriptFuncDesc*>(func->GetUserData())}) {
+    if (auto func_desc {cast_from_void<const ScriptFuncDesc*>(func->GetUserData())}) {
         return func_desc;
     }
 
@@ -249,7 +250,7 @@ auto IndexScriptFunc(ptr<AngelScript::asIScriptFunction> func) -> ptr<ScriptFunc
 
     auto released_func_desc {func_desc.release()};
     func->SetUserData(released_func_desc.void_cast());
-    auto stored_func_desc {cast_from_void<ScriptFuncDesc*>(func->GetUserData())};
+    auto stored_func_desc {cast_from_void<const ScriptFuncDesc*>(func->GetUserData())};
     FO_VERIFY_AND_THROW(stored_func_desc, "Script function descriptor was not stored");
     return stored_func_desc;
 }
@@ -298,6 +299,8 @@ void ScriptGenericCall(ptr<AngelScript::asIScriptGeneric> gen, bool add_obj, con
     int32_t ret_type_id {gen->GetReturnTypeId()};
 
     if (ret_type_id != AngelScript::asTYPEID_VOID) {
+        // The caller has checked its entities already, and an object of a registered type is made by native code
+        WorldChangeBan change_ban {};
         nptr<void> ret_location {gen->GetAddressOfReturnLocation()};
         FO_STRONG_ASSERT(ret_location, "Generic call return location is null");
         call.RetData = ret_location;
@@ -405,7 +408,10 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                 return;
             }
 
-            ValidateEntityAccess(entity);
+            // Scripts take the Game lock with each access that needs it
+            if (!entity->IsGlobal()) {
+                ValidateEntityAccess(entity);
+            }
         }
     }};
 
@@ -648,7 +654,8 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
                             as_engine->AddRefScriptObject(ret_obj.get(), as_ret_type.get());
 
                             if (call.Accessor->GetBackendIndex() == ScriptSystemBackend::MANAGED_BACKEND_INDEX) {
-                                call.RetValueOwner.Reset([as_engine, as_ret_type, ret_obj]() mutable noexcept { as_engine->ReleaseScriptObject(ret_obj.get_no_const(), as_ret_type.get()); });
+                                auto return_owner {make_unique_del_ptr(ret_obj, [as_engine, as_ret_type](nptr<void> owned_obj) mutable noexcept FO_DEFERRED { as_engine->ReleaseScriptObject(owned_obj.get(), as_ret_type.get()); })};
+                                call.RetValueOwner.Reset([return_owner = std::move(return_owner)]() mutable noexcept { return_owner.reset(); });
                             }
                         }
                     }

@@ -103,6 +103,11 @@ class PathSearch
 {
 public:
     explicit PathSearch(const FindPathInput& input);
+    PathSearch(const PathSearch&) = delete;
+    PathSearch(PathSearch&&) noexcept = delete;
+    auto operator=(const PathSearch&) = delete;
+    auto operator=(PathSearch&&) noexcept = delete;
+    ~PathSearch() = default;
 
     [[nodiscard]] auto GetGoal() const -> mpos { return _goal; }
     [[nodiscard]] auto GetEntryPrice(mpos hex, mdir dir) -> optional<int64_t>;
@@ -128,7 +133,7 @@ private:
     PathSearchGrid _grid;
     unordered_map<mpos, vector<PathShortcut>> _shortcuts {};
     unordered_set<mpos> _probedOutside {};
-    function<HexBlockResult(mpos)> _checkHexOnce;
+    FO_LTA_NO_SCRIPTS function<HexBlockResult(mpos)> _checkHexOnce;
     PathOpenList _open {};
     ipos32 _lineStart {};
     ipos32 _line {};

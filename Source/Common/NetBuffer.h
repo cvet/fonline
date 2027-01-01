@@ -49,9 +49,10 @@ public:
     ~NetHashDelivery() = default;
 
     [[nodiscard]] auto IsKnownByPeer(hstring::hash_t hash) const noexcept -> bool;
+    [[nodiscard]] auto GetPending() const -> vector<string>;
 
     void Note(hstring value);
-    auto TakePending() -> vector<string>;
+    void MarkPendingDelivered();
     void DiscardPending() noexcept;
 
 private:
@@ -74,9 +75,10 @@ public:
     ~NetTextDelivery() = default;
 
     [[nodiscard]] auto GetTexts() const noexcept -> const TextPack& { return *_texts; }
+    [[nodiscard]] auto GetPending() const -> vector<TextPackKey> { return _pendingOrder; }
 
     void Note(TextPackKey key);
-    auto TakePending() -> vector<TextPackKey>;
+    void MarkPendingDelivered();
     void DiscardPending() noexcept;
     // Switches to the texts of another language and returns every key delivered so far, which the peer needs again;
     // nothing when the texts stay the same

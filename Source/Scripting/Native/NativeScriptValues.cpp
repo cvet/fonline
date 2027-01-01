@@ -34,7 +34,7 @@ public:
     }
 
     // The slot holds a borrowed descriptor; moving it out leaves the storage empty like the native accessor does
-    [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<ScriptFuncDesc> override { return std::move(*data.reinterpret_as<unique_del_nptr<ScriptFuncDesc>>()); }
+    [[nodiscard]] auto GetCallback(ptr<void> data) const -> unique_del_nptr<const ScriptFuncDesc> override { return std::move(*data.reinterpret_as<unique_del_nptr<const ScriptFuncDesc>>()); }
 
     void ClearArray(ptr<void> data) const override { data.reinterpret_as<NativeScriptArrayData>()->Elements.clear(); }
     void ClearDict(ptr<void> data) const override { data.reinterpret_as<NativeScriptDictData>()->Entries.clear(); }
@@ -92,11 +92,11 @@ void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object)
     method.Call(call);
 }
 
-auto NativeScriptFuncRegistry::Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>
+auto NativeScriptFuncRegistry::Add(shared_ptr<const ScriptFuncDesc> func) -> ptr<const ScriptFuncDesc>
 {
     FO_VERIFY_AND_THROW(func, "Native script function is null");
 
-    ptr<ScriptFuncDesc> desc {func.get()};
+    ptr<const ScriptFuncDesc> desc {func.get()};
 
     scoped_lock locker {_locker};
 
@@ -116,7 +116,7 @@ void NativeScriptFuncRegistry::Pin(ptr<const ScriptFuncDesc> func)
 void NativeScriptFuncRegistry::Release(ptr<const ScriptFuncDesc> func)
 {
     // The last engine-held descriptor may be the one dropped here, so the function dies outside the lock
-    shared_ptr<ScriptFuncDesc> released {};
+    shared_ptr<const ScriptFuncDesc> released {};
 
     {
         scoped_lock locker {_locker};
@@ -137,9 +137,9 @@ void NativeScriptFuncRegistry::Release(ptr<const ScriptFuncDesc> func)
     }
 }
 
-auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_del_ptr<ScriptFuncDesc>
+auto NativeScriptFuncRegistry::Share(ptr<const ScriptFuncDesc> func) const -> unique_del_ptr<const ScriptFuncDesc>
 {
-    shared_ptr<ScriptFuncDesc> owner {};
+    shared_ptr<const ScriptFuncDesc> owner {};
 
     {
         scoped_lock locker {_locker};
@@ -153,7 +153,7 @@ auto NativeScriptFuncRegistry::Share(ptr<ScriptFuncDesc> func) const -> unique_d
         return MakeBorrowedScriptFuncDesc(func);
     }
 
-    return make_unique_del_ptr(func, [owner = std::move(owner)](ptr<ScriptFuncDesc> desc) noexcept { ignore_unused(desc); });
+    return make_unique_del_ptr(func, [owner = std::move(owner)](ptr<const ScriptFuncDesc> desc) noexcept { ignore_unused(desc); });
 }
 
 NativeScriptValueStorage::NativeScriptValueStorage(ptr<EngineMetadata> meta, nptr<const NativeScriptFuncRegistry> funcs) noexcept :
@@ -200,12 +200,12 @@ auto NativeScriptValueStorage::Decode(data_reader& reader, const ComplexTypeDesc
         return ptr<void> {&dict};
     }
     case ComplexTypeKind::Callback: {
-        nptr<ScriptFuncDesc> func {NativeScriptHandleToPointer<ScriptFuncDesc>(reader.read<uint64_t>())};
+        nptr<const ScriptFuncDesc> func {NativeScriptHandleToPointer<const ScriptFuncDesc>(reader.read<uint64_t>())};
         FO_VERIFY_AND_THROW(func, "Native script callback argument is null");
 
         // The engine may keep the callback past the call, so a library function goes out with a share of it
-        unique_del_ptr<ScriptFuncDesc> desc {_funcs ? _funcs->Share(func.as_ptr()) : MakeBorrowedScriptFuncDesc(func.as_ptr())};
-        auto& slot {std::get<unique_del_nptr<ScriptFuncDesc>>(_items.emplace_back(unique_del_nptr<ScriptFuncDesc>(std::move(desc))))};
+        unique_del_ptr<const ScriptFuncDesc> desc {_funcs ? _funcs->Share(func.as_ptr()) : MakeBorrowedScriptFuncDesc(func.as_ptr())};
+        auto& slot {std::get<unique_del_nptr<const ScriptFuncDesc>>(_items.emplace_back(unique_del_nptr<const ScriptFuncDesc>(std::move(desc))))};
         return ptr<void> {&slot};
     }
     case ComplexTypeKind::DictOfArray:
@@ -242,14 +242,7 @@ auto NativeScriptValueStorage::MakeOutput(const ComplexTypeDesc& type) -> ptr<vo
 auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> value) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(value)};
-
-        // A returned list may be the last owner of its entities, and it is gone before the copy is encoded
-        if (entity) {
-            _heldEntities.emplace_back(entity.as_ptr().hold_ref());
-        }
-
-        return AllocateHandle(entity);
+        return HoldHandle(NativeDataProvider::ReadTypedHandleSlot<Entity>(value));
     }
     if (IsNativeScriptFieldRefType(type)) {
         nptr<DynamicRefTypeInstance> instance {NativeDataProvider::ReadTypedHandleSlot<DynamicRefTypeInstance>(value)};
@@ -276,7 +269,7 @@ auto NativeScriptValueStorage::CopySimple(const BaseTypeDesc& type, ptr<void> va
 auto NativeScriptValueStorage::DecodeSimple(data_reader& reader, const BaseTypeDesc& type) -> ptr<void>
 {
     if (IsNativeScriptHandleType(type)) {
-        return AllocateHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
+        return HoldHandle(NativeScriptHandleToPointer<Entity>(reader.read<uint64_t>()));
     }
     if (IsNativeScriptFieldRefType(type)) {
         return AllocateRefValue(ReadNativeScriptRefTypeValue(reader, type, _meta->Hashes, *_meta));
@@ -358,6 +351,15 @@ auto NativeScriptValueStorage::AllocateBytes(size_t size) -> ptr<uint8_t>
     memory::fill(bytes, 0, size);
     _items.emplace_back(std::move(buffer));
     return bytes;
+}
+
+auto NativeScriptValueStorage::HoldHandle(nptr<Entity> entity) -> ptr<void>
+{
+    if (entity) {
+        _heldEntities.emplace_back(entity.hold_ref());
+    }
+
+    return AllocateHandle(entity);
 }
 
 auto NativeScriptValueStorage::AllocateHandle(nptr<Entity> entity) -> ptr<void>

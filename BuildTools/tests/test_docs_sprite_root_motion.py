@@ -133,7 +133,7 @@ class SpriteRootMotionDocumentationTests(unittest.TestCase):
         self.assertIn("!GetMap()->GetField(check_hex).MoveBlocked", critter)
         self.assertIn("PathFinding::NormalizeStandingPlace(hex, hex_offset, GetMultihex(), GetMap()->GetSize(), is_movable)", critter)
         self.assertIn("GeometryHelper::NormalizeHexOffset(hex, hex_offset, map_size, can_enter)", path_finding)
-        self.assertIn("NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, const function<bool(mpos)>& is_movable)", geometry)
+        self.assertIn("NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, FO_LTA_NO_SCRIPTS const function<bool(mpos)>& is_movable)", geometry)
         self.assertIn('TEST_CASE("NormalizeHexOffset")', tests)
         self.assertIn('SECTION("A blocked target hex leaves the position untouched")', tests)
         self.assertIn('SECTION("Positions outside the map are refused before the predicate runs")', tests)

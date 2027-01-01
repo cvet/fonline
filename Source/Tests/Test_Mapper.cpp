@@ -3164,21 +3164,27 @@ TEST_CASE("MapperKeepsEditsWhoseDrawingFails")
 
 TEST_CASE("MapperDestroysAMapThatFailsWhileItIsLoaded")
 {
-    int32_t failures {};
+    int32_t mesh_changes {};
     bool fail {true};
     auto settings {MakeMapperTestSettings()};
     auto mapper {safe_alloc::make_refcounted<MapperEngine>(&settings, MakeMapperTestResources(), &GetApp()->MainWindow)};
     auto shutdown {scope_exit([&mapper]() noexcept { safe_call([&mapper] { mapper->Shutdown(); }); })};
 
-    // Adjacent tiles are merged after the file has been read, and the merge runs a failing project callback
+    // Adjacent tiles are merged after the file has been read. The last step of the merge makes two more tiles alike,
+    // so the merge is not over when it says so, and the load refuses the map
     auto registrar {mapper->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)};
     REQUIRE(registrar);
     auto mesh {registrar->FindProperty("MultihexMesh")};
     REQUIRE(mesh);
-    mesh->AddPostSetter([&failures, &fail](nptr<Entity>, ptr<const Property>) {
-        if (fail) {
-            failures++;
-            throw GenericException("Mesh callback failed");
+    mesh->AddPostSetter([&mesh_changes, &fail](nptr<Entity> entity, ptr<const Property>) {
+        mesh_changes++;
+
+        if (fail && mesh_changes == 2) {
+            auto tile {entity.dyn_cast<ItemHexView>()};
+            FO_VERIFY_AND_THROW(tile, "A mesh belongs to an item of a map");
+            auto other_tile {tile->GetMap()->GetItem(ident_t {25})};
+            FO_VERIFY_AND_THROW(other_tile, "The tile to change is not on the map");
+            other_tile->SetLightDistance(7);
         }
     });
 
@@ -3189,9 +3195,9 @@ TEST_CASE("MapperDestroysAMapThatFailsWhileItIsLoaded")
 
     // A map that is released without being destroyed reports every entity it still holds
     string worn {MakeCritterBlock(20, CRITTER_A, 12, 12) + MakeItemBlock(21, SCENERY_A, 0, 0, "Ownership = CritterInventory\nCritterId = 20")};
-    string tiles {MakeItemBlock(22, TILE_A, 5, 5) + MakeItemBlock(23, TILE_A, 6, 5)};
-    CHECK_THROWS_AS(mapper->LoadMapFromText("FailedLoad", "FailedLoad.fomap", MakeMapText(worn + tiles)), GenericException);
-    CHECK(failures == 1);
+    string tiles {MakeItemBlock(22, TILE_A, 5, 5) + MakeItemBlock(23, TILE_A, 6, 5) + MakeItemBlock(24, TILE_A, 15, 15, "LightDistance = 7") + MakeItemBlock(25, TILE_A, 16, 15, "LightDistance = 9")};
+    CHECK_THROWS_AS(mapper->LoadMapFromText("FailedLoad", "FailedLoad.fomap", MakeMapText(worn + tiles)), VerificationException);
+    CHECK(mesh_changes >= 2);
     CHECK(exception_reports == 0);
     CHECK(mapper->LoadedMaps.empty());
 
@@ -3974,6 +3980,32 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         CHECK(held_map->IsDestroyed());
         CHECK_FALSE(mapper->IsMapDirty(held_map));
         CHECK_FALSE(mapper->GetCurMap());
+    }
+
+    SECTION("FailingPostSetterLeavesTheEditInPlace")
+    {
+        auto primary {map->GetItem(ident_t {20})};
+        REQUIRE(primary);
+        auto prop {primary->GetProperties()->GetRegistrar()->FindProperty("AuthoringNumber")};
+        REQUIRE(prop);
+        prop->AddPostSetter([](nptr<Entity>, ptr<const Property>) { throw GenericException("Deliberate failure behind the store"); });
+
+        CHECK(mapper->ApplyEntityPropertyText(primary, prop, "30"));
+        CHECK(primary->GetProperties()->SavePropertyToText(prop) == "30");
+        CHECK(mapper->IsMapDirty(map));
+    }
+
+    SECTION("RefusedValueEndsTheEdit")
+    {
+        auto primary {map->GetItem(ident_t {20})};
+        REQUIRE(primary);
+        auto prop {primary->GetProperties()->GetRegistrar()->FindProperty("AuthoringNumber")};
+        REQUIRE(prop);
+        string prev_text {primary->GetProperties()->SavePropertyToText(prop)};
+        prop->AddSetter([](nptr<Entity>, ptr<const Property>, PropertyRawData&) { throw GenericException("Deliberate refusal of the value"); });
+
+        CHECK_THROWS_WITH(mapper->ApplyEntityPropertyText(primary, prop, "30"), Catch::Matchers::ContainsSubstring("Deliberate refusal"));
+        CHECK(primary->GetProperties()->SavePropertyToText(prop) == prev_text);
     }
 
     SECTION("DestroyingAnotherPreparedSiblingSkipsItsLaterCommit")

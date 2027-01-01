@@ -729,7 +729,7 @@ void asCScriptObject::CallDestructor()
 
 				for(;;)
 				{
-					r = ctx->Execute();
+					r = objType->engine->ExecuteScriptDestructor ? objType->engine->ExecuteScriptDestructor(ctx) : ctx->Execute(); // (FOnline Patch)
 
 					// If the script tries to suspend itself just restart it
 					if( r != asEXECUTION_SUSPENDED )

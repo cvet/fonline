@@ -3,6 +3,8 @@
 
 #include "ServerHooks.h"
 
+#include "WorldChangeBan.h"
+
 FO_BEGIN_NAMESPACE
 
 auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item) const noexcept -> bool
@@ -14,7 +16,10 @@ auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item) const noexc
     bool visible {};
 
     // Removal and destruction ask as well, and a project error must not stop them
-    safe_call([&] { visible = _inventoryItemVisibility(item); });
+    safe_call([&] {
+        WorldChangeBan change_ban {};
+        visible = _inventoryItemVisibility(item);
+    });
 
     return visible;
 }
@@ -25,6 +30,7 @@ auto ServerHooks::CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> 
         return CritterVisibilityMode::Full;
     }
 
+    WorldChangeBan change_ban {};
     return _critterVisibility(map, observer, target);
 }
 
@@ -34,6 +40,7 @@ auto ServerHooks::CheckItemVisibility(ptr<const Map> map, ptr<const Critter> obs
         return true;
     }
 
+    WorldChangeBan change_ban {};
     return _itemVisibility(map, observer, item);
 }
 
@@ -43,6 +50,7 @@ auto ServerHooks::CheckViewMapCritterVisibility(ptr<const Map> map, nptr<const E
         return CritterVisibilityMode::Full;
     }
 
+    WorldChangeBan change_ban {};
     return _viewMapCritterVisibility(map, context, hex, target);
 }
 
@@ -52,6 +60,7 @@ auto ServerHooks::CheckViewMapItemVisibility(ptr<const Map> map, nptr<const Enti
         return true;
     }
 
+    WorldChangeBan change_ban {};
     return _viewMapItemVisibility(map, context, hex, item);
 }
 

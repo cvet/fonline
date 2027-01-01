@@ -17,40 +17,75 @@ FO_USING_NAMESPACE();
 
 #if FO_WINDOWS
 static constexpr std::chrono::milliseconds SERVICE_STOP_POLL_INTERVAL {1};
-static wchar_t ServiceName[32] {L"FOnlineServer"};
-#endif
+static constexpr DWORD SERVICE_PENDING_WAIT_HINT_MS {600000};
+static constexpr wchar_t ServiceName[] {L"FOnlineServer"};
 
+// Shared by the thread of the service and the control handler, which Windows calls on the main thread
 struct ServerServiceAppData
 {
-    refcount_nptr<ServerEngine> Server {};
-    thread ServerThread {};
-    uint32_t LastState {};
-    uint32_t CheckPoint {};
-#if FO_WINDOWS
-    SERVICE_STATUS_HANDLE FOServiceStatusHandle {};
-#endif
+    mutex StatusLocker {};
+    SERVICE_STATUS_HANDLE FOServiceStatusHandle FO_TSA_GUARDED_BY(StatusLocker) {};
+    uint32_t LastState FO_TSA_GUARDED_BY(StatusLocker) {SERVICE_START_PENDING};
+    uint32_t CheckPoint FO_TSA_GUARDED_BY(StatusLocker) {};
 };
 FO_GLOBAL_DATA(ServerServiceAppData, Data);
 
-#if FO_WINDOWS
 static VOID WINAPI FOServiceCtrlHandler(DWORD opcode);
 static void SetFOServiceStatus(uint32_t state);
 
-static auto GetServiceServer() -> ptr<ServerEngine>
+// InitApp may run only once in a process, so main leaves it to the service, which knows the arguments of its start as well
+static void InitServiceApp(DWORD argc, LPTSTR* argv)
 {
-    FO_VERIFY_AND_THROW(Data->Server, "Server engine is not created");
-    return Data->Server;
+    size_t arg_count {numeric_cast<size_t>(argc)};
+    auto service_argv {make_nptr(argv)};
+    FO_VERIFY_AND_THROW(arg_count == 0 || service_argv, "Service argument vector is null with a non-zero argument count");
+
+    vector<string> arg_storage {};
+
+    // The first argument is the name of the service
+    for (size_t i {1}; i < arg_count; ++i) {
+        auto service_arg {make_nptr(service_argv[i])};
+        FO_VERIFY_AND_THROW(service_arg, "Service argument string is null");
+        arg_storage.emplace_back(strex().parse_wide_char(service_arg));
+    }
+
+    // The registered command line comes first, so the arguments of this start win over it, except for
+    // Common.UserWritablePath, whose first value counts
+    ProgramArgs program_args {0, nullptr};
+    vector<CommandLineArg> arg_pointers {};
+
+    for (CommandLineArg arg : program_args.GetArgs()) {
+        arg_pointers.emplace_back(arg);
+    }
+    for (string& arg : arg_storage) {
+        arg_pointers.emplace_back(arg.data());
+    }
+
+    CommandLineArgs service_args {arg_pointers};
+    InitApp(service_args, AppInitFlags::PrebakeResources);
 }
 
+// The whole life of the server. Its own try block reports a failure before the server is destroyed
 static void ServerEntry()
 {
+    auto settings {make_ptr(&GetApp()->Settings)};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(settings, GetServerResources(*settings))};
+
     try {
-        auto settings {make_ptr(&GetApp()->Settings)};
-        Data->Server = safe_alloc::make_refcounted<ServerEngine>(settings, GetServerResources(*settings));
-        auto server {GetServiceServer()};
-        GetApp()->WaitForRequestedQuit();
+        while (!server->IsStarted() && !server->IsStartingError() && !GetApp()->IsQuitRequested()) {
+            coarse_sleep(SERVICE_STOP_POLL_INTERVAL);
+        }
+
+        if (server->IsStarted()) {
+            SetFOServiceStatus(SERVICE_RUNNING);
+            GetApp()->WaitForRequestedQuit();
+        }
+        else if (server->IsStartingError()) {
+            logging::write(logging::type::error, "Server startup failed, shutting down");
+            GetApp()->RequestQuit(false);
+        }
+
         server->Shutdown();
-        Data->Server.reset();
     }
     catch (const std::exception& ex) {
         exceptions::report_and_exit(ex);
@@ -62,60 +97,30 @@ static void ServerEntry()
 
 static VOID WINAPI FOServiceStart(DWORD argc, LPTSTR* argv)
 {
-    FO_TRACE_ZONE(App);
-
     try {
-        size_t arg_count {numeric_cast<size_t>(argc)};
-        auto service_argv {make_nptr(argv)};
-        FO_VERIFY_AND_THROW(arg_count == 0 || service_argv, "Service argument vector is null with a non-zero argument count");
+        // Windows wants the first report at once and InitApp may take minutes, so what the report needs is created here
+        (void)global_data::create();
 
-        vector<string> arg_storage {vector<string>(arg_count)};
+        SERVICE_STATUS_HANDLE status_handle {::RegisterServiceCtrlHandlerW(ServiceName, FOServiceCtrlHandler)};
 
-        for (size_t i {0}; i < arg_count; ++i) {
-            auto service_arg {make_nptr(service_argv[i])};
-            FO_VERIFY_AND_THROW(service_arg, "Service argument string is null");
-            arg_storage[i] = strex().parse_wide_char(service_arg);
-        }
+        FO_VERIFY_AND_THROW(status_handle != nullptr, "Windows did not register the control handler of the service", ::GetLastError());
 
-        vector<CommandLineArg> arg_pointers {};
-        arg_pointers.reserve(arg_count);
+        {
+            scoped_lock locker {Data->StatusLocker};
 
-        for (string& arg : arg_storage) {
-            arg_pointers.emplace_back(arg.data());
-        }
-
-        CommandLineArgs service_args {arg_pointers};
-        InitApp(service_args, AppInitFlags::PrebakeResources);
-
-        Data->FOServiceStatusHandle = ::RegisterServiceCtrlHandlerW(ServiceName, FOServiceCtrlHandler);
-
-        if (Data->FOServiceStatusHandle == nullptr) {
-            return;
+            Data->FOServiceStatusHandle = status_handle;
         }
 
         SetFOServiceStatus(SERVICE_START_PENDING);
+        InitServiceApp(argc, argv);
 
-        Data->ServerThread = run_thread("ServerService", ServerEntry);
+        // Windows calls this function by a pointer, so it asks itself whether the server may change the world
+        WorldChangeBan::VerifyInactive();
+        ServerEntry();
 
-        while (true) {
-            if (Data->Server) {
-                auto server {GetServiceServer()};
-
-                if (server->IsStarted() || server->IsStartingError()) {
-                    break;
-                }
-            }
-
-            coarse_sleep(SERVICE_STOP_POLL_INTERVAL);
-        }
-
-        auto server {GetServiceServer()};
-        if (server->IsStarted()) {
-            SetFOServiceStatus(SERVICE_RUNNING);
-        }
-        else {
-            SetFOServiceStatus(SERVICE_STOPPED);
-        }
+        // Windows may end the process at any moment after the report, so the log is complete before it
+        logging::set_async_writing(false);
+        SetFOServiceStatus(SERVICE_STOPPED);
     }
     catch (const std::exception& ex) {
         exceptions::report_and_exit(ex);
@@ -138,15 +143,22 @@ int main(int argc, char** argv)
 #endif
 
     try {
+#if FO_WINDOWS
+        if (args.GetSettingValue(CommandLineSettings::ServerServiceStart).has_value()) {
+            // Start, with a copy of the name because the table wants changeable text
+            wstring service_name {ServiceName};
+            SERVICE_TABLE_ENTRY dispatch_table[] {{service_name.data(), FOServiceStart}, {nullptr, nullptr}};
+            BOOL connected {::StartServiceCtrlDispatcherW(dispatch_table)};
+            FO_VERIFY_AND_THROW(connected != FALSE, "Windows did not start this process as a service", ::GetLastError());
+
+            exit_app(GetApp()->GetRequestedQuitSuccess());
+        }
+#endif
+
         InitApp(args, AppInitFlags::PrebakeResources);
 
 #if FO_WINDOWS
-        if (args.GetSettingValue(CommandLineSettings::ServerServiceStart).has_value()) {
-            // Start
-            constexpr SERVICE_TABLE_ENTRY dispatch_table[] {{ServiceName, FOServiceStart}, {nullptr, nullptr}};
-            ::StartServiceCtrlDispatcherW(dispatch_table);
-        }
-        else if (args.GetSettingValue(CommandLineSettings::ServerServiceDelete).has_value()) {
+        if (args.GetSettingValue(CommandLineSettings::ServerServiceDelete).has_value()) {
             // Delete
             SC_HANDLE manager {::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS)};
             if (manager == nullptr) {
@@ -256,16 +268,9 @@ int main(int argc, char** argv)
 static VOID WINAPI FOServiceCtrlHandler(DWORD opcode)
 {
     try {
-        if (opcode == SERVICE_CONTROL_STOP) {
+        if (opcode == SERVICE_CONTROL_STOP || opcode == SERVICE_CONTROL_SHUTDOWN) {
             SetFOServiceStatus(SERVICE_STOP_PENDING);
-
             GetApp()->RequestQuit();
-
-            if (Data->ServerThread.joinable()) {
-                Data->ServerThread.join();
-            }
-
-            SetFOServiceStatus(SERVICE_STOPPED);
         }
         else {
             SetFOServiceStatus(0);
@@ -281,6 +286,18 @@ static VOID WINAPI FOServiceCtrlHandler(DWORD opcode)
 
 static void SetFOServiceStatus(uint32_t state)
 {
+    // Held until Windows has the report, so the reports of both threads arrive in the order of the states
+    scoped_lock locker {Data->StatusLocker};
+
+    // The handler may be called before its handle is stored, and nothing may follow the end of the service
+    if (Data->FOServiceStatusHandle == nullptr || Data->LastState == SERVICE_STOPPED) {
+        return;
+    }
+    // A guard only: the service takes no stop before RUNNING is reported, so a start cannot be stopped
+    if (Data->LastState == SERVICE_STOP_PENDING && state == SERVICE_RUNNING) {
+        return;
+    }
+
     if (state == 0) {
         state = Data->LastState;
     }
@@ -298,10 +315,16 @@ static void SetFOServiceStatus(uint32_t state)
     status.dwControlsAccepted = 0;
 
     if (state == SERVICE_RUNNING) {
-        status.dwControlsAccepted = SERVICE_ACCEPT_STOP;
+        status.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
     }
     if (state != SERVICE_RUNNING && state != SERVICE_STOPPED) {
         status.dwCheckPoint = ++Data->CheckPoint;
+        status.dwWaitHint = SERVICE_PENDING_WAIT_HINT_MS;
+    }
+    // The other server applications give the same result with their exit code
+    if (state == SERVICE_STOPPED && !GetApp()->GetRequestedQuitSuccess()) {
+        status.dwWin32ExitCode = ERROR_SERVICE_SPECIFIC_ERROR;
+        status.dwServiceSpecificExitCode = 1;
     }
 
     ::SetServiceStatus(Data->FOServiceStatusHandle, &status);

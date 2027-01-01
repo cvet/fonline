@@ -117,10 +117,8 @@ static void SqliteMemShutdown(void* app_data)
 
 void DataBaseSQLite::InitializeRuntime()
 {
-    static std::once_flag once {};
-    static int32_t init_result {SQLITE_OK};
-
-    std::call_once(once, [] {
+    // The first caller sets the library up, and all others wait for the answer
+    static const int32_t init_result {[]() -> int32_t {
         sqlite3_mem_methods methods {};
         methods.xMalloc = &SqliteMemMalloc;
         methods.xFree = &SqliteMemFree;
@@ -133,12 +131,11 @@ void DataBaseSQLite::InitializeRuntime()
         int32_t config {sqlite3_config(SQLITE_CONFIG_MALLOC, &methods)};
 
         if (config != SQLITE_OK) {
-            init_result = config;
-            return;
+            return config;
         }
 
-        init_result = sqlite3_initialize();
-    });
+        return sqlite3_initialize();
+    }()};
 
     FO_VERIFY_AND_THROW(init_result == SQLITE_OK, "Can't initialize SQLite", init_result);
 }
@@ -155,7 +152,7 @@ public:
     auto operator=(const DbSQLite&) = delete;
     auto operator=(DbSQLite&&) noexcept = delete;
 
-    explicit DbSQLite(ptr<DataBaseSettings> db_settings, string_view storage_dir, DataBasePanicCallback panic_callback) :
+    explicit DbSQLite(ptr<DataBaseSettings> db_settings, string_view storage_dir, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback) :
         DataBaseImpl(db_settings, std::move(panic_callback)),
         _storageDir {fs::make_writable_path(db_settings->Common.UserWritablePath, storage_dir)}
     {

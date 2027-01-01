@@ -76,8 +76,10 @@ auto NetworkServer::ConnectionRegistry::TrackConnection(shared_ptr<NetworkServer
     return false;
 }
 
-NetworkServerConnection::NetworkServerConnection(ptr<ServerNetworkSettings> settings) :
-    _settings {settings}
+NetworkServerConnection::NetworkServerConnection(ptr<ServerNetworkSettings> settings, NetworkPeerAddress peer) :
+    _settings {settings},
+    _host {std::move(peer.Host)},
+    _port {peer.Port}
 {
 }
 
@@ -168,7 +170,7 @@ void NetworkServerConnection::Disconnect()
     // A previous transport-only request leaves notification for the next ordinary disconnect.
     // Nested closure must finish before its pending callback can be consumed
     if (_transportCloseComplete.load()) {
-        DisconnectCallback disconnect_callback {std::move(_disconnectCallback)};
+        FO_LTA_NO_SCRIPTS DisconnectCallback disconnect_callback {std::move(_disconnectCallback)};
         _disconnectCallback = {};
 
         if (disconnect_callback) {
@@ -205,6 +207,36 @@ auto NetworkServerConnection::SendCallback() -> vector<uint8_t>
     return _sendCallback();
 }
 
+auto NetworkServerConnection::StartOutput() noexcept -> bool
+{
+    return _outputState.exchange(OutputState::Requested) == OutputState::Idle;
+}
+
+auto NetworkServerConnection::TakeOutput() -> vector<uint8_t>
+{
+    auto stop_guard {scope_fail([this]() noexcept { StopOutput(); })};
+
+    while (true) {
+        _outputState = OutputState::Busy;
+        vector<uint8_t> batch {SendCallback()};
+
+        if (!batch.empty()) {
+            return batch;
+        }
+
+        OutputState expected {OutputState::Busy};
+
+        if (_outputState.compare_exchange_strong(expected, OutputState::Idle)) {
+            return {};
+        }
+    }
+}
+
+void NetworkServerConnection::StopOutput() noexcept
+{
+    _outputState = OutputState::Idle;
+}
+
 void NetworkServerConnection::ReceiveCallback(const_span<uint8_t> buf)
 {
     scoped_lock locker {_receiveLocker};
@@ -226,10 +258,8 @@ class DummyNetConnection : public NetworkServerConnection
 {
 public:
     explicit DummyNetConnection(ptr<ServerNetworkSettings> settings, NetworkServer::DummyConnectionState state) :
-        NetworkServerConnection(settings)
+        NetworkServerConnection(settings, {.Host = "Dummy"})
     {
-        _host = "Dummy";
-
         if (state == NetworkServer::DummyConnectionState::Disconnected) {
             Disconnect();
         }

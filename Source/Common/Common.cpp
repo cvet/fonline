@@ -16,7 +16,7 @@ struct InterthreadData
 };
 FO_GLOBAL_DATA(InterthreadData, Interthread);
 
-bool IsTestingInProgress {};
+std::atomic_bool IsTestingInProgress {};
 
 auto CommandLineArgs::GetSettingValue(string_view name, optional<string_view> implicit_value) const -> optional<string_view>
 {

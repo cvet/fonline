@@ -465,6 +465,12 @@ public:
 	asRETURNCONTEXTFUNC_t   returnCtxFunc;
 	void                   *ctxCallbackParam;
 
+	// (FOnline Patch) When set, it executes the prepared destructor of a script class, which runs wherever the last reference goes
+	int (*ExecuteScriptDestructor)(asIScriptContext *ctx);
+
+	// (FOnline Patch) When set, only a full cycle searches for cyclic garbage, because the search reads what the scripts of other threads change
+	bool SearchGarbageApart;
+
 	// User data
 	asCArray<asPWORD>       userData;
 

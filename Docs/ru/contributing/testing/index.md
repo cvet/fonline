@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"b12fd971674154ba3b196dc09c24af5ef916197bcb17bc150d7b023c98351004"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"83a5b5c82b1c82c4d1e56874723ed951bd80c8ae943cc5c5e2f101fb343e910f"} -->
 > Документация принадлежит движку. Страница описывает тестовое приложение движка, сгенерированные цели тестов и покрытия, а также группы наборов `Source/Tests/Test_*.cpp` по областям ответственности. Полный список файлов тестов содержит сгенерированная [опись исходников](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Назначение
@@ -134,6 +134,14 @@ Engine/BuildTools/validate.sh android-arm64-client linux-client linux-server
 ```bash
 Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
 Engine/BuildTools/validate.sh linux-newest-clang
+```
+
+Задача `entity-lifetime` запускает одноимённый валидатор: он настраивает сервер Linux с AngelScript и нативными скриптами, генерирует код, больше ничего не собирает и через libclang доказывает, что код сервера обращается к сущностям только под их блокировками и пока они живы ([время жизни и покрытие сущностей](../coding-contracts/entity-lifetime.md)). С `--self-check` она ещё и показывает, что доказательство замечает пропажу блокировок и проверок. Исходники проверочного проекта она тоже читает: движок вызывает хуки, которые определяет только проект. Файлы Managed-бэкенда не проверяются: заголовков его среды выполнения там нет, поэтому проект, который включает Managed-скрипты, проверяет их в своём CI. Задача выполняется при `all`, и её можно выбрать вручную через `job: entity-lifetime`. Чтобы повторить её на машине с Ubuntu:
+
+```bash
+Engine/BuildTools/prepare-workspace.sh linux-packages
+python3 -m pip install "clang==21.1.7"
+Engine/BuildTools/validate.sh entity-lifetime
 ```
 
 Задача `examples` выполняет запускаемые примеры от начала до конца, а не только проверяет их статически. На `ubuntu-24.04` и `windows-2025` она связывает каждый пример с рабочей копией так, как описано в README примера, и запускает `Examples/MinimalMultiplayer/validate.py` и `Examples/MechanicsSandbox/validate.py`: конфигурацию по предустановке для текущей машины, сборку сервера, клиента и сборщика ресурсов, принудительную сборку ресурсов и smoke-сценарии примера через средство запуска игровых тестов. Варианты для Linux устанавливают Ninja для предустановки `linux` и собирают в два параллельных задания, как и остальные сборки Linux на раннерах GitHub. Упавший вариант выгружает отчёты smoke-сценариев (`Workspace/*smoke*`, `Build/*/*smoke*`) как артефакт. Задача выполняется при `all`, и её можно выбрать вручную через `job: examples`.

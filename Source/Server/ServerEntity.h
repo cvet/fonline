@@ -29,23 +29,21 @@ public:
     [[nodiscard]] auto GetEngine() const noexcept -> ptr<const ServerEngine>;
     [[nodiscard]] auto GetEngine() noexcept -> ptr<ServerEngine>;
     [[nodiscard]] auto IsInitCalled() const noexcept -> bool;
-    [[nodiscard]] auto IsPersistent() const noexcept -> bool;
+    [[nodiscard]] FO_LTA_ACCEPTS_DESTROYED auto IsPersistent() const noexcept -> bool;
     [[nodiscard]] auto IsExplicitlyPersistent() const noexcept -> bool;
     [[nodiscard]] auto GetEntityLock() const noexcept -> nptr<EntityLock>;
-    [[nodiscard]] auto GetParent() -> refcount_nptr<ServerEntity>;
-    [[nodiscard]] auto GetParent() const -> refcount_nptr<const ServerEntity>;
+    [[nodiscard]] FO_LTA_HOLDER_COVER auto GetParent() -> refcount_nptr<ServerEntity>;
+    [[nodiscard]] FO_LTA_HOLDER_COVER auto GetParent() const -> refcount_nptr<const ServerEntity>;
 
     template<typename T>
-    [[nodiscard]] auto GetParent() -> refcount_nptr<T>
+    [[nodiscard]] FO_LTA_HOLDER_COVER auto GetParent() -> refcount_nptr<T>
     {
-        FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
         return GetParentRaw().dyn_cast<T>();
     }
 
     template<typename T>
-    [[nodiscard]] auto GetParent() const -> refcount_nptr<const T>
+    [[nodiscard]] FO_LTA_HOLDER_COVER auto GetParent() const -> refcount_nptr<const T>
     {
-        FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
         return GetParentRaw().dyn_cast<const T>();
     }
 
@@ -55,7 +53,7 @@ public:
     using Entity::MarkAsUnloading;
 
     // Unchecked parent accessor — for the lock machinery only
-    [[nodiscard]] refcount_nptr<ServerEntity> GetParentRaw() const noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
+    [[nodiscard]] FO_LTA_HOLDER_COVER refcount_nptr<ServerEntity> GetParentRaw() const noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
 
     // Return an owning handle to the entity that should be auto-widened into the SyncContext alongside this
     // one, outside of the parent-chain. Owning, because the caller reads the link before covering its target
@@ -63,29 +61,36 @@ public:
     [[nodiscard]] virtual auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity>;
 
     void ValidateAccess() const override;
+    void RetainAccess() override;
 
     void SetInitCalled() noexcept;
+    // A shared lock is a part of another entity, which this one then keeps in memory
     void SetEntityLock(nptr<EntityLock> lock) noexcept;
-    void SetParent(nptr<ServerEntity> parent) noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
+    // A new holder is refused until the entity has left the old one, and for good when the entity holds it
+    void SetParent(nptr<ServerEntity> parent) FO_TSA_EXCLUDES(_parentLinkLocker);
 
 protected:
     ServerEntity(ptr<ServerEngine> engine, ident_t id, ptr<const PropertyRegistrar> registrar, nptr<const Properties> props, nptr<const Properties> base_props) noexcept;
 
     auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult override;
+    void ReleaseTimeEvents() noexcept override;
+    void VerifyDetached() const noexcept override;
 
-    ptr<ServerEngine> _engine;
+    FO_LTA_ANY_THREAD ptr<ServerEngine> _engine;
 
 private:
     void SetId(ident_t id) noexcept; // Invoked by EntityManager
     void SetPersistent(bool persistent) noexcept; // Invoked by EntityManager
-    void SetExplicitlyPersistent(bool explicitly_persistent); // Invoked by EntityManager
+    FO_LTA_BEFORE_DESTRUCTION void SetExplicitlyPersistent(bool explicitly_persistent); // Invoked by EntityManager
 
-    ident_t _id;
+    std::atomic<ident_t> _id;
     bool _initCalled {};
     bool _isPersistent {};
-    mutable nptr<EntityLock> _entityLock {};
+    FO_LTA_ANY_THREAD mutable nptr<EntityLock> _entityLock {};
+    FO_LTA_ANY_THREAD refcount_nptr<ServerEntity> _entityLockOwner {}; // The entity that a shared lock belongs to
     mutable atomic_mutex _parentLinkLocker {};
-    std::atomic<ServerEntity*> _parent {};
+    FO_LTA_HOLDER_COVER std::atomic<ServerEntity*> _parent {};
+    std::atomic_int32_t _heldEntities {}; // How many entities have this one as their parent
 };
 
 class CustomEntity : public ServerEntity, public EntityProperties
@@ -95,7 +100,6 @@ public:
         ServerEntity(engine, id, registrar, props, base_props),
         EntityProperties(*GetInitRef())
     {
-        FO_VALIDATE_ENTITY(NONE);
     }
 
     [[nodiscard]] auto GetName() const noexcept -> string_view override;
@@ -108,7 +112,6 @@ public:
         CustomEntity(engine, id, registrar, proto->GetProperties(), proto->GetProperties()),
         EntityWithProto(proto)
     {
-        FO_VALIDATE_ENTITY(NONE);
     }
 
     [[nodiscard]] auto GetName() const noexcept -> string_view override;

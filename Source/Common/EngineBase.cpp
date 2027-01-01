@@ -14,11 +14,10 @@ static constexpr size_t SCRIPT_OVERRUN_LOG_MAX_ENTRIES {256};
 
 static void WriteScriptOverrunSummary(const ScriptOverrunLogRecord& summary, int64_t window_seconds);
 
-static auto CreateEngineBuiltinTypes() -> unordered_map<string_view, void (*)(BaseTypeDesc&)>
+struct EngineBaseData
 {
-    unordered_map<string_view, void (*)(BaseTypeDesc&)> builtin_types {};
-
-    builtin_types = {//
+    // Plain function pointers: every entry is a captureless initializer, so the table needs no wrapper
+    FO_LTA_NO_SCRIPTS const unordered_map<string_view, void (*)(BaseTypeDesc&)> BuiltinTypes {//
         {"int8",
             [](BaseTypeDesc& type) {
                 type.IsInt = true;
@@ -114,14 +113,6 @@ static auto CreateEngineBuiltinTypes() -> unordered_map<string_view, void (*)(Ba
              type.IsEntity = true;
              type.IsObject = true;
          }}};
-
-    return builtin_types;
-}
-
-struct EngineBaseData
-{
-    // Plain function pointers: every entry is a captureless initializer, so the table needs no wrapper
-    unordered_map<string_view, void (*)(BaseTypeDesc&)> BuiltinTypes {CreateEngineBuiltinTypes()};
 };
 FO_GLOBAL_DATA(EngineBaseData, Data);
 
@@ -685,6 +676,7 @@ auto EngineMetadata::ResolveDocumentProto(hstring owner, hstring target, const A
             if (auto function {functions->second.find(target)}; function != functions->second.end()) {
                 FO_VERIFY_AND_THROW(function->second.Callback, "Proto migrator is not bound", owner, target, function->second.Name);
 
+                WorldChangeBan change_ban {};
                 auto replacement {function->second.Callback(target, document)};
 
                 if (replacement.has_value() && *replacement != target) {
@@ -738,7 +730,8 @@ auto EngineMetadata::RegisterBaseType(string_view type_str) -> ptr<BaseTypeDesc>
     type.HashedName = Hashes.to_hashed_string(type_str);
 
     if (auto it {Data->BuiltinTypes.find(type_str)}; it != Data->BuiltinTypes.end()) {
-        it->second(type);
+        FO_LTA_NO_SCRIPTS const auto& setup_builtin_type {it->second};
+        setup_builtin_type(type);
     }
     else if (auto it2 {_enumsUnderlyingType.find(type_str)}; it2 != _enumsUnderlyingType.end()) {
         type.IsEnum = true;
@@ -1307,6 +1300,7 @@ BaseEngine::~BaseEngine()
 {
     // All script producers have stopped. Include the unfinished tick without waiting for another frame
     int64_t partial_seconds {_scriptOverrunLogTimer.get_duration().seconds()};
+    scoped_lock locker {_scriptOverrunLogLocker};
 
     for (const ScriptOverrunLogRecord& record : _scriptOverrunLog) {
         if (record.Repeats != 0) {

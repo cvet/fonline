@@ -17,34 +17,47 @@ FO_BEGIN_NAMESPACE
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 107
 
-extern bool IsTestingInProgress;
+extern std::atomic_bool IsTestingInProgress;
 
 #define FO_DEFERRED // Lambda annotation
 
-// Every entity method declares its call-time preconditions with FO_VALIDATE_ENTITY(<flags>); the FO_VE_CHECK_*
-// macros below name each flag and what it does on violation
-class Entity;
-inline void ValidateEntityAccess(nptr<const Entity> entity);
+// Marks of the entity lifetime analysis (LTA), empty in every ordinary build. The audit treats all entities as unchecked
+// after a call that runs scripts, see the native source audit guide
+#ifndef FO_LTA_ENABLED
+#define FO_LTA_ENABLED 0
+#endif
 
-#define FO_VE_CHECK_LOCKED ValidateEntityAccess(this);
-#define FO_VE_CHECK_NOT_DESTROYING FO_VERIFY_AND_THROW(!this->IsDestroying(), "Entity method called while the entity is being destroyed", this->GetName());
-#define FO_VE_CHECK_NOT_DESTROYED FO_STRONG_ASSERT(!this->IsDestroyed(), "Entity method called on an already destroyed entity", this->GetName());
-#define FO_VE_CHECK_NONE
-#define FO_VE_DISPATCH(flag) FO_CONCAT(FO_VE_CHECK_, flag)
-
-// Bounded variadic dispatch (1..3 flags); the FO_VE_EXPAND wrapper keeps it correct on the MSVC preprocessor
-#define FO_VE_EXPAND(x) x
-#define FO_VE_NARGS(...) FO_VE_EXPAND(FO_VE_NARGS_IMPL(__VA_ARGS__, 3, 2, 1))
-#define FO_VE_NARGS_IMPL(_1, _2, _3, N, ...) N
-#define FO_VE_FOREACH_1(m, a) m(a)
-#define FO_VE_FOREACH_2(m, a, b) m(a) m(b)
-#define FO_VE_FOREACH_3(m, a, b, c) m(a) m(b) m(c)
-#define FO_VE_FOREACH(m, ...) FO_VE_EXPAND(FO_CONCAT(FO_VE_FOREACH_, FO_VE_NARGS(__VA_ARGS__))(m, __VA_ARGS__))
-
-#define FO_VALIDATE_ENTITY(...) FO_VE_FOREACH(FO_VE_DISPATCH, __VA_ARGS__)
-
-// Explicit-entity access check (validates a passed-in entity argument rather than `this`)
-#define FO_VALIDATE_ENTITY_ACCESS_VALUE(entity) ValidateEntityAccess(entity)
+#if FO_LTA_ENABLED
+#define FO_LTA_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]] // Function: reaches scripts; `--mode apply` writes it
+#define FO_LTA_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]] // Function object: runs no script able to destroy entities
+#define FO_LTA_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter, or method for its entity: the function checks it itself
+#define FO_LTA_BEFORE_DESTRUCTION [[clang::annotate("fo::before_destruction")]] // Method: gives its entity something new, so its destruction must not have begun
+#define FO_LTA_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
+#define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: its destruction never begins, only its memory has to be held
+#define FO_LTA_LOCKS_ITSELF [[clang::annotate("fo::locks_itself")]] // Entity class: its own lock is taken around each use of its data
+#define FO_LTA_ENTITY_STORAGE [[clang::annotate("fo::entity_storage")]] // Class or field of an entity: only its lock protects it; with a mutex, a change takes both
+#define FO_LTA_ANY_THREAD [[clang::annotate("fo::any_thread")]] // Field: never changes once others see the entity; a callback takes the locks it needs
+#define FO_LTA_FIXED_HOLDER [[clang::annotate("fo::fixed_holder")]] // Entity class: never moves to another holder
+#define FO_LTA_WORLD_LOCKED [[clang::annotate("fo::world_locked")]] // Function or callback parameter: runs with every entity locked
+#define FO_LTA_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
+#define FO_LTA_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
+#define FO_LTA_HOLDER_COVER __attribute__((annotate("fo::holder_cover"))) // Function or field: covered by the holder of its entity
+#else
+#define FO_LTA_RUNS_SCRIPTS
+#define FO_LTA_NO_SCRIPTS
+#define FO_LTA_ACCEPTS_DESTROYED
+#define FO_LTA_BEFORE_DESTRUCTION
+#define FO_LTA_OWNS_DESTRUCTION
+#define FO_LTA_NEVER_DESTROYED
+#define FO_LTA_LOCKS_ITSELF
+#define FO_LTA_ENTITY_STORAGE
+#define FO_LTA_ANY_THREAD
+#define FO_LTA_FIXED_HOLDER
+#define FO_LTA_WORLD_LOCKED
+#define FO_LTA_REQUIRES_COVER
+#define FO_LTA_PROVIDES_COVER
+#define FO_LTA_HOLDER_COVER
+#endif
 
 // Strong signed 64-bit identity token whose zero value is false and whose ordering compares the stored value
 // value: Signed 64-bit identity payload; zero represents an empty identity
@@ -237,11 +250,11 @@ public:
 
 private:
     using Callback = function<void()>;
-    explicit EventUnsubscriberCallback(Callback cb) noexcept :
+    explicit EventUnsubscriberCallback(FO_LTA_NO_SCRIPTS Callback cb) noexcept :
         _unsubscribeCallback {std::move(cb)}
     {
     }
-    Callback _unsubscribeCallback {};
+    FO_LTA_NO_SCRIPTS Callback _unsubscribeCallback {};
 };
 
 class EventUnsubscriber final
@@ -338,7 +351,7 @@ public:
     auto operator=(EventDispatcher&&) noexcept -> EventDispatcher& = default;
     ~EventDispatcher() = default;
 
-    auto operator()(Args&&... args) -> EventDispatcher&
+    FO_LTA_RUNS_SCRIPTS auto operator()(Args&&... args) -> EventDispatcher&
     {
         if (!_observer->_subscriberCallbacks.empty()) {
             for (auto& cb : _observer->_subscriberCallbacks) {
@@ -585,10 +598,8 @@ inline auto operator==(const ComplexTypeDesc& left, const ComplexTypeDesc& right
     return left.Kind == right.Kind && left.BaseType == right.BaseType && left.KeyType == right.KeyType && left.CallbackArgs == right.CallbackArgs && left.IsMutable == right.IsMutable;
 }
 
-// Synchronization-cover markers for script exports. All expand to nothing: the compiler never sees them, codegen
-// does
-#define FO_REQUIRES_COVER
-#define FO_PROVIDES_COVER
+// More synchronization-cover markers for script exports: like FO_LTA_REQUIRES_COVER and FO_LTA_PROVIDES_COVER above, they
+// reach codegen and never the compiler
 #define FO_RETURNS_PARENT
 #define FO_RETURNS_ANCESTOR
 
@@ -636,7 +647,7 @@ struct MethodDesc
     bool ReadOnly {};
 
     // A downward accessor: the entities it returns live under its receiver in the sync hierarchy, so the receiver's
-    // cover already covers them. Declared with FO_PROVIDES_COVER before the return type
+    // cover already covers them. Declared with FO_LTA_PROVIDES_COVER before the return type
     bool ReturnProvidesCover {};
 
     // An upward accessor: it returns the receiver's sync-hierarchy parent (FO_RETURNS_PARENT) or some ancestor
@@ -675,7 +686,7 @@ enum class RemoteCallAudience : uint8_t
 };
 
 template<typename Fn>
-void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
+void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -757,7 +768,7 @@ void VisitBaseTypePrimitive(void* p, const BaseTypeDesc& type, const Fn& fn)
 }
 
 template<typename Fn>
-void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, const Fn& fn)
+void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS const Fn& fn)
 {
     FO_VERIFY_AND_THROW(p, "Value pointer is null");
 
@@ -839,7 +850,7 @@ void VisitBaseTypePrimitive(const void* p, const BaseTypeDesc& type, const Fn& f
 }
 
 template<typename Fn>
-decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, Fn&& fn)
+decltype(auto) VisitBaseTypePrimitive(ptr<const void> a, ptr<const void> b, const BaseTypeDesc& type, FO_LTA_NO_SCRIPTS Fn&& fn)
 {
     if (type.IsBool) {
         return fn(*cast_from_void<const bool*>(a.get()), *cast_from_void<const bool*>(b.get()));
@@ -945,7 +956,14 @@ private:
 
 // Interthread communication between server and client
 using InterthreadDataCallback = function<void(span<const uint8_t>)>;
-using InterthreadListener = copyable_function<InterthreadDataCallback(InterthreadDataCallback)>;
+
+// What a client leaves with a listener. The server calls it while it holds locks, so it only takes the bytes
+struct InterthreadClientEnd
+{
+    FO_LTA_NO_SCRIPTS InterthreadDataCallback Receive {};
+};
+
+using InterthreadListener = copyable_function<InterthreadDataCallback(InterthreadClientEnd)>;
 
 // One table for the process, keyed by virtual port, so an embedded client finds the server running beside it.
 // Listeners are handed out by copy and called outside the table's lock

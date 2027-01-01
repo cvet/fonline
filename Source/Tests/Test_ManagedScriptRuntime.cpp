@@ -66,6 +66,10 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
     properties.emplace_back(vector<string_view> {"Critter", "Server", "CritterProperty=>any[]", "RuntimeEnumGroups", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeManagedMigrated", "Mutable", "Persistent"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeAngelScriptMigrated", "Mutable", "Persistent"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeCounts", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32", "RuntimeFatalValue", "Mutable"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeShiftingCounts", "Virtual"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "int32[]", "RuntimeSharedCounts", "Mutable"});
 
     return BakerTests::MakeMetadataBlob({
         {"Setting", {{"PackagedProbe.Value", "int64"}}},
@@ -84,7 +88,7 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
 class ManagedRuntimeTestResources final
 {
 public:
-    explicit ManagedRuntimeTestResources(vector<uint8_t> server_metadata = MakeRuntimeCallbackMetadata()) :
+    explicit ManagedRuntimeTestResources(vector<uint8_t> server_metadata = MakeRuntimeCallbackMetadata(), string_view extra_script = {}) :
         Root {std::filesystem::temp_directory_path() / fs::make_path(strex("FOnlineManagedRuntimeTest_{}_{}", platform::get_current_process_id_str(), nanotime::now().milliseconds()).str())},
         ServerMetadata {std::move(server_metadata)}
     {
@@ -102,11 +106,22 @@ public:
         BakerTests::OverrideSetting(Rig->Settings.Baking.BakeOutput, fs::path_to_string(Root / "Baking"));
         BakerTests::OverrideSetting(Rig->Settings.ManagedScript.GeneratedDir, fs::path_to_string(Root / "Generated"));
         BakerTests::OverrideSetting(Rig->Settings.ManagedScript.ProjectName, string {"RuntimeProbe"});
-        BakerTests::OverrideSetting(Rig->Settings.ManagedScript.Dirs,
-            vector<string> {
-                fs::path_to_string(engine_root / "Source/Scripting/Managed/CoreScripts"),
-                fs::path_to_string(engine_root / "Source/Tests/Fixtures"),
-            });
+
+        vector<string> script_dirs {
+            fs::path_to_string(engine_root / "Source/Scripting/Managed/CoreScripts"),
+            fs::path_to_string(engine_root / "Source/Tests/Fixtures"),
+        };
+
+        if (!extra_script.empty()) {
+            std::filesystem::path extra_script_dir {Root / "ExtraScripts"};
+            bool extra_script_dir_created {fs::create_directories(fs::path_to_string(extra_script_dir))};
+            REQUIRE(extra_script_dir_created);
+            bool extra_script_written {fs::write_file(fs::path_to_string(extra_script_dir / "ExtraScript.cs"), extra_script)};
+            REQUIRE(extra_script_written);
+            script_dirs.emplace_back(fs::path_to_string(extra_script_dir));
+        }
+
+        BakerTests::OverrideSetting(Rig->Settings.ManagedScript.Dirs, std::move(script_dirs));
 
         Rig->AddBakedFile("Metadata.fometa-server", ServerMetadata);
         Rig->AddBakedFile("Metadata.fometa-client", BakerTests::MakeEmptyMetadataBlob());
@@ -410,6 +425,41 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
         REQUIRE(non_null_echo);
         REQUIRE(non_null_echo.Call(critter));
         CHECK(non_null_echo.GetResult() == critter);
+    }
+
+    // The call holds the result for these callers, since its managed wrapper may be collected before they read it
+    for (int32_t backend_index : {ScriptSystemBackend::MANAGED_BACKEND_INDEX, ScriptSystemBackend::NATIVE_BACKEND_INDEX}) {
+        class ScriptCallerAccessor final : public DataAccessor
+        {
+        public:
+            explicit ScriptCallerAccessor(int32_t backend_index) noexcept :
+                _backendIndex {backend_index}
+            {
+            }
+
+            [[nodiscard]] auto GetBackendIndex() const noexcept -> int32_t override { return _backendIndex; }
+
+        private:
+            int32_t _backendIndex;
+        };
+
+        ScriptCallerAccessor accessor {backend_index};
+        auto candidates {server->FindFuncCandidates(name("EchoCritter"))};
+        REQUIRE(candidates.size() == 1);
+
+        nptr<Entity> passed_entity {critter};
+        nptr<Entity> returned_entity {};
+        bool fail {false};
+        array<ptr<void>, 2> args_data {make_ptr(passed_entity.get_pp()).void_cast(), make_ptr(&fail).void_cast()};
+        FuncCallData call {.Accessor = &accessor};
+        call.ArgsData = args_data;
+        call.RetData = make_ptr(returned_entity.get_pp()).void_cast();
+        candidates.front()->Call(call);
+        CHECK(returned_entity == critter);
+
+        int32_t held_refs {critter->GetRefCount()};
+        call.RetValueOwner.Reset();
+        CHECK(critter->GetRefCount() < held_refs);
     }
 
     auto update_string {server->FindFunc<void, ptr<Critter>, ptr<Critter>, string&>(name("UpdateString"))};
@@ -795,6 +845,399 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
     }
 }
 
+// Writes properties of critters that end, or would end, before the engine stores the value
+static constexpr string_view DESTROYED_OWNER_SCRIPT {R"(namespace EngineTests;
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using FOnline;
+
+public static class DestroyedOwnerProbe
+{
+#if SERVER
+    private static int LaterSetterCalls;
+
+    // Tries to destroy its critter when the engine asks for the size of the value
+    private sealed class FatalDictionary : Dictionary<sbyte, long>, ICollection
+    {
+        private readonly Critter Owner;
+
+        internal FatalDictionary(Critter owner)
+        {
+            Owner = owner;
+        }
+
+        int ICollection.Count
+        {
+            get
+            {
+                Game.DestroyCritter(Owner);
+                return Count;
+            }
+        }
+    }
+
+    [ModuleInit]
+    internal static void Init()
+    {
+        // A later registration runs first, so the setter that destroys the critter stands before the counting one
+        Game.AddPropertySetter(CritterProperty.RuntimeFatalValue,
+                               (Critter owner, ref int value) =>
+                               {
+                                   LaterSetterCalls++;
+                               });
+        Game.AddPropertySetter(CritterProperty.RuntimeFatalValue,
+                               (Critter owner, ref int value) =>
+                               {
+                                   Game.DestroyCritter(owner);
+                               });
+    }
+
+    [CallableFromNative]
+    internal static int GetLaterSetterCalls() => LaterSetterCalls;
+
+    [CallableFromNative]
+    internal static string WriteFatalValue(Critter owner)
+    {
+        return Attempt(() => owner.RuntimeNumbers = new FatalDictionary(owner) { { 1, 10 } });
+    }
+
+    [CallableFromNative]
+    internal static string WriteThroughFatalSetter(Critter owner)
+    {
+        return Attempt(() => owner.RuntimeFatalValue = 10);
+    }
+
+    // Tries one of the ways a script has to write a property on a critter that has been destroyed
+    [CallableFromNative]
+    internal static string WriteDestroyed(Critter owner, int way)
+    {
+        CritterCallback_ProbeComponent component = owner.Callback_Probe;
+        Game.DestroyCritter(owner);
+
+        return way switch {
+            0 => Attempt(() => owner.Runtime_Plain_Underscore = 10),
+            1 => Attempt(() => owner.RuntimeStoredText = "late"),
+            2 => Attempt(() => owner.RuntimeCounts = new List<int> { 10 }),
+            3 => Attempt(() => owner.RuntimeTexts = new List<string> { "late" }),
+            4 => Attempt(() => owner.RuntimeNumbers = new Dictionary<sbyte, long> { { 1, 10 } }),
+            5 => Attempt(() => owner.SetAsInt(CritterProperty.Runtime_Plain_Underscore, 10)),
+            6 => Attempt(() => owner.SetAsAny(CritterProperty.Runtime_Plain_Underscore, "10")),
+            7 => Attempt(() => component.Transform_Value = 10),
+            _ => throw new InvalidOperationException("Unknown way to write a property"),
+        };
+    }
+
+    // Answers with the refusal, or with nothing when the engine took the value
+    private static string Attempt(Action write)
+    {
+        try {
+            write();
+            return string.Empty;
+        }
+        catch (InvalidOperationException exception) {
+            return exception.GetType().Name + "|" + exception.Message;
+        }
+    }
+#endif
+}
+)"};
+
+TEST_CASE("ManagedScriptWritesNoPropertyOfADestroyedEntity", "[managed][scripting][property]")
+{
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), DESTROYED_OWNER_SCRIPT};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto name {[&server](string_view method) { return server->Hashes.to_hashed_string(strex("DestroyedOwnerProbe::{}", method).str()); }};
+    auto write_fatal_value {server->FindFunc<string, ptr<Critter>>(name("WriteFatalValue"))};
+    auto write_through_fatal_setter {server->FindFunc<string, ptr<Critter>>(name("WriteThroughFatalSetter"))};
+    auto later_setter_calls {server->FindFunc<int32_t>(name("GetLaterSetterCalls"))};
+    auto write_destroyed {server->FindFunc<string, ptr<Critter>, int32_t>(name("WriteDestroyed"))};
+    REQUIRE(write_fatal_value);
+    REQUIRE(write_through_fatal_setter);
+    REQUIRE(later_setter_calls);
+    REQUIRE(write_destroyed);
+
+    auto registrar {server->GetPropertyRegistrar("Critter")};
+    REQUIRE(registrar);
+    auto component_marker {registrar->FindProperty("Callback_Probe")};
+    REQUIRE(component_marker);
+
+    auto create_critter {[&]() -> refcount_ptr<Critter> {
+        auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false).hold_ref()};
+        critter->SetValueAsInt(component_marker, 1);
+        return critter;
+    }};
+    auto check_refused {[&](ptr<const Critter> critter, string_view prop_name, string_view refusal, string_view reason) {
+        INFO(strex("{}: {}", prop_name, refusal).str());
+        CHECK(refusal.starts_with("NativeCallException|"));
+        CHECK(refusal.find(reason) != string_view::npos);
+
+        auto prop {registrar->FindProperty(prop_name)};
+        REQUIRE(prop);
+        CHECK(std::ranges::all_of(critter->GetProperties()->GetRawData(prop), [](uint8_t byte) { return byte == 0; }));
+    }};
+
+    // The value itself runs script code while it is converted, and the engine relies on the world it has checked before
+    auto converted_critter {create_critter()};
+    REQUIRE(write_fatal_value.Call(converted_critter));
+    CHECK_FALSE(converted_critter->IsDestroying());
+    check_refused(converted_critter, "RuntimeNumbers", write_fatal_value.GetResult(), "Entities cannot be added, moved or destroyed");
+
+    auto reacting_critter {create_critter()};
+    REQUIRE(write_through_fatal_setter.Call(reacting_critter));
+    CHECK(reacting_critter->IsDestroyed());
+    check_refused(reacting_critter, "RuntimeFatalValue", write_through_fatal_setter.GetResult(), "destroyed the entity before the value was stored");
+    REQUIRE(later_setter_calls.Call());
+    CHECK(later_setter_calls.GetResult() == 0);
+
+    // What the script writes, in the order of its ways to do it
+    array<string_view, 8> written_props {"Runtime_Plain_Underscore", "RuntimeStoredText", "RuntimeCounts", "RuntimeTexts", "RuntimeNumbers", "Runtime_Plain_Underscore", "Runtime_Plain_Underscore", "Callback_Probe.Transform_Value"};
+
+    for (size_t way {0}; way < written_props.size(); way++) {
+        auto ended_critter {create_critter()};
+        REQUIRE(write_destroyed.Call(ended_critter, numeric_cast<int32_t>(way)));
+        CHECK(ended_critter->IsDestroyed());
+        check_refused(ended_critter, written_props[way], write_destroyed.GetResult(), "Managed entity target is destroyed");
+    }
+}
+
+static constexpr string_view SILENT_EXCEPTION_SCRIPT {R"(namespace EngineTests;
+
+using System;
+using FOnline;
+
+public static class SilentExceptionProbe
+{
+#if SERVER
+    // Fails instead of answering what has happened
+    private sealed class SilentException : Exception
+    {
+        public override string Message => throw new SilentException();
+
+        public override string ToString() => throw new SilentException();
+    }
+
+    [CallableFromNative]
+    internal static void ThrowSilently() => throw new SilentException();
+
+    [CallableFromNative]
+    internal static int Answer() => 42;
+
+    // The engine reports the failure of the write with a text that no managed string can hold
+    [CallableFromNative]
+    internal static string WriteText(Critter owner)
+    {
+        try {
+            owner.RuntimeStoredText = "text";
+            return "Written";
+        }
+        catch (InvalidOperationException exception) {
+            return exception.GetType().Name;
+        }
+    }
+#endif
+}
+)"};
+
+TEST_CASE("ManagedCallsReportFailuresWithoutAReadableText", "[managed][scripting]")
+{
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SILENT_EXCEPTION_SCRIPT};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto throw_silently {server->FindFunc<void>(server->Hashes.to_hashed_string("SilentExceptionProbe::ThrowSilently"))};
+    auto answer {server->FindFunc<int32_t>(server->Hashes.to_hashed_string("SilentExceptionProbe::Answer"))};
+    auto write_text {server->FindFunc<string, ptr<Critter>>(server->Hashes.to_hashed_string("SilentExceptionProbe::WriteText"))};
+    REQUIRE(throw_silently);
+    REQUIRE(answer);
+    REQUIRE(write_text);
+
+    string report {};
+    auto prev_callback {exceptions::get_callback()};
+    exceptions::set_callback([&report](string_view message, const stack_trace::catched_data&, bool) { report = string(message); });
+    auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+    CHECK_FALSE(throw_silently.Call());
+    INFO(report);
+    CHECK(report.find("SilentException") != string::npos);
+
+    REQUIRE(answer.Call());
+    CHECK(answer.GetResult() == 42);
+
+    auto registrar {server->GetPropertyRegistrar("Critter")};
+    REQUIRE(registrar);
+    auto stored_text {registrar->FindProperty("RuntimeStoredText")};
+    REQUIRE(stored_text);
+    stored_text->AddPostSetter([](nptr<Entity>, ptr<const Property>) { throw GenericException("\xC4\xE0 is not valid UTF-8"); });
+
+    auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
+    REQUIRE(write_text.Call(critter));
+    CHECK(write_text.GetResult() == "NativeCallException");
+}
+
+static constexpr string_view SHIFTING_LIST_SCRIPT {R"(namespace EngineTests;
+
+using System.Collections.Generic;
+using FOnline;
+
+public static class ShiftingListProbe
+{
+#if SERVER
+    [CallableFromNative]
+    internal static List<int> ReadCounts(Critter owner) => owner.RuntimeShiftingCounts;
+
+    [CallableFromNative]
+    internal static List<int> ReadSharedCounts() => Game.RuntimeSharedCounts;
+#endif
+}
+)"};
+
+// Every read of a virtual list runs its getter, so a script has to get the answer of a single one
+TEST_CASE("ManagedVirtualListIsReadOnce", "[managed][scripting][property]")
+{
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto read_counts {server->FindFunc<vector<int32_t>, ptr<Critter>>(server->Hashes.to_hashed_string("ShiftingListProbe::ReadCounts"))};
+    REQUIRE(read_counts);
+    auto registrar {server->GetPropertyRegistrar("Critter")};
+    REQUIRE(registrar);
+    auto prop {registrar->FindProperty("RuntimeShiftingCounts")};
+    REQUIRE(prop);
+
+    // The lengths that the reads find one after another, the last of them for all further ones
+    auto lengths {GENERATE(vector<size_t> {200, 400}, vector<size_t> {200, 150}, vector<size_t> {100, 400}, vector<size_t> {0, 200})};
+    size_t reads {};
+
+    prop->SetGetter([&](nptr<Entity>, ptr<const Property>) -> PropertyRawData {
+        size_t length {lengths[std::min(reads, lengths.size() - 1)]};
+        reads++;
+
+        vector<int32_t> values(length, numeric_cast<int32_t>(length));
+        PropertyRawData prop_data {};
+        prop_data.Set(values.data(), values.size() * sizeof(int32_t));
+        return prop_data;
+    });
+    auto reset_getter {scope_exit([prop]() noexcept { prop->SetGetter({}); })};
+
+    auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
+    REQUIRE(read_counts.Call(critter));
+    CHECK(read_counts.GetResult() == vector<int32_t>(lengths.front(), numeric_cast<int32_t>(lengths.front())));
+    CHECK(reads == 1);
+    server->CrMngr.DestroyCritter(critter);
+}
+
+// Any thread may write a property of the engine, so a list can change its length after the script has made room for it
+TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scripting][property]")
+{
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto read_counts {server->FindFunc<vector<int32_t>>(server->Hashes.to_hashed_string("ShiftingListProbe::ReadSharedCounts"))};
+    REQUIRE(read_counts);
+    auto registrar {server->GetPropertyRegistrar("Game")};
+    REQUIRE(registrar);
+    auto prop {registrar->FindProperty("RuntimeSharedCounts")};
+    REQUIRE(prop);
+
+    // All of them but the last are over the room on the stack, so they are read a second time
+    static constexpr array<size_t, 4> LENGTHS {200, 400, 150, 0};
+    std::atomic_bool stop_writing {};
+    std::atomic_bool write_failed {};
+    std::atomic_size_t writes {};
+
+    std::thread writer {[&] {
+        try {
+            while (!stop_writing.load()) {
+                size_t length {LENGTHS[writes.load() % LENGTHS.size()]};
+                vector<int32_t> values(length, numeric_cast<int32_t>(length));
+                PropertyRawData prop_data {};
+                prop_data.Set(values.data(), values.size() * sizeof(int32_t));
+
+                server->LockForPropertyAccess();
+                auto unlock_property {scope_exit([&server]() noexcept { server->UnlockForPropertyAccess(); })};
+                server->GetPropertiesForEdit()->SetValue(prop, prop_data);
+                writes.fetch_add(1);
+            }
+        }
+        catch (const std::exception&) {
+            write_failed.store(true);
+        }
+    }};
+    auto stop_writer {scope_exit([&]() noexcept {
+        stop_writing.store(true);
+        writer.join();
+    })};
+
+    while (writes.load() == 0 && !write_failed.load()) {
+        std::this_thread::yield();
+    }
+
+    size_t wrong_lists {};
+    size_t failed_calls {};
+
+    for (size_t i {0}; i < 20000; i++) {
+        if (!read_counts.Call()) {
+            failed_calls++;
+            continue;
+        }
+
+        vector<int32_t> counts {read_counts.GetResult()};
+        bool length_is_known {vec_exists(LENGTHS, counts.size())};
+        bool is_whole {std::ranges::all_of(counts, [&counts](int32_t count) { return numeric_cast<size_t>(count) == counts.size(); })};
+
+        if (!length_is_known || !is_whole) {
+            wrong_lists++;
+        }
+    }
+
+    CHECK(failed_calls == 0);
+    CHECK(wrong_lists == 0);
+    CHECK_FALSE(write_failed.load());
+    CHECK(writes.load() != 0);
+}
+
 #if FO_ANGELSCRIPT_SCRIPTING
 static auto MakeMixedMigrationScript(const FileSystem& metadata_resources) -> vector<uint8_t>
 {
@@ -1146,10 +1589,9 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
         REQUIRE(start.Call(mode));
         uint32_t id {start.GetResult()};
         scheduled_delays.clear();
-        auto events {server->GetTimeEvents()};
-        REQUIRE(events);
-        auto found {std::ranges::find_if(*events, [id](const auto& event) { return event->Id == id; })};
-        REQUIRE(found != events->end());
+        auto events {server->TimeEventMngr.GetTimeEvents(server)};
+        auto found {std::ranges::find_if(events, [id](const auto& event) { return event->Id == id; })};
+        REQUIRE(found != events.end());
         auto event {*found};
         CHECK(server->TimeEventMngr.CountTimeEvent(server, {}, id) == 1);
         CHECK(server->TimeEventMngr.CountTimeEvent(server, event->FuncName, {}) == 1);
@@ -1259,10 +1701,9 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
         REQUIRE(start_owned);
         REQUIRE(start_owned.Call(owner));
         uint32_t id {start_owned.GetResult()};
-        auto events {owner->GetTimeEvents()};
-        REQUIRE(events);
-        REQUIRE(events->size() == 1);
-        auto event {events->front()};
+        auto events {server->TimeEventMngr.GetTimeEvents(owner)};
+        REQUIRE(events.size() == 1);
+        auto event {events.front()};
         event->FireTime = server->GameTime.GetFrameTime();
         CHECK_FALSE(server->TimeEventMngr.FireAndAdvance(owner, id).has_value());
         scheduled_delays.clear();
@@ -1309,10 +1750,9 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
             auto owner {live_server->CreateCritter(live_server->Hashes.to_hashed_string("UnitTestRat"), false).hold_ref()};
             REQUIRE(live_start.Call(owner));
             uint32_t id {live_start.GetResult()};
-            auto events {owner->GetTimeEvents()};
-            REQUIRE(events);
-            REQUIRE(events->size() == 1);
-            auto event {events->front()};
+            auto events {live_server->TimeEventMngr.GetTimeEvents(owner)};
+            REQUIRE(events.size() == 1);
+            auto event {events.front()};
             live_server->Unlock();
             unlock_live.release();
 
@@ -1391,10 +1831,9 @@ TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]
     REQUIRE(client_finish_frame);
     REQUIRE(client_start.Call(0));
     uint32_t client_id {client_start.GetResult()};
-    auto client_events {client->GetTimeEvents()};
-    REQUIRE(client_events);
-    auto client_found {std::ranges::find_if(*client_events, [client_id](const auto& candidate) { return candidate->Id == client_id; })};
-    REQUIRE(client_found != client_events->end());
+    auto client_events {client->TimeEventMngr.GetTimeEvents(client)};
+    auto client_found {std::ranges::find_if(client_events, [client_id](const auto& candidate) { return candidate->Id == client_id; })};
+    REQUIRE(client_found != client_events.end());
     auto client_event {*client_found};
     client_event->FireTime = client->GameTime.GetFrameTime();
     client->MainLoop();
@@ -1620,7 +2059,7 @@ TEST_CASE("ManagedSnapshotRestoresTimersAndMovementInAFreshSession", "[managed][
             REQUIRE(global);
             (void)server->TimeEventMngr.StartTimeEvent(server.get(), std::move(global), timespan {std::chrono::milliseconds {100}}, {}, {});
             array args {ComplexTypeDesc {.Kind = ComplexTypeKind::Simple, .BaseType = server->GetBaseType("Critter")}};
-            nptr<ScriptFuncDesc> desc {server->FindFunc(server->Hashes.to_hashed_string("ManagedRuntimeProbe::OnSnapshotCritterTimer"), const_span<ComplexTypeDesc> {args})};
+            nptr<const ScriptFuncDesc> desc {server->FindFunc(server->Hashes.to_hashed_string("ManagedRuntimeProbe::OnSnapshotCritterTimer"), const_span<ComplexTypeDesc> {args})};
             REQUIRE(desc);
             (void)server->TimeEventMngr.StartTimeEvent(critter, ScriptFunc<void, ptr<ScriptSelfEntity>> {desc}, timespan {std::chrono::milliseconds {100}}, {}, {});
         }

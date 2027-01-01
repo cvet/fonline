@@ -128,6 +128,8 @@ AppendList(FO_COMMON_SOURCE
     "${FO_ENGINE_ROOT}/Source/Common/EngineBase.h"
     "${FO_ENGINE_ROOT}/Source/Common/Entity.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/Entity.h"
+    "${FO_ENGINE_ROOT}/Source/Common/WorldChangeBan.cpp"
+    "${FO_ENGINE_ROOT}/Source/Common/WorldChangeBan.h"
     "${FO_ENGINE_ROOT}/Source/Common/EntityProtos.cpp"
     "${FO_ENGINE_ROOT}/Source/Common/EntityProtos.h"
     "${FO_ENGINE_ROOT}/Source/Common/EntityProperties.cpp"
@@ -756,4 +758,5 @@ AppendList(FO_TESTS_SOURCE
     "${FO_ENGINE_ROOT}/Source/Tests/Test_NativeScripting.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerEngine.cpp"
     "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerItems.cpp"
-    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp")
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerMapOperations.cpp"
+    "${FO_ENGINE_ROOT}/Source/Tests/Test_ServerReentrantDestruction.cpp")

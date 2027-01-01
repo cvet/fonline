@@ -17,6 +17,14 @@ An ``EnsureEntitySynced`` failure is a caller error (an omitted dependency), not
 something native code may repair. A private trusted registration path may
 capture a newly constructed parentless entity before publication.
 
+Three exact functions wait for a lock all the same: the destruction and the
+unloading of a critter for the map where its finish handlers have left it, and
+the destruction of a map for each of its spectators. No script can name these
+entities beforehand, and a refusal in the middle would leave an entity whose
+destruction never ends. Each of them waits in a nested scope, which gives the
+cover of its caller back, and right after events, whose handlers may have waited
+as well.
+
 The audit builds a conservative C++ call graph from server ``ExportMethod``
 definitions and registered ``FO_SCRIPT_GENERIC`` callbacks through Engine
 server/scripting code and the project native scopes. ``ValidateEntityAccess``
@@ -96,6 +104,14 @@ TRUSTED_FRESH_CAPTURE_CALLER_IDENTITIES = {
     _engine("Source/Server/Server.cpp", "ServerEngine::OnPlayerConnected"),
 }
 
+# Whoever gives an entity a holder, or a critter its player, keeps the cover of its
+# thread complete with these.  They add what the thread covers already, so they
+# take nothing from other threads and wait for nobody
+COVER_KEEPING_TERMINAL_IDENTITIES = {
+    _engine("Source/Server/EntitySync.cpp", "SyncContext::MarkNewAncestorsInCurrentChain"),
+    _engine("Source/Server/EntitySync.cpp", "SyncContext::RetainEntityPairInCurrentChain"),
+}
+
 PROPERTY_LOCK_METHOD_TERMINAL_IDENTITIES = {
     # Property serialization uses the engine singleton lock, not the script's
     # entity cover.  It has its own contract and must not make entity-package
@@ -116,6 +132,7 @@ SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES = {
     # These exact entry points create fresh/infrastructure contexts rather
     # than replacing a script caller's prepared entity cover
     _engine("Source/Server/MapManager.cpp", "MapManager::CreateLocation"),
+    _engine("Source/Server/MapManager.cpp", "MapManager::ReadStaticMap"),
     _engine("Source/Server/Server.cpp", "ServerEngine::OnPlayerConnected"),
     # Script execution needs an empty nested context so explicit Game.Sync /
     # Game.Lock calls have a context to mutate.  Construction alone takes no
@@ -123,11 +140,18 @@ SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES = {
     _engine("Source/Server/Server.cpp", "ServerEngine::RunScriptContext"),
 }
 
+# The exact functions that wait for one lock in a nested scope, with the only call that may do it
+NESTED_WAIT_IDENTITIES = {
+    _engine("Source/Server/CritterManager.cpp", "CritterManager::DestroyCritter"): "ScopedSyncContext::SyncHolder",
+    _engine("Source/Server/MapManager.cpp", "MapManager::DestroyMapInternal"): "ScopedSyncContext::Sync",
+    _engine("Source/Server/Server.cpp", "ServerEngine::UnloadCritter"): "ScopedSyncContext::SyncHolder",
+}
+
 # These are synchronization mechanisms, not every function that happens to
 # wait for unrelated I/O.  EntityLock acquisition and the SyncContext helpers
 # below are exactly where missing entity cover can block, retry, release, or be
-# replaced.  ScopedSyncContext::Sync is inline in EntitySync.h, so it is listed
-# explicitly even though the .cpp function parser has no node for it
+# replaced.  The calls of ScopedSyncContext are inline in EntitySync.h, so they are
+# listed explicitly even though the .cpp function parser has no node for them
 FORBIDDEN_SINKS = {
     "EntityLock::Acquire": "blocking entity-lock acquisition",
     "EntityLock::AcquireShared": "blocking shared entity-lock acquisition",
@@ -138,21 +162,28 @@ FORBIDDEN_SINKS = {
     "EntityLock::TryRegisterDescendantHold": "hidden ancestor-hold acquisition",
     "EntityLock::UnregisterDescendantHold": "ancestor-hold release",
     "ScopedSyncContext::Sync": "nested entity-cover acquisition",
+    "ScopedSyncContext::SyncHolder": "nested entity-cover acquisition",
     "ServerEngine::Lock": "blocking engine/entity-lock acquisition",
     "ServerEngine::SyncWholeWorld": "whole-world entity-cover acquisition",
     "ServerEngine::Unlock": "native sync-context release",
-    "SyncContext::AcquireLocks": "blocking entity-cover acquisition",
-    "SyncContext::AcquireLocksOrderedFair": "blocking entity-cover reacquisition",
     "SyncContext::Activate": "native sync-context activation",
     "SyncContext::Deactivate": "native sync-context deactivation",
+    "SyncContext::GiveThreadCoverAway": "release of the entity cover of the whole thread",
     "SyncContext::LockSingleton": "blocking singleton-lock acquisition",
     "SyncContext::Release": "entity-cover release",
     "SyncContext::ReleaseLocks": "entity-cover release",
     "SyncContext::ReleaseSingletonLocks": "singleton-lock release",
     "SyncContext::SyncEntities": "blocking entity-cover replacement",
+    "SyncContext::SyncEntitiesInTurn": "blocking entity-cover replacement",
     "SyncContext::SyncEntity": "blocking entity-cover replacement",
+    "SyncContext::SyncHolder": "blocking entity-cover replacement",
+    "SyncContext::TakeThreadCoverBack": "blocking entity-cover reacquisition",
     "SyncContext::ValidateAccess": "native cover probing instead of strict access validation",
     "SyncContext::UnlockSingleton": "singleton-lock release",
+    "SyncContext::WidenEntities": "blocking entity-cover acquisition",
+    "SyncContext::YieldLocks": "release and reacquisition of entity cover",
+    "ThreadSyncScope::Close": "native sync-context deactivation",
+    "ThreadSyncScope::Open": "native sync-context activation",
 }
 
 CONTROL_CALLS = {
@@ -1141,7 +1172,7 @@ def mask_deferred_lambda_bodies(function: Function, rules: SyncRules = ENGINE_RU
     lambda_re = re.compile(
         r"\[[^\]\n]*\]\s*"
         r"(?:\([^{};]*\)\s*)?"
-        r"(?:mutable\s*)?(?:noexcept(?:\s*\([^)]*\))?\s*)?"
+        r"(?:mutable\s*)?(?:noexcept(?:\s*\([^)]*\))?\s*)?(?:FO_DEFERRED\s*)?"
         r"(?:->[^{;]+\s*)?\{"
     )
     search_offset = 0
@@ -1209,6 +1240,13 @@ def typed_call_target(call: Call, variable_types: dict[str, str]) -> str | None:
     return f"{owner}::{method}"
 
 
+def may_nest_a_scope(function: Function) -> bool:
+    """Whether a function is one of the reviewed ones that open a lock scope of their own."""
+
+    identity = function_identity(function)
+    return identity in SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES or identity in NESTED_WAIT_IDENTITIES
+
+
 def resolve_calls(
     function: Function,
     functions_by_name: dict[str, list[Function]],
@@ -1225,7 +1263,7 @@ def resolve_calls(
         else function.body
     )
 
-    if function_identity(function) not in SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES:
+    if not may_nest_a_scope(function):
         for declaration in SCOPED_SYNC_CONTEXT_DECL_RE.finditer(scoped_body):
             line = function.body_line + scoped_body.count("\n", 0, declaration.start())
             scoped_lifecycle_sinks.append(
@@ -1347,15 +1385,11 @@ def resolve_calls(
 
         if typed_target is not None and candidates_are_exact_terminals(
             terminal_candidates,
-            PROPERTY_LOCK_METHOD_TERMINAL_IDENTITIES,
+            PROPERTY_LOCK_METHOD_TERMINAL_IDENTITIES | COVER_KEEPING_TERMINAL_IDENTITIES,
         ):
             continue
 
-        if (
-            call.basename == "ScopedSyncContext"
-            and function_identity(function)
-            not in SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES
-        ):
+        if call.basename == "ScopedSyncContext" and not may_nest_a_scope(function):
             scoped_lifecycle_sinks.append(
                 (
                     "ScopedSyncContext::Lifecycle",
@@ -1366,6 +1400,9 @@ def resolve_calls(
             continue
 
         if typed_target in FORBIDDEN_SINKS:
+            if NESTED_WAIT_IDENTITIES.get(function_identity(function)) == typed_target:
+                continue
+
             direct_sinks.append((typed_target, FORBIDDEN_SINKS[typed_target], call.line))
             continue
 
@@ -1446,8 +1483,9 @@ def function_parameter_declarations(function: Function) -> tuple[tuple[str | Non
 
 
 # The cover-retention terminals are the allowed skipped terminals of the main
-# traversal (ValidateEntityAccess / EnsureEntitySynced / EnsureFreshEntitySynced
-# and the exact internal acquisition helpers), so the general no-blocking BFS
+# traversal (ValidateEntityAccess / EnsureEntitySynced / EnsureFreshEntitySynced,
+# those that keep the cover complete after a change of a relation, and the exact
+# internal acquisition helpers), so the general no-blocking BFS
 # never enters their bodies. This narrow set gives them a direct check
 NONBLOCKING_TERMINAL_IDENTITIES = {
     _engine("Source/Common/Entity.h", "ValidateEntityAccess"),
@@ -1455,6 +1493,9 @@ NONBLOCKING_TERMINAL_IDENTITIES = {
     _engine("Source/Server/EntitySync.cpp", "SyncContext::EnsureEntitySynced"),
     _engine("Source/Server/EntitySync.cpp", "SyncContext::EnsureFreshEntitySynced"),
     _engine("Source/Server/EntitySync.cpp", "SyncContext::EnsureEntitySyncedImpl"),
+    _engine("Source/Server/EntitySync.cpp", "SyncContext::MarkAncestors"),
+    _engine("Source/Server/EntitySync.cpp", "SyncContext::MarkNewAncestorsInCurrentChain"),
+    _engine("Source/Server/EntitySync.cpp", "SyncContext::RetainEntityPairInCurrentChain"),
     _engine("Source/Server/EntitySync.cpp", "EntityLock::TryLockStateMutex"),
     _engine("Source/Server/EntitySync.cpp", "EntityLock::UnlockStateMutex"),
     _engine("Source/Server/EntitySync.cpp", "EntityLock::IsEnsureOpCompatible"),
@@ -1472,8 +1513,6 @@ TERMINAL_BLOCKING_CALL_BASENAMES = {
     # blocking entity-lock / singleton / state-mutex acquisition
     "Acquire",
     "AcquireShared",
-    "AcquireLocks",
-    "AcquireLocksOrderedFair",
     "RegisterDescendantHold",
     "LockSingleton",
     "LockStateMutex",
@@ -1483,7 +1522,10 @@ TERMINAL_BLOCKING_CALL_BASENAMES = {
     "Sync",
     "SyncEntity",
     "SyncEntities",
+    "SyncEntitiesInTurn",
+    "SyncHolder",
     "SyncWholeWorld",
+    "WidenEntities",
     # cover / lock release
     "Release",
     "ReleaseShared",
@@ -1508,14 +1550,21 @@ TERMINAL_BLOCKING_BASENAME_RE = re.compile(r"(?i)(sleep|yield|backoff|spin|rollb
 # EnsureEntitySyncedImpl may retry only its exact all-or-nothing internal
 # state-mutex batch. The helper performs bounded yield/sleep back-off after the
 # partial transient state-mutex prefix has been released; the caller's entity
-# cover is never released or replaced. Keep this exception pinned to both the
-# exact terminal identity and helper basename so no other terminal can acquire
-# a general waiting/retry capability
+# cover is never released or replaced. MarkAncestors backs off in the same way
+# while another thread tries a lock that this one covers already. Keep these
+# exceptions pinned to both the exact terminal identity and helper basename so no
+# other terminal can acquire a general waiting/retry capability
 TERMINAL_ALLOWED_BOUNDED_RETRY_CALLS = {
     (
         ENGINE_ORIGIN,
         "Source/Server/EntitySync.cpp",
         "SyncContext::EnsureEntitySyncedImpl",
+        "BackoffBeforeSyncRetry",
+    ),
+    (
+        ENGINE_ORIGIN,
+        "Source/Server/EntitySync.cpp",
+        "SyncContext::MarkAncestors",
         "BackoffBeforeSyncRetry",
     ),
 }
@@ -1531,9 +1580,10 @@ def terminal_body_blocking_violations(
     helpers are allowed terminals of the main traversal, so the general
     no-blocking rule never enters their bodies. This checks the contract
     directly: those exact functions must not block-acquire an entity/state lock
-    or replace/release the caller's cover. The one reviewed exception is
-    EnsureEntitySyncedImpl's bounded back-off between all-or-nothing
-    state-mutex try batches; no entity cover is retained by the failed batch.
+    or replace/release the caller's cover. The reviewed exceptions are the bounded
+    back-off of EnsureEntitySyncedImpl between all-or-nothing state-mutex try
+    batches, where no entity cover is retained by the failed batch, and that of
+    MarkAncestors, which waits only until the failing attempt of another thread is over.
     """
 
     violations: list[EnsureImplementationViolation] = []

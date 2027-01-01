@@ -5,6 +5,173 @@
 
 FO_BEGIN_NAMESPACE
 
+// The handlers of one event. No entity lock protects them, because scripts subscribe to the engine and leave uncovered
+// entities at any time, so they have a lock of their own and a fire runs the handlers it found at its start
+class Entity::EventCallbackList final
+{
+public:
+    EventCallbackList() = default;
+    EventCallbackList(const EventCallbackList&) = delete;
+    EventCallbackList(EventCallbackList&&) noexcept = delete;
+    auto operator=(const EventCallbackList&) = delete;
+    auto operator=(EventCallbackList&&) noexcept = delete;
+    ~EventCallbackList() = default;
+
+    [[nodiscard]] auto IsEmpty() const noexcept -> bool { return _empty.load(std::memory_order_acquire); }
+    [[nodiscard]] auto Capture() const noexcept -> shared_ptr<const vector<EventCallbackData>>;
+
+    // Refuses a second handler in the highest and in the lowest band
+    [[nodiscard]] auto TryAdd(EventCallbackData&& callback) -> bool;
+    void Remove(uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept;
+    void RemoveOwner(uintptr_t subscription_owner) noexcept;
+    // Empties the list. What the handlers hold may subscribe again while it goes, so the caller lets go of them after its locks
+    [[nodiscard]] auto Take() noexcept -> shared_ptr<const vector<EventCallbackData>>;
+
+private:
+    mutable atomic_mutex _locker {};
+    shared_ptr<const vector<EventCallbackData>> _callbacks FO_TSA_GUARDED_BY(_locker) {};
+    std::atomic_bool _empty {true};
+};
+
+class Entity::EventTable final
+{
+public:
+    EventTable() = default;
+    EventTable(const EventTable&) = delete;
+    EventTable(EventTable&&) noexcept = delete;
+    auto operator=(const EventTable&) = delete;
+    auto operator=(EventTable&&) noexcept = delete;
+    ~EventTable() = default;
+
+    [[nodiscard]] auto Find(string_view event_name) noexcept -> nptr<EventCallbackList>;
+
+    auto Ensure(string_view event_name) -> ptr<EventCallbackList>;
+    void Clear() noexcept;
+
+private:
+    shared_mutex _locker {};
+    map<string, EventCallbackList> _lists FO_TSA_GUARDED_BY(_locker) {};
+};
+
+auto Entity::EventCallbackList::Capture() const noexcept -> shared_ptr<const vector<EventCallbackData>>
+{
+    scoped_lock locker {_locker};
+
+    return _callbacks;
+}
+
+auto Entity::EventCallbackList::TryAdd(EventCallbackData&& callback) -> bool
+{
+    // Handlers that nobody else keeps are released after the lock
+    shared_ptr<const vector<EventCallbackData>> replaced {};
+    scoped_lock locker {_locker};
+
+    auto callbacks {_callbacks ? safe_alloc::make_shared<vector<EventCallbackData>>(*_callbacks) : safe_alloc::make_shared<vector<EventCallbackData>>()};
+
+    if (callback.Priority >= EventPriority::Highest && std::ranges::any_of(*callbacks, [](const EventCallbackData& cb) { return cb.Priority >= EventPriority::Highest; })) {
+        return false;
+    }
+    if (callback.Priority <= EventPriority::Lowest && std::ranges::any_of(*callbacks, [](const EventCallbackData& cb) { return cb.Priority <= EventPriority::Lowest; })) {
+        return false;
+    }
+
+    callbacks->emplace_back(std::move(callback));
+
+    // From highest to lowest
+    std::ranges::stable_sort(*callbacks, [](const EventCallbackData& cb1, const EventCallbackData& cb2) { return cb1.Priority > cb2.Priority; });
+
+    replaced = std::move(_callbacks);
+    _callbacks = std::move(callbacks);
+    _empty.store(false, std::memory_order_release);
+    return true;
+}
+
+void Entity::EventCallbackList::Remove(uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
+{
+    shared_ptr<const vector<EventCallbackData>> replaced {};
+    scoped_lock locker {_locker};
+
+    if (!_callbacks) {
+        return;
+    }
+
+    auto callbacks {safe_alloc::make_shared<vector<EventCallbackData>>(*_callbacks)};
+    auto it {std::ranges::find_if(*callbacks, [subscription_ptr, subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner && cb.SubscriptionPtr == subscription_ptr; })};
+
+    if (it == callbacks->end()) {
+        return;
+    }
+
+    callbacks->erase(it);
+
+    bool empty {callbacks->empty()};
+    replaced = std::move(_callbacks);
+    _callbacks = std::move(callbacks);
+    _empty.store(empty, std::memory_order_release);
+}
+
+void Entity::EventCallbackList::RemoveOwner(uintptr_t subscription_owner) noexcept
+{
+    shared_ptr<const vector<EventCallbackData>> replaced {};
+    scoped_lock locker {_locker};
+
+    if (!_callbacks) {
+        return;
+    }
+
+    auto callbacks {safe_alloc::make_shared<vector<EventCallbackData>>(*_callbacks)};
+
+    if (std::erase_if(*callbacks, [subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner; }) == 0) {
+        return;
+    }
+
+    bool empty {callbacks->empty()};
+    replaced = std::move(_callbacks);
+    _callbacks = std::move(callbacks);
+    _empty.store(empty, std::memory_order_release);
+}
+
+auto Entity::EventCallbackList::Take() noexcept -> shared_ptr<const vector<EventCallbackData>>
+{
+    scoped_lock locker {_locker};
+
+    auto callbacks {std::move(_callbacks)};
+    _callbacks.reset();
+    _empty.store(true, std::memory_order_release);
+
+    return callbacks;
+}
+
+auto Entity::EventTable::Find(string_view event_name) noexcept -> nptr<EventCallbackList>
+{
+    shared_lock locker {_locker};
+
+    auto it {_lists.find(event_name)};
+    return it != _lists.end() ? nptr<EventCallbackList> {&it->second} : nullptr;
+}
+
+auto Entity::EventTable::Ensure(string_view event_name) -> ptr<EventCallbackList>
+{
+    scoped_lock locker {_locker};
+
+    if (auto it {_lists.find(event_name)}; it != _lists.end()) {
+        return &it->second;
+    }
+
+    return &_lists.try_emplace(string {event_name}).first->second;
+}
+
+void Entity::EventTable::Clear() noexcept
+{
+    // Goes after the lock, because a subscription to another event of this table takes it
+    vector<shared_ptr<const vector<EventCallbackData>>> released {};
+    shared_lock locker {_locker};
+
+    for (auto& callbacks : _lists | std::views::values) {
+        released.emplace_back(callbacks.Take());
+    }
+}
+
 Entity::Entity(ptr<const PropertyRegistrar> registrar, nptr<const Properties> init_props, nptr<const Properties> base_props) noexcept :
     _props {registrar, base_props}
 {
@@ -59,13 +226,14 @@ auto Entity::TryAddHeldScriptRef() const noexcept -> bool
     return false;
 }
 
-// Decrements only while it is not the last script reference, so no transition is crossed
+// Decrements only while it is not the last script reference, so no transition is crossed.
+// The order is a release: whoever drops the last one frees the entity after everything that was done with it here
 auto Entity::TryReleaseSharedScriptRef() const noexcept -> bool
 {
     int32_t count {_scriptRefCounter.load(std::memory_order_relaxed)};
 
     while (count > 1) {
-        if (_scriptRefCounter.compare_exchange_weak(count, count - 1, std::memory_order_relaxed)) {
+        if (_scriptRefCounter.compare_exchange_weak(count, count - 1, std::memory_order_release, std::memory_order_relaxed)) {
             return true;
         }
     }
@@ -97,22 +265,17 @@ auto Entity::TakeScriptRefs() const noexcept -> int32_t
 
 auto Entity::HasEventCallbacks(string_view event_name) const noexcept -> bool
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end() && !it->second.empty()) {
-            return true;
-        }
-    }
-
-    return false;
+    auto callbacks {FindEventCallbacks(event_name)};
+    return callbacks && !callbacks->IsEmpty();
 }
 
 auto Entity::GetEventSubscriptions(string_view event_name, uintptr_t subscription_owner) const -> small_vector<uintptr_t, 4>
 {
     small_vector<uintptr_t, 4> subscriptions {};
 
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            for (const EventCallbackData& cb : it->second) {
+    if (auto list {FindEventCallbacks(event_name)}) {
+        if (auto callbacks {list->Capture()}) {
+            for (const EventCallbackData& cb : *callbacks) {
                 if (cb.SubscriptionOwner == subscription_owner) {
                     subscriptions.emplace_back(cb.SubscriptionPtr);
                 }
@@ -123,48 +286,50 @@ auto Entity::GetEventSubscriptions(string_view event_name, uintptr_t subscriptio
     return subscriptions;
 }
 
-auto Entity::FindEventCallbacks(string_view event_name) noexcept -> nptr<vector<EventCallbackData>>
+auto Entity::FindEventCallbacks(string_view event_name) const noexcept -> nptr<EventCallbackList>
 {
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            return &it->second;
-        }
+    nptr<EventTable> table {_eventTable.load(std::memory_order_acquire)};
+
+    if (!table) {
+        return nullptr;
     }
 
-    return nullptr;
+    return table->Find(event_name);
 }
 
-auto Entity::EnsureEventCallbacks(string_view event_name) -> ptr<vector<EventCallbackData>>
+auto Entity::EnsureEventCallbacks(string_view event_name) -> ptr<EventCallbackList>
 {
-    FO_VERIFY_AND_THROW(!IsDestroyed(), "Object is already destroyed");
-
-    if (!_events) {
-        _events.emplace();
+    if (nptr<EventTable> table {_eventTable.load(std::memory_order_acquire)}) {
+        return table->Ensure(event_name);
     }
 
-    if (auto it {_events->find(event_name)}; it != _events->end()) {
-        return &it->second;
+    auto created {safe_alloc::make_unique<EventTable>()};
+    EventTable* stored {nullptr};
+
+    // Threads that subscribe at once agree on the table of whichever comes first
+    if (_eventTable.compare_exchange_strong(stored, created.get(), std::memory_order_acq_rel, std::memory_order_acquire)) {
+        return created.release()->Ensure(event_name);
     }
 
-    return &_events->emplace(event_name, vector<EventCallbackData>()).first->second;
+    ptr<EventTable> table {stored};
+    return table->Ensure(event_name);
 }
 
 void Entity::SubscribeEvent(string_view event_name, EventCallbackData&& callback)
 {
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Object is already destroyed");
 
-    auto callbacks {EnsureEventCallbacks(event_name)};
-    SubscribeEvent(callbacks, std::move(callback), event_name);
+    EventPriority priority {callback.Priority};
+
+    if (!EnsureEventCallbacks(event_name)->TryAdd(std::move(callback))) {
+        throw GenericException(priority >= EventPriority::Highest ? "Highest callback already added" : "Lowest callback already added", GetName(), event_name);
+    }
 }
 
 void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
 {
     if (auto callbacks {FindEventCallbacks(event_name)}) {
-        auto it {std::ranges::find_if(*callbacks, [subscription_ptr, subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner && cb.SubscriptionPtr == subscription_ptr; })};
-
-        if (it != callbacks->end()) {
-            callbacks->erase(it);
-        }
+        callbacks->Remove(subscription_ptr, subscription_owner);
     }
 }
 
@@ -172,55 +337,33 @@ void Entity::UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> sub
 {
     if (auto callbacks {FindEventCallbacks(event_name)}) {
         if (subscription_owner.has_value()) {
-            std::erase_if(*callbacks, [owner = subscription_owner.value()](const EventCallbackData& cb) { return cb.SubscriptionOwner == owner; });
+            callbacks->RemoveOwner(subscription_owner.value());
         }
         else {
-            callbacks->clear();
+            auto released {callbacks->Take()};
+            ignore_unused(released);
         }
     }
 }
 
 void Entity::UnsubscribeAllEvents() noexcept
 {
-    _events.reset();
-}
-
-void Entity::ClearAllTimeEvents() noexcept
-{
-    _timeEvents.reset();
+    if (nptr<EventTable> table {_eventTable.load(std::memory_order_acquire)}) {
+        table->Clear();
+    }
 }
 
 auto Entity::FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult
 {
     FO_VERIFY_AND_RETURN_VALUE(!IsDestroyed(), EventResult::ContinueChain, "Destroyed entity tried to fire an event", GetName(), GetTypeName(), GetId(), event_name);
 
-    if (_events) {
-        if (auto it {_events->find(event_name)}; it != _events->end()) {
-            return FireEvent(it->second, call);
+    if (auto list {FindEventCallbacks(event_name)}) {
+        if (auto callbacks {list->Capture()}) {
+            return FireEvent(*callbacks, call);
         }
     }
 
     return EventResult::ContinueChain;
-}
-
-void Entity::SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallbackData&& callback, string_view event_name)
-{
-    FO_VERIFY_AND_THROW(!IsDestroyed(), "Object is already destroyed");
-
-    if (callback.Priority >= EventPriority::Highest && std::ranges::find_if(*callbacks, [](const EventCallbackData& cb) { return cb.Priority >= EventPriority::Highest; }) != callbacks->end()) {
-        throw GenericException("Highest callback already added", GetName(), event_name);
-    }
-
-    if (callback.Priority <= EventPriority::Lowest && std::ranges::find_if(*callbacks, [](const EventCallbackData& cb) { return cb.Priority <= EventPriority::Lowest; }) != callbacks->end()) {
-        throw GenericException("Lowest callback already added", GetName(), event_name);
-    }
-
-    callbacks->emplace_back(std::move(callback));
-
-    std::ranges::stable_sort(*callbacks, [](const EventCallbackData& cb1, const EventCallbackData& cb2) {
-        // From highest to lowest
-        return cb1.Priority > cb2.Priority;
-    });
 }
 
 auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
@@ -233,9 +376,7 @@ auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData&
 
     bool had_exception {false};
 
-    small_vector<EventCallbackData, 4> callbacks_snapshot {small_vector<EventCallbackData, 4>(callbacks.begin(), callbacks.end())};
-
-    for (const auto& cb : callbacks_snapshot) {
+    for (const auto& cb : callbacks) {
         EventResult result {EventResult::ContinueChain};
 
         try {
@@ -281,10 +422,13 @@ void Entity::MarkAsDestroyed() noexcept
 {
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsDestroyed", GetName(), GetTypeName(), GetId());
 
-    UnsubscribeAllEvents();
-    ClearAllTimeEvents();
+    VerifyDetached();
 
+    // A destroyed entity refuses new handlers, so what goes with the present ones leaves none behind
     _lifecycleState.store(LifecycleState::Destroyed, std::memory_order_release);
+
+    UnsubscribeAllEvents();
+    ReleaseTimeEvents();
 }
 
 auto Entity::StoreData(bool with_protected) const -> Properties::StoredData
@@ -446,20 +590,6 @@ void Entity::ClearInnerEntities()
     _innerEntities.reset();
 }
 
-auto Entity::HasTimeEvents() const noexcept -> bool
-{
-    return _timeEvents && !_timeEvents->empty();
-}
-
-auto Entity::EnsureTimeEvents() -> ptr<TimeEventList>
-{
-    if (!_timeEvents) {
-        _timeEvents.emplace();
-    }
-
-    return make_ptr(&*_timeEvents);
-}
-
 EntityEvent::EntityEvent(ptr<Entity> entity, string_view callback_name) noexcept :
     _entity {entity},
     _callbackName {callback_name}
@@ -470,25 +600,30 @@ auto EntityEvent::FireEvent(FuncCallData& call) noexcept -> Entity::EventResult
 {
     FO_VERIFY_AND_RETURN_VALUE(!_entity->IsDestroyed(), Entity::EventResult::ContinueChain, "Destroyed entity tried to fire an entity event", _entity->GetName(), _entity->GetTypeName(), _entity->GetId(), _callbackName);
 
-    nptr<vector<Entity::EventCallbackData>> callbacks {_callbacks.load(std::memory_order_acquire)};
-    FO_STRONG_ASSERT(callbacks, "Entity event fired without cached callbacks", _callbackName);
-    return _entity->FireEvent(*callbacks, call);
+    nptr<Entity::EventCallbackList> list {_callbacks.load(std::memory_order_acquire)};
+    FO_STRONG_ASSERT(list, "Entity event fired without cached callbacks", _callbackName);
+
+    auto callbacks {list->Capture()};
+    return callbacks ? _entity->FireEvent(*callbacks, call) : Entity::EventResult::ContinueChain;
 }
 
 auto EntityEvent::CheckCallbacks() -> bool
 {
     FO_VERIFY_AND_RETURN_VALUE(!_entity->IsDestroyed(), false, "Destroyed entity tried to check callbacks for an event", _entity->GetName(), _entity->GetTypeName(), _entity->GetId(), _callbackName);
 
-    if (auto callbacks {_callbacks.load(std::memory_order_acquire)}; callbacks) {
-        return !callbacks->empty();
+    if (nptr<Entity::EventCallbackList> known {_callbacks.load(std::memory_order_acquire)}) {
+        return !known->IsEmpty();
     }
 
-    if (auto callbacks {_entity->FindEventCallbacks(_callbackName)}) {
-        _callbacks.store(callbacks.get(), std::memory_order_release);
-        return !callbacks->empty();
+    // The engine fires even the events nobody listens to all the time, so each of them finds its list only once
+    nptr<Entity::EventCallbackList> callbacks {_entity->IsGlobal() ? nptr<Entity::EventCallbackList> {_entity->EnsureEventCallbacks(_callbackName)} : _entity->FindEventCallbacks(_callbackName)};
+
+    if (!callbacks) {
+        return false;
     }
 
-    return false;
+    _callbacks.store(callbacks.get(), std::memory_order_release);
+    return !callbacks->IsEmpty();
 }
 
 void EntityEvent::Subscribe(Entity::EventCallbackData&& callback)
@@ -510,9 +645,12 @@ void EntityEvent::UnsubscribeAll() noexcept
     FO_VERIFY_AND_RETURN(!_entity->IsDestroyed(), "Destroyed entity tried to unsubscribe all callbacks for an event", _entity->GetName(), _entity->GetTypeName(), _entity->GetId(), _callbackName);
 
     _entity->UnsubscribeAllEvent(_callbackName);
-    _callbacks.store(nullptr, std::memory_order_release);
 }
 
-Entity::~Entity() = default;
+Entity::~Entity()
+{
+    unique_nptr<EventTable> table {_eventTable.load(std::memory_order_relaxed)};
+    ignore_unused(table);
+}
 
 FO_END_NAMESPACE

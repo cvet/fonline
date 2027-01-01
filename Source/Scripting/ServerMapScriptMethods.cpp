@@ -10,6 +10,41 @@
 
 FO_BEGIN_NAMESPACE
 
+// A trace reads the map as a constant one, so the critters it has met are taken from the map again for the script
+static auto TakeTracedCritters(ptr<Map> map, const TraceResult& trace) -> vector<ptr<Critter>>
+{
+    vector<ptr<Critter>> critters {};
+    critters.reserve(trace.Critters.size());
+
+    for (ptr<const Critter> traced_cr : trace.Critters) {
+        if (auto cr {map->GetCritter(traced_cr->GetId())}) {
+            critters.emplace_back(cr.as_ptr());
+        }
+    }
+
+    return critters;
+}
+
+static auto MakeStaticItemHandles(const_span<refcount_ptr<const StaticItem>> items) -> vector<ptr<StaticItem>>
+{
+    return MakeScriptHandleVectorWith<StaticItem>(items, [](ptr<const StaticItem> item) noexcept -> ptr<StaticItem> { return MakeMutableScriptHandle(item); });
+}
+
+static auto SelectStaticItems(const_span<refcount_ptr<const StaticItem>> items, ptr<const Property> prop, int32_t value) -> vector<ptr<StaticItem>>
+{
+    vector<ptr<StaticItem>> result {};
+    result.reserve(items.size());
+
+    // The getter of a virtual property runs scripts, so the loop goes over a list of its own
+    for (ptr<const StaticItem> item : copy_hold_ref(items)) {
+        if (item->GetValueAsInt(prop) == value) {
+            result.emplace_back(MakeMutableScriptHandle(item));
+        }
+    }
+
+    return result;
+}
+
 // Run the init callback and store its name as the init script
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Map_SetupScript(ptr<Map> self, ScriptFunc<void, ptr<Map>, bool> initFunc)
@@ -21,7 +56,10 @@ FO_SCRIPT_API void Server_Map_SetupScript(ptr<Map> self, ScriptFunc<void, ptr<Ma
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the map
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
@@ -32,7 +70,10 @@ FO_SCRIPT_API void Server_Map_SetupScriptEx(ptr<Map> self, hstring initFunc)
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the map
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
 }
 
 // Return the parent location of this map
@@ -45,7 +86,7 @@ FO_SCRIPT_API FO_RETURNS_PARENT ptr<Location> Server_Map_GetLocation(ptr<Map> se
 
 // Create a map item from a prototype id on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, hstring protoId)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -66,7 +107,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Create a map item from a prototype id on a valid hex, facing the given direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, hstring protoId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, hstring protoId)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -81,7 +122,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Create a map item from a prototype descriptor on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, ptr<ProtoItem> proto)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -96,7 +137,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Create a map item from a prototype descriptor on a valid hex, facing the given direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, mdir dir, ptr<ProtoItem> proto)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -111,7 +152,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Create a map item with integer property overrides on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, hstring protoId, readonly_map<ItemProperty, int32_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, hstring protoId, readonly_map<ItemProperty, int32_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -138,7 +179,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Create a map item from a prototype descriptor with integer property overrides on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, ptr<ProtoItem> proto, readonly_map<ItemProperty, int32_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos hex, ptr<ProtoItem> proto, readonly_map<ItemProperty, int32_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a map that is being destroyed", self->GetId());
@@ -159,7 +200,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Map_AddItem(ptr<Map> self, mpos
 
 // Return a map item by id, or null when it is absent or the id is zero
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItem(ptr<Map> self, ident_t itemId)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItem(ptr<Map> self, ident_t itemId)
 {
     if (!itemId) {
         return nullptr;
@@ -171,7 +212,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItem(ptr<Map> self, ide
 
 // Return the first map item with the given prototype id on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, hstring pid)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -183,7 +224,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self
 
 // Return the first map item with the given prototype descriptor on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, ptr<ProtoItem> proto)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -195,7 +236,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self
 
 // Return the first item on a valid hex whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self, mpos hex, ItemProperty property, int32_t propertyValue)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -215,7 +256,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemOnHex(ptr<Map> self
 
 // Return the first item with the given prototype id within a non-negative radius
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, hstring pid)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -237,7 +278,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> s
 
 // Return the first item with the given prototype descriptor within a non-negative radius
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, ptr<ProtoItem> proto)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -259,7 +300,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> s
 
 // Return the first item within a non-negative radius whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> self, mpos hex, int32_t radius, ItemProperty property, int32_t propertyValue)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -282,7 +323,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Item> Server_Map_GetItemInRadius(ptr<Map> s
 
 // Return all dynamic map items
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self)
 {
     span<ptr<Item>> items {self->GetItems()};
     return vector<ptr<Item>>(items.begin(), items.end());
@@ -290,7 +331,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> s
 
 // Return dynamic map items with the given prototype id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, hstring pid)
 {
     span<ptr<Item>> map_items {self->GetItems()};
 
@@ -308,7 +349,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> s
 
 // Return dynamic map items with the given prototype descriptor
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, ptr<ProtoItem> proto)
 {
     span<ptr<Item>> map_items {self->GetItems()};
 
@@ -326,7 +367,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> s
 
 // Return dynamic map items on a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<Map> self, mpos hex)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<Map> self, mpos hex)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -338,7 +379,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<M
 
 // Return dynamic map items within a non-negative radius of a valid hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -352,7 +393,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(pt
 
 // Return dynamic map items with the given prototype id within a non-negative radius
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, hstring pid)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -377,7 +418,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(pt
 
 // Return dynamic map items with the given prototype descriptor within a non-negative radius
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, ptr<ProtoItem> proto)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -402,7 +443,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(pt
 
 // Return dynamic map items whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> self, ItemProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
     span<ptr<Item>> map_items {self->GetItems()};
@@ -410,7 +451,8 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> s
     vector<ptr<Item>> result {};
     result.reserve(map_items.size());
 
-    for (ptr<Item> item : map_items) {
+    // The getter of a virtual property may be a script, and no list of the map is walked directly while a script runs
+    for (ptr<Item> item : copy_hold_ref(map_items)) {
         if (item->GetValueAsInt(prop) == propertyValue) {
             result.emplace_back(item);
         }
@@ -421,7 +463,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItems(ptr<Map> s
 
 // Return dynamic map items on a valid hex whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<Map> self, mpos hex, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<Map> self, mpos hex, ItemProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
 
@@ -445,7 +487,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsOnHex(ptr<M
 
 // Return dynamic map items within a non-negative radius whose integer property equals the value
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, ItemProperty property, int32_t propertyValue)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Map_GetItemsInRadius(ptr<Map> self, mpos hex, int32_t radius, ItemProperty property, int32_t propertyValue)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -563,8 +605,7 @@ FO_SCRIPT_API vector<ident_t> Server_Map_GenerateContent(ptr<Map> self, hstring 
 ///@ ExportMethod
 FO_SCRIPT_API nptr<StaticItem> Server_Map_GetStaticItem(ptr<Map> self, ident_t id)
 {
-    auto item {self->GetStaticItem(id)};
-    return item;
+    return MakeMutableScriptHandle(self->GetStaticItem(id));
 }
 
 // Return a static item with the given prototype id on a valid hex
@@ -575,8 +616,7 @@ FO_SCRIPT_API nptr<StaticItem> Server_Map_GetStaticItemOnHex(ptr<Map> self, mpos
         throw ScriptException("Invalid hex arg");
     }
 
-    auto item {self->GetStaticItemOnHex(hex, pid)};
-    return item;
+    return MakeMutableScriptHandle(self->GetStaticItemOnHex(hex, pid));
 }
 
 // Return a static item with the given prototype descriptor on a valid hex
@@ -587,8 +627,7 @@ FO_SCRIPT_API nptr<StaticItem> Server_Map_GetStaticItemOnHex(ptr<Map> self, mpos
         throw ScriptException("Invalid hex arg");
     }
 
-    auto item {self->GetStaticItemOnHex(hex, proto->GetProtoId())};
-    return item;
+    return MakeMutableScriptHandle(self->GetStaticItemOnHex(hex, proto->GetProtoId()));
 }
 
 // Return static items on a valid hex
@@ -599,8 +638,7 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItemsOnHex(ptr<Map> se
         throw ScriptException("Invalid hex arg");
     }
 
-    const_span<ptr<StaticItem>> hex_static_items {self->GetStaticItemsOnHex(hex)};
-    return vector<ptr<StaticItem>>(hex_static_items.begin(), hex_static_items.end());
+    return MakeStaticItemHandles(self->GetStaticItemsOnHex(hex));
 }
 
 // Return static items with the given prototype id within a non-negative radius
@@ -614,8 +652,7 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItemsInRadius(ptr<Map>
         throw ScriptException("Invalid hex arg");
     }
 
-    vector<ptr<StaticItem>> static_items {self->GetStaticItemsInRadius(hex, radius, pid)};
-    return static_items;
+    return MakeStaticItemHandles(self->GetStaticItemsInRadius(hex, radius, pid));
 }
 
 // Return static items with the given prototype descriptor within a non-negative radius
@@ -629,8 +666,7 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItemsInRadius(ptr<Map>
         throw ScriptException("Invalid hex arg");
     }
 
-    vector<ptr<StaticItem>> static_items {self->GetStaticItemsInRadius(hex, radius, proto->GetProtoId())};
-    return static_items;
+    return MakeStaticItemHandles(self->GetStaticItemsInRadius(hex, radius, proto->GetProtoId()));
 }
 
 // Return static items on a valid hex whose integer property equals the value
@@ -642,18 +678,7 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItemsOnHex(ptr<Map> se
     }
 
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
-    const_span<ptr<StaticItem>> map_static_items {self->GetStaticItemsOnHex(hex)};
-
-    vector<ptr<StaticItem>> result {};
-    result.reserve(map_static_items.size());
-
-    for (ptr<StaticItem> item : map_static_items) {
-        if (item->GetValueAsInt(prop) == propertyValue) {
-            result.emplace_back(item);
-        }
-    }
-
-    return result;
+    return SelectStaticItems(self->GetStaticItemsOnHex(hex), prop, propertyValue);
 }
 
 // Return static items within a non-negative radius whose integer property equals the value
@@ -668,34 +693,21 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItemsInRadius(ptr<Map>
     }
 
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
-    vector<ptr<StaticItem>> map_static_items {self->GetStaticItemsInRadius(hex, radius, {})};
-
-    vector<ptr<StaticItem>> result {};
-    result.reserve(map_static_items.size());
-
-    for (ptr<StaticItem> item : map_static_items) {
-        if (item->GetValueAsInt(prop) == propertyValue) {
-            result.emplace_back(item);
-        }
-    }
-
-    return result;
+    return SelectStaticItems(self->GetStaticItemsInRadius(hex, radius, {}), prop, propertyValue);
 }
 
 // Return static items with the given prototype id
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItems(ptr<Map> self, hstring pid)
 {
-    vector<ptr<StaticItem>> static_items {self->GetStaticItems(pid)};
-    return static_items;
+    return MakeStaticItemHandles(self->GetStaticItems(pid));
 }
 
 // Return static items with the given prototype descriptor
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItems(ptr<Map> self, ptr<ProtoItem> proto)
 {
-    vector<ptr<StaticItem>> static_items {self->GetStaticItems(proto->GetProtoId())};
-    return static_items;
+    return MakeStaticItemHandles(self->GetStaticItems(proto->GetProtoId()));
 }
 
 // Return static items whose integer property equals the value
@@ -703,31 +715,19 @@ FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItems(ptr<Map> self, p
 FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItems(ptr<Map> self, ItemProperty property, int32_t propertyValue)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Item>(self->GetEngine(), property)};
-    const_span<ptr<StaticItem>> map_static_items {self->GetStaticItems()};
-
-    vector<ptr<StaticItem>> result {};
-    result.reserve(map_static_items.size());
-
-    for (ptr<StaticItem> item : map_static_items) {
-        if (item->GetValueAsInt(prop) == propertyValue) {
-            result.emplace_back(item);
-        }
-    }
-
-    return result;
+    return SelectStaticItems(self->GetStaticItems(), prop, propertyValue);
 }
 
 // Return all static items of this map
 ///@ ExportMethod
 FO_SCRIPT_API vector<ptr<StaticItem>> Server_Map_GetStaticItems(ptr<Map> self)
 {
-    const_span<ptr<StaticItem>> map_static_items {self->GetStaticItems()};
-    return vector<ptr<StaticItem>>(map_static_items.begin(), map_static_items.end());
+    return MakeStaticItemHandles(self->GetStaticItems());
 }
 
 // Return a map critter by id
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> self, ident_t crid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> self, ident_t crid)
 {
     auto cr {self->GetCritter(crid)};
     return cr;
@@ -735,7 +735,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> sel
 
 // Return the first critter matching the find type on a valid hex, or null when the hex holds none
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritterOnHex(ptr<Map> self, mpos hex, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Critter> Server_Map_GetCritterOnHex(ptr<Map> self, mpos hex, CritterFindType findType)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -746,7 +746,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritterOnHex(ptr<Map
 
 // Return the first critter matching an integer property and find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> self, CritterProperty property, int32_t propertyValue, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> self, CritterProperty property, int32_t propertyValue, CritterFindType findType)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Critter>(self->GetEngine(), property)};
 
@@ -761,7 +761,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Map_GetCritter(ptr<Map> sel
 
 // Return critters on a valid hex sorted by distance including multihex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersOnHex(ptr<Map> self, mpos hex, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersOnHex(ptr<Map> self, mpos hex, CritterFindType findType)
 {
     if (!self->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid hex arg");
@@ -780,7 +780,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersOnHex
 
 // Return critters within a non-negative radius of a valid hex sorted by distance
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInRadius(ptr<Map> self, mpos hex, int32_t radius, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInRadius(ptr<Map> self, mpos hex, int32_t radius, CritterFindType findType)
 {
     if (radius < 0) {
         throw ScriptException("Radius arg must not be negative", radius);
@@ -817,24 +817,22 @@ FO_SCRIPT_API int32_t Server_Map_GetPlayerCritterCount(ptr<Map> self)
 
 // Return map critters matching the find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, CritterFindType findType)
 {
     return self->GetCritters(findType);
 }
 
 // Return a snapshot of the players spectating this map
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Player>> Server_Map_GetSpectatorPlayers(ptr<Map> self)
+FO_SCRIPT_API vector<refcount_ptr<Player>> Server_Map_GetSpectatorPlayers(ptr<Map> self)
 {
     // Spectator membership changes under the Player's cover, not the map's, so read the lock-guarded snapshot
-    vector<refcount_ptr<Player>> spectators {self->GetSpectatorPlayersForSend()};
-
-    return MakeScriptHandleVector<Player>(spectators);
+    return self->GetSpectatorPlayersForSend();
 }
 
 // Return map critters matching the optional prototype id and find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, hstring pid, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, hstring pid, CritterFindType findType)
 {
     vector<ptr<Critter>> map_critters {self->GetCritters(findType)};
     vector<ptr<Critter>> critters {};
@@ -852,7 +850,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<
 
 // Return map critters matching the given prototype descriptor and find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, ptr<ProtoCritter> proto, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, ptr<ProtoCritter> proto, CritterFindType findType)
 {
     vector<ptr<Critter>> map_critters {self->GetCritters(findType)};
     vector<ptr<Critter>> critters {};
@@ -870,7 +868,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<
 
 // Return map critters matching an integer property and find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, CritterProperty property, int32_t propertyValue, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<Map> self, CritterProperty property, int32_t propertyValue, CritterFindType findType)
 {
     auto prop {ScriptHelpers::GetIntConvertibleEntityProperty<Critter>(self->GetEngine(), property)};
     vector<ptr<Critter>> map_critters {self->GetCritters(findType)};
@@ -889,22 +887,20 @@ FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCritters(ptr<
 
 // Trace a path and return its critters matching the find type
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInPath(ptr<Map> self, mpos fromHex, mpos toHex, float32_t angle, int32_t dist, CritterFindType findType)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInPath(ptr<Map> self, mpos fromHex, mpos toHex, float32_t angle, int32_t dist, CritterFindType findType)
 {
     auto trace_output {self->GetEngine()->MapMngr.TracePath(self, fromHex, toHex, dist, angle, nullptr, findType, false, true)};
-    vector<ptr<const Critter>> trace_critters {trace_output.Critters};
-    return MakeMutableScriptHandleVector<Critter>(trace_critters);
+    return TakeTracedCritters(self, trace_output);
 }
 
 // Trace a path, write pre-block and block hexes, and return its critters
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInPath(ptr<Map> self, mpos fromHex, mpos toHex, float32_t angle, int32_t dist, CritterFindType findType, mpos& preBlockHex, mpos& blockHex)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Critter>> Server_Map_GetCrittersInPath(ptr<Map> self, mpos fromHex, mpos toHex, float32_t angle, int32_t dist, CritterFindType findType, mpos& preBlockHex, mpos& blockHex)
 {
     auto trace_output {self->GetEngine()->MapMngr.TracePath(self, fromHex, toHex, dist, angle, nullptr, findType, false, true)};
     preBlockHex = trace_output.PreBlock;
     blockHex = trace_output.Block;
-    vector<ptr<const Critter>> trace_critters {trace_output.Critters};
-    return MakeMutableScriptHandleVector<Critter>(trace_critters);
+    return TakeTracedCritters(self, trace_output);
 }
 
 // Trace a path and write the last hex before the first blocker
@@ -960,7 +956,10 @@ FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, mpos fromHex, mpos
     function<bool(ptr<const Item>)> gag_callback {};
 
     if (gagCallabck) {
-        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallabck))](ptr<const Item> gag) mutable { return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
+        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallabck))](ptr<const Item> gag) mutable {
+            WorldChangeBan change_ban {};
+            return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
+        };
     }
 
     auto output {self->GetEngine()->MapMngr.FindPath(self, nullptr, fromHex, toHex, 0, cut, ipos16 {}, std::move(gag_callback))};
@@ -974,7 +973,7 @@ FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, mpos fromHex, mpos
 
 // Return the path length in steps for a critter to a valid hex, or zero when no path exists
 ///@ ExportMethod
-FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, ptr<Critter> cr, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
+FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos toHex, int32_t cut, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
     if (!self->GetSize().is_valid_pos(toHex)) {
         throw ScriptException("Invalid to hex args");
@@ -985,7 +984,10 @@ FO_SCRIPT_API int32_t Server_Map_GetPathLength(ptr<Map> self, ptr<Critter> cr, m
     function<bool(ptr<const Item>)> gag_callback {};
 
     if (gagCallabck) {
-        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gagCallabck)), cr](ptr<const Item> gag) mutable { return gag_cb->Call(cr, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
+        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gagCallabck)), cr](ptr<const Item> gag) mutable {
+            WorldChangeBan change_ban {};
+            return gag_cb->Call(cr, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
+        };
     }
 
     auto output {self->GetEngine()->MapMngr.FindPath(self, cr, cr->GetHex(), toHex, cr->GetMultihex(), cut, ipos16 {}, std::move(gag_callback))};
@@ -1017,7 +1019,10 @@ FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, mpos fromHex, readonl
     function<bool(ptr<const Item>)> gag_callback {};
 
     if (gagCallback) {
-        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallback))](ptr<const Item> gag) mutable { return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
+        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallback))](ptr<const Item> gag) mutable {
+            WorldChangeBan change_ban {};
+            return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
+        };
     }
 
     auto output {self->GetEngine()->MapMngr.FindPathToAny(self, nullptr, fromHex, targetHexes, 0, std::move(gag_callback))};
@@ -1033,7 +1038,7 @@ FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, mpos fromHex, readonl
 
 // Find a path for a critter to any target and write its length and chosen target
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, ptr<Critter> cr, readonly_vector<mpos> targetHexes, int32_t& pathLength, mpos& targetHex, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback)
+FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr, readonly_vector<mpos> targetHexes, int32_t& pathLength, mpos& targetHex, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback)
 {
     if (targetHexes.empty()) {
         throw ScriptException("Empty target hexes arg");
@@ -1050,7 +1055,10 @@ FO_SCRIPT_API bool Server_Map_FindPathToAny(ptr<Map> self, ptr<Critter> cr, read
     function<bool(ptr<const Item>)> gag_callback {};
 
     if (gagCallback) {
-        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gagCallback)), cr](ptr<const Item> gag) mutable { return gag_cb->Call(cr, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
+        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gagCallback)), cr](ptr<const Item> gag) mutable {
+            WorldChangeBan change_ban {};
+            return gag_cb->Call(cr, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
+        };
     }
 
     auto output {self->GetEngine()->MapMngr.FindPathToAny(self, cr, cr->GetHex(), targetHexes, cr->GetMultihex(), std::move(gag_callback))};
@@ -1081,7 +1089,10 @@ FO_SCRIPT_API vector<mpos> Server_Map_FindReachableHexes(ptr<Map> self, mpos fro
     function<bool(ptr<const Item>)> gag_callback {};
 
     if (gagCallback) {
-        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallback))](ptr<const Item> gag) mutable { return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult(); };
+        gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Item>>>(std::move(gagCallback))](ptr<const Item> gag) mutable {
+            WorldChangeBan change_ban {};
+            return gag_cb->Call(make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
+        };
     }
 
     return self->GetEngine()->MapMngr.FindReachableHexes(self, fromHex, targetHexes, std::move(gag_callback));
@@ -1089,7 +1100,7 @@ FO_SCRIPT_API vector<mpos> Server_Map_FindReachableHexes(ptr<Map> self, mpos fro
 
 // Create a critter from a prototype id on a valid map hex and direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1104,7 +1115,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self
 
 // Create a critter from a prototype descriptor on a valid map hex and direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1119,7 +1130,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self
 
 // Create a critter with integer property overrides on a valid map hex and direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir, readonly_map<CritterProperty, int32_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir, readonly_map<CritterProperty, int32_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1146,7 +1157,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self
 
 // Create a critter from a prototype descriptor with integer property overrides on a valid map hex
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir, readonly_map<CritterProperty, int32_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir, readonly_map<CritterProperty, int32_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1167,7 +1178,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self
 
 // Create a critter with property overrides on a valid map hex and direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir, readonly_map<CritterProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, hstring protoId, mpos hex, mdir dir, readonly_map<CritterProperty, any_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1194,7 +1205,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self
 
 // Create a critter from a prototype descriptor with property overrides on a valid map hex and direction
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir, readonly_map<CritterProperty, any_t> props)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Map_AddCritter(ptr<Map> self, ptr<ProtoCritter> proto, mpos hex, mdir dir, readonly_map<CritterProperty, any_t> props)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a critter to a map that is being destroyed", self->GetId());
@@ -1368,7 +1379,7 @@ FO_SCRIPT_API int32_t Server_Map_MoveHexByDir(ptr<Map> self, mpos& hex, mdir dir
 
 // Verify map triggers for a critter crossing into a valid hex from the previous direction
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Map_VerifyTrigger(ptr<Map> self, FO_REQUIRES_COVER ptr<Critter> cr, mpos hex, mdir dir)
+FO_SCRIPT_API void Server_Map_VerifyTrigger(ptr<Map> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr, mpos hex, mdir dir)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot modify a map that is being destroyed", self->GetId());

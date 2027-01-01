@@ -32,7 +32,8 @@ class DocumentationNativeCodingContractsTests(unittest.TestCase):
             "FO_STRONG_ASSERT",
             "scope_fail",
             "copy_hold_ref",
-            "Reads and queries do not take `NOT_DESTROYING`",
+            "A **read/query** gets no mark",
+            "proved at build time, not checked at its start",
         ):
             self.assertIn(marker, guide)
         self.assertNotIn("Tools/ExceptionSafetyAudit", guide)
