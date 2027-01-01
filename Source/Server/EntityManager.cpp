@@ -580,6 +580,9 @@ auto EntityManager::LoadMap(ident_t map_id, bool& is_error) noexcept -> refcount
     }
 
     try {
+        // Saved removals are a bare id list. The map hides the items before any script or visibility pass sees it
+        map->RefreshRemovedStaticItems();
+
         // Map critters
         auto cr_ids {map->GetCritterIds()};
         bool cr_ids_changed {false};
@@ -848,7 +851,7 @@ auto EntityManager::LoadItems(const vector<ident_t>& item_ids, bool& is_error) n
             if (inner_item_ids_changed) {
                 PruneRestoredEntityIds(item, is_error, [&] {
                     if (item->HasInnerItems()) {
-                        auto actual_inner_item_ids {vec_transform(item->GetAllInnerItems(), [](ptr<Item> inner_item) -> ident_t { return inner_item->GetId(); })};
+                        auto actual_inner_item_ids {vec_transform(item->GetInnerItems(), [](ptr<Item> inner_item) -> ident_t { return inner_item->GetId(); })};
                         item->SetInnerItemIds(actual_inner_item_ids);
                     }
                     else {
@@ -1135,10 +1138,6 @@ void EntityManager::CallInit(ptr<Map> map, bool first_time)
 
     auto map_holder {map.hold_ref()};
 
-    // Static removals arrive from the database as a bare id list; the map turns them into its overlay here,
-    // before any script or visibility pass can observe a static item the instance no longer has
-    map->RefreshRemovedStaticItems();
-
     map->SetInitCalled();
 
     _engine->OnMapInit.Fire(map, first_time);
@@ -1228,7 +1227,7 @@ void EntityManager::CallInit(ptr<Item> item, bool first_time)
         ValidateEntityAccess(item);
 
         if (item->HasInnerItems()) {
-            for (ptr<Item> inner_item : copy_hold_ref(item->GetAllInnerItems())) {
+            for (ptr<Item> inner_item : copy_hold_ref(item->GetInnerItems())) {
                 if (!inner_item->IsDestroyed()) {
                     ValidateEntityAccess(inner_item);
                     CallInit(inner_item, first_time);
@@ -1445,8 +1444,8 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
     if (auto player {entity.dyn_cast<Player>()}) {
         throw EntityManagerException("Can't change persistence of player", player->GetId());
     }
-    if (entity.dyn_cast<StaticItem>()) {
-        throw EntityManagerException("Can't change persistence of static item", entity->GetName(), entity->GetId());
+    if (auto static_item {entity.dyn_cast<StaticItem>()}) {
+        throw EntityManagerException("Can't change persistence of static item, it is shared between maps", static_item->GetId());
     }
 
     // The holder's restore index changes together with the persistence, so a refusal comes before any mutation;
@@ -1685,7 +1684,7 @@ void EntityManager::ForEachPersistentChildEntity(ptr<ServerEntity> entity, const
     }
     else if (auto item {entity.dyn_cast<Item>()}; item) {
         if (item->HasInnerItems()) {
-            for (ptr<Item> inner_item : copy_hold_ref(item->GetAllInnerItems())) {
+            for (ptr<Item> inner_item : copy_hold_ref(item->GetInnerItems())) {
                 callback(inner_item);
             }
         }

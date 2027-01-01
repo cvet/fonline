@@ -74,6 +74,19 @@ namespace CallTest
     }
 
     [[Async]]
+    int32 YieldWithResult()
+    {
+        Yield(1);
+        return 42;
+    }
+
+    [[Async]]
+    void YieldOnce()
+    {
+        Yield(1000);
+    }
+
+    [[Async]]
     [[TimeEvent]]
     void WaitTimer(TimeEventContext context)
     {
@@ -294,6 +307,56 @@ namespace CallTest
         return int64(held.length());
     }
 
+    [[Event]]
+    EventResult ReplaceCollections(int[]& numbers, dict<int, int>& scores)
+    {
+        int[] replacement = {scores[3], numbers[0]};
+        dict<int, int> updated = {};
+        updated[9] = numbers[1];
+        numbers = replacement;
+        scores = updated;
+        return EventResult::StopChain;
+    }
+
+    [[Event]]
+    void ClearCollections(int[]& numbers, dict<int, int>& scores)
+    {
+        numbers.resize(0);
+        scores.clear();
+    }
+
+    bool FireCollections()
+    {
+        int[] numbers = {4, 5};
+        dict<int, int> scores = {};
+        scores[3] = 7;
+        Game.OnCallCollections.Subscribe(ReplaceCollections, EventPriority::High);
+        Game.OnCallCollections.Subscribe(ClearCollections, EventPriority::Low);
+
+        EventResult result = Game.OnCallCollections.Fire(numbers, scores);
+        Game.OnCallCollections.Unsubscribe(ReplaceCollections);
+        bool replaced = result == EventResult::StopChain && numbers.length() == 2 && numbers[0] == 7 &&
+                        numbers[1] == 4 && scores.length() == 1 && scores[9] == 5;
+
+        result = Game.OnCallCollections.Fire(numbers, scores);
+        Game.OnCallCollections.Unsubscribe(ClearCollections);
+        return replaced && result == EventResult::ContinueChain && numbers.length() == 0 && scores.length() == 0;
+    }
+
+    void ChangeCollections(int[]& numbers, dict<int, int>& scores)
+    {
+        int[] replacement = {scores[1]};
+        numbers = replacement;
+        scores.clear();
+    }
+
+    void RejectCollections(Entity[]& entities)
+    {
+        Entity[] replacement = {entities[0], entities[0]};
+        entities = replacement;
+        throw("Expected failure after replacement");
+    }
+
     int[] ReturnIntArray()
     {
         int[] values = {4, 5, 6};
@@ -374,7 +437,7 @@ namespace CallTest
 
     // A call with a result asks for a resume here and cannot wait for it
     [[Async]]
-    int YieldWithResult()
+    int ReachAndYieldWithResult()
     {
         Invoke("CallTestProbe::Reach");
         Yield(1);
@@ -448,6 +511,7 @@ namespace CallTest
         {
             auto metadata_blob {BakerTests::MakeMetadataBlob({
                 {"RefType", {{"CallReturnProbe", "Value", "int32", "0", "Marker", "bool", "1", "Component", "Marker.Step", "int32", "0"}}},
+                {"Event", {{"Game", "OnCallCollections", "int32[] &", "", "numbers", "int32=>int32 &", "", "scores"}}},
             })};
 
             auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("CallTestCompilerResources")};
@@ -723,6 +787,32 @@ TEST_CASE("AngelScriptCallShapes")
     }
 
     {
+        auto fire {server->FindFunc<bool>(fn("CallTest::FireCollections"))};
+        REQUIRE(fire);
+        REQUIRE(fire.Call());
+        CHECK(fire.GetResult());
+
+        auto change {server->FindFunc<void, vector<int32_t>&, map<int32_t, int32_t>&>(fn("CallTest::ChangeCollections"))};
+        REQUIRE(change);
+        vector<int32_t> numbers {1, 2};
+        map<int32_t, int32_t> scores {{1, 57}};
+        REQUIRE(change.Call(numbers, scores));
+        CHECK(numbers == vector<int32_t> {57});
+        CHECK(scores.empty());
+    }
+
+    {
+        auto reject {server->FindFunc<void, vector<ptr<Entity>>&>(fn("CallTest::RejectCollections"))};
+        REQUIRE(reject);
+        vector<ptr<Entity>> entities {server};
+        int32_t before {server->GetRefCount()};
+        CHECK_FALSE(reject.Call(entities));
+        REQUIRE(entities.size() == 1);
+        CHECK(entities.front() == server);
+        CHECK(server->GetRefCount() == before);
+    }
+
+    {
         auto func {server->FindFunc<vector<int32_t>>(fn("CallTest::ReturnIntArray"))};
         REQUIRE(func);
         REQUIRE(func.Call());
@@ -744,6 +834,75 @@ TEST_CASE("AngelScriptCallShapes")
         REQUIRE(func.Call());
         CHECK(func.GetResult() >= 0);
     }
+}
+
+TEST_CASE("AngelScriptRejectedYieldCannotResumeReusedContext", "[scripting]")
+{
+    bool retry {GENERATE(false, true)};
+    auto settings {CallTestRig::MakeSettings()};
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto backend {GetScriptBackend(ptr<BaseEngine>(server.get()))};
+    auto manager {backend->GetContextMngr()};
+    REQUIRE(manager);
+
+    int32_t scheduled {};
+    function<void()> pending {};
+    nptr<AngelScript::asIScriptContext> slot {};
+    manager->SetDelayedScheduler([&](timespan, function<void()> body) {
+        scheduled++;
+        slot = make_nptr(AngelScript::asGetActiveContext());
+
+        // A worker can pick up the first resume before Execute returns, leaving a delayed retry
+        if (retry && scheduled == 1) {
+            body();
+            return;
+        }
+
+        pending = std::move(body);
+    });
+    auto clear_scheduler {scope_exit([&]() noexcept { manager->SetDelayedScheduler({}); })};
+
+    auto rejected {server->FindFuncCandidates(server->Hashes.to_hashed_string("CallTest::YieldWithResult"))};
+    REQUIRE(rejected.size() == 1);
+    int32_t result {};
+    FuncCallData call {.Accessor = &NativeDataProvider::NATIVE_DATA_ACCESSOR, .RetData = make_nptr(&result).void_cast()};
+    REQUIRE_THROWS_WITH(rejected.front()->Call(call), Catch::Matchers::ContainsSubstring("Can't yield current routine"));
+    REQUIRE(scheduled == (retry ? 2 : 1));
+    REQUIRE(pending);
+    REQUIRE(slot);
+
+    auto stale {std::exchange(pending, {})};
+    auto previous_slot {slot};
+    uint64_t previous_generation {manager->GetContextGeneration(slot)};
+
+    auto accepted {server->FindFunc<void>(server->Hashes.to_hashed_string("CallTest::YieldOnce"))};
+    REQUIRE(accepted);
+    int32_t completions {};
+    bool succeeded {};
+    REQUIRE(accepted.CallWithCompletion([&](bool success) {
+        completions++;
+        succeeded = success;
+    }));
+    REQUIRE(pending);
+    REQUIRE(slot == previous_slot);
+    REQUIRE(manager->GetContextGeneration(slot) != previous_generation);
+    REQUIRE(manager->GetDiagnostics().SuspendedContexts == 1);
+
+    stale();
+    CHECK(completions == 0);
+    CHECK(manager->GetDiagnostics().SuspendedContexts == 1);
+
+    pending();
+    CHECK(completions == 1);
+    CHECK(succeeded);
+    CHECK(manager->GetDiagnostics().BusyContexts == 0);
 }
 
 TEST_CASE("AngelScriptTimeEventWaitsForContextCompletion", "[scripting][time-events]")
@@ -966,7 +1125,7 @@ TEST_CASE("AngelScriptReusedContextStartsClean", "[scripting]")
         vector<nptr<AngelScript::asIScriptContext>> contexts {};
         on_probe = [&contexts] { contexts.emplace_back(AngelScript::asGetActiveContext()); };
 
-        auto refused {server->FindFunc<int32_t>(fn("CallTest::YieldWithResult"))};
+        auto refused {server->FindFunc<int32_t>(fn("CallTest::ReachAndYieldWithResult"))};
         REQUIRE(refused);
         CHECK_FALSE(refused.Call());
         CHECK_FALSE(failures.GetTrace("Can't yield current routine").empty());

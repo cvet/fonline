@@ -532,11 +532,12 @@ FO_SCRIPT_API bool Server_Map_RemoveStaticItem(ptr<Map> self, ident_t staticItem
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Map_RemoveStaticItem(ptr<Map> self, ptr<StaticItem> staticItem)
 {
-    if (!self->HasStaticItem(staticItem->GetId())) {
-        throw ScriptException("Static item belongs to another map", staticItem->GetId(), staticItem->GetProtoId());
-    }
     if (self->IsRuntimeStaticItem(staticItem->GetId())) {
         throw ScriptException("Static item is a runtime static item; unload it with UnloadRuntimeStaticItems", staticItem->GetId());
+    }
+    // Ids are unique within one map only, so another map's item can carry the id of an item of this one
+    if (staticItem->GetSourceMap() != self->GetProtoId() || !self->HasStaticItem(staticItem->GetId())) {
+        throw ScriptException("Static item belongs to another map", staticItem->GetId(), staticItem->GetProtoId());
     }
 
     return self->RemoveStaticItem(staticItem->GetId());
@@ -1386,7 +1387,7 @@ FO_SCRIPT_API void Server_Map_UnblockHex(ptr<Map> self, mpos hex)
     self->SetHexManualBlock(hex, false, false);
 }
 
-// Regenerate map content and placement caches
+// Move player critters off the map, destroy its other critters and items, and generate the map again; with an OnMapGenerate handler the caller also covers the location
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Map_Regenerate(ptr<Map> self)
 {

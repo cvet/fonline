@@ -199,6 +199,74 @@ TEST_CASE("GeometryHelper")
     CHECK(GeometryHelper::HexesInRadius(2) == 1 + GameSettings::MAP_DIR_COUNT * 3);
 }
 
+TEST_CASE("GetAxialHexes includes the whole drag rectangle in either direction")
+{
+    if constexpr (GameSettings::HEXAGONAL_GEOMETRY) {
+        vector<mpos> row {{10, 10}, {11, 10}, {12, 9}, {13, 9}, {14, 8}};
+        CHECK(GeometryHelper::GetAxialHexes(row.front(), row.back(), {100, 100}) == row);
+        std::ranges::reverse(row);
+        CHECK(GeometryHelper::GetAxialHexes(row.front(), row.back(), {100, 100}) == row);
+    }
+
+    // Filter all map cells by projected position, independently of axial inversion and row parity
+    constexpr msize map_size {5, 4};
+    vector<mpos> cells {};
+
+    for (int32_t x {0}; x < map_size.width; x++) {
+        for (int32_t y {0}; y < map_size.height; y++) {
+            cells.emplace_back(map_size.from_raw_pos(x, y));
+        }
+    }
+
+    for (mpos from : cells) {
+        for (mpos to : cells) {
+            CAPTURE(from, to);
+            ipos32 a {GeometryHelper::GetHexPos(from)};
+            ipos32 b {GeometryHelper::GetHexPos(to)};
+            vector<mpos> expected {};
+
+            for (mpos hex : cells) {
+                ipos32 pos {GeometryHelper::GetHexPos(hex)};
+
+                if (pos.x >= std::min(a.x, b.x) && pos.x <= std::max(a.x, b.x) && pos.y >= std::min(a.y, b.y) && pos.y <= std::max(a.y, b.y)) {
+                    expected.emplace_back(hex);
+                }
+            }
+
+            auto selected {GeometryHelper::GetAxialHexes(from, to, map_size)};
+            REQUIRE_FALSE(selected.empty());
+            CHECK(selected.front() == from);
+            CHECK(selected.back() == to);
+            CHECK(std::ranges::is_permutation(selected, expected));
+        }
+    }
+}
+
+TEST_CASE("IntersectCircleLine tests the open disk against a finite path")
+{
+    for (bool reverse : {false, true}) {
+        int32_t x1 {reverse ? 110 : 10};
+        int32_t x2 {reverse ? 10 : 110};
+        CHECK(GeometryHelper::IntersectCircleLine(60, 39, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 40, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 41, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 260, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 10, 0, x1, 10, x2, 10));
+        CHECK(GeometryHelper::IntersectCircleLine(139, 10, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(140, 10, 30, x1, 10, x2, 10));
+        CHECK_FALSE(GeometryHelper::IntersectCircleLine(141, 10, 30, x1, 10, x2, 10));
+    }
+
+    CHECK(GeometryHelper::IntersectCircleLine(13, 14, 6, 10, 10, 10, 10));
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 5, 10, 10, 10, 10));
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 4, 10, 10, 10, 10));
+
+    // On wide maps the squared products may exceed 64 bits or differ by less than one float64 unit
+    CHECK_FALSE(GeometryHelper::IntersectCircleLine(2000000, 3000000, 3000000, 0, 0, 4000000, 0));
+    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 1600, 0, 4000, 3));
+    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 4000, 3, 1600, 0));
+}
+
 TEST_CASE("GetLineDirAngle far out on a large map")
 {
     // A short vector between pixel positions millions away from the origin keeps the angle it has near the origin,
@@ -881,6 +949,49 @@ TEST_CASE("NormalizeHexOffset")
         CHECK_FALSE(predicate_called);
         CHECK(hex == mpos {0, 0});
     }
+}
+
+// Whoever is told the place has to name the same hex for it, wherever in its hex the critter stands
+TEST_CASE("ClampHexOffset")
+{
+    constexpr msize map_size {200, 200};
+    // Hexes are laid out differently in even and odd columns
+    mpos hex {GENERATE(mpos {100, 100}, mpos {101, 100}, mpos {100, 101}, mpos {101, 101})};
+    CAPTURE(hex);
+
+    auto lies_in_hex {[&](ipos32 offset) {
+        mpos drawn_hex {hex};
+        ipos16 drawn_offset {numeric_cast<int16_t>(offset.x), numeric_cast<int16_t>(offset.y)};
+        return GeometryHelper::NormalizeHexOffset(drawn_hex, drawn_offset, map_size) && drawn_hex == hex;
+    }};
+
+    int32_t moved_inside {};
+    int32_t left_outside {};
+    int32_t cut_too_deep {};
+
+    for (int32_t y {-GameSettings::MAP_HEX_HEIGHT}; y <= GameSettings::MAP_HEX_HEIGHT; y++) {
+        for (int32_t x {-GameSettings::MAP_HEX_WIDTH}; x <= GameSettings::MAP_HEX_WIDTH; x++) {
+            ipos32 offset {x, y};
+            ipos32 inner {ipos32(GeometryHelper::ClampHexOffset(hex, offset))};
+
+            if (!lies_in_hex(inner)) {
+                left_outside++;
+            }
+            if (lies_in_hex(offset)) {
+                moved_inside += inner != offset ? 1 : 0;
+            }
+            // A place just outside is brought no further than its edge, a few pixels away
+            else if (std::abs(x) <= GameSettings::MAP_HEX_WIDTH / 2 && std::abs(y) <= GameSettings::MAP_HEX_HEIGHT / 2 && std::abs(x - inner.x) + std::abs(y - inner.y) > GameSettings::MAP_HEX_WIDTH / 3) {
+                cut_too_deep++;
+            }
+        }
+    }
+
+    CHECK(moved_inside == 0);
+    CHECK(left_outside == 0);
+    CHECK(cut_too_deep == 0);
+    CHECK(GeometryHelper::ClampHexOffset(hex, ipos32 {}) == ipos16 {});
+    CHECK(lies_in_hex(ipos32(GeometryHelper::ClampHexOffset(hex, ipos32 {1000000, -1000000}))));
 }
 
 TEST_CASE("FindNearestHexes")

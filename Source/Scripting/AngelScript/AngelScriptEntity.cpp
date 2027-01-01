@@ -489,7 +489,7 @@ static void CustomEntity_Add(AngelScript::asIScriptGeneric* gen)
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
     auto holder {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
-    auto pid {gen->GetArgCount() == 1 ? *GetGenericAddressArgAs<const hstring>(gen, 0) : hstring()};
+    hstring pid {gen->GetArgCount() == 1 ? *GetGenericAddressArgAs<const hstring>(gen, 0) : hstring()};
     auto backend {GetScriptBackend(as_engine)};
     auto entity_mngr {backend->GetEntityMngr()};
 
@@ -946,7 +946,8 @@ static void EntityEvent_Subscribe(AngelScript::asIScriptGeneric* gen)
         return event_has_result ? event_result : Entity::EventResult::ContinueChain;
     };
 
-    event_data.SubscriptionPtr = std::bit_cast<uintptr_t>(func.get());
+    event_data.SubscriptionPtr = func.as_uintptr();
+    event_data.SubscriptionOwner = GetScriptBackend(as_engine).as_uintptr();
     event_data.Priority = *priority;
     event_data.HasExplicitResult = func->GetReturnTypeId() != AngelScript::asTYPEID_VOID;
 
@@ -966,7 +967,7 @@ static void EntityEvent_Unsubscribe(AngelScript::asIScriptGeneric* gen)
         return;
     }
 
-    entity->UnsubscribeEvent(event->Name, std::bit_cast<uintptr_t>(func.get()));
+    entity->UnsubscribeEvent(event->Name, func.as_uintptr(), GetScriptBackend(gen->GetEngine()).as_uintptr());
 }
 
 static void EntityEvent_UnsubscribeAll(AngelScript::asIScriptGeneric* gen)
@@ -980,7 +981,7 @@ static void EntityEvent_UnsubscribeAll(AngelScript::asIScriptGeneric* gen)
         return;
     }
 
-    entity->UnsubscribeAllEvent(event->Name);
+    entity->UnsubscribeAllEvent(event->Name, GetScriptBackend(gen->GetEngine()).as_uintptr());
 }
 
 static void EntityEvent_Fire(AngelScript::asIScriptGeneric* gen)

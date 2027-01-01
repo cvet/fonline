@@ -41,6 +41,8 @@ public:
     [[nodiscard]] auto GetMoving() const noexcept -> nptr<const MovingContext> { return _moving; }
     [[nodiscard]] auto GetMovingServerRevision() const noexcept -> uint64_t { return _movingServerRevision; }
     [[nodiscard]] auto GetMovingServerDistanceShift() const noexcept -> float32_t { return _movingServerDistanceShift; }
+    [[nodiscard]] auto GetMovingCatchUpLeft() const noexcept -> timespan { return _movingCatchUpLeft; }
+    [[nodiscard]] auto GetLastMoveOrder() const noexcept -> uint32_t { return _lastMoveOrder; }
     [[nodiscard]] auto IsAnimAvailable(CritterStateAnim state_anim, CritterActionAnim action_anim) -> bool;
     [[nodiscard]] auto IsAnimPlaying() const noexcept -> bool { return _curAnim.has_value(); }
     [[nodiscard]] auto GetViewRect() const -> irect32;
@@ -68,9 +70,11 @@ public:
     void AddExtraOffs(ipos32 offset);
     void RefreshOffs();
     void SetMoving(refcount_ptr<MovingContext> moving);
-    // The current plan runs faster than its speed until it has made up the given time
     void SetMovingCatchUp(timespan time);
+    void ChangeMovingSpeed(uint16_t speed);
+    void HoldMovingForFrame();
     void SetMovingServerPlan(uint64_t server_revision, float32_t distance_shift) noexcept;
+    void SetLastMoveOrder(uint32_t order_seq) noexcept { _lastMoveOrder = order_seq; }
     void StopMoving();
     void MoveAttachedCritters();
 #if FO_ENABLE_3D
@@ -120,6 +124,7 @@ private:
     timespan _movingCatchUpLeft {};
     nanotime _movingCatchUpTime {};
     uint64_t _movingServerRevision {};
+    uint32_t _lastMoveOrder {};
     float32_t _movingServerDistanceShift {};
     // A plan waiting at its lease is drawn standing, not walking in place
     bool _movingHeld {};

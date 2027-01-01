@@ -144,6 +144,9 @@ public:
     // A direction is held until a stop or another order and is walked as short plans extended on the fly, not as a
     // path to a point far ahead; see ProcessDirectMove
     void CritterMoveTo(ptr<CritterHexView> cr, variant<tuple<mpos, ipos16, int32_t>, mdir> pos_or_dir, int32_t speed);
+    void HoldDirectMove(ptr<CritterHexView> cr);
+    // Lets go of a held direction. The movement made for it ends here; one the server has ordered since plays on
+    void ReleaseDirectMove(ptr<CritterHexView> cr);
     void CritterLookTo(ptr<CritterHexView> cr, mdir dir);
     void CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex);
     // Writes one client-side MOVESYNC line tagged with this client's chosen critter as the viewer, so several
@@ -320,9 +323,6 @@ public:
     // Runs for a server-delivered item batch reconstructed as detached client item views with project-defined context
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnReceiveItems, vector<ptr<ItemView>> /*items*/, any_t /*contextParam*/);
-    // Runs after an item of a critter moves between slots, `Outside` meaning a local drop; the item is null where this client cannot see it, and `localCall` marks a local prediction
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnCritterItemMoved, ptr<CritterView> /*cr*/, nptr<ItemView> /*item*/, CritterItemSlot /*fromSlot*/, CritterItemSlot /*toSlot*/, bool /*localCall*/);
     // Selects project animation identifiers and playback for a context and effective movement speed; normalizedPosition is a mode-dependent 2D frame position/phase or 3D clip start in [0,1], speed must be finite and positive
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationPlaybackInit, ptr<CritterView> /*cr*/, CritterStateAnim& /*stateAnim*/, CritterActionAnim& /*actionAnim*/, nptr<AbstractItem> /*contextItem*/, CritterAnimationContext /*context*/, int32_t /*movingSpeed*/, CritterAnimationFlags& /*flags*/, float32_t& /*normalizedPosition*/, float32_t& /*speed*/);
@@ -404,6 +404,9 @@ protected:
         ipos16 RayHexOffset {};
     };
 
+    // Whether the player has given the critter a newer order than a state of its movement takes into account. The server
+    // still carries that order out or refuses it, so what it said before changes nothing here
+    auto IsMoveStateOutdated(ptr<const CritterHexView> cr, string_view kind, uint32_t order_seq) -> bool;
     auto IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool;
     void SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed);
     void ProcessDirectMove();
@@ -458,7 +461,7 @@ protected:
     void Net_OnCritterDir();
     void Net_OnCritterMove();
     void Net_OnCritterMoveSpeed();
-    void Net_OnCritterMoveItem();
+    void Net_OnCritterInventory();
     void Net_OnCritterTeleport();
     void Net_OnCritterPos();
     void Net_OnCritterMoveLease();
@@ -476,7 +479,7 @@ protected:
     auto ReceiveDetachedItem() -> refcount_ptr<ItemView>;
     void ReceiveCustomEntities(nptr<Entity> holder);
     auto CreateCustomEntityView(ptr<Entity> holder, hstring entry, ident_t id, hstring pid, const vector<vector<uint8_t>>& data) -> ptr<CustomEntityView>;
-    void ReceiveCritterMoving(nptr<CritterHexView> cr);
+    void ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared);
 
     void OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendPlayerValue(ptr<Entity> entity, ptr<const Property> prop);
@@ -523,7 +526,9 @@ protected:
     optional<nanotime> _departedMapReleaseTime {};
     refcount_nptr<CritterView> _chosen {};
     optional<DirectMoveIntent> _directMove {};
-    uint32_t _directPlanSeq {};
+    // Orders are numbered, and every movement state of the server names the newest one it takes into account
+    uint32_t _moveOrderSeq {};
+    uint32_t _moveRefusals {};
     // Frames per trace window, so a movement measurement taken on a starved machine can tell itself apart
     nanotime _frameHealthStart {};
     nanotime _frameHealthLast {};

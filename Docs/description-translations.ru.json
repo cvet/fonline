@@ -760,7 +760,7 @@
       "entries": {
         "/scope/contract/notes": {
           "source_sha256": "0a5837615db1ac52964f25bff754d87473c2533c0ae678b8914e21b1f7c5e5b3",
-          "translation": "Поверхность native-codegen предлагается только для оценки и остаётся привязанной к ревизии до появления поддерживаемых веток выпусков.\nSymbolCount и InventorySha256 требуют проверки владельцем каждого добавления, удаления или изменения стабильного ID."
+          "translation": "API из области native-codegen доступен только для оценки. До появления поддерживаемых веток выпусков он привязан к конкретной ревизии.\nБлагодаря проверкам SymbolCount и InventorySha256 владелец должен рассмотреть каждое добавление или удаление символа и каждое изменение стабильного идентификатора."
         },
         "/symbols/@id=migration.Property.Critter.IsControlledByPlayer/description": {
           "source_sha256": "9d90725abb538f2b9625a7d62ad75882261ebb986df8fafb5cca7a8ef823ad7b",
@@ -793,10 +793,6 @@
         "/symbols/@id=migration.Property.Item.CritId/description": {
           "source_sha256": "79481cd90d0cceee6f801417908ffd72c410047b7715585ab21fe38765235504",
           "translation": "Сопоставляет устаревшее имя свойства Item CritId с CritterId при поиске миграции Engine."
-        },
-        "/symbols/@id=migration.Property.Item.CritSlot/description": {
-          "source_sha256": "f70ab0aac4f4228d0650dd84347f0e0decf2d36a4a805599fb91edbcbdf25166",
-          "translation": "Сопоставляет устаревшее имя свойства Item CritSlot с CritterSlot при поиске миграции Engine."
         },
         "/symbols/@id=migration.Property.Item.IsColorize/description": {
           "source_sha256": "3dd5e866bb9c3553c1ba260c5a5fb131dfdb3f3592130ce7e9ba6d93dc417a22",
@@ -845,10 +841,6 @@
         "/symbols/@id=migration.Property.Item.ScriptId/description": {
           "source_sha256": "5545087d8ca800be6b88f20ad5eaa430ab7a618a2ea4887c0405eb954767442a",
           "translation": "Сопоставляет устаревшее имя свойства Item ScriptId с InitScript при поиске миграции Engine."
-        },
-        "/symbols/@id=migration.Property.Item.Slot/description": {
-          "source_sha256": "aa7b2d93d259f8c595f45ca6c35328f75abff0695b22ce3bdc53503692f4d032",
-          "translation": "Сопоставляет устаревшее имя свойства Item Slot с CritterSlot при поиске миграции Engine."
         },
         "/symbols/@id=migration.Property.Item.SubItemIds/description": {
           "source_sha256": "ea3fc3461b85b45ded7e478636444e5c7033b27ed9f1c7a590a345fea5c507af",
@@ -973,14 +965,6 @@
         "/symbols/@id=script.enum-value.CritterFindType.Players/description": {
           "source_sha256": "56b77796fc12d8b8a4e249a076de60a7a8f5a4935bf0e22ec23ca89f3acdace1",
           "translation": "Выбирает существ, управляемых игроками."
-        },
-        "/symbols/@id=script.enum-value.CritterItemSlot.Inventory/description": {
-          "source_sha256": "fbeaac27c1961ccb925aa9d64e78556633a908856d18012d16daa3644901d79f",
-          "translation": "Помещает предмет в неэкипированный инвентарь существа."
-        },
-        "/symbols/@id=script.enum-value.CritterItemSlot.Outside/description": {
-          "source_sha256": "1522c8b5e577b92d1ee8fbd3426521a0973ac8ccd5851442d04a663058533987",
-          "translation": "Помечает предмет как находящийся вне принадлежащих существу слотов инвентаря."
         },
         "/symbols/@id=script.enum-value.CritterProperty.AttachMaster/description": {
           "source_sha256": "7322c3094e8eed388df1fba240578d7855801138f86b0c715e6941ef08babbe4",
@@ -2755,8 +2739,8 @@
           "translation": "Показывает точку рядом с заголовком. В контексте вкладок или docking щелчок по X выбирает вкладку, а закрытие не считается завершенным, пока приложение не перестанет отправлять вкладку. В остальных случаях X предполагает закрытие, поэтому продолжающая отправляться вкладка может появиться снова в конце панели."
         },
         "/symbols/@id=script.enum-value.ItemOwnership.CritterInventory/description": {
-          "source_sha256": "06d91df43d97fa1e6490c750a09f813d1f2a5bb82279cfbc0586693c7d8127a2",
-          "translation": "Предмет принадлежит инвентарю существа или экипированному слоту."
+          "source_sha256": "453654ae78510b45614c39f25ca08811f4f09ba89606ce0d6e5508d16856a0fb",
+          "translation": "Предмет находится непосредственно в инвентаре персонажа"
         },
         "/symbols/@id=script.enum-value.ItemOwnership.ItemContainer/description": {
           "source_sha256": "e86ee9a826ec831c9ea65e1cb9b1fc4d8be6229114e9c0eaaf41e7ac85a62e40",
@@ -2786,10 +2770,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/symbols/@id=script.enum-value.ItemProperty.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/symbols/@id=script.enum-value.ItemProperty.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -2797,10 +2777,6 @@
         "/symbols/@id=script.enum-value.ItemProperty.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/symbols/@id=script.enum-value.ItemProperty.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/symbols/@id=script.enum-value.ItemProperty.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -2977,18 +2953,6 @@
         "/symbols/@id=script.enum-value.ItemProperty.TriggerScript/description": {
           "source_sha256": "8fde30c2a2608ca0eb769ffd696ba7fee6c5df33a2002299a603d40e4fe273d7",
           "translation": "Серверный callback, вызываемый при входе существа в этот триггер-предмет или выходе из него."
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
-          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
-          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
-          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
-          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
-        },
-        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
-          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
-          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
         },
         "/symbols/@id=script.enum-value.KeyCode.A/description": {
           "source_sha256": "8ef0bfa4c3845b2873a645d4c15ea59ae623094652c7a7aaf7eae06caec01fea",
@@ -3746,6 +3710,18 @@
           "source_sha256": "2759af16129452e482f5f9b014583adb8f5b023d5af3fdbe394751567b493af1",
           "translation": "Скрывать только стены и крыши, сохраняя передние предметы обстановки."
         },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.EachStep/description": {
+          "source_sha256": "38571157e34c206a3a95960045ae08ece4731464c35c3d1030acdb5f7ad41817",
+          "translation": "Вход один раз за каждый шаг, в конце которого существо касается группы, и выход при потере последнего контакта"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.GroupBoundary/description": {
+          "source_sha256": "a9d1e5aafa90cf98888c1202a92b43317d21b58f3e014604ade51f28e6e5e032",
+          "translation": "Один вход и один выход для связной группы одинаковых триггеров"
+        },
+        "/symbols/@id=script.enum-value.TriggerPolicyType.ItemBoundary/description": {
+          "source_sha256": "fe73c1bc7e770f5f58be5d76e0b9d99041796eab05b9959205cf3f610ea783be",
+          "translation": "Отдельный вход и выход для каждого предмета с учётом всей его сетки"
+        },
         "/symbols/@id=script.enum.CornerType/description": {
           "source_sha256": "b0ec3314f249c7bb40c4ff120e1f4a544ce71423f6304f21f83ba606c2078dd9",
           "translation": "Ориентация угла стены, используемая геометрией карты и отрисовкой с учётом углов."
@@ -3765,10 +3741,6 @@
         "/symbols/@id=script.enum.CritterFindType/description": {
           "source_sha256": "43171435ec6acb007f3429d4aebd7540af70770c57ab08b810b070d0a4c63284",
           "translation": "Взаимоисключающий фильтр выбора существ по принадлежности игроку или NPC."
-        },
-        "/symbols/@id=script.enum.CritterItemSlot/description": {
-          "source_sha256": "f29f77538670ad1f59d7562d6a188c9a9cf2626f55927041e682710ff4364666",
-          "translation": "Слоты предметов существа: движок называет обычный инвентарь и маркер «снаружи», остальные слоты проекты добавляют через `///@ Enum CritterItemSlot Name = Value` и настраивают параметрами Critter.CritterSlot*."
         },
         "/symbols/@id=script.enum.CritterProperty/description": {
           "source_sha256": "a72cc1c977c93feab51092dee8eecc4399a7f371188f6168437b753e2db16cc2",
@@ -3934,10 +3906,6 @@
           "source_sha256": "0b4a489e7239e3413061363346e02e3afa159f363c04be301942e2eaa4596314",
           "translation": "Сгенерированные идентификаторы свойств, экспортированных скриптовой сущностью Item. Значения назначаются в порядке экспорта и предназначены для метаданных свойств и уведомлений об изменениях."
         },
-        "/symbols/@id=script.enum.TriggerPolicyType/description": {
-          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
-          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
-        },
         "/symbols/@id=script.enum.KeyCode/description": {
           "source_sha256": "79e786a1144fcd38e8d6fb4c5e2488dab1a95681ef23e9d1804dabb859b1b6ee",
           "translation": "Идентификаторы физических клавиш по SDL scancode для событий ввода и запросов состояния клавиатуры, а также синтетическое событие Text для UTF-8 текста, вставки и переданных перетаскиванием данных."
@@ -3986,6 +3954,10 @@
           "source_sha256": "aa857e431f9b1f11a606f90fbed70a8acf6d24f1c95c1df10b5557f9f05ade67",
           "translation": "Определяет, какие спрайты перед гексом прозрачной маски она скрывает."
         },
+        "/symbols/@id=script.enum.TriggerPolicyType/description": {
+          "source_sha256": "18fadf6694dbdfe77c58f910ddf5692cdb981b4fefebc9b81b550241355a74d6",
+          "translation": "Уведомления о движении при контакте занимаемых существом гексов с предметами-триггерами"
+        },
         "/symbols/@id=script.event.client.Game.OnConnected/description": {
           "source_sha256": "fcb8084160528ca0654bfb15bda099693707790d364d3389b6405e6606be786a",
           "translation": "Выполняется при установлении транспортного соединения клиента."
@@ -4021,10 +3993,6 @@
         "/symbols/@id=script.event.client.Game.OnCritterIn/description": {
           "source_sha256": "f122fd2875924c2229f32b9cf43b6474694c92c3c46f5e643364781b2215d239",
           "translation": "Выполняется при входе существа в текущий набор видимых сущностей клиента."
-        },
-        "/symbols/@id=script.event.client.Game.OnCritterItemMoved/description": {
-          "source_sha256": "4b73e1c7c0b92440b48d7af00a877ee0218be31a512e1de166eb39a90e421610",
-          "translation": "Выполняется после перемещения предмета существа между слотами, где `Outside` означает локальное выбрасывание; предмет равен null, если этот клиент его не видит, а `localCall` отмечает локальное предсказание."
         },
         "/symbols/@id=script.event.client.Game.OnCritterOut/description": {
           "source_sha256": "6550f576318684ad05051af4e6711916659ebf34047fbef1ad0283f561171d2b",
@@ -4286,10 +4254,6 @@
           "source_sha256": "4443612d4229ca002186ef8acdd718cf9d35531534d321116ccad540ec81a21c",
           "translation": "Однократно выполняется перед собственным скриптом инициализации существа; `firstTime` отличает создание от восстановления."
         },
-        "/symbols/@id=script.event.server.Game.OnCritterItemMoved/description": {
-          "source_sha256": "c04a7433a79b8a085959436027b266b155b12e14d8c0230c9015007d2a98102a",
-          "translation": "Выполняется после входа предмета в инвентарь существа, выхода из него или смены слота; `fromSlot` сообщает предыдущий слот."
-        },
         "/symbols/@id=script.event.server.Game.OnCritterLoad/description": {
           "source_sha256": "c3a9bf95c2f39cb85aca37c355808e2059cdd58148bce21df5ab4592ab0808b9",
           "translation": "Выполняется после загрузки постоянного существа и перехода под владение сервера."
@@ -4342,6 +4306,14 @@
           "source_sha256": "29b4fccb8b8924490fcb95bc284ae20fa2a72dced530759faea78309928389a1",
           "translation": "Однократно выполняется перед собственным скриптом инициализации предмета; `firstTime` отличает создание от восстановления."
         },
+        "/symbols/@id=script.event.server.Game.OnItemInvIn/description": {
+          "source_sha256": "9a141848c44230bc9fb0833fefb4c3ffcdd35367d9c1e55c72616412689c5c26",
+          "translation": "Вызывается после добавления предмета в инвентарь"
+        },
+        "/symbols/@id=script.event.server.Game.OnItemInvOut/description": {
+          "source_sha256": "ca011e092feacd0c31e73cf2aefe5a3708102abc63c1aa3c9ac60e4e246d6d84",
+          "translation": "Вызывается после удаления вещи из инвентаря персонажа вне процедуры его уничтожения"
+        },
         "/symbols/@id=script.event.server.Game.OnLocationFinish/description": {
           "source_sha256": "298351757eabe89a9d28fb659d9be544de83727fc0dc492205da14e2c22d0113",
           "translation": "Выполняется при завершении локации до уничтожения её карт."
@@ -4361,6 +4333,10 @@
         "/symbols/@id=script.event.server.Game.OnMapFinish/description": {
           "source_sha256": "6653e2fb2a824683caf887d05da1fba0dcf2d14bce8a6f824a587a37fa033ea1",
           "translation": "Выполняется при завершении карты до снятия её с регистрации."
+        },
+        "/symbols/@id=script.event.server.Game.OnMapGenerate/description": {
+          "source_sha256": "affe12372efc1f26c08fa0e0648bbdd4caa65d241a964524a4c0921cd06a1e6e",
+          "translation": "Выбрать статические и динамические размещения новой или повторно создаваемой карты; существа и предметы, которые обработчик сам поставит на карту, исчезнут вместе со старым содержимым"
         },
         "/symbols/@id=script.event.server.Game.OnMapInit/description": {
           "source_sha256": "a5e2c04bd891cae4571f9cf76060e66769bc0790c14f4f6c4adbb05055b82468",
@@ -4486,17 +4462,13 @@
           "source_sha256": "cf607de71019d90664665934d3b33bc7df13104882119ea9ce2119d9d1fbaf94",
           "translation": "Возвращает видимый предмет инвентаря с этим идентификатором сущности или null, если предмет отсутствует."
         },
-        "/symbols/@id=script.method.client.Critter.GetItem%235042179ea08a430e/description": {
-          "source_sha256": "cde8b961cf76b154984e6c7cbdfba6e870404383da3cdd99964a35c94f32b554",
-          "translation": "Возвращает видимый предмет инвентаря с этим идентификатором прототипа, предпочитая слот Inventory для нескладываемых предметов; выбрасывает исключение при некорректном идентификаторе прототипа."
-        },
-        "/symbols/@id=script.method.client.Critter.GetItem%238eedde0030f87e84/description": {
-          "source_sha256": "8ba899f8111fe4d9af87d0876721251e5095a5cc5c3a1299f385c920fb740f94",
-          "translation": "Возвращает видимый предмет инвентаря, совпадающий с переданным прототипом, предпочитая слот Inventory для нескладываемых предметов, или null при отсутствии."
-        },
         "/symbols/@id=script.method.client.Critter.GetItems%2383c145745774df22/description": {
           "source_sha256": "8ffcf5a8d3ec94b0b73f4e81ad71579c5241719cade60b357b14f8eb18d6017b",
           "translation": "Возвращает снимок видимых предметов инвентаря, чье приводимое к целому свойство равно заданному значению."
+        },
+        "/symbols/@id=script.method.client.Critter.GetItems%23a6ae510092488b1e/description": {
+          "source_sha256": "2dbdf0189f74d47a42b6cf0c8412e4b4a0c42a0a66e359ed9e44e6496eb253dc",
+          "translation": "Возвращает все видимые вещи инвентаря с указанным идентификатором прототипа"
         },
         "/symbols/@id=script.method.client.Critter.GetItems%23b851260ade7c353c/description": {
           "source_sha256": "32df7368801c8c464a9a0835f9e44ca24b6514e3b39922322de84a67f07c0419",
@@ -4521,6 +4493,10 @@
         "/symbols/@id=script.method.client.Critter.GetTextPos/description": {
           "source_sha256": "748a568786ea2931caf8cca21c4a6387d309ee96456df44cdcf0e514b627cda5",
           "translation": "Записывает экранную позицию текста имени над корректным спрайтом карты и возвращает true либо false при отсутствии корректного спрайта; выбрасывает исключение для существа вне карты."
+        },
+        "/symbols/@id=script.method.client.Critter.HoldDirectMove/description": {
+          "source_sha256": "10007aa57ed24059ba4cb9114331a66ce1db21231bef8a1af8fa05ba0366cce7",
+          "translation": "На один кадр придерживает локальное движение по MoveToDir без отправки команды остановки. Если план сохраняется, после паузы клиент наверстывает пропущенное время.\nНе влияет на другие планы. Выбрасывает исключение, если существо вне карты"
         },
         "/symbols/@id=script.method.client.Critter.IsAnimAvailable/description": {
           "source_sha256": "ba539768a4463f5a6e4529d0f5f53a57c80b176589b416dfc57c6031e5694503",
@@ -4562,10 +4538,6 @@
           "source_sha256": "bf699922ce103be5dc5a76fd99e701ab91293e982832b30734f454a896feb8b6",
           "translation": "Рисует собственную модель прикреплённого криттера на объявленной кости места модели этого криттера, пока длится прикрепление.\nБросает исключение для криттера вне карты, без 3D-модели, не прикреплённого к этому криттеру, или для необъявленного места"
         },
-        "/symbols/@id=script.method.client.Critter.MoveItemLocally/description": {
-          "source_sha256": "0d72aee08246a382860b705ed6cf9c3edb343382f9522ed2c40445f57a80163b",
-          "translation": "Применяет локально предсказанные выбрасывание, перемещение между слотами или необязательный обмен слотами, вызывает OnCritterItemMoved для перемещённого предмета и обновляет визуальное представление карты и освещения; выброшенный предмет сразу покидает инвентарь, получает принадлежность Nowhere и уничтожается на границе следующего кадра, вне скриптовых вызовов; не отправляет авторитетный запрос серверу."
-        },
         "/symbols/@id=script.method.client.Critter.MoveToDir/description": {
           "source_sha256": "c33b73b10c3265719c046871a30f5c867d7c784903da68697fa9bcd2c667326a",
           "translation": "Запускает клиентское перемещение существа на карте в заданном направлении с заданной скоростью; выбрасывает исключение для существа вне карты."
@@ -4581,6 +4553,10 @@
         "/symbols/@id=script.method.client.Critter.RefreshView/description": {
           "source_sha256": "b37d96d3988fac4e412a1333201420ad831577dc72e50079a6365a72aaec2b14",
           "translation": "Повторно применяет масштаб и представление движения существа на карте и обновляет его базовую визуальную анимацию при отсутствии активной явной анимации; выбрасывает исключение вне карты."
+        },
+        "/symbols/@id=script.method.client.Critter.ReleaseDirectMove/description": {
+          "source_sha256": "76e7c16a9c93764c9216279b0b7ad4df9f9db785d11183874307754e7144cef4",
+          "translation": "Отпускает направление, удерживаемое через MoveToDir. Начатое ради него движение останавливается здесь же, как при StopMove, а заказанное с тех пор сервером продолжается. Без удерживаемого направления ничего не делает; выбрасывает исключение, если существо вне карты."
         },
         "/symbols/@id=script.method.client.Critter.RunParticle/description": {
           "source_sha256": "f4c3c7c151a7c5a26e6e1b25b281988aa0d971d169ca8241483998e256e6a747",
@@ -5378,6 +5354,10 @@
           "source_sha256": "9aea84818f0faccff563c08b950f1e18e896af2ff4fdaa1c4cd0ef01d14cb217",
           "translation": "Внедряет нажатие key1, полное нажатие и отпускание key2, затем отпускание key1, пропуская каждое значение KeyCode::None и ничего не делая, если оба значения равны None."
         },
+        "/symbols/@id=script.method.client.Game.SimulateLinkDelay/description": {
+          "source_sha256": "1a42961ff392feb49e90b652e628bf5723a0c1a70dbfd547b2c866f1bbc1b9c9",
+          "translation": "Задерживает сообщения работающего соединения в обе стороны до следующего вызова: каждое на время от половины до полного delayMs и ещё не больше чем на jitterMs."
+        },
         "/symbols/@id=script.method.client.Game.SimulateMouseClick/description": {
           "source_sha256": "42e30d4db63add47ae22faeefa3bf20a4770ae1ae9e66f357ebd70621f43e244",
           "translation": "При необходимости перемещает имитируемую мышь и внедряет шаг колеса либо соответствующую пару событий нажатия и отпускания кнопки."
@@ -5445,6 +5425,10 @@
         "/symbols/@id=script.method.client.Item.Clone/description": {
           "source_sha256": "7876ef10ae0377f31006d11698f21f3e0c423ca065f76f7daff5e85edfa9c9e1",
           "translation": "Создаёт отдельный клиентский клон с тем же id, прототипом и значениями свойств, не добавляя его на карту или в инвентарь."
+        },
+        "/symbols/@id=script.method.client.Item.CompleteFade/description": {
+          "source_sha256": "53fe5d0a52f4b90f67249e6f56aa5c508abaca57bdfbc406633fbb6a9e9bee4b",
+          "translation": "Сразу завершает текущее проявление предмета на карте и показывает его целевую прозрачность, например когда полученный предмет сменяет разбитый; ничего не делает с исчезающим предметом и с предметом вне представления карты."
         },
         "/symbols/@id=script.method.client.Item.Finish/description": {
           "source_sha256": "b6ef87620b33ad620629c6fcc0a8304a17fa1c9a6a00212458351eb773d7c9af",
@@ -5659,8 +5643,8 @@
           "translation": "Возвращает все клиентские представления предметов, прикрепленные к этой карте."
         },
         "/symbols/@id=script.method.client.Map.GetItemsOnHex/description": {
-          "source_sha256": "3ad1ff1a7c6de66dbfd43953a9cc8d206682d62059a980195e2aa2c8c0092062",
-          "translation": "Возвращает все клиентские представления предметов на допустимом гексе; недопустимый гекс приводит к исключению."
+          "source_sha256": "3a32b6825356088bcd6db0ef25f5093ee0beca0f19636267a183652ce18e70d4",
+          "translation": "Возвращает клиентские представления предметов на допустимом гексе, кроме тех, что уже ушли с него и лишь растворяются; недопустимый гекс приводит к исключению."
         },
         "/symbols/@id=script.method.client.Map.GetPath%2311a78e57794a1f73/description": {
           "source_sha256": "73877b069154140458df6ed8654fba7fa8fade40cd03e12d21350ee3f0f05da3",
@@ -7402,10 +7386,6 @@
           "source_sha256": "23716647258c5b3b60553cf82da223545ad1bb2f6306d764b203ae4092505a44",
           "translation": "Привязывает существо к существу на той же карте, сначала отвязывая его от предыдущего ведущего"
         },
-        "/symbols/@id=script.method.server.Critter.ChangeItemSlot/description": {
-          "source_sha256": "359267cd4f84fe8b9925be22def0c749cba0fc0153aa351e1adcdfe17cc5675a",
-          "translation": "Перемещает предмет инвентаря в разрешённый слот существа, меняя местами находящийся там предмет и вызывая события перемещения предмета"
-        },
         "/symbols/@id=script.method.server.Critter.ChangeMovingSpeed/description": {
           "source_sha256": "4f7cac090c0b27fd39d4e99b5dfccadd3223b7102f280d04b99a0462ed4a562a",
           "translation": "Меняет скорость движения существа в пределах диапазона uint16_t"
@@ -7445,14 +7425,6 @@
         "/symbols/@id=script.method.server.Critter.GetItem%233e4a8f273e418d3b/description": {
           "source_sha256": "97685d8bdaf6edba31d9a0ea7f59c7a26d199ebb86addb16a9c056e16afdbe91",
           "translation": "Возвращает предмет инвентаря по идентификатору или null, если предмет отсутствует или идентификатор нулевой"
-        },
-        "/symbols/@id=script.method.server.Critter.GetItem%235042179ea08a430e/description": {
-          "source_sha256": "0be78af8037333967cbc8753f76819dd9b17ea8e12770d8e512c4420aef7ab4d",
-          "translation": "Возвращает предмет инвентаря с наибольшим приоритетом и указанным идентификатором прототипа"
-        },
-        "/symbols/@id=script.method.server.Critter.GetItem%238eedde0030f87e84/description": {
-          "source_sha256": "b038619f70637f5b3cd818b1a84ef31f66c1b357fd8faae4a5f683415145e178",
-          "translation": "Возвращает предмет инвентаря с наибольшим приоритетом и указанным дескриптором прототипа"
         },
         "/symbols/@id=script.method.server.Critter.GetItems%2383c145745774df22/description": {
           "source_sha256": "ec0797aaddec56182a919eb32bea0767b4674c5d0055264da6dabe121ef943e5",
@@ -7557,6 +7529,14 @@
         "/symbols/@id=script.method.server.Critter.RefreshVisibility/description": {
           "source_sha256": "13de3cf73b28c704bcf7826135185c551678b749f2f14573e7f34ce042e67936",
           "translation": "Пересчитывает видимых существ и предметы существа"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
+          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
+          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
+        },
+        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
+          "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",
+          "translation": "Снимает только собственный запрос persistence этого криттера, сохраняя унаследованную persistence"
         },
         "/symbols/@id=script.method.server.Critter.ReserveMoveDestination/description": {
           "source_sha256": "60cb83dfd406180900a882017f114f4d3767a0b7e322cab9424225376674b57a",
@@ -8126,6 +8106,10 @@
           "source_sha256": "c5c011780daf09d2c9ec8ec17cb8da39837c5d86eda432e89e39fb6d942280f0",
           "translation": "Возвращает расстояние по поверхности от ближайшего гекса следа статического предмета до существа на карте этого предмета"
         },
+        "/symbols/@id=script.method.server.Game.GetDynamicItemBilletsForProtoMap/description": {
+          "source_sha256": "fc9bcbc615895c5f1935596c64011834a62448f017a4f23a6e2eadaa03869ff3",
+          "translation": "Вернуть доступные только для чтения заготовки динамических предметов карты, включая инвентари и содержимое контейнеров"
+        },
         "/symbols/@id=script.method.server.Game.GetEntity/description": {
           "source_sha256": "c1e64e5d6308992c42fa6e99417e6a9118b8caf422a69b7996150c3f7eff0b86",
           "translation": "Возвращает сущность по идентификатору или null при нулевом идентификаторе, отсутствии сущности или её уничтожении"
@@ -8294,9 +8278,9 @@
           "source_sha256": "c6fe1f1db2f2e8f9e71456c1900337632f8426fee4e16ceaedc283972a6bb9d9",
           "translation": "Выполняет вход незалогиненного игрока во временную сессию и возвращает полученного игрока"
         },
-        "/symbols/@id=script.method.server.Game.MoveItem%232ed0d82a6f587a26/description": {
-          "source_sha256": "770b746617da189a9cfc4a8dbad3cff02fb877dff2725979e0f430766d4c13a3",
-          "translation": "Перемещает предмет в контейнер с необязательным идентификатором стопки и возвращает его"
+        "/symbols/@id=script.method.server.Game.MoveItem%23203bed7f2d6f4d70/description": {
+          "source_sha256": "c4994bd31337ad3ae967903aa3a671fbc04bb339d7ba22a42384bc793700402d",
+          "translation": "Перемещает предмет в контейнер и возвращает его"
         },
         "/symbols/@id=script.method.server.Game.MoveItem%23883528ad0763e772/description": {
           "source_sha256": "11002d55fb815788d9271041df76d076b3ff0bb78f2e11b87d9328610f519169",
@@ -8314,9 +8298,9 @@
           "source_sha256": "148a03cf143da44b3f28b3ddc54dddfb34a55d9b9d182194247311382de3f3a5",
           "translation": "Перемещает каждый ненулевой живой предмет к существу"
         },
-        "/symbols/@id=script.method.server.Game.MoveItems%238a09125d1c5aeacb/description": {
-          "source_sha256": "b669586dfdbda9785bff10fb4076271d3dd0ea69240abb092c37e82289d67f39",
-          "translation": "Перемещает каждый ненулевой живой предмет в контейнер с необязательным идентификатором стопки"
+        "/symbols/@id=script.method.server.Game.MoveItems%2393d9a4ced10e16db/description": {
+          "source_sha256": "fc808960159de4454faec7721f18eae6c24b0652c2363de155e1654fee25cfe2",
+          "translation": "Перемещает каждый ненулевой живой предмет в контейнер"
         },
         "/symbols/@id=script.method.server.Game.MoveItems%23efe80393199559d9/description": {
           "source_sha256": "469862cd87372a26b9958c5d41fd8b12fb45b55f4a84dde13e1c8e003a09008c",
@@ -8371,18 +8355,18 @@
           "translation": "Выгружает существо из симуляции"
         },
         "/symbols/@id=script.method.server.Game.UnloadStaticMap/description": {
-          "source_sha256": "356c0f0b3fc7a0650e10952431c82171d9a0ab9d01f53ec530418ed118fbe052",
-          "translation": "Освободить кэшированное запечённое содержимое прототипа карты и вернуть, выгружено ли оно; оно остаётся, пока читается или используется картой"
+          "source_sha256": "86d88b1c93ca90fe7b99914c4bbc5f1ed5caa9cdc663cbc62a2283351da8d768",
+          "translation": "Освободить кэшированное запечённое содержимое прототипа карты и вернуть, выгружено ли оно; оно остаётся, пока читается, используется картой или пока любая карта создаётся либо выбирает предметы"
         },
         "/symbols/@id=script.method.server.Game.Unlock/description": {
           "source_sha256": "e3cbd4106541d43aab4ca5a88215cecb0c8c561bd45f3b8d54ca3c557c35a519",
           "translation": "Разблокирует бакет синглтона Game, сохраняя покрытие сущностей"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23bfe6263d4ff550ad/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%236029176d1f44719d/description": {
           "source_sha256": "e29478f00d9521492f49789fd9d8fdaca5335bad844077f89f66da168dd33924",
           "translation": "Создаёт предмет по дескриптору прототипа и добавляет его в контейнер"
         },
-        "/symbols/@id=script.method.server.Item.AddItem%23c6fbcb98959420b1/description": {
+        "/symbols/@id=script.method.server.Item.AddItem%23e8b1d5e540061d17/description": {
           "source_sha256": "7bd5a2318c03cbbd6e9d76c8c6302c60fe26a86794fe819597dc0ce5d9acbacf",
           "translation": "Создаёт предмет по идентификатору прототипа и добавляет его в контейнер"
         },
@@ -8395,8 +8379,8 @@
           "translation": "Возвращает гексы, занятые этим предметом карты или статическим предметом, в том числе предметом карты-прототипа, основной гекс первым; бросает исключение, если предмет не принадлежит гексу карты"
         },
         "/symbols/@id=script.method.server.Item.GetItems/description": {
-          "source_sha256": "040d87aa9512ed3adbe753a8347845a9cb08b7fa6b573d49fbd2abc3724d30bc",
-          "translation": "Возвращает внутренние предметы контейнера, при необходимости ограниченные идентификатором стопки"
+          "source_sha256": "62d6563d358e173ab9dea56107c97754830f6c7dcb83a760e158dd652eab7409",
+          "translation": "Возвращает предметы, которые лежат непосредственно в этом контейнере"
         },
         "/symbols/@id=script.method.server.Item.GetMap/description": {
           "source_sha256": "30473957252a871934e3dca082227fe14656dabbad155d5c6cd30cddb60eff61",
@@ -8407,12 +8391,12 @@
           "translation": "Определяет содержащую карту и записывает гекс предмета на карте через выходной аргумент"
         },
         "/symbols/@id=script.method.server.Item.IsPublic/description": {
-          "source_sha256": "33252b37c0cb3f363af0dbfe4483ecf5b5331e6c2a36ebdf42a25ecdf0bbe8d2",
-          "translation": "Сообщает, получают ли этот предмет игроки, которые видят его владельца или гекс: предмет не скрыт и находится на гексе карты или в слоте существа, передающем публичные данные"
+          "source_sha256": "924970b55c54a9ac23e47f671088aba85f7ab313ad28d5e5fa36d7279d2a168d",
+          "translation": "Показывает, получат ли вещь игроки, которые видят владельца или гекс. Вещь должна быть нескрытой и лежать на гексе карты или в инвентаре, допускающем её показ наблюдателям"
         },
         "/symbols/@id=script.method.server.Item.RefreshVisibility/description": {
-          "source_sha256": "31928ee11627a43d43b59f6506d7c4909829ceee71de9cac1f6e371aa5220f01",
-          "translation": "Обновляет кэши видимости и блокировки карты для предмета, принадлежащего гексу карты"
+          "source_sha256": "b45df4197b21c5df794299689e55e428f3ff97d599f831ca6237330d9bcaf8cd",
+          "translation": "Заново применяет к вещи правила видимости. На гексе карты обновляет её наблюдателей и кеши блокировки, в инвентаре отправляет наблюдателям персонажа все видимые вещи, поэтому одного вызова хватает на несколько изменённых вещей"
         },
         "/symbols/@id=script.method.server.Item.SetupScript/description": {
           "source_sha256": "f84a78208fbd4cd1b256300b880cc74ef85553684eb20c9ec4de57c824d1c435",
@@ -8783,8 +8767,8 @@
           "translation": "Сдвигает гекс до указанного числа шагов в направлении и возвращает число выполненных шагов"
         },
         "/symbols/@id=script.method.server.Map.Regenerate/description": {
-          "source_sha256": "722aaa2617e5b4bdaf2c385e07453e4d033377078406ebde15fdde01a613c34f",
-          "translation": "Перегенерирует содержимое карты и кэши размещения"
+          "source_sha256": "c990002ecdd9a1118c1e3219c2c4b8ae7f8ad083fd8c23c4e9a13f151211761e",
+          "translation": "Снять с карты персонажей игроков, уничтожить остальных существ и предметы и заново сгенерировать карту; при наличии обработчика OnMapGenerate вызывающий код удерживает в cover и локацию"
         },
         "/symbols/@id=script.method.server.Map.RemoveStaticItem%237b30d7a907ece580/description": {
           "source_sha256": "638689478bfb191cc85bf57c60122124ba97abd90f0c3bd2af90fe5a52d2f3b9",
@@ -9074,10 +9058,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/symbols/@id=script.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/symbols/@id=script.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -9085,10 +9065,6 @@
         "/symbols/@id=script.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/symbols/@id=script.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/symbols/@id=script.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -9501,6 +9477,10 @@
         "/symbols/@id=script.ref-field.client.MapSpriteHolder.IsTweakOffs/description": {
           "source_sha256": "99c4f5aff1777b8fc0bceadd09302ba349bb110e25db887926ce5845cc63254e",
           "translation": "Включает непрерывное отслеживание смещения через TweakOffset после присоединения."
+        },
+        "/symbols/@id=script.ref-field.client.MapSpriteHolder.LitParticle/description": {
+          "source_sha256": "487b06a8c2340976a23a9c824609dab0a5bec5c70f5366983789ff3fa12c9364",
+          "translation": "Окрашивает спрайт частиц светом его гекса, если не задан NoLight; без этого поля частицы при любом свете сохраняют авторские цвета."
         },
         "/symbols/@id=script.ref-field.client.MapSpriteHolder.MapProjected/description": {
           "source_sha256": "45f0252859d260ac671084a5ebf1f76f7de75a51adfef4b061adda2cea07d74b",
@@ -10123,8 +10103,8 @@
           "translation": "Число гексов впереди игрока, до которых сервер и наблюдатели могут проиграть план удерживаемого направления; ограничивает движение при зависании линии игрока"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetImmediateAngle/description": {
-          "source_sha256": "1442855107c6090697512226f1fb446c283b3acf03788eb9e994aec5566b61aa",
-          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу"
+          "source_sha256": "21418397484a124486851e2316e2a83f7fadde9bef835f406a5fb49cad60c99a",
+          "translation": "Поворот удерживаемого направления не меньше указанного числа градусов применяется сразу; меньший, в том числе на 45 градусов между соседними клавишами, ждёт DirectMoveRetargetMinMs"
         },
         "/symbols/@id=setting.client.Client.DirectMoveRetargetMinMs/description": {
           "source_sha256": "94737c867ab89b4a2fe6bc33e3b24a10e0c072cdfa8cb5f1a6e177e9b5956bca",
@@ -10630,18 +10610,6 @@
           "source_sha256": "2cf833ef4fecb22fe2fb5efeaa30757a29f9c3c94f7df46e3938f28928c00064",
           "translation": "Только чтение. Корень данных для всего, что записывается во время выполнения: журналов, кеша, наложения ресурсов, самообновляемых бинарных файлов и базы данных сервера. Определяется при запуске до любого чтения с диска и потому НЕ может задаваться в конфигурационном файле: путь задаёт командная строка; иначе маркер INSTALLED рядом с исполняемым файлом выбирает системный каталог пользовательских данных плюс имя проекта (Windows %LOCALAPPDATA% или %APPDATA%; macOS/iOS ~/Library/Application Support; Linux/Android $XDG_DATA_HOME или ~/.local/share), а без маркера всё остаётся относительно рабочего каталога. Базовые ресурсы только для чтения остаются на месте, а этот каталог накладывается поверх них."
         },
-        "/symbols/@id=setting.common.Critter.CritterSlotEnabled/description": {
-          "source_sha256": "3b1383c87701b9bc85b47287988ded8193aa4dec223c2941090b3e5436252ee5",
-          "translation": "Флаги включения слотов существа"
-        },
-        "/symbols/@id=setting.common.Critter.CritterSlotMultiItem/description": {
-          "source_sha256": "81d7d7cab19efb044cf119f45f9a5568ae8c5132c73dfadf1a5d1a9f037ddbdc",
-          "translation": "Флаги поддержки нескольких предметов в слотах существа"
-        },
-        "/symbols/@id=setting.common.Critter.CritterSlotSendData/description": {
-          "source_sha256": "e344f617f1d57a27cdf05e2ddac30377ec2aeb9552091d36bce2070ed3b91588",
-          "translation": "Флаги отправки данных слотов существа"
-        },
         "/symbols/@id=setting.common.Geometry.CritterBlockHex/description": {
           "source_sha256": "b2837c05e692850cfe11e54b33477c8fb4b79ed69319f5502618c2e7cc5d775c",
           "translation": "Если true, существа блокируют гексы"
@@ -10733,6 +10701,10 @@
         "/symbols/@id=setting.common.ManagedScript.DeepTrackEntityWrappers/description": {
           "source_sha256": "45e85cf0088313e8edd5772f232059f2c27f5bdef65e9baf64262b418c41f5bd",
           "translation": "Дополнительно отслеживает каждую managed-обёртку сущности слабой ссылкой, чтобы при завершении назвать обёртки, всё ещё удерживающие нативную сущность; это стоит одной записи в словарь на обёртку, а число живых обёрток для отчёта сохраняется всегда."
+        },
+        "/symbols/@id=setting.common.ManagedScript.DataSectionStringLength/description": {
+          "source_sha256": "7c2cbfc8ef89c1ced64fb85276d06815386ea0371a37c775b08e77df6a3f46e8",
+          "translation": "Строковые литералы сборок скриптов длиннее этого числа знаков хранятся в секции данных, а не в куче строк, которая вмещает не больше 16 МБ на сборку; 0 оставляет все литералы в куче."
         },
         "/symbols/@id=setting.common.ManagedScript.DefineConstants/description": {
           "source_sha256": "0de9524f06f9be1c3830660c0732deb2e5ceabfc1b03842b9c1b9172f0ddd6e8",
@@ -10851,8 +10823,8 @@
           "translation": "Пользовательская версия метаданных для имитации клиента, запечённого отдельно от сервера"
         },
         "/symbols/@id=setting.common.Network.LinkDelayRebaseMs/description": {
-          "source_sha256": "d09c6a0d9130b6c07624952994d85b23a317abe493f66c3682f4a82fcafdd776",
-          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, новое время прохода становится обычным"
+          "source_sha256": "0913d57043a66d2239533b542d5a989c0a3d82c26ab81c53e65c13bb21686a3d",
+          "translation": "Если каждое сообщение линии опаздывает в течение указанного числа миллисекунд, линия замедлилась насовсем, и новое время прохода становится обычным. Для сервера сообщение клиента опаздывает не больше, чем дольше всего молчало его соединение за это же время"
         },
         "/symbols/@id=setting.common.Network.LinkDelayWindowMs/description": {
           "source_sha256": "737a152857a726f9fda6b4709b9d4d3f85fff46db0e27ff53edbbec52897f775",
@@ -10907,8 +10879,8 @@
           "translation": "Смещение порта UDP относительно ServerPort"
         },
         "/symbols/@id=setting.common.Network.UdpRedundancy/description": {
-          "source_sha256": "8e1be36b0f6cfcb75a6f0f98b00960013126edffd98d2c9c2cb917510ea15e03",
-          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными"
+          "source_sha256": "e75c0755c57af132470f16e393f134cb3d123ecf8b755fe6351ed00df58f35b9",
+          "translation": "Число предыдущих пакетов UDP, повторно отправляемых с новыми данными, которые помещаются в окно отправки"
         },
         "/symbols/@id=setting.common.Network.UdpResendMargin/description": {
           "source_sha256": "87a1858974211f596308e98088bffe363c31cbbdc6fba5d11f181af3312c86c4",
@@ -10919,8 +10891,8 @@
           "translation": "Интервал тика отправки UDP в миллисекундах"
         },
         "/symbols/@id=setting.common.Network.UdpWindowSize/description": {
-          "source_sha256": "0ae2e418c3f666f699d3787c86e569d03975d2aaae56ae1a570f5f2c3d773682",
-          "translation": "Размер окна надежной отправки UDP в байтах"
+          "source_sha256": "5ebfdce9b0962ce254f7e0dbf28bbe666e92921edc0ae2a50b3284aefc200162",
+          "translation": "Наибольшее число неподтверждённых байтов, которые надёжный отправитель UDP держит в пути; окно отправки подстраивается под канал ниже этого предела"
         },
         "/symbols/@id=setting.common.Network.UpdateFileMaxPortionSize/description": {
           "source_sha256": "88ad8ef808fcc52705d472d32805b8fbe76b2120bd6ff302ad5f35b873cd5d66",
@@ -11282,6 +11254,10 @@
           "source_sha256": "a389080c1c45f52a0298f241fb477dcaf08fa152398d39bdfd3753a40e52be8d",
           "translation": "Максимальное число строк серверного лога в UI"
         },
+        "/symbols/@id=setting.server.Server.MoveBridgeCatchUpMaxMs/description": {
+          "source_sha256": "937592a76c25c7a5a14b3959210381e35a55f6bec69d936e4470f7d306578e5e",
+          "translation": "На сколько миллисекунд ходьбы приказы, остановки и прибытия игрока могут переставить существо с места, куда его привело его движение; использованное возвращается вчетверо медленнее реального времени. При 0 существо проходит путь к началу нового плана в составе плана, останавливается там, где оно находится на сервере, а раннее сообщение о прибытии не засчитывается"
+        },
         "/symbols/@id=setting.server.Server.MoveBridgeReportHexes/description": {
           "source_sha256": "739cabff521eafd8c2911bb72cb1602a2ecd294e3efecabf96de3fd345dd5171",
           "translation": "Длина async-fix bridge в гексах, начиная с которой логируется расхождение движения клиента и сервера; 0 отключает отчёт"
@@ -11437,14 +11413,6 @@
         "/symbols/@id=setting.server.ServerNetwork.WssPrivateKey/description": {
           "source_sha256": "db82685ecf12b80c08ba089ca50bdded3ee37cf20534d42acd149600a028fbaa",
           "translation": "Закрытый ключ защищенного WebSocket"
-        },
-        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/contract/notes": {
-          "source_sha256": "61e46cfc8a299dbd25d87e119a6c1be11a80e9304d89a1d4fa561808e77d4fa9",
-          "translation": "Снимает только собственный explicit-запрос self; обычный возврат включает повторный вызов при уже снятом запросе"
-        },
-        "/symbols/@id=script.method.server.Critter.ReleaseExplicitPersistence/description": {
-          "source_sha256": "d30df640e06079e473fd8df16a77b458c63c5c404ec8812b5958bd9e9075f058",
-          "translation": "Снимает только собственный запрос persistence этого криттера, сохраняя унаследованную persistence"
         }
       }
     },
@@ -13259,6 +13227,18 @@
     },
     "font-format": {
       "entries": {
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/name": {
+          "source_sha256": "e334449fdb818efbfb54cdb4c17b6ff1f798837c046b3638e09f1d11b081898d",
+          "translation": "Созданные контуры"
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/rationale": {
+          "source_sha256": "f5ac303111f43b35fe3ba1917c8291a2f9d2837a33c33988907dcfb4fe50d5e8",
+          "translation": "Трассированные пиксели при увеличении выглядят мягкими и неровными, а каждый размер без страйка рисуется по контурам."
+        },
+        "/authoring_rules/@id=font-format.authoring.authored-outlines/requirement": {
+          "source_sha256": "d378f74caa1f35dbfc381209a6c2ca199c85a21980d345357413323415645655",
+          "translation": "Передайте лицо ключом --outlines FACE, чтобы взять его контуры, приведённые к единицам преобразуемого лица, вместо трассировки bitmap; глифы, которых в том лице нет, по-прежнему трассируются."
+        },
         "/authoring_rules/@id=font-format.authoring.check/name": {
           "source_sha256": "8c7424b6ca37ce0d53e7d034090877602341342c2ea7479082317e88eb73acbf",
           "translation": "Проверка актуальности"
@@ -13282,6 +13262,18 @@
         "/authoring_rules/@id=font-format.authoring.converter/requirement": {
           "source_sha256": "b35caab78b2d27ca8328800617065ca91657ef6980d38806f30bbf37457bbcaa",
           "translation": "Преобразуйте созданный bitmap-шрифт командой python BuildTools/bitmap_font_to_ttf.py SOURCE OUTPUT.ttf --family NAME; ему нужны fontTools, Pillow, numpy и potracer, а runtime и документационные gate не требуют ни одного из них."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/name": {
+          "source_sha256": "fd2cd5ee455fab93278321242d5bf9cb185cf48384d73849119d4262e715651d",
+          "translation": "Страйки для других размеров"
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/rationale": {
+          "source_sha256": "b25ad7b9d68a64cc544cb112b5589f982c02af9e391e0bcef98cde18aa13c9fb",
+          "translation": "Одно лицо рисует пиксель в пиксель каждый созданный размер, а метрики, таблицу символов и контуры по-прежнему берёт из основного источника."
+        },
+        "/authoring_rules/@id=font-format.authoring.extra-strikes/requirement": {
+          "source_sha256": "4d3eb025ae8527edf5cc2ff00a5e771ece48c561ad06f2f3f25fb9e3eccbdd94",
+          "translation": "Передайте bitmap-шрифт, нарисованный для другого размера, ключом --strike SOURCE, по одному разу на размер; размер задают высота строки и её промежуток, часть глифов основного источника можно пропустить, а глиф, которого нет в основном источнике, повтор размера и многоцветный шрифт с любой стороны отклоняются."
         },
         "/authoring_rules/@id=font-format.authoring.multi-color/name": {
           "source_sha256": "b9ccd9f67f278e333c08298aa4c262bced0628ce4594cc0a8ab270185e7591e4",
@@ -14371,8 +14363,8 @@
           "translation": "Контрольные суммы артефактов"
         },
         "/helpers/@id=helper-cli.check-text-packs/description": {
-          "source_sha256": "2e65a461ce0c242524a5b9ffe15f84efe34c621bd6196d90303a555489409476",
-          "translation": "Проверить исходные пакеты .fotxt на ошибки разбора, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга."
+          "source_sha256": "5be4e62b0a1ed6e8eeaf24eb1833cccd3030ea59b4f5abe7e7ea216f08683a5a",
+          "translation": "Проверить исходные файлы .fotxt на ошибки разбора, ключи, повторённые в нескольких файлах, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга."
         },
         "/helpers/@id=helper-cli.check-text-packs/global_arguments/@id=helper-cli.check-text-packs.argument.base_dir/description": {
           "source_sha256": "27975fd4f4b222bb54996c0a6f193b11632c210676998347f44e439e85ddbbe0",
@@ -14637,20 +14629,20 @@
           "translation": "Генерация кода"
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/description": {
-          "source_sha256": "10ccc225913d13866e9c590dcaa0eec594a1d73b520e1f015c2bf0123b1b8d9e",
-          "translation": "Переводит исходные пакеты .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = \"Text\" с переносами строк в виде \\n или с --check сообщает о неконвертированных файлах."
+          "source_sha256": "dfc7694e3984fa8c59e7c1587f73d13c9f9a19b332900da3e368aa1059b9ed84",
+          "translation": "Переводит исходные файлы .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = \"Text\" с переносами строк в виде \\n, даёт файлу без секции секцию [<TextPack> <Language>] из его имени или с --check сообщает о неконвертированных файлах."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/global_arguments/@id=helper-cli.convert-fotxt-syntax.argument.check/description": {
-          "source_sha256": "67a21a637bfdc730484fa6e3607dae287bb7ededa97cba1173703f6ef17bd651",
-          "translation": "Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок."
+          "source_sha256": "7686ad5736750846c2f588fc1400797372ac7bb6dbf897f7d81011b646bdd3c8",
+          "translation": "Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок или не имеют секции."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/global_arguments/@id=helper-cli.convert-fotxt-syntax.argument.paths/description": {
           "source_sha256": "071f2c2492818fda12a6e3bf311089119a3a57450ad6bf34d338ebccdf25d939",
           "translation": "Файлы или каталоги с файлами .fotxt."
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/invocation_owner": {
-          "source_sha256": "d538505d41559f6c334162b91c606abf0bac003b9783ee3b0325469bc532c671",
-          "translation": "миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок"
+          "source_sha256": "26e0b3a8588ec0b184992e2e7830a178efe7439e6b531ad30fcc962584e61bf8",
+          "translation": "миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок и пакеты по именам файлов"
         },
         "/helpers/@id=helper-cli.convert-fotxt-syntax/name": {
           "source_sha256": "4c6e0df6000a27f2351e025f13f7885e080b5975e77dcfbffd6a7b7ebfbf9d28",
@@ -14769,12 +14761,12 @@
           "translation": "Действующие значения и тексты прототипов из каждого пакета сборщиков ресурсов Proto и ProtoText."
         },
         "/helpers/@id=helper-cli.fo-formats/commands/@id=helper-cli.fo-formats.command.text/arguments/@id=helper-cli.fo-formats.command.text.argument.path/description": {
-          "source_sha256": "c5fbc781c8888b1f3437bc61db87b33e7fafe2af7d5419c0fd35f15578e39700",
-          "translation": "Файл текстового пакета с именем <TextPack>.<Language>.fotxt."
+          "source_sha256": "625b9a2be0bea4351304d071ebe0ac2cd69e434a4b3e7eb264d5263ffd6c3f18",
+          "translation": "Текстовый файл; его имя для движка ничего не значит."
         },
         "/helpers/@id=helper-cli.fo-formats/commands/@id=helper-cli.fo-formats.command.text/summary": {
-          "source_sha256": "2775b989ea59cd5f4491f4c74c1ae73ae4475eac5efb1fe9179add8269be771f",
-          "translation": "Записи одного файла текстового пакета .fotxt так, как их читает ParseFotxt, до четырёх частей ключа."
+          "source_sha256": "9396cb104c31d404deb1c925db376e4b0cc3273d244cf62da01ecf1dbdac7f5f",
+          "translation": "Записи одного текстового файла .fotxt так, как их читает ParseFotxt, с полными ключами."
         },
         "/helpers/@id=helper-cli.fo-formats/description": {
           "source_sha256": "976a9ec3a12c08928dccc2fadb319152019d36fa065997fe502450d34731aca9",
@@ -17269,10 +17261,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/properties/@id=map-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/properties/@id=map-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -17280,10 +17268,6 @@
         "/properties/@id=map-format.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/properties/@id=map-format.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/properties/@id=map-format.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -17647,6 +17631,18 @@
         "/rules/@id=map-format.rule.hidden-static-items/requirement": {
           "source_sha256": "541afaf8f33d027cf8ab94aca68979cd1b9a36d852896390a932f36a054d50b4",
           "translation": "Не ожидайте сущность скрытого статического предмета в клиентских данных карты."
+        },
+        "/rules/@id=map-format.rule.item-selection/description": {
+          "source_sha256": "0932942968fc3413dc155f4a1d8b9f9f3c7d8fff22bd5f82b4dfff6ff663f31e",
+          "translation": "Исключённый статический предмет исходной карты исчезает до конца жизни её экземпляра. Статические предметы с другой карты сохраняют исходные положительные идентификаторы размещений и координаты. Эти идентификаторы должны быть свободны. Скрипты проекта загружают такие предметы на клиентах и повторно загружают их после перезапуска сервера. Для вложенных динамических предметов нужен владелец с той же исходной карты."
+        },
+        "/rules/@id=map-format.rule.item-selection/name": {
+          "source_sha256": "98105ab77e492488d5acba8b4993e5b7c1f1c7c487c866c087d5e5b5ae34641d",
+          "translation": "Выбор предметов при генерации карты"
+        },
+        "/rules/@id=map-format.rule.item-selection/requirement": {
+          "source_sha256": "73c5a9e3549612a20bcfe07860bf2536d1fd13d3ccc5c7bc5432fdfb2984dfe6",
+          "translation": "В обработчике OnMapGenerate изменяйте списки статических и динамических предметов. Включайте каждое размещение в подходящий список не более одного раза. Убедитесь, что каждый предмет с типом владения MapHex помещается на карте назначения."
         },
         "/rules/@id=map-format.rule.map-identity/description": {
           "source_sha256": "041295dc7e67d547da4e54fa16efc9659d939301eb069b510868707de01ae505",
@@ -18648,8 +18644,8 @@
           "translation": "Ничего не делает, и инициализация сервера продолжается."
         },
         "/hooks/@id=native-extension.hook.ServerInitHook/description": {
-          "source_sha256": "1e4ed6eea885aac480ee4d56a2e77f541f888bf16f691f1278d661976de624db",
-          "translation": "Инициализирует принадлежащие проекту серверные сервисы и пользовательские данные движка."
+          "source_sha256": "00b78e36e61af8a6ace120c61019f49328a40eaac69e3d96975347871f7e08ee",
+          "translation": "Инициализируйте проектные серверные службы и пользовательские данные движка. Чтобы показывать наблюдателям отдельные вещи из инвентаря, зарегистрируйте SetInventoryItemVisibility до вызова Hooks.Seal()."
         },
         "/hooks/@id=native-extension.hook.SetupBakersHook/default_behavior": {
           "source_sha256": "4c53dc7581dcb6dd08df42ee3ed32c41564e56559b6f0e7f1f27359296312a19",
@@ -20744,10 +20740,6 @@
           "source_sha256": "c85a3e9812e7fc48a9e9a55573956448664d61f40174c8a48d8b6844555da73a",
           "translation": "Идентификатор родительского предмета, пока Ownership равен ItemContainer; в остальных случаях равен нулю."
         },
-        "/properties/@id=prototype-format.property.Item.ContainerStack/description": {
-          "source_sha256": "1a125193b8ea8c3040b77caf605643fbac61210068af757c428f7cf7cb664b5d",
-          "translation": "Определяемый проектом ключ группировки для выбора предметов внутри контейнера; предметы с равными ключами остаются отдельными."
-        },
         "/properties/@id=prototype-format.property.Item.Corner/description": {
           "source_sha256": "daaaf946091f088f124d52c8573ad8e0b445dd278ffb9abb2bd6149263438b57",
           "translation": "Ориентация угла стены, используемая освещением карты и прозрачностью переднего плана."
@@ -20755,10 +20747,6 @@
         "/properties/@id=prototype-format.property.Item.CritterId/description": {
           "source_sha256": "13163e321142cdc5a2132d01d1196e72b7881953b23a53297d7b9456720b3d56",
           "translation": "Идентификатор владеющего существа, пока Ownership равен CritterInventory; в остальных случаях равен нулю."
-        },
-        "/properties/@id=prototype-format.property.Item.CritterSlot/description": {
-          "source_sha256": "04356d847e6a4adad69bf5df6099ddd423664b953973627513ed2fb933c60886",
-          "translation": "Слот инвентаря или экипировки, занятый предметом, пока он принадлежит существу."
         },
         "/properties/@id=prototype-format.property.Item.CustomHolderEntry/description": {
           "source_sha256": "1050e666d84a94010a810b27fa9d7f3ad171a30f9a7d8d759bfb66b9dc73a348",
@@ -21767,12 +21755,12 @@
           "translation": "Обязательный базовый исходник"
         },
         "/language_rules/@id=text-format.language.default-source-required/rationale": {
-          "source_sha256": "1a2ee76206662dac1351769cf18acc9bbcda2b384e99c263ffb644a0cba94c21",
-          "translation": "TextBaker не может нормализовать изменённый пакет без базового языка и вызывает исключение до разбора выхода."
+          "source_sha256": "0cdebe4128c32b4df46cbf587a66bc2e388e53a834157589ac69e2e04691baaf",
+          "translation": "TextBaker не может нормализовать коллекцию без базового языка и вызывает исключение до записи выхода."
         },
         "/language_rules/@id=text-format.language.default-source-required/requirement": {
-          "source_sha256": "604c7f0da81bf0561e906f03dfc6c90050f2ad5bae8443563b35855995223eda",
-          "translation": "Для каждого изменённого исходного текстового пакета выбранный набор файлов должен содержать исходник базового языка."
+          "source_sha256": "51fa831a72813a54fe7c2087fefc9049fbe90ab203bd66bdd62a69ae2f527d4e",
+          "translation": "У каждой коллекции, которую запекает TextBaker, должны быть записи на базовом языке, в каких бы файлах они ни лежали."
         },
         "/language_rules/@id=text-format.language.fallback-declaration/name": {
           "source_sha256": "f6efe1b291c9204040dd870ce92a59c971c363a3a8d0c6897b4e551a3802c2c2",
@@ -21787,16 +21775,16 @@
           "translation": "Каждая запись BakeLanguages имеет форму language или child:parent; имена уникальны, а parent обязан находиться раньше child."
         },
         "/language_rules/@id=text-format.language.filename/name": {
-          "source_sha256": "3fc6620c9672ff2eb08b49fac810300f7bf7ae5fa1cf7d1c7e707ca486f40ce2",
+          "source_sha256": "0700ba18acf23126107e97f15b7a3a84ab753db23ea7eda5d0430ef7962de680",
           "translation": "Имя исходного файла"
         },
         "/language_rules/@id=text-format.language.filename/rationale": {
-          "source_sha256": "b65777c5339248f2b50e50e8d557715d6550900f24e0f035cd1f1e2ade0b3fe1",
-          "translation": "TextBaker отклоняет любую другую форму базового имени."
+          "source_sha256": "f93fd79f5942983382c67ab4618f6fb7fbfe35db3cadff57d8029e4aa42cf1dd",
+          "translation": "Текст называют секция и ключ, поэтому бейкерам не нужно правило имён файлов, и проект раскладывает файлы как ему удобно."
         },
         "/language_rules/@id=text-format.language.filename/requirement": {
-          "source_sha256": "f2e91425a34bb14ed06a734d01f745d7f133774eb5326f7d0b8bfe4a0ba387dc",
-          "translation": "Базовое имя .fotxt содержит ровно два сегмента, разделённых точкой: имя текстового пакета и идентификатор языка."
+          "source_sha256": "95b1fdc8385edae92a8102ab6e5fe84e63a2875765b33554601caa5325e24968",
+          "translation": "TextBaker и ProtoTextBaker читают каждый файл .fotxt своего ресурсного пакета, каким бы ни было его имя: коллекция и язык записи — первые две части её полного ключа, несколько файлов могут дополнять одну коллекцию и один язык, а один файл может содержать несколько. Раскладка вроде <TextPack>.<Language>.fotxt — соглашение проекта."
         },
         "/language_rules/@id=text-format.language.identifier/name": {
           "source_sha256": "e5cecf3df64084422e5de32d5e65d0c94a202dafb4c931dfa8a9e749384fc730",
@@ -21807,20 +21795,20 @@
           "translation": "Допустимость определяется равенством имени языка, разобранному из Baking.BakeLanguages; валидатора длины или формы локали нет."
         },
         "/language_rules/@id=text-format.language.identifier/requirement": {
-          "source_sha256": "a8077b544a1c9c9e0f56fc8c579cc62ee5cac444ab97d5319d71a3a99f64f03b",
-          "translation": "Engine рассматривает суффикс имени файла как непрозрачную настроенную строку и не накладывает фиксированного ограничения на число символов."
+          "source_sha256": "6e7302213a65d26da78060340238e3ff49557a933485f4f263ffba6fcbca242b",
+          "translation": "Engine рассматривает языковую часть полного ключа как непрозрачную настроенную строку и не накладывает фиксированного ограничения на число символов."
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/name": {
-          "source_sha256": "4b33f0ea5bac55fe5e06506c54fdf02177966b221895a1bc4899465dbe4dd18a",
-          "translation": "Дополнение инкрементального набора"
+          "source_sha256": "779a1904b0f806f043c8ccedb036d63e00388ead01e3f69fdc3f7a62da71b83d",
+          "translation": "Инкрементальное перезапекание коллекции"
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/rationale": {
-          "source_sha256": "624ab53e6316e3de97f9daa1309ad89ae4e534b02e1a9e155fb4e64159e99d8f",
-          "translation": "Частичное обновление языка всё равно должно пройти нормализацию полного пакета."
+          "source_sha256": "99f60a10bb621326af710cb21fc526e2491208a96463d14c8d06ca7276fac73d",
+          "translation": "Даже когда сборщик ничего не записывает, для обнаружения выходных файлов и формирования манифеста использования ресурсов нужен полный набор языковых пакетов."
         },
         "/language_rules/@id=text-format.language.incremental-pack-set/requirement": {
-          "source_sha256": "a24927f55c259d47f0759ed13556ecd3f2ffee9b7987c0ae58a88693b2aea277",
-          "translation": "При изменении одного языкового файла текстового пакета TextBaker включает в повторное запекание все настроенные языковые файлы того же пакета."
+          "source_sha256": "9ec5ac56b3ac894b2e1467f43fdd4e7c91ce5b684a909f613567117e87275cc8",
+          "translation": "TextBaker читает все исходные файлы и для каждой коллекции проверяет выходные файлы всех настроенных языков, включая языки, которые целиком наследуют тексты. Проверка учитывает самое позднее время изменения среди файлов, дающих записи этому языку или его родительским языкам, и исключённого содержимого. Если файл отсутствует или устарел, TextBaker пересобирает все языки этой коллекции."
         },
         "/language_rules/@id=text-format.language.text-filters/name": {
           "source_sha256": "95654d531b0e025cfabcaa9245d9dcbe3a5b8c7952683c5b17947851164de65c",
@@ -21843,8 +21831,8 @@
           "translation": "Неподдерживаемые исходные языки не создают бинарных пакетов."
         },
         "/language_rules/@id=text-format.language.unsupported/requirement": {
-          "source_sha256": "d296dadc732433dcfa0fb2ee9e396cca0b539942f999f03eb2683326eca5680c",
-          "translation": "Для исходного текстового файла с суффиксом, отсутствующим в Baking.BakeLanguages, выводится предупреждение, а файл пропускается."
+          "source_sha256": "2d8107450c51019e99fd091b031df817e97228c1ebb977c685665b06a9fe3104",
+          "translation": "Исходная запись, язык которой отсутствует в Baking.BakeLanguages, пропускается с одним предупреждением на файл и язык."
         },
         "/language_rules/@id=text-format.language.variant-cardinality/name": {
           "source_sha256": "5ff6ab275384d5ff54b401fb06e764f280bd65ec00b380c55788534da178904a",
@@ -21867,8 +21855,8 @@
           "translation": "Текст прототипов может лежать в удобных для переводчиков текстовых файлах, а не в секциях прототипов, сохраняя runtime-ключ, наследование и выход $Text."
         },
         "/proto_text_rules/@id=text-format.proto.bound-entry/requirement": {
-          "source_sha256": "bd9f8f2d92e97a35fc0cff8c7a557bedb2f6a751f01a5cfdc2615db5b46403b3",
-          "translation": "ProtoTextBaker читает каждый <Pack>.<Language>.fotxt своего ресурсного пакета. Запись, которую привязчик привязывает к типу, имени, Key2 и Key3 прототипа, является собственным текстом прототипа этого типа с учётом миграций на языке файла, где бы ни лежал файл: Key2 и Key3 становятся подключами $Text, повторный ключ добавляет вариант, а запечённый ключ остаётся {Pack}{Proto}{Key2}{Key3}."
+          "source_sha256": "b7ab04f23b1b3f8ed33daaa0e50d4b8cd4ac259f3ac61a1f6dda5d658f0ceccd",
+          "translation": "ProtoTextBaker читает каждый файл .fotxt своего ресурсного пакета. Запись, которую привязчик привязывает к типу, имени, Key2 и Key3 прототипа, является собственным текстом прототипа этого типа с учётом миграций на языке записи, каковы бы ни были её файл и коллекция: Key2 и Key3 становятся подключами $Text, повторный ключ добавляет вариант, а запечённый ключ остаётся {Pack}{Proto}{Key2}{Key3}."
         },
         "/proto_text_rules/@id=text-format.proto.complete-output-set/name": {
           "source_sha256": "a37de73ffbd9eba838bb883a4a71731eb8f17e3418dd1f574083f849adcf0c63",
@@ -21963,8 +21951,8 @@
           "translation": "Изменение одного лишь исходного текстового файла должно перезапекать текстовые пакеты прототипов, как и изменение прототипа."
         },
         "/proto_text_rules/@id=text-format.proto.raw-incremental/requirement": {
-          "source_sha256": "9315e69142d6bc436e0e3a5a4e0ec7f226871779bfe4c24469e8e9163252165d",
-          "translation": "Время изменения каждого исходного файла <Pack>.<Language>.fotxt ресурсного пакета участвует в проверке выходов ProtoText вместе со временем изменения исключённого содержимого, а для неподдерживаемого языка исходного файла выводится предупреждение, и файл пропускается."
+          "source_sha256": "4d502d559aa820621af493cbfaa2ae7a4331d4b04ae4d1e75e22b40e2d5d003d",
+          "translation": "Время изменения каждого исходного файла .fotxt ресурсного пакета участвует в проверке выходов ProtoText вместе со временем изменения исключённого содержимого, а исходная запись неподдерживаемого языка пропускается с одним предупреждением на файл и язык."
         },
         "/proto_text_rules/@id=text-format.proto.raw-text-binder/name": {
           "source_sha256": "2fe971aad7d0ecb6067df5c149ce5568b13d272a1145475ba87d8da5ad13291a",
@@ -21975,8 +21963,8 @@
           "translation": "Какие исходные записи являются текстами прототипов — проектное соглашение; спрашивая один привязчик, baker-ы получают для каждой записи один ответ."
         },
         "/proto_text_rules/@id=text-format.proto.raw-text-binder/requirement": {
-          "source_sha256": "c37e8c36117d1f9c28a03d202fa3d1011196228eb12b796a2b0bb64c35e8f50e",
-          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её файл, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, её пакет, язык и файл, а также контекст запекателя, который читает файл: через него привязчик сообщает о находке в содержимом у самой записи вызовом BakingContext::ReportDiagnostic. Отброшенная запись не попадает ни в один пакет."
+          "source_sha256": "21137fb1ba21b78cbc03890a43bef4285115ce0300e817dc12abb12034786556",
+          "translation": "Движок не читает никакого соглашения о ключах исходных записей: запись принадлежит пакету, который называет её полный ключ, если привязчик исходных текстов, заданный проектом через TextBakingRules::SetRawTextBinder, не привяжет её к прототипу или не отбросит. Все контексты запекания ресурсного пакета делят одни TextBakingRules, поэтому TextBaker и ProtoTextBaker спрашивают один и тот же привязчик, передавая запись, которая несёт свои коллекцию и язык, и RawTextSource с путём её файла и контекстом запекателя, который читает файл: через него привязчик сообщает о находке в содержимом у самой записи вызовом BakingContext::ReportDiagnostic. Отброшенная запись не попадает ни в один пакет."
         },
         "/proto_text_rules/@id=text-format.proto.raw-unbound/name": {
           "source_sha256": "fc54597c5332fcfa9ee306b63c66bca29c7654b47873843af4e1430336a38891",
@@ -21987,8 +21975,8 @@
           "translation": "Текстовые пакеты прототипов могут нести и вспомогательные ключи, а все остальные пакеты остаются за TextBaker."
         },
         "/proto_text_rules/@id=text-format.proto.raw-unbound/requirement": {
-          "source_sha256": "eab3cbdfd5256518e50071c70e3cab4996c0b343b97c042f2195e77097754268",
-          "translation": "Запись, которую привязчик оставляет в её пакете, из исходного файла, чей пакет входит в пакеты Baking.ProtoTextPacks, попадает в этот пакет без изменений на языке файла; такие записи остальных файлов ProtoTextBaker пропускает."
+          "source_sha256": "7222d61eaec0e7c890eb58fb59f8f68ca322ed1996d303fb2758da28aac567a4",
+          "translation": "Запись, которую привязчик оставляет в её пакете и чья коллекция входит в пакеты Baking.ProtoTextPacks, попадает в этот пакет без изменений на своём языке; такие записи остальных коллекций ProtoTextBaker пропускает."
         },
         "/proto_text_rules/@id=text-format.proto.syntax/name": {
           "source_sha256": "8f62d1bb1b504dc86a56e5104e145a94ce711c32f23dc3898053b926e10e5093",
@@ -22011,8 +21999,8 @@
           "translation": "У каждого бинарного пакета ровно один писатель, а слияние с текстами прототипов происходит только там, где запекаются прототипы."
         },
         "/proto_text_rules/@id=text-format.proto.text-baker-delegation/requirement": {
-          "source_sha256": "cb98e10229eda65bda67e3640baa7ae7c94477da2664aca21533bddd475ef18e",
-          "translation": "Когда один ресурсный пакет запрашивает и Text, и ProtoText, TextBaker пропускает исходные файлы пакетов Baking.ProtoTextPacks, которыми владеет ProtoTextBaker, и не берёт из всех остальных файлов записи, которые привязчик привязывает к прототипам; без ProtoText TextBaker запекает эти пакеты как обычные исходные пакеты, а запись, привязанная к прототипу, который сборка не исключает, приводит к ошибке запекания."
+          "source_sha256": "44f5ca722c47876eda16761aaaa9bafad48070d94a77f9f374fdefdf48f4a087",
+          "translation": "Когда один ресурсный пакет запрашивает и Text, и ProtoText, TextBaker пропускает записи коллекций Baking.ProtoTextPacks, которыми владеет ProtoTextBaker, и не берёт из всех остальных коллекций записи, которые привязчик привязывает к прототипам; без ProtoText TextBaker запекает эти коллекции как обычные исходные пакеты, а запись, привязанная к прототипу, который сборка не исключает, приводит к ошибке запекания."
         },
         "/proto_text_rules/@id=text-format.proto.unsupported-language/name": {
           "source_sha256": "6603ec3bf248c1762d57155affd9013bb4fd80f7d2d8ece55ef90d16d9e46f9a",
@@ -22134,9 +22122,9 @@
           ]
         },
         "/scope/included": {
-          "source_sha256": "737df1f561c6f22c57a4e42a8956f538a5b9f58929265b22164e22635df083e3",
+          "source_sha256": "77c45cf49586f8dc51d8f54565fc96d01b566589bb57ef985db5e558491ae7f8",
           "translation": [
-            "имена файлов .fotxt, грамматика ConfigFile без секций для записей Key1 [Key2 [Key3]] = \"Text\", продолжение строки через ' \\', переносы строк в виде \\n, комментарии, структурированные ключи и повторяющиеся варианты",
+            "грамматика ConfigFile для записей .fotxt вида Collection Language Key1 [Key2 [Key3]] = \"Text\", ключи которых дополняют заголовки секций, продолжение строки через ' \\', переносы строк в виде \\n, комментарии, структурированные ключи и повторяющиеся варианты",
             "порядок BakeLanguages, инкрементальное повторное запекание, нормализация языков при запекании и имена бинарных выходов",
             "поля $Text прототипов, исходные записи, которые проектный привязчик текстов привязывает к прототипам, маршрутизация пакетов через Baking.ProtoTextPacks, наследование, декодирование escape-последовательностей и валидация",
             "правила запекания текстов, которые регистрирует проект: привязчик исходных текстов и фильтры текстов, через которые проходит каждый записываемый текстовый пакет вместе с исключённым из сборки содержимым",
@@ -22177,12 +22165,12 @@
           "translation": "Форма исходной записи"
         },
         "/syntax_rules/@id=text-format.syntax.entry/rationale": {
-          "source_sha256": "1691dc9ccfb69c65d7ae595aec7dd3c0ec10d43546744b41148389c257dd4a59",
-          "translation": "Текстовые пакеты используют общий формат данных в стиле config, поэтому ParseFotxt читает записи, которые ConfigFile собирает в порядке файла, а LoadFromFotxt передаёт коллекцию при создании каждого TextPackKey."
+          "source_sha256": "fe06073cce0a67b8e20a5f0866eddd65bb834f5ea780f11c78d753698d7a77f2",
+          "translation": "Текстовые пакеты используют общий формат данных в стиле config, поэтому ParseFotxt читает записи, которые ConfigFile собирает в порядке файла вместе с секцией каждой, а полный ключ несёт коллекцию TextPackKey и язык пакета."
         },
         "/syntax_rules/@id=text-format.syntax.entry/requirement": {
-          "source_sha256": "5f4299bc0d20c4a3e9c657ac1420f9fce8795fae56b41c27c4c08e75a9e9e9d5",
-          "translation": "Исходный файл .fotxt — обычный ConfigFile без секций. Каждая логическая строка — запись Key1 [Key2 [Key3]] = Value: части ключа стоят до первого '=', значение — после него; коллекцию задаёт сегмент имени файла текстового пакета."
+          "source_sha256": "4b9afffa001ed75c15beab46e42521d03ef5c0fd0104fa67160b17690489de7f",
+          "translation": "Исходный файл .fotxt — обычный ConfigFile. Каждая логическая строка — запись, части ключа которой стоят до первого '=', а значение — после него. Заголовок секции [Part1 Part2 ...] приписывает свои части, разделённые пробелами, к началу ключа каждой записи после него до следующего заголовка, поэтому полный ключ — Collection Language Key1 [Key2 [Key3]]; запись до первого заголовка сама пишет свой полный ключ. Заголовки могут повторяться, файл может содержать любые коллекции и языки, а имя файла не читается."
         },
         "/syntax_rules/@id=text-format.syntax.escapes/name": {
           "source_sha256": "e56061b0649fd46c0fe23bdb66d6b345d03ca4d374002fffb62ce8dd192428fe",
@@ -22201,12 +22189,12 @@
           "translation": "Части ключа"
         },
         "/syntax_rules/@id=text-format.syntax.key-parts/rationale": {
-          "source_sha256": "bde1d7033c0a0e00cbb735b3e2e478194399af919b21319e8baaa9864ff64f74",
-          "translation": "У TextPackKey три задаваемых поля ключа, проектное соглашение может называть прототип перед ними, а исключённые символы были бы неоднозначны со значениями и разделителями."
+          "source_sha256": "052181120f2941506d34cb41abe3cc414ae18b4b6c609c01b960cecca5b6cd44",
+          "translation": "У TextPackKey три задаваемых поля ключа после коллекции, пакет содержит один язык, проектное соглашение может называть прототип перед полями ключа, а исключённые символы были бы неоднозначны со значениями и разделителями."
         },
         "/syntax_rules/@id=text-format.syntax.key-parts/requirement": {
-          "source_sha256": "2003371c7f08fb39480aa15f62b626e502393f894266695bc3a6d8c3e1eded54",
-          "translation": "От одной до трёх частей ключа разделяются пробелами; Key1 обязателен, неиспользуемые части пусты, и часть не может содержать двойную кавычку или табуляцию. Символ '#' не может попасть в ключ, потому что начинает комментарий. ParseFotxt читает и четвёртую часть, оставленную для проектного привязчика текстов, который читает запись как текст прототипа; загрузка в текстовый пакет записи, оставшейся в своём пакете, её отклоняет."
+          "source_sha256": "fcf7f4c7ff6cd1daa43ab8af4279f3acf9ef64fe6158a86c53639ab293d51dd0",
+          "translation": "Полный ключ называет коллекцию, язык и Key1; после языка допускается не больше трёх частей ключа, неиспользуемые части пусты, и часть не может содержать двойную кавычку или табуляцию. Символ '#' не может попасть в ключ, потому что начинает комментарий. ParseFotxt читает и четвёртую часть после языка, оставленную для проектного привязчика текстов, который читает запись как текст прототипа; загрузка в текстовый пакет записи, оставшейся в своём пакете, её отклоняет."
         },
         "/syntax_rules/@id=text-format.syntax.key-tuple/name": {
           "source_sha256": "679658140c90f45ceffad33b4ddc5323254c1c25fbcd8962bb769edd6b4b7ad8",
@@ -22340,6 +22328,18 @@
           "source_sha256": "aea2a3f93d77af6cbf78046840b864cf14b2115679972fa3d830ebb0a8751b43",
           "translation": "TextBaker, ProtoTextBaker и нормализация TextPack отклоняют пустой список Baking.BakeLanguages."
         },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/name": {
+          "source_sha256": "8add1517101b1971e8a6b6f4794ed4ad53e5e15d42c8535036be825978b56acc",
+          "translation": "Ключ, объявленный несколькими файлами"
+        },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/rationale": {
+          "source_sha256": "eb74b14a497245d0036d67e0a4b6643b387f0324d02b122f1af8b0b0c8eda041",
+          "translation": "Порядок вариантов из разных файлов зависел бы от порядка файлов, а у одного запечённого ключа остаётся один авторский источник."
+        },
+        "/validation_rules/@id=text-format.validation.key-of-several-files/requirement": {
+          "source_sha256": "328dbb9004743047287f1508a8534a458bfa3818c4661434de487eebb44aeca7",
+          "translation": "Полный ключ, который один исходный файл даёт коллекции и языку, не должен давать той же коллекции и тому же языку другой исходный файл, который читает TextBaker; ключ, повторённый внутри одного файла, остаётся вариантом."
+        },
         "/validation_rules/@id=text-format.validation.malformed-raw/name": {
           "source_sha256": "7b88d3c46416774e6af7d2050120eea9afc0386c1b2d7f9ec4d2f78d093184f3",
           "translation": "Некорректный исходный текст"
@@ -22349,8 +22349,8 @@
           "translation": "ParseFotxt выбрасывает TextPackException на первой некорректной записи, а LoadFromFotxtEntries отклоняет четвёртую часть ключа, прежде чем что-либо будет добавлено."
         },
         "/validation_rules/@id=text-format.validation.malformed-raw/requirement": {
-          "source_sha256": "cbb0b18f94d216390497d2d299adf3eb40f71b5eea3e16663ea48b3171b5f7fa",
-          "translation": "Логическая строка, не имеющая вида Key1 [Key2 [Key3]] = Value (без ключа или '=', либо заголовок с '[' без ']' или без имени), больше четырёх частей ключа, четвёртая часть ключа в записи, остающейся в своём пакете, кавычка или табуляция в части ключа, незакрытое значение в кавычках (включая буквальный перевод строки внутри кавычек), текст после закрывающей кавычки или незавершённая escape-последовательность без кавычек приводит к ошибке запекания с указанием файла и строки; файл не добавляет ни одной записи."
+          "source_sha256": "eeeb88391bcba3bd84ae966f2a5a504b0c350a32b599caa6886c4a149b96311b",
+          "translation": "Логическая строка, не являющаяся записью (без ключа или '=', либо заголовок с '[' без ']' или без имени), полный ключ без коллекции, языка и Key1, больше четырёх частей ключа после языка, четвёртая часть ключа в записи, остающейся в своём пакете, кавычка или табуляция в части ключа, незакрытое значение в кавычках (включая буквальный перевод строки внутри кавычек), текст после закрывающей кавычки или незавершённая escape-последовательность без кавычек приводит к ошибке запекания с указанием файла и строки; файл не добавляет ни одной записи."
         },
         "/validation_rules/@id=text-format.validation.missing-text-pack/name": {
           "source_sha256": "775eb3308d0cbe6b33ad2227300d02b9db350384dc683d24325e09da05ebdd0c",
@@ -22401,16 +22401,16 @@
           "translation": "Ключ $Text прототипа, содержащий после $Text больше Language, Key2 и Key3, приводит к ошибке запекания."
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/name": {
-          "source_sha256": "efd86418da2bd9d2cf77e8edeac9f3fbd77bf3ae5c8043387a9b3e023df9d028",
-          "translation": "Запись пакета, повторяющая ключ прототипа"
+          "source_sha256": "69cf3ed2475c1f01e302afee10da6a4657ef485035ca0b7484e9c6bcb5a29363",
+          "translation": "Запись пакета, повторяющая другой источник"
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/rationale": {
           "source_sha256": "aff863537460ffcccef5fc3433eda98915bda48247e5dfdcbac3cc1ac1a5443b",
           "translation": "У одного запечённого ключа должен быть один источник; текст прототипа записывается привязанной записью."
         },
         "/validation_rules/@id=text-format.validation.raw-pack-intersection/requirement": {
-          "source_sha256": "47c80a35340d22a37ff95b04c53370ba42c488cb56f3575f926620c119420189",
-          "translation": "Запись, оставшаяся в текстовом пакете прототипов, полный ключ которой уже есть у текста прототипа этого пакета и языка, приводит к ошибке запекания."
+          "source_sha256": "6660af27736fa53b7f198b443c2adb871880de3ec10d7576c09abcccec377247",
+          "translation": "Запись, оставшаяся в текстовом пакете прототипов, полный ключ которой текст прототипа или другой исходный файл уже поместил в этот пакет и язык, приводит к ошибке запекания."
         },
         "/validation_rules/@id=text-format.validation.raw-proto-collision/name": {
           "source_sha256": "69639cbdf60cf3639f7a364b4125fb3e6ce89d5cc5329c4ebcf01ffb5a745a20",
@@ -22433,8 +22433,8 @@
           "translation": "Проекты могут хранить несвязанные исходники в более широком дереве входов, не публикуя их молча."
         },
         "/validation_rules/@id=text-format.validation.raw-unsupported-warning/requirement": {
-          "source_sha256": "d76964659bc744dd6a42358fa1c868afd175b8866f8be399e54092f11f8889ff",
-          "translation": "Файлы неподдерживаемого исходного языка создают предупреждение и не создают выход для этого языка."
+          "source_sha256": "7ed9f6559b6aed9517f83e90dc256dc639b91b1070abf615867b0beb553b049a",
+          "translation": "Исходные записи неподдерживаемого языка создают предупреждение и не создают выход для этого языка."
         },
         "/validation_rules/@id=text-format.validation.removed-brace-syntax/name": {
           "source_sha256": "a002643551a4e66f787c3c3d00221d233675e807e056dcfbb5725ed4495223da",
@@ -22453,12 +22453,12 @@
           "translation": "Заголовок секции"
         },
         "/validation_rules/@id=text-format.validation.section/rationale": {
-          "source_sha256": "a0bfc2d9e524bfd761bf804966c632f65c4f977524f57bacf983772884f46816",
-          "translation": "У текстовых ключей нет части секции, поэтому заголовок изображал бы группировку, которой запечённые ключи не несут."
+          "source_sha256": "0649618837771997d49e104e1d92c049e57de0f9145e237fb1267a50149572c3",
+          "translation": "Секция избавляет от записи коллекции и языка в каждой записи, поэтому это допустимый синтаксис; ошибка — только заголовок, который ничего не называет."
         },
         "/validation_rules/@id=text-format.validation.section/requirement": {
-          "source_sha256": "71fb508361ad0e82403af4f5aebf97641efb73738abf50ac64c3f42d4d971688",
-          "translation": "Заголовок [Section] приводит к ошибке запекания: у текстового файла нет секций, и всё его содержимое — один плоский список записей."
+          "source_sha256": "3d37035ced3a9aa6ec1ca75aeec70cd35fb72a9eaab4baec499bf9ce46138893",
+          "translation": "Заголовок секции называет части ключа, которые становятся началом записей после него; заголовок без ']' или с пустым именем приводит к ошибке запекания как некорректная строка, а запись под заголовком, который не дополняет её ключ коллекцией и языком, — как таковая."
         },
         "/validation_rules/@id=text-format.validation.text-rules-registration/name": {
           "source_sha256": "98f63a1d93c9092714d64fba1de0d8aac55f03f8cf50289d1fb30a840e8d70f7",

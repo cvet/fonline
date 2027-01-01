@@ -35,7 +35,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - A lasting job of the server goes on after a run that has failed: the exception is reported and the next run starts 100 ms later. This holds for the jobs of players, movements and time events, for the game time, the health file and the sync points. Such a job used to end for good. `WorkerPool` repeats every job that has a key.
 - A lock request that gives up after too many attempts throws `EntitySyncRetriesExhaustedException`, which is derived from `EntitySyncException`.
 - `Game.LastEntityId` accepts no reactions: it has the flag `NoPostSetter`, because the engine must not hand out an ID whose range has not been saved.
-- A server script can write `Hidden` of an item in an inventory while it holds only the lock of the item. It needs the lock of the critter too only if others see the slot of the item. The write used to need both locks in every slot and threw an exception when the value had already changed.
+- A server script can write `Hidden` of an item in an inventory while it holds only the lock of the item. It needs the lock of the critter too only if the project shows the item to others. The write used to need both locks for every item and threw an exception when the value had already changed.
 - Moving an item to a critter, a map or a container that is being destroyed throws an exception before anything changes. The item used to leave its holder and stay without one.
 - When a script stops or restarts the movement of a critter in a reaction to `Hex`, `HexOffset`, `Dir`, `MovingSpeed` or `IsMoving`, the current step ends there. A stop whose reaction has started a new movement does not fire `Game.OnCritterStopMoving`.
 - `Game.CallStaticItemFunction` needs a critter: the parameter is `Critter` instead of `Critter?` in the managed API. A `null` used to stop the server.
@@ -83,7 +83,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - An item that is being destroyed no longer comes back with its critter that is unloaded meanwhile. A critter that a script destroys during its load no longer comes back when the load fails.
 - A critter can be loaded again after a load that failed while another thread was destroying one of its items. The saved critter used to name the destroyed item, and no later load could succeed.
 - A static item that was loaded at run time stays in memory while its own function unloads it.
-- `Map.Regenerate` throws `Map content is brought in faster than it can be destroyed` when scripts keep adding content to the map while it is being cleared. The server used to stop.
+- `Map.Regenerate` throws `Map content destruction made no progress` when scripts keep adding content to the map while it is being cleared. The server used to stop.
 - A damaged file with the static content of a map no longer crashes the server while it loads a saved map. The start fails with an error, and the log names the map.
 - A property value is saved even if sending it to a client fails.
 - The riders of a vehicle or a mount no longer stay one step behind it when a handler ends its movement, or when the rest of a player's stop request is refused.
@@ -121,7 +121,629 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Replace `FO_REQUIRES_COVER` with `FO_LTA_REQUIRES_COVER` and `FO_PROVIDES_COVER` with `FO_LTA_PROVIDES_COVER` in the native sources of the project. The old names no longer exist, so a source that still uses them does not compile.
 - The managed analysis of server scripts reports more calls with `FOSYNC002` and `FOSYNC009`. Lock the entity before the call, or declare `[RequiresCover]` on the helper that receives it. Only `FO_LTA_REQUIRES_COVER` parameters that the engine already checked at run time are reported, so no working call changes its behavior.
 
-## Current - 2026-12-25
+## Current - 2026-12-31
+
+### Changed
+
+- The slow-link updater tests no longer fail on a slow disk. They count server timeouts up to the client frame that finishes the pack. That frame checks the pack and moves it into place without answering pings, and on a busy Windows machine it took longer than the short timeout of the test.
+- The movement tests hold on a busy machine. They wait for the walk in the game time of the player, not only in real time, and compare the drawn places with each other instead of requiring the server to keep the same pace.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.313-dev` and concerns only the Engine's own unit tests.
+- **Steps.** None.
+- **Rollback.** Count timeouts up to the `promoted downloaded file` log line again.
+- **Acceptance.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` and the tests tagged `[movement]` pass.
+
+## 2026.1.313-dev - 2026-12-31
+
+### Changed
+
+- The `validate` jobs that run the unit tests stop after 150 minutes. A test that never ended held the workflow until the six-hour limit of GitHub, and every push in that time cancelled the run that waited behind it, so several versions stayed unchecked.
+
+### Fixed
+
+- The example configs that name every setting name `ManagedScript.DataSectionStringLength` too. The setting came with `2026.1.312-dev` without them and without the new count of translated descriptions, and three BuildTools tests failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.312-dev` and concerns only the Engine's own GitHub workflow and examples.
+- **Steps.** None. A project that copied the workflow can set `timeout-minutes` on its test jobs above their longest normal time.
+- **Rollback.** Remove `timeout-minutes` from the test jobs in `validate.yml`.
+- **Acceptance.** The test jobs finish within the limit, which leaves half as much again over the longest normal run.
+
+## 2026.1.312-dev - 2026-12-31
+
+### Added
+
+- `ManagedScript.DataSectionStringLength`, `0` by default, moves string literals longer than the given number of characters out of the user string heap of the script assemblies. The heap is limited to 16 MB, and a script assembly beyond it failed to compile with `CS8103`. See [string literals and the heap limit](../how-to/scripting/managed-csharp.md#string-literals-and-the-heap-limit).
+
+### Changed
+
+- The CoreScripts scans of a script assembly at startup and at shutdown leave out the types in which the compiler stores literals and array data. Startup no longer runs their static constructors.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.311-dev`. It adds one bake setting and changes no existing one. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** None. With the default `0` the generated project is the same as before. A project whose script build stops on `CS8103` sets the length in the sub-config that compiles its tests, for example `ManagedScript.DataSectionStringLength = 100`, and bakes again.
+- **Rollback.** Remove the setting and bake. The scripts compile only if their literals fit the heap again.
+- **Acceptance.** The script assemblies compile, the server starts, and the shutdown report counts no literal storage among the statics out of reach.
+
+## 2026.1.311-dev - 2026-12-31
+
+### Fixed
+
+- A critter that was on its way when a server snapshot was taken goes on from the hex it had reached. The rebuilt plan counted no steps as made, so the first movement update after the restore found the critter off its route and stopped it. The regression came with `2026.1.308-dev`.
+- The engine unit tests pass in the validation project again. The tests of player movement claim the critter visibility hook, which `TestServerExtension.cpp` had already claimed, so their server did not start and kept its port from every later one. Under unit tests the extension now claims no hook, and the map operation tests bring the visibility rule they need.
+- A build with native scripting compiles without a unity build again. `NativeScriptValues.h` keeps owning references to entities, so it now includes `Entity.h` instead of declaring the class. The error came with `2026.1.310-dev`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.310-dev` and concerns the server and the engine unit tests.
+- **Steps.**
+  1. Rebuild the server. Resources, the script API, the snapshot format, saved data and the network protocol do not change.
+  2. If a project runs the engine unit tests with its own `ServerInitHook`, let the hook return early while `IsTestingInProgress` is set, or leave the critter visibility hook unclaimed there.
+- **Rollback.** Restore the previous server. Snapshots stay readable both ways.
+- **Acceptance.** `MovingContextGoesOnFromTheHexOfARebuiltPlan`, `ServerEngineSnapshotRestoresTimerAndLeasedMovementExecution` and `AngelScriptMapReentrantEvents` pass, and so does the whole unit-test run.
+
+## 2026.1.310-dev - 2026-12-31
+
+### Added
+
+- The server event `Game.OnMapGenerate(map, staticItems, dynamicItems)` runs before a new or regenerated map receives its critters and items. A handler edits two lists of placement templates, so one map asset can produce differently furnished instances and the server creates only what was chosen. Placements of other maps can join the lists. See [item selection during generation](../explanation/maps-and-movement.md#item-selection-during-generation).
+- `Game.GetDynamicItemBilletsForProtoMap(proto)` returns the dynamic placements of a map prototype, including inventories and container contents.
+
+### Changed
+
+- `Map.RemovedStaticItemIds` also records the static items that a generation left out. They stay away after regeneration and restoration.
+- `Map.Regenerate()` clears the map after the new selection is accepted, not before, and throws when a handler calls it from inside a running generation of the same map. `Location.Regenerate()` skips a map that a script destroyed on the way.
+- `Game.UnloadStaticMap(mapPid)` also returns `false` while any map is being created or is choosing its items.
+- Entity lists in Managed event arguments cross as one block of pointers. A handler of a list with 2,000 items needs four crossings where it needed more than 2,000.
+
+### Fixed
+
+- A script can no longer change a `StaticItem`. Every map of the prototype shares it, so one property write changed them all. Property writes, `SetupScript` and `AddItem` now throw `Static item is shared between maps and cannot be changed`, and `MakePersistent` refuses such an item too.
+- The edits of one event handler to mutable collection arguments apply together or not at all in Managed and native C++, and in AngelScript when the engine or another backend fires the event. A Managed handler that threw used to leave the edits it had made so far, and a null in place of one collection did not stop the others.
+- A restored map hides its removed static items before `OnLocationInit` runs. They used to stay visible until the map's own initialization, and removing one of them again saved its ID twice.
+- `Map.Regenerate()` no longer ends the server process when a finish handler of a critter or an item standing on the map destroys the map or keeps filling it. The call throws instead. If a handler moves the critters and items still to be cleared to another map, they survive; they used to be destroyed there.
+- `Game.DestroyMap` and `Game.DestroyLocation` can be called from `OnItemFinish` of an item that lies on the map. This used to end the server process.
+- `Map.RemoveStaticItem(staticItem)` rejects an item of another map even when both maps use the same ID. It used to remove this map's own item.
+- `Game.UnloadStaticMap` can no longer free map content that `Game.GetStaticItemsForProtoMap` or `Game.GetProtoCrittersForProtoMap` is reading on another thread.
+
+### Migration
+
+- **Introducing version and scope.** `2026.1.310-dev`, following `2026.1.309-dev`. It affects map generation on the server, event arguments in all script backends, the generated script API and the compatibility hash.
+- **Detection.** Search server scripts for property writes and `SetupScript`, `AddItem` or `MakePersistent` calls on a `StaticItem`: results of `Game.GetStaticItemsForProtoMap` and the `Map.GetStaticItem*` methods, and the first argument of static item callbacks. Search exit, finish and init handlers for `Map.Regenerate()` calls that can run while the same map is being regenerated. Both cases compile and fail at run time.
+- **Steps.** Change live items instead of templates. To vary one placement per map, leave it out in `OnMapGenerate` and create an ordinary item in `OnMapInit`. Start a nested regeneration from a time event. Then rebuild the server, client, Mapper and baker from one revision and rebake all resources.
+- **Data, network and rollback.** Saved maps need no conversion: the removal list keeps its format. Items left out during generation stay absent after a rollback, because the older server reads the same list. The compatibility marker advances from `0 0 105` to `0 0 106` and the generated compatibility hash changes, so deploy all roles together.
+- **Acceptance.** `MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning`, `MapGenerateRejectsSelectionBeforeChangingTheMap`, `MapRegenerationNeedsLocationCoverOnlyForHandlers`, `MapRegenerationToleratesFinishHandlers`, `MapRemovesOnlyItsOwnStaticItems` and `ManagedEventListsCrossAsBlocksAndApplyTogether` pass.
+
+## 2026.1.309-dev - 2026-12-31
+
+### Fixed
+
+- `Test_ServerMoveReconciliation.cpp` passes the formatting check of `validate`. Its wrapped lambda and one-line test sections did not match what `format-source` writes.
+- The movement tests compile, in a unity build too. `Test_ClientServerMovement.cpp` names the test namespace for `MakeClientEngine` and `WaitForServerStart` and captures its constant hexes in the lambdas that use them, and `Test_ServerMoveReconciliation.cpp` no longer declares an unused `server`.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.308-dev` and touches only two test sources of the movement.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous file.
+- **Acceptance.** `python3 BuildTools/buildtools.py format-source` leaves the tree unchanged, and the engine unit tests build and pass, also with `FO_UNITY_BUILD=ON`.
+
+## 2026.1.308-dev - 2026-12-31
+
+### Added
+
+- `Critter.ReleaseDirectMove()` on the client lets go of a direction held with `MoveToDir()`. The movement made for that direction ends, and one the server has ordered since plays on. `StopMove()` ends either. See [held-direction movement](../explanation/runtime/client.md#held-direction-movement).
+- `Game.SimulateLinkDelay(delayMs, jitterMs)` on the client changes the emulated delay of a live connection. `Network.ArtificalLags` and `Network.ArtificalLagsJitter` give the delay a client starts with. See [network latency emulation](../troubleshooting/debugging.md#network-latency-emulation).
+
+### Changed
+
+- When the server has a backlog and no player input is ready, a movement that a player sees or watches in a map view can go ahead of older work, from the moment it comes into sight until nobody sees it any more. After each such advance the next worker takes the oldest ready job. This reduces the distance a critter can slide back when the server interrupts its route.
+- With `Network.MoveSyncTrace` enabled, `move_start` reports whether a player could see the movement at the start. The `stop` event reports the progress processed by the server and the time on the movement clock.
+- A connection goes ahead of older work only when it has input. The periodic runs of idle connections wait their turn. Messages that a run leaves unread are input for the next one.
+- The client numbers its movement orders, and each movement state names the newest order it takes into account. A state sent before the server read a newer order no longer replaces what the player does. The server answers every order that it does not carry out. See [numbered orders](../explanation/authority-and-networking/index.md#movement-orders-are-numbered-and-refusals-are-answered).
+- The start of a plan, a stop and an arrival are checked by one rule against where the critter's own movement had it at that moment. The difference comes out of one allowance, `Server.MoveBridgeCatchUpMaxMs`. See [what a player may claim](../explanation/runtime/server.md#what-a-player-may-claim).
+- The critter's hex changes where the critter is drawn, at the middle between two hexes of its route, wherever in its first hex the route starts. The steps used to share the way from the start evenly, so orders repeated on the way took the hex ahead of the picture, at up to twice the critter's speed. See [movement contexts](../explanation/maps-and-movement.md#movement-contexts).
+- The server disconnects a client whose plan is longer than `Geometry.MaxPathFindLength`, is not straight between its control steps or has control steps but no steps. A winding plan was walked in the time of the straight line between its ends.
+
+### Fixed
+
+- A stop, an arrival or a late order walks the critter hex by hex, so triggers, blocked hexes and movement events on its way are not skipped. A stop could take the critter along the whole rest of its route at once.
+- After a stall of a player's link the server walks each replaced route only up to the moment the player left it. Every one of them was walked up to the present.
+- Observers catch up with a run that was held through a stall, and a late renewal no longer takes the server ahead of the player.
+- A changed speed keeps the steps that the critter still owes.
+- An order given before the player saw a teleport no longer leads the critter back. What the game does to the critter while an order is being carried out, such as a stop or a teleport, voids the order, and the player is told.
+- A message counts as late only as far as its connection has been silent (`LinkSilenceTracker`). One silence accounts for four orders at most that take back steps already made, and an order never reaches back behind a change of speed or behind what the game last did to a standing critter. A modified client that repeated an old time stamp could decide the last seconds of its way anew with every order.
+- A way longer than four hexes that the server has to put in front of a plan is told to the player, and a direction held that far from the critter is refused. An order that fails after it has led the critter part of the way tells the other players where the critter stands.
+- A direction held into the edge of the map leads along it as along a wall, with a control step at every turn, and stops there without `Slide`. The trace turned aside without a control step, so the critter was drawn on a straight line that its hexes did not follow.
+- A critter that a trigger or a handler stops on a step stays at the edge it came over. It kept the offset of the hex it had left and was drawn up to a hex away.
+- A run into a wall that begins off the middle of a hex ends on the server too. The server waited just before the end until the key was released.
+- A held direction follows a turn at once while a route from the server plays. The turn waited for the end of that route.
+- When the server corrects a held direction, the player goes on from the place it names. A corrected way ends with the direction, and a released direction no longer leaves the player's copy walking alone.
+- The route that the server returns for the player's own vehicle is played like the player's own.
+- A route that passes its start hex again no longer jumps there.
+- A critter with a multihex footprint is not re-homed to a hex that its whole body could not step into.
+- A route that starts right after a transfer or an attachment takes its own place in the queue. The job of the former route used to stand in for it.
+- The server takes the facing from an arrival report that comes after its own arrival or that it does not accept. A player's critter went on facing the way it did before the walk until its player's next order.
+- A client whose window is hidden with `Render.HeadlessWindow` keeps the keys that `frontend.input` holds down. With a real renderer it lost them on the next frame, because the system never focuses a hidden window.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.307-dev` and concerns the server and the client on every platform.
+- **Steps.**
+  1. Rebuild the server, all clients and the resources, and deploy them together. `CritterMove`, `CritterPos`, `CritterMoveSpeed`, `CritterMoveLease`, `SendCritterMove`, `SendStopCritterMove` and, for a moving critter, `AddCritter` have new layouts. The compatibility marker is `0 0 105`, so an older client is turned away as outdated.
+  2. Check a project that sets `Server.MoveBridgeCatchUpMaxMs` to 0. A stop or an arrival away from the server's position is then corrected or passed over instead of being accepted.
+  3. Check server scripts that stop a player's critter or call `Player.RefreshCritterMoving()`. A newer order of the player stays in force. To keep the critter from moving, refuse the orders in `Game.OnPlayerMoveCritter`.
+  4. Update tools that read the `MOVESYNC` trace. There are new fields, the outcome `over_allowance` and the event `outdated_recv`. See [the trace](../explanation/authority-and-networking/index.md#movement-synchronization-trace). In the report of `BuildTools/move_sync_analysis.py`, `server.speedChangeDiscardedMs` is now `server.speedChangeOwedMs`; the [new keys](../how-to/project/content-and-diagnostics-tools.md#run-the-analyzer) tell refusals and granted claims.
+  5. In native code, replace the `MovingContext` constructor that takes a whole time with the shorter one and a call to `SetWholeTime()`. Replace `UpdateCurrentTimeToNextHex()` with `EnterNextHex()`, which returns the next hex to enter.
+- **Rollback.** Return the server, the clients and the resources to the previous revision together. Stored data does not change.
+- **Acceptance.** The engine unit tests pass, among them `ServerWalksWhatThePlayerCouldHaveWalked`, `ServerAnswersOrdersItDoesNotCarryOut`, `NewerOrderOutlivesWhatTheServerDidBeforeIt`, `WatcherCatchesUpAfterAStall` and `HonestPlayerIsNeverCorrected`.
+
+## 2026.1.307-dev - 2026-12-30
+
+### Added
+
+- `bitmap_font_to_ttf.py --strike` adds a bitmap font drawn for another size to the same face, and `--outlines` takes the outlines from another face instead of tracing the pixels. See [Converting bitmap fonts](../how-to/content/font-format.md#converting-bitmap-fonts).
+
+### Changed
+
+- `Fonts/FOnline-Regular.ttf`, the default font, is drawn by hand at 9, 10, 11, 12, 13 and 14 pixels instead of 10 alone, and its outlines are redrawn for every other size. At 10 pixels the letters of the original drawing are unchanged, while accented Latin, Greek and the remaining Cyrillic letters, which were a scaled-down substitute, are drawn in its style. Line metrics are the same at every size.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.306-dev` and touches the default font and its converter.
+- **Steps.** Rebake the Embedded pack. Letter widths differ at 9 and 11-14 pixels, and in the redrawn letters at 10: check the texts that were fitted to those sizes. The compressed font is larger, so a project that sets `FO_EMBEDDED_DATA_CAPACITY` checks that the Embedded pack still fits. Existing converter commands work unchanged.
+- **Rollback.** Restore the previous `FOnline-Regular.ttf` and rebake.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_bitmap_font_to_ttf.py` passes, and interface text at every used size is sharp and fits its controls.
+
+## 2026.1.306-dev - 2026-12-30
+
+### Fixed
+
+- The [container example](../how-to/mechanics/container-transfer.md) shows `TryPut` and `TryTake` as two excerpts. They were printed as one block after another function had appeared between them in the source, so the recipe check failed.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.305-dev` and touches only the documentation.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous page.
+- **Acceptance.** `python3 -m pytest BuildTools/tests/test_mechanics_recipes.py` passes.
+
+## 2026.1.305-dev - 2026-12-30
+
+### Added
+
+- `Item.RefreshVisibility()` works for an inventory item as well. It asks the visibility rule about every item of the critter again and replaces the inventory that observers see. See [inventory delivery](../explanation/authority-and-networking/index.md#change-routing).
+- Server events `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)` report every item that enters or leaves the inventory of a live critter.
+- A project decides which inventory items observers see. A native script library claims the rule with `SetInventoryItemVisibilityHook` and a native extension with `ServerHooks::SetInventoryItemVisibility`. See [visibility rules](../explanation/runtime/server.md#bounded-map-views).
+- The client has `Critter.GetItems(protoId)` too. Before, only the server had it.
+
+### Changed
+
+- Projects own equipment rules, moves within one inventory and their notifications. The Engine tracks the holder of an item and signals when it changes. An equipment slot is an ordinary project property. The [equipment example](../how-to/mechanics/equip-slot.md) shows an exchange of two items.
+- Projects own the grouping of items inside a container. The Engine records which container holds an item, `Item.GetItems()` returns all of its contents, and `Item.ContainerStack` is gone. The [container example](../how-to/mechanics/container-transfer.md) groups contents by a project property.
+
+### Fixed
+
+- Mapper treats an item that a map file puts into an inventory or a container like any other held item. Deleting such an item through `Game.DeleteEntity`, `Game.DeleteEntities` or the `mapper.delete` agent tool, or changing its `Dir` or `PicMap`, failed with `Lookup failed in vec`.
+- Mapper redraws a critter when the items that it holds change and after a map is loaded. If this redraw fails, Mapper reports the error, keeps the edit and opens the map.
+
+### Migration
+
+For `2026.1.304-dev` to `2026.1.305-dev` on all platforms, search native extensions, AngelScript, Managed C#, configuration, prototypes and maps for `CritterItemSlot`, `CritterSlot`, `CritSlot`, `ChangeItemSlot`, `MoveItemLocally`, `OnCritterItemMoved`, `CritterMoveItem`, `GetItem(`, `Send_MoveItem`, `ContainerStack`, `GetAllInnerItems` and `AddMapperInnerItem`. Check each `GetItem` receiver and argument type. Rebuild all roles even when the searches are empty.
+
+1. **Saved values and project metadata.** Engine no longer declares `CritterItemSlot : uint8`, `Item.CritterSlot`, `ItemProperty.CritterSlot` or the two legacy stored-name rules. For existing equipment, move the following lines to the project once. Keep all other values and numbers, including a project's `Main = 1`. The shared metadata works for every script backend.
+
+```angelscript
+///@ Enum CritterItemSlot Inventory = 0
+///@ Enum CritterItemSlot Outside = 255
+///@ MigrationRule Property Item Rename CritSlot CritterSlot
+///@ MigrationRule Property Item Rename Slot CritterSlot
+///@ Property Item Common CritterItemSlot CritterSlot Mutable PublicSync Persistent
+```
+
+   `PublicSync` shows the slot to every client that receives the item. Use `OwnerSync` if observers do not need it. The Engine no longer resets the slot. An item keeps the value when it leaves an inventory, and `Game.CloneItem`, a map or a prototype can give one to a new item. Clear it in `Game.OnItemInvOut`, and in `Game.OnItemInit` when `firstTime` is true. Restore retains stored values. The `Next slot` button is gone from Mapper. The inspector edits the value instead, and it shows only the properties that the project's `Game.OnInspectorProperties` handler returns. Return `ItemProperty.CritterSlot` there for an item whose `Ownership` is `CritterInventory`. Keep `CritterSlot = Main` in maps only if that value exists. For starting equipment apply a separate project rule in `Game.OnItemInvIn`. Script references without declarations fail to compile and an unknown property or enum in text fails to bake. A missing property can be skipped during database restore, so verify the declarations before opening the database.
+
+   Removing `Item.CritterSlot` and `Item.ContainerStack` shifts the built-in `ItemProperty` indices: `ContainerId` moves down by one, the 38 properties after `ContainerStack` and all project properties by two. Use the generated names. Convert any raw numeric copies through the old name table before loading them with the new metadata.
+
+2. **Policy and visibility.** Remove `Critter.CritterSlotEnabled` (default `true true`), `Critter.CritterSlotMultiItem` (`true false`) and `Critter.CritterSlotSendData` (`false true`) from all profiles. Implement the enabled and shared positions in the project. Reject disabled positions before a move and migrate any saved occupants before retiring a position. By default the owner receives every non-hidden item and observers receive none. To retain public equipment, claim the inventory visibility rule. A native script library calls `ctx.SetInventoryItemVisibilityHook(fn)` and a native extension calls `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The function receives the item and should reproduce the enabled and public flags for its current position. After changing a value that the function reads, the slot included, call `item.RefreshVisibility()`. `HasAllVisibilityHooks()` now requires this rule too. A project that checks it without public equipment claims the rule with a function that returns false. `Item.IsPublic()` uses the same decision. Every recipient sees all `PublicSync` properties of that item. Check for obsolete settings explicitly, including generated configurations. The bake reports a leftover one only as `Unknown setting <name> = <value>` in its log.
+
+3. **Server.** Replace `cr.ChangeItemSlot(itemId, slot)` with a project operation. Validate ownership and both destinations, write the displaced item first and the moving item second, call `item.RefreshVisibility()` once if observers see equipment, then fire project events. The owner receives the writes in this order. Fire the project event of the displaced item first as well if handlers rely on the previous swap order. Replace server `Game.OnCritterItemMoved(cr, item, fromSlot)` membership cases with `Game.OnItemInvIn(cr, item)` and `Game.OnItemInvOut(cr, item)`. On exit `CritterId` is zero, `Ownership` is `Nowhere` and the item still has its project values. If the previous owner is already `Destroying`, the Engine skips `OnItemInvOut`, so clear the slot in `OnCritterFinish` too if that handler transfers items to a live critter. A saved inventory loads directly, without these events.
+
+4. **Client and Mapper.** Remove `cr.MoveItemLocally(itemId, swapItemId, toSlot)` and client `Game.OnCritterItemMoved(cr, item, fromSlot, toSlot, localCall)`. Use the existing client `OnItemInvIn(item)` and `OnItemInvOut(item)` for membership. Request moves through a project remote call. Render the delivered values and use a project notification for actions that require the complete result. The values of an exchange arrive one by one, so the setter of the first item runs before the second item changes. The Engine no longer predicts a drop or swap. Native `AddMapperInvItem(id, proto, props)` reads project properties. `AddReceivedInvItem(id, proto, props_data)` no longer takes a slot.
+
+5. **Selection.** On server, client and Mapper, replace `cr.GetItem(protoId)` and `cr.GetItem(proto)` with `cr.GetItems(protoId)` and `cr.GetItems(proto.ProtoId)`. To preserve the previous selection, validate a supplied id with `Game.GetProtoItem` first, return the first match in `Inventory`, otherwise the last match or null. The plural lookup alone returns an empty list for an unknown id. `GetItem(ident)` and `GetItem(ItemProperty, int32)` keep their meaning. Native callers of `GetItemByPidInvPriority` and `GetInvItemBySlot` select from `GetInvItems()` by project data. Unmigrated calls fail overload resolution.
+
+6. **Container contents.** Drop the last argument of `Game.MoveItem(item, toCont, stackId)`, `Game.MoveItems(items, toCont, stackId)` and `container.AddItem(pid, stackId)`, and replace `container.GetItems(stackId)` with `container.GetItems()`. If every call passed an empty key, nothing else changes. If a project groups items by the key, declare a project property, write it before the move and filter `container.GetItems()` by it. To keep the stored values, declare the property under the same name:
+
+```angelscript
+///@ Property Item Common any ContainerStack Mutable Persistent
+```
+
+   Otherwise declare `///@ MigrationRule Property Item Remove ContainerStack`. The Engine no longer clears the key when an item leaves its container, so a project that keeps the property clears it itself. A second `Game.MoveItem` into the same container is now always a no-op, including a move that only changed the key: write the project property instead. Native callers use `AddItemToContainer(item)`, `ItemManager::MoveItem(item, to_cont)`, `AddMapperInnerItem(id, proto, props)` and `GetInnerItems()`, which returns an empty list for an empty container and replaces `GetAllInnerItems()`. `ItemView::AddReceivedInnerItem` had no callers and is removed. Mapper copies the property with the other values of an item, and the unsynchronized placement exception of the map format no longer covers it, so a map that authors the project property needs a synchronized or server-only declaration.
+
+7. **Delivery and rollback.** `NetMessage::CritterInventory` replaces `CritterMoveItem` at 93. The compatibility marker advances from `0 0 103` to `0 0 104` and `FO_NATIVE_SCRIPT_ABI_VERSION` from 12 to 13. Rebuild prebuilt native script libraries for every target. Replace native `Send_MoveItem` and `SendAndBroadcast_MoveItem` paths with the [inventory update](../explanation/authority-and-networking/#change-routing). Reconfigure, regenerate native bindings, rebuild the server, client, Mapper, tools and extensions, regenerate script metadata, compile every used backend, force a full rebake and repackage. Deploy or roll back one matched set. The updater version stays unchanged. Back up saves first. With the declarations above, the stored names and numbers stay valid without a bulk rewrite. On an isolated copy test a missing field, both old keys, current values, restart, a two-item exchange, a hidden item and the last public item leaving. Verify the owner and an observer separately. Retain the backup for rollback.
+
+## 2026.1.304-dev - 2026-12-30
+
+### Fixed
+
+- Unit tests no longer fail only because the machine is busy. `Threading` gives a sleep more attempts, for up to 10 seconds, before it reports a missed limit. The slow-link updater tests count server timeouts up to the end of the download. After that the client checks the pack without answering pings, and a loaded machine could let a short test timeout expire.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.303-dev` and touches only the Engine unit tests.
+- **Steps.** None. Shipped binaries, resources, the script API, saved data and the network protocol do not change.
+- **Rollback.** Restore the previous test sources.
+- **Acceptance.** `Threading`, `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals` and `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` pass, and the limits on sleep precision stay the same.
+
+## 2026.1.303-dev - 2026-12-29
+
+### Fixed
+
+- Light now varies smoothly across the strips of a standing item. Both sides of each cut sample the same two footprint hexes, including where the visible outline turns. The item's `Corner` still selects the light beyond the outer edges.
+
+### Migration
+
+- **Scope.** This change follows `2026.1.302-dev` and affects native map rendering in the client and Mapper.
+- **Steps.** Rebuild both targets and any native code using `MapSprite`. Its layout and the signature of `SetClipX` changed. Existing two-argument calls compile unchanged. No project edits or resource rebake are required.
+- **Data, network and rollback.** Sprite geometry, saved data, the script API and the network protocol are unchanged. To roll back, restore the previous matching native binaries.
+- **Acceptance.** Move a light past a wide item and refresh its sprites. The two vertices on each side of a cut retain matching colors. `MapViewGeometryItemDrawsStrips` and `MapSpriteClipDrawsOnlyItsColumns` cover the light bindings and vertex colors.
+
+## 2026.1.302-dev - 2026-12-29
+
+### Fixed
+
+- A mounted rider with a weapon or another attachment is drawn whole again. The mount's sprite frame took the all-animation envelope of every rider attachment instead of the box for the clip that is playing. One clip that throws a weapon could ask for a frame past `Render.ModelSpriteMaxTextureWidth`, and the crop to that limit cut off the right and bottom part of the model.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.301-dev`. It affects the client sprite frame of models that carry a mounted model.
+- **Steps.** Rebuild the client. Resources need no rebake.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change. `Game.GetDrawCritter3dBounds(...)` now returns a smaller `drawRect` for a mount whose rider has attachments; `viewRect` is unchanged.
+- **Acceptance.** `MountedRiderReservesItsAttachmentsForThePlayingClipOnly` checks that a rider on a seat at the root of an equal model needs the same frame as that model on its own.
+
+## 2026.1.301-dev - 2026-12-28
+
+### Fixed
+
+- Linux builds compile again: `posix::start_another_instance` reads its command line with the Engine `getline`, which accepts the Engine string type.
+- The legacy `Docs/FrontendAndRendering.md` route links to the "Light of wide scenery" section, and a client comment fits the two-line limit. The documentation regressions and the native comment check pass again.
+- The two-client test pump waits at least 20 seconds. It used to stop after 2000 passes, about four seconds on a fast machine, before the walk of `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` could end.
+- The exception-safety baseline classifies the six client relaunch and updater text functions added in `2026.1.300-dev`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.300-dev`. It affects the Linux platform layer, documentation, one source comment, a unit-test helper and an audit baseline.
+- **Steps.** Rebuild the client and the server on Linux.
+- **Data, network and rollback.** Behavior, persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `test_canonical_russian_and_legacy_routes_are_owned` and `check_native_source_layout.py --comments` pass. The Linux targets build, and the integration unit tests that use `PumpClientsUntil` pass.
+
+## 2026.1.300-dev - 2026-12-28
+
+### Changed
+
+- After a native or engine configuration update the client starts itself again instead of waiting for the player. The runtime publishes the update, starts the same executable with the same command line and exits; the new process waits for it to finish. Three restarts in a row at most, then the update screen asks the player to restart. Headless clients still only exit.
+- `platform::start_another_instance` starts the current executable once more on Windows, Linux and macOS.
+- Every updater message can be translated. The update screen and the final message boxes read the `Updater` collection of the `Embedded` pack in `Client.Language`, as the disk space messages already did. A line that the embedded font cannot draw stays in English on the update screen; the restart request then uses a system message box.
+
+### Migration
+
+- No project, save, wire or ABI migration is required, and installed hosts need no replacement. The restart lives in the runtime library, so the update that delivers it still asks the player to restart, and later ones apply by themselves. A launcher or test that watches the client process must expect it to exit with success and leave a new process behind; the `FO_CLIENT_RELAUNCH` environment variable is reserved for this handover.
+- Without the new `Updater` keys the client shows the built-in English messages. To translate them, add the keys listed in the client updater guide to the project's `Updater` texts, put the address of the full client package there, and repackage the client. Rebuild the client host and runtime together.
+
+## 2026.1.299-dev - 2026-12-28
+
+- An item that has left the client map no longer takes clicks while it fades out. `MapView::GetItemAtScreen` and the picks built on it skip a finishing item, so the item under it is selected at once.
+- Client `map.GetItemsOnHex(hex)` no longer returns finishing items: the server has already removed them from the hex. Critter lookups are unchanged.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.298-dev`. It affects client hit testing and the client `map.GetItemsOnHex` method.
+- **Steps.** Rebuild the client. Check client scripts that looked for a fading item through `map.GetItemsOnHex`: keep the item reference from the removal event instead. Resources and settings do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `FinishingItemLetsTheClickThrough` covers a finishing wall over a floor item, then the finishing floor item, for the item pick, the entity pick and the hex lookup.
+
+## 2026.1.298-dev - 2026-12-28
+
+### Changed
+
+- A critter that another player or an NPC moves no longer jumps when its new movement plan arrives already under way. The server clock can tick between the start of a plan and its sending, and the client then placed the visible copy at the server's position at once. Now the copy starts from where it is drawn and catches up at `Client.MoveCatchUpRate`. Only a critter that has just come into sight is placed at the plan's progress, unless it stands at the plan's start.
+- A copy that joined the plan further along no longer catches up the steps it has already walked.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.297-dev`. It affects how the client plays the movement of critters other than the player's own.
+- **Steps.** Rebuild the client. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives` covers copies one hex ahead of the plan, behind it and beside it, for a plan 1 ms and 300 ms under way.
+
+## 2026.1.297-dev - 2026-12-28
+
+### Changed
+
+- A corpse or loot lying on the foot of a large static picture, such as a rock, is no longer cut by it. Its ground bands sort in front of the item whose foot is under the body. A picture whose foot is no longer than one row, such as a wall, still hides what lies behind it.
+- Static standing scenery wider than two hexes, without sprite geometry and not marked as a wall, takes light from every hex of its row. Wide pictures standing side by side no longer differ in brightness at their common edge.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.296-dev`. It affects client map rendering only.
+- **Steps.** Rebuild the client. Native code that calls `MapSprite::SetGroundBand` passes the new `sort_shift` argument, equal to `row_shift` for a band that is not raised. Resources, settings and scripts do not change.
+- **Data, network and rollback.** Persisted data, the network protocol and compatibility markers do not change.
+- **Acceptance.** `MapViewGroundBandsLieOnTheFootOfAStandingPicture`, `MapViewWideSceneryIsLitAlongItsRow` and the `WidePicturesOfOneRowShareTheLightOfTheirCommonEdge` section of `MapSpriteClipDrawsOnlyItsColumns` cover the change.
+
+## 2026.1.296-dev - 2026-12-28
+
+### Fixed
+
+- The network unit tests skip a port that another process holds on the loopback address. Windows starts a wildcard listener on such a port without an error, and the other process receives the connections of the test. The `NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt` test now also prints the response it received.
+
+### Migration
+
+- No project migration is required because only a test source changed.
+
+## 2026.1.295-dev - 2026-12-28
+
+### Changed
+
+- Two test sources changed in `2026.1.293-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+- The MongoDB C driver archive test passes `BUILD_TESTING=OFF`, as the engine build does. Since `2026.1.292-dev` the vendored driver keeps its upstream defaults, so a build without this option looked for the pruned driver tests.
+
+### Migration
+
+- No project migration is required because only test sources changed.
+
+## 2026.1.294-dev - 2026-12-27
+
+### Changed
+
+- Both gamepad sticks use a radial dead zone. Equal deflections now have equal strength on axes and diagonals. Changing the active device exposes one disconnected frame so that clients can release held controls.
+
+### Migration
+
+- Rebuild the frontend. No project, save, wire or ABI migration is required. The snapshot keeps its fields, units and ranges. Projects that apply an additional dead zone should test diagonal input and release held actions on disconnection. Reverting the frontend restores per-axis filtering and immediate device replacement.
+
+## 2026.1.293-dev - 2026-12-27
+
+### Changed
+
+- Client scripts can call `Critter.HoldDirectMove()` before map processing to hold local `MoveToDir` playback for one frame while awaiting a server decision. It sends no stop. If the plan continues, it gradually recovers the deferred time.
+- When a client reports the same stop the server already applied, the server no longer echoes the position. A late echo could interrupt a new move. A difference in facing alone now gets a direction update.
+
+### Migration
+
+- No script or saved data migration is required. The optional method preserves the meaning of existing movement calls. Code generation includes the new export in `FO_COMPATIBILITY_VERSION`. Rebuild all roles, regenerate bindings and rebake resources together. Deploy or roll back the matching binaries and resources as a set. Message layouts and the manual `MigrationRule Version` marker are unchanged.
+
+## 2026.1.292-dev - 2026-12-27
+
+### Changed
+
+- AngelScript, SPARK and WebSocket++ are vendored from engine-maintained public forks: [cvet/fonline-angelscript](https://github.com/cvet/fonline-angelscript), [cvet/fonline-spark](https://github.com/cvet/fonline-spark) and [cvet/fonline-websocketpp](https://github.com/cvet/fonline-websocketpp). The engine's AngelScript changes are too extensive for the original project to accept, the original SPARK is no longer developed, and the original WebSocket++ is largely dormant. `ThirdParty/README.md` pins the fork tags, and [ThirdParty Maintenance](../contributing/third-party/index.md) describes the fork workflow.
+- Complete the Effekseer update to 1.80.8. The previous update recorded this version, but most vendored sources, including the simulation runtime, were still those of 1.80.6. The runtime now checks the bounds of every value it reads from a compiled effect, so a truncated or malformed `.efk` fails to load instead of reading past its data. The new external coordinate conversion of 1.80.8 stays off; the engine keeps the right-handed simulation it used before.
+- WebSocket++ (fork tag `0.8.2-fo.3`) reuses the per-connection handler memory again: current Asio ignores the old allocation hooks, so handlers used Asio's default allocation. The `listen(host, service)` error is named `invalid_host_service` again, as in the original library.
+- AngelScript (fork tag `2.39.0-wip-fo.2`) stops the CMake configuration when a target needs an assembler and none works. The original script misspelled `FATAL_ERROR` and continued with a message.
+- The engine sets the zlib, SPIRV-Cross and MongoDB C driver build options itself instead of patching the defaults of the vendored CMake files. The built targets are the same.
+
+### Fixed
+
+- Two SPARK headers keep their copyright notice and formulas in UTF-8. The vendored copy had replaced the non-ASCII characters, turning "Frédéric" into "Frederic" and "O(n²)" into "O(n)".
+- Effekseer's unaligned allocation fallback for Emscripten applies only before 1.38, the version it was written for. The condition also matched every 2.x and 3.x release. The pinned Emscripten 7.0.1 was not affected.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.291-dev`. It affects native code that uses the vendored libraries directly; scripts, content, settings and `.efkproj` sources are unchanged.
+- **Steps.** Native code that names `websocketpp::transport::asio::error::invalid_host_context` must use `invalid_host_service`. A build that configured AngelScript without a working assembler must install one. Rebuild the client, the server and the baker.
+- **Data, network and rollback.** The `.efk` format, network protocol, persisted data and compatibility markers do not change, so no rebake is required. Rolling back needs only the previous engine revision.
+- **Acceptance.** The Effekseer runtime, particle baker and network server tests cover the updated libraries.
+
+## 2026.1.291-dev - 2026-12-27
+
+### Changed
+
+- Server item tests check that clones retain live properties without inheriting their holder, rejected operations preserve nested contents, and an item moved between sections of the same container returns in its new section after reload.
+
+### Migration
+
+- No project changes are required. Only tests and their documentation changed. The runtime, stored data and network protocol are unchanged.
+
+## 2026.1.290-dev - 2026-12-27
+
+### Changed
+
+- Raw `.fotxt` text entries name their collection and language in their key instead of the file name: the complete key of an entry is `Collection Language Key1 [Key2 [Key3]]`, and a section header `[Part1 Part2 ...]` prefixes its space-separated parts to the key of every entry after it up to the next header, so `[Items engl]` followed by `Knife Desc = "A plain knife."` is the entry `Items engl Knife Desc`. A file may hold any collections and languages, headers may repeat, and several files may contribute to one collection and language. The Engine no longer reads the file name, so a raw file may be named freely; `<TextPack>.<Language>.fotxt` is now only a project convention. `ParseFotxt` reads the sections and returns `FotxtEntry` records with the new fields `Collection` and `Language`; `Key1` to `Key4` are the parts after the language. An entry whose complete key lacks a collection, a language and `Key1` fails with `Text entry key must name a collection, a language and a key`, and more than four parts after the language fail with `Text entry key has more than four parts after its collection and language` (it was `Text entry key has more than four parts`). The diagnostic `Text file declares a section, text files have no sections` is removed.
+- `TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)` is removed. `TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view source_name)` loses its `collection` parameter: it keys each entry by its own `Collection` and throws `Text pack entries belong to several languages` when the entries are not of one language. Parse with `ParseFotxt` and group the entries by language before loading them.
+- `TextBaker` reads every raw `.fotxt` file of its resource pack, groups the entries by collection and language and merges the files of one collection and language in file order. A complete key that another file already declares for the same collection and language fails with `Text key is declared by several text files` (a key repeated within one file stays a variant), and a collection without entries in the first `Baking.BakeLanguages` language fails with `Text collection has no entries in the default language` (the old check, `Default language not found`, required a base-language file named for each collection). Entries of a language outside `Baking.BakeLanguages` are skipped with the warning `Unsupported language <language> in text file <file>`. The freshness check of each language output uses the files that add entries to that language or its fallback chain. The file name check `Text filename must contain pack name and language suffix` is removed.
+- `ProtoTextBaker` reads every raw `.fotxt` file of its resource pack and takes the language and collection of each entry from its key: the entries of the `Baking.ProtoTextPacks` collections that the binder leaves in their pack join that pack in their language. The intersection diagnostic `Raw text entries of pack <Pack> language <language> repeat prototype text keys` becomes `Raw text entries of pack <Pack> language <language> repeat keys of another text source`, because it now also covers a key that two raw files of the pack declare.
+- `RawTextSource` loses its `Pack` and `Language` fields and keeps `Path` and `Context`: the collection and language of an entry are `entry.Collection` and `entry.Language`. `RawTextBinder` and `TextBakingRules::BindRawText` keep the `(const FotxtEntry& entry, const RawTextSource& source)` signature.
+- `BuildTools/fo_formats.py` follows the format: `parse_fotxt(text, path=...)` and `read_fotxt(path)` return a `TextFile` (`entries`, `issues`, `path`, `packs()` grouped by collection and language, and `values(collection, language, key1, ...)`), `TextEntry` adds `language`, `text_baker_entries(text_file, proto_text_delegated, rules, delegated_packs=..., languages=...)` selects the entries `TextBaker` loads, and the new `bake_text_packs(text_files, languages)` assembles and normalizes the packs with the new `TEXT_KEY_REPEATED` and `MISSING_DEFAULT_LANGUAGE` codes. `collect_prototype_texts` takes `raw_files` of `TextFile` values and reports `UNSUPPORTED_LANGUAGE` per file and language; a raw text binder module registers `binder(entry)`. `text_pack_name`, `parse_text_pack` and `read_text_pack` are removed. `project_text_packs` and `project_prototype_text_packs` list every `.fotxt` file whatever its name, and `project_text_baker_packs` returns one `TextFile` per file. The `text` command prints `collection` and `language` for each entry.
+- `BuildTools/check_text_packs.py` reads every `.fotxt` file whatever its name, assembles the packs of a root by collection and language and reports the new rule `repeated-key` for a key that another file of the root declares; the rules `invalid-file-name` and `duplicate-pack-file` are removed, `unknown-language` is reported once per file and language, and an `orphan-pack` of the base language now says that baking fails. Report lines, JSON output and baselines write the complete key, `Collection Language Key1 [Key2 [Key3]]`, and `Collection Language` for a pack finding.
+- `BuildTools/convert_fotxt_syntax.py` also gives a raw file without any section header the `[<TextPack> <Language>]` section of its `<TextPack>.<Language>.fotxt` name as its first line, and `--check` lists files without a section.
+- Documentation: the text guide describes the [complete key and sections](../how-to/content/text-and-localization.md#raw-fotxt-syntax), [migrating from file-named packs](../how-to/content/text-and-localization.md#migrating-from-file-named-packs), the grouping of `TextBaker` and the new binder signature; the text-format reference, the format-reading guide, the text pack lint guide and the baking explanation follow.
+- Contribution rules: `master` is updated by rebase only. Unpublished local commits move onto the fetched `origin/master` without a merge commit; published commits, including pushed merge commits, stay immutable.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.289-dev`. It affects the `Baker` role (`TextBaker`, `ProtoTextBaker`, `TextBakingRules`), the common `ParseFotxt` and `TextPack` reader used by every tool that loads raw `.fotxt`, native project extensions that register a raw text binder, and the BuildTools modules `fo_formats.py`, `check_text_packs.py` and `convert_fotxt_syntax.py`. The baked `.fotxt-bin` and `.fotxt-bin-server` formats and names, runtime keys and lookup, `$Text`, `Baking.ProtoTextPacks`, `Baking.ClientTextCollections`, the scripting backends, the network protocol and persisted data are unchanged.
+- **Raw `.fotxt` files.** Old meaning: the name `<TextPack>.<Language>.fotxt` gave the collection and language of every entry, a name of another shape failed the bake and a section header was an error. New meaning: each entry's complete key names them, usually through a section. An unconverted file fails the bake at its first entry with `Text entry key must name a collection, a language and a key` (an entry with three or more key parts would read its first two parts as the collection and language; the converter must therefore run before any bake). Detection: `python Engine/BuildTools/convert_fotxt_syntax.py --check <dirs or files>` lists every file without a section and exits with 1. Transformation: run `python Engine/BuildTools/convert_fotxt_syntax.py <dirs or files>` over every directory with raw `.fotxt` files, including the prototype text packs; it inserts `[<TextPack> <Language>]`, taken from the name, as the first line, keeping a byte order mark before it and the file's line endings, and leaves a file that already has a section unchanged, so the command is idempotent. Before: `Texts/Game.engl.fotxt` holding `Welcome = "Hello"`; after: the same file holding `[Game engl]` and then `Welcome = "Hello"`. A file whose name is not `<TextPack>.<Language>.fotxt` is reported and left unchanged; write its section by hand. The key tuple, collection, language, entry and variant order and the baked texts are invariant for a converted file; only the source line numbers in diagnostics move down by one. Prove absence with `--check` exiting with 0 and with a bake whose text outputs are byte-identical to the previous bake.
+- **Files that shared a collection and language.** Two files that the old name check let through for one pack and language, such as `Texts/Game.engl.fotxt` and `Extra/Game.engl.fotxt` in two input directories, used to bake only one of them, depending on file order. Now both contribute, and a complete key in both fails with `Text key is declared by several text files`; keep one of the two declarations. A collection that has entries only in non-default languages fails with `Text collection has no entries in the default language`; author its default-language entries.
+- **Native text binders.** A binder that reads `source.Pack` or `source.Language` no longer compiles (`RawTextSource` has no member `Pack` or `Language`), and neither does code that initializes `RawTextSource {.Pack = ..., .Language = ...}`. Replace `source.Pack` by `entry.Collection` and `source.Language` by `entry.Language`, and drop the two initializers; `source.Path` and `source.Context` keep their meaning. A binder that bound every entry of a pack file to its type keeps its meaning by testing `entry.Collection`. Calls of `TextPack::LoadFromFotxt(source, collection, name)` no longer compile: call `ParseFotxt(source, name)` and pass the entries of one language to `LoadFromFotxtEntries(entries, name)`; calls of `LoadFromFotxtEntries(entries, collection, name)` drop the collection argument, which now comes from the keys. Search: `git grep -n "RawTextSource\|source\.Pack\|source\.Language\|LoadFromFotxt\b\|LoadFromFotxtEntries"`.
+- **`fo_formats.py` and `check_text_packs.py`.** Project tools calling `parse_text_pack`, `read_text_pack` or `text_pack_name` fail with `AttributeError`; read files with `read_fotxt(path)` or `parse_fotxt(text, path=...)` and use `TextFile.packs()` or `TextFile.values(...)`, or each entry's `collection` and `language`. A text rules module's binder takes only `entry`. Code reading `collect_prototype_texts`, `text_baker_entries` or `project_text_baker_packs` results now receives `TextFile` values. Search: `git grep -n "parse_text_pack\|read_text_pack\|text_pack_name\|bind_raw_text\|set_raw_text_binder"`. A `check_text_packs.py` baseline keyed `Key1 [Key2 [Key3]]` reports every exemption as `stale-exemption`: prefix each key with its collection and language (`"key": "Game russ Intro"`), and replace `invalid-file-name` and `duplicate-pack-file` exemptions, which are now unknown rules, by fixing the files.
+- **Order.** Convert the raw files, update tool baselines, rebuild the `Baker` and every native consumer of `TextPack` and `TextBakingRules`, run the project's text checks, then rebake every resource pack with texts or prototypes. The raw file write times invalidate the text outputs, so no cache removal is needed.
+- **Data, network and compatibility.** No persisted data, `MigrationRule`, compatibility marker or baked format changes; server and client resources from one bake stay interchangeable with those of the previous Engine for the same converted texts.
+- **Acceptance.** A raw file without a section must fail the bake with `Text entry key must name a collection, a language and a key`; converted files must bake to byte-identical `.fotxt-bin` and `.fotxt-bin-server` outputs; a key repeated by two files and a collection without default-language entries must fail with their diagnostics; a project binder must still bind the same entries, so prototype names and descriptions stay present in every language through the ordinary text lookup.
+
+## 2026.1.289-dev - 2026-12-27
+
+### Changed
+
+- The documentation translation test counts the description of `Server.MoveBridgeCatchUpMaxMs`, so the documentation job passes again. Runtime behavior is unchanged.
+
+### Migration
+
+- No migration is required. Settings, native and Managed APIs, resource formats, save data, the network protocol and compatibility markers are unchanged.
+
+## 2026.1.288-dev - 2026-12-27
+
+### Changed
+
+- The server's copy of a running player no longer falls behind for the rest of the run. When a new movement plan starts further on than the server holds the critter, the server walks the way between at once, with the usual blocking checks, triggers and visibility updates, and then plays the plan as sent. Before, that way was put in front of the plan and walked again, so every turn could add to the lag and the critter jumped back by all of it when the server stopped it. `Server.MoveBridgeCatchUpMaxMs` bounds the walking time gained this way; it comes back at a quarter of real time.
+- The divergence log line of `Process_Move` also reports `caught_up`, `held_direction` and `late_ms`, and its `server_hex` is the position before the catch-up. The `move_req` line of the `MOVESYNC` trace has a new `caught_up` field, and `move_sync_analysis.py` summarizes it as `caughtUp` and `caughtUpRequests`.
+
+### Migration
+
+- **Introducing version and scope.** The change lands in the version that replaces this entry's `Current` heading, on top of `2026.1.287-dev`. It affects the server side of player movement; the client and the wire protocol are unchanged.
+- **Steps.** Add `Server.MoveBridgeCatchUpMaxMs = 2000` to a main config that lists every setting. `0` restores the previous behavior. A tool that parses the `Process_Move` divergence line must accept the three new fields; `bridge` there still counts all the missing hexes, while in the `MOVESYNC` trace it counts only those put in front of the plan.
+- **Data, network and rollback.** Persisted data and compatibility markers do not change. Rolling back needs only the removal of the setting.
+- **Acceptance.** `ServerCritterMovePositionReconciliation` covers a plan walked from where the player stands, a way longer than the allowance and the allowance's return.
+
+## 2026.1.287-dev - 2026-12-27
+
+### Changed
+
+- The client checks the combined size of new downloads before starting them. On a full volume the updater can display the game's embedded translation and the additional space to free, rounded up after subtracting free bytes.
+
+### Migration
+
+- Rebuild the client runtime and host. Existing projects keep an English fallback. To localize the dialog, bake the optional `Updater` collection into `Embedded` as described in [Client updater](../explanation/runtime/client-updater.md) and repackage the client. The native `MakeDiskSpaceMessage` formatter accepts an optional second template argument. Recompile direct callers and update any tests comparing the old English wording. Save data, resource formats, settings and the network protocol are unchanged.
+
+## 2026.1.286-dev - 2026-12-26
+
+### Changed
+
+- Native source generation preserves line boundaries and shares its incremental dependencies across build and bake targets.
+- Mono Debug and Release use separate P/Invoke tables. Changing a shim archive or symbol reader refreshes its table. The Managed assembly timestamp now includes analyzer sources and release records.
+- A standalone Managed build takes the bake output lock and invalidates the previous package selection before writing. Incremental baking tracks conversion settings and aggregate inputs, including text outputs supplied by language fallback.
+- TextBaker checks the first-language file of each collection before writing and reports the missing language and collection together.
+
+### Migration
+
+- Reconfigure, rebuild the tools and run a complete bake before packaging. The previous internal content selection is invalidated automatically. After compiling Managed scripts separately, bake again to publish a matching manifest. Supply the missing base file for any incomplete collection. Complete collections, saved games, network compatibility and runtime resource formats need no changes.
+
+## 2026.1.285-dev - 2026-12-26
+
+### Changed
+
+- Client updates over UDP use most of the link instead of a fixed 64 KiB per round trip, and packet loss no longer stops them. `UdpOrderedChannel` resends a packet as soon as three later sends have arrived, keeps the timeout for the end of a stream, and spreads its sends over the round trip. `UdpSendWindow` adapts the bytes in flight to the loss and queueing delay of the link, from 16 KiB up to `Network.UdpWindowSize`, whose default grows from `65536` to `1048576`. A `KeepAlive` reports up to 2,048 packets past the 32 bits of the header. The UDP client and server ask for socket buffers of twice the window. In the unit model of a 10 MB/s link the speed at 60 ms and 0, 1 and 5% of loss grows from 1023, 508 and 25 KB/s to about 7700, 6900 and 7000 KB/s, and at 250 ms from 256, 174 and 21 KB/s to about 2800, 2600 and 2500 KB/s. Clients built before this version gain most of it too, because the server is the sender: about 2070, 1950 and 750 KB/s at 60 ms, and 1800, 570 and 200 KB/s at 250 ms.
+- `Network.UdpRedundancy` copies accompany only new data that fits the send window. A long stream no longer carries them.
+
+### Migration
+
+- **Introducing version and scope.** The adaptive send window lands in the version that replaces this entry's `Current` heading, on top of `2026.1.284-dev`. It affects `UdpOrderedChannel`, `UdpPacketInfo` and the new `UdpSendWindow` (`Source/Common/NetworkUdp.h`), `udp_socket::set_buffer_size()` (`Source/Essentials/NetSockets.h`), the UDP server and the UDP client. TCP, WebSockets and the interthread transport are unchanged.
+- **`Network.UdpWindowSize`.** It is still the most unacknowledged bytes a sender keeps, in bytes. The channel used to fill it at once, and now it is the ceiling of the adaptive window. A main config that sets it keeps its own value.
+- **Steps.** Set `Network.UdpWindowSize = 1048576` in every config that carries the old default `65536`, as the four example configs do; with the old value the speed stays bounded by 64 KiB per round trip. Keep the window below `ServerNetwork.MaxUdpReorderAhead` packets of `Network.UdpPacketSize`, or the server drops what a client sends ahead. Native code passes the current time to `UdpOrderedChannel::CanAcceptPayload()`.
+- **Data, network and rollback.** No setting is added or renamed. The packet format and `UDP_PACKET_VERSION` 2 stay, because older peers ignore the payload of a `KeepAlive`. Old and new clients and servers work together, and a rollback needs no other change.
+- **Acceptance.** `NetworkUdp::LossRecovery` covers the resend by later deliveries, reordering, the extended acknowledgements, a peer that reports only the header bits and the pacing. `NetworkUdp::SendWindow` covers the growth and shrinking of the window. `NetworkUdp::BulkThroughput` bounds the speed and the extra packets on fast, lossy and slow links.
+
+## 2026.1.284-dev - 2026-12-26
+
+### Changed
+
+- The tutorials distinguish the starter server from the multiplayer game and trace a content edit and a failing test. The API index links directly to the method, event and property groups for each receiver.
+- The guides connect startup, entity visibility, remote actions, persistence, map editing, package selection and upgrades to their implementation and verification steps.
+
+### Migration
+
+- No game migration is required. Only documentation, its navigation, reference rendering and tests change. Existing document IDs, addresses and runtime contracts are preserved.
+
+## 2026.1.283-dev - 2026-12-26
+
+### Changed
+
+- Two test sources changed in `2026.1.282-dev` follow the repository formatter again, so the `Check formatting` job passes. Engine behavior is unchanged.
+
+### Migration
+
+- No project migration is required because only test source layout changed.
+
+## 2026.1.282-dev - 2026-12-26
+
+### Changed
+
+- Only the engine can fire an `ExportEvent`. For these events the [native C++ API](../how-to/scripting/native-cpp.md) now exposes only `Subscribe` and `Unsubscribe`. AngelScript and Managed C# already limit scripts to managing subscriptions. Project events keep `Fire`. A global event can use every argument slot in C++ because its handlers receive no extra owner argument.
+- Managed C# passes a dictionary to the engine in one traversal per conversion. Property writes, callback results and mutable event arguments keep keys paired with their values in enumeration order.
+- The Managed and native manifests use the same metadata spelling for full method and event signatures. Their hashes distinguish arrays from dictionaries and mutable arguments from inputs. They also account for whether arguments and results admit `null`, nested callback signatures and ownership transfer on return. A matching frame size alone cannot establish compatibility.
+
+### Fixed
+
+- Removing a subscription matches both its issuer and its token. AngelScript and C# `UnsubscribeAll()` leave other backends and engine observers subscribed. A retired native script token cannot remove a later subscription in the same instance. Changes during dispatch take effect on the next firing.
+- An AngelScript handler can replace a mutable array or dictionary. Calls from another backend release temporary collections even if the handler throws. A delayed resume or retry left by a rejected `Yield` cannot resume another call that reused the same context.
+- Reading a virtual list property in C# evaluates its getter once even when the result exceeds the initial buffer. The list remains a detached copy.
+
+### Migration
+
+- When upgrading from `2026.1.281-dev` or earlier, run `rg -n 'Fire|GlobalEvent|EntityEvent' Scripts` and check included C++ helpers too. Since native scripting arrived in `2026.1.237-dev`, both global and entity wrappers exposed `bool Fire(const Args&...)` even for engine notifications. Compiling that call on an `ExportEvent` now fails the `CanFire` constraint. Direct host calls fail with `Only the engine can fire an exported event`.
+- Keep `import NativeApi;`. For actual server startup, remove `game.OnStart().Fire();` and register `game.OnStart().Subscribe(OnReady);` in the module initializer with a `void OnReady()` handler. Let the server raise it. To signal a separate project action, declare `///@ Event Server Game OnProjectReady()`, move its subscribers to `game.OnProjectReady().Subscribe(OnReady);` and call `game.OnProjectReady().Fire();` at that action. Use `auto event {game.OnStart()};` for a stored subscription view. Project event priorities, mutable arguments and the `true` result for a stopped chain are unchanged.
+- In native extensions, search for `SubscriptionOwner`. If a registration sets it to a nonzero value, change `entity->UnsubscribeEvent(name, token)` to `entity->UnsubscribeEvent(name, token, owner)` with that same value. The default owner is zero for engine observers. To clear just that owner's handlers use `entity->UnsubscribeAllEvent(name, owner)`. Keep native script tokens local to their issuing instance. AngelScript and C# need no syntax changes. Check that clearing one backend leaves other observers active on the next firing.
+- For C++ extensions using `MakeNativeScriptTypeSignature(type)` from `NativeScriptManifest.h`, include `ScriptSystem.h` and call `MakeScriptTypeSignature(type)`. The old name no longer resolves. The result still spells a dictionary of arrays as `hstring=>int32[]`, for example. Use `MakeScriptArgsSignature(args)` for the whole argument list, including nullability.
+- `MigrationRule Version` advances from `0 0 102` to `0 0 103` and `MANAGED_ABI_GENERATOR_IDENTITY` from 10 to 11. The Managed and native manifest hashes include each event's `Exported` flag. `FO_NATIVE_SCRIPT_ABI_VERSION` stays at 12. Reconfigure and rebuild the engine and baker, regenerate bindings and rebake all enabled roles together. Replace prebuilt script libraries for every target, relink static clients and repackage. Deploy or roll back binaries, assemblies, libraries and resources as one set. Settings, resource formats, network messages and stored properties are unchanged. No saved data conversion is needed.
+
+## 2026.1.281-dev - 2026-12-26
+
+### Fixed
+
+- When a critter joins another off-map group, its client removes the former group members before receiving the new ones. The server checks cover for both groups after the exit event and before sending membership changes.
+- A nested visibility refresh during item placement no longer sends the same appearance twice. A map item property update skips observers that an earlier callback destroyed or moved to another map.
+
+### Migration
+
+- No data, script API or protocol migration is required. Callers of `Critter.TransferToOffMapGroup` must hold both groups during regrouping. Cover both groups before calling and preserve that cover through exit handlers.
+
+## 2026.1.280-dev - 2026-12-26
+
+### Fixed
+
+- Pathfinding keeps shorter routes through costly obstacles when a cheaper detour would exceed the step limit. Critter placement stays within the requested search radius. A distant observer no longer sees a path because of integer overflow.
+- Removing a map item clears visibility for every observer even when the first disappearance handler destroys the item. A walk handler can remove another trigger, static or not, before its turn in the same step. A trigger item destroyed or taken off the map by an earlier handler no longer receives `OnCritterWalk`. One moved from under the critter or no longer marked as a trigger does not receive the entry.
+- Text layout counts the gaps between lines and applies bottom skips before clipping. Tiled drawing uses the active frame of an animated sprite. Axial selection in Mapper includes the starting row.
+- The frame rate includes the frame that ends the measurement interval and accounts for elapsed time. The time event manager releases an owner when its last event leaves the registry.
+
+### Migration
+
+- No project migration is required. Script signatures, settings, saved data, resource formats and network messages are unchanged.
+
+## 2026.1.279-dev - 2026-12-26
+
+### Added
+
+- `Item.CompleteFade()` ends the current fade of a map item at once and shows its target alpha. A client script can use it when a received item replaces another one on the same hex, for example the remains of a broken barrel, so the hex does not look empty while the replacement fades in. A finishing item keeps its fade-out.
+- `MapSpriteHolder.LitParticle` lights a particle sprite that is drawn directly into the scene. Such particles keep their authored colors in any light, so at night snow, dust and steam looked as bright as by day. With the field set before `Map.DrawMapSprite`, the client multiplies the effect by the day color and the light of its hex, the way it lights ordinary sprites. `NoLight` keeps the authored colors.
+
+### Changed
+
+- When a few map sprites are added, moved to another hex or removed, the client puts only those sprites into their places in the draw order. It used to sort all sprites of the map again in every such frame, so any moving picture or short particle effect cost as much as a full sort. The draw order itself does not change.
+
+### Migration
+
+- Rebuild the client, Mapper and Particle Viewer, regenerate the script bindings and rebake client scripts. Items that do not call `Item.CompleteFade` fade as before, and `LitParticle` is `false` by default, so existing effects look as before. Resources and saved data are unaffected.
+- A custom particle backend must implement `ParticleRuntimeSystem::SetTint(ucolor)`: multiply the color of every live and future particle by the tint, where white leaves the authored colors. A class derived from `Sprite` that overrides `DrawInScene` takes the tint as its third argument.
+
+## 2026.1.278-dev - 2026-12-26
+
+### Fixed
+
+- `Game.GetLocation` and `Game.GetMap` by prototype no longer return a location or map that is being destroyed. The lookup by identifier already skipped such entities. The occurrence index now counts only live entities.
+- The client login tests read server script globals only while the server is stopped, so ThreadSanitizer no longer reports a race with a worker.
+- The geometry viewer tests also clear the saved figure offset, so a value left by an earlier run no longer reaches the next one.
+- Builds without native scripting compile again with Visual C++ 19.51. The metadata check for a native script library was a loop that always threw on its first record, which C4702 reports as unreachable code. The error itself is unchanged.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.277-dev - 2026-12-25
+
+### Fixed
+
+- Unit test builds with Managed C# compile again with Clang. The property callback test indexed its lists with a signed slot, which `-Wconversion` rejects.
+
+### Migration
+
+- No project migration is required.
+
+## 2026.1.276-dev - 2026-12-25
 
 ### Fixed
 

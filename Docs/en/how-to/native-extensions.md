@@ -34,6 +34,35 @@ The embedding project owns:
 
 `FO_NATIVE_SCRIPTING` enables the native C++ script backend. It is not the switch for project-native extensions and must not be used as an extension-availability test. [Native C++ Scripting](scripting/native-cpp.md) compares script modules with extensions and shows which one suits a task.
 
+## Trace one export from CMake to a running script
+
+Start with the [headless project](../tutorials/first-project.md). All paths in
+this exercise are relative to [MinimalProject](../../../Examples/MinimalProject/README.md).
+
+1. In `CMakeLists.txt`, find `AddEngineSources(SERVER ...)` before `RegisterEngineSources()`.
+   The source enters metadata scanning and the server library. A separate
+   `StarterProjectDependency` supplies the compile definition checked by the file.
+2. Open `StarterServerExtension.cpp`. The declaration marked `///@ ExportMethod`
+   is `Server_Game_NativeStarterValue`. Its first parameter supplies the engine
+   receiver. The AngelScript caller in `Scripts/Starter.fos` writes
+   `Game.NativeStarterValue()` with no explicit engine argument.
+3. Build `RunStarterSmoke`. Find `starter_native_extension_value=42` in the
+   server output. In a disposable copy, change only the return value from `42` to `43` and
+   rebuild. The method still binds, but `run_starter_smoke.py` rejects the
+   missing marker. Restore the constant and rerun before adding a new method.
+4. For a method that needs state, follow [NativeExtensionSample](../../../Examples/NativeExtensionSample/README.md).
+   It reserves `ServerEngine::UserData` in `ServerInitHook` and supplies a deleter.
+   If your project already uses that slot, compose the two services in its owner.
+
+If the method is missing after generation, look for `NativeStarterValue` in
+`Build/<host>/GeneratedSource/MetadataRegistration-Server.gen.cpp`
+(`<host>` is `windows` or `linux`). The server entry refers to
+`Server_Game_NativeStarterValue`. A match in `MetadataRegistration-ServerStub.gen.cpp`
+alone does not confirm the implementation. Check the source registration and spelling.
+A link failure after generation can mean the declaration reached codegen but
+its implementation missed the selected library. A project export will never
+appear in the [Engine-only API reference](../reference/script-api/index.md).
+
 ## Source paths inspected
 
 - `BuildTools/NativeExtensionInterface.json`
@@ -175,6 +204,10 @@ Hook bodies run at lifecycle or policy boundaries. They must preserve engine inv
 - baker setup should append only requested project bakers and retain shared baking context ownership correctly.
 
 Visibility rules are not `///@ EngineHook` entry points. They live in the gameplay hook table `ServerEngine::Hooks`. A server extension claims a rule from `ServerInitHook`, for example with `server->Hooks.SetCritterVisibility(owner, fn)`. Each hook has at most one owner, which may also be a native script library; a second claim stops the server start, and no hook can change after initialization. The callbacks run on any server thread, so they must not introduce unsynchronized mutable global state.
+
+To show inventory items to observers, call `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The callback has signature `bool(ptr<const Item> item)` and makes one visibility decision for all observers. With no callback the inventory is private. Hidden items stay hidden even when the callback returns true, and an exception from the callback is reported and hides the item. Observers can read every `PublicSync` property of an item that they receive. After changing a value that the callback reads, call [`Item.RefreshVisibility()`](../explanation/runtime/server.md#bounded-map-views).
+
+A native script library claims the same hook with `ctx.SetInventoryItemVisibilityHook(fn)`. A project without public equipment can leave the hook unowned. `HasAllVisibilityHooks()` then returns false, because it covers this rule together with the four map rules.
 
 Map-view visibility has its own critter and item hooks, separate from ordinary observer visibility. They receive a nullable Entity context and view center; the project casts/interprets the context and chooses null behavior. The server supplies complete cover and requires synchronous read-only hooks. See [map-view visibility](../explanation/runtime/server.md#bounded-map-views).
 

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"7c31b9e0294b9d4e9f8f762f13e65021920f4c6ae0d7fa3e8e0c33dac4ce0ea0"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"7ae38ad48df98f92ac81258bbf682f3e3cbfdd327f083403b09bf0594164eb96"} -->
 
 # Команды вспомогательных CLI
 
@@ -754,7 +754,7 @@ positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
     protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
-    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
+    text                Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.
 
 options:
   -h, --help            show this help message and exit
@@ -832,7 +832,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Записи одного файла текстового пакета .fotxt так, как их читает ParseFotxt, до четырёх частей ключа.
+Записи одного текстового файла .fotxt так, как их читает ParseFotxt, с полными ключами.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -842,7 +842,7 @@ usage: fo_formats.py text [-h] path
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-fo-formats-command-text-argument-path-5eefdb030f"></a><code>helper-cli.fo-formats.command.text.argument.path</code> | <code>path</code> | <code>positional</code> | да | <code>1</code> | - | - | Файл текстового пакета с именем &lt;TextPack&gt;.&lt;Language&gt;.fotxt. |
+| <a id="entry-helper-cli-fo-formats-command-text-argument-path-5eefdb030f"></a><code>helper-cli.fo-formats.command.text.argument.path</code> | <code>path</code> | <code>positional</code> | да | <code>1</code> | - | - | Текстовый файл; его имя для движка ничего не значит. |
 
 #### Точный вывод `--help`
 
@@ -850,7 +850,7 @@ usage: fo_formats.py text [-h] path
 usage: fo_formats.py text [-h] path
 
 positional arguments:
-  path        Text pack file named <TextPack>.<Language>.fotxt.
+  path        Text file; its name means nothing to the Engine.
 
 options:
   -h, --help  show this help message and exit
@@ -2561,7 +2561,7 @@ options:
 <a id="entry-helper-cli-check-text-packs-fedc98c863"></a>
 ## Проверка текстовых пакетов
 
-Проверить исходные пакеты .fotxt на ошибки разбора, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга.
+Проверить исходные файлы .fotxt на ошибки разбора, ключи, повторённые в нескольких файлах, повторяющиеся варианты, текст в чужой письменности и согласованность ключей между языками до бейкинга.
 
 - Стабильный ID: `helper-cli.check-text-packs`
 - Программа: `check_text_packs.py`
@@ -2593,7 +2593,7 @@ usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub
                            [--base-dir BASE_DIR] [--json JSON]
                            roots [roots ...]
 
-Lint raw .fotxt text packs against the Engine grammar and language normalization.
+Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.
 
 positional arguments:
   roots                 text directories to scan recursively; each root is checked as one resource-pack input
@@ -2620,20 +2620,20 @@ options:
 <a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
 ## Конвертер синтаксиса текстовых пакетов
 
-Переводит исходные пакеты .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = "Text" с переносами строк в виде \n или с --check сообщает о неконвертированных файлах.
+Переводит исходные файлы .fotxt с удалённого синтаксиса фигурных скобок {Key1}{Key2}{Text} на однострочные записи Key1 Key2 = "Text" с переносами строк в виде \n, даёт файлу без секции секцию [<TextPack> <Language>] из его имени или с --check сообщает о неконвертированных файлах.
 
 - Стабильный ID: `helper-cli.convert-fotxt-syntax`
 - Программа: `convert_fotxt_syntax.py`
 - Владелец: `localization`
 - Аудитория: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
-- Владелец вызова: миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок
+- Владелец вызова: миграции текстов подключаемого проекта и проверки CI на удалённый синтаксис фигурных скобок и пакеты по именам файлов
 - Исходный парсер: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
 
 ### Аргументы верхнего уровня
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Только сообщить о файлах, которые всё ещё используют синтаксис фигурных скобок или не имеют секции. |
 | <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | да | <code>+</code> | - | - | Файлы или каталоги с файлами .fotxt. |
 
 ### Точный вывод `--help` верхнего уровня
@@ -2641,14 +2641,14 @@ options:
 ```text
 usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
 
-Convert brace-syntax .fotxt files to the config-file syntax.
+Convert brace-syntax .fotxt files to the config-file syntax and give a file without sections its [Pack Language] section.
 
 positional arguments:
   paths       Files or directories with .fotxt files.
 
 options:
   -h, --help  show this help message and exit
-  --check     Only report files that still use the brace syntax.
+  --check     Only report files that still use the brace syntax or have no section.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

@@ -698,7 +698,7 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     bool is_global {entry.IsGlobal};
     nptr<BaseEngine> engine {_engine};
     ptr<EngineMetadata> meta {_meta};
-    uintptr_t subscription {make_ptr(callback.get()).as_uintptr()};
+    uintptr_t subscription {AllocateEventSubscription()};
 
     Entity::EventCallbackData callback_data {};
     callback_data.SubscriptionPtr = subscription;
@@ -724,18 +724,25 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         vector<uint8_t> result {};
         RunNativeScriptEntry(engine, "event", event->Name, [&] { result = callback->Invoke(args); });
 
-        // The chain result comes first, then the mutable arguments go back into the variables of the firing code
+        // The chain result comes first, then the mutable arguments go back into the variables of the firing code.
+        // All of them are read and checked before the first one is written, so a malformed value changes none
         data_reader reader {result};
         bool stop_chain {has_result && reader.read<int32_t>() != 0};
         NativeScriptValueStorage storage {meta, nullptr};
+        vector<pair<size_t, ptr<void>>> changed_args {};
 
         for (size_t i {0}; i < event->Args.size(); i++) {
             if (event->Args[i].Type.IsMutable) {
-                DecodeNativeScriptValueInto(reader, event->Args[i].Type, call.ArgsData[i + first_arg], *call.Accessor, storage);
+                changed_args.emplace_back(i, DecodeNativeScriptValueFor(reader, event->Args[i].Type, storage));
             }
         }
 
         reader.verify_end();
+
+        for (const auto& [index, value] : changed_args) {
+            AssignNativeScriptValue(event->Args[index].Type, value, call.ArgsData[index + first_arg], *call.Accessor);
+        }
+
         return stop_chain ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
     };
 
@@ -752,7 +759,7 @@ void NativeScriptHost::UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, ui
     VerifyNotInHook("UnsubscribeEvent");
 
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
-    entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription));
+    entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription), make_ptr(this).as_uintptr());
 }
 
 auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
@@ -761,7 +768,9 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     const NativeScriptManifestEvent& entry {ResolveEvent(entity, event_id)};
     const EntityEventDesc& event {*entry.Event};
-    FO_VERIFY_AND_THROW(event.Args.size() + 1 <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
+    FO_VERIFY_AND_THROW(!event.Exported, "Only the engine can fire an exported event", entry.Owner, event.Name);
+    size_t first_arg {entry.IsGlobal ? size_t {0} : size_t {1}};
+    FO_VERIFY_AND_THROW(event.Args.size() + first_arg <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
 
     NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
@@ -795,7 +804,6 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
 
     // Entities a handler left in a mutable argument carry references the library adopts, as results do
     data_writer writer {fired.MutableArgs, VALUE_BUFFER_RESERVE};
-    size_t first_arg {entry.IsGlobal ? size_t {0} : size_t {1}};
 
     for (size_t i {0}; i < event.Args.size(); i++) {
         if (event.Args[i].Type.IsMutable) {
@@ -1195,6 +1203,20 @@ auto NativeScriptHost::ResolveEvent(ptr<const Entity> entity, int32_t event_id) 
     FO_VERIFY_AND_THROW(entity->GetTypeName().as_str() == entry.Owner, "Native script event does not belong to the entity", entry.Owner, entry.Event->Name, entity->GetTypeName());
 
     return entry;
+}
+
+// A retired token must stay inert even when the allocator reuses the callback's address
+auto NativeScriptHost::AllocateEventSubscription() -> uintptr_t
+{
+    uintptr_t previous {_lastEventSubscription.load(std::memory_order_relaxed)};
+
+    for (;;) {
+        uintptr_t next {checked_add(previous, uintptr_t {1})};
+
+        if (_lastEventSubscription.compare_exchange_weak(previous, next, std::memory_order_relaxed)) {
+            return next;
+        }
+    }
 }
 
 auto NativeScriptHost::ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&

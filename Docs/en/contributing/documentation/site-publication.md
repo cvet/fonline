@@ -71,7 +71,12 @@ Use this page when changing `Docs/Site/_config.yml`, the documentation rendering
 
 ## Production contract
 
-Before Jekyll, run `python BuildTools/docs_prepare.py`. The twelve delivery files are ignored build outputs, including both `llms` endpoints, the shared manifest, navigation/search, and validation catalogs. Public contract models, authored Markdown, reviewed image sources and translations remain versioned. A clean checkout does not need the `llms` files for agent work: `AGENTS.md` routes maintainers to source guides.
+Run `python BuildTools/docs_prepare.py` before installing the site dependencies.
+`BuildTools/docs_prepare.py` lists its outputs in `OUTPUT_PATHS`. The Gemfile,
+Ruby version file, CNAME, delivery manifest and both `llms` files go under
+`Workspace/Documentation/`. The navigation, search and validation catalogs are
+written under `Docs/` where their consumers read them. Git ignores these outputs.
+Keep contract models, Markdown, translations and reviewed images under version control.
 
 Production uses the validated artifact from `documentation-site`, deployed by `documentation-publish` only on a push to `cvet/fonline` `master`, after version and documentation gates pass. Pull requests and release branches produce review artifacts. On 2026-10-09 the owner selected **Settings → Pages → Build and deployment → Source → GitHub Actions**; the authenticated Pages API confirms `build_type: workflow` and `cname: fonline.ru`. The first deployment of the new workflow still needs verification after publication. The former branch build cannot run Python preparation; generated `CNAME`, domain and public URLs retain their existing meaning.
 

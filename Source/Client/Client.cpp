@@ -16,6 +16,7 @@
 FO_BEGIN_NAMESPACE
 
 static auto DownscalePixels(const_span<ucolor> pixels, isize32 size, int32_t factor, isize32 result_size) -> vector<ucolor>;
+static auto EvaluateSentLeaseDistance(float32_t lease_distance, float32_t whole_distance) -> float32_t;
 
 static constexpr timespan FRAME_HEALTH_REPORT_INTERVAL {std::chrono::seconds {1}};
 
@@ -160,7 +161,7 @@ ClientEngine::ClientEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     _conn.AddMessageHandler(NetMessage::AddCritter, [this]() FO_DEFERRED { Net_OnAddCritter(); });
     _conn.AddMessageHandler(NetMessage::RemoveCritter, [this]() FO_DEFERRED { Net_OnRemoveCritter(); });
     _conn.AddMessageHandler(NetMessage::CritterVisibilityMode, [this]() FO_DEFERRED { Net_OnCritterVisibilityMode(); });
-    _conn.AddMessageHandler(NetMessage::CritterMoveItem, [this]() FO_DEFERRED { Net_OnCritterMoveItem(); });
+    _conn.AddMessageHandler(NetMessage::CritterInventory, [this]() FO_DEFERRED { Net_OnCritterInventory(); });
     _conn.AddMessageHandler(NetMessage::CritterTeleport, [this]() FO_DEFERRED { Net_OnCritterTeleport(); });
     _conn.AddMessageHandler(NetMessage::CritterMove, [this]() FO_DEFERRED { Net_OnCritterMove(); });
     _conn.AddMessageHandler(NetMessage::CritterMoveSpeed, [this]() FO_DEFERRED { Net_OnCritterMoveSpeed(); });
@@ -815,6 +816,7 @@ void ClientEngine::Net_OnConnect(ClientConnection::ConnectResult result)
     if (result == ClientConnection::ConnectResult::Success) {
         FO_VERIFY_AND_THROW(!_curPlayer, "Cur player is already set");
         _curPlayer = safe_alloc::make_refcounted<PlayerView>(this, ident_t {});
+        _moveRefusals = 0;
         Net_SendLanguage();
         OnConnected.Fire();
     }
@@ -938,16 +940,19 @@ void ClientEngine::Net_SendMove(ptr<CritterHexView> cr)
 
     _conn.OutBuf->Write(moving->GetEndHexOffset());
 
-    // A held direction's plan goes with its number and lease; a path to a point runs to its end
-    uint32_t plan_seq {0};
+    _moveOrderSeq++;
+    cr->SetLastMoveOrder(_moveOrderSeq);
+
+    // A held direction's plan goes with its lease, renewed under the order's number; a path to a point runs to its end
     float32_t lease_distance {0.0f};
 
     if (_directMove.has_value() && _directMove->Plan.as_nptr() == moving) {
-        plan_seq = _directMove->PlanSeq;
-        lease_distance = _directMove->LeaseDistance;
+        _directMove->PlanSeq = _moveOrderSeq;
+        lease_distance = EvaluateSentLeaseDistance(_directMove->LeaseDistance, moving->GetWholeDist());
     }
 
-    _conn.OutBuf->Write(plan_seq);
+    _conn.OutBuf->Write(_moveOrderSeq);
+    _conn.OutBuf->Write(_moveRefusals);
     _conn.OutBuf->Write(lease_distance);
     _conn.OutBuf->Write(nanotime::now().milliseconds());
     _conn.OutBuf->EndMsg();
@@ -956,7 +961,7 @@ void ClientEngine::Net_SendMove(ptr<CritterHexView> cr)
         mpos start_hex {moving->GetStartHex()};
         mpos end_hex {moving->GetEndHex()};
 
-        TraceMoveSync("move_send", strex("cr={} start={},{} end={},{} steps={} speed={} whole_ms={}", cr->GetId(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, moving->GetSteps().size(), moving->GetSpeed(), iround<int32_t>(moving->GetWholeTime().to_ms<float64_t>())).strv());
+        TraceMoveSync("move_send", strex("cr={} order={} start={},{} end={},{} steps={} speed={} whole_ms={}", cr->GetId(), _moveOrderSeq, start_hex.x, start_hex.y, end_hex.x, end_hex.y, moving->GetSteps().size(), moving->GetSpeed(), iround<int32_t>(moving->GetWholeTime().to_ms<float64_t>())).strv());
     }
 }
 
@@ -966,12 +971,17 @@ void ClientEngine::Net_SendStopMove(ptr<CritterHexView> cr)
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
 
+    _moveOrderSeq++;
+    cr->SetLastMoveOrder(_moveOrderSeq);
+
     _conn.OutBuf->StartMsg(NetMessage::SendStopCritterMove);
     _conn.OutBuf->Write(map->GetId());
     _conn.OutBuf->Write(cr->GetId());
     _conn.OutBuf->Write(cr->GetHex());
     _conn.OutBuf->Write(cr->GetHexOffset());
     _conn.OutBuf->Write(cr->GetDir());
+    _conn.OutBuf->Write(_moveOrderSeq);
+    _conn.OutBuf->Write(_moveRefusals);
     _conn.OutBuf->Write(nanotime::now().milliseconds());
     _conn.OutBuf->EndMsg();
 
@@ -979,7 +989,7 @@ void ClientEngine::Net_SendStopMove(ptr<CritterHexView> cr)
         mpos hex {cr->GetHex()};
         ipos16 hex_offset {cr->GetHexOffset()};
 
-        TraceMoveSync("stop_send", strex("cr={} hex={},{} offset={},{}", cr->GetId(), hex.x, hex.y, hex_offset.x, hex_offset.y).strv());
+        TraceMoveSync("stop_send", strex("cr={} order={} hex={},{} offset={},{}", cr->GetId(), _moveOrderSeq, hex.x, hex.y, hex_offset.x, hex_offset.y).strv());
     }
 }
 
@@ -1221,13 +1231,12 @@ void ClientEngine::Net_OnAddCritter()
     for (uint32_t i {0}; i < items_count; i++) {
         auto item_id {_conn.InBuf->Read<ident_t>()};
         hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
-        auto item_slot {_conn.InBuf->Read<CritterItemSlot>()};
         _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
         auto proto {GetProtoItem(item_pid)};
         FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-        auto item {cr->AddReceivedInvItem(item_id, proto, item_slot, _tempPropertiesData)};
+        auto item {cr->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
 
         ReceiveCustomEntities(item);
     }
@@ -1281,7 +1290,7 @@ void ClientEngine::Net_OnAddCritter()
     bool is_moving {_conn.InBuf->Read<bool>()};
 
     if (is_moving) {
-        ReceiveCritterMoving(hex_cr);
+        ReceiveCritterMoving(hex_cr, true);
     }
 
     if (hex_offset != ipos16 {} && hex_cr) {
@@ -1456,7 +1465,7 @@ void ClientEngine::Net_OnCritterMove()
         cr = map->GetCritter(cr_id);
     }
 
-    ReceiveCritterMoving(cr);
+    ReceiveCritterMoving(cr, false);
 
     if (cr) {
         cr->RefreshView();
@@ -1469,6 +1478,7 @@ void ClientEngine::Net_OnCritterMoveSpeed()
 
     auto cr_id {_conn.InBuf->Read<ident_t>()};
     auto speed {_conn.InBuf->Read<uint16_t>()};
+    auto order_seq {_conn.InBuf->Read<uint32_t>()};
 
     if (!_curMap) {
         break_into_debugger();
@@ -1483,7 +1493,7 @@ void ClientEngine::Net_OnCritterMoveSpeed()
         return;
     }
 
-    if (!cr->IsMoving()) {
+    if (!cr->IsMoving() || IsMoveStateOutdated(cr, "speed", order_seq)) {
         return;
     }
 
@@ -1497,7 +1507,7 @@ void ClientEngine::Net_OnCritterMoveSpeed()
     uint16_t old_speed {moving->GetSpeed()};
     timespan old_elapsed {moving->GetElapsedTime()};
 
-    moving->ChangeSpeed(speed, GameTime.GetFrameTime());
+    cr->ChangeMovingSpeed(speed);
 
     if (Settings->Network.MoveSyncTrace) {
         mpos hex {cr->GetHex()};
@@ -1508,94 +1518,54 @@ void ClientEngine::Net_OnCritterMoveSpeed()
     cr->RefreshView();
 }
 
-void ClientEngine::Net_OnCritterMoveItem()
+void ClientEngine::Net_OnCritterInventory()
 {
     FO_TRACE_ZONE(Entity);
 
     auto cr_id {_conn.InBuf->Read<ident_t>()};
-    auto prev_slot {_conn.InBuf->Read<CritterItemSlot>()};
-    auto cur_slot {_conn.InBuf->Read<CritterItemSlot>()};
-    auto moved_item_id {_conn.InBuf->Read<ident_t>()};
+    auto items_count {_conn.InBuf->Read<uint32_t>()};
 
     nptr<CritterView> cr {};
 
     if (_curMap) {
-        auto map {GetCurMap()};
-        FO_VERIFY_AND_THROW(map, "Map is null");
-        cr = map->GetCritter(cr_id);
+        cr = _curMap->GetCritter(cr_id);
     }
     else {
         cr = GetOffMapCritter(cr_id);
     }
 
-    if (!cr) {
-        break_into_debugger();
-
-        // Skip rest data
-        auto items_count {_conn.InBuf->Read<uint32_t>()};
-
-        for (uint32_t i {0}; i < items_count; i++) {
-            (void)_conn.InBuf->Read<ident_t>();
-            (void)_conn.InBuf->Read<hstring>(Hashes);
-            (void)_conn.InBuf->Read<CritterItemSlot>();
-            _conn.InBuf->ReadPropsData(_tempPropertiesData);
-            ReceiveCustomEntities(nullptr);
-        }
-
-        return;
-    }
-
-    auto items_count {_conn.InBuf->Read<uint32_t>()};
-
-    if (cr->GetIsChosen()) {
-        FO_VERIFY_AND_THROW(items_count == 0, "Chosen critter received an inventory snapshot");
+    if (cr) {
+        FO_VERIFY_AND_THROW(!cr->GetIsChosen(), "Chosen critter received an inventory snapshot", cr_id);
+        cr->DeleteAllInvItems();
     }
     else {
-        cr->DeleteAllInvItems();
+        break_into_debugger();
+    }
 
-        for (uint32_t i {0}; i < items_count; i++) {
-            auto item_id {_conn.InBuf->Read<ident_t>()};
-            hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
-            auto item_slot {_conn.InBuf->Read<CritterItemSlot>()};
-            _conn.InBuf->ReadPropsData(_tempPropertiesData);
+    for (uint32_t i {0}; i < items_count; i++) {
+        auto item_id {_conn.InBuf->Read<ident_t>()};
+        hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
+        _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
+        if (cr) {
             auto proto {GetProtoItem(item_pid)};
             FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-            auto item {cr->AddReceivedInvItem(item_id, proto, item_slot, _tempPropertiesData)};
+            auto item {cr->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
 
             ReceiveCustomEntities(item);
         }
-    }
-
-    // An unchanged slot only refreshes the public inventory
-    bool slot_moved {prev_slot != cur_slot};
-
-    // Apply authoritative slots before the view refresh and script callbacks inspect the inventory
-    if (slot_moved && moved_item_id && cr->GetIsChosen()) {
-        cr->ApplyAuthoritativeItemSlotMove(moved_item_id, prev_slot, cur_slot);
-    }
-
-    auto hex_cr {cr.dyn_cast<CritterHexView>()};
-
-    if (hex_cr) {
-        hex_cr->RefreshView();
-    }
-
-    // Handlers see the refreshed view and may start an animation, which the second refresh takes into account
-    if (slot_moved) {
-        nptr<ItemView> moved_item {moved_item_id ? cr->GetInvItem(moved_item_id) : nullptr};
-        OnCritterItemMoved.Fire(cr, moved_item, prev_slot, cur_slot, false);
-
-        if (hex_cr) {
-            hex_cr->RefreshView();
+        else {
+            ReceiveCustomEntities(nullptr);
         }
     }
 
-    if (hex_cr && _curMap) {
-        auto map {GetCurMap()};
-        FO_VERIFY_AND_THROW(map, "Map is null");
-        map->UpdateCritterLightSource(hex_cr);
+    if (auto hex_cr {cr.dyn_cast<CritterHexView>()}) {
+        hex_cr->RefreshView();
+
+        if (_curMap) {
+            _curMap->UpdateCritterLightSource(hex_cr);
+        }
     }
 }
 
@@ -1647,6 +1617,12 @@ void ClientEngine::Net_OnCritterPos()
     auto hex {_conn.InBuf->Read<mpos>()};
     auto hex_offset {_conn.InBuf->Read<ipos16>()};
     auto dir {_conn.InBuf->Read<mdir>()};
+    auto order_seq {_conn.InBuf->Read<uint32_t>()};
+    auto refusal_seq {_conn.InBuf->Read<uint32_t>()};
+
+    if (refusal_seq != 0) {
+        _moveRefusals = refusal_seq;
+    }
 
     if (!_curMap) {
         break_into_debugger();
@@ -1663,6 +1639,10 @@ void ClientEngine::Net_OnCritterPos()
         return;
     }
 
+    if (refusal_seq == 0 && IsMoveStateOutdated(cr, "pos", order_seq)) {
+        return;
+    }
+
     if (Settings->Network.MoveSyncTrace) {
         mpos prev_hex {cr->GetHex()};
         ipos16 prev_hex_offset {cr->GetHexOffset()};
@@ -1674,7 +1654,7 @@ void ClientEngine::Net_OnCritterPos()
         float32_t err_y {numeric_cast<float32_t>((new_pos.y + hex_offset.y) - (prev_pos.y + prev_hex_offset.y))};
         int32_t err_px {iround<int32_t>(std::sqrt(err_x * err_x + err_y * err_y))};
 
-        TraceMoveSync("pos_recv", strex("cr={} own={} hex={},{} off={},{} prev_hex={},{} prev_off={},{} jump={} err_px={} was_moving={}", cr_id, cr->GetIsChosen() ? 1 : 0, hex.x, hex.y, hex_offset.x, hex_offset.y, prev_hex.x, prev_hex.y, prev_hex_offset.x, prev_hex_offset.y, GeometryHelper::GetDistance(prev_hex, hex), err_px, cr->IsMoving() ? 1 : 0).strv());
+        TraceMoveSync("pos_recv", strex("cr={} own={} hex={},{} off={},{} prev_hex={},{} prev_off={},{} jump={} err_px={} was_moving={} order={} refusal={}", cr_id, cr->GetIsChosen() ? 1 : 0, hex.x, hex.y, hex_offset.x, hex_offset.y, prev_hex.x, prev_hex.y, prev_hex_offset.x, prev_hex_offset.y, GeometryHelper::GetDistance(prev_hex, hex), err_px, cr->IsMoving() ? 1 : 0, order_seq, refusal_seq).strv());
     }
 
     cr->StopMoving();
@@ -1708,6 +1688,7 @@ void ClientEngine::Net_OnCritterMoveLease()
     auto cr_id {_conn.InBuf->Read<ident_t>()};
     auto server_revision {_conn.InBuf->Read<uint64_t>()};
     float32_t lease_distance {_conn.InBuf->Read<float32_t>()};
+    float32_t progress_distance {_conn.InBuf->Read<float32_t>()};
     auto sender_ms {_conn.InBuf->Read<int64_t>()};
 
     timespan late_time {_conn.RegisterSenderTime(sender_ms, nanotime::now())};
@@ -1721,32 +1702,38 @@ void ClientEngine::Net_OnCritterMoveLease()
     auto cr {map->GetCritter(cr_id)};
 
     // A lease for a plan this client no longer shows - a newer plan came, the critter stopped or left sight - is spent
-    if (!cr || cr->GetIsChosen() || !cr->IsMoving() || cr->GetMovingServerRevision() != server_revision) {
+    if (!cr || !cr->IsMoving() || cr->GetMovingServerRevision() != server_revision) {
         return;
     }
 
     auto moving {cr->GetMoving()};
     FO_VERIFY_AND_THROW(moving, "Missing active movement state");
     FO_VERIFY_AND_THROW(std::isfinite(lease_distance) && lease_distance > 0.0f, "Movement renewal must name a finite positive distance", lease_distance);
+    FO_VERIFY_AND_THROW(std::isfinite(progress_distance) && progress_distance >= 0.0f, "Movement renewal must name a finite progress", progress_distance);
     timespan client_lease_time {EvaluateMovementLeaseDuration(lease_distance + cr->GetMovingServerDistanceShift(), moving->GetSpeed())};
 
     if (client_lease_time <= moving->GetLeaseTime()) {
         return;
     }
 
-    moving->SetLeaseTime(client_lease_time, GameTime.GetFrameTime());
+    nanotime frame_time {GameTime.GetFrameTime()};
+    (void)moving->SetLeaseTime(client_lease_time, frame_time);
 
-    // A renewal a stall held back finds the critter waiting at the old lease: it runs to where it would be by now
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs})};
+    // A renewal held back on either link finds the copy behind: by as much as it waited at the old lease, which only the
+    // critter's own progress tells. The copy runs that way faster rather than jumping it
+    timespan server_time {EvaluateMovementLeaseDuration(progress_distance + cr->GetMovingServerDistanceShift(), moving->GetSpeed()) + late_time};
+    timespan behind_time {std::min(server_time - moving->GetRuntimeElapsedTime(frame_time), timespan {std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs}})};
+    timespan catch_up_time {};
 
-    if (catch_up_time > timespan::zero) {
+    if (behind_time - cr->GetMovingCatchUpLeft() >= std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}) {
+        catch_up_time = behind_time;
         timespan smooth_time {std::min(catch_up_time, timespan {std::chrono::milliseconds {Settings->Client.MoveCatchUpSmoothMaxMs}})};
         moving->FastForward(catch_up_time - smooth_time);
         cr->SetMovingCatchUp(smooth_time);
     }
 
     if (Settings->Network.MoveSyncTrace) {
-        TraceMoveSync("lease_recv", strex("cr={} revision={} lease_ms={} late_ms={} catchup_ms={}", cr_id, server_revision, iround<int32_t>(client_lease_time.to_ms<float64_t>()), late_time.milliseconds(), catch_up_time.milliseconds()).strv());
+        TraceMoveSync("lease_recv", strex("cr={} revision={} lease_ms={} late_ms={} behind_ms={} catchup_ms={}", cr_id, server_revision, iround<int32_t>(client_lease_time.to_ms<float64_t>()), late_time.milliseconds(), behind_time.milliseconds(), catch_up_time.milliseconds()).strv());
     }
 }
 
@@ -1821,7 +1808,6 @@ void ClientEngine::Net_OnChosenAddItem()
 
     auto item_id {_conn.InBuf->Read<ident_t>()};
     hstring item_pid {_conn.InBuf->Read<hstring>(Hashes)};
-    auto item_slot {_conn.InBuf->Read<CritterItemSlot>()};
     _conn.InBuf->ReadPropsData(_tempPropertiesData);
 
     auto chosen {GetChosen()};
@@ -1843,7 +1829,7 @@ void ClientEngine::Net_OnChosenAddItem()
     auto proto {GetProtoItem(item_pid)};
     FO_VERIFY_AND_THROW(proto, "Missing prototype instance");
 
-    auto item {chosen->AddReceivedInvItem(item_id, proto, item_slot, _tempPropertiesData)};
+    auto item {chosen->AddReceivedInvItem(item_id, proto, _tempPropertiesData)};
 
     ReceiveCustomEntities(item);
 
@@ -2089,7 +2075,11 @@ void ClientEngine::Net_OnProperty()
     }
 
     if (!entity) {
-        break_into_debugger();
+        // A write can make an item visible, and the item itself comes with the next inventory of its critter
+        if (type != NetProperty::CritterItem) {
+            break_into_debugger();
+        }
+
         return;
     }
 
@@ -2431,7 +2421,7 @@ auto ClientEngine::CreateCustomEntityView(ptr<Entity> holder, hstring entry, ide
     return entity;
 }
 
-void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
+void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr, bool appeared)
 {
     auto whole_time {_conn.InBuf->Read<uint32_t>()};
     auto offset_time {_conn.InBuf->Read<uint32_t>()};
@@ -2454,12 +2444,20 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
         control_steps[i] = _conn.InBuf->Read<uint16_t>();
     }
 
+    auto server_start_hex_offset {_conn.InBuf->Read<ipos16>()};
     auto end_hex_offset {_conn.InBuf->Read<ipos16>()};
     auto server_revision {_conn.InBuf->Read<uint64_t>()};
     float32_t lease_distance {_conn.InBuf->Read<float32_t>()};
+    bool own_order {_conn.InBuf->Read<bool>()};
+    auto order_seq {_conn.InBuf->Read<uint32_t>()};
+    auto refusal_seq {_conn.InBuf->Read<uint32_t>()};
     auto sender_ms {_conn.InBuf->Read<int64_t>()};
 
     timespan late_time {_conn.RegisterSenderTime(sender_ms, nanotime::now())};
+
+    if (refusal_seq != 0) {
+        _moveRefusals = refusal_seq;
+    }
 
     if (!_curMap) {
         break_into_debugger();
@@ -2471,6 +2469,10 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
         return;
     }
 
+    if (refusal_seq == 0 && IsMoveStateOutdated(cr, "move", order_seq)) {
+        return;
+    }
+
     auto map {GetCurMap()};
     FO_VERIFY_AND_THROW(map, "Map is null");
 
@@ -2479,16 +2481,18 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
 
     cr->StopMoving();
 
-    // A plan the server started ahead - it caught up with a player whose move arrived late - begins where another
-    // player's copy stands at its start and runs faster to where the server has it, instead of skipping the steps
+    // A copy in sight starts where it is drawn and runs faster to the server place. One that has just come into sight
+    // away from the start, or that this player moves itself, is placed at the progress at once
+    bool placed_at_once {cr->GetIsChosen() || own_order};
     timespan server_ahead_time {};
 
-    if (!cr->GetIsChosen() && offset_time != 0 && prev_hex == start_hex) {
+    if (!placed_at_once && offset_time != 0 && (!appeared || prev_hex == start_hex)) {
         server_ahead_time = std::chrono::milliseconds {offset_time};
         offset_time = 0;
     }
 
-    ipos16 start_hex_offset {cr->GetHexOffset()};
+    // A plan placed at its progress keeps the way it has on the server; any other starts where this copy stands
+    ipos16 start_hex_offset {offset_time != 0 ? server_start_hex_offset : cr->GetHexOffset()};
     size_t joined_steps {0};
 
     // The previous plan can carry this copy of the critter a few steps past where the new one starts, when that one
@@ -2510,34 +2514,53 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
         start_hex_offset = {numeric_cast<int16_t>(start_hex_offset.x + cr_offset.x), numeric_cast<int16_t>(start_hex_offset.y + cr_offset.y)};
     }
 
-    // A joined plan is shorter than the one the server timed, so its duration is its own
-    if (joined_steps != 0) {
-        cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(steps), std::move(control_steps), GameTime.GetFrameTime(), std::chrono::milliseconds {offset_time}, start_hex, start_hex_offset, end_hex_offset));
+    refcount_ptr<MovingContext> plan {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(steps), std::move(control_steps), GameTime.GetFrameTime(), std::chrono::milliseconds {offset_time}, start_hex, start_hex_offset, end_hex_offset)};
+    timespan server_whole_time {std::chrono::milliseconds {whole_time}};
+    timespan catch_up_threshold {std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}};
+
+    // The copy walks its way in the server's time, however far from the start it stands. Only a joined way is so much
+    // shorter, and that of a copy still running behind so much longer, that they take their own
+    bool own_duration {joined_steps != 0 || (!placed_at_once && plan->GetWholeTime() - server_whole_time >= catch_up_threshold)};
+
+    if (!own_duration) {
+        plan->SetWholeTime(server_whole_time);
     }
-    else {
-        cr->SetMoving(safe_alloc::make_refcounted<MovingContext>(map->GetSize(), speed, std::move(steps), std::move(control_steps), GameTime.GetFrameTime(), std::chrono::milliseconds {offset_time}, start_hex, start_hex_offset, end_hex_offset, std::chrono::milliseconds {whole_time}));
-    }
+
+    cr->SetMoving(std::move(plan));
 
     auto moving {cr->GetMoving()};
     FO_VERIFY_AND_THROW(moving, "Missing active movement state");
     moving->ValidateRuntimeState();
 
-    // A copy joined further along is shorter than the server's plan; a lease's distance moves with it.
-    // The player's own critter is not held by a lease: its plans are its own input
-    float32_t distance_shift {(moving->GetWholeTime() - timespan {std::chrono::milliseconds {whole_time}}).to_sec<float32_t>() * numeric_cast<float32_t>(speed)};
-    cr->SetMovingServerPlan(server_revision, distance_shift);
+    // The end is common to both ways, so a lease's distance and the time to catch up differ by as much as the ways do
+    timespan time_shift {moving->GetWholeTime() - server_whole_time};
+    float32_t distance_shift {time_shift.to_sec<float32_t>() * numeric_cast<float32_t>(speed)};
+    cr->SetMovingServerPlan(own_order ? 0 : server_revision, distance_shift);
 
-    if (lease_distance > 0.0f && !cr->GetIsChosen()) {
-        moving->SetLeaseTime(EvaluateMovementLeaseDuration(lease_distance + distance_shift, speed), GameTime.GetFrameTime());
+    if (lease_distance > 0.0f) {
+        (void)moving->SetLeaseTime(EvaluateMovementLeaseDuration(lease_distance + distance_shift, speed), GameTime.GetFrameTime());
+    }
+
+    // The way the server has corrected a held direction to is that direction's own plan: it ends with the direction and
+    // needs no renewal
+    if (own_order && _directMove.has_value() && _directMove->CritterId == cr->GetId()) {
+        _directMove->Plan = moving.try_hold_ref();
+        _directMove->LeaseDistance = moving->GetWholeDist();
+        _directMove->PlanReachedHorizon = false;
     }
 
     // A plan a stall held back is where the critter was seconds ago: the critter catches up with where it is by now,
     // running the way faster rather than jumping, up to the smooth limit, and skipping what lies beyond it
-    timespan catch_up_time {EvaluateLateCatchUp(late_time, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs}) + server_ahead_time};
+    timespan catch_up_time {EvaluateLateCatchUp(late_time, catch_up_threshold, std::chrono::milliseconds {Settings->Network.MoveLateCatchUpMaxMs}) + server_ahead_time};
+
+    if (own_duration) {
+        catch_up_time = std::max(catch_up_time + time_shift, timespan::zero);
+    }
+
     timespan smooth_time {};
 
     if (catch_up_time > timespan::zero) {
-        timespan smooth_limit {cr->GetIsChosen() ? timespan::zero : timespan {std::chrono::milliseconds {Settings->Client.MoveCatchUpSmoothMaxMs}}};
+        timespan smooth_limit {placed_at_once ? timespan::zero : timespan {std::chrono::milliseconds {Settings->Client.MoveCatchUpSmoothMaxMs}}};
         smooth_time = std::min(catch_up_time, smooth_limit);
         moving->FastForward(catch_up_time - smooth_time);
         cr->SetMovingCatchUp(smooth_time);
@@ -2550,7 +2573,7 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
 
         TraceMoveSync("move_recv", //
             strex("cr={} own={} start={},{} end={},{} start_off={},{} end_off={},{} prev_hex={},{} "
-                  "offset_ms={} whole_ms={} joined={} lease_ms={} late_ms={} ahead_ms={} catchup_ms={} smooth_ms={}", //
+                  "offset_ms={} whole_ms={} joined={} lease_ms={} late_ms={} ahead_ms={} catchup_ms={} smooth_ms={} order={} refusal={}", //
                 cr->GetId(), cr->GetIsChosen() ? 1 : 0, //
                 plan_start_hex.x, plan_start_hex.y, //
                 end_hex.x, end_hex.y, //
@@ -2559,9 +2582,30 @@ void ClientEngine::ReceiveCritterMoving(nptr<CritterHexView> cr)
                 offset_time + numeric_cast<uint32_t>(server_ahead_time.milliseconds()), whole_time, //
                 joined_steps, iround<int32_t>(moving->GetLeaseTime().to_ms<float64_t>()), //
                 late_time.milliseconds(), server_ahead_time.milliseconds(), //
-                catch_up_time.milliseconds(), smooth_time.milliseconds())
+                catch_up_time.milliseconds(), smooth_time.milliseconds(), //
+                order_seq, refusal_seq)
                 .strv());
     }
+}
+
+auto ClientEngine::IsMoveStateOutdated(ptr<const CritterHexView> cr, string_view kind, uint32_t order_seq) -> bool
+{
+    if (order_seq >= cr->GetLastMoveOrder()) {
+        return false;
+    }
+
+    if (Settings->Network.MoveSyncTrace) {
+        TraceMoveSync("outdated_recv", strex("cr={} kind={} order={} last_order={}", cr->GetId(), kind, order_seq, cr->GetLastMoveOrder()).strv());
+    }
+
+    return true;
+}
+
+// The player's and the server's plans of one order set off from different places within the first hex, so their lengths
+// differ a little. A lease to the very end is sent a hex beyond it, or the server would stop short of its own end
+static auto EvaluateSentLeaseDistance(float32_t lease_distance, float32_t whole_distance) -> float32_t
+{
+    return lease_distance < whole_distance ? lease_distance : whole_distance + numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH);
 }
 
 auto ClientEngine::GetEntity(ident_t id) -> refcount_nptr<ClientEntity>
@@ -3308,9 +3352,39 @@ auto ClientEngine::IsDirectPlanPlaying(ptr<CritterHexView> cr) const -> bool
     return cr->GetMoving() == _directMove->Plan.as_nptr();
 }
 
-void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed)
+void ClientEngine::HoldDirectMove(ptr<CritterHexView> cr)
+{
+    if (IsDirectPlanPlaying(cr)) {
+        cr->HoldMovingForFrame();
+    }
+}
+
+void ClientEngine::ReleaseDirectMove(ptr<CritterHexView> cr)
 {
     if (!_directMove.has_value() || _directMove->CritterId != cr->GetId()) {
+        return;
+    }
+
+    if (cr->IsMoving() && !IsDirectPlanPlaying(cr)) {
+        _directMove.reset();
+        return;
+    }
+
+    CritterMoveTo(cr, mdir {}, 0);
+}
+
+void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t speed)
+{
+    // Only one critter is steered at a time: the one left behind stops instead of running on to its lease
+    if (_directMove.has_value() && _directMove->CritterId != cr->GetId()) {
+        if (auto left_cr {cr->GetMap()->GetCritter(_directMove->CritterId)}) {
+            ReleaseDirectMove(left_cr);
+        }
+
+        _directMove.reset();
+    }
+
+    if (!_directMove.has_value()) {
         _directMove = DirectMoveIntent {.CritterId = cr->GetId(), .Dir = dir, .Speed = speed};
         PlanDirectMove(cr, "start", speed, false);
         return;
@@ -3320,12 +3394,13 @@ void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t sp
     intent.Dir = dir;
     intent.Speed = speed;
 
-    // A key change turns at least 45 degrees and lands at once; a stick's small turns wait out the re-plan interval
+    // A large turn and a change of gait land at once; small turns, like a stick's, wait out the re-plan interval
     float32_t turn {GeometryHelper::GetDirAngleDiff(numeric_cast<float32_t>(dir.angle()), numeric_cast<float32_t>(intent.PlanDir.angle()))};
     bool immediate {speed != intent.PlanSpeed || turn >= numeric_cast<float32_t>(Settings->Client.DirectMoveRetargetImmediateAngle)};
     bool interval_passed {GameTime.GetFrameTime() - intent.PlanTime >= std::chrono::milliseconds {Settings->Client.DirectMoveRetargetMinMs}};
 
-    if (IsDirectPlanPlaying(cr)) {
+    // The server's order plays out under an unchanged direction, but the player's turn takes over from it at once
+    if (cr->IsMoving()) {
         if (immediate || (dir != intent.PlanDir && interval_passed)) {
             PlanDirectMove(cr, "turn", speed, false);
         }
@@ -3333,7 +3408,7 @@ void ClientEngine::SteerDirectMove(ptr<CritterHexView> cr, mdir dir, uint16_t sp
         return;
     }
 
-    if (!cr->IsMoving() && (immediate || interval_passed)) {
+    if (immediate || interval_passed) {
         PlanDirectMove(cr, "resume", speed, false);
     }
 }
@@ -3361,23 +3436,27 @@ void ClientEngine::ProcessDirectMove()
     DirectMoveIntent& intent {_directMove.value()};
     bool interval_passed {GameTime.GetFrameTime() - intent.PlanTime >= std::chrono::milliseconds {Settings->Client.DirectMoveRetargetMinMs}};
 
-    // A plan the server sent for the critter plays out first; the held direction resumes when it ends, and a blocked
-    // direction is retried at the re-plan interval rather than every frame
-    if (!IsDirectPlanPlaying(cr)) {
-        if (!cr->IsMoving() && interval_passed) {
+    // A blocked direction is retried at the re-plan interval rather than every frame
+    if (!cr->IsMoving()) {
+        if (interval_passed) {
             PlanDirectMove(cr, "resume", intent.Speed, false);
         }
 
         return;
     }
 
-    auto moving {cr->GetMoving()};
-    FO_VERIFY_AND_THROW(moving, "Missing active movement state");
-
     if (intent.Dir != intent.PlanDir && interval_passed) {
         PlanDirectMove(cr, "turn", intent.Speed, false);
         return;
     }
+
+    // What the server has ordered plays out first; the held direction resumes when it ends
+    if (!IsDirectPlanPlaying(cr)) {
+        return;
+    }
+
+    auto moving {cr->GetMoving()};
+    FO_VERIFY_AND_THROW(moving, "Missing active movement state");
 
     // The server and the other players run the plan only as far as the lease; it is renewed while the direction is
     // held, a few steps ahead of the critter, so a stall on the player's link stops them there instead of a trace ahead
@@ -3386,7 +3465,7 @@ void ClientEngine::ProcessDirectMove()
 
     if (intent.LeaseDistance < moving->GetWholeDist() && intent.LeaseDistance - elapsed_distance <= step_distance * numeric_cast<float32_t>(Settings->Client.DirectMoveLeaseRenewSteps)) {
         intent.LeaseDistance = std::min(elapsed_distance + step_distance * numeric_cast<float32_t>(Settings->Client.DirectMoveLeaseSteps), moving->GetWholeDist());
-        Net_SendMoveLease(cr, intent.PlanSeq, intent.LeaseDistance);
+        Net_SendMoveLease(cr, intent.PlanSeq, EvaluateSentLeaseDistance(intent.LeaseDistance, moving->GetWholeDist()));
     }
 
     // A plan cut short by an obstacle ends where it ends; only a full one is followed by the next, at the speed the
@@ -3443,7 +3522,9 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
     // plan to plan; anything else starts a new line where the critter stands
     if (!continues_run) {
         intent.RayHex = start_hex;
-        intent.RayHexOffset = start_hex_offset;
+        // A critter drawn over an obstacle on a way the server gave it can be hexes away from its own one, and the way
+        // back to a line begun there is a bend the server refuses
+        intent.RayHexOffset = GeometryHelper::ClampHexOffset(start_hex, ipos32(start_hex_offset));
     }
 
     TraceDirectionInput trace_input {};
@@ -3478,7 +3559,6 @@ void ClientEngine::PlanDirectMove(ptr<CritterHexView> cr, string_view reason, ui
     // A fresh plan is leased a few steps ahead; ProcessDirectMove renews the lease while the direction is held
     float32_t step_distance {plan->GetWholeDist() / numeric_cast<float32_t>(steps_count)};
     intent.Plan = plan;
-    intent.PlanSeq = ++_directPlanSeq;
     intent.LeaseDistance = std::min(step_distance * numeric_cast<float32_t>(lease_steps), plan->GetWholeDist());
     intent.PlanReachedHorizon = std::cmp_equal(steps_count, horizon);
     cr->SetMoving(std::move(plan));

@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 
 # Скриптовый runtime
 
-<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"43b5308e817f25954dd905002b0d5fc11091427b2579f42808280df8a3737009"} -->
+<!-- docs-translation: {"document_id":"scripting-runtime","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/index.md","source_sha256":"371295b05de02b5f53e3b31c65d8894366e5f4718bfaf323d6884f09e6a8ae0d"} -->
 > Документация движка. Эта страница описывает переиспользуемое поведение скриптового runtime в `Source/Common/ScriptSystem.*` и `Source/Scripting/`; конкретные игровые скрипты, квесты, правила и политика контента принадлежат подключающему проекту.
 
 ## Назначение
@@ -29,6 +29,29 @@ permalink: /Docs/ru/explanation/scripting-runtime/
 - [Инструменты Mapper](../../how-to/tools/mapper.md) для специфичных скриптовых помощников Mapper.
 - [Карта методов скриптового API](../../reference/script-api/method-ownership.md) — карта файлов нативных script methods.
 - [Текст и локализация](../../how-to/content/text-and-localization.md) — `TextPackKey`, `LanguageName`, `Game.GetText`, переключение языка и граница проектного lexem formatting.
+
+## Почему одна сторона находит сущность, а другая нет
+
+В [указателе API](../../reference/script-api/index.md) откройте группы методов `Game`
+для `client` и `server`. В обеих есть `Critter? Game.GetCritter(ident crId)`.
+Из сигнатуры видно, что метод может вернуть null. Область поиска зависит от того,
+какие сущности доступны получателю вызова.
+
+| Где выполняется вызов | Где идёт поиск | Как использовать результат |
+|---|---|---|
+| Сервер | `Server_Game_GetCritter` обращается к менеджеру сущностей. При нулевом ID, отсутствии или уничтожении персонажа возвращается null. | Отдельно проверьте полномочия инициатора. Получите [необходимые блокировки](../../how-to/scripting/lifecycle-and-concurrency.md) и ещё раз проверьте условия действия. |
+| Клиент или Mapper | `Client_Game_GetCritter` ищет на текущей локальной карте. Только при отсутствии карты поиск идёт в группе вне карты. | Персонаж мог выйти из поля зрения клиента. Скройте метку до тех пор, пока представление персонажа снова не появится. |
+
+Для действия с целью передайте её ID в [запросе](../../reference/scripting/remote-calls.md).
+Клиентское представление существует в пределах одного экземпляра движка. Даже если
+сервер нашёл персонажа, видимость, расстояние и право на действие нужно проверить
+отдельно. Место для этих проверок показано в [примере действия](../../how-to/mechanics/validated-action.md).
+
+В столбце **Runtime** указаны доступные роли, а в столбце **Исходник** есть ссылка
+на нативную реализацию. В этом примере сравните `Source/Scripting/ClientGlobalScriptMethods.cpp`
+и `Source/Scripting/ServerGlobalScriptMethods.cpp`. Точную запись вызова на выбранном
+языке смотрите в API, сгенерированном для нужной роли при сборке игры. Метаданные
+и расширения вашего проекта в справочник движка не входят.
 
 ## Проверенные пути исходного кода
 
@@ -138,7 +161,9 @@ Profiling-сборки также показывают зоны методов M
 
 AngelScript назначает IDs зарегистрированных object types лениво. Разные script contexts могут одновременно запросить один новый type, поэтому vendored runtime читает и инициализирует `asCTypeInfo::typeId` под reader/writer lock Engine и повторно читает значение после получения exclusive access. `AngelScriptTypeIdsAreLazilyAssignedAcrossThreads` запускает 16 native workers для 128 новых типов через публичный `asITypeInfo::GetTypeId()` и требует один одинаковый валидный ID для каждого типа.
 
-Нативные методы, зарегистрированные через сгенерированные descriptors `MethodDesc`, вызываются через `ScriptGenericCall()`. Унифицированный slot `FuncCallData` для изменяемого простого аргумента является **адресом переменной вызывающего**: адресом значения для primitives, enums и value types (`int32&`, `mpos&`, `string&`) и адресом ячейки handle для object handles (`Critter@&`). Все producers со стороны AngelScript соблюдают этот контракт: `ScriptGenericCall()` классифицирует аргумент по регистрационным descriptors `MethodDesc` / `EntityEventDesc`, из которых создана декларация `&` или `@&`; он и семейство `Invoke` разрешают mutable arguments через `asIScriptGeneric::GetArgAddress()`, то есть pointer из стека, тогда как обычные input arguments используют `GetAddressOfArg()`. Consumers работают симметрично: `NativeDataCaller::ConvertArg` / `ReturnArg` читают и записывают через slot, а AngelScript-to-AngelScript ветвь `ScriptFuncCall()` передаёт slot напрямую в `asIScriptContext::SetArgAddress()`. Это относится к событиям с by-ref arguments и к `Invoke`, нацеленному на script function. Regression coverage: `Test_AngelScriptCommonScriptMethods.cpp` (`TimePackingOperations`, `GameInvokeOperations/ByNameWithRefArgs`) и `Test_AngelScriptEntityOps.cpp` (`AdvancedServerOperations/CustomEntityEventRefArgs`).
+Методы из `MethodDesc` вызываются через `ScriptGenericCall()`. Для изменяемого аргумента AngelScript передаёт в `FuncCallData` адрес переменной вызывающего кода. У `int32&` это адрес числа, у `Critter@&`, `int[]&` и `dict<int, int>&` — адрес ячейки, которая хранит дескриптор объекта. `ScriptGenericCall()` и семейство `Invoke` используют `GetArgAddress()` для изменяемых аргументов и `GetAddressOfArg()` для входных. При вызове из AngelScript в AngelScript `ScriptFuncCall()` передаёт адрес ячейки прямо в `SetArgAddress()`. Так следующий обработчик видит и замену всей коллекции.
+
+При входе из другой среды `ScriptFuncCall()` владеет временной ячейкой коллекции до конца вызова. После успешного выполнения он копирует итоговое содержимое через `DataAccessor` тем же способом, что и результат функции. Если скрипт заменит коллекцию и выбросит исключение, временный дескриптор освободится без обратного копирования. Это правило касается преобразованных коллекций. Изменения по прямым ссылкам и побочные эффекты обработчика сохраняются. См. `AngelScriptCallShapes`, `GameInvokeOperations/ByNameWithRefArgs` и `AdvancedServerOperations/CustomEntityEventRefArgs`.
 
 Когда включён `asEP_ALLOW_UNSAFE_REFERENCES`, AngelScript может откладывать освобождение receiver метода и аргументов до безопасной точки выражения. Компиляция short-circuit boolean обрабатывает отложенные параметры левого операнда после материализации его primitive-результата `bool` и до объединения branch bytecode. Иначе правый операнд может повторно использовать временный object slot и перезаписать сохранённый receiver без освобождения. `ScriptBuiltinsDeferredReceiverTemporaryIsReleased` покрывает сочетание property accessor и method call, которое проявило проблему при завершении GUI.
 
@@ -233,6 +258,17 @@ Lookup текста следует той же модели владения. К
 
 Client render helpers `Game.DrawSprite`, `Game.DrawSpritePattern` и `Game.DrawSpriteRegion` допустимы только в render-facing callbacks (`RenderIface` и GUI draw callbacks). `Game.DrawSpriteRegion(sprId, uv0, uv1, pos, size, color)` рисует нормализованный подпрямоугольник `[0, 1]` исходного логического изображения sprite в destination rectangle; polygon-cropped atlas frames преобразуются через исходный offset, а прозрачные обрезанные поля остаются прозрачными в результате. `Game.DrawSpritePattern` использует тот же контракт логического изображения для каждой полной или частичной tile. Region drawing предназначен для переиспользуемой GUI composition, например script-side 9-slice panels, и возвращает `false`, когда sprite не поддерживает atlas-region drawing.
 
+При отрисовке части изображения и при заполнении области повторяющимся рисунком
+из `SpriteSheet` движок берёт текущий кадр из атласа и эффект самого `SpriteSheet`.
+За один вызов все плитки используют один и тот же кадр.
+
+`Game.GetTextLines` считает полные строки. Для первой нужна высота строки шрифта,
+для каждой следующей — шаг строки с учётом межстрочного интервала, который может
+быть отрицательным. При `FontFlag::AlignBottom` параметр `TextFormat.SkipLines`
+убирает последние строки после переноса текста, до обрезки по высоте. Если
+оставшийся текст не помещается, с флагом `FontFlag::KeepTail` видны его последние
+строки, а по умолчанию — первые.
+
 ## Паритет backend и владение
 
 Независимые от backend метаданные и поверхность нативных export общие, но синтаксис языков и механика runtime не взаимозаменяемы:
@@ -244,10 +280,18 @@ Client render helpers `Game.DrawSprite`, `Game.DrawSpritePattern` и `Game.DrawS
 | Исходники проекта | проектные модули `.fos` | проектные модули `.cs` | проектные модули `.cppm` и `.ixx` |
 | Результат компиляции | запечённый bytecode AngelScript | target assemblies и generated `.gen.cs`, `.gen.csproj`, `.gen.sln` | разделяемая библиотека на роль и цель или библиотека, слинкованная в исполняемый файл |
 | Инициализация | `[[ModuleInit]] void` | static `void` или `Task` с `[ModuleInit]` | экспортируемая `<Stem>Init(ModuleContext&)` и `ModuleContext::AddInitFunc` |
+| Свойство типа `int32[]` | `int[]` | `List<int>` | `std::vector<int32_t>` |
+| Изменяемый аргумент `int32=>int32&` | `dict<int, int>&` | `ref Dictionary<int, int>` | `std::map<int32_t, int32_t>&` |
+| Результат `Fire` у скриптового события | `EventResult` | `EventResult` | `bool`, где `true` означает `StopChain` |
+| Снятие подписки | Функция внутри экземпляра AngelScript | Равный делегат в той же среде | Идентификатор, выданный хостом при подписке |
 | Приостановка | транзитивный `[[Async]]` и `Game.Yield` | `Task`, `await` и `ScriptTask.Delay` в synchronization context backend | нет; обратный вызов выполняется до конца |
 | Доказательство синхронизации | runtime cover operations и validation атрибутов AngelScript | `[RequiresCover]`, `[ProvidesCover]`, `[PreservesCover]`, `CoverReach`, runtime checks и Roslyn-диагностики `FOSYNC` | runtime-проверки cover |
 | Владение runtime | движок AngelScript, модули, contexts и GC | один Mono runtime процесса плюс load contexts backend, scheduler queues, handles и managed GC roots | библиотека, загруженная один раз на процесс, с состоянием модулей на каждый движок |
 | Native interop | зарегистрированные AngelScript calls и contexts VM | единый generated indexed ABI для scalar/value hot paths и boxed fallback для complex values | таблица C-функций с индексами по манифесту роли, закодированные значения и прямое чтение простых свойств |
+
+У события из `///@ Event` владелец, аргументы и их изменяемость попадают в `EntityEventDesc`. AngelScript регистрирует объявления при привязке метаданных. `ManagedScriptBaker` и `NativeScriptBaker` строят обёртки по манифестам соответствующей роли. Оба манифеста включают в хеш сигнатуры методов и событий из `MakeScriptTypeSignature` и `MakeScriptArgsSignature`, включая вложенные сигнатуры обратных вызовов. Отдельно учитываются допустимость пустого результата, передача владения и признак `Exported`. Событие с этим признаком порождает только движок.
+
+Чтение хранимой коллекции даёт отдельное значение. Чтобы сохранить изменения, присвойте его обратно изменяемому свойству. При вызове события с изменяемым аргументом каждый обработчик получает результат предыдущего, а вызвавший код получает итог даже при `StopChain`. Обновление свойства, из которого когда-то прочитали коллекцию, остаётся отдельной операцией.
 
 Managed C# — не переименование удалённого экспериментального пути `Source/Scripting/Mono/`. Это полноценный backend со своим baker, generated bindings, load-context host, analyzers, runtime payload и платформенной интеграцией. Полный контракт приведён в [Скриптах Managed C#](../../how-to/scripting/managed-csharp.md). Native scripting является опциональным compile-in backend на модулях C++20.
 
@@ -274,8 +318,8 @@ wrapper той же entity.
 
 - `FO_ANGELSCRIPT_SCRIPTING` включает command target `CompileAngelScript`.
 - Target запускает AS compiler app проекта (`${FO_DEV_NAME}_ASCompiler`) с аргументами основной конфигурации.
-- `CompileAngelScript` зависит от `ForceCodeGeneration`, поэтому видимые скриптам сгенерированные метаданные актуальны до компиляции.
-- `FO_MANAGED_SCRIPTING` создаёт standalone `${FO_DEV_NAME}_ManagedScriptBaker`, интеграции `CompileManagedScripts`, `SetupManagedRuntime` и `PrepareManagedRuntimePayload`. `CompileManagedScripts` зависит от `ForceCodeGeneration` и компилирует assemblies каждого настроенного resource pack/target из `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references и analyzers.
+- `CompileAngelScript` зависит от `CodeGeneration`, поэтому видимые скриптам сгенерированные метаданные актуальны до компиляции.
+- `FO_MANAGED_SCRIPTING` создаёт standalone `${FO_DEV_NAME}_ManagedScriptBaker`, интеграции `CompileManagedScripts`, `SetupManagedRuntime` и `PrepareManagedRuntimePayload`. `CompileManagedScripts` зависит от `CodeGeneration` и компилирует assemblies каждого настроенного resource pack/target из `ManagedScript.Dirs`, `ManagedScript.ExtraSources`, references и analyzers.
 - `FO_NATIVE_SCRIPTING` не добавляет цели компиляции: библиотеки ролей собирает baker `NativeScript` внутри `BakeResources`. Библиотека статически слинкованной роли собирается ещё и вместе с исполняемыми файлами.
 - `BakeResources` и `ForceBakeResources` также зависят от code generation и запускают baker app проекта.
 

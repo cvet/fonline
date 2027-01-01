@@ -126,6 +126,7 @@ struct SparkParticleRuntimeBackend::Impl
     unordered_map<string, SPK::Ref<SPK::System>> BaseSystems {};
     mat44 ViewProjectionMatrix {};
     mat44 ViewMatrix {};
+    ucolor Tint {255, 255, 255};
 };
 
 struct SparkParticleRuntimeSystem::Impl
@@ -138,6 +139,7 @@ struct SparkParticleRuntimeSystem::Impl
     mat44 ViewMatrix {};
     mat44 BoundsMatrix {};
     vec3 ExternalVelocity {};
+    ucolor Tint {255, 255, 255};
     random_generator RandomGenerator {};
     bool BaseSystemDetached {};
 };
@@ -305,6 +307,11 @@ void SparkParticleRuntimeSystem::SetExternalVelocity(vec3 velocity)
     _impl->ExternalVelocity = velocity;
 }
 
+void SparkParticleRuntimeSystem::SetTint(ucolor tint)
+{
+    _impl->Tint = tint;
+}
+
 void SparkParticleRuntimeSystem::Setup(const ParticleRuntimeSetup& setup)
 {
     mat44 position_offset_matrix {glm::translate(mat44 {1.0f}, setup.PositionOffset)};
@@ -415,6 +422,7 @@ void SparkParticleRuntimeSystem::Draw()
 
     _impl->Runtime->_impl->ViewProjectionMatrix = _impl->ViewProjectionMatrix;
     _impl->Runtime->_impl->ViewMatrix = _impl->ViewMatrix;
+    _impl->Runtime->_impl->Tint = _impl->Tint;
     _impl->RuntimeSystem->renderParticles();
 }
 
@@ -618,10 +626,18 @@ namespace SPK::FO
 
     void SparkQuadRenderer::AddPosAndColor(const Particle& particle, nptr<SparkRenderBuffer> render_buffer)
     {
-        render_buffer->SetNextVertex(particle.position() + quadSide() + quadUp(), particle.getColor()); // top right vertex
-        render_buffer->SetNextVertex(particle.position() - quadSide() + quadUp(), particle.getColor()); // top left vertex
-        render_buffer->SetNextVertex(particle.position() - quadSide() - quadUp(), particle.getColor()); // bottom left vertex
-        render_buffer->SetNextVertex(particle.position() + quadSide() - quadUp(), particle.getColor()); // bottom right vertex
+        ucolor tint {_runtime->_impl->Tint};
+        auto tint_channel {[](uint8_t value, uint8_t by) -> uint8_t { return numeric_cast<uint8_t>(value * by / 255); }};
+        Color color {particle.getColor()};
+        color.r = tint_channel(color.r, tint.comp.r);
+        color.g = tint_channel(color.g, tint.comp.g);
+        color.b = tint_channel(color.b, tint.comp.b);
+        color.a = tint_channel(color.a, tint.comp.a);
+
+        render_buffer->SetNextVertex(particle.position() + quadSide() + quadUp(), color); // top right vertex
+        render_buffer->SetNextVertex(particle.position() - quadSide() + quadUp(), color); // top left vertex
+        render_buffer->SetNextVertex(particle.position() - quadSide() - quadUp(), color); // bottom left vertex
+        render_buffer->SetNextVertex(particle.position() + quadSide() - quadUp(), color); // bottom right vertex
     }
 
     void SparkQuadRenderer::AddTexture2D(const Particle& particle, nptr<SparkRenderBuffer> render_buffer)

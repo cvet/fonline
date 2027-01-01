@@ -121,9 +121,11 @@ buffer, not an interchange format or the operating-system clipboard.
 
 Visibility toggles cover Items, Scenery, Walls, Critters, Tiles, Roof, and
 Fast. Changing one rebuilds the current map so the result is immediate.
-`Axial grid selection` chooses the selection lattice. `Select entire entity`
-controls whether selection expands from a visual component to its owning
-entity.
+With `Axial grid selection` on, dragging selects every cell whose centre lies
+inside or on the edges of the screen-aligned rectangle between the two cell
+centres. A horizontal drag includes both ends of the row. With the option off,
+the rectangle follows the map's X and Y coordinates. `Select entire entity`
+controls whether selection expands from a visual component to its owning entity.
 
 The four geometry entries (`Geometry box`, `Geometry footprint`, `Geometry
 strips`, `Exploded strips`) switch the debug layers of
@@ -191,8 +193,10 @@ Inventory, Messages, Maps, and ten custom slots.
 An item prototype whose picture has sprite geometry can be placed facing a chosen
 angle; see [placement direction](#placement-direction).
 
-The Inspector parses values through the same property system used by mapper
-automation. It supports scalar values, arrays, and registered structs. Invalid
+The Inspector shows the type, the id, the prototype and the properties that the
+project's `Game.OnInspectorProperties` handler returns for the selected entity. It
+parses values through the same property system used by mapper automation. It
+supports scalar values, arrays, and registered structs. Invalid
 text is not a partial edit. `PageUp` and `PageDown` move through property
 rows; `Escape` first cancels the active property edit, then clears selection or
 placement.
@@ -410,16 +414,11 @@ Hotkeys are suppressed while an ImGui text field is active.
 History is per current map and bounded; it is not a source-control replacement.
 Use it for local authoring operations, then review the serialized diff.
 
-Before saving:
-
-1. Confirm the intended map and source container.
-2. Check the dirty marker and most recent History entries.
-3. Inspect changed entities and their placement IDs.
-4. Rebuild the map if visibility or composition changed.
-5. Save with `Ctrl+S`.
-6. Review the text diff.
-7. Run project format/prototype/map validation and rebake.
-8. Validate the map in a runtime scene, not only in Mapper.
+1. Confirm the map name and source file. Keep a recoverable copy. A file declaring only one map is [rewritten in full](../content/map-format.md#mapper-round-trip).
+2. Check the dirty marker and recent History entries. Review placement IDs, including those referenced by inventory children.
+3. Rebuild the map if visibility or composition changed. Save with `Ctrl+S`.
+4. Inspect the text diff for unexpected changes to siblings, ownership and IDs. Reopen the map, run project validation and rebake.
+5. Create a fresh location in the game. In the runtime scene, compare the placement, visibility and [blocking](../../explanation/maps-and-movement.md#blocking-model) with what you saw in Mapper. If static item IDs changed, check an existing save too.
 
 **Reset changes** discards the current map's unsaved edits and restores the
 source version. Source control remains the recovery path after a saved mistake.

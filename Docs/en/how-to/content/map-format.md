@@ -8,7 +8,7 @@ permalink: /Docs/en/how-to/content/map-format.html
 
 # FOnline Map Format
 
-This guide defines the reusable engine contract for authored `.fomap` files. It covers source syntax, map and placement identity, property overrides, item ownership, mapper round-tripping, side-specific baking, and initial runtime materialization.
+Use a map container to define the playable area and place the objects that every new instance should start with. The file extension (usually `.fomap`) must be in `Baking.ProtoFileExtensions`. The Engine default is `fopro` alone. See [Prototype Format](prototype-format.md) for shared defaults and the [interactive Mapper manual](../tools/mapper-interactive.md) to edit the map visually.
 
 Use the generated [map format reference](../../reference/map-format/index.md) for an exhaustive, revision-pinned contract:
 
@@ -32,7 +32,37 @@ owning placement in `CritterId`; `ItemContainer` items carry the parent item
 placement in `ContainerId`. Never infer ownership from section order or nearby
 coordinates.
 
+## Selecting placements
+
+Give each independently selectable object its own placement. A single
+`MultihexMesh` is selected as a whole. In the server event
+`OnMapGenerate(map, staticItems, dynamicItems)`, edit the two lists of
+immutable `StaticItem` templates. For example, to omit a campfire and its
+supplies, remove the scenery from `staticItems` and the supply container
+from `dynamicItems`. The server skips the contents of a missing container.
+Omitting a baked static item removes it for the life of this map instance.
+The templates are shared by all maps of the prototype and are read-only. Adjust
+the live items in `OnMapInit`.
+
+To add placements from another map, take static entries from
+`Game.GetStaticItemsForProtoMap(proto)` and dynamic entries from
+`Game.GetDynamicItemBilletsForProtoMap(proto)`. The latter includes inventory
+and container contents. Select each placement at most once in the matching list.
+Keep its authored map position within the destination bounds. For a container
+with supplies, select both the container and its contents from the same source.
+
+Static additions use the ordinary runtime layer. Give each a positive
+placement ID free on the destination, including across all source maps.
+Arrange the source so client scripts can reproduce the selection with
+`Map.LoadRuntimeStaticItems`. An area load includes every visible static
+placement whose origin lies inside that rectangle. For a single placement,
+use a hex with no other visible static item or a dedicated source map.
+Project scripts must also reload the runtime layer after a server restart.
+See [item selection during generation](../../explanation/maps-and-movement.md#item-selection-during-generation).
+
 ## Minimal Map
+
+The example assumes the project already defines a `Guard` critter and a `MetalDoor` item. Both `Critter.Dir` and `Item.Dir` take degrees (`mdir`), so `Dir = 3` means three degrees clockwise from screen up. For discrete steps use [map direction indices](../../explanation/maps-and-movement.md#geometry-modes).
 
 ```ini
 [ProtoMap]
@@ -52,9 +82,25 @@ $Proto = MetalDoor
 Hex = 42 40
 ```
 
-A configured map container has one or more `[ProtoMap]` anchors. Placement sections address an anchor as `[$Name/Critter]` and `[$Name/Item]`, or use the anchor's explicit map ID in place of `$Name`. Data before the first anchor, an unknown address, and every other section form are rejected. In particular, the current loader rejects bare `[Critter]` and `[Item]` sections. Legacy projects may still contain those or the older `[Header]`, `[Tiles]`, and `[Objects]` forms, but they are not valid current-engine input.
+A map container has one or more `[ProtoMap]` anchors. `[$Name/Critter]` and `[$Name/Item]` refer to the preceding anchor and fail before the first one. An explicit address such as `[SmallRoom/Item]` is checked against all declared map names, even those declared later. Keep each map's placements together after its anchor for [Mapper round-trips](#mapper-round-trip).
+
+The current loader rejects bare `[Critter]` and `[Item]` sections, unknown addresses, unknown nested types and old top-level sections such as `[Header]`, `[Tiles]` and `[Objects]`. A pack scan can skip a file with no `[ProtoMap]` altogether. Check for the expected outputs even after a successful bake.
 
 The shared configuration parser provides `key = value`, repeated sections, `#` comments, backslash continuation, and `key += value` append syntax. Property types still determine which textual values and append operations are valid.
+
+### Follow one map through a project
+
+Open [TutorialMap.fomap](../../../../Examples/MinimalMultiplayer/Maps/TutorialMap.fomap) and the [configuration generator](../../../../Examples/MinimalMultiplayer/generate_config.py) in Minimal Multiplayer. Three resource packs read this one file. Their names are project choices. The `Bakers` entries select the operations.
+
+| Pack and baker | Result to check |
+| --- | --- |
+| `Texts` → `ProtoText` | `$Text` supplies the name under `Maps` / `TutorialMap`. The example ships only the `Items` text collection in the client package. See [text delivery](text-and-localization.md#server-text-collections). |
+| `Protos` → `Proto` | `Game.CheckProtoMap(MapPid)` can find the definition. It gives the map its `50 50` size and `25 25` work hex. |
+| `Maps` → `Map` | `TutorialMap.fomap-bin-server` and `TutorialMap.fomap-bin-client` carry the placement data. Both files are needed even here, where the source has **no placements**. |
+
+In [Tutorial.fos](../../../../Examples/MinimalMultiplayer/Scripts/Tutorial.fos), follow `RunContentTest` past the prototype checks. `Game.CreateLocation` creates a map instance. Both this test and `EnterWorld` then add the guide and supply by script. That explains why the source map opens empty in Mapper. To give the map responsibility for a spawn, replace **both** scripted spawns of that object with one placement. For the supply use `[$Name/Item]`, an unused positive `$Id`, `$Proto = TutorialSupply` and `Hex = 23 25`. Keep it dynamic. Leave the separate inventory reward in `CollectSupply` alone.
+
+Run the [tutorial checks](../../tutorials/first-test.md) again. The server test expects exactly one dynamic supply on the map. Leaving its `map.AddItem` call in place creates a duplicate. The client's name lookup alone cannot detect that mistake.
 
 ## Map Identity
 
@@ -65,7 +111,9 @@ SmallRoom.fomap-bin-server
 SmallRoom.fomap-bin-client
 ```
 
-When a container has one unnamed anchor, the source filename without `.fomap` is used. A multi-map container must give every anchor a unique explicit `$Name`; its placements then use that name, for example `[VaultEntrance/Critter]`. Keep the source basename and `$Name` equal for ordinary one-map files. A mismatch is legal and useful for a deliberate canonical rename, but it makes targeted baking and source lookup less obvious.
+An anchor without `$Name` takes the source filename without its extension, even in a multi-map file. For example, an unnamed anchor and `$Name = ZoneB` in `Zones.fomap` resolve to `Zones` and `ZoneB` (`AnonymousAnchorResolvesToFileStemNotRequestedName` in `Source/Tests/Test_MapLoader.cpp`). Two unnamed anchors collide. `MapLoader::EnumerateMaps` lists the name once and prototype baking rejects the duplicate.
+
+For authored multi-map containers give every anchor an explicit, unique `$Name`. For one map, keeping the basename and `$Name` equal simplifies source lookup. If they differ, target the declared map name when requesting a baked resource.
 
 `$Parent` uses ordinary Map prototype inheritance during prototype baking. It is not a mapper-safe source construct: mapper source loading does not resolve the parent chain, and mapper save emits its current full map property state without `$Parent`. Prefer explicit `[ProtoMap]` properties for maps that are edited in the mapper. If inheritance is required, validate both the baked runtime result and every mapper round-trip.
 
@@ -90,8 +138,10 @@ For production maps:
 
 1. assign every placement an explicit positive `$Id`;
 2. keep IDs unique across both Critter and Item sections, not only within one section type;
-3. keep IDs stable across edits when another placement refers to them;
-4. use an audit or bake gate to reject accidental duplicates before review.
+3. keep IDs stable when another placement refers to them or a saved map tracks removed static items;
+4. reject accidental duplicates in project validation before relying on the loader.
+
+A saved map can list a removed static item's **placement** ID in `RemovedStaticItemIds`. If a later bake drops the item, the ID stays in the save. Reusing the ID for another static item can hide the replacement on restored maps. Test the change with an old save as well as a fresh location. See [static item removal](../../explanation/maps-and-movement.md#static-item-removal).
 
 Textual interleaving is not an execution-order guarantee. The loader processes every Critter section first and every Item section second. Mapper save also normalizes ordering: critters and their inventory items come before map items and their direct children.
 
@@ -111,7 +161,7 @@ Unknown, virtual, temporary, malformed, or invalid-for-the-current-side properti
 
 For a dynamic map-authored item, a saved `Common` or `Client` value that is outside `PublicSync` or `OwnerSync` must equal its prototype value. This includes read-only project properties without `Persistent`: text serialization excludes temporary properties, rather than requiring persistence. Put permanent configuration and relative `MultihexLines` in a prototype or an inherited variant; keep drawable copies as separate dynamic items. No new replication mode is needed.
 
-The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `Dir`, `CritterId`, `CritterSlot`, `ContainerId`, and `ContainerStack`. These are supplied by entity placement and message context. `Dir` matters only for an item on a map, where the `AddItemOnMap` message carries it: an authored `Dir` on an item inside a container or an inventory passes this exception, but it is not delivered and has no footprint while the item is there. The value is kept: a later `Game.MoveItem` to a map without a direction argument places the item with it. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
+The only unsynchronized core exceptions are placement context: `Static`, `Ownership`, `MapId`, `Hex`, `Dir`, `CritterId`, and `ContainerId`. These are supplied by entity placement and message context. `Dir` matters only for an item on a map, where the `AddItemOnMap` message carries it: an authored `Dir` on an item inside a container or an inventory passes this exception, but it is not delivered and has no footprint while the item is there. The value is kept: a later `Game.MoveItem` to a map without a direction argument places the item with it. Server-only authoring remains valid. A redundant value equal to the prototype is accepted; a differing zero, false, or empty value is still an override. Mapper validates loading, creation, text edits, and serialization; MapBaker independently checks both server and client property candidates, including hidden dynamic items, and rejects invalid source before publishing either map output. Changing `Static` to false checks the complete resulting property set.
 
 ## Item Ownership
 
@@ -155,13 +205,13 @@ Ownership = ItemContainer
 ContainerId = 200
 ```
 
-The server creates critters and non-static map items first, records their authored-to-runtime ID mapping, then attaches child items. A child whose owner ID has no runtime mapping is skipped. Static items are not ordinary generated item owners, and child-of-child chains are not materialized by the current one-pass ID mapping. Keep authored containment one level deep and cover it with a runtime test when gameplay depends on it.
+The server creates critters and non-static map items first, records their authored-to-runtime ID mapping, then attaches child items. A missing mapping skips the child. An ID mapped to the wrong kind of owner fails when the server looks up that owner. Static items and children have no entry in this mapping, so neither can own a child in this pass. Keep authored containment one level deep and test the resulting inventory after creating the location.
 
 ## Static And Dynamic Items
 
-A static item must use `MapHex` ownership. During server map loading it becomes an immutable static-grid entry. Its `Hex`, multihex geometry, `NoBlock`, `ShootThru`, trigger flags, and static scripts contribute to map collision and interaction state.
+A static item must use `MapHex` ownership. During server map loading it becomes an immutable static-grid entry. Its `Hex`, multihex geometry, `NoBlock`, `ShootThru`, trigger flags and static scripts contribute to [collision and interaction](../../explanation/maps-and-movement.md#blocking-model). A hidden static item can still block the server's route even though the client map contains no such item.
 
-A non-static `MapHex` item is a billet: the server creates a fresh runtime item for each map instance and remaps its authored ID. Placed critters follow the same per-instance generation model. Inventory and container children are created after those owners.
+A non-static `MapHex` placement serves as a template (a *billet* in the source). The server creates a fresh runtime item for each map instance and remaps its authored ID. Placed critters follow the same per-instance generation model. Inventory and container children are created after those owners.
 
 Choose deliberately:
 
@@ -202,7 +252,7 @@ Always regenerate and package both outputs after changing a map or a referenced 
 
 ## Coordinates And Bounds
 
-`ProtoMap.Size` defines valid map coordinates. Every placed critter and every `MapHex` item must have a `Hex` inside that size. Server loading rejects out-of-range positions.
+A map of `Size = 80 80` has valid coordinates from `0 0` to `79 79` inclusive. `MapManager::ReadStaticMap` checks the size, each critter's `Hex` and each `MapHex` item's origin when the server first reads the baked map. A clean bake or server startup can therefore miss a bad placement. Create a location using the map or request a [synchronous load](../../explanation/maps-and-movement.md#runtime-map-content) to exercise that check.
 
 Some mapper editing operations clamp moved entities and multihex coordinates back into bounds. That editor behavior is a convenience, not permission to commit invalid source. A project validator should parse and reject out-of-bounds authored coordinates before runtime packaging.
 
@@ -248,7 +298,7 @@ Mapper save is deterministic normalization for the selected map, not byte-preser
 
 Canonical output uses LF line endings, keeps blank lines between sections, and ends with exactly one LF without an empty final line. This applies to standalone files written by `SaveMap` and `SaveMapToDir` (`Game.SaveMapToPath`). A multi-map save supplies the separator before the next retained section when needed. An untouched final sibling keeps its existing EOF bytes; Mapper does not trim the whole container.
 
-When the source container holds multiple maps, Mapper replaces only the selected map's section run and preserves every non-selected sibling map block byte-for-byte. That guarantee does not make the selected block byte-preserving: it is still normalized as described above.
+When the **destination** declares several maps, `Game.SaveMap` replaces the selected map's sections and preserves every non-selected sibling map block byte-for-byte. A file declaring a single map is rewritten in full. Keep unrelated prototypes in separate files. **`Game.SaveMapToPath` always writes a standalone file**, replacing any existing content at that path. See [Mapper save operations](../tools/mapper.md#map-lifecycle-api).
 
 Before using the mapper on hand-authored or generated maps, commit or otherwise preserve a reviewable source snapshot. After saving, inspect the complete selected-block diff, confirm the emitted `$Name`, verify that sibling map blocks are unchanged, and rebake both outputs.
 

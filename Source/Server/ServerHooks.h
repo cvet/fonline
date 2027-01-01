@@ -22,6 +22,7 @@ class ServerHooks final
 {
 public:
     using CritterVisibilityFunc = function<CritterVisibilityMode(ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target)>;
+    using InventoryItemVisibilityFunc = function<bool(ptr<const Item> item)>;
     using ItemVisibilityFunc = function<bool(ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item)>;
     using ViewMapCritterVisibilityFunc = function<CritterVisibilityMode(ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Critter> target)>;
     using ViewMapItemVisibilityFunc = function<bool(ptr<const Map> map, nptr<const Entity> context, mpos hex, ptr<const Item> item)>;
@@ -33,8 +34,10 @@ public:
     auto operator=(ServerHooks&&) noexcept = delete;
     ~ServerHooks() = default;
 
-    [[nodiscard]] auto HasAllVisibilityHooks() const noexcept -> bool { return _critterVisibility && _itemVisibility && _viewMapCritterVisibility && _viewMapItemVisibility; }
+    [[nodiscard]] auto HasAllVisibilityHooks() const noexcept -> bool { return _critterVisibility && _inventoryItemVisibility && _itemVisibility && _viewMapCritterVisibility && _viewMapItemVisibility; }
 
+    // An unowned hook keeps every inventory private, and a failed rule is reported and keeps the item private
+    [[nodiscard]] auto CheckInventoryItemVisibility(ptr<const Item> item) const noexcept -> bool;
     // An unowned hook gives the engine default: every critter and item of the map is seen in full
     [[nodiscard]] auto CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) const -> CritterVisibilityMode;
     [[nodiscard]] auto CheckItemVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Item> item) const -> bool;
@@ -44,6 +47,7 @@ public:
 
     // `owner` names the provider in diagnostics; a second owner and any change once the hooks are sealed fail
     void SetCritterVisibility(string_view owner, CritterVisibilityFunc func);
+    void SetInventoryItemVisibility(string_view owner, InventoryItemVisibilityFunc func);
     void SetItemVisibility(string_view owner, ItemVisibilityFunc func);
     void SetViewMapCritterVisibility(string_view owner, ViewMapCritterVisibilityFunc func);
     void SetViewMapItemVisibility(string_view owner, ViewMapItemVisibilityFunc func);
@@ -54,6 +58,8 @@ private:
 
     CritterVisibilityFunc _critterVisibility {};
     string _critterVisibilityOwner {};
+    InventoryItemVisibilityFunc _inventoryItemVisibility {};
+    string _inventoryItemVisibilityOwner {};
     ItemVisibilityFunc _itemVisibility {};
     string _itemVisibilityOwner {};
     ViewMapCritterVisibilityFunc _viewMapCritterVisibility {};

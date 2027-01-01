@@ -23,9 +23,9 @@ FO_SCRIPT_API void Server_Game_DestroyEntities(ptr<ServerEngine> server, readonl
 FO_SCRIPT_API void Server_Game_DestroyItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items);
 FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Critter> toCr);
 FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Map> toMap, mpos toHex);
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Item> toCont, any_t stackId);
-FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid, any_t stackId);
-FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto, any_t stackId);
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, readonly_vector<nptr<Item>> items, ptr<Item> toCont);
+FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid);
+FO_SCRIPT_API ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto);
 FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self);
 FO_SCRIPT_API void Server_Location_Regenerate(ptr<Location> self);
 FO_SCRIPT_API vector<ident_t> Server_Map_GenerateContent(ptr<Map> self, hstring mapPid, mpos destHex);
@@ -298,6 +298,7 @@ TEST_CASE("ReentrantMasterDestructionInAppearanceEndsAttach", "[server][lifetime
     auto loc {CreateTestLocation(server, 1)};
     ptr<Map> map {loc->GetMaps().front()};
     ptr<Critter> master {CreateTestCritter(server, map, mpos {20, 20})};
+    master->SetLookDistance(20);
     ptr<Critter> rider {CreateTestCritter(server, map, mpos {24, 20})};
     auto master_holder {master.hold_ref()};
 
@@ -328,7 +329,7 @@ TEST_CASE("ReentrantReceiverDestructionKeepsRemainingMovedItems", "[server][life
     {
         ptr<Critter> receiver {server->CreateCritter(get_func("TestCritter"), false)};
         auto receiver_holder {receiver.hold_ref()};
-        EventReaction reaction {server, &server->OnCritterItemMoved, [&] { server->CrMngr.DestroyCritter(receiver); }};
+        EventReaction reaction {server, &server->OnItemInvOut, [&] { server->CrMngr.DestroyCritter(receiver); }};
 
         CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver));
         CHECK(reaction.IsDone());
@@ -340,7 +341,7 @@ TEST_CASE("ReentrantReceiverDestructionKeepsRemainingMovedItems", "[server][life
         auto loc {CreateTestLocation(server, 1)};
         ptr<Map> receiver {loc->GetMaps().front()};
         auto receiver_holder {receiver.hold_ref()};
-        EventReaction reaction {server, &server->OnCritterItemMoved, [&] { server->MapMngr.DestroyMap(receiver); }};
+        EventReaction reaction {server, &server->OnItemInvOut, [&] { server->MapMngr.DestroyMap(receiver); }};
 
         CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver, mpos {20, 20}));
         CHECK(reaction.IsDone());
@@ -351,9 +352,9 @@ TEST_CASE("ReentrantReceiverDestructionKeepsRemainingMovedItems", "[server][life
     {
         ptr<Item> receiver {server->ItemMngr.CreateItem(item_pid, nullptr)};
         auto receiver_holder {receiver.hold_ref()};
-        EventReaction reaction {server, &server->OnCritterItemMoved, [&] { server->ItemMngr.DestroyItem(receiver); }};
+        EventReaction reaction {server, &server->OnItemInvOut, [&] { server->ItemMngr.DestroyItem(receiver); }};
 
-        CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver, any_t {}));
+        CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver));
         CHECK(reaction.IsDone());
         CHECK(receiver->IsDestroyed());
     }
@@ -379,10 +380,10 @@ TEST_CASE("ReentrantContainerDestructionInItemInitFailsContainerAddItem", "[serv
 
     if (by_proto) {
         ptr<ProtoItem> proto {const_cast<ProtoItem*>(server->GetProtoItem(item_pid).get())};
-        CHECK_THROWS_AS(Server_Item_AddItem(container, proto, any_t {}), ScriptException);
+        CHECK_THROWS_AS(Server_Item_AddItem(container, proto), ScriptException);
     }
     else {
-        CHECK_THROWS_AS(Server_Item_AddItem(container, item_pid, any_t {}), ScriptException);
+        CHECK_THROWS_AS(Server_Item_AddItem(container, item_pid), ScriptException);
     }
 
     CHECK(reaction.IsDone());
@@ -609,7 +610,7 @@ TEST_CASE("ReentrantDestructionInFinishEventsSettlesMapRegeneration", "[server][
         (void)CreateTestCritter(server, map, mpos {24, 20});
         EventReaction reaction {server, &server->OnCritterFinish, [&] { server->MapMngr.DestroyMap(map); }};
 
-        CHECK_NOTHROW(Server_Map_Regenerate(map));
+        CHECK_THROWS_WITH(Server_Map_Regenerate(map), Catch::Matchers::ContainsSubstring("Map destroyed during generation"));
 
         CHECK(reaction.IsDone());
         CHECK(map->IsDestroyed());
@@ -621,7 +622,7 @@ TEST_CASE("ReentrantDestructionInFinishEventsSettlesMapRegeneration", "[server][
         (void)server->ItemMngr.CreateItemOnHex(map, mpos {24, 20}, mdir {}, get_func("TestItem"), nullptr);
         EventReaction reaction {server, &server->OnItemFinish, [&] { server->MapMngr.DestroyMap(map); }};
 
-        CHECK_NOTHROW(Server_Map_Regenerate(map));
+        CHECK_THROWS_WITH(Server_Map_Regenerate(map), Catch::Matchers::ContainsSubstring("Map destroyed during generation"));
 
         CHECK(reaction.IsDone());
         CHECK(map->IsDestroyed());
@@ -652,7 +653,7 @@ TEST_CASE("ReentrantHolderDestructionInItemFinishTakesTheItemAlong", "[server][l
     {
         ptr<Item> container {server->ItemMngr.CreateItem(item_pid, nullptr)};
         auto container_holder {container.hold_ref()};
-        (void)container->AddItemToContainer(item, any_t {});
+        (void)container->AddItemToContainer(item);
         EventReaction reaction {server, &server->OnItemFinish, [&] { server->ItemMngr.DestroyItem(container); }};
 
         CHECK_NOTHROW(server->ItemMngr.DestroyItem(item));
@@ -849,7 +850,7 @@ TEST_CASE("WorldChangeBanStopsEveryEntryPointBeforeAnyChange", "[server][lifetim
         CHECK_THROWS_AS(server->CreateCritter(critter_pid, false), WorldChangeBanException);
         CHECK_THROWS_AS(CreateTestCritter(server, map, mpos {26, 20}), WorldChangeBanException);
         CHECK_THROWS_AS(Server_Critter_AddItem(cr, item_pid), WorldChangeBanException);
-        CHECK_THROWS_AS(Server_Item_AddItem(map_item, item_pid, {}), WorldChangeBanException);
+        CHECK_THROWS_AS(Server_Item_AddItem(map_item, item_pid), WorldChangeBanException);
         CHECK_THROWS_AS(server->ItemMngr.CreateItem(item_pid, nullptr), WorldChangeBanException);
         CHECK_THROWS_AS(server->ItemMngr.CloneItem(item), WorldChangeBanException);
         CHECK_THROWS_AS(server->ItemMngr.CreateItemOnHex(map, mpos {32, 20}, mdir {}, item_pid, nullptr), WorldChangeBanException);
@@ -858,7 +859,7 @@ TEST_CASE("WorldChangeBanStopsEveryEntryPointBeforeAnyChange", "[server][lifetim
 
         CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, other_cr), WorldChangeBanException);
         CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map, mpos {32, 20}, mdir {}), WorldChangeBanException);
-        CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map_item, {}), WorldChangeBanException);
+        CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, map_item), WorldChangeBanException);
         CHECK_THROWS_AS(server->MapMngr.TransferToMap(cr, other_map, mpos {20, 20}, mdir {}, std::nullopt), WorldChangeBanException);
         CHECK_THROWS_AS(server->MapMngr.TransferOffMap(cr, {}), WorldChangeBanException);
 
@@ -1037,7 +1038,7 @@ TEST_CASE("EntityGetsANewHolderOnlyAfterItHasLeftTheOldOne", "[server][lifetime]
         CHECK_THROWS_AS(other_cr->SetItem(item), VerificationException);
         CHECK_THROWS_AS(server->CrMngr.AddItemToCritter(other_cr, item, false), VerificationException);
         CHECK_THROWS_AS(map->AddItem(item, mpos {32, 20}, mdir {60}, nullptr), VerificationException);
-        CHECK_THROWS_AS(container->AddItemToContainer(item, any_t {string {"Stack"}}), VerificationException);
+        CHECK_THROWS_AS(container->AddItemToContainer(item), VerificationException);
         CHECK_THROWS_AS(container->SetItemToContainer(item), VerificationException);
 
         CHECK(item->GetParent() == cr);
@@ -1053,11 +1054,10 @@ TEST_CASE("EntityGetsANewHolderOnlyAfterItHasLeftTheOldOne", "[server][lifetime]
         CHECK(item->GetHex() == mpos {});
         CHECK(item->GetDir() == mdir {});
         CHECK_FALSE(item->GetContainerId());
-        CHECK(item->GetContainerStack().empty());
 
         server->CrMngr.RemoveItemFromCritter(cr, item, false);
         CHECK_FALSE(item->GetParent());
-        CHECK_NOTHROW(container->AddItemToContainer(item, any_t {string {"Stack"}}));
+        CHECK_NOTHROW(container->AddItemToContainer(item));
         CHECK(item->GetParent() == container);
     }
 
@@ -1194,6 +1194,10 @@ TEST_CASE("QuestionsOfNativeCodeCannotDestroyEntities", "[server][lifetime][reen
             server->ItemMngr.DestroyItem(item);
             return true;
         });
+        hooks.SetInventoryItemVisibility("Test", [&](ptr<const Item>) {
+            server->ItemMngr.DestroyItem(item);
+            return true;
+        });
         hooks.SetViewMapCritterVisibility("Test", [&](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) {
             server->ItemMngr.DestroyItem(item);
             return CritterVisibilityMode::Full;
@@ -1207,6 +1211,9 @@ TEST_CASE("QuestionsOfNativeCodeCannotDestroyEntities", "[server][lifetime][reen
         CHECK_THROWS_AS(hooks.CheckItemVisibility(map, cr, item), WorldChangeBanException);
         CHECK_THROWS_AS(hooks.CheckViewMapCritterVisibility(map, nullptr, mpos {20, 20}, cr), WorldChangeBanException);
         CHECK_THROWS_AS(hooks.CheckViewMapItemVisibility(map, nullptr, mpos {20, 20}, item), WorldChangeBanException);
+
+        // Removal and destruction ask this rule too, so its failure is reported and keeps the item private
+        CHECK_FALSE(hooks.CheckInventoryItemVisibility(item));
     }
 
     SECTION("PathPredicate")
@@ -1269,13 +1276,13 @@ TEST_CASE("FailingPropertyHandlersStopNoWorkOfTheEngine", "[server][lifetime][re
         }};
 
         check_place(ItemOwnership::MapHex);
-        CHECK(server->ItemMngr.MoveItem(item, container, any_t {}) == item);
+        CHECK(server->ItemMngr.MoveItem(item, container) == item);
         check_place(ItemOwnership::ItemContainer);
         CHECK(server->ItemMngr.MoveItem(item, cr) == item);
         check_place(ItemOwnership::CritterInventory);
         CHECK(server->ItemMngr.MoveItem(item, map, mpos {32, 30}, mdir {}) == item);
         check_place(ItemOwnership::MapHex);
-        CHECK(server->ItemMngr.MoveItem(item, container, any_t {}) == item);
+        CHECK(server->ItemMngr.MoveItem(item, container) == item);
         check_place(ItemOwnership::ItemContainer);
 
         CHECK_NOTHROW(server->ItemMngr.DestroyItem(container));
@@ -1618,7 +1625,7 @@ TEST_CASE("UnloadThatCannotLockAnItemChangesNothing", "[server][lifetime][reentr
     auto cr {CreateTestCritter(server, map, mpos {20, 20}).hold_ref()};
     auto first_item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false).hold_ref()};
     auto container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false).hold_ref()};
-    auto inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {}).hold_ref()};
+    auto inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr)).hold_ref()};
     ptr<EntityLock> item_lock {is_inner ? inner_item->GetEntityLock() : container->GetEntityLock()};
     std::atomic_bool item_taken {false};
     std::atomic_bool unload_ended {false};
@@ -1682,7 +1689,7 @@ TEST_CASE("UnloadWaitsForTheLockOfAnItemThatCameDuringIt", "[server][lifetime][r
                                 {
                                     ScopedSyncContext handler_ctx {};
                                     handler_ctx.GetContext().SyncEntities(vector<ptr<ServerEntity>> {cr, map});
-                                    server->ItemMngr.MoveItem(item, container, any_t {});
+                                    server->ItemMngr.MoveItem(item, container);
                                 }
 
                                 has_come.store(true);
@@ -1861,7 +1868,7 @@ TEST_CASE("ItemEndsInAHolderThatItsHandlerHasMovedAway", "[server][lifetime][ree
     ptr<Map> other_map {other_loc->GetMaps().front()};
     ptr<Critter> cr {CreateTestCritter(server, map, mpos {20, 20})};
     ptr<Item> container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
-    ptr<Item> item {in_container ? container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {}) : server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    ptr<Item> item {in_container ? container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr)) : server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
     auto item_holder {item.hold_ref()};
 
     EventReaction reaction {server, &server->OnItemFinish, [&] {
@@ -1898,7 +1905,7 @@ TEST_CASE("ItemEndsWhenItsHandlerUnloadsTheCritter", "[server][lifetime][reentra
     server->EntityMngr.MakePersistent(cr, true, true);
     ptr<Item> kept_item {Server_Critter_AddItem(cr, item_pid)};
     ident_t kept_item_id {kept_item->GetId()};
-    auto item {(in_container ? Server_Item_AddItem(kept_item, item_pid, any_t {}) : Server_Critter_AddItem(cr, item_pid)).hold_ref()};
+    auto item {(in_container ? Server_Item_AddItem(kept_item, item_pid) : Server_Critter_AddItem(cr, item_pid)).hold_ref()};
     ident_t item_id {item->GetId()};
     server->DbStorage.WaitCommitChanges();
     REQUIRE(server->DbStorage.Valid(get_func("Items"), item_id));
@@ -2612,7 +2619,7 @@ TEST_CASE("MapRegenerationGivesUpWhenContentKeepsComing", "[server][lifetime][re
     {
         EventWatch refill {&server->OnItemFinish, [&] { (void)server->ItemMngr.CreateItemOnHex(map, mpos {24, 20}, mdir {}, item_pid, nullptr); }};
 
-        CHECK_THROWS_AS(Server_Map_Regenerate(map), GenericException);
+        CHECK_THROWS_AS(Server_Map_Regenerate(map), MapManagerException);
         CHECK(refill.GetCalls() >= 2);
     }
 
@@ -2689,7 +2696,7 @@ TEST_CASE("MapRegenerationStopsWhenItsMapBeginsToEnd", "[server][lifetime][reent
         }
 
         CoverOnly(server, {loc});
-        CHECK_NOTHROW(Server_Map_Regenerate(map));
+        CHECK_THROWS_WITH(Server_Map_Regenerate(map), Catch::Matchers::ContainsSubstring("Map destroyed during generation"));
         CHECK(map->IsDestroying());
         CHECK_FALSE(map->IsDestroyed());
         CHECK(ended_items.load() == 2);
@@ -2849,7 +2856,7 @@ TEST_CASE("ItemStaysWithItsHolderWhenTheTargetIsEnding", "[server][lifetime][ree
     SECTION("Container")
     {
         ptr<Item> target {server->ItemMngr.CreateItem(item_pid, nullptr)};
-        EventReaction reaction {server, &server->OnItemFinish, [&] { CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, target, any_t {}), BaseEngineException); }};
+        EventReaction reaction {server, &server->OnItemFinish, [&] { CHECK_THROWS_AS(server->ItemMngr.MoveItem(item, target), BaseEngineException); }};
         CHECK_NOTHROW(server->ItemMngr.DestroyItem(target));
         CHECK(reaction.IsDone());
     }
@@ -2892,7 +2899,7 @@ TEST_CASE("ItemThatIsEndingGetsNoNewHolder", "[server][lifetime][reentrant][sync
     ThreadGate change_ended {server->CreateCritter(get_func("TestCritter"), false)};
     std::atomic_bool ender_ready {false};
     std::atomic_bool end_failed {false};
-    EventWatch removal {&server->OnCritterItemMoved, [&] { end_begun.Pass(); }};
+    EventWatch removal {&server->OnItemInvOut, [&] { end_begun.Pass(); }};
     EventWatch creation {&server->OnItemInit, [&] {
                              for (ptr<Item> created : server->EntityMngr.GetItems()) {
                                  if (created != container) {
@@ -2952,7 +2959,7 @@ TEST_CASE("ItemThatIsEndingGetsNoNewHolder", "[server][lifetime][reentrant][sync
             CHECK_FALSE(server->ItemMngr.MoveItem(require_refcount_ptr(item), map, mpos {20, 20}, mdir {}));
             break;
         case Route::ToContainer:
-            CHECK_FALSE(server->ItemMngr.MoveItem(require_refcount_ptr(item), container, any_t {}));
+            CHECK_FALSE(server->ItemMngr.MoveItem(require_refcount_ptr(item), container));
             break;
         case Route::Creation:
             CHECK_THROWS_AS(Server_Critter_AddItem(receiver, item_pid), ItemManagerException);
@@ -2999,7 +3006,7 @@ TEST_CASE("ItemArrivesInAContainerThatItsHandlerHasMovedAway", "[server][lifetim
     CoverOnly(server, {owner});
     ptr<ProtoItem> proto {const_cast<ProtoItem*>(server->GetProtoItem(item_pid).get())};
     nptr<Item> item {};
-    CHECK_NOTHROW(item = by_proto ? Server_Item_AddItem(container, proto, any_t {}) : Server_Item_AddItem(container, item_pid, any_t {}));
+    CHECK_NOTHROW(item = by_proto ? Server_Item_AddItem(container, proto) : Server_Item_AddItem(container, item_pid));
 
     CHECK(reaction.IsDone());
     REQUIRE(item);
@@ -3009,7 +3016,7 @@ TEST_CASE("ItemArrivesInAContainerThatItsHandlerHasMovedAway", "[server][lifetim
 
     CoverOnly(server, {receiver});
     CHECK(container->GetCritterId() == receiver->GetId());
-    CHECK(container->GetInnerItems(any_t {}) == vector<ptr<Item>> {item.as_ptr()});
+    CHECK(container->GetInnerItems() == vector<ptr<Item>> {item.as_ptr()});
 }
 
 TEST_CASE("ItemPropertyWriteNeedsNoLockOfTheContainer", "[server][lifetime][reentrant][sync]")
@@ -3019,7 +3026,7 @@ TEST_CASE("ItemPropertyWriteNeedsNoLockOfTheContainer", "[server][lifetime][reen
     hstring item_pid {get_func("TestItem")};
     ptr<Critter> owner {server->CreateCritter(get_func("TestCritter"), false)};
     ptr<Item> container {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
-    ptr<Item> item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {})};
+    ptr<Item> item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
 
     CoverOnly(server, {item});
     REQUIRE_FALSE(IsEntityAccessValid(container, false));
@@ -3039,7 +3046,7 @@ TEST_CASE("ListsOfEntitiesSkipTheOnesThatHaveEnded", "[server][lifetime][reentra
     ptr<Critter> owner {server->CreateCritter(critter_pid, false)};
     auto make_item {[&] { return server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true).hold_ref(); }};
     auto container {make_item()};
-    auto inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {}).hold_ref()};
+    auto inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr)).hold_ref()};
     auto item {make_item()};
 
     SECTION("DestroyItems")
@@ -3086,7 +3093,7 @@ TEST_CASE("ListsOfEntitiesSkipTheOnesThatHaveEnded", "[server][lifetime][reentra
         CHECK(item->GetCritterId() == receiver->GetId());
         CHECK_NOTHROW(Server_Game_MoveItems(server, items, map, mpos {20, 20}));
         CHECK(item->GetMapId() == map->GetId());
-        CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver_cont, any_t {}));
+        CHECK_NOTHROW(Server_Game_MoveItems(server, items, receiver_cont));
         CHECK(item->GetContainerId() == receiver_cont->GetId());
     }
 

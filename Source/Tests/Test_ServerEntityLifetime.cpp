@@ -29,7 +29,7 @@ static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
 
 static auto MakeServerEntityLifetimeResources(bool load_map = false, optional<msize> requested_size = std::nullopt) -> FileSystem
 {
-    vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({{"Enum", {{"CritterItemSlot", "", "Main", "1"}}}})};
+    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
     auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ServerEntityLifetimeCompiler")};
     compiler_source->AddFile("Metadata.fometa-server", metadata);
 
@@ -2881,11 +2881,14 @@ TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][ob
     ServerHooks hooks {};
     CHECK_FALSE(hooks.HasAllVisibilityHooks());
 
-    string_view missing {GENERATE("", "CritterVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
+    string_view missing {GENERATE("", "CritterVisibility", "InventoryItemVisibility", "ItemVisibility", "ViewMapCritterVisibility", "ViewMapItemVisibility")};
     CAPTURE(missing);
 
     if (missing != "CritterVisibility") {
         hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Critter>) { return CritterVisibilityMode::Full; });
+    }
+    if (missing != "InventoryItemVisibility") {
+        hooks.SetInventoryItemVisibility("Test", [](ptr<const Item>) { return true; });
     }
     if (missing != "ItemVisibility") {
         hooks.SetItemVisibility("Test", [](ptr<const Map>, ptr<const Critter>, ptr<const Item>) { return true; });
@@ -3463,20 +3466,17 @@ TEST_CASE("ServerCallsAnOwnerWithoutItsLock", "[server][sync][network]")
 // and only the broadcast to those who see the critter needs the critter
 TEST_CASE("CarriedItemIsWrittenWithoutTheLockOfItsHolder", "[server][sync][network]")
 {
-    string place {GENERATE(string {"Inventory"}, string {"Worn"}, string {"Container"})};
+    string place {GENERATE(string {"Private"}, string {"Public"}, string {"Container"})};
     CAPTURE(place);
 
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
-    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(), std::nullopt, [is_public = place == "Public"](ServerHooks& hooks) {
+        // The owner sees its items in any case, and everybody else only the public ones
+        hooks.SetInventoryItemVisibility("LifetimeTest", [is_public](ptr<const Item>) { return is_public; });
+    })};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
-
-    // The owner sees both slots, and everybody else only the second one
-    constexpr CritterItemSlot worn_slot {static_cast<CritterItemSlot>(1)};
-    REQUIRE(settings.Critter.CritterSlotSendData.size() > 1);
-    REQUIRE_FALSE(settings.Critter.CritterSlotSendData[0]);
-    REQUIRE(settings.Critter.CritterSlotSendData[1]);
 
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
@@ -3492,11 +3492,8 @@ TEST_CASE("CarriedItemIsWrittenWithoutTheLockOfItsHolder", "[server][sync][netwo
     hstring item_pid {server->Hashes.to_hashed_string("LifetimeItem")};
     auto item {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
 
-    if (place == "Worn") {
-        item->SetCritterSlot(worn_slot);
-    }
-    else if (place == "Container") {
-        item = item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {});
+    if (place == "Container") {
+        item = item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr));
     }
 
     item->SetNoBlock(false);
@@ -3514,7 +3511,7 @@ TEST_CASE("CarriedItemIsWrittenWithoutTheLockOfItsHolder", "[server][sync][netwo
     ctx->SyncEntities(vector<ptr<ServerEntity>> {item});
     REQUIRE_FALSE(IsEntityAccessValid(owner, false));
 
-    if (place == "Worn") {
+    if (place == "Public") {
         CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyElevation(), 7), Catch::Matchers::ContainsSubstring("Entity access without sync"));
         CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyNoBlock(), 1), Catch::Matchers::ContainsSubstring("Entity access without sync"));
         CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyHidden(), 1), Catch::Matchers::ContainsSubstring("Entity access without sync"));

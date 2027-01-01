@@ -96,7 +96,7 @@ public static class ScriptFuncRegistration
     {
         Assembly assembly = typeof(ScriptFuncRegistration).Assembly;
 
-        foreach (Type type in assembly.GetTypes()) {
+        foreach (Type type in ScriptTypes.GetAll(assembly)) {
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public |
                                                           BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) {
                 if (Attribute.GetCustomAttribute(method, attributeType) != null) {

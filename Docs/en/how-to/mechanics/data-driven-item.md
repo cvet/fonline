@@ -236,10 +236,11 @@ The scenarios `data-driven-item`, `data-driven-item-restart-write` and `data-dri
     location.MakePersistent(true);
 
     ident crId = cr.Id;
+    ident tonicId = tonic.Id;
     Game.UnloadCritter(cr);
 
     Critter restored = Game.LoadCritter(crId, false, map);
-    Item? restoredTonic = restored.GetItem(TonicPid);
+    Item? restoredTonic = restored.GetItem(tonicId);
     if (restoredTonic == null) {
         Testing::Fail(ctx, "The inventory item did not come back with its critter");
         return;
@@ -263,7 +264,9 @@ Run every sandbox scenario from `Examples/MechanicsSandbox` with `python validat
 
 ## Managed C#
 
-Status `shape`: an Engine test parses `Managed/Recipes/DataDrivenItem.cs` and compares its `///@` lines with the AngelScript module, which are identical; no Engine lane compiles or runs it. The init callback and the use path keep the same structure; the entity parameters carry `[RequiresCover]` ([server entity synchronization](../scripting/managed-csharp.md#server-entity-synchronization)):
+Status `shape`. An Engine test checks that the `///@` declarations in `Managed/Recipes/DataDrivenItem.cs` match AngelScript. It neither compiles nor runs the C# example. The excerpt below shows the initialization logic only. A public method with this signature alone will not register a callback.
+
+In your server scripts, put `[ItemInit]` above `internal static void InitRemedy([RequiresCover] Item item, bool firstTime)` in class `DataDrivenItem`. Keep `InitScript = DataDrivenItem::InitRemedy` in the prototype. The attribute registers the method under that name, without the C# namespace. `[RequiresCover]` describes the [entity synchronization contract](../scripting/managed-csharp.md#server-entity-synchronization). Rebuild and bake your project, then check both creation and restore with a partly used remedy.
 
 ```csharp
     // The prototype names this method in its InitScript: it runs for each created item and for each restored one

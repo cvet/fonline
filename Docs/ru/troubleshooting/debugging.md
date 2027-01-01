@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"0cfca9bacaf75ef329081c37dc75ed2f4fa62988b8fae416cf1ca42e5c18c1a3"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"4f681ee59a7a84fafeaf6b7f865d510a75628a9755c367a59a89ca537de4173a"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript, ошибок compile/load/callback Managed C# и нативных C++ библиотек скриптов. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -360,9 +360,11 @@ Recoverable assertion ImGui несёт только строковое выра�
 
 `Network.ArtificalLags` в миллисекундах (`0` отключает) задерживает как входящие, так и исходящие client batches в `ClientConnection::ProcessConnection`. Каждый batch независимо выбирает `ArtificalLags / 2 .. ArtificalLags`; `Network.ArtificalLagsJitter` добавляет ещё `0 .. jitter` миллисекунд. Эмуляция откладывает delivery, но не ограничивает работу network pump.
 
+Обе настройки клиент читает, когда создаёт соединение. Чтобы сменить задержку работающего клиента, например на один шаг теста, вызовите в клиентском скрипте `Game.SimulateLinkDelay(delayMs, jitterMs)`. Новые значения действуют до следующего вызова, в том числе после переподключения, а нули убирают задержку.
+
 Оба направления нужны для воспроизведения расхождения authority. Inbound delay заставляет клиента поздно узнавать server state, outbound delay — сервер поздно узнавать client actions. Связанные сообщения получают независимые samples, поэтому расхождение создаёт разность задержек, тогда как полностью одинаковая фиксированная задержка сократилась бы. Умеренный base и больший jitter моделируют редкие stalls.
 
-Server-to-client movement содержит `offset_time`, поэтому клиент может fast-forward поздно полученное движение. Client-to-server movement не имеет elapsed-time field: `Process_Move` начинает его с текущего frame time сервера, и authoritative critter во время ходьбы отстаёт от клиента примерно на one-way delay. Settings входят в generated compatibility hash; добавление или переименование setting не требует ручного изменения compatibility marker.
+Server-to-client movement содержит `offset_time`, поэтому клиент может fast-forward поздно полученное движение. Приказ клиента несёт время, когда игрок его отдал. Приказ с обычной для канала задержкой `Process_Move` начинает с текущего frame time сервера, поэтому authoritative critter во время ходьбы отстаёт от клиента примерно на one-way delay. Приказ, опоздавший сверх этого не менее чем на `Network.MoveLateCatchUpMinMs`, начинается со своим возрастом на часах. Settings входят в generated compatibility hash; добавление или переименование setting не требует ручного изменения compatibility marker.
 
 ## Отладчик AngelScript
 

@@ -274,6 +274,13 @@ void MapSprite::SetLight(nptr<const ucolor> light, nptr<const ucolor> light_righ
     _light = light;
     _lightRight = light_right;
     _lightLeft = light_left;
+    _lightRow.clear();
+}
+
+void MapSprite::SetLightRow(vector<ptr<const ucolor>> light_row, int32_t first_column) noexcept
+{
+    _lightRow = std::move(light_row);
+    _lightRowFirst = first_column;
 }
 
 void MapSprite::SetHidden(bool hidden) noexcept
@@ -301,6 +308,11 @@ void MapSprite::SetMapProjected(bool map_projected) noexcept
     _mapProjected = map_projected;
 }
 
+void MapSprite::SetLitParticle(bool lit_particle) noexcept
+{
+    _litParticle = lit_particle;
+}
+
 void MapSprite::SetItemOwner(nptr<ItemHexView> item, bool hit_test_when_hidden) noexcept
 {
     _itemOwner = item;
@@ -312,15 +324,19 @@ void MapSprite::SetSpriteOffsetOverride(nptr<const optional<ipos32>> spr_offset_
     _pSprOffsetOverride = spr_offset_override;
 }
 
-void MapSprite::SetClipX(int32_t left, int32_t right) noexcept
+void MapSprite::SetClipX(int32_t left, int32_t right, optional<mpos> light_left, optional<mpos> light_right) noexcept
 {
     _clipX = pair<int32_t, int32_t> {left, right};
+    _stripLightLeftHex = light_left;
+    _stripLightRightHex = light_right;
     _bodyStrip = false;
 }
 
 void MapSprite::ResetClipX() noexcept
 {
     _clipX.reset();
+    _stripLightLeftHex.reset();
+    _stripLightRightHex.reset();
     _bodyStrip = false;
 }
 
@@ -331,18 +347,18 @@ void MapSprite::SetBodyStrip(int32_t left, int32_t right, mpos sort_hex)
     FO_VERIFY_AND_THROW(left < right, "Body strip has an empty column range", _hex, left, right);
 
     // Light, depth and the entity hex queries stay with the sprite hex; only the sort follows the column hex
-    _clipX = pair<int32_t, int32_t> {left, right};
+    SetClipX(left, right);
     _bodyStrip = true;
     _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, GeometryHelper::GetHexScreenRow(sort_hex), sort_hex, _subLayer);
-    _owner->_needSort = true;
-    _owner->_orderBroken = true;
+    _owner->MarkDisplaced(this);
 }
 
-void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift)
+void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t last_shift, int32_t sort_shift)
 {
     FO_VERIFY_AND_THROW(_owner, "Ground band needs a sprite of a sprite list", _hex);
     FO_VERIFY_AND_THROW(MapSpriteList::IsGroundBandDrawOrder(_drawOrder), "Ground band needs a ground draw order", _hex, _drawOrder);
     FO_VERIFY_AND_THROW(first_shift <= row_shift && row_shift <= last_shift, "Ground band lies outside its shift range", _hex, row_shift, first_shift, last_shift);
+    FO_VERIFY_AND_THROW(sort_shift == row_shift || (row_shift < sort_shift && sort_shift <= 0), "Ground band is raised beyond the origin row", _hex, row_shift, sort_shift);
 
     int32_t row {checked_add(GeometryHelper::GetHexScreenRow(_hex), row_shift)};
     FO_VERIFY_AND_THROW(row >= 0, "Ground band row lies above the map", _hex, row_shift);
@@ -352,9 +368,8 @@ void MapSprite::SetGroundBand(int32_t row_shift, int32_t first_shift, int32_t la
     int32_t bottom {row_shift == last_shift ? std::numeric_limits<int32_t>::max() : get_ground_band_top(row_shift + 1)};
 
     _clipY = pair<int32_t, int32_t> {top, bottom};
-    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row, _hex, _subLayer);
-    _owner->_needSort = true;
-    _owner->_orderBroken = true;
+    _drawOrderPos = MapSpriteList::MakeStandingDrawOrderPos(_drawOrder, row + sort_shift - row_shift, _hex, _subLayer);
+    _owner->MarkDisplaced(this);
 }
 
 void MapSprite::SetDrawEffectOverride(nptr<RenderEffect*> effect_override) noexcept
@@ -468,14 +483,14 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_pSprOffset = spr_offset;
     mspr->_pRootOffset = root_offset;
     mspr->_pSprOffsetOverride = nullptr;
-    mspr->_clipX.reset();
-    mspr->_bodyStrip = false;
+    mspr->ResetClipX();
     mspr->_clipY.reset();
     mspr->_subLayer = sub_layer;
     mspr->_alpha = alpha;
     mspr->_light = nullptr;
     mspr->_lightRight = nullptr;
     mspr->_lightLeft = nullptr;
+    mspr->_lightRow.clear();
     mspr->_eggAppearence = EggAppearenceType::None;
     mspr->_eggStructure = false;
     mspr->_color = ucolor::clear;
@@ -483,6 +498,7 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     mspr->_depthOffset = 0;
     mspr->_angle = 0;
     mspr->_mapProjected = false;
+    mspr->_litParticle = false;
     mspr->_drawEffect = effect;
     mspr->_drawEffectOverride = nullptr;
     mspr->_validCallback = callback;
@@ -496,15 +512,18 @@ auto MapSpriteList::AddSprite(DrawOrderType draw_order, mpos hex, ipos32 hex_off
     _activeSprites.emplace_back(std::move(mspr));
     _needSort = true;
 
-    if (!_orderBroken && _activeSprites.size() >= 2) {
-        auto tail {_activeSprites.back().as_ptr()};
+    auto tail {_activeSprites.back().as_ptr()};
 
-        if (tail->_drawOrderPos < _activeSprites[_activeSprites.size() - 2]->_drawOrderPos) {
-            _orderBroken = true;
+    // A sprite that continues the sorted order is already in its place
+    if (_activeSprites.size() >= 2) {
+        auto prev {_activeSprites[_activeSprites.size() - 2].as_ptr()};
+
+        if (prev->_displaced || IsDrawnBefore(*tail, *prev)) {
+            MarkDisplaced(tail);
         }
     }
 
-    return _activeSprites.back();
+    return tail;
 }
 
 void MapSpriteList::InvalidateAll() noexcept
@@ -525,8 +544,9 @@ void MapSpriteList::Clear() noexcept
     InvalidateAll();
     decltype(_activeSprites) {}.swap(_activeSprites);
     decltype(_spritesPool) {}.swap(_spritesPool);
+    decltype(_displacedSprites) {}.swap(_displacedSprites);
     _needSort = false;
-    _orderBroken = false;
+    _displacedCount = 0;
     _drawOrderRangeBegin = {};
 }
 
@@ -535,6 +555,11 @@ void MapSpriteList::Invalidate(ptr<MapSprite> mspr) noexcept
     FO_STRONG_ASSERT(mspr->_owner, "Map sprite has no owner", mspr->_index);
     mspr->Reset();
 
+    if (mspr->_displaced) {
+        mspr->_displaced = false;
+        _displacedCount--;
+    }
+
     uint32_t index {mspr->_index};
     _spritesPool.emplace_back(std::move(_activeSprites[index]));
     _needSort = true;
@@ -542,10 +567,29 @@ void MapSpriteList::Invalidate(ptr<MapSprite> mspr) noexcept
     if (index < static_cast<uint32_t>(_activeSprites.size() - 1)) [[likely]] {
         _activeSprites[index] = std::move(_activeSprites.back());
         _activeSprites[index]->_index = index;
-        _orderBroken = true;
+        MarkDisplaced(_activeSprites[index]);
     }
 
     _activeSprites.pop_back();
+}
+
+auto MapSpriteList::IsDrawnBefore(const MapSprite& mspr, const MapSprite& other) noexcept -> bool
+{
+    if (mspr._drawOrderPos == other._drawOrderPos) [[unlikely]] {
+        return mspr._globalPos < other._globalPos;
+    }
+
+    return mspr._drawOrderPos < other._drawOrderPos;
+}
+
+void MapSpriteList::MarkDisplaced(ptr<MapSprite> mspr) noexcept
+{
+    _needSort = true;
+
+    if (!mspr->_displaced) {
+        mspr->_displaced = true;
+        _displacedCount++;
+    }
 }
 
 void MapSpriteList::SortIfNeeded() noexcept
@@ -562,20 +606,18 @@ void MapSpriteList::Sort() noexcept
 {
     FO_TRACE_ZONE(Map);
 
-    if (_orderBroken) {
-        std::ranges::sort(_activeSprites, [](auto&& mspr1, auto&& mspr2) -> bool {
-            if (mspr1->_drawOrderPos == mspr2->_drawOrderPos) [[unlikely]] {
-                return mspr1->_globalPos < mspr2->_globalPos;
-            }
-
-            return mspr1->_drawOrderPos < mspr2->_drawOrderPos;
-        });
+    if (_displacedCount > _activeSprites.size() / SPRITES_MERGE_DIVIDER) {
+        std::ranges::sort(_activeSprites, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); });
+    }
+    else if (_displacedCount != 0) {
+        MergeDisplacedSprites();
     }
 
     uint32_t index {0};
 
     for (auto& mspr : _activeSprites) {
         mspr->_index = index++;
+        mspr->_displaced = false;
     }
 
     uint32_t pos {0};
@@ -591,7 +633,44 @@ void MapSpriteList::Sort() noexcept
     _drawOrderRangeBegin[DrawOrderRangeSize - 1] = numeric_cast<uint32_t>(_activeSprites.size());
 
     _needSort = false;
-    _orderBroken = false;
+    _displacedCount = 0;
+}
+
+void MapSpriteList::MergeDisplacedSprites() noexcept
+{
+    FO_TRACE_ZONE(Map);
+
+    // The sprites that kept their places are still in order among themselves
+    size_t kept_count {0};
+
+    for (size_t i {0}; i < _activeSprites.size(); i++) {
+        if (_activeSprites[i]->_displaced) {
+            _displacedSprites.emplace_back(std::move(_activeSprites[i]));
+            continue;
+        }
+        if (kept_count != i) {
+            _activeSprites[kept_count] = std::move(_activeSprites[i]);
+        }
+
+        kept_count++;
+    }
+
+    std::ranges::sort(_displacedSprites, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); });
+
+    // Filled from the back, so the gap before the unplaced sprites never closes over the kept ones
+    auto kept_begin {_activeSprites.begin()};
+    auto kept_end {kept_begin + numeric_cast<ptrdiff_t>(kept_count)};
+    auto free_end {_activeSprites.end()};
+
+    while (!_displacedSprites.empty()) {
+        auto mspr {std::move(_displacedSprites.back())};
+        _displacedSprites.pop_back();
+
+        auto drawn_after {std::upper_bound(kept_begin, kept_end, mspr, [](auto&& mspr1, auto&& mspr2) -> bool { return IsDrawnBefore(*mspr1, *mspr2); })};
+        free_end = std::move_backward(drawn_after, kept_end, free_end);
+        kept_end = drawn_after;
+        *--free_end = std::move(mspr);
+    }
 }
 
 auto MapSpriteList::GetDrawOrderRange(DrawOrderType from, DrawOrderType to) const -> pair<uint32_t, uint32_t>

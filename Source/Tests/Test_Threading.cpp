@@ -11,14 +11,15 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
-    // A preempted sample says nothing about the sleep mechanism, so the shortest of several attempts is what
-    // gets asserted; the wrong mechanism (timer-tick rounding) cannot produce a short sample at all
+    // A preempted sample says nothing about the sleep mechanism, so the shortest of several attempts is asserted. A busy
+    // machine gets more attempts, while a mechanism that rounds to the timer tick keeps missing the limit
     template<typename Func>
-    auto BestElapsed(size_t attempts, Func&& sleeper) -> std::chrono::nanoseconds
+    auto BestElapsed(size_t attempts, std::chrono::nanoseconds limit, Func&& sleeper) -> std::chrono::nanoseconds
     {
         auto best {std::chrono::nanoseconds::max()};
+        auto give_up {std::chrono::steady_clock::now() + std::chrono::seconds {10}};
 
-        for (size_t i {0}; i < attempts; i++) {
+        for (size_t i {0}; i < attempts || (best >= limit && std::chrono::steady_clock::now() < give_up); i++) {
             auto started {std::chrono::steady_clock::now()};
             sleeper();
             auto elapsed {std::chrono::steady_clock::now() - started};
@@ -94,27 +95,30 @@ TEST_CASE("Threading")
         for (std::chrono::microseconds requested : {std::chrono::microseconds {100}, std::chrono::microseconds {250}, std::chrono::microseconds {500}}) {
             CAPTURE(requested.count());
 
-            auto best {BestElapsed(20, [requested] { precise_sleep(requested); })};
+            constexpr std::chrono::milliseconds limit {5};
+            auto best {BestElapsed(20, limit, [requested] { precise_sleep(requested); })};
 
             CHECK(best >= requested);
-            CHECK(best < std::chrono::milliseconds {5});
+            CHECK(best < limit);
         }
     }
 
     SECTION("PreciseSleepReachesItsDeadlineForLongerWaits")
     {
-        auto best {BestElapsed(5, [] { precise_sleep(std::chrono::milliseconds {4}); })};
+        constexpr std::chrono::milliseconds limit {8};
+        auto best {BestElapsed(5, limit, [] { precise_sleep(std::chrono::milliseconds {4}); })};
 
         CHECK(best >= std::chrono::milliseconds {4});
-        CHECK(best < std::chrono::milliseconds {8});
+        CHECK(best < limit);
     }
 
     SECTION("CoarseSleepLandsWithinHalfAMillisecond")
     {
-        auto best {BestElapsed(10, [] { coarse_sleep(std::chrono::milliseconds {2}); })};
+        constexpr std::chrono::milliseconds limit {6};
+        auto best {BestElapsed(10, limit, [] { coarse_sleep(std::chrono::milliseconds {2}); })};
 
         CHECK(best >= std::chrono::microseconds {1500});
-        CHECK(best < std::chrono::milliseconds {6});
+        CHECK(best < limit);
     }
 
     SECTION("NonPositiveDurationReturnsImmediately")

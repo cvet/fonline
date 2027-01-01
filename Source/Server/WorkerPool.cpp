@@ -73,7 +73,7 @@ void WorkerPool::Submit(timespan delay, Job job)
 
         nanotime scheduling_time {GetSchedulingTime()};
         nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
-        EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job));
+        EnqueueJob({std::move(fire_time), ANONYMOUS_JOB, std::move(job)});
     }
 
     _workSignal.notify_one();
@@ -84,8 +84,12 @@ void WorkerPool::Submit(JobKey key, Job job)
     Submit(key, timespan::zero, std::move(job));
 }
 
-void WorkerPool::Submit(JobKey key, timespan delay, Job job)
+void WorkerPool::Submit(JobKey key, timespan delay, Job job, bool observed_movement)
 {
+    if (observed_movement && key.Type != WorkerJobType::CritterMovement) {
+        throw EntitySyncException("Only critter movement jobs can be marked as observed");
+    }
+
     if (key == ANONYMOUS_JOB) {
         Submit(delay, std::move(job));
         return;
@@ -103,13 +107,13 @@ void WorkerPool::Submit(JobKey key, timespan delay, Job job)
         if (_runningKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
             nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
-            _pendingRerun[key] = ScheduledJob {std::move(fire_time), key, std::move(job)};
+            _pendingRerun[key] = ScheduledJob {std::move(fire_time), key, std::move(job), observed_movement, IsInputJob(key.Type)};
             _cancelOnFinish.erase(key);
         }
         else if (!_queuedKeys.contains(key)) {
             nanotime scheduling_time {GetJobSchedulingTime(key)};
             nanotime fire_time {GetJobDeadline(std::move(scheduling_time), delay)};
-            EnqueueJob(std::move(fire_time), key, std::move(job));
+            EnqueueJob({std::move(fire_time), key, std::move(job), observed_movement, IsInputJob(key.Type)});
             _queuedKeys.insert(key);
             needs_notify = true;
         }
@@ -145,7 +149,8 @@ auto WorkerPool::Wake(JobKey key) -> bool
 
                     _jobs.erase(it);
                     entry.FireTime = GetJobSchedulingTime(entry.Key);
-                    EnqueueJob(entry.FireTime, entry.Key, std::move(entry.Body));
+                    entry.HasInput = IsInputJob(entry.Key.Type);
+                    EnqueueJob(std::move(entry));
                     break;
                 }
             }
@@ -217,6 +222,43 @@ auto WorkerPool::Cancel(JobKey key) -> bool
     return removed;
 }
 
+void WorkerPool::SetObservedMovement(JobKey key, bool observed_movement)
+{
+    if (key.Type != WorkerJobType::CritterMovement) {
+        throw EntitySyncException("Only critter movement jobs can be marked as observed");
+    }
+
+    scoped_lock locker {_mutex};
+
+    if (auto rerun {_pendingRerun.find(key)}; rerun != _pendingRerun.end()) {
+        rerun->second.ObservedMovement = observed_movement;
+    }
+    else if (_runningKeys.contains(key)) {
+        _observedOnFinish[key] = observed_movement;
+    }
+    else if (_queuedKeys.contains(key)) {
+        for (ScheduledJob& entry : _jobs) {
+            if (entry.Key == key) {
+                entry.ObservedMovement = observed_movement;
+                break;
+            }
+        }
+    }
+}
+
+void WorkerPool::MarkInputLeft(JobKey key)
+{
+    if (!IsInputJob(key.Type)) {
+        throw EntitySyncException("Only connection jobs can have input left");
+    }
+
+    scoped_lock locker {_mutex};
+
+    if (_runningKeys.contains(key)) {
+        _inputLeftOnFinish.insert(key);
+    }
+}
+
 void WorkerPool::Clear()
 {
     // What the jobs hold may reach the pool while it goes, so it goes after the lock
@@ -230,6 +272,8 @@ void WorkerPool::Clear()
     _anonymousScheduledJobs = 0;
     _queuedKeys.clear();
     _wakeRequests.clear();
+    _observedOnFinish.clear();
+    _inputLeftOnFinish.clear();
 
     // Any in-flight run should drop its self-reschedule. We can't know its key from here, so mark
     // every currently-running key
@@ -480,21 +524,19 @@ auto WorkerPool::IsKeyActive(JobKey key) const -> bool
     return _queuedKeys.contains(key) || _runningKeys.contains(key) || _pendingRerun.contains(key);
 }
 
-void WorkerPool::EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept
+void WorkerPool::EnqueueJob(ScheduledJob entry) noexcept
 {
-    if (key == ANONYMOUS_JOB) {
+    if (entry.Key == ANONYMOUS_JOB) {
         _anonymousScheduledJobs++;
     }
 
-    ScheduledJob entry {fire_time, key, std::move(job)};
-
-    if (_jobs.empty() || fire_time >= _jobs.back().FireTime) {
+    if (_jobs.empty() || entry.FireTime >= _jobs.back().FireTime) {
         _jobs.emplace_back(std::move(entry));
         return;
     }
 
     for (auto it {_jobs.begin()}; it != _jobs.end(); ++it) {
-        if (fire_time < it->FireTime) {
+        if (entry.FireTime < it->FireTime) {
             _jobs.emplace(it, std::move(entry));
             return;
         }
@@ -557,17 +599,23 @@ auto WorkerPool::FindNextJobToRun(nanotime now) const noexcept -> size_t
 {
     size_t oldest {FindNextRunnableJob()};
 
-    if (_inputOvertook) {
+    if (_serveOldestNext) {
         return oldest;
     }
 
+    size_t movement {_jobs.size()};
+
     for (size_t i {oldest}; i < _jobs.size() && _jobs[i].FireTime <= now; i++) {
-        if (IsInputJob(_jobs[i].Key.Type) && !IsJobHeld(_jobs[i].Key)) {
+        if (_jobs[i].HasInput && !IsJobHeld(_jobs[i].Key)) {
             return i;
+        }
+
+        if (movement == _jobs.size() && _jobs[i].ObservedMovement && !IsJobHeld(_jobs[i].Key)) {
+            movement = i;
         }
     }
 
-    return oldest;
+    return movement != _jobs.size() ? movement : oldest;
 }
 
 auto WorkerPool::GetJobSchedulingTime(JobKey key) const noexcept -> nanotime
@@ -611,7 +659,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                 }
 
                 size_t runnable_index {FindNextJobToRun(now)};
-                _inputOvertook = runnable_index != oldest_index;
+                _serveOldestNext = runnable_index != oldest_index;
 
                 job = std::move(_jobs[runnable_index]);
                 _jobs.erase(_jobs.begin() + numeric_cast<ptrdiff_t>(runnable_index));
@@ -676,6 +724,12 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
 
                 bool cancelled {_cancelOnFinish.erase(job.Key) != 0};
                 bool wake_requested {_wakeRequests.erase(job.Key) != 0};
+                bool input_left {_inputLeftOnFinish.erase(job.Key) != 0};
+
+                if (auto mark {_observedOnFinish.find(job.Key)}; mark != _observedOnFinish.end()) {
+                    job.ObservedMovement = mark->second;
+                    _observedOnFinish.erase(mark);
+                }
 
                 if (auto it {_pendingRerun.find(job.Key)}; it != _pendingRerun.end()) {
                     auto entry {std::move(it->second)};
@@ -685,7 +739,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                         entry.FireTime = GetJobSchedulingTime(entry.Key);
                     }
 
-                    EnqueueJob(entry.FireTime, entry.Key, std::move(entry.Body));
+                    EnqueueJob(std::move(entry));
                     _queuedKeys.insert(job.Key);
                     need_wake = true;
                 }
@@ -694,7 +748,9 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                     try {
                         nanotime scheduling_time {GetJobSchedulingTime(job.Key)};
                         nanotime fire_time {GetJobDeadline(std::move(scheduling_time), reschedule_delay)};
-                        EnqueueJob(std::move(fire_time), job.Key, std::move(job.Body));
+                        // An idle connection's own timer brings no input, so such a run takes its turn like any other work
+                        bool has_input {(wake_requested || input_left) && IsInputJob(job.Key.Type)};
+                        EnqueueJob({std::move(fire_time), job.Key, std::move(job.Body), job.ObservedMovement, has_input});
                         body_rescheduled = true;
                         _queuedKeys.insert(job.Key);
                         need_wake = true;
@@ -708,7 +764,7 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                 try {
                     nanotime scheduling_time {GetSchedulingTime()};
                     nanotime fire_time {GetJobDeadline(std::move(scheduling_time), next_delay.value())};
-                    EnqueueJob(std::move(fire_time), ANONYMOUS_JOB, std::move(job.Body));
+                    EnqueueJob({std::move(fire_time), ANONYMOUS_JOB, std::move(job.Body)});
                     body_rescheduled = true;
                     need_wake = true;
                 }

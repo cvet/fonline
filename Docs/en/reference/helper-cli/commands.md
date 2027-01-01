@@ -752,7 +752,7 @@ positional arguments:
   {config,protos,text}
     config              Effective settings, resource packs and sub-configs of a main config.
     protos              Effective prototype values and texts of every Proto and ProtoText baker pack.
-    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
+    text                Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.
 
 options:
   -h, --help            show this help message and exit
@@ -830,7 +830,7 @@ options:
 <a id="entry-helper-cli-fo-formats-command-text-0daf766e0e"></a>
 ### `text`
 
-Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.
+Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.
 
 Stable ID: `helper-cli.fo-formats.command.text`
 
@@ -840,7 +840,7 @@ usage: fo_formats.py text [-h] path
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-fo-formats-command-text-argument-path-5eefdb030f"></a><code>helper-cli.fo-formats.command.text.argument.path</code> | <code>path</code> | <code>positional</code> | yes | <code>1</code> | - | - | Text pack file named &lt;TextPack&gt;.&lt;Language&gt;.fotxt. |
+| <a id="entry-helper-cli-fo-formats-command-text-argument-path-5eefdb030f"></a><code>helper-cli.fo-formats.command.text.argument.path</code> | <code>path</code> | <code>positional</code> | yes | <code>1</code> | - | - | Text file; its name means nothing to the Engine. |
 
 #### Exact `--help` output
 
@@ -848,7 +848,7 @@ usage: fo_formats.py text [-h] path
 usage: fo_formats.py text [-h] path
 
 positional arguments:
-  path        Text pack file named <TextPack>.<Language>.fotxt.
+  path        Text file; its name means nothing to the Engine.
 
 options:
   -h, --help  show this help message and exit
@@ -2559,7 +2559,7 @@ options:
 <a id="entry-helper-cli-check-text-packs-fedc98c863"></a>
 ## Text pack lint
 
-Check raw .fotxt packs for parse errors, duplicate variants, wrong-script text and language key parity before baking.
+Check raw .fotxt files for parse errors, keys repeated across files, duplicate variants, wrong-script text and language key parity before baking.
 
 - Stable ID: `helper-cli.check-text-packs`
 - Program: `check_text_packs.py`
@@ -2591,7 +2591,7 @@ usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub
                            [--base-dir BASE_DIR] [--json JSON]
                            roots [roots ...]
 
-Lint raw .fotxt text packs against the Engine grammar and language normalization.
+Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.
 
 positional arguments:
   roots                 text directories to scan recursively; each root is checked as one resource-pack input
@@ -2618,20 +2618,20 @@ options:
 <a id="entry-helper-cli-convert-fotxt-syntax-f8bfff479c"></a>
 ## Text pack syntax converter
 
-Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = "Text" entries with \n line breaks, or report unconverted files with --check.
+Convert raw .fotxt files from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = "Text" entries with \n line breaks, give a file without a section the [<TextPack> <Language>] section of its name, or report unconverted files with --check.
 
 - Stable ID: `helper-cli.convert-fotxt-syntax`
 - Program: `convert_fotxt_syntax.py`
 - Owner: `localization`
 - Audience: `game-developer`, `embedding-project-build-system`, `ci-maintainer`
-- Invocation owner: embedding-project text migrations and CI checks for the removed brace syntax
+- Invocation owner: embedding-project text migrations and CI checks for the removed brace syntax and file-named packs
 - Parser source: [BuildTools/convert_fotxt_syntax.py](https://github.com/cvet/fonline/blob/master/BuildTools/convert_fotxt_syntax.py)
 
 ### Top-level arguments
 
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Only report files that still use the brace syntax. |
+| <a id="entry-helper-cli-convert-fotxt-syntax-argument-check-7a0f66b151"></a><code>helper-cli.convert-fotxt-syntax.argument.check</code> | <code>--check</code> | <code>option</code> | no | <code>0</code> | - | <code>false</code> | Only report files that still use the brace syntax or have no section. |
 | <a id="entry-helper-cli-convert-fotxt-syntax-argument-paths-936d9fe2a8"></a><code>helper-cli.convert-fotxt-syntax.argument.paths</code> | <code>paths</code> | <code>positional</code> | yes | <code>+</code> | - | - | Files or directories with .fotxt files. |
 
 ### Exact top-level `--help` output
@@ -2639,14 +2639,14 @@ Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to sin
 ```text
 usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]
 
-Convert brace-syntax .fotxt files to the config-file syntax.
+Convert brace-syntax .fotxt files to the config-file syntax and give a file without sections its [Pack Language] section.
 
 positional arguments:
   paths       Files or directories with .fotxt files.
 
 options:
   -h, --help  show this help message and exit
-  --check     Only report files that still use the brace syntax.
+  --check     Only report files that still use the brace syntax or have no section.
 ```
 
 <a id="entry-helper-cli-mechanics-recipes-82e7696870"></a>

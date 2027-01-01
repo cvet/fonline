@@ -130,19 +130,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critterfindtype-players-44460b3235"></a>
 - [`symbol-script-enum-value-critterfindtype-players-44460b3235`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterfindtype-players-44460b3235)
 
-<a id="symbol-script-enum-critteritemslot-048a7d85c7"></a>
-- [`symbol-script-enum-critteritemslot-048a7d85c7`](../../en/reference/script-api/types.md#symbol-script-enum-critteritemslot-048a7d85c7)
-
-### <code>CritterItemSlot</code>
-
-Continue with the [canonical reference](../../en/reference/script-api/types.md).
-
-<a id="symbol-script-enum-value-critteritemslot-inventory-4408d91752"></a>
-- [`symbol-script-enum-value-critteritemslot-inventory-4408d91752`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteritemslot-inventory-4408d91752)
-
-<a id="symbol-script-enum-value-critteritemslot-outside-298d4a4413"></a>
-- [`symbol-script-enum-value-critteritemslot-outside-298d4a4413`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteritemslot-outside-298d4a4413)
-
 <a id="symbol-script-enum-critterproperty-e40cb3adb6"></a>
 - [`symbol-script-enum-critterproperty-e40cb3adb6`](../../en/reference/script-api/types.md#symbol-script-enum-critterproperty-e40cb3adb6)
 
@@ -1783,17 +1770,11 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-containerid-11b56fbc35"></a>
 - [`symbol-script-enum-value-itemproperty-containerid-11b56fbc35`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-containerid-11b56fbc35)
 
-<a id="symbol-script-enum-value-itemproperty-containerstack-37655089ae"></a>
-- [`symbol-script-enum-value-itemproperty-containerstack-37655089ae`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-containerstack-37655089ae)
-
 <a id="symbol-script-enum-value-itemproperty-corner-f0304f37db"></a>
 - [`symbol-script-enum-value-itemproperty-corner-f0304f37db`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-corner-f0304f37db)
 
 <a id="symbol-script-enum-value-itemproperty-critterid-bd77ad2c7d"></a>
 - [`symbol-script-enum-value-itemproperty-critterid-bd77ad2c7d`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-critterid-bd77ad2c7d)
-
-<a id="symbol-script-enum-value-itemproperty-critterslot-5955631177"></a>
-- [`symbol-script-enum-value-itemproperty-critterslot-5955631177`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-critterslot-5955631177)
 
 <a id="symbol-script-enum-value-itemproperty-customholderentry-52f3518a3e"></a>
 - [`symbol-script-enum-value-itemproperty-customholderentry-52f3518a3e`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-customholderentry-52f3518a3e)
@@ -3070,6 +3051,9 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a"></a>
 - [`symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-istweakoffs-c8dd54d25a)
+
+<a id="symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84"></a>
+- [`symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-litparticle-3e0449eb84)
 
 <a id="symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27"></a>
 - [`symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-mapspriteholder-mapprojected-a9e4b2aa27)

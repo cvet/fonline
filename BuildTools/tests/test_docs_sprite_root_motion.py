@@ -126,11 +126,13 @@ class SpriteRootMotionDocumentationTests(unittest.TestCase):
     def test_stop_normalization_claims_match_geometry_source_and_tests(self) -> None:
         critter = self._read("Source/Client/CritterHexView.cpp")
         geometry = self._read("Source/Common/Geometry.h")
+        path_finding = self._read("Source/Common/PathFinding.cpp")
         tests = self._read("Source/Tests/Test_Geometry.cpp")
 
         self.assertIn("NormalizeHexOffset();", critter)
         self.assertIn("!GetMap()->GetField(check_hex).MoveBlocked", critter)
-        self.assertIn("GeometryHelper::NormalizeHexOffset(hex, hex_offset, GetMap()->GetSize(), is_movable)", critter)
+        self.assertIn("PathFinding::NormalizeStandingPlace(hex, hex_offset, GetMultihex(), GetMap()->GetSize(), is_movable)", critter)
+        self.assertIn("GeometryHelper::NormalizeHexOffset(hex, hex_offset, map_size, can_enter)", path_finding)
         self.assertIn("NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, FO_LTA_NO_SCRIPTS const function<bool(mpos)>& is_movable)", geometry)
         self.assertIn('TEST_CASE("NormalizeHexOffset")', tests)
         self.assertIn('SECTION("A blocked target hex leaves the position untouched")', tests)

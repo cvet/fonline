@@ -691,6 +691,24 @@ auto udp_socket::set_broadcast(bool enabled) noexcept -> bool
 #endif
 }
 
+auto udp_socket::set_buffer_size(size_t size) noexcept -> bool
+{
+    if (!is_valid()) {
+        return false;
+    }
+
+#if !FO_WEB
+    int32_t opt {numeric_cast<int32_t>(std::min(size, numeric_cast<size_t>(std::numeric_limits<int32_t>::max())))};
+    auto opt_data {make_ptr(&opt).reinterpret_as<const char>()};
+    bool receive_set {::setsockopt(*_sock, SOL_SOCKET, SO_RCVBUF, opt_data.get(), sizeof(opt)) != SOCKET_ERROR_VALUE};
+    bool send_set {::setsockopt(*_sock, SOL_SOCKET, SO_SNDBUF, opt_data.get(), sizeof(opt)) != SOCKET_ERROR_VALUE};
+    return receive_set && send_set;
+#else
+    ignore_unused(size);
+    return false;
+#endif
+}
+
 auto udp_socket::send_to(string_view host, uint16_t port, const_span<uint8_t> data) const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Network);

@@ -3,54 +3,44 @@ permalink: /Examples/MinimalProject/README.ru.html
 locale: ru
 document_id: minimal-project-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"88e5a06515a412c8292bc84c08957b872e6f291fd9ac8ecef2e1a6d2ac416834"} -->
+<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"c437703a86a1786f653cb6375f5a379318125ebc7f9606ae803982fc4bc54e29"} -->
 # Минимальный проект FOnline
 
-Это принадлежащий движку исполняемый starter и opt-in проект проверки. Он
-намеренно достаточно мал, чтобы описать его целиком:
+Пример запускает сервер, вызывает нативный метод из AngelScript и завершает
+работу. Здесь нет клиентского сеанса, карты и игрока. Проследите путь вызова
+по файлам проекта, чтобы понять, на каком этапе искать ошибку.
 
-- `CMakeLists.txt` компонует FOnline через публичные helper-команды стадий и
-  направляет одну server-only dependency `INTERFACE` через текущий привязанный
-  к ревизии integration list `FO_SERVER_LIBS`, и перед каждой сборкой ресурсов
-  создаёт временный локальный ключ канала;
-- `CMakePresets.json` предоставляет отдельные пресеты конфигурации и smoke-теста
-  для Windows x64 и Linux GCC;
-- `FOnlineStarter.fomain` объявляет один smoke sub-config, минимальные
-  переиспользуемые пакеты ресурсов и настройки, нужные неупакованному серверу
-  при старте с нуля (типы сеток карт и ключ канала);
-- `Scripts/Starter.fos` подписывается на событие запуска сервера и объявляет по
-  одному remote call в каждом направлении;
-- `StarterServerExtension.cpp` демонстрирует серверный нативный экспорт в
-  скрипты и необязательный hook движка;
-- `run_starter_smoke.py` проверяет таймаут, нативные и скриптовые маркеры
-  жизненного цикла и парные запечённые метаданные remote call;
-- `validate.py` выбирает поддерживаемый пресет хоста и запускает полный маршрут
-  конфигурации, сборки и smoke-теста;
-- `Engine/` — подмодуль в checkout игрового проекта. При запуске на месте внутри
-  репозитория движка это должна быть junction или symlink на корень репозитория;
-  `.gitignore` примера её исключает.
-
-В проекте нет карт, существ, предметов, диалогов, GUI, аутентификации или
-продуктовой политики. Они принадлежат последующим руководствам и публичным
-демонстрационным репозиториям.
+| Файл | Что проверить |
+|---|---|
+| `CMakeLists.txt` | Включает AngelScript, добавляет серверное расширение и передаёт определение препроцессора через зависимость `INTERFACE`. |
+| `CMakePresets.json` | Задаёт компилятор и каталог сборки для каждой системы. |
+| `FOnlineStarter.fomain` | Перечисляет пакеты ресурсов и переопределяет настройки сервера для `StarterSmoke`. |
+| `StarterServerExtension.cpp` | Экспортирует `Game.NativeStarterValue()` и устанавливает правило видимости в `ServerInitHook`. |
+| `Scripts/Starter.fos` | При запуске вызывает метод, пишет результат в журнал и запрашивает выход. Также объявляет по одному удалённому вызову в каждом направлении. |
+| `validate.py` | Настраивает проект и собирает цель проверки для текущей системы. |
+| `run_starter_smoke.py` | Запускает сервер и проверяет его журнал и оба набора метаданных после сборки ресурсов. |
 
 ## Автоматизированный smoke-тест
 
-Из корня примера с инициализированным `Engine/` (внутри репозитория движка
-сначала создайте ссылку: `New-Item -ItemType Junction -Path Engine -Target (Resolve-Path ..\..)`
-в Windows или `ln -s ../.. Engine` в Linux):
+Начните в **корне примера** рядом с `CMakeLists.txt`. В репозитории движка
+сначала [создайте ссылку](../../Docs/ru/tutorials/first-project.md#запустите-starter).
+В отдельном игровом проекте нужен инициализированный подмодуль `Engine/`.
 
-```bash
-cd Examples/MinimalProject
-python validate.py
+**Windows x64**
+
+```powershell
+py -3 validate.py
 ```
 
-Локальный validator использует инициализированный `Engine/`, конфигурирует и
-собирает headless server и baker, запекает ресурсы, а затем запускает
-`RunStarterSmoke`. Текущий обязательный workflow Engine этот маршрут не запускает.
+**Linux x64**
 
-Для успеха журнал сервера должен дойти до каждого маркера, а процесс —
-завершиться с нулевым кодом:
+```bash
+python3 validate.py
+```
+
+Скрипт собирает сервер без графического интерфейса и сборщик ресурсов, готовит
+ресурсы и запускает `RunStarterSmoke`. Запускайте эту проверку локально. Общая проверка движка её пропускает.
+Нужны код выхода 0, успешная проверка метаданных и все три серверных маркера.
 
 ```text
 starter_native_extension_value=42
@@ -58,102 +48,76 @@ starter_server_started
 starter_smoke_passed
 ```
 
-Нативный маркер доказывает, что исходник роли `SERVER` был скомпилирован в
-`ServerLib`, его объявление `ExportMethod` попало в codegen, а запечённый
-AngelScript вызвал сгенерированную привязку `Game.NativeStarterValue()` во
-время выполнения. Та же единица трансляции требует
-`FO_STARTER_PROJECT_DEPENDENCY=1`, поэтому компиляция также доказывает передачу
-server target `INTERFACE` через `FO_SERVER_LIBS`. Определение `ServerInitHook`
-подтверждает, что генерация кода находит необязательный hook движка и не
-создаёт для него пустую заглушку; этот hook регистрирует правило видимости
-существ. Самодостаточный runner отклоняет процесс, который работает
-дольше 60 секунд, завершается без любого маркера или создаёт несовместимые
-контракты `Metadata.fometa-server` и `Metadata.fometa-client`. Запечённые
-результаты должны содержать `script.remote-call.server.StarterPing` и
-`script.remote-call.client.StarterNotice`; это проверяет тот же формат
-`MetadataBaker`, который потребляет более полный генератор каталога
-`BuildTools/docs_metadata.py` на стороне движка, не создавая зависимости
-отдельного примера от этого инструмента документации. Маршрут Windows x64 был
-успешно выполнен 31 июля 2026 года. Эти standalone build routes являются
-opt-in local evidence и не входят в текущий обязательный workflow Engine.
+При ошибке последовательно проверьте три этапа.
 
-`FO_SERVER_LIBS` является текущим привязанным к ревизии integration state, а не
-helper-командой, объявленной в `BuildTools/cmake/ProjectInterface.json`.
-Проверяйте его заново при каждом изменении pin Engine.
+1. **Компиляция.** Для файла с ролью `SERVER` требуется `FO_STARTER_PROJECT_DEPENDENCY=1`.
+   Если определение не дошло до компилятора, проверьте зависимость `INTERFACE`
+   в `FO_SERVER_LIBS`. Список зависит от ревизии движка. При обновлении
+   проверьте его заново, поскольку `BuildTools/cmake/ProjectInterface.json`
+   его не гарантирует.
+2. **Привязка и вызов.** Число `42` попадает в журнал, когда AngelScript
+   вызывает сгенерированную привязку к методу C++ с меткой `ExportMethod`.
+   Успешная сборка сама по себе не подтверждает результат вызова.
+   Скрипт проверки даёт серверу 60 секунд на завершение, проверяет код
+   выхода и наличие всех трёх маркеров.
+3. **Удалённые вызовы.** Скрипт сравнивает `Metadata.fometa-server`
+   и `Metadata.fometa-client`. В обоих файлах должны совпадать описания
+   `script.remote-call.server.StarterPing` и `script.remote-call.client.StarterNotice`.
+   Так проверяются сигнатуры после сборки ресурсов. Для проверки соединения
+   перейдите к [MinimalMultiplayer](../MinimalMultiplayer/README.ru.md).
 
 ## Настройки и локальный ключ канала
 
-Неупакованный сервер стартует с нулевыми настройками: значения по умолчанию из
-`Settings.inc` не применяются, поэтому `FOnlineStarter.fomain` задаёт всё, что
-нужно запуску. У `Server.ProtoMapGridType` и `Server.MapInstanceGridType` нет
-допустимого нулевого значения. `ServerNetwork.ChannelSecretKey` обязателен,
-потому что каждое соединение, включая внутрипроцессные, работает через
-защищённый канал, даже в подконфигурации `StarterSmoke` с
-`ServerNetwork.DisableNetworking = True`.
+У неупакованного сервера начальные значения настроек нулевые. Значения из
+`Settings.inc` автоматически не применяются. Поэтому `FOnlineStarter.fomain`
+явно задаёт `Server.ProtoMapGridType` и `Server.MapInstanceGridType`, для
+которых ноль недопустим. Для защищённого канала, в том числе внутри процесса,
+серверу нужен `ServerNetwork.ChannelSecretKey`. Это требование действует
+и в `StarterSmoke` при `ServerNetwork.DisableNetworking = True`.
 
-Цель `ProvisionStarterChannelKey`, от которой зависит `BakeResources`,
-выполняет `Engine/BuildTools/secure_channel_key.py ensure-pair` и хранит
-временную пару `Workspace/StarterChannel.key` и `Workspace/StarterChannel.pub` в
-игнорируемом каталоге `Workspace/`. Конфигурация читает секрет во время работы
-через `$TARGET_FILE{Workspace/StarterChannel.key}`. Это локальная тестовая
-идентичность, а не рабочий ключ. `run_starter_smoke.py` останавливается с
-подсказкой, если ключа нет.
+Цель `BakeResources` зависит от `ProvisionStarterChannelKey`. Она вызывает
+`Engine/BuildTools/secure_channel_key.py ensure-pair` и хранит временную
+пару `Workspace/StarterChannel.key` и `Workspace/StarterChannel.pub` вне Git.
+При запуске сервер читает секрет через `$TARGET_FILE{Workspace/StarterChannel.key}`.
+Эти ключи предназначены только для локального теста. Если ключа нет,
+`run_starter_smoke.py` остановится с подсказкой.
 
 ## Намеренные ограничения
 
-Starter не включает `Config` baker, потому что распространяемая конфигурация
-требует полного явного набора настроек. Он также не импортирует все
-`CoreScripts` движка: клиентские базовые модули зависят от принадлежащих проекту
-настроек, enum и сгенерированных символов GUI. Это интеграционные контракты для
-последующих примеров, а не скрытые предварительные требования starter.
+Пример не включает сборщик `Config`, поскольку для поставки конфигурации
+нужен полный явный набор настроек. В пакет скриптов входят только файлы игры из `Scripts/`.
+Клиентские модули зависят от настроек игры, перечислений и сгенерированных
+символов интерфейса. Для первого запуска сервера они не нужны.
 
 ## Ручной checkout проекта
 
-Чтобы использовать scaffold без validation wrapper движка, скопируйте этот
-каталог в новый репозиторий и добавьте FOnline в `Engine/`. Выполните
-конфигурацию из корня проекта с подходящими платформе и хосту инструментами,
-соберите `BakeResources` и `FOSTART_ServerHeadless`, затем запустите
-сгенерированный headless-сервер с аргументами:
+Чтобы создать отдельный проект, скопируйте исходники примера и поместите
+выбранную ревизию FOnline в `Engine/`. Не копируйте локальную ссылку, результаты
+сборки и `Workspace/`. При добавлении подмодуля Git учтите правило `/Engine/`
+в `.gitignore` примера. Зависимости самого движка уже входят в его репозиторий.
+
+Запустите `validate.py`, как показано выше, или выполните из корня проекта
+пару команд для своей системы. В Windows версию Visual Studio выбирает CMake.
+
+```powershell
+cmake --preset windows
+cmake --build --preset windows-smoke
+```
+
+```bash
+cmake --preset linux
+cmake --build --preset linux-smoke
+```
+
+Пресет сборки запускает `RunStarterSmoke` в конфигурации Release.
+Чтобы после успешной сборки отладить только сервер, задайте рабочим каталогом
+`Build/windows` или `Build/linux`. Передайте `FOSTART_ServerHeadless`
+следующие аргументы, заменив `<project-root>` абсолютным путём к примеру.
 
 ```text
 -ApplyConfig <project-root>/FOnlineStarter.fomain -ApplySubConfig StarterSmoke
 ```
 
-Репозиторий движка содержит свои зависимости внутри и не имеет `.gitmodules`,
-поэтому пустой вывод `git submodule status` внутри `Engine/` ожидаем.
-
-После инициализации `Engine/` отдельный маршрут пресетов выглядит так:
-
-```bash
-# Debian/Ubuntu host prerequisites (first Linux run only)
-Engine/BuildTools/prepare-workspace.sh linux-packages
-
-# Cross-platform wrapper (Windows or Linux)
-python validate.py
-
-# Equivalent explicit commands
-# Windows
-cmake --preset windows
-cmake --build --preset windows-smoke
-
-# Linux
-cmake --preset linux
-cmake --build --preset linux-smoke
-```
-
-Workflows репозитория запускают ту же принадлежащую движку команду подготовки
-Linux перед проверкой, поэтому набор системных пакетов соответствует
-зафиксированной ревизии и не дублируется в YAML примера.
-
-Пресет Windows намеренно оставляет выбор генератора CMake: CMake выбирает самую
-новую установленную Visual Studio, тогда как фиксация `Visual Studio 17 2022`
-отклонила бы совместимые более новые версии. Пресеты собирают только
-headless-сервер и baker, необходимые для `RunStarterSmoke`; принадлежащие
-проекту пресеты клиента, mapper, редактора, упаковки и развёртывания относятся
-к последующим примерам. Не переименовывайте идентификаторы исходников и
-конфигурации по одному. Изменяйте `FO_DEV_NAME`, `FO_NICE_NAME`, имя файла
-`.fomain` и идентификаторы пакета или приложения вместе как одну операцию
-начальной настройки проекта.
-
-Проверенный первый урок —
-[Первый headless-проект FOnline](../../Docs/ru/tutorials/first-project.md).
+При переименовании проекта меняйте вместе `FO_DEV_NAME`, `FO_NICE_NAME`,
+`FO_MAIN_CONFIG`, имя файла `.fomain` и идентификаторы приложения или пакета.
+Начать с небольшой правки поможет [первый урок](../../Docs/ru/tutorials/first-project.md).

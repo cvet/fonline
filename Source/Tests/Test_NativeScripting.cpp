@@ -20,6 +20,7 @@
 #include "NativeScriptBackend.h"
 #include "NativeScriptBaker.h"
 #include "NativeScriptManifest.h"
+#include "NativeScriptValues.h"
 #include "NativeScripting.h"
 #include "RemoteCall.h"
 
@@ -813,6 +814,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
         // The hooks of the role get typed setters over lent entities, and value types keep the engine layout
         CHECK(api.find("void SetCritterVisibilityHook(Fn fn) const") != string::npos);
         CHECK(api.find("void SetViewMapItemVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("void SetInventoryItemVisibilityHook(Fn fn) const") != string::npos);
+        CHECK(api.find("Detail::LentEntity<Item> item {instance, args.Entities[0]};") != string::npos);
         CHECK(api.find("Detail::LentEntity<Critter> observer {instance, args.Entities[1]};") != string::npos);
         CHECK(api.find("mpos hex {.x = static_cast<int16_t>(args.Values[0]), .y = static_cast<int16_t>(args.Values[1])};") != string::npos);
         CHECK(api.find("static_assert(sizeof(mpos) == 4);") != string::npos);
@@ -849,6 +852,8 @@ TEST_CASE("NativeScriptGenerator", "[native][scripting]")
 
         // A mutable event argument is a reference that handlers change and the firing code reads back
         CHECK(api.find("[[nodiscard]] auto OnNativeTestRef() const -> GlobalEvent<int32_t, std::string&>;") != string::npos);
+        CHECK(api.find("auto OnStart() const -> Detail::EventView<void>;") != string::npos);
+        CHECK(api.find("auto OnFinish() const -> Detail::EventView<Critter>;") != string::npos);
 
         // An engine RefType is a reference-counted object class whose methods call through its own entry
         CHECK(api.find("class TimeEventContext : public RefObject") != string::npos);
@@ -1624,6 +1629,47 @@ TEST_CASE("NativeScriptReturnedEntityLists", "[native][scripting]")
     CHECK(probe.FreedUnderLock.has_value());
 }
 
+TEST_CASE("NativeScriptGlobalEventsUseAllArgumentSlots", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    EntityEventDesc full {.Name = "OnFull"};
+    vector<uint8_t> data {};
+    data_writer writer {data};
+
+    for (size_t i {0}; i < MAX_CALL_ARGS; i++) {
+        full.Args.emplace_back(ArgDesc {.Name = strex("arg{}", i).str(), .Type = engine.ResolveComplexType("int32")});
+        writer.write<int32_t>(numeric_cast<int32_t>(i));
+    }
+
+    EntityEventDesc over {full};
+    over.Args.emplace_back(ArgDesc {.Name = "extra", .Type = engine.ResolveComplexType("int32")});
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    int32_t id {numeric_cast<int32_t>(manifest.Events.size())};
+    manifest.Events.emplace_back(NativeScriptManifestEvent {.Id = id, .Owner = "Game", .IsGlobal = true, .Event = &full});
+    manifest.Events.emplace_back(NativeScriptManifestEvent {.Id = id + 1, .Owner = "Game", .IsGlobal = true, .Event = &over});
+    NativeScriptHost host {&engine, &settings, manifest};
+
+    size_t received {};
+    Entity::EventCallbackData observer {};
+    uintptr_t token {make_ptr(&received).as_uintptr()};
+    observer.SubscriptionPtr = token;
+    observer.Callback = [&received](FuncCallData& call) {
+        received = call.ArgsData.size();
+        return Entity::EventResult::ContinueChain;
+    };
+
+    engine.SubscribeEvent(full.Name, std::move(observer));
+    auto unsubscribe {scope_exit([&]() noexcept { engine.UnsubscribeEvent(full.Name, token); })};
+
+    CHECK_FALSE(host.FireEvent(&engine, id, data).Stopped);
+    CHECK(received == MAX_CALL_ARGS);
+    CHECK_THROWS_WITH(host.FireEvent(&engine, id + 1, data), Catch::Matchers::ContainsSubstring("too many arguments"));
+}
+
 TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
 {
     GlobalSettings settings {false};
@@ -1644,28 +1690,86 @@ TEST_CASE("NativeScriptMutableEventArgs", "[native][scripting]")
     NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
 
     // A handler with a chain result writes the result first and its mutable argument after it
-    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::High, [](int32_t base, std::string& label) -> NativeApi::EventResult {
-        label += std::to_string(base);
-        return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
-    });
-    (void)NativeApi::Detail::SubscribeEvent<int32_t, std::string&>(game, event->Id, NativeApi::EventPriority::Low, [](int32_t base, std::string& label) {
-        ignore_unused(base);
-        label += "v";
-    });
+    NativeApi::GlobalEvent<int32_t, std::string&> pulse {game, event->Id};
+    (void)pulse.Subscribe(
+        [](int32_t base, std::string& label) -> NativeApi::EventResult {
+            label += std::to_string(base);
+            return base < 0 ? NativeApi::EventResult::StopChain : NativeApi::EventResult::ContinueChain;
+        },
+        NativeApi::EventPriority::High);
+    uint64_t previous {pulse.Subscribe([](int32_t, std::string& label) { label += "v"; }, NativeApi::EventPriority::Low)};
+
+    SECTION("Retired tokens cannot cancel a later subscription")
+    {
+        pulse.Unsubscribe(previous);
+        uint64_t next {pulse.Subscribe([](int32_t, std::string& label) { label += "w"; })};
+        REQUIRE(next != previous);
+        pulse.Unsubscribe(previous);
+
+        std::string label {"x"};
+        CHECK_FALSE(pulse.Fire(3, label));
+        CHECK(label == "x3w");
+    }
+
+    SECTION("An exported event accepts subscribers and refuses a script producer at the host boundary")
+    {
+        auto start {std::ranges::find_if(manifest.Events, [](const NativeScriptManifestEvent& entry) { return entry.Owner == "Game" && entry.Event->Name == "OnStart"; })};
+        REQUIRE(start != manifest.Events.end());
+        REQUIRE(start->Event->Exported);
+        NativeApi::Detail::EventView<void> view {game, start->Id};
+        int32_t calls {};
+        uint64_t token {view.Subscribe([&calls] { calls++; })};
+
+        CHECK_THROWS_WITH(NativeApi::Detail::FireEvent<>(game, start->Id), Catch::Matchers::ContainsSubstring("Only the engine can fire"));
+        CHECK(calls == 0);
+
+        FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
+        CHECK(engine.FireEvent("OnStart", call) == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+        view.Unsubscribe(token);
+        CHECK(engine.FireEvent("OnStart", call) == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+    }
 
     SECTION("Every handler changes the argument in turn and the firing code reads the result back")
     {
         std::string label {"x"};
-        CHECK_FALSE(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, 7, label));
+        CHECK_FALSE(pulse.Fire(7, label));
         CHECK(label == "x7v");
     }
 
     SECTION("A stopped chain keeps the changes made before the stop")
     {
         std::string label {"x"};
-        CHECK(NativeApi::Detail::FireEvent<int32_t, std::string&>(game, event->Id, -1, label));
+        CHECK(pulse.Fire(-1, label));
         CHECK(label == "x-1");
     }
+}
+
+TEST_CASE("NativeScriptReturnedListsHoldTheirEntities", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    auto proto {safe_alloc::make_refcounted<ProtoItem>(engine.Hashes.to_hashed_string("NativeTestItem"), engine.GetPropertyRegistrar("Item"))};
+    nptr<Entity> entity {proto};
+    ptr<void> slot {make_ptr(entity.get_pp()).void_cast()};
+    int32_t key {1};
+    int32_t own_refs {proto->GetRefCount()};
+
+    // An export copies its own list into the storage and drops it, and only then the copy is encoded for the library
+    {
+        NativeScriptValueStorage storage {&engine, nullptr};
+        ptr<const DataAccessor> accessor {GetNativeScriptDataAccessor()};
+        accessor->AddArrayElement(storage.MakeOutput(engine.ResolveComplexType("Entity[]")), slot);
+        CHECK(proto->GetRefCount() == own_refs + 1);
+        accessor->AddDictElement(storage.MakeOutput(engine.ResolveComplexType("int32=>Entity")), make_ptr(&key).void_cast(), slot);
+        CHECK(proto->GetRefCount() == own_refs + 2);
+    }
+
+    CHECK(proto->GetRefCount() == own_refs);
 }
 
 TEST_CASE("NativeScriptRefTypes", "[native][scripting]")

@@ -22,7 +22,8 @@ public:
 
     // Refuses a second handler in the highest and in the lowest band
     [[nodiscard]] auto TryAdd(EventCallbackData&& callback) -> bool;
-    void Remove(uintptr_t subscription_ptr) noexcept;
+    void Remove(uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept;
+    void RemoveOwner(uintptr_t subscription_owner) noexcept;
     // Empties the list. What the handlers hold may subscribe again while it goes, so the caller lets go of them after its locks
     [[nodiscard]] auto Take() noexcept -> shared_ptr<const vector<EventCallbackData>>;
 
@@ -85,7 +86,7 @@ auto Entity::EventCallbackList::TryAdd(EventCallbackData&& callback) -> bool
     return true;
 }
 
-void Entity::EventCallbackList::Remove(uintptr_t subscription_ptr) noexcept
+void Entity::EventCallbackList::Remove(uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
 {
     shared_ptr<const vector<EventCallbackData>> replaced {};
     scoped_lock locker {_locker};
@@ -95,13 +96,34 @@ void Entity::EventCallbackList::Remove(uintptr_t subscription_ptr) noexcept
     }
 
     auto callbacks {safe_alloc::make_shared<vector<EventCallbackData>>(*_callbacks)};
-    auto it {std::ranges::find_if(*callbacks, [subscription_ptr](const EventCallbackData& cb) { return cb.SubscriptionPtr == subscription_ptr; })};
+    auto it {std::ranges::find_if(*callbacks, [subscription_ptr, subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner && cb.SubscriptionPtr == subscription_ptr; })};
 
     if (it == callbacks->end()) {
         return;
     }
 
     callbacks->erase(it);
+
+    bool empty {callbacks->empty()};
+    replaced = std::move(_callbacks);
+    _callbacks = std::move(callbacks);
+    _empty.store(empty, std::memory_order_release);
+}
+
+void Entity::EventCallbackList::RemoveOwner(uintptr_t subscription_owner) noexcept
+{
+    shared_ptr<const vector<EventCallbackData>> replaced {};
+    scoped_lock locker {_locker};
+
+    if (!_callbacks) {
+        return;
+    }
+
+    auto callbacks {safe_alloc::make_shared<vector<EventCallbackData>>(*_callbacks)};
+
+    if (std::erase_if(*callbacks, [subscription_owner](const EventCallbackData& cb) { return cb.SubscriptionOwner == subscription_owner; }) == 0) {
+        return;
+    }
 
     bool empty {callbacks->empty()};
     replaced = std::move(_callbacks);
@@ -304,18 +326,23 @@ void Entity::SubscribeEvent(string_view event_name, EventCallbackData&& callback
     }
 }
 
-void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr) noexcept
+void Entity::UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner) noexcept
 {
     if (auto callbacks {FindEventCallbacks(event_name)}) {
-        callbacks->Remove(subscription_ptr);
+        callbacks->Remove(subscription_ptr, subscription_owner);
     }
 }
 
-void Entity::UnsubscribeAllEvent(string_view event_name) noexcept
+void Entity::UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> subscription_owner) noexcept
 {
     if (auto callbacks {FindEventCallbacks(event_name)}) {
-        auto released {callbacks->Take()};
-        ignore_unused(released);
+        if (subscription_owner.has_value()) {
+            callbacks->RemoveOwner(subscription_owner.value());
+        }
+        else {
+            auto released {callbacks->Take()};
+            ignore_unused(released);
+        }
     }
 }
 

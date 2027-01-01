@@ -98,12 +98,12 @@ public:
     void SetContextSetupCallback(FO_LTA_NO_SCRIPTS function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> context_setup_callback);
     FO_LTA_RUNS_SCRIPTS auto RunContext(ptr<AngelScript::asIScriptContext> ctx, bool can_suspend, bool execution_reserved = false) -> bool;
     FO_LTA_RUNS_SCRIPTS void SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time);
-    FO_LTA_RUNS_SCRIPTS void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation);
 
     void SetDelayedScheduler(FO_LTA_NO_SCRIPTS DelayedScheduler scheduler) { _delayedScheduler = std::move(scheduler); }
 
 private:
     void CreateContext() FO_TSA_REQUIRES(_poolLocker);
+    FO_LTA_RUNS_SCRIPTS void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation);
 
     ptr<AngelScript::asIScriptEngine> _asEngine;
     ptr<BaseEngine> _engine;

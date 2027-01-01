@@ -251,6 +251,127 @@ TEST_CASE("MapSpriteListDrawOrder")
     }
 }
 
+TEST_CASE("MapSpriteListOrderAfterChanges")
+{
+    constexpr int32_t INITIAL_COUNT {400};
+    constexpr int32_t MAP_SIDE {200};
+    constexpr array<DrawOrderType, 5> DRAW_ORDERS {DrawOrderType::Tile, DrawOrderType::FlatItemAfterLight, DrawOrderType::Item, DrawOrderType::Critter, DrawOrderType::Roof};
+
+    struct ExpectedSprite
+    {
+        ptr<MapSprite> Sprite;
+        uint64_t OrderPos {};
+        int32_t Created {};
+    };
+
+    MapSpriteList list {};
+    vector<ExpectedSprite> expected {};
+    random_generator rnd {5112029};
+    int32_t created {0};
+
+    auto add_sprite {[&]() {
+        DrawOrderType draw_order {DRAW_ORDERS[rnd.next_below(numeric_cast<uint32_t>(DRAW_ORDERS.size()))]};
+        mpos hex {numeric_cast<mcoord_t>(rnd.next_between(0, MAP_SIDE - 1)), numeric_cast<mcoord_t>(rnd.next_between(0, MAP_SIDE - 1))};
+        int8_t sub_layer {numeric_cast<int8_t>(rnd.next_between(0, 2))};
+        expected.emplace_back(ExpectedSprite {.Sprite = AddTestSprite(list, draw_order, hex, sub_layer), .OrderPos = MapSpriteList::MakeDrawOrderPos(draw_order, hex, sub_layer), .Created = created++});
+    }};
+
+    auto remove_sprite {[&]() {
+        size_t index {rnd.next_below(numeric_cast<uint32_t>(expected.size()))};
+        expected[index].Sprite->Invalidate();
+        expected.erase(expected.begin() + numeric_cast<ptrdiff_t>(index));
+    }};
+
+    auto check_order {[&]() {
+        list.SortIfNeeded();
+        std::ranges::sort(expected, [](const ExpectedSprite& left, const ExpectedSprite& right) { return std::tie(left.OrderPos, left.Created) < std::tie(right.OrderPos, right.Created); });
+
+        const_span<unique_ptr<MapSprite>> sprites {list.GetActiveSprites()};
+        REQUIRE(sprites.size() == expected.size());
+        size_t misplaced {0};
+
+        for (size_t i {0}; i < sprites.size(); i++) {
+            ptr<const MapSprite> drawn {sprites[i]};
+            ptr<const MapSprite> wanted {expected[i].Sprite};
+
+            if (drawn != wanted || drawn->GetSortValue() != numeric_cast<uint32_t>(i)) {
+                misplaced++;
+            }
+        }
+
+        CHECK(misplaced == 0);
+    }};
+
+    for (int32_t i {0}; i < INITIAL_COUNT; i++) {
+        add_sprite();
+    }
+
+    check_order();
+
+    SECTION("FewReplacedSpritesReturnToTheirPlaces")
+    {
+        for (int32_t round {0}; round < 60; round++) {
+            for (int32_t i {rnd.next_between(0, 12)}; i > 0; i--) {
+                remove_sprite();
+            }
+            for (int32_t i {rnd.next_between(0, 12)}; i > 0; i--) {
+                add_sprite();
+            }
+
+            check_order();
+        }
+    }
+
+    SECTION("SpriteReplacedTwiceBeforeOneSort")
+    {
+        for (int32_t round {0}; round < 20; round++) {
+            for (int32_t i {0}; i < 6; i++) {
+                add_sprite();
+                size_t added {expected.size() - 1};
+                expected[added].Sprite->Invalidate();
+                expected.erase(expected.begin() + numeric_cast<ptrdiff_t>(added));
+                remove_sprite();
+                add_sprite();
+            }
+
+            check_order();
+        }
+    }
+
+    SECTION("ManyReplacedSprites")
+    {
+        for (int32_t i {0}; i < INITIAL_COUNT / 2; i++) {
+            remove_sprite();
+            add_sprite();
+        }
+
+        check_order();
+    }
+
+    SECTION("SortedByAnotherHexOfABodyStrip")
+    {
+        constexpr mpos BODY_HEX {150, 20};
+        constexpr mpos SORT_HEX {40, 160};
+        auto strip {AddTestSprite(list, DrawOrderType::Item, BODY_HEX, 0)};
+        list.SortIfNeeded();
+        strip->SetBodyStrip(-8, 8, SORT_HEX);
+        expected.emplace_back(ExpectedSprite {.Sprite = strip, .OrderPos = MapSpriteList::MakeDrawOrderPos(DrawOrderType::Item, SORT_HEX, 0), .Created = created++});
+
+        check_order();
+    }
+
+    SECTION("OnlyRemovedSprites")
+    {
+        while (expected.size() > 1) {
+            remove_sprite();
+            check_order();
+        }
+    }
+
+    list.Clear();
+    CHECK_FALSE(list.HasActiveSprites());
+}
+
 TEST_CASE("MapSpriteGroundBand")
 {
     constexpr mpos CORPSE_HEX {100, 100};
@@ -266,9 +387,9 @@ TEST_CASE("MapSpriteGroundBand")
         auto farther {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto origin {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto nearer {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {12, -17}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        farther->SetGroundBand(-1, -1, 1);
-        origin->SetGroundBand(0, -1, 1);
-        nearer->SetGroundBand(1, -1, 1);
+        farther->SetGroundBand(-1, -1, 1, -1);
+        origin->SetGroundBand(0, -1, 1, 0);
+        nearer->SetGroundBand(1, -1, 1, 1);
 
         // The outer bands are open, the middle one is one row ending at the lower edge of its hexes
         REQUIRE(origin->GetClipY().has_value());
@@ -308,12 +429,29 @@ TEST_CASE("MapSpriteGroundBand")
         CHECK(nearer->GetSortValue() < near_critter->GetSortValue());
     }
 
+    SECTION("RaisedBandKeepsItsRowsAndSortsBeforeTheStandingSpritesOfTheGivenRow")
+    {
+        MapSpriteList list {};
+        ipos32 field_offset {100, 40};
+        auto far_critter {list.AddSprite(DrawOrderType::Critter, FARTHER_ROW, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto wall {list.AddSprite(DrawOrderType::Item, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        auto raised {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
+        raised->SetGroundBand(-2, -2, 1, 0);
+        list.SortIfNeeded();
+
+        CHECK(far_critter->GetSortValue() < raised->GetSortValue());
+        CHECK(raised->GetSortValue() < wall->GetSortValue());
+        CHECK(raised->GetClipY()->second == HALF_HEX - LINE * 2);
+        CHECK_THROWS_AS(raised->SetGroundBand(-2, -2, 1, 1), VerificationException);
+        CHECK_THROWS_AS(raised->SetGroundBand(1, -2, 1, 0), VerificationException);
+    }
+
     SECTION("ElevationRaisesTheRange")
     {
         MapSpriteList list {};
         ipos32 field_offset {};
         auto band {list.AddSprite(DrawOrderType::GroundItem, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        band->SetGroundBand(0, -1, 1);
+        band->SetGroundBand(0, -1, 1, 0);
         int32_t ground_top {band->GetClipMapY()->first};
         band->SetElevation(20);
         int32_t raised {iround<int32_t>(std::cos(GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT) * 20.0f)};
@@ -331,7 +469,7 @@ TEST_CASE("MapSpriteGroundBand")
         CHECK(shifts.first == 0);
         CHECK(shifts.second == 0);
 
-        origin->SetGroundBand(0, 0, 0);
+        origin->SetGroundBand(0, 0, 0, 0);
         CHECK(origin->GetClipY()->first == std::numeric_limits<int32_t>::min());
         CHECK(origin->GetClipY()->second == std::numeric_limits<int32_t>::max());
         CHECK(origin->IsClipYOrigin());
@@ -346,10 +484,10 @@ TEST_CASE("MapSpriteGroundBand")
         auto top {list.AddSprite(DrawOrderType::GroundCritter, mpos {0, 0}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
         auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
 
-        CHECK_THROWS_AS(item->SetGroundBand(0, -1, 1), VerificationException);
-        CHECK_THROWS_AS(flat->SetGroundBand(0, -1, 1), VerificationException);
-        CHECK_THROWS_AS(top->SetGroundBand(-1, -1, 0), VerificationException);
-        CHECK_THROWS_AS(band->SetGroundBand(2, -1, 1), VerificationException);
+        CHECK_THROWS_AS(item->SetGroundBand(0, -1, 1, 0), VerificationException);
+        CHECK_THROWS_AS(flat->SetGroundBand(0, -1, 1, 0), VerificationException);
+        CHECK_THROWS_AS(top->SetGroundBand(-1, -1, 0, -1), VerificationException);
+        CHECK_THROWS_AS(band->SetGroundBand(2, -1, 1, 2), VerificationException);
         CHECK_FALSE(item->GetClipY().has_value());
         CHECK_FALSE(band->GetClipY().has_value());
     }
@@ -359,7 +497,7 @@ TEST_CASE("MapSpriteGroundBand")
         MapSpriteList list {};
         ipos32 field_offset {};
         auto band {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
-        band->SetGroundBand(1, -1, 1);
+        band->SetGroundBand(1, -1, 1, 1);
         band->Invalidate();
         auto replacement {list.AddSprite(DrawOrderType::GroundCritter, CORPSE_HEX, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
 
@@ -538,10 +676,15 @@ TEST_CASE("MapSpriteClipX")
     CHECK(sprite->GetClipMapX()->first == 112);
     CHECK(sprite->GetClipMapX()->second == std::numeric_limits<int32_t>::max());
 
+    sprite->SetClipX(-8, 8, mpos {101, 100}, mpos {99, 99});
+    CHECK(sprite->GetStripLightLeftHex() == mpos {101, 100});
+    CHECK(sprite->GetStripLightRightHex() == mpos {99, 99});
     sprite->ResetClipX();
     CHECK_FALSE(sprite->GetClipX().has_value());
+    CHECK_FALSE(sprite->GetStripLightLeftHex());
+    CHECK_FALSE(sprite->GetStripLightRightHex());
 
-    sprite->SetClipX(-8, 8);
+    sprite->SetClipX(-8, 8, mpos {101, 100}, mpos {99, 99});
     sprite->Invalidate();
 
     auto replacement {list.AddSprite(DrawOrderType::Item, mpos {100, 100}, ipos32 {}, &field_offset, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0)};
@@ -549,6 +692,8 @@ TEST_CASE("MapSpriteClipX")
     // Invalidate pushes this object onto the same LIFO pool AddSprite reads
     REQUIRE(replacement == sprite);
     CHECK_FALSE(replacement->GetClipX().has_value());
+    CHECK_FALSE(replacement->GetStripLightLeftHex());
+    CHECK_FALSE(replacement->GetStripLightRightHex());
 
     replacement->SetClipX(-8, 8);
     replacement->Invalidate();

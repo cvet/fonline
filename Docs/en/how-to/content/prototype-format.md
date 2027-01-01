@@ -12,6 +12,8 @@ FOnline prototypes are metadata-backed, named property sets baked separately for
 
 Use this guide for the authoring model, inheritance, references, migrations, and validation workflow. Use the generated [syntax reference](../../reference/prototype-format/syntax.md), [built-in property catalog](../../reference/prototype-format/properties.md), [validation rules](../../reference/prototype-format/validation.md), and [canonical JSON model](../../../generated/prototype-format.json) for exact declarations at the current engine revision.
 
+**Choose where the change belongs.** To rename an object for players, change its [text](text-and-localization.md) and keep `$Name` stable. To change one object on a [map](map-format.md), check which properties a placement may override. For an optional ability with instance state, follow [the data-driven item recipe](../mechanics/data-driven-item.md) from component declaration to restart.
+
 ## Contract status
 
 The prototype-format surface is `experimental` and revision-pinned. The engine owns:
@@ -59,7 +61,9 @@ The generated property catalog says whether the engine parser can load a key. It
 - `Source/Tests/Test_Properties.cpp`
 - `Source/Tests/Test_EntityProtos.cpp`
 - `Source/Tests/Test_ProtoManager.cpp`
+- `Source/Scripting/Managed/CoreScripts/ScriptFuncRegistration.cs`
 - `Source/Tests/Test_ProtoBaker.cpp`
+- `Source/Tests/Test_ProtoTextBaker.cpp`
 - `Source/Tests/Test_ServerMapOperations.cpp`
 - `Source/Tests/Test_AngelScriptServerMapOperations.cpp`
 
@@ -95,6 +99,8 @@ $Parent = BaseContainer
 NoBlock = false
 ```
 
+This example demonstrates replacement. To make an item passable, set **both** `NoBlock` and `ShootThru` to `True`. See the [blocking model](../../explanation/maps-and-movement.md#blocking-model).
+
 Use `key = value` for replacement and `key += value` only where appending text is part of the property's documented representation. A final backslash continues a logical line only when the character before it is a space or tab; the parser trims both physical lines and joins them with one space. `#` starts a comment outside quoted/escaped content.
 
 The reusable Engine no longer defines `Item.Count`, `Item.Stackable`, partial-count move/add/destroy overloads, or a built-in stack-change event. A game that needs fungible item stacks must declare its own count/stackability properties and own merge, split, transfer, destruction, synchronization, and notification rules in project scripts. Do not put the retired fields back into `.fopro` as custom-looking keys unless the project has explicitly declared matching metadata.
@@ -117,19 +123,20 @@ Directories and extensions are organization and discovery choices only. Never in
 
 `$Parent = ParentA ParentB` lists space-separated parents of the same resolved type. Parents may live in other files, but they must be present in the current pack input.
 
-The baker merges:
+Read the parent list from left to right. At each parent, visit its ancestors first and then apply that parent's own fields. Finally apply the child's fields. Each assignment replaces the previous value for that key. When several direct parents explicitly set the same field and the child omits it, the rightmost parent wins. The property merge ignores keys beginning with `$`.
 
-1. ancestors depth first;
-2. direct parents from left to right;
-3. the child last.
+The same ancestor may occur on both branches. With `Baking.AllowRepeatedProtoParents = True` (the default), apply it only on the first visit. With `False`, reject the repeated ancestor.
 
-Later values replace earlier values. Control keys beginning with `$` are not
-copied as properties. Among direct parents, the rightmost parent wins where both
-contribute the same key, and the child wins over all parents. An ancestor reached
-through several paths contributes only at its first reach;
-`Baking.AllowRepeatedProtoParents` (default `true`) skips later reaches, while
-`false` rejects the inheritance diamond. `ProtoBaker` and `ProtoTextBaker` use
-the same walk, so properties and `$Text` cannot diverge.
+| In `Source/Tests/Test_ProtoBaker.cpp` | Parents | Own `LightDistance` | Effective value |
+| --- | --- | --- | --- |
+| `DiamondBase` | None | 1 | 1 |
+| `DiamondVariant` | `DiamondBase` | 2 | 2 |
+| `DiamondOther` | `DiamondBase` | Unset | 1 |
+| `DiamondChild` | `DiamondVariant DiamondOther` | Unset | **2** |
+
+The test `AppliesRepeatedProtoParentOnce` shows why merging the parents' **effective** values would give the wrong answer. The second branch contributes no value of its own. If `DiamondOther` explicitly set `LightDistance = 1`, that assignment would win.
+
+`ProtoTextBaker` visits parents in the same order, but merges [text keys with language fallback](text-and-localization.md#prototype-text-fields). If the two bakers belong to different resource packs, include the parent and child sources in both packs.
 
 Keep inheritance shallow and capability-oriented. Prefer a small base that represents a stable authored concept over long visual or balance chains. Multiple inheritance is useful for orthogonal defaults, but overlapping parent fields make the result order-sensitive and should be made explicit in the child.
 
@@ -294,7 +301,11 @@ void Function(Map map, bool firstTime)
 void Function(Location location, bool firstTime)
 ```
 
-The property's `ScriptFuncType` metadata selects the exact signature. During server baking, `BaseBaker::ValidateProperties()` resolves every non-empty callback and rejects a missing function or mismatched signature. No callback attribute is required. Delegates are not valid persisted names.
+The property's `ScriptFuncType` metadata selects the exact signature. During server baking, `BaseBaker::ValidateProperties()` resolves every non-empty callback and rejects a missing function or mismatched signature. The signature check for these four init functions has no extra attribute test. The function still needs to be registered under that name. A delegate cannot be stored as the name.
+
+- In AngelScript the [tonic example](../mechanics/data-driven-item.md) declares the global function `DataDrivenItem::InitRemedy` without a marker.
+- In [Managed C#](../scripting/managed-csharp.md), mark the `internal static` method with `[ItemInit]`, `[CritterInit]`, `[MapInit]` or `[LocationInit]` to register it during `InitializeEarly`. The built-in registrar uses `TypeName::MethodName`, without the C# namespace. A correctly typed method alone will not register itself.
+- A static map fixture has a separate path. `MapManager::ReadStaticMap` binds `StaticScript` and `TriggerScript` for static items. Their checks require `ItemStatic` and `ItemTrigger` respectively. Use a dynamic placement for an ordinary item's initialization and lifetime.
 
 `CallInit` marks the entity initialized and fires the corresponding `Game.On*Init` event before invoking `InitScript`. A callback that destroys the entity prevents the later steps. A function name that cannot be resolved at runtime is a hard `ScriptException`; the engine does not silently skip it. The initialized flag is already set, so this remains the documented entity-lifecycle `Basic` guarantee rather than a rollback. An exception thrown by the script body itself is reported by `ScriptFunc::Call` and converted to a `false` result instead of propagating from the script body.
 

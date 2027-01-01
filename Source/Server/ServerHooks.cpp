@@ -7,6 +7,23 @@
 
 FO_BEGIN_NAMESPACE
 
+auto ServerHooks::CheckInventoryItemVisibility(ptr<const Item> item) const noexcept -> bool
+{
+    if (!_inventoryItemVisibility) {
+        return false;
+    }
+
+    bool visible {};
+
+    // Removal and destruction ask as well, and a project error must not stop them
+    safe_call([&] {
+        WorldChangeBan change_ban {};
+        visible = _inventoryItemVisibility(item);
+    });
+
+    return visible;
+}
+
 auto ServerHooks::CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> observer, ptr<const Critter> target) const -> CritterVisibilityMode
 {
     if (!_critterVisibility) {
@@ -52,6 +69,13 @@ void ServerHooks::SetCritterVisibility(string_view owner, CritterVisibilityFunc 
     FO_VERIFY_AND_THROW(func, "Server hook function is empty", "CritterVisibility", owner);
     Claim(_critterVisibilityOwner, "CritterVisibility", owner);
     _critterVisibility = std::move(func);
+}
+
+void ServerHooks::SetInventoryItemVisibility(string_view owner, InventoryItemVisibilityFunc func)
+{
+    FO_VERIFY_AND_THROW(func, "Server hook function is empty", "InventoryItemVisibility", owner);
+    Claim(_inventoryItemVisibilityOwner, "InventoryItemVisibility", owner);
+    _inventoryItemVisibility = std::move(func);
 }
 
 void ServerHooks::SetItemVisibility(string_view owner, ItemVisibilityFunc func)

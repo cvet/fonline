@@ -27,15 +27,25 @@ Regenerate from authoritative sources after Engine/game changes; review outputs 
 
 ## Classify the output first
 
-FOnline has three distinct generated layers:
+Start by deciding what you changed and which tool reads it. From the
+**game root**, use the configured build directory for the chosen preset.
+In commands below replace `<build-dir>` with that path, and use your
+project's configuration (the tutorials use Release).
 
-| Layer | Typical output | Owning input |
+| Change | First output to inspect | What must follow |
 |---|---|---|
-| Configure/code generation | build-tree `GeneratedSource/`, generated native bindings and internal config | CMake project interface, C++ tags/templates, project options |
-| Resource baking | `Baking/`, `Resources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
-| Documentation generation | `Docs/generated/`, `Docs/Site/Data/docs-site.json`, search/AI artifacts | source-backed interface models and `Docs/documentation-manifest.json` |
+| CMake option, registered C++ source or `ExportMethod` | `GeneratedSource/` in the CMake binary directory, including `EngineConfig.gen.h` and role bindings | Rebuild affected native targets and script consumers. [MinimalProject](../../tutorials/first-project.md) exercises the server export end to end |
+| A script property or remote call | Role-specific metadata from `MetadataBaker` | Recompile enabled script backends, rebake both sides together, check migration and run the interaction |
+| Prototype, map or localized string | Output of the responsible baker under `Baking.BakeOutput` | Check the consumer. [Changing a name](../../tutorials/first-content.md) touches the text pack even when the item identity is unchanged |
+| Package profile or distributed runtime | Selected configuration, resource packs and platform binaries in the [package](../release/packaging.md) | Run the packaged client/server pair on the target platform |
+| Engine documentation | Source-derived models and reference pages, then navigation, search and delivery artifacts | Run [documentation validation](../../contributing/documentation/) from the **Engine root** |
 
-Generated output is evidence, not an editing surface. Fix the source annotation, interface model, project config, generator, or authored asset, then regenerate.
+The build and output directories can differ. The standard script and bake
+targets run in `FO_OUTPUT_PATH`. A relative `Baking.BakeOutput` starts
+there, while pack input paths start at the owning config file.
+`MinimalMultiplayer` sets `FO_OUTPUT_PATH` to the CMake binary directory,
+so its Linux bake is in `Build/linux/Baking`. A runtime cache belongs to
+the running application and cannot substitute for these build outputs.
 
 <figure class="docs-diagram">
 <picture>
@@ -71,7 +81,12 @@ BuildPackages()
 FinalizeProjectGeneration()
 ```
 
-`SetupCodeGeneration()` reads Engine/project native sources, tags, templates and options. Script compilation and baking depend on `ForceCodeGeneration`; incremental baking cannot bypass native metadata generation.
+`SetupCodeGeneration()` registers native sources, templates, options and generator inputs.
+Native targets, script compilation and resource baking share `CodeGeneration`.
+When its inputs are current, the build checks for missing files and skips regenerating the C++ API.
+`ForceBakeResources` forces resource conversion. To regenerate native files explicitly,
+run `cmake --build <build-dir> --config RelWithDebInfo --target ForceCodeGeneration`
+before building consumers.
 
 Reconfigure after changing CMake options, source registration, stage hooks, generated templates, or the Engine pin. Build the smallest target that compiles the affected generated source.
 
@@ -103,7 +118,7 @@ For Managed C# projects:
 cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 ```
 
-`ManagedScriptBaker` follows `ForceCodeGeneration`, generates target API/`.gen.csproj`/`.gen.sln` and compiles assemblies without full baking. Delivery still requires `BakeResources`/`ForceBakeResources`: the `Managed` baker packs target assemblies and `ManagedRuntime/`. Fix generated C# at its native metadata, config, CoreScripts, analyzer or baker owner, then regenerate; see [Managed C#](../scripting/managed-csharp.md).
+`ManagedScriptBaker` follows `CodeGeneration`, generates target API/`.gen.csproj`/`.gen.sln` and compiles assemblies without full baking. Delivery still requires `BakeResources`/`ForceBakeResources`: the `Managed` baker packs target assemblies and `ManagedRuntime/`. Fix generated C# at its native metadata, config, CoreScripts, analyzer or baker owner, then regenerate; see [Managed C#](../scripting/managed-csharp.md).
 
 For Native C++ projects there is no separate compile target. The `NativeScript` baker runs during `BakeResources`, writes a CMake project into `NativeScript.GeneratedDir`, and builds one library per role. An executable that links such a library statically must be rebuilt after the bake; see [Native C++ Scripting](../scripting/native-cpp.md).
 
@@ -143,18 +158,31 @@ Baking/Metadata/Metadata.fometa-client
 Baking/Metadata/Metadata.fometa-mapper
 ```
 
-The server and client pair is consumed by runtime dynamic metadata registration and can also generate a project-owned remote-call catalog:
+After a successful [Minimal Multiplayer](../../tutorials/first-client.md)
+bake on Linux, run this from the example root to document the paired calls.
 
 ```bash
-python Engine/BuildTools/docs_metadata.py \
-  --metadata Baking/Metadata/Metadata.fometa-server \
-  --metadata Baking/Metadata/Metadata.fometa-client \
+python3 Engine/BuildTools/docs_metadata.py \
+  --metadata Build/linux/Baking/Metadata/Metadata.fometa-server \
+  --metadata Build/linux/Baking/Metadata/Metadata.fometa-client \
   --write
 ```
 
-Both sides must agree on every paired remote call, including each argument's `MaxBytes` and `MaxCount` limits. Every argument record ends with the count of its declared limits and a selector/value pair for each, such as `Item.MaxBytes 4096`; a value is a literal or a setting name. Do not reconstruct that catalog by parsing `.fos` or `.cs` with a second grammar; the baked metadata is authoritative.
+Expect six calls for the unchanged tutorial. The project owns the resulting
+`Docs/generated/project-remote-calls.json` and `Docs/generated/project-remote-calls.md`.
+Repeat the command with `--check` in place of `--write` to detect drift.
+In another project, substitute the actual bake paths from one build.
 
-Metadata changes can affect persistence, network synchronization, script bindings, content validation, and save compatibility even when native C++ compiles. Review the generated model and run a real bake plus the narrow runtime/test route.
+Both sides must agree on each [remote call](../../reference/scripting/remote-calls.md),
+including argument limits. Each argument record ends with the number of
+limits followed by one selector/value pair per limit (for example
+`Item.MaxBytes 4096`). A value may be a literal or a setting name.
+Read the baked contracts directly. A second parser over `.fos` or `.cs`
+would also have to reproduce preprocessing and role selection.
+
+Review [migration requirements](../migration/engine-upgrade.md) and run
+the affected gameplay path. Compilation alone cannot show whether a save
+can be restored or whether the peer receives the intended values.
 
 ## Regenerate documentation contracts
 

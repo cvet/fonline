@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Триггер, отправляющий персонажа на другую карту
-<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"82dd0786dcf7e35e84f469fe851b4dc1ce237a3d465f834bf306a7d780db2fc2"} -->
+<!-- docs-translation: {"document_id":"recipe-map-transition","locale":"ru","source_path":"Docs/en/how-to/mechanics/map-transition.md","source_sha256":"9ee7fced8a18a6f7f05c529347be8563b58f5ce9e2c2697b28eb3498e5e59275"} -->
 Этот рецепт строит площадку выхода: статический предмет на полу одной карты, который отправляет каждое наступившее на него существо на гекс другой карты. Площадка несёт пункт назначения как данные, а ключ может её запирать. Перенос нельзя выполнять внутри callback триггера: движок вызывает триггер, когда покрыта только карта, по которой идёт существо; рецепт запускает time event с нулевой задержкой, который покрывает существо, обе карты и локацию назначения и только потом вызывает `TransferToMap`. Песочница хранит вариант с переносом внутри триггера как отрицательный контроль и показывает его сбой.
 
 | Backend | Статус |
@@ -116,7 +116,7 @@ void OnExitPad(Critter cr, StaticItem pad, bool entered, mdir dir)
     }
 
     // The rule reads only the critter and the immutable pad data, so it needs no further cover
-    if (pad.ExitNeedsKey && cr.GetItem(KeyPid) == null) {
+    if (pad.ExitNeedsKey && cr.GetItems(KeyPid).length() == 0) {
         Game.Log("map_transition_refused reason=no_key critter=" + cr.Id.value);
         return;
     }

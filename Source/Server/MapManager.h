@@ -84,6 +84,7 @@ public:
     void AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size);
 
 private:
+    using ItemPlacements = vector<refcount_ptr<const StaticItem>>;
     using PendingStaticMap = std::shared_future<shared_ptr<const StaticMap>>;
     using StaticMapRead = std::promise<shared_ptr<const StaticMap>>;
 
@@ -106,12 +107,19 @@ private:
     FO_LTA_RUNS_SCRIPTS auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     FO_LTA_RUNS_SCRIPTS void GenerateMapContent(ptr<Map> map);
-    FO_LTA_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    FO_LTA_RUNS_SCRIPTS auto SelectMapItems(ptr<Map> map) -> ItemPlacements;
+    void CheckDynamicSelection(ptr<const Map> map, const_span<ptr<StaticItem>> selected_items) const;
+    void ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> offered_items, const_span<ptr<StaticItem>> selected_items);
+    FO_LTA_RUNS_SCRIPTS auto SpawnContent(ptr<Map> map, shared_ptr<const StaticMap> source, hstring source_pid, const ItemPlacements& placements, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    auto LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<const StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<const StaticMap>;
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
     void FailStaticMapRead(ptr<const ProtoMap> proto, shared_ptr<StaticMapRead> read_promise, std::exception_ptr error);
+    void RetainStaticItems(const_span<refcount_ptr<const StaticItem>> items);
+    void EndStaticMapUse() noexcept;
+    auto AddNewMap(ptr<const ProtoMap> proto, ptr<Location> loc) -> refcount_ptr<Map>;
     FO_LTA_RUNS_SCRIPTS void DestroyMapContent(ptr<Map> map);
     FO_LTA_RUNS_SCRIPTS void DestroyMapInternal(FO_LTA_OWNS_DESTRUCTION ptr<Map> map);
 
@@ -120,6 +128,11 @@ private:
     std::atomic<uint64_t> _offMapGroupRevision {};
     mutable mutex _staticMapsLock {};
     unordered_map<ptr<const ProtoMap>, StaticMapEntry> _staticMaps FO_TSA_GUARDED_BY(_staticMapsLock) {};
+    // Uses of static map content that no registered map stands for, a choice that comes back from scripts as plain pointers
+    // among them
+    std::atomic<int32_t> _staticMapUses {};
+    // Runtime copies that left their maps during such a use
+    vector<refcount_ptr<const StaticItem>> _retainedStaticItems FO_TSA_GUARDED_BY(_staticMapsLock) {};
 };
 
 FO_END_NAMESPACE

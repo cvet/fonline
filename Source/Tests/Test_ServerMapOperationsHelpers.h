@@ -1542,6 +1542,17 @@ namespace MapOpsTest
         map.RemoveStaticItem(unknownId);
     }
 
+    void TestStaticItemWriteThrows()
+    {
+        ProtoMap? mapProto = Game.GetProtoMap("StaticMap".hstr());
+        if (mapProto is null) {
+            return;
+        }
+
+        StaticItem item = Game.GetStaticItemsForProtoMap(mapProto)[0];
+        item.SetAsInt(ItemProperty::LightDistance, item.GetAsInt(ItemProperty::LightDistance) + 1);
+    }
+
     int TestGameStaticMapQueries()
     {
         ProtoMap? mapProto = Game.GetProtoMap("TestMap".hstr());
@@ -2431,9 +2442,6 @@ namespace MapOpsTest
 
     // ========== Reentrant map events ==========
 
-    // The engine names only the Inventory and Outside slots; the default slot settings enable single-item slot 1
-    const CritterItemSlot TestMainSlot = CritterItemSlot(1);
-
     int ReentrantEventMode = 0;
     ident ReentrantTargetCrId = ZERO_IDENT;
     ident ReentrantOtherCrId = ZERO_IDENT;
@@ -2461,9 +2469,8 @@ namespace MapOpsTest
     int ReentrantItemAppearedCalls = 0;
     int ReentrantItemDisappearedCalls = 0;
     int ReentrantItemChangedCalls = 0;
-    int ReentrantCritterItemMovedCalls = 0;
-    int ReentrantOtherCritterItemMovedFromInventoryCalls = 0;
-    int ReentrantOtherCritterItemMovedFromMainCalls = 0;
+    int ReentrantInventoryCalls = 0;
+    int ReentrantPeerRemovalCalls = 0;
     int ReentrantCritterWalkCalls = 0;
     int ReentrantOtherCritterWalkCalls = 0;
     int ReentrantNestedTransferCaught = 0;
@@ -2505,9 +2512,8 @@ namespace MapOpsTest
         ReentrantItemAppearedCalls = 0;
         ReentrantItemDisappearedCalls = 0;
         ReentrantItemChangedCalls = 0;
-        ReentrantCritterItemMovedCalls = 0;
-        ReentrantOtherCritterItemMovedFromInventoryCalls = 0;
-        ReentrantOtherCritterItemMovedFromMainCalls = 0;
+        ReentrantInventoryCalls = 0;
+        ReentrantPeerRemovalCalls = 0;
         ReentrantCritterWalkCalls = 0;
         ReentrantOtherCritterWalkCalls = 0;
         ReentrantNestedTransferCaught = 0;
@@ -2914,71 +2920,54 @@ namespace MapOpsTest
     }
 
     [[Event]]
-    void OnReentrantCritterItemMoved(Critter cr, Item item, CritterItemSlot fromSlot)
+    void OnReentrantItemInvIn(Critter cr, Item item)
     {
-        if (ReentrantEventMode == 27) {
-            if (item.Id == ReentrantOtherItemId) {
-                if (fromSlot == CritterItemSlot::Inventory) {
-                    ReentrantOtherCritterItemMovedFromInventoryCalls++;
-                }
-                else if (fromSlot == TestMainSlot) {
-                    ReentrantOtherCritterItemMovedFromMainCalls++;
-                }
-            }
-            else if (item.Id == ReentrantTargetItemId) {
-                ReentrantCritterItemMovedCalls++;
-
-                Item? movedItem = Game.GetItem(ReentrantOtherItemId);
-                Map? targetMap = Game.GetMap(ReentrantTargetMapId);
-
-                if (movedItem !is null && targetMap !is null) {
-                    Game.MoveItem(movedItem, targetMap, mpos(52, 50));
-                }
-            }
-
+        if (item.Id != ReentrantTargetItemId || item.CritterId != cr.Id || cr.GetItem(item.Id) !is item) {
             return;
         }
-        if (ReentrantEventMode == 28) {
-            if (item.Id == ReentrantTargetItemId && fromSlot == CritterItemSlot::Outside) {
-                ReentrantCritterItemMovedCalls++;
 
+        ReentrantInventoryCalls++;
+
+        if (ReentrantEventMode == 28) {
+            Map? targetMap = Game.GetMap(ReentrantTargetMapId);
+
+            if (targetMap !is null) {
+                Game.MoveItem(item, targetMap, mpos(52, 50));
+            }
+        }
+        else if (ReentrantEventMode == 27 || ReentrantEventMode == 36) {
+            Item? peer = cr.GetItem(ReentrantOtherItemId);
+
+            if (peer is null) {
+                return;
+            }
+
+            if (ReentrantEventMode == 27) {
                 Map? targetMap = Game.GetMap(ReentrantTargetMapId);
 
                 if (targetMap !is null) {
-                    Game.MoveItem(item, targetMap, mpos(52, 50));
+                    Game.MoveItem(peer, targetMap, mpos(52, 50));
                 }
             }
-
-            return;
-        }
-        if (ReentrantEventMode == 36) {
-            if (item.Id == ReentrantTargetItemId) {
-                ReentrantCritterItemMovedCalls++;
-
-                Item? victim = Game.GetItem(ReentrantOtherItemId);
-
-                if (victim !is null) {
-                    Game.DestroyItem(victim);
-                }
+            else {
+                Game.DestroyItem(peer);
             }
-            else if (item.Id == ReentrantOtherItemId) {
-                ReentrantOtherCritterItemMovedFromInventoryCalls++;
-            }
+        }
+    }
 
+    [[Event]]
+    void OnReentrantItemInvOut(Critter cr, Item item)
+    {
+        if (item.CritterId != ZERO_IDENT || item.Ownership != ItemOwnership::Nowhere || cr.GetItem(item.Id) !is null) {
             return;
         }
 
-        if (item.Id != ReentrantTargetItemId) {
-            return;
+        if (item.Id == ReentrantOtherItemId) {
+            ReentrantPeerRemovalCalls++;
         }
-
-        ReentrantCritterItemMovedCalls++;
-
-        if (ReentrantEventMode == 12) {
+        else if (item.Id == ReentrantTargetItemId && ReentrantEventMode == 12) {
+            ReentrantInventoryCalls++;
             Game.DestroyItem(item);
-        }
-        else if (ReentrantEventMode == 13) {
-            Game.DestroyCritter(cr);
         }
     }
 
@@ -4103,7 +4092,7 @@ namespace MapOpsTest
     }
 
  )" + R"(
-    int TestCritterItemMovedEventMayDestroyItem()
+    int TestInventoryRemovalMayDestroyItem()
     {
         ResetReentrantEventState();
 
@@ -4123,11 +4112,11 @@ namespace MapOpsTest
         ReentrantTargetItemId = itemId;
         ReentrantEventMode = 12;
 
-        Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
+        Game.OnItemInvOut.Subscribe(OnReentrantItemInvOut);
 
         Item? moved = Game.MoveItem(item, map, mpos(51, 50));
 
-        if (ReentrantCritterItemMovedCalls != 1) return -5;
+        if (ReentrantInventoryCalls != 1) return -5;
         if (moved !is null) return -6;
         if (Game.GetItem(itemId) !is null) return -7;
         if (map.GetItem(itemId) !is null) return -8;
@@ -4136,7 +4125,7 @@ namespace MapOpsTest
         return 0;
     }
 
-    int TestCritterItemMovedAddEventMayMoveItemAway()
+    int TestInventoryAddMayMoveItemAway()
     {
         ResetReentrantEventState();
 
@@ -4157,7 +4146,7 @@ namespace MapOpsTest
         ReentrantTargetMapId = map.Id;
         ReentrantEventMode = 28;
 
-        Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
+        Game.OnItemInvIn.Subscribe(OnReentrantItemInvIn);
 
         bool caught = false;
 
@@ -4168,7 +4157,7 @@ namespace MapOpsTest
             caught = true;
         }
 
-        if (ReentrantCritterItemMovedCalls != 1) return -5;
+        if (ReentrantInventoryCalls != 1) return -5;
         if (!caught) return -6;
         if (map.GetItem(itemId) is null) return -7;
         if (receiver.GetItem(itemId) !is null) return -8;
@@ -4177,7 +4166,7 @@ namespace MapOpsTest
         return 0;
     }
 
-    int TestCritterItemMovedSwapEventMayMoveOriginalItem()
+    int TestInventoryAddMayMutatePeer(bool destroyPeer)
     {
         ResetReentrantEventState();
 
@@ -4190,75 +4179,49 @@ namespace MapOpsTest
         Critter cr = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0));
         if (cr is null) return -3;
 
-        Item equipped = cr.AddItem("TestItem".hstr());
-        Item moving = cr.AddItem("TestItem2".hstr());
-        if (equipped is null || moving is null) return -4;
+        Item incoming = map.AddItem(mpos(51, 50), "TestItem".hstr());
+        Item peer = cr.AddItem("TestItem2".hstr());
+        if (incoming is null || peer is null) return -4;
 
-        cr.ChangeItemSlot(equipped.Id, TestMainSlot);
-        if (equipped.CritterSlot != TestMainSlot) return -5;
-        if (moving.CritterSlot != CritterItemSlot::Inventory) return -6;
-
-        ident equippedId = equipped.Id;
-        ident movingId = moving.Id;
-        ReentrantTargetItemId = equippedId;
-        ReentrantOtherItemId = movingId;
+        ident peerId = peer.Id;
+        ReentrantTargetItemId = incoming.Id;
+        ReentrantOtherItemId = peerId;
         ReentrantTargetMapId = map.Id;
-        ReentrantEventMode = 27;
+        ReentrantEventMode = destroyPeer ? 36 : 27;
 
-        Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
+        Game.OnItemInvIn.Subscribe(OnReentrantItemInvIn);
+        Game.OnItemInvOut.Subscribe(OnReentrantItemInvOut);
 
-        cr.ChangeItemSlot(moving.Id, TestMainSlot);
+        Item? added = Game.MoveItem(incoming, cr);
 
-        if (ReentrantCritterItemMovedCalls != 1) return -7;
-        if (ReentrantOtherCritterItemMovedFromMainCalls != 1) return -8;
-        if (ReentrantOtherCritterItemMovedFromInventoryCalls != 1) return -9;
-        if (map.GetItem(movingId) is null) return -10;
-        if (cr.GetItem(movingId) !is null) return -11;
-        if (equipped.CritterSlot != CritterItemSlot::Inventory) return -12;
+        if (added !is incoming || cr.GetItem(incoming.Id) !is incoming) return -5;
+        if (map.GetItem(incoming.Id) !is null) return -6;
+        if (ReentrantInventoryCalls != 1) return -7;
+        if (ReentrantPeerRemovalCalls != 1) return -8;
+        if (cr.GetItem(peerId) !is null) return -9;
+        if (cr.GetItems().length() != 1) return -10;
+
+        if (destroyPeer) {
+            if (Game.GetItem(peerId) !is null) return -11;
+            if (map.GetItem(peerId) !is null) return -12;
+        }
+        else {
+            if (Game.GetItem(peerId) !is peer || map.GetItem(peerId) !is peer) return -13;
+            if (peer.Ownership != ItemOwnership::MapHex || peer.CritterId != ZERO_IDENT) return -14;
+        }
 
         Game.DestroyLocation(loc);
         return 0;
     }
 
-    int TestCritterItemMovedSwapEventMayDestroyOriginalItem()
+    int TestInventoryAddMayMovePeer()
     {
-        ResetReentrantEventState();
+        return TestInventoryAddMayMutatePeer(false);
+    }
 
-        Location loc = CreateTestLocation();
-        if (loc is null) return -1;
-
-        Map map = loc.GetMapByIndex(0);
-        if (map is null) return -2;
-
-        Critter cr = map.AddCritter("TestCritter".hstr(), mpos(50, 50), mdir(0));
-        if (cr is null) return -3;
-
-        Item equipped = cr.AddItem("TestItem".hstr());
-        Item moving = cr.AddItem("TestItem2".hstr());
-        if (equipped is null || moving is null) return -4;
-
-        cr.ChangeItemSlot(equipped.Id, TestMainSlot);
-        if (equipped.CritterSlot != TestMainSlot) return -5;
-        if (moving.CritterSlot != CritterItemSlot::Inventory) return -6;
-
-        ident equippedId = equipped.Id;
-        ident movingId = moving.Id;
-        ReentrantTargetItemId = equippedId;
-        ReentrantOtherItemId = movingId;
-        ReentrantEventMode = 36;
-
-        Game.OnCritterItemMoved.Subscribe(OnReentrantCritterItemMoved);
-
-        cr.ChangeItemSlot(moving.Id, TestMainSlot);
-
-        if (ReentrantCritterItemMovedCalls != 1) return -7;
-        if (ReentrantOtherCritterItemMovedFromInventoryCalls != 1) return -8;
-        if (Game.GetItem(movingId) !is null) return -9;
-        if (cr.GetItem(movingId) !is null) return -10;
-        if (equipped.CritterSlot != CritterItemSlot::Inventory) return -11;
-
-        Game.DestroyLocation(loc);
-        return 0;
+    int TestInventoryAddMayDestroyPeer()
+    {
+        return TestInventoryAddMayMutatePeer(true);
     }
 
  )" + R"(
@@ -4983,9 +4946,12 @@ namespace MapOpsTest
         return std::move(rig.Outputs.at("StaticMap.fomap-bin-server"));
     }
 
+    // Item 34 of the content map, inside of its item 33
+    inline constexpr string_view CONTENT_MAP_INNER_ITEM {"[$Name/Item]\n$Id = 34\n$Proto = TestItem\nOwnership = ItemContainer\nContainerId = 33\n"};
+
     // A 16x16 map to load into other maps: critter 11 at 6 7, blocking static item 31 at 2 3, hidden static item 32 at
-    // 15 15, dynamic item 33 at 4 5 that reaches over to 9 5, and item 34 inside of it
-    inline auto MakeContentMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& critter_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_static_item_blob, const vector<uint8_t>& client_static_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
+    // 15 15, and dynamic item 33 at 4 5 that reaches over to 9 5
+    inline auto MakeContentMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& critter_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_static_item_blob, const vector<uint8_t>& client_static_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob, string_view extra_items) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
         BakerTests::OverrideSetting(rig.Settings.Baking.ProtoFileExtensions, vector<string> {"fopro", "fomap"});
@@ -5011,30 +4977,26 @@ namespace MapOpsTest
 
         rig.AddBakedFile("ContentMapScripts.fos-bin-server", script_blob);
 #endif
-        rig.AddSourceFile("ContentMap.fomap",
-            "[ProtoMap]\n"
-            "$Name = ContentMap\n"
-            "[$Name/Critter]\n"
-            "$Id = 11\n"
-            "$Proto = TestStaticCritter\n"
-            "Hex = 6 7\n"
-            "[$Name/Item]\n"
-            "$Id = 31\n"
-            "$Proto = TestStaticItem\n"
-            "Hex = 2 3\n"
-            "[$Name/Item]\n"
-            "$Id = 32\n"
-            "$Proto = TestStaticHiddenItem\n"
-            "Hex = 15 15\n"
-            "[$Name/Item]\n"
-            "$Id = 33\n"
-            "$Proto = TestMeshItem\n"
-            "Hex = 4 5\n"
-            "[$Name/Item]\n"
-            "$Id = 34\n"
-            "$Proto = TestItem\n"
-            "Ownership = ItemContainer\n"
-            "ContainerId = 33\n");
+        string source {"[ProtoMap]\n"
+                       "$Name = ContentMap\n"
+                       "[$Name/Critter]\n"
+                       "$Id = 11\n"
+                       "$Proto = TestStaticCritter\n"
+                       "Hex = 6 7\n"
+                       "[$Name/Item]\n"
+                       "$Id = 31\n"
+                       "$Proto = TestStaticItem\n"
+                       "Hex = 2 3\n"
+                       "[$Name/Item]\n"
+                       "$Id = 32\n"
+                       "$Proto = TestStaticHiddenItem\n"
+                       "Hex = 15 15\n"
+                       "[$Name/Item]\n"
+                       "$Id = 33\n"
+                       "$Proto = TestMeshItem\n"
+                       "Hex = 4 5\n"};
+        source += extra_items;
+        rig.AddSourceFile("ContentMap.fomap", source);
 
         MapBaker baker {rig.MakeContext("Maps")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "ContentMap.fomap-bin-server");
@@ -5090,7 +5052,7 @@ namespace MapOpsTest
         return BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, type_name, item_protos);
     }
 
-    // A 50x50 map with the geometry-only static item 41 at 20 20 facing 60
+    // A 50x50 map with two geometry-only items facing 60: the static item 41 at 20 20 and the dynamic item 42 at 30 30
     inline auto MakeGeometryStaticMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
@@ -5122,6 +5084,11 @@ namespace MapOpsTest
             "$Id = 41\n"
             "$Proto = TestGeometryStaticItem\n"
             "Hex = 20 20\n"
+            "Dir = 60\n"
+            "[$Name/Item]\n"
+            "$Id = 42\n"
+            "$Proto = TestGeometryItem\n"
+            "Hex = 30 30\n"
             "Dir = 60\n");
 
         MapBaker baker {rig.MakeContext("Maps")};
@@ -5131,7 +5098,7 @@ namespace MapOpsTest
         return std::move(rig.Outputs.at("GeometryMap.fomap-bin-server"));
     }
 
-    inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false) -> FileSystem
+    inline auto MakeResources(msize test_map_size = msize {200, 200}, bool with_trigger_bench = false, string_view extra_content_items = CONTENT_MAP_INNER_ITEM) -> FileSystem
     {
         auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
 
@@ -5202,7 +5169,7 @@ namespace MapOpsTest
             auto trigger_bench_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "TriggerBench", msize {TriggerBenchSide, TriggerBenchSide})};
             trigger_bench_fomap_blob = MakeTriggerBenchMapBlob(metadata_blob, static_item_blob, static_item_client_blob, trigger_bench_proto_blob, trigger_bench_client_proto_blob);
         }
-        auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob)};
+        auto content_fomap_blob {MakeContentMapBlob(metadata_blob, static_critter_blob, item_blob, item_client_blob, static_item_blob, static_item_client_blob, content_map_proto_blob, content_map_client_proto_blob, extra_content_items)};
         auto geometry_map_proto_blob {MakeMapProtoBlob(proto_engine, map_type, "GeometryMap", msize {50, 50})};
         auto geometry_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "GeometryMap", msize {50, 50})};
         auto geometry_fomap_blob {MakeGeometryStaticMapBlob(metadata_blob, geometry_item_blob, geometry_item_client_blob, geometry_map_proto_blob, geometry_map_client_proto_blob)};
@@ -5264,7 +5231,8 @@ namespace MapOpsTest
 
     inline auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
     {
-        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources());
+        // A critter sees another within its look distance
+        return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources(), std::nullopt, [](ServerHooks& hooks) { hooks.SetCritterVisibility("MapOperationsTest", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); });
     }
 }
 

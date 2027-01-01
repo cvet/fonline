@@ -447,16 +447,16 @@ def ban_findings(program: Program) -> Iterable[Finding]:
             text = f"{function['name']} reaches {proof.path(change)}"
 
             if asker == NOBODY:
-                yield _finding(function["path"], change, f"{text} below a WorldChangeBan of its own; end the ban before the change")
+                yield _finding(function["path"], function["name"], change, f"{text} below a WorldChangeBan of its own; end the ban before the change")
             elif asker == UNJUDGED:
                 message = f"{function['name']} hands on {change.name}; write a callback here that asks WorldChangeBan::VerifyInactive, because it may run below a ban"
-                yield _finding(function["path"], change, message)
+                yield _finding(function["path"], function["name"], change, message)
             elif asker == ITSELF and proof.must_ask(usr):
-                yield _finding(function["path"], change, f"{text} before WorldChangeBan::VerifyInactive; ask here, because {proof.must_ask(usr)} may call it below a ban")
+                yield _finding(function["path"], function["name"], change, f"{text} before WorldChangeBan::VerifyInactive; ask here, because {proof.must_ask(usr)} may call it below a ban")
             elif asker in unit.lambdas and not asker.endswith("~"):
                 message = f"a callback of {text} before WorldChangeBan::VerifyInactive; ask in the callback, because whoever gets it may call it below a ban"
-                yield _finding(unit.lambdas[asker]["path"], change, message)
+                yield _finding(unit.lambdas[asker]["path"], function["name"], change, message)
 
 
-def _finding(path: str, change: Change, message: str) -> Finding:
-    return Finding(path, change.line, "error", UNGUARDED_CHANGE, message)
+def _finding(path: str, name: str, change: Change, message: str) -> Finding:
+    return Finding(path, change.line, "error", UNGUARDED_CHANGE, message, name)

@@ -480,7 +480,8 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             }
 
             move.Write(ipos16 {});
-            move.Write<uint32_t>(1);
+            move.Write<uint32_t>(1); // Order number
+            move.Write<uint32_t>(0); // Known refusals
             move.Write(lease_distance);
             move.Write(move_stamp);
             move.EndMsg();
@@ -521,6 +522,8 @@ TEST_CASE("ServerRejectsForgedGameplayMessagesWithoutExceptionReport")
             }
 
             if (msg == NetMessage::SendStopCritterMove) {
+                dir.Write<uint32_t>(1); // Order number
+                dir.Write<uint32_t>(0); // Known refusals
                 dir.Write(now_ms);
             }
 
@@ -1252,18 +1255,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
     REQUIRE(published_bytes);
     string final_pack {strex(writable).combine_path("Resources").combine_path("Art.fores").str()};
 
-    std::mutex log_locker {};
-    vector<string> log_lines {};
-    logging::set_callback("updater-slow-link", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
-        std::scoped_lock locker {log_locker};
-        log_lines.emplace_back(message);
-    });
-    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("updater-slow-link", {}); })};
-
-    auto count_log_lines {[&](string_view part) {
-        std::scoped_lock locker {log_locker};
-        return std::ranges::count_if(log_lines, [part](const string& line) { return line.find(part) != string::npos; });
-    }};
+    UpdaterLogProbe log_probe {"updater-slow-link"};
 
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     GlobalSettings server_settings {MakeServerTestSettings(port)};
@@ -1313,6 +1305,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
 
     // A client frame acknowledges at most a couple of packets, so the pack needs seconds: several ping intervals
     for (int32_t i {0}; i < 3000 && !finished; i++) {
+        log_probe.MarkClientFrame();
         finished = updater.Process();
 
         if (!finished) {
@@ -1326,7 +1319,7 @@ TEST_CASE("ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals")
 
     // Each ping must pass between the responses instead of waiting behind the whole pack
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(count_log_lines("ping timeout") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("ping timeout") == 0);
     CHECK(fs::read_file(final_pack) == published_bytes);
 }
 
@@ -1364,6 +1357,7 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
 
     // The link collapses in the middle of the pack: even the smallest response now outlasts both watchdogs
     while (!finished && nanotime::now() < deadline) {
+        log_probe.MarkClientFrame();
         finished = updater.Process();
 
         if (!finished) {
@@ -1374,8 +1368,8 @@ TEST_CASE("ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse")
 
     REQUIRE(finished);
     CHECK(updater.GetResult() == UpdaterResult::ResourcesReady);
-    CHECK(log_probe.CountLines("timeout from host") == 0);
-    CHECK(log_probe.CountLines("connection lost, reconnecting") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("timeout from host") == 0);
+    CHECK(log_probe.CountLinesDuringDownload("connection lost, reconnecting") == 0);
     CHECK(fs::read_file(fixture.GetFinalPackPath()) == fixture.GetPublishedBytes());
 }
 
@@ -1509,6 +1503,12 @@ TEST_CASE("ClientAnswersTcpPingsBehindDeferredMapMessages")
     failed = false;
     (void)client->Hashes.resolve_hash(probed.as_hash(), &failed);
     CHECK_FALSE(failed);
+
+    // The pings have shown the usual transit of the link. A message about something older says how old it is: the server
+    // answers for its own stamps, so the whole time counts
+    timespan late_time {connection->RegisterSenderTime((nanotime::now() - std::chrono::seconds {4}).milliseconds(), nanotime::now())};
+    CHECK(late_time >= timespan {std::chrono::milliseconds {3500}});
+    CHECK(late_time <= timespan {std::chrono::milliseconds {4500}});
 }
 
 TEST_CASE("ClientAndServerInterthreadConnectionKeepsProcessingAfterHandshake")
@@ -2511,6 +2511,158 @@ TEST_CASE("ClientStaysConnectedWhenACallbackOfAReceivedPropertyFails", "[network
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 
+TEST_CASE("InventoryVisibilityChangesReachObserversWithTheNextRefresh", "[network][property]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+
+    // Both sessions share one map, which the login reaches only on the single logic worker
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto owner_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    // Only a negative mark hides an item, so a new one with its zero mark is public at once
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&server_settings, TestClientServerIntegration::MakeServerTestResources(), std::nullopt, [](ServerHooks& hooks) {
+        hooks.SetInventoryItemVisibility("Test", [](ptr<const Item> item) {
+            auto mark {item->GetProperties()->GetRegistrar()->FindProperty("InventoryMark")};
+            FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
+            return item->GetProperties()->GetValue<int32_t>(mark) >= 0;
+        });
+    })};
+    auto owner {TestClientServerIntegration::MakeClientEngine(owner_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { owner->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, unannounced_id = ident_t {}, announced_id = ident_t {}](hstring, nptr<Entity> caller, span<uint8_t> data, shared_ptr<ScriptCallCompletion>) mutable {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Inventory steps require a controlled critter");
+                data_reader reader {data};
+                int32_t step {reader.read<int32_t>()};
+                hstring item_pid {server->Hashes.to_hashed_string("UnitTestSharedItem")};
+                auto mark {server->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)->FindProperty("InventoryMark")};
+                FO_VERIFY_AND_THROW(mark, "Inventory mark is missing");
+
+                auto write_mark {[&](ident_t item_id, int32_t value) {
+                    auto item {cr->GetInvItem(item_id)};
+                    FO_VERIFY_AND_THROW(item, "Inventory item is missing", item_id);
+                    item->GetPropertiesForEdit()->SetValue<int32_t>(mark, value);
+                }};
+
+                if (step == 0) {
+                    // Map generation adds items this way: the owner is not told, the observers of the critter are
+                    unannounced_id = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)->GetId();
+                }
+                else if (step == 1) {
+                    announced_id = server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)->GetId();
+                    write_mark(announced_id, 513);
+
+                    // The client of the owner has never seen this critter
+                    auto stranger {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+                    auto stranger_item {server->CrMngr.AddItemToCritter(stranger, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+                    player->Send_Inventory(stranger, vector<ptr<const Item>> {stranger_item});
+                    server->CrMngr.DestroyCritter(stranger);
+                }
+                else if (step == 2 || step == 4) {
+                    // The second write is visible to the observer, so its arrival shows what became of the first one
+                    write_mark(announced_id, step == 2 ? -5 : 1027);
+                    write_mark(unannounced_id, step);
+                }
+                else if (step == 3 || step == 5) {
+                    cr->Broadcast_Inventory();
+                }
+                else {
+                    auto announced {cr->GetInvItem(announced_id)};
+                    FO_VERIFY_AND_THROW(announced, "Announced item is missing");
+                    server->ItemMngr.DestroyItem(announced);
+                }
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(owner, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, owner, server, 2));
+
+    ident_t owner_id {owner->GetChosen()->GetId()};
+    auto find_mark {[](ptr<ClientEngine> client) { return client->GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)->FindProperty("InventoryMark"); }};
+    auto owner_mark {find_mark(owner)};
+    auto observer_mark {find_mark(observer)};
+    REQUIRE(owner_mark);
+    REQUIRE(observer_mark);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return static_cast<bool>(FindMapCritter(observer, owner_id)); }));
+
+    auto read_marks {[](nptr<CritterView> cr, ptr<const Property> mark) {
+        vector<int32_t> marks {};
+
+        if (cr) {
+            for (const auto& item : cr->GetInvItems()) {
+                marks.emplace_back(item->GetProperties()->GetValue<int32_t>(mark));
+            }
+        }
+
+        return marks;
+    }};
+    auto owner_marks {[&]() { return read_marks(owner->GetChosen(), owner_mark); }};
+    auto observer_marks {[&]() { return read_marks(FindMapCritter(observer, owner_id), observer_mark); }};
+
+    auto run_step {[&](int32_t step) {
+        vector<uint8_t> payload {};
+        data_writer writer {payload};
+        writer.write<int32_t>(step);
+        owner->SendRemoteCall(owner->Hashes.to_hashed_string("UnitTestWorldStep"), owner->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+    }};
+
+    run_step(0);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return observer_marks() == vector<int32_t> {0}; }));
+    CHECK(owner_marks().empty());
+
+    // A write that keeps the item visible reaches both sides without a refresh
+    run_step(1);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks() == vector<int32_t> {513} && observer_marks() == vector<int32_t> {0, 513}; }));
+
+    // The observer never learns the value that hides the item, and the item leaves with the refresh
+    run_step(2);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks() == vector<int32_t> {-5} && observer_marks() == vector<int32_t> {2, 513}; }));
+    run_step(3);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return observer_marks() == vector<int32_t> {2}; }));
+
+    // The observer skips a value of an item that it does not have yet, and the refresh brings the item
+    run_step(4);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks() == vector<int32_t> {1027} && observer_marks() == vector<int32_t> {4}; }));
+    run_step(5);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return observer_marks() == vector<int32_t> {4, 1027}; }));
+
+    run_step(6);
+    REQUIRE(PumpClientsUntil(owner, observer, [&]() { return owner_marks().empty() && observer_marks() == vector<int32_t> {4}; }));
+    CHECK(owner->IsConnected());
+    CHECK(observer->IsConnected());
+
+    owner->Disconnect();
+    observer->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
 TEST_CASE("ServerReportsPlayerInputWaitingForALock", "[network][server][locks]")
 {
     struct Probe
@@ -2745,6 +2897,115 @@ TEST_CASE("ClientReceivesAttachmentMasterOnFirstSightAndAfterSameMapTransfer", "
 
     first->Disconnect();
     second->Disconnect();
+    REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+TEST_CASE("ObserverKeepsTheDrawnPlaceWhenAPlanStartedAheadArrives", "[network][movement]")
+{
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    constexpr uint16_t move_speed {60};
+    constexpr size_t steps_count {8};
+    // A frame tick between the start and the sending is enough to put the plan a millisecond ahead
+    int32_t ahead_ms {GENERATE(1, 300)};
+    // Where the observer's copy stands when the plan arrives: behind its start, on its way, or aside
+    hdir copy_dir {GENERATE(hdir::West, hdir::East, hdir::SouthEast)};
+
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Server.SingleThreadedLogic, true);
+    auto observed_settings {MakeClientTestSettings(port)};
+    auto observer_settings {MakeClientTestSettings(port)};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto observed {TestClientServerIntegration::MakeClientEngine(observed_settings)};
+    auto observer {TestClientServerIntegration::MakeClientEngine(observer_settings)};
+    auto shutdown {scope_exit([&]() noexcept {
+        safe_call([&] { observer->Shutdown(); });
+        safe_call([&] { observed->Shutdown(); });
+
+        safe_call([&] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    SetSharedMapLoginHandler(server);
+
+    {
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        auto unlock {scope_exit([&]() noexcept { safe_call([&] { server->Unlock(); }); })};
+
+        server->SetRemoteCallHandler(
+            server->Hashes.to_hashed_string("UnitTestWorldStep"),
+            [&server, ahead_ms](hstring, nptr<Entity> caller, span<uint8_t>, shared_ptr<ScriptCallCompletion>) {
+                ptr<Player> player {caller.dyn_cast<Player>()};
+                auto cr {player->GetControlledCritter()};
+                FO_VERIFY_AND_THROW(cr, "Movement requires a controlled critter");
+                vector<mdir> steps(steps_count, mdir {hdir::East});
+                server->StartCritterMoving(cr, move_speed, steps, vector<uint16_t> {numeric_cast<uint16_t>(steps_count)}, ipos16 {}, nullptr, std::chrono::milliseconds {ahead_ms});
+            },
+            BaseEngine::RemoteCallHandlerMode::OverrideFallback);
+    }
+
+    REQUIRE(LogInSharedMapSession(observed, observer, server, 1));
+    REQUIRE(LogInSharedMapSession(observer, observed, server, 2));
+    ident_t mover_id {observed->GetChosen()->GetId()};
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() { return static_cast<bool>(FindMapCritter(observer, mover_id)); }));
+
+    auto copy {FindMapCritter(observer, mover_id)};
+    auto map {observer->GetCurMap()};
+    REQUIRE(map);
+    mpos end_hex {copy->GetHex()};
+    mpos copy_hex {copy->GetHex()};
+
+    for (size_t i {0}; i < steps_count; i++) {
+        REQUIRE(GeometryHelper::MoveHexByDir(end_hex, mdir {hdir::East}, map->GetSize()));
+    }
+    for (size_t i {0}; i < 2; i++) {
+        REQUIRE(GeometryHelper::MoveHexByDir(copy_hex, mdir {copy_dir}, map->GetSize()));
+    }
+
+    map->MoveCritter(copy, copy_hex, false);
+
+    auto drawn_pos {[&]() {
+        auto view {FindMapCritter(observer, mover_id)};
+        FO_VERIFY_AND_THROW(view, "The observed critter left sight");
+        ipos32 pos {GeometryHelper::GetHexPos(view->GetHex())};
+        return ipos32 {pos.x + view->GetHexOffset().x, pos.y + view->GetHexOffset().y};
+    }};
+
+    vector<uint8_t> payload {};
+    data_writer writer {payload};
+    writer.write<int32_t>(0);
+    observed->SendRemoteCall(observed->Hashes.to_hashed_string("UnitTestWorldStep"), observed->GetCurPlayer(), payload, RemoteCallAudience::Owner);
+
+    ipos32 last_pos {drawn_pos()};
+    float64_t largest_excess {0.0};
+    bool started {false};
+
+    REQUIRE(PumpClientsUntil(observed, observer, [&]() {
+        ipos32 pos {drawn_pos()};
+        float64_t way {std::hypot(numeric_cast<float64_t>(pos.x - last_pos.x), numeric_cast<float64_t>(pos.y - last_pos.y))};
+        // The copy may run at the catch-up rate, and a longer way round is walked in the time the server gave the plan
+        float64_t reach {observer->GameTime.GetFrameDeltaTime().to_sec<float64_t>() * move_speed * observer->Settings->Client.MoveCatchUpRate * 1.5};
+        largest_excess = std::max(largest_excess, way - reach);
+        last_pos = pos;
+
+        auto view {FindMapCritter(observer, mover_id)};
+        started = started || view->IsMoving();
+        return started && !view->IsMoving();
+    }));
+
+    INFO("ahead_ms " << ahead_ms << ", copy direction " << mdir {copy_dir}.angle());
+    CHECK(largest_excess < 8.0);
+    CHECK(FindMapCritter(observer, mover_id)->GetHex() == end_hex);
+
+    observed->Disconnect();
+    observer->Disconnect();
     REQUIRE(WaitForServerConnectionCount(server, 0));
 }
 

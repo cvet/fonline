@@ -14,8 +14,8 @@ FO_BEGIN_NAMESPACE
 
 class StaticItem;
 
-// The baked static layer of one ProtoMap shared by every live instance of that map, or the static items of one instance
-// It owns the hex field outright: callers describe content through the loading API and read it back
+// The baked static layer of one ProtoMap that its live instances share, or the static items of one instance. The loading API
+// describes the content; every thread reads a published map without a lock, so nobody gets it for writing
 class FO_LTA_ENTITY_STORAGE StaticMap final
 {
 public:
@@ -39,9 +39,6 @@ public:
         mdir Dir {};
     };
 
-    // Every thread reads the content of a published map without a lock, so nobody gets it for writing
-    using ItemBillet = pair<ident_t, refcount_ptr<const StaticItem>>;
-
     StaticMap() = delete;
     StaticMap(msize map_size, string_view grid_type);
     StaticMap(const StaticMap&) = delete;
@@ -57,8 +54,8 @@ public:
     [[nodiscard]] auto HasStaticItem(ident_t static_item_id) const noexcept -> bool;
     [[nodiscard]] auto GetStaticItems() const noexcept -> const_span<refcount_ptr<const StaticItem>>;
     [[nodiscard]] auto GetCritterBillets() const noexcept -> const_span<CritterBillet>;
-    [[nodiscard]] auto GetHexItemBillets() const noexcept -> const_span<ItemBillet>;
-    [[nodiscard]] auto GetChildItemBillets() const noexcept -> const_span<ItemBillet>;
+    // Items on hexes, in inventories and in containers
+    [[nodiscard]] auto GetDynamicItemBillets() const noexcept -> const_span<refcount_ptr<const StaticItem>>;
 
     void ForEachItemHex(ident_t static_item_id, FO_LTA_NO_SCRIPTS const function<void(mpos)>& callback) const;
     auto BuildFieldWithout(mpos hex, const unordered_set<ident_t>& removed_ids) const -> Field;
@@ -67,8 +64,7 @@ public:
     void ReserveItems(size_t item_count);
     void AddCritterBillet(CritterBillet billet);
     void AddStaticItem(ident_t item_id, refcount_ptr<const StaticItem> item);
-    void AddHexItemBillet(ident_t item_id, refcount_ptr<const StaticItem> item);
-    void AddChildItemBillet(ident_t item_id, refcount_ptr<const StaticItem> item);
+    void AddDynamicItemBillet(refcount_ptr<const StaticItem> item);
     void MarkScrollBlocked(mpos hex);
     void ShrinkToFit();
     void RemoveStaticItems(const unordered_set<ident_t>& static_item_ids);
@@ -81,8 +77,7 @@ private:
     msize _mapSize;
     unique_ptr<TwoDimensionalGrid<Field, mpos, msize>> _hexField;
     vector<CritterBillet> _critterBillets {};
-    vector<ItemBillet> _hexItemBillets {};
-    vector<ItemBillet> _childItemBillets {};
+    vector<refcount_ptr<const StaticItem>> _dynamicItemBillets {};
     vector<refcount_ptr<const StaticItem>> _staticItems {};
     unordered_map<ident_t, refcount_ptr<const StaticItem>> _staticItemsById {};
 };

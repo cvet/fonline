@@ -1277,7 +1277,7 @@ TEST_CASE("WorkerPoolSchedulingTimeFreezePreservesDelays")
 }
 
 // ============================================================================
-// WorkerPool — player input ahead of a backlog
+// WorkerPool — player input and observed movement ahead of a backlog
 // ============================================================================
 
 TEST_CASE("WorkerPoolInputPriority")
@@ -1323,6 +1323,349 @@ TEST_CASE("WorkerPoolInputPriority")
         pool.WaitIdle();
 
         CHECK(order == vector<string> {"player1", "player2", "player3", "world"});
+    }
+
+    SECTION("ObservedMovementSharesTheOvertakeSlotWithInput")
+    {
+        pool.Submit(record("world1"));
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, record("background"));
+        pool.Submit(record("world2"));
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 2}, timespan::zero, record("visible1"), true);
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 3}, timespan::zero, record("visible2"), true);
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, record("player"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"player", "world1", "visible1", "background", "visible2", "world2"});
+    }
+
+    SECTION("ObservedMovementWaitsForItsDeadlineAndKeepsPriorityOnWake")
+    {
+        WorkerJobKey key {WorkerJobType::CritterMovement, 1};
+        pool.Submit(record("world1"));
+        pool.Submit(key, std::chrono::hours {1}, record("visible"), true);
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+        pool.Pause();
+        REQUIRE(order == vector<string> {"world1"});
+
+        pool.Submit(record("world2"));
+        REQUIRE(pool.Wake(key));
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"world1", "visible", "world2"});
+    }
+
+    SECTION("HeldMovementKeepsPriorityOnlyAfterRelease")
+    {
+        array<WorkerJobType, 1> held_types {WorkerJobType::CritterMovement};
+        pool.Submit(record("world1"));
+        pool.HoldJobTypes(held_types);
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, timespan::zero, record("visible"), true);
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+        pool.Pause();
+        REQUIRE(order == vector<string> {"world1"});
+
+        pool.Submit(record("world2"));
+        pool.ReleaseHeldJobTypes();
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"world1", "visible", "world2"});
+    }
+
+    SECTION("ObservedMovementKeepsPriorityWhenRearmed")
+    {
+        pool.Submit(record("world1"));
+        pool.Submit(record("world2"));
+        auto move_twice {[move = record("visible"), first = true]() mutable -> optional<timespan> {
+            (void)move();
+
+            if (first) {
+                first = false;
+                return timespan::zero;
+            }
+
+            return std::nullopt;
+        }};
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, timespan::zero, std::move(move_twice), true);
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"visible", "world1", "visible", "world2"});
+    }
+
+    SECTION("PendingMovementRerunUsesTheNewObservationState")
+    {
+        for (bool observed : {false, true}) {
+            CAPTURE(observed);
+            WorkerJobKey key {WorkerJobType::CritterMovement, 1};
+            auto replace {[&pool, key, observed, next = record("next")]() mutable -> optional<timespan> {
+                pool.Submit(key, timespan::zero, std::move(next), observed);
+                return std::nullopt;
+            }};
+            pool.Submit(key, timespan::zero, std::move(replace), !observed);
+            pool.Submit(record("world"));
+
+            pool.Resume();
+            REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+            pool.Pause();
+
+            if (observed) {
+                CHECK(order == vector<string> {"next", "world"});
+            }
+            else {
+                CHECK(order == vector<string> {"world", "next"});
+            }
+
+            order.clear();
+        }
+    }
+
+    SECTION("QueuedDuplicatesKeepTheOriginalMovementUntilCancelled")
+    {
+        WorkerJobKey first {WorkerJobType::CritterMovement, 1};
+        WorkerJobKey second {WorkerJobType::CritterMovement, 2};
+        pool.Submit(record("world"));
+        pool.Submit(first, timespan::zero, record("visible"), true);
+        pool.Submit(first, record("duplicate"));
+        pool.Submit(second, timespan::zero, record("cancelled"), true);
+        REQUIRE(pool.Cancel(second));
+        pool.Submit(record("older"));
+        pool.Submit(second, record("background"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"visible", "world", "older", "background"});
+    }
+
+    SECTION("OnlyMovementCanBeMarkedObserved")
+    {
+        CHECK_THROWS_AS(pool.Submit(WorkerPool::ANONYMOUS_JOB, timespan::zero, record("anonymous"), true), EntitySyncException);
+        CHECK_THROWS_AS(pool.Submit(WorkerJobKey {WorkerJobType::TimeEvent, 1}, timespan::zero, record("event"), true), EntitySyncException);
+        CHECK_THROWS_AS(pool.SetObservedMovement(WorkerJobKey {WorkerJobType::Player, 1}, true), EntitySyncException);
+        CHECK(pool.GetPendingJobCount() == 0);
+    }
+
+    SECTION("ObservationReachesAQueuedMovement")
+    {
+        WorkerJobKey seen {WorkerJobType::CritterMovement, 1};
+        WorkerJobKey left {WorkerJobType::CritterMovement, 2};
+        pool.Submit(record("world1"));
+        pool.Submit(left, timespan::zero, record("left"), true);
+        pool.Submit(record("world2"));
+        pool.Submit(seen, record("seen"));
+        pool.SetObservedMovement(seen, true);
+        pool.SetObservedMovement(left, false);
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"seen", "world1", "left", "world2"});
+    }
+
+    SECTION("ObservationReachesARunningMovement")
+    {
+        for (bool observed : {false, true}) {
+            CAPTURE(observed);
+            WorkerJobKey key {WorkerJobType::CritterMovement, 1};
+            auto move_twice {[&pool, key, observed, move = record("move"), first = true]() mutable -> optional<timespan> {
+                (void)move();
+
+                if (!first) {
+                    return std::nullopt;
+                }
+
+                first = false;
+                pool.SetObservedMovement(key, observed);
+                return timespan::zero;
+            }};
+            pool.Submit(key, timespan::zero, std::move(move_twice), !observed);
+            pool.Submit(record("world"));
+
+            pool.Resume();
+            REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+            pool.Pause();
+
+            if (observed) {
+                CHECK(order == vector<string> {"move", "move", "world"});
+            }
+            else {
+                CHECK(order == vector<string> {"move", "world", "move"});
+            }
+
+            order.clear();
+        }
+    }
+
+    SECTION("ObservationReachesAPendingMovementRerun")
+    {
+        WorkerJobKey key {WorkerJobType::CritterMovement, 1};
+        auto replace {[&pool, key, next = record("next")]() mutable -> optional<timespan> {
+            pool.Submit(key, timespan::zero, std::move(next));
+            pool.SetObservedMovement(key, true);
+            return std::nullopt;
+        }};
+        pool.Submit(key, std::move(replace));
+        pool.Submit(record("world"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"next", "world"});
+    }
+
+    SECTION("ObservationOfAKeyWithoutAJobIsForgotten")
+    {
+        WorkerJobKey key {WorkerJobType::CritterMovement, 1};
+        pool.SetObservedMovement(key, true);
+        pool.Submit(record("world"));
+        pool.Submit(key, record("background"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"world", "background"});
+    }
+
+    SECTION("ObservedFloodDoesNotStopWorldJobs")
+    {
+        std::atomic<int32_t> step_runs {0};
+        std::atomic<int32_t> step_runs_before_world {-1};
+
+        for (size_t i {1}; i <= 4; i++) {
+            auto step {[&]() -> optional<timespan> {
+                step_runs++;
+                return step_runs_before_world.load() < 0 ? optional<timespan> {timespan::zero} : std::nullopt;
+            }};
+            pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, i}, timespan::zero, std::move(step), true);
+        }
+
+        pool.Submit([&]() -> optional<timespan> {
+            step_runs_before_world.store(step_runs.load());
+            return std::nullopt;
+        });
+
+        pool.Resume();
+        REQUIRE(WaitFor([&] { return step_runs_before_world.load() >= 0; }, std::chrono::milliseconds {2000}));
+        pool.WaitIdle();
+
+        CHECK(step_runs_before_world.load() <= 8);
+    }
+
+    SECTION("TimerRunOfAConnectionTakesItsTurn")
+    {
+        // Its first run serves whatever the connection has sent; the runs its own timer brings have nothing to read
+        auto serve {[run = record("player"), runs = int32_t {}]() mutable -> optional<timespan> {
+            (void)run();
+            runs++;
+            return runs < 3 ? optional<timespan> {timespan::zero} : std::nullopt;
+        }};
+        pool.Submit(WorkerJobKey {WorkerJobType::Player, 1}, std::move(serve));
+        pool.Submit(record("world1"));
+        pool.Submit(record("world2"));
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, timespan::zero, record("visible"), true);
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"player", "visible", "world1", "world2", "player", "player"});
+    }
+
+    SECTION("InputThatArrivesLaterOvertakesAgain")
+    {
+        WorkerJobKey connection {WorkerJobType::Player, 1};
+        auto serve {[run = record("player")]() mutable -> optional<timespan> {
+            (void)run();
+            return std::chrono::hours {1};
+        }};
+        pool.Submit(connection, std::move(serve));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+        pool.Pause();
+        REQUIRE(order == vector<string> {"player"});
+
+        pool.Submit(record("world"));
+        pool.Submit(WorkerJobKey {WorkerJobType::CritterMovement, 1}, timespan::zero, record("visible"), true);
+        REQUIRE(pool.Wake(connection));
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"player", "player", "world", "visible"});
+    }
+
+    SECTION("InputThatArrivesDuringTheRunOvertakesAfterIt")
+    {
+        WorkerJobKey connection {WorkerJobType::Player, 1};
+        auto serve {[&pool, connection, run = record("player"), first = true]() mutable -> optional<timespan> {
+            (void)run();
+
+            if (first) {
+                first = false;
+                (void)pool.Wake(connection);
+            }
+
+            return std::chrono::hours {1};
+        }};
+        pool.Submit(connection, std::move(serve));
+        pool.Submit(record("world"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"player", "player", "world"});
+    }
+
+    SECTION("InputLeftByARunOvertakesOnItsNextTurn")
+    {
+        WorkerJobKey connection {WorkerJobType::Player, 1};
+        auto serve {[&pool, connection, run = record("player"), runs = int32_t {}]() mutable -> optional<timespan> {
+            (void)run();
+            runs++;
+
+            if (runs < 3) {
+                pool.MarkInputLeft(connection);
+            }
+
+            return runs < 4 ? optional<timespan> {timespan::zero} : std::nullopt;
+        }};
+        pool.Submit(connection, std::move(serve));
+        pool.Submit(record("world1"));
+        pool.Submit(record("world2"));
+        pool.Submit(record("world3"));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        // Two marked runs overtake in turn with the world, the last one has nothing left to read and waits
+        CHECK(order == vector<string> {"player", "player", "world1", "player", "world2", "world3", "player"});
+    }
+
+    SECTION("OnlyARunningConnectionCanHaveInputLeft")
+    {
+        WorkerJobKey connection {WorkerJobType::Player, 1};
+        CHECK_THROWS_AS(pool.MarkInputLeft(WorkerJobKey {WorkerJobType::CritterMovement, 1}), EntitySyncException);
+        pool.MarkInputLeft(connection);
+        pool.Submit(record("world"));
+
+        auto serve {[run = record("player"), first = true]() mutable -> optional<timespan> {
+            (void)run();
+            return std::exchange(first, false) ? optional<timespan> {timespan::zero} : std::nullopt;
+        }};
+        pool.Submit(connection, std::move(serve));
+
+        pool.Resume();
+        REQUIRE(pool.WaitIdle(std::chrono::seconds {2}));
+
+        CHECK(order == vector<string> {"player", "world", "player"});
     }
 
     SECTION("InputThatIsNotDueDoesNotOvertake")

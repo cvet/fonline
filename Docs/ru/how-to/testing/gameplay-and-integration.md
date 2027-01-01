@@ -7,97 +7,98 @@ permalink: /Docs/ru/how-to/testing/gameplay-and-integration.html
 ---
 
 # Gameplay- и integration-тестирование
-<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"5c03d22fd0e88452950b4593924202951b445b94d656029c276f79814f814559"} -->
-> Документация принадлежит движку. Руководство задает переиспользуемые правила
-> выбора test boundary, детерминированных fixtures, process runner, markers,
-> deadline, cleanup и evidence для игр на FOnline.
+<!-- docs-translation: {"document_id":"gameplay-testing","locale":"ru","source_path":"Docs/en/how-to/testing/gameplay-and-integration.md","source_sha256":"9b078bb15688ed59b9df7efed39fd50c03386a1ffe3a90eb7f8629f6a0436a69"} -->
+> Руководство поможет выбрать уровень проверки и запустить несколько процессов игры в воспроизводимом окружении.
 
 ## Назначение
 
-Используйте этот маршрут, когда одного native unit test уже недостаточно, но
-проверка еще не требует packaged release или device lab. Движок поставляет
-project-neutral process runner и два уровня доказательства:
+Если проверки отдельной функции уже недостаточно, но выпуск дистрибутива
+и испытания на устройствах пока не нужны, воспользуйтесь программой запуска
+сценариев из движка.
 
 - [Gameplay Test Harness](../../../../Examples/GameplayTestHarness/README.md)
-  проверяет сам runner без скомпилированной игры;
+  проверяет саму программу без скомпилированной игры.
 - [Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/README.ru.md)
-  проводит тот же runner через baked content, metadata, headless server/client,
-  network, map load, remote calls, replicated state и interaction.
+  проверяет собранные метаданные, запускает серверный тест контента и проверяет
+  взаимодействие клиента и сервера без графического интерфейса. Клиент
+  подключается, загружает карту, находит локализованный текст и получает
+  счётчик через удалённый вызов. Для независимой проверки синхронизации
+  свойства сравните с ожидаемым значением и само свойство сущности на клиенте.
 
-Native Catch2 targets, sanitizers и coverage описаны в
-[Testing](../../contributing/testing/). Первый учебный end-to-end путь находится
-в [First Automated Test](../../tutorials/first-test.md).
+О нативных тестах Catch2, санитайзерах и покрытии см. [раздел о тестировании](../../contributing/testing/).
+Для первого запуска пройдите [учебный сценарий](../../tutorials/first-test.md).
 
 ## Решение о тесте
 
-Используйте boundary-based test selection и запускайте проверки narrow-first,
-чтобы первый отказ давал focused failure location. Для process smoke объявляйте
-`ready_marker`, `required_markers` (каждый должен появиться в выводе процесса;
-их порядок не проверяется), `forbidden_markers` и единый deadline; всегда
-сохраняйте command lines, logs, причины завершения и результаты cleanup.
-Engine владеет этим контрактом runner. Встраивающий проект владеет
-своими script test registration API, каталогом fixtures, gameplay assertions,
-acceptance thresholds, accounts, databases, scenes и release lanes;
-[Шаблон обвязки скриптовых тестов](../project/script-test-harness.md) даёт ему
-копируемую обвязку для AngelScript и Managed C#, которая отчитывается через этот runner.
+Начните с минимальной проверки, способной выявить ошибку. Для нескольких
+процессов задайте маркер готовности `ready_marker`, обязательные сообщения
+`required_markers`, запрещённые сообщения `forbidden_markers` и общее время
+сценария. Сохраняйте команды запуска, журналы, причины завершения и результаты
+очистки. Проект отвечает за регистрацию тестов, подготовку данных и условия
+приёмки. Для AngelScript и Managed C# есть [шаблон обвязки скриптовых тестов](../project/script-test-harness.md).
 
 ## Выберите минимальную владеющую границу
 
-Выберите первый слой, который действительно наблюдает изменяемый контракт.
-Добавляйте более широкое доказательство только при пересечении новой границы.
-
-| Граница изменения | Первое доказательство | Когда расширять |
+| Что изменилось | С чего начать | Когда расширять проверку |
 |---|---|---|
-| Native algorithm/data structure | focused Catch2 | construction, serialization, thread или runtime role меняют результат |
-| Parser, baker, generated metadata | native test и bake | generated result потребляет runtime |
-| Один script module/callback | project-owned side-specific script test | state пересекает module, entity, persistence или client/server |
-| Prototype/map/text/resource | bake и semantic assertion | клиент обязан загрузить, показать, воспроизвести или дать взаимодействовать |
-| Server lifecycle/world setup | один headless server | нужен network/client-observable результат |
-| Protocol/gameplay interaction | ordered headless server/client smoke | заявлены presentation, package, device или backend |
-| Package/updater/platform/release | package/platform acceptance | заявлены production infrastructure или recovery |
+| Алгоритм или структура данных в C++ | Тест Catch2 | Важны создание объектов, сериализация, потоки или тип приложения |
+| Разбор данных, запекание или генерация метаданных | Нативный тест и запекание | Приложение использует полученный результат |
+| Модуль или обработчик скрипта | Скриптовый тест на соответствующей стороне | Изменение затрагивает другой модуль, сущность, хранение или обмен между клиентом и сервером |
+| Прототип, карта, текст или ресурс | Запекание и проверка смысла данных | Клиент должен показать или воспроизвести результат, позволить взаимодействие |
+| Запуск сервера или создание мира | Один сервер без интерфейса | Нужен сетевой обмен или проверка на клиенте |
+| Протокол или игровое действие | Последовательный запуск сервера и клиента без интерфейса | Важны графика, упаковка, устройство или конкретная реализация подсистемы |
+| Упаковка, обновление, платформа или выпуск | Приёмочная проверка пакета на целевой платформе | Нужно проверить рабочую инфраструктуру или восстановление |
 
-Это boundary-based selection, а не фиксированная пирамида. Broad smoke не
-заменяет focused failure location, а unit test не доказывает process/network/
-baked-content границу, в которую не входит. Работайте narrow-first и
-останавливайтесь на первом сбое до расширения scope.
+При первом сбое разберите причину на этом уровне до расширения проверки.
+Общий сценарий может скрывать источник ошибки, а отдельная функция не
+проверит сетевой обмен или чтение запечённых данных другим процессом.
 
 ## Контракт детерминированной fixture
 
-1. Используйте изолированные working directory, storage namespace, accounts,
-   ports и outputs.
-2. Выберите checked-in named config/sub-config.
-3. Создайте только необходимые world/entities/authored references.
-4. Зафиксируйте управляемую случайность или удалите ее с test route.
-5. Печатайте low-volume semantic markers после readiness и asserted outcomes.
-6. После успеха запросите normal shutdown, проверяя teardown.
-7. Ограничьте каждый wait и сохраните process output плюс structured result.
+1. Изолируйте рабочий каталог, хранилище, учётные записи, порты и результаты.
+2. Выберите именованную конфигурацию или подконфигурацию из репозитория.
+3. Подготовьте только необходимые объекты мира и ссылки на контент.
+4. Зафиксируйте начальное значение генератора случайных чисел или исключите случайность.
+5. Выводите короткие маркеры после достижения готовности и проверки результатов.
+6. После успеха запросите штатное завершение, чтобы проверить и этот этап.
+7. Ограничьте каждое ожидание и сохраните вывод процессов вместе с отчётом.
 
-Fixed sleep может только задавать pacing; pass condition обязан быть exit code,
-semantic marker, decoded artifact, state query или visible result владельца
-границы. Fixture очищает каждый созданный process/resource, использует уникальные
-ports либо serialized CI и никогда не обращается к production storage,
-credentials, accounts или services.
+Задержка сама по себе не подтверждает успех. Проверяйте код завершения,
+маркер, содержимое файла, состояние системы или видимый результат.
+Тест обязан остановить созданные процессы и освободить временные ресурсы.
+Если порт фиксирован, запускайте задания по очереди. Не используйте рабочие
+базы, учётные данные или службы реальных игроков.
 
 ## Контракт process runner
 
-`BuildTools/gameplay_test_runner.py` выполняет checked JSON manifest без shell.
-Command является массивом, а environment-specific values передаются как
-`{name}` через повторяемый `--value name=value`.
+`BuildTools/gameplay_test_runner.py` читает манифест JSON и запускает команды
+без оболочки. Каждый аргумент занимает один элемент массива. Передавайте
+значения для подстановки `{name}` через повторяемый параметр `--value name=value`.
 
-Schema version 1 содержит:
+Укажите `schema_version` равным `1`. В корне задайте имя набора `name`,
+таймаут `default_timeout_seconds` и упорядоченный массив `scenarios`.
+Сценарию нужны уникальный `id` и упорядоченный массив `processes`. Параметр
+`timeout_seconds` переопределяет таймаут для этого сценария. Каждому процессу
+нужны уникальный внутри сценария `id` и массив `command`. Списки
+`forbidden_markers` набора, сценария и процесса **складываются**. Пустой
+список не отменяет запреты, заданные выше.
 
-- root: `name`, `default_timeout_seconds`, optional `forbidden_markers`, ordered
-  `scenarios`;
-- scenario: stable `id`, optional timeout/forbidden overrides, ordered `processes`;
-- process: stable `id`, command array, optional working directory/environment,
-  readiness, required/forbidden markers и expected exit code.
+Неизвестные поля, повторяющиеся идентификаторы в одной области, повторы
+маркеров в одном списке и неверные типы считаются ошибками конфигурации.
+Подстановка выполняется перед запуском каждого процесса только в аргументах
+команды, пути `working_directory` и значениях `environment`. Если значения нет,
+программа может вернуть код `2` уже после запуска предыдущих процессов.
+Процесс наследует окружение программы запуска с указанными изменениями.
+Не помещайте секреты в манифест, подстановки, команды, маркеры или отчёт.
 
-Unknown fields, duplicate ids/markers, неверные типы и unresolved placeholders
-являются configuration errors. Environment расширяет inherited process env.
-Secrets не помещаются в manifest, values, command, markers или report: command
-line и process environment могут наблюдаться извне.
+Значения `default_timeout_seconds`, `timeout_seconds` и `ready_timeout_seconds`
+должны быть конечными положительными числами, представимыми как `float`
+в Python. Строки, логические значения, `NaN`, бесконечности, числа вроде
+`1e309` и слишком большие целые отклоняются с кодом `2` до запуска процессов.
+Если таймаут сценария пропущен, действует значение из корня манифеста.
+Если пропущен таймаут готовности, используется оставшееся время сценария.
 
-`default_timeout_seconds`, `timeout_seconds` сценария и `ready_timeout_seconds` процесса должны быть конечными положительными числами, представимыми как Python float; логические значения и строки недопустимы. При проверке манифеста runner отклоняет `NaN`, обе бесконечности, JSON-числа с переполнением вроде `1e309` и целые числа, слишком большие для float, с кодом ошибки конфигурации `2` до запуска любого процесса. Если таймаут сценария пропущен, он наследует проверенный срок всего набора; если пропущен таймаут готовности, используется оставшееся время сценария.
+В этом примере клиент запускается после готовности сервера.
 
 ```json
 {
@@ -127,7 +128,7 @@ line и process environment могут наблюдаться извне.
 }
 ```
 
-Из корня embedding project:
+Сохраните манифест в `Tests/gameplay-smoke.json` и выполните команду из корня игры.
 
 ```bash
 python Engine/BuildTools/gameplay_test_runner.py \
@@ -138,93 +139,102 @@ python Engine/BuildTools/gameplay_test_runner.py \
   --report Workspace/gameplay-smoke-report.json
 ```
 
-Пути и target names являются примерами; проект владеет generated executable
-names и layout.
+Подставьте пути и имена исполняемых файлов своего проекта.
 
 ## Семантика readiness и markers
 
-Processes запускаются по порядку manifest. При `ready_marker` следующий process
-не стартует до marker или timeout; readiness budget ограничен общим scenario
-deadline.
+Процессы запускаются в порядке манифеста. Если задан `ready_marker`, следующий
+процесс запускается только после этого сообщения. Выведите целую строку
+и сбросьте буфер, когда служба сможет принять запрос. Время ожидания
+`ready_timeout_seconds` ограничено оставшимся временем сценария. Если процесс
+завершился или время истекло без маркера, остальные процессы сценария
+пропускаются и начинается очистка. Сам маркер не гарантирует, что процесс
+ещё работает.
 
-Runner объединяет stderr со stdout, декодирует UTF-8 с replacement, добавляет к
-строке suite/scenario/process identity и проверяет:
+Программа объединяет стандартный вывод и поток ошибок каждого процесса,
+читает UTF-8 с заменой недопустимых байтов и при выводе добавляет к строкам
+имена набора, сценария и процесса. Для успеха нужны все три условия.
 
-- каждый `required_markers` появился в output этого process;
-- ни один process/scenario/suite `forbidden_markers` не появился;
-- `expected_exit_code`, по умолчанию 0, совпал точно.
+- В выводе процесса есть все его `required_markers`.
+- Не встретился ни один маркер из `forbidden_markers` процесса, сценария или набора.
+- Код завершения совпадает с `expected_exit_code`, по умолчанию `0`.
 
-Markers являются стабильными protocol tokens, а не prose. Печатайте их только
-после существования asserted state и не переносите в них шумные diagnostics.
-Marker доказывает достижение инструментированного состояния, но не
-ненаблюдавшиеся pixels, sound, durability, package contents или external
-service. Для них нужен владеющий decoder/query/screenshot/audible review/restart/
-platform lane.
+Ищутся подстроки с учётом регистра, без проверки порядка. Например,
+`count=1` встречается и в `count=10`. Сравнивайте точные значения в самом
+тесте. Печатайте маркер после проверки состояния. Для проверки изображения,
+звука, сохранения после перезапуска, состава пакета и внешней службы нужны
+собственные наблюдения или проверки артефактов.
 
 ## Deadlines и cleanup
 
-Scenario имеет один monotonic deadline: readiness и completion расходуют общий
-budget. При сбое, timeout или incomplete startup runner идет по запущенным
-processes в обратном порядке, вызывает terminate, ждет до пяти секунд и затем
-kill-ит неостановившийся process.
+На сценарий отводится общее время по монотонным часам. В него входят
+ожидание готовности и завершения процессов. При очистке программа обходит
+запущенные процессы в обратном порядке. Каждому работающему процессу
+отправляется запрос завершения. Через пять секунд оставшийся процесс
+завершается принудительно, после чего программа ждёт ещё до пяти секунд.
+Очистка может увеличить измеренную длительность сверх лимита. Если тест сам
+создаёт дочерние процессы, их остановку нужно организовать отдельно.
 
-Timeout является failure. Сначала выясните, не отсутствовал ли readiness,
-dependency, shutdown progress или deterministic timing. Повышайте limit только
-по измеренному valid work на supported CI hosts.
+При превышении лимита сначала проверьте готовность, доступность зависимостей,
+блокировки при остановке и зависимость от порядка событий. Увеличивайте
+таймаут по результатам измерений исправного сценария на нужных машинах CI.
 
 ## Контракт результата
 
-- `0`: все scenarios прошли;
-- `1`: нарушен process/exit/marker/readiness/timeout contract;
-- `2`: неверен CLI или manifest.
+- `0` — все сценарии прошли.
+- `1` — нарушено условие запуска, завершения, готовности, маркеров или времени.
+- `2` — ошибка параметров запуска или конфигурации.
 
-С `--report` записывается JSON schema version 1 со статусом и duration suite/
-scenario, timeout, reasons, process exit codes и missing/forbidden markers.
-Commands, environments и full logs намеренно исключены. CI сохраняет report и
-prefixed process log вместе.
+После неудачного сценария программа пробует выполнить остальные. При
+`--report` после завершения набора с кодом `0` или `1` записывается JSON
+версии 1. При ошибке конфигурации прежний отчёт остаётся на месте.
+
+Сначала читайте `scenarios[].reasons`. Сценарий может завершиться неудачей
+по более короткому таймауту готовности, даже если `timed_out` равен `false`
+и общее время ещё не истекло. Массив `processes[]` каждого сценария содержит
+запущенные процессы, фактические и ожидаемые коды выхода, отсутствующие
+`missing_markers` и встретившиеся `forbidden_markers`. Сохраните вывод консоли.
+В отчёте есть длительность и статус, но нет полных журналов, команд и
+переменных окружения.
 
 ## Интеграция с CMake и CI
 
-Gameplay smoke оформляется named custom target с dependencies на точные binaries
-и baked artifacts. Передавайте target paths через generator expressions,
-держите manifest в `SOURCES`, используйте `VERBATIM` и terminal для interleaved
-output. Исполняемый образец находится в
-[Minimal Multiplayer CMake](../../../../Examples/MinimalMultiplayer/CMakeLists.txt).
+Создайте цель CMake, зависящую от конкретных программ и запечённых данных
+теста. Передавайте пути через генераторные выражения, укажите манифест в
+`SOURCES` и используйте `VERBATIM`. Для совместного просмотра вывода нескольких
+процессов подключите терминал. См. [CMake в Minimal Multiplayer](../../../../Examples/MinimalMultiplayer/CMakeLists.txt).
 
-Synthetic runner tests запускаются при каждом изменении runner/schema. Хотя бы
-один реальный headless server/client example нужен на каждой заявленной
-платформе. Product CI добавляет свои script tests, content assertions, packages,
-persistence backends, visible checks и release gates.
+В CI проверяйте программу запуска синтетическими тестами после каждого
+изменения кода или схемы. На каждой заявленной платформе запускайте и
+реальные сервер и клиент без интерфейса. В игре добавьте проверки скриптов,
+контента, пакетов, хранилищ, интерфейса и условий выпуска.
 
 ## Маршрутизация ошибок
 
-| Симптом | Сначала проверить |
+| Симптом | Что проверить сначала |
 |---|---|
-| Exit 2 | schema, unknown fields, placeholders и `KEY=VALUE` |
-| Process не стартовал | executable/cwd path и host permissions |
-| Нет readiness marker | earliest log, config, startup dependencies, marker owner |
-| Нет required marker | ближайший assertion, затем remote/entity/content state |
-| Forbidden marker | первое появление и native/script source; реальную ошибку не allowlist-ить |
-| Exit mismatch после markers | shutdown, teardown callbacks, worker/database drain |
-| Timeout | последний marker каждого process, deadlock/dependency/cleanup |
-| Локально green, CI red | ports, case, locale, capacity, graphics/audio assumptions, undeclared state |
+| Код `2` | Схема, неизвестные поля, подстановки и аргументы `KEY=VALUE` |
+| Процесс не запустился | Путь к программе, рабочий каталог и права доступа |
+| Нет готовности | Первые сообщения, конфигурация, зависимости и место вывода маркера |
+| Нет обязательного маркера | Предшествующее условие, затем удалённый вызов, состояние сущности или контент |
+| Есть запрещённый маркер | Первое появление и источник в движке или скрипте |
+| Все маркеры есть, код завершения неверный | Обработчики остановки, завершение фоновой работы, запись в базу и результат приложения |
+| Превышено время | Последний маркер каждого процесса, взаимная блокировка, недоступная зависимость и очистка |
+| Ошибка только в CI | Порты, регистр путей, локаль, ресурсы машины, графика, звук и неявное состояние |
 
 ## Граница ответственности проекта
 
-Движок не определяет script test registry игры, fixture catalog, gameplay
-assertions, accounts/databases, filters, authored ids, ports, timing budgets,
-package matrix, device lab или acceptance thresholds. Они остаются в проекте.
+Регистрацию скриптовых тестов, подготовку данных, игровые условия, учётные
+записи, фильтры, порты, таймауты, перечни пакетов и устройств и критерии
+приёмки определяет проект. Для переноса общего механизма в движок нужны
+реализация в движке, воспроизводимые тесты, отдельное руководство и открытый пример.
 
-Project-specific orchestration является evidence, а не Engine API. Primitive
-продвигается в движок только с Engine-owned implementation, deterministic tests,
-independent guide и real public example.
-
-Agent host или его MCP gateway может дать semantic observations/actions внутри
-project smoke, но не заменяет deadline, cleanup, marker и report contracts
-runner-а. Словари tools и gameplay tools остаются проектными; общий
-wire-протокол и operation lifecycle описаны в [Agent Protocol](../agent-protocol.md).
-Protocol-only Python sample не доказывает, что приложение FOnline выполнило tool
-или game server применил normal authority.
+Агент или шлюз MCP может выполнять действия и наблюдать игру в тесте.
+За лимиты времени, очистку, маркеры и отчёт по-прежнему отвечает программа
+запуска. Игровые инструменты определяет проект. Общий протокол и жизненный
+цикл операций описаны в [протоколе агента](../agent-protocol.md). Пример
+на Python проверяет сам протокол. Для подтверждения выполнения команды в
+FOnline и её проверки сервером нужен запуск приложения.
 
 ## Проверенные исходные пути
 

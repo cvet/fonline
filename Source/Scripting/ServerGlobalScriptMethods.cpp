@@ -575,15 +575,15 @@ FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_R
     return moved_item;
 }
 
-// Move the item into a container with an optional stack id and return it
+// Move the item into a container and return it
 ///@ ExportMethod
-FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API nptr<Item> Server_Game_MoveItem(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Item> item, FO_LTA_REQUIRES_COVER ptr<Item> toCont)
 {
     ValidateEntityAccess(item);
     ValidateEntityAccess(item->GetParentRaw());
     ValidateEntityAccess(toCont);
 
-    return server->ItemMngr.MoveItem(item, toCont, stackId);
+    return server->ItemMngr.MoveItem(item, toCont);
 }
 
 // Move each non-null live item to a critter
@@ -658,9 +658,9 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
     }
 }
 
-// Move each non-null live item into a container with an optional stack id
+// Move each non-null live item into a container
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_LTA_REQUIRES_COVER ptr<Item> toCont, any_t stackId = any_t {})
+FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, FO_LTA_REQUIRES_COVER ptr<Item> toCont)
 {
     ValidateEntityAccess(toCont);
 
@@ -688,7 +688,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
         // Events of the items before it may have given the item to someone else
         ValidateEntityAccess(item);
         ValidateEntityAccess(item->GetParentRaw());
-        server->ItemMngr.MoveItem(item, toCont, stackId);
+        server->ItemMngr.MoveItem(item, toCont);
     }
 }
 
@@ -803,25 +803,28 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr
     return loc;
 }
 
+static auto CreateLocationWithProperties(ptr<ServerEngine> server, hstring proto_id, const_span<hstring> map_pids, const map<LocationProperty, any_t>& props) -> ptr<Location>
+{
+    auto proto {server->GetProtoLocation(proto_id)};
+
+    if (!proto) {
+        throw ScriptException("Invalid location proto id arg", proto_id);
+    }
+
+    Properties overrides {proto->GetProperties()->Copy()};
+
+    for (const auto& [key, value] : props) {
+        overrides.SetValueAsAnyProps(static_cast<int32_t>(key), value);
+    }
+
+    return server->MapMngr.CreateLocation(proto_id, map_pids, make_nptr(&overrides));
+}
+
 // Create a location with property overrides
 ///@ ExportMethod
 FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_map<LocationProperty, any_t> props)
 {
-    auto proto {server->GetProtoLocation(protoId)};
-
-    if (!proto) {
-        throw ScriptException("Invalid location proto id arg", protoId);
-    }
-
-    Properties props_ {proto->GetProperties()->Copy()};
-
-    for (const auto& [key, value] : props) {
-        props_.SetValueAsAnyProps(static_cast<int32_t>(key), value);
-    }
-
-    auto props_ptr {make_nptr(&props_)};
-    auto loc {server->MapMngr.CreateLocation(protoId, {}, props_ptr)};
-    return loc;
+    return CreateLocationWithProperties(server, protoId, {}, props);
 }
 
 // Create a location from a prototype descriptor with property overrides
@@ -843,21 +846,7 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr
 ///@ ExportMethod
 FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Location> Server_Game_CreateLocation(ptr<ServerEngine> server, hstring protoId, readonly_vector<hstring> map_pids, readonly_map<LocationProperty, any_t> props)
 {
-    auto proto {server->GetProtoLocation(protoId)};
-
-    if (!proto) {
-        throw ScriptException("Invalid location proto id arg", protoId);
-    }
-
-    Properties props_ {proto->GetProperties()->Copy()};
-
-    for (const auto& [key, value] : props) {
-        props_.SetValueAsAnyProps(static_cast<int32_t>(key), value);
-    }
-
-    auto props_ptr {make_nptr(&props_)};
-    auto loc {server->MapMngr.CreateLocation(protoId, map_pids, props_ptr)};
-    return loc;
+    return CreateLocationWithProperties(server, protoId, map_pids, props);
 }
 
 // Destroy a location subtree when the location is non-null
@@ -1838,7 +1827,7 @@ FO_SCRIPT_API bool Server_Game_IsStaticMapLoaded(ptr<ServerEngine> server, hstri
     return server->MapMngr.IsStaticMapLoaded(proto);
 }
 
-// Free the cached baked content of a prototype map and return whether it is unloaded; it stays while being read or used by a map
+// Free the cached baked content of a prototype map and return whether it is unloaded; it stays while being read, used by a map, or while any map is being created or choosing its items
 ///@ ExportMethod
 FO_SCRIPT_API bool Server_Game_UnloadStaticMap(ptr<ServerEngine> server, hstring mapPid)
 {
@@ -1851,13 +1840,26 @@ FO_SCRIPT_API bool Server_Game_UnloadStaticMap(ptr<ServerEngine> server, hstring
     return server->MapMngr.UnloadStaticMap(proto);
 }
 
+// The items leave with references of their own, because the content of an unused map can be unloaded at any moment
+static auto HoldStaticItems(const_span<refcount_ptr<const StaticItem>> items) -> vector<refcount_ptr<StaticItem>>
+{
+    return vec_transform(items, [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item).hold_ref(); });
+}
+
 // Return the static items of a prototype map
 ///@ ExportMethod
 FO_SCRIPT_API vector<refcount_ptr<StaticItem>> Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
 {
-    // Another thread may unload the content before the script has got the items
     auto static_map {server->MapMngr.GetStaticMap(proto)};
-    return vec_transform(static_map->GetStaticItems(), [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item).hold_ref(); });
+    return HoldStaticItems(static_map->GetStaticItems());
+}
+
+// Return the immutable dynamic placements of a prototype map, including inventories and container contents
+///@ ExportMethod
+FO_SCRIPT_API vector<refcount_ptr<StaticItem>> Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto)
+{
+    auto static_map {server->MapMngr.GetStaticMap(proto)};
+    return HoldStaticItems(static_map->GetDynamicItemBillets());
 }
 
 // Return the critter prototypes placed in a prototype map

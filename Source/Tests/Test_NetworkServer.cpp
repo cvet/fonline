@@ -42,6 +42,24 @@ namespace
 {
     static std::atomic_uint16_t TestServerPort {27100};
 
+    // Windows lets a wildcard listener start on a port another process holds on the loopback address, and that process
+    // then takes the connections, so such a port is skipped before a test server sees it
+    static auto TakeTestPort() -> uint16_t
+    {
+        FO_VERIFY_AND_THROW(net_sockets::startup(), "Can't start the socket layer");
+
+        for (int32_t attempt {0}; attempt != 64; ++attempt) {
+            uint16_t port {TestServerPort.fetch_add(1)};
+            tcp_server probe {};
+
+            if (probe.listen("127.0.0.1", port)) {
+                return port;
+            }
+        }
+
+        throw GenericException("No free loopback port for a network test");
+    }
+
     template<typename Predicate>
     auto WaitForCondition(Predicate&& predicate, std::chrono::milliseconds timeout = std::chrono::milliseconds {1000}) -> bool
     {
@@ -149,7 +167,7 @@ namespace
         string startup_error {};
 
         for (int32_t attempt {0}; attempt != 64; ++attempt) {
-            port = TestServerPort.fetch_add(1);
+            port = TakeTestPort();
             BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
             try {
@@ -793,7 +811,7 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
     SECTION("interthread peers are pinged for the round trip but keep their explicit callback lifetime")
     {
         auto settings {MakeServerNetworkSettings()};
-        auto port {TestServerPort.fetch_add(1)};
+        auto port {TakeTestPort()};
         BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
         shared_ptr<NetworkServerConnection> accepted_conn {};
@@ -906,7 +924,7 @@ TEST_CASE("ServerConnectionHoldsLanguageChangesOverItsBudget")
 TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")
 {
     auto settings {MakeServerNetworkSettings()};
-    auto port {TestServerPort.fetch_add(1)};
+    auto port {TakeTestPort()};
     BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
     shared_ptr<NetworkServerConnection> accepted_conn {};
@@ -965,7 +983,7 @@ TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")
 TEST_CASE("NetworkServerInterthreadCopiedListenerRejectsAfterShutdown")
 {
     auto settings {MakeServerNetworkSettings()};
-    auto port {TestServerPort.fetch_add(1)};
+    auto port {TakeTestPort()};
     BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
     size_t accepted_count {0};
@@ -1083,7 +1101,7 @@ TEST_CASE("NetworkServerAsioRearmsAcceptAfterCallbackException")
     string startup_error {};
     auto start_server {[&settings, &port, &startup_error, &callback_count, &second_connection_promise]() -> unique_ptr<NetworkServer> {
         for (int32_t attempt {0}; attempt != 64; ++attempt) {
-            port = TestServerPort.fetch_add(1);
+            port = TakeTestPort();
             BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
             try {
@@ -1144,7 +1162,7 @@ TEST_CASE("NetworkServerAsioShutdownDisconnectsAcceptedConnections")
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-        port = TestServerPort.fetch_add(1);
+        port = TakeTestPort();
         BakerTests::OverrideSetting(settings.Network.ServerPort, port);
 
         try {
@@ -1380,7 +1398,7 @@ TEST_CASE("NetworkServerAsioResumesAcceptAfterDescriptorExhaustion")
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-        BakerTests::OverrideSetting(settings.Network.ServerPort, TestServerPort.fetch_add(1));
+        BakerTests::OverrideSetting(settings.Network.ServerPort, TakeTestPort());
 
         try {
             server = NetworkServer::StartAsioServer(&settings, [&accepted_count](shared_ptr<NetworkServerConnection> conn) {
@@ -1428,7 +1446,7 @@ TEST_CASE("NetworkServerWebSocketsReportsAddressInUseInEnglish")
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-        port = TestServerPort.fetch_add(1);
+        port = TakeTestPort();
         BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
 
         try {
@@ -1562,7 +1580,7 @@ TEST_CASE("NetworkServerWebSocketsRebindsPortLeftInTimeWaitByPreviousServer")
 
     // The probe first skips ports another process holds, because a reusing listener could share them on Windows
     for (int32_t attempt {0}; attempt != 64 && !previous_listener.is_open(); ++attempt) {
-        port = TestServerPort.fetch_add(1);
+        port = TakeTestPort();
 
         if (!TryBindWithoutReuse(port)) {
             TryListen(previous_listener, port, true);
@@ -1647,7 +1665,7 @@ TEST_CASE("NetworkServerWebSocketsRefusesPortHeldByIndependentListener")
         uint16_t port {0};
 
         for (int32_t attempt {0}; attempt != 64 && !owner.is_open(); ++attempt) {
-            port = TestServerPort.fetch_add(1);
+            port = TakeTestPort();
 
             if (!TryBindWithoutReuse(port)) {
                 TryListen(owner, port, owner_reuse_addr);
@@ -1703,7 +1721,7 @@ TEST_CASE("NetworkServerWebSocketsDeliversFrameAndTearsDownCleanly")
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-        port = TestServerPort.fetch_add(1);
+        port = TakeTestPort();
         BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
 
         try {
@@ -1812,7 +1830,7 @@ TEST_CASE("NetworkServerWebSocketsRejectsHandshakeWithoutRequestedSubprotocol")
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-        port = TestServerPort.fetch_add(1);
+        port = TakeTestPort();
         BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
 
         try {
@@ -1910,7 +1928,7 @@ TEST_CASE("NetworkServerWebSocketsQueuesCloseAcrossPeerAbortAndRetainedWrapper")
         string startup_error {};
 
         for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
-            port = TestServerPort.fetch_add(1);
+            port = TakeTestPort();
             BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
 
             try {
@@ -2040,7 +2058,7 @@ static auto StartWebSocketsServerOnFreePort(GlobalSettings& settings, const Call
     string startup_error {};
 
     for (int32_t attempt {0}; attempt != 64; ++attempt) {
-        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(TestServerPort.fetch_add(1)));
+        BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(TakeTestPort()));
 
         try {
             return NetworkServer::StartWebSocketsServer(&settings, callback);
@@ -2538,7 +2556,9 @@ TEST_CASE("NetworkServerWebSocketsRefusesHttpBodyBeforeReadingIt")
 
     RawWebClient client {settings};
     client.Send("POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1048576\r\n\r\n");
-    CHECK(client.ReceiveHeaders().starts_with("HTTP/1.1 413"));
+    string refusal {client.ReceiveHeaders()};
+    CAPTURE(refusal);
+    CHECK(refusal.starts_with("HTTP/1.1 413"));
 }
 
 #if !FO_MEMORY_SANITIZER

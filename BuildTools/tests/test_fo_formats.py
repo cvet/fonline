@@ -29,8 +29,7 @@ GOLDEN_RULES = ff.load_text_rules(TEXT_RULES)
 
 def typed_rules(text_packs=ff.DEFAULT_PROTO_TEXT_PACKS) -> ff.TextBakingRules:
     # The rules these tests register, as SetTypedProtoTextBinder does: `Type Proto [Key2 [Key3]]` with a mapped type
-    def bind_typed(entry: ff.TextEntry, pack: ff.TextPack) -> ff.RawTextBinding:
-        del pack
+    def bind_typed(entry: ff.TextEntry) -> ff.RawTextBinding:
         if entry.key1 not in text_packs:
             return ff.PACK_TEXT
         return ff.RawTextBinding('proto', entry.key1, entry.key2, entry.key3, entry.key4)
@@ -413,16 +412,17 @@ def collect_texts(proto_text: str, raw: dict[str, str], languages: tuple[str, ..
     resolved, issues = ff.resolve_prototypes(prototypes)
     assert issues == []
     bake_languages = ff.parse_bake_languages(list(languages))
-    raw_packs = []
+    raw_files = []
 
     for name, content in raw.items():
-        collection, language = ff.text_pack_name(name)
-        raw_packs.append(ff.parse_fotxt(content, collection, language=language, path=name))
+        # The cases name a file <Collection>.<Language>.fotxt and get its single section from that name
+        collection, language = name.split('.')[:2]
+        raw_files.append(ff.parse_fotxt(f'[{collection} {language}]\n{content}', path=name))
 
     packs = ff.parse_proto_text_packs(text_packs) if text_packs is not None else ff.DEFAULT_PROTO_TEXT_PACKS
     if rules is None:
         rules = typed_rules(packs)
-    return resolved, bake_languages, ff.collect_prototype_texts(prototypes, raw_packs, bake_languages, text_packs=packs, rules=rules)
+    return resolved, bake_languages, ff.collect_prototype_texts(prototypes, raw_files, bake_languages, text_packs=packs, rules=rules)
 
 
 def test_bound_prototype_texts_bind_from_any_file_and_inherit():
@@ -464,14 +464,14 @@ def test_bound_text_naming_unknown_prototype_fails():
     _, _, texts = collect_texts('[ProtoItem]\n$Name = Lamp\n', {'Items.engl.fotxt': 'Item Missing = "Nobody"\nCritter Lamp = "Wrong type"\n'})
 
     assert [(issue.code, issue.line, issue.message) for issue in texts.issues] == [
-        ('UNKNOWN_TEXT_PROTO', 1, 'Text entry binds to unknown prototype Item Missing'),
-        ('UNKNOWN_TEXT_PROTO', 2, 'Text entry binds to unknown prototype Critter Lamp')]
+        ('UNKNOWN_TEXT_PROTO', 2, 'Text entry binds to unknown prototype Item Missing'),
+        ('UNKNOWN_TEXT_PROTO', 3, 'Text entry binds to unknown prototype Critter Lamp')]
 
 
 def test_binding_needs_a_mapped_type_and_a_prototype_name():
     # RejectsInvalidProtoTextPacks: a bound type needs a Baking.ProtoTextPacks pack, and a binding needs a type and a name
     rules = ff.TextBakingRules()
-    rules.set_raw_text_binder(lambda entry, pack: ff.RawTextBinding('proto', entry.key1, entry.key2))
+    rules.set_raw_text_binder(lambda entry: ff.RawTextBinding('proto', entry.key1, entry.key2))
 
     _, _, texts = collect_texts('[ProtoGizmo]\n$Name = SilentGizmo\n', {'Notes.engl.fotxt': 'Gizmo SilentGizmo = "Bound"\n'}, rules=rules)
     assert [(issue.code, issue.message) for issue in texts.issues] == [
@@ -483,8 +483,8 @@ def test_binding_needs_a_mapped_type_and_a_prototype_name():
 
 def test_binder_of_the_rules_decides_every_raw_entry():
     # FollowsTheBinderOfTheRules: the binder maps any key to a prototype text, a pack entry or a dropped entry
-    def bind(entry: ff.TextEntry, pack: ff.TextPack) -> ff.RawTextBinding:
-        assert (pack.collection, pack.language) == ('Items', 'engl')
+    def bind(entry: ff.TextEntry) -> ff.RawTextBinding:
+        assert (entry.collection, entry.language, entry.path) == ('Items', 'engl', 'Items.engl.fotxt')
         if entry.key1 == 'Own':
             return ff.RawTextBinding('proto', 'Item', entry.key2, entry.key3)
         if entry.key1 == 'Drop':
@@ -567,13 +567,13 @@ def test_proto_text_packs_parse_and_project_setting(tmp_path):
 def test_text_baking_rules_registration(tmp_path):
     # TextBakingRules: one binder and uniquely named filters; no binder leaves every raw entry in its pack
     rules = ff.TextBakingRules()
-    assert rules.bind_raw_text(ff.TextEntry('Items', 'Item', 'Knife'), ff.TextPack('Items', 'engl', [])) == ff.PACK_TEXT
+    assert rules.bind_raw_text(ff.TextEntry('Items', 'Item', 'Knife', language='engl')) == ff.PACK_TEXT
 
-    rules.set_raw_text_binder(lambda entry, pack: ff.RawTextBinding('other'))
+    rules.set_raw_text_binder(lambda entry: ff.RawTextBinding('other'))
     with pytest.raises(ff.FormatError, match='already set'):
-        rules.set_raw_text_binder(lambda entry, pack: ff.PACK_TEXT)
+        rules.set_raw_text_binder(lambda entry: ff.PACK_TEXT)
     with pytest.raises(ff.FormatError, match='unknown kind'):
-        rules.bind_raw_text(ff.TextEntry('Items', 'Item'), ff.TextPack('Items', 'engl', []))
+        rules.bind_raw_text(ff.TextEntry('Items', 'Item', language='engl'))
 
     # RunsTextFiltersOnEveryWrittenPack: filters run in order and report what each left out
     rules.add_text_filter('NoDrafts', lambda output, entry: not entry.key1.startswith('Draft'))
@@ -599,7 +599,7 @@ def test_fixed_type_prototypes_contribute_no_texts():
                                                                '[ProtoGizmo]\n$Name = Gear\n')])
     resolved, _ = ff.resolve_prototypes(prototypes)
     languages = ff.parse_bake_languages(['engl'])
-    raw = ff.parse_fotxt('Blueprint Door Desc = "Loose"\nGizmo Gear Desc = "Bound"\n', 'Protos', language='engl')
+    raw = ff.parse_fotxt('[Protos engl]\nBlueprint Door Desc = "Loose"\nGizmo Gear Desc = "Bound"\n')
     texts = ff.collect_prototype_texts(prototypes, [raw], languages, text_packs={'Gizmo': 'Protos'}, rules=typed_rules({'Gizmo': 'Protos'}))
 
     assert ff.prototype_text_entries(resolved[('Blueprint', 'Door')], texts, languages) == ({}, [])
@@ -614,26 +614,26 @@ def test_raw_prototype_text_colliding_with_text_field_fails():
                                  'Items.deu.fotxt': 'Item Lamp = "Lampe"\n'})
 
     assert [(issue.code, issue.path, issue.line) for issue in texts.issues] == [
-        ('TEXT_COLLISION', 'Items.engl.fotxt', 2), ('TEXT_COLLISION', 'Items.russ.fotxt', 1), ('UNSUPPORTED_LANGUAGE', 'Items.deu.fotxt', 0)]
+        ('TEXT_COLLISION', 'Items.engl.fotxt', 3), ('TEXT_COLLISION', 'Items.russ.fotxt', 2), ('UNSUPPORTED_LANGUAGE', 'Items.deu.fotxt', 2)]
 
 
 def test_project_text_packs_leave_prototype_packs_to_proto_text(tmp_path):
-    # TextBaker skips the Baking.ProtoTextPacks packs when the same resource pack requests ProtoText
+    # TextBaker leaves the entries of the Baking.ProtoTextPacks collections to ProtoTextBaker when the same resource pack requests ProtoText;
+    # the collection comes from the section, whatever the file name
     (tmp_path / 'Shared').mkdir()
     (tmp_path / 'Plain').mkdir()
     for directory in ('Shared', 'Plain'):
-        for name in ('Items.engl.fotxt', 'Game.engl.fotxt'):
-            (tmp_path / directory / name).write_text('A = "a"\nItem Knife Desc = "Typed"\n', encoding='utf-8')
+        (tmp_path / directory / 'Mixed.fotxt').write_text('[Items engl]\nA = "a"\n[Game engl]\nB = "b"\nItem Knife Desc = "Typed"\n', encoding='utf-8')
     (tmp_path / 'Main.fomain').write_text('[ResourcePack]\nName = Shared\nInputDirs = Shared\nBakers = Text ProtoText\n'
                                          '[ResourcePack]\nName = Plain\nInputDirs = Plain\nBakers = Text\n', encoding='utf-8')
     config = ff.load_project_config(tmp_path / 'Main.fomain')
 
-    assert [pack_file.file.relative_to(tmp_path).as_posix() for pack_file in ff.project_text_packs(config)] == [
-        'Shared/Game.engl.fotxt', 'Plain/Game.engl.fotxt', 'Plain/Items.engl.fotxt']
-    assert [pack_file.file.relative_to(tmp_path).as_posix() for pack_file in ff.project_prototype_text_packs(config)] == [
-        'Shared/Game.engl.fotxt', 'Shared/Items.engl.fotxt']
-    assert [[issue.code for issue in pack.issues] for pack in ff.project_text_baker_packs(config, rules=GOLDEN_RULES)] == [
-        [], ['PROTO_TEXT_WITHOUT_BAKER'], ['PROTO_TEXT_WITHOUT_BAKER']]
+    assert [pack_file.file.relative_to(tmp_path).as_posix() for pack_file in ff.project_text_packs(config)] == ['Shared/Mixed.fotxt', 'Plain/Mixed.fotxt']
+    assert [pack_file.file.relative_to(tmp_path).as_posix() for pack_file in ff.project_prototype_text_packs(config)] == ['Shared/Mixed.fotxt']
+    selected = ff.project_text_baker_packs(config, rules=GOLDEN_RULES)
+    assert [[(entry.collection, entry.key1) for entry in text_file.entries] for text_file in selected] == [
+        [('Game', 'B')], [('Items', 'A'), ('Game', 'B')]]
+    assert [[issue.code for issue in text_file.issues] for text_file in selected] == [[], ['PROTO_TEXT_WITHOUT_BAKER']]
 
 
 def test_repeated_parent_forbidden():
@@ -829,104 +829,137 @@ def test_prototype_text_key_shape():
 
 # ---------- text packs: Source/Common/TextPack.cpp, Source/Tests/Test_TextPack.cpp ----------
 
-def entries_of(pack: ff.TextPack) -> list[tuple[str, str, str]]:
+def entries_of(pack: ff.TextPack | ff.TextFile) -> list[tuple[str, str, str]]:
     return [(entry.key1, entry.key2, entry.text) for entry in pack.entries]
 
 
+def parse_section(body: str, section: str = 'Dialogs engl') -> ff.TextFile:
+    # One section whose header takes line 1, so the body starts at line 2
+    return ff.parse_fotxt(f'[{section}]\n{body}', path='Case.fotxt')
+
+
 def test_text_pack_keys_escaped_line_breaks_and_continuations():
-    # LoadFromFotxtParsesKeysEscapedLineBreaksAndContinuations, ParseFotxtReportsEntriesInFileOrder
-    pack = ff.parse_text_pack('# Comment line\n100 = "Hello"\n\n  200 3 = "World"  # trailing comment\r\n300 = "Line1\\n  Line2 "\n400 = "Wrapped   \\\n   text"\n', 'Dialogs')
+    # ParseFotxtParsesKeysEscapedLineBreaksAndContinuations, ParseFotxtReportsEntriesInFileOrder
+    pack = parse_section('# Comment line\n100 = "Hello"\n\n  200 3 = "World"  # trailing comment\r\n300 = "Line1\\n  Line2 "\n400 = "Wrapped   \\\n   text"\n')
     assert entries_of(pack) == [('100', '', 'Hello'), ('200', '3', 'World'), ('300', '', 'Line1\n  Line2 '), ('400', '', 'Wrapped text')]
-    assert [entry.line for entry in pack.entries] == [2, 4, 5, 6]
+    assert [entry.line for entry in pack.entries] == [3, 5, 6, 7]
+    assert {(entry.collection, entry.language, entry.path) for entry in pack.entries} == {('Dialogs', 'engl', 'Case.fotxt')}
     assert pack.issues == []
 
-    ordered = ff.parse_text_pack('# Header\nFirst = "One"\n\nSecond Part = "Two\\nlines \\\n  wrapped"\nThird A B = Bare\nFirst = "Again"\n', 'Order')
+    ordered = parse_section('# Header\nFirst = "One"\n\nSecond Part = "Two\\nlines \\\n  wrapped"\nThird A B = Bare\nFirst = "Again"\n', 'Order engl')
     assert [(entry.key1, entry.key2, entry.key3, entry.text, entry.line) for entry in ordered.entries] == [
-        ('First', '', '', 'One', 2), ('Second', 'Part', '', 'Two\nlines wrapped', 4), ('Third', 'A', 'B', 'Bare', 6), ('First', '', '', 'Again', 7)]
+        ('First', '', '', 'One', 3), ('Second', 'Part', '', 'Two\nlines wrapped', 5), ('Third', 'A', 'B', 'Bare', 7), ('First', '', '', 'Again', 8)]
+
+
+def test_sections_prefix_entry_keys():
+    # ParseFotxtPrefixesEntryKeysWithTheirSection: the section parts precede the entry key, the file name means nothing
+    text_file = ff.parse_fotxt('Game engl Hello = "Full key outside a section"\n'
+                               '[Items engl]\nKnife Desc = "Sharp"\n'
+                               '[ Items  russ  Knife ]\nDesc = "Острый"\nName Short = "Нож"\n'
+                               '[Items engl]\nKnife Name = "Knife"\n'
+                               '[Lore engl Camp Gate]\nNote = "Fourth part for a binder"\n', path='Anything.txt')
+    assert [(entry.collection, entry.language, entry.key1, entry.key2, entry.key3, entry.key4, entry.text) for entry in text_file.entries] == [
+        ('Game', 'engl', 'Hello', '', '', '', 'Full key outside a section'),
+        ('Items', 'engl', 'Knife', 'Desc', '', '', 'Sharp'),
+        ('Items', 'russ', 'Knife', 'Desc', '', '', 'Острый'),
+        ('Items', 'russ', 'Knife', 'Name', 'Short', '', 'Нож'),
+        ('Items', 'engl', 'Knife', 'Name', '', '', 'Knife'),
+        ('Lore', 'engl', 'Camp', 'Gate', 'Note', '', 'Fourth part for a binder')]
+    assert text_file.issues == []
+    assert [(pack.collection, pack.language, len(pack.entries)) for pack in text_file.packs()] == [
+        ('Game', 'engl', 1), ('Items', 'engl', 2), ('Items', 'russ', 2), ('Lore', 'engl', 1)]
+    assert text_file.values('Items', 'russ', 'Knife', 'Desc') == ['Острый']
+
+    fourth = ff.parse_fotxt('[Lore engl Camp Gate Note]\nExtra More = "Seven parts"\n')
+    assert [(issue.line, issue.message) for issue in fourth.issues] == [(2, 'Text entry key has more than four parts after its collection and language: 5')]
 
 
 def test_text_pack_continuation_follows_config_file():
     # A continuation joins any logical line, so it can also extend a comment or an unquoted value; a final one still ends its entry
-    pack = ff.parse_text_pack('# Note \\\nHidden = "inside the comment"\nBare = one \\\n two # comment\nLast = "end \\', 'Wrap')
+    pack = parse_section('# Note \\\nHidden = "inside the comment"\nBare = one \\\n two # comment\nLast = "end \\', 'Wrap engl')
     assert entries_of(pack) == [('Bare', '', 'one two')]
     assert [(issue.line, issue.message) for issue in pack.issues] == [
-        (5, 'Quoted text value is not closed, a line break inside a text is written as \\n')]
+        (6, 'Quoted text value is not closed, a line break inside a text is written as \\n')]
 
 
 def test_text_pack_three_key_parts_and_variants():
-    # LoadFromFotxtSupportsThreeKeyPartsAndVariants
-    pack = ff.parse_text_pack('QuestEntry = "Base"\nQuestEntry Suffix = "Combined"\nLaserRifle Desc Short = "Compact"\nQuestEntry = "Second"', 'Quest')
+    # ParseFotxtSupportsThreeKeyPartsAndVariants
+    pack = ff.load_fotxt_entries(parse_section('QuestEntry = "Base"\nQuestEntry Suffix = "Combined"\nLaserRifle Desc Short = "Compact"\nQuestEntry = "Second"',
+                                               'Quest engl').packs()[0])
     assert pack.values('QuestEntry') == ['Base', 'Second']
     assert pack.values('QuestEntry', 'Suffix') == ['Combined']
     assert pack.values('LaserRifle', 'Desc', 'Short') == ['Compact']
 
 
 def test_text_pack_values_decode_like_prototype_text():
-    # LoadFromFotxtDecodesValuesLikePrototypeText: BOM, escapes, '#' inside quotes, unquoted values, empty values
-    pack = ff.parse_text_pack('\ufeffQuoted = "Say \\"hi\\" # not a comment\\nnext\\\\"\nUnquoted = a = b \\n c # comment\nEmpty = ""\nBare =', 'Game')
-    assert pack.issues == []
-    assert pack.values('Quoted') == ['Say "hi" # not a comment\nnext\\']
-    assert pack.values('Unquoted') == ['a = b \n c']
-    assert pack.values('Empty') == [''] and pack.values('Bare') == ['']
-    assert ff.parse_text_pack('Tab = "a\\tb\\r"\n', 'Game').values('Tab') == ['a\\tb']
+    # ParseFotxtDecodesValuesLikePrototypeText: BOM, escapes, '#' inside quotes, unquoted values, empty values
+    text_file = ff.parse_fotxt('\ufeff[Game engl]\nQuoted = "Say \\"hi\\" # not a comment\\nnext\\\\"\nUnquoted = a = b \\n c # comment\nEmpty = ""\nBare =')
+    assert text_file.issues == []
+    assert text_file.values('Game', 'engl', 'Quoted') == ['Say "hi" # not a comment\nnext\\']
+    assert text_file.values('Game', 'engl', 'Unquoted') == ['a = b \n c']
+    assert text_file.values('Game', 'engl', 'Empty') == [''] and text_file.values('Game', 'engl', 'Bare') == ['']
+    assert parse_section('Tab = "a\\tb\\r"\n', 'Game engl').values('Game', 'engl', 'Tab') == ['a\\tb']
 
 
 @pytest.mark.parametrize(('text', 'line', 'message'), [
     # FO_TEMPORARY_COMPAT(FotxtBraceSyntax, "2027-03-31"): the two brace cases go with the native marker
-    ('Valid = "Text"\n{20}{}{Removed brace syntax}', 2, 'removed brace syntax'),
-    ('Valid = "Text"\n{20}{}{Removed = brace syntax}', 2, 'removed brace syntax'),
-    ('Valid = "Text"\nNoSeparator "Text"', 2, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
-    ('= "Empty key"', 1, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
-    ('Valid = "Text"\n[Unclosed header', 2, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
-    ('Valid = "Text"\n[ ]', 2, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
-    ('Valid = "Text"\n[Section]', 2, 'declares a section, text files have no sections: Section'),
-    ('Valid = "Text"\n[Nested/Section] # comment', 2, 'declares a section, text files have no sections: Nested/Section'),
-    ('Valid = "Text"\nValid += "More"', 2, "appends with '+='"),
-    ('One Two Three Four = "Only a prototype text has a fourth part"', 1, 'more than three parts: One'),
-    ('One Two Three Four Five = "Too many key parts"', 1, 'more than four parts: 5'),
-    ('Bad"Key = "Text"', 1, 'contains a quote'),
-    ('Tab\tKey = "Text"', 1, 'contains a quote'),
-    ('Valid = "Text"\nOpen = "Never closed\nstill open', 2, 'not closed, a line break inside a text is written as \\n'),
-    ('Valid = "Text"\nBroken = "Literal\nline break"', 2, 'not closed, a line break inside a text is written as \\n'),
-    ('Tail = "Closed" garbage', 1, 'closing quote of a text value:  garbage'),
-    ('Escape = trailing\\', 1, 'unfinished escape'),
+    ('Valid = "Text"\n{20}{}{Removed brace syntax}', 3, 'removed brace syntax'),
+    ('Valid = "Text"\n{20}{}{Removed = brace syntax}', 3, 'removed brace syntax'),
+    ('Valid = "Text"\nNoSeparator "Text"', 3, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
+    ('= "Empty key"', 2, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
+    ('Valid = "Text"\n[Unclosed header', 3, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
+    ('Valid = "Text"\n[ ]', 3, 'is not a \'Key1 Key2 Key3 = "Text"\' line'),
+    ('Valid = "Text"\n[Dialogs]\nShort = "Only a collection"', 4, 'must name a collection, a language and a key: Dialogs Short'),
+    ('Valid = "Text"\n[Dialogs engl] # comment\nValid = "Again"\n[Dialogs engl Too Many Key Parts]\nLast = "Seven"', 6,
+     'more than four parts after its collection and language: 5'),
+    ('Valid = "Text"\nValid += "More"', 3, "appends with '+='"),
+    ('Bad"Key = "Text"', 2, 'contains a quote'),
+    ('Tab\tKey = "Text"', 2, 'contains a quote'),
+    ('Valid = "Text"\nOpen = "Never closed\nstill open', 3, 'not closed, a line break inside a text is written as \\n'),
+    ('Valid = "Text"\nBroken = "Literal\nline break"', 3, 'not closed, a line break inside a text is written as \\n'),
+    ('Tail = "Closed" garbage', 2, 'closing quote of a text value:  garbage'),
+    ('Escape = trailing\\', 2, 'unfinished escape'),
 ])
 def test_malformed_text_entries(text, line, message):
-    # MalformedLoadFromFotxtThrowsWithoutAddingEntries: the Engine rejects the file at the first such entry
-    pack = ff.parse_text_pack(text, 'Dialogs', path='Dialogs.engl.fotxt')
-    assert {issue.code for issue in pack.issues} == {'MALFORMED_ENTRY'}
-    assert pack.issues[0].line == line
-    assert message in pack.issues[0].message
-    assert pack.values('Valid') == (['Text'] if text.startswith('Valid') else [])
+    # MalformedFotxtThrowsWithoutReturningEntries: the Engine rejects the file at the first such entry
+    text_file = parse_section(text)
+    assert {issue.code for issue in text_file.issues} == {'MALFORMED_ENTRY'}
+    assert text_file.issues[0].line == line
+    assert message in text_file.issues[0].message
+    assert text_file.values('Dialogs', 'engl', 'Valid')[:1] == (['Text'] if text.startswith('Valid') else [])
 
 
-def test_text_pack_recovery_and_collection():
+def test_section_part_with_quote_and_missing_section_fail():
+    assert 'contains a quote or tab: Ga"me' in ff.parse_fotxt('[Ga"me engl]\nKey = "Text"\n').issues[0].message
+    assert 'must name a collection, a language and a key: Key' in ff.parse_fotxt('Key = "Text"\n').issues[0].message
+
+
+def test_text_pack_recovery():
     # The port keeps reading after a malformed line; an unclosed value ends with its line
-    pack = ff.parse_text_pack('A = "a"\nbroken\nB = "b" # ok\nC = "open\nD = d\n', 'D')
+    pack = parse_section('A = "a"\nbroken\nB = "b" # ok\nC = "open\nD = d\n', 'D engl')
     assert entries_of(pack) == [('A', '', 'a'), ('B', '', 'b'), ('D', '', 'd')]
-    assert [issue.line for issue in pack.issues] == [2, 4]
-
-    assert ff.parse_text_pack('Key = "Text"', '').issues[0].message == 'Text pack collection name is empty'
+    assert [issue.line for issue in pack.issues] == [3, 5]
 
 
 def test_parse_fotxt_keeps_fourth_key_part_of_prototype_text():
-    # ParseFotxtKeepsFourthKeyPartOfPrototypeText: ParseFotxt takes four parts, LoadFromFotxtEntries three
-    raw = ff.parse_fotxt('Location Camp Entrance Name = "Gate"\nPlain = "Text"\n', 'Game', path='Game.engl.fotxt')
+    # ParseFotxtKeepsFourthKeyPartOfPrototypeText: ParseFotxt takes four parts after the collection and language, LoadFromFotxtEntries three
+    raw = parse_section('Location Camp Entrance Name = "Gate"\nPlain = "Text"\n', 'Game engl')
     assert [(entry.key1, entry.key2, entry.key3, entry.key4, entry.text) for entry in raw.entries] == [
         ('Location', 'Camp', 'Entrance', 'Name', 'Gate'), ('Plain', '', '', '', 'Text')]
     assert raw.issues == []
 
-    loaded = ff.load_fotxt_entries(raw)
+    loaded = ff.load_fotxt_entries(raw.packs()[0])
     assert entries_of(loaded) == [('Plain', '', 'Text')]
     assert [(issue.code, issue.line, issue.message) for issue in loaded.issues] == [
-        ('MALFORMED_ENTRY', 1, 'Text entry key has more than three parts: Location')]
+        ('MALFORMED_ENTRY', 2, 'Text entry key has more than three parts: Location')]
 
-    assert 'more than four parts: 5' in ff.parse_fotxt('One Two Three Four Five = "Text"\n', 'Game').issues[0].message
+    mixed = ff.load_fotxt_entries(ff.TextPack('Game', 'engl', [ff.TextEntry('Game', 'A', language='engl'), ff.TextEntry('Game', 'B', language='russ')]))
+    assert [entry.key1 for entry in mixed.entries] == ['A'] and [issue.code for issue in mixed.issues] == ['MIXED_LANGUAGES']
 
 
 def test_text_baker_entries_leave_bound_texts_to_proto_text():
     # LeavesBoundPrototypeTextsToProtoTextBaker: left out with ProtoText in the same resource pack, an error without it
-    raw = ff.parse_fotxt('1 = "Hello wasteland"\nItem LaserRifle Desc = "Typed"\n', 'Game', language='engl', path='Game.engl.fotxt')
+    raw = parse_section('1 = "Hello wasteland"\nItem LaserRifle Desc = "Typed"\n', 'Game engl')
     rules = typed_rules(ff.parse_proto_text_packs(['Item:Items']))
 
     delegated = ff.text_baker_entries(raw, True, rules)
@@ -934,31 +967,47 @@ def test_text_baker_entries_leave_bound_texts_to_proto_text():
 
     alone = ff.text_baker_entries(raw, False, rules)
     assert entries_of(alone) == [('1', '', 'Hello wasteland')]
-    assert [(issue.code, issue.line) for issue in alone.issues] == [('PROTO_TEXT_WITHOUT_BAKER', 2)]
+    assert [(issue.code, issue.line) for issue in alone.issues] == [('PROTO_TEXT_WITHOUT_BAKER', 3)]
 
     # KeepsEveryRawEntryInItsPackWithoutBinder
     assert entries_of(ff.text_baker_entries(raw, False)) == [('1', '', 'Hello wasteland'), ('Item', 'LaserRifle', 'Typed')]
 
+    # The Baking.ProtoTextPacks collections are ProtoTextBaker's, undeclared languages are warned about and skipped
+    mixed = ff.parse_fotxt('[Items engl]\nKnife = "Knife"\n[Game deu]\nHallo = "Hallo"\nWieder = "Wieder"\n[Game engl]\nHello = "Hello"\n', path='Mixed.fotxt')
+    selected = ff.text_baker_entries(mixed, True, delegated_packs={'Items'}, languages=ff.parse_bake_languages(['engl']))
+    assert entries_of(selected) == [('Hello', '', 'Hello')]
+    assert [(issue.code, issue.line, issue.message) for issue in selected.issues] == [
+        ('UNSUPPORTED_LANGUAGE', 4, 'Unsupported language deu in text file Mixed.fotxt')]
 
-def test_text_pack_file_names():
-    # TextBaker: <TextPack>.<Language>.fotxt
-    assert ff.text_pack_name('Texts/Dialogs.engl.fotxt') == ('Dialogs', 'engl')
-    for name in ('Dialogs.fotxt', 'A.b.c.fotxt'):
-        with pytest.raises(ff.FormatError, match='pack name and language'):
-            ff.text_pack_name(name)
+
+def test_bake_text_packs_merge_files_by_key():
+    # MergesSourcesOfOneCollectionAndLanguage, RejectsKeyRepeatedByAnotherFile, RejectsCollectionWithoutDefaultLanguage
+    languages = ff.parse_bake_languages(['engl', 'russ'])
+    first = ff.parse_fotxt('[Game engl]\nA = "a"\nA = "a2"\n[Game russ]\nA = "а"\n', path='First.fotxt')
+    second = ff.parse_fotxt('[Game engl]\nB = "b"\n[Game russ]\nB = "б"\n', path='Second.fotxt')
+    packs, issues = ff.bake_text_packs([first, second], languages)
+    assert issues == []
+    assert [(entry.key1, entry.text, entry.path) for entry in packs['engl']['Game']] == [
+        ('A', 'a', 'First.fotxt'), ('A', 'a2', 'First.fotxt'), ('B', 'b', 'Second.fotxt')]
+    assert [entry.text for entry in packs['russ']['Game']] == ['а', 'б']
+
+    repeated = ff.parse_fotxt('[Game engl]\nA = "again"\n', path='Third.fotxt')
+    orphan = ff.parse_fotxt('[Lore russ]\nNote = "Только русский"\n', path='Lore.fotxt')
+    packs, issues = ff.bake_text_packs([first, repeated, orphan], languages)
+    assert [(issue.code, issue.path, issue.line, issue.message) for issue in issues] == [
+        ('TEXT_KEY_REPEATED', 'Third.fotxt', 2, 'Text key Game A of language engl is also declared by First.fotxt'),
+        ('MISSING_DEFAULT_LANGUAGE', '', 0, 'Text collection Lore has no entries in the default language engl')]
+    assert [entry.text for entry in packs['engl']['Game']] == ['a', 'a2'] and 'Lore' not in packs['russ']
 
 
 def test_golden_text_packs():
     config = ff.load_project_config(PROJECT / 'Golden.fomain')
     languages = ff.parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
-    packs: dict[str, dict[str, list[ff.TextEntry]]] = {}
+    text_files = ff.project_text_baker_packs(config)
 
-    for pack_file in ff.project_text_packs(config):
-        pack = ff.read_text_pack(pack_file.file)
-        assert pack.issues == []
-        packs.setdefault(pack.language, {})[pack.collection] = pack.entries
-
-    normalized = ff.normalize_language_packs(languages, packs)
+    assert all(text_file.issues == [] for text_file in text_files)
+    normalized, issues = ff.bake_text_packs(text_files, languages)
+    assert issues == []
     for language in ('engl', 'russ'):
         actual: dict[str, list[str]] = {}
         for entry in normalized[language]['Dialogs']:

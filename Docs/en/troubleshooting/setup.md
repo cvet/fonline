@@ -328,6 +328,19 @@ A server and every client it serves must run resources and binaries from one bak
 3. After switching commits, reconfigure and rebuild before baking again. `FO_BUILD_HASH` is compiled into the binaries and written to the bake markers, so an older binary cannot complete a newer bake.
 4. Keep `Network.ForceMetadataVersion` for simulating a stale client in tests; it is not a fix.
 
+For local launches, compare the actual directories before rebuilding.
+The selected config and the resource output resolve independently.
+
+| Symptom | Check first |
+|---|---|
+| A manual launch uses different settings from an IDE launch | Compare the explicit `-ApplyConfig` and `-ApplySubConfig` arguments. An automatically found config can activate `Common.UnpackagedSubConfig`. An explicit config alone skips that overlay |
+| The command names the right config but the client sees old data | Resolve `Baking.BakeOutput` from each process's working directory. Compare that path with the build target's `FO_OUTPUT_PATH` plus the configured relative bake path |
+| Each process starts another bake | With both processes stopped, bake once and confirm success. Use `-Baking.PrebakeOnStartup False` for both local launches against that output, then rebake after source edits |
+
+The [two-terminal tutorial](../tutorials/first-client.md#start-the-visible-client)
+shows a working directory shared by both processes. For packaged profiles,
+see [configuration precedence](../how-to/build/project-configuration.md).
+
 The metadata format and the four layers that enforce it are in [Generated API and Metadata](../reference/metadata/index.md).
 
 ### Downloads fail

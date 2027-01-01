@@ -358,6 +358,7 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _outBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _channel {channel_identity},
     _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
+    _uplinkSilence {std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
     {
@@ -638,13 +639,28 @@ void ServerConnection::RegisterPingRequest(nanotime time) noexcept
     _activity.PingRequestTime = time;
 }
 
+void ServerConnection::RegisterMessage(nanotime time)
+{
+    scoped_lock locker {_activityLocker};
+
+    _uplinkSilence.AddMessage(time);
+}
+
 auto ServerConnection::RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan
 {
     ValidateInboundSenderStamp(sender_ms);
 
     scoped_lock locker {_activityLocker};
 
-    return _uplinkDelay.AddSample(sender_ms, receive_time);
+    // The stamp is only the peer's word, while a silence is seen from here
+    return std::min(_uplinkDelay.AddSample(sender_ms, receive_time), _uplinkSilence.GetLongestSilence());
+}
+
+auto ServerConnection::TakeBurstPart(timespan late_time) noexcept -> bool
+{
+    scoped_lock locker {_activityLocker};
+
+    return _uplinkSilence.TakeBurstPart(late_time);
 }
 
 // Hashes the peer can resolve: baked into its packs or already sent to it ahead of a message

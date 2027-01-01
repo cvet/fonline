@@ -156,8 +156,8 @@ namespace ScriptMethodsTest
         if (found.Id != item_id) return -4;
 
         // Get by proto id
-        Item? found_by_pid = cr.GetItem("TestItem".hstr());
-        if (found_by_pid is null) return -5;
+        Item[] found_by_pid = cr.GetItems("TestItem".hstr());
+        if (found_by_pid.length() != 1 || found_by_pid[0] !is added) return -5;
 
         Game.DestroyCritter(cr);
         return 0;
@@ -177,7 +177,7 @@ namespace ScriptMethodsTest
         if (item1 is null || item2 is null) return -3;
 
         if (cr.GetItems(proto1).length() != 1) return -4;
-        if (cr.GetItem(proto1) is null) return -5;
+        if (cr.GetItems(proto1)[0] !is item1) return -5;
         if (cr.GetItem(item1.Id) is null) return -6;
 
         ident zeroId;
@@ -200,7 +200,7 @@ namespace ScriptMethodsTest
 
         Game.DestroyItem(item1);
         if (!cr.GetItems(proto1).isEmpty()) return -15;
-        if (cr.GetItem("TestItem".hstr()) !is null) return -8;
+        if (!cr.GetItems("TestItem".hstr()).isEmpty()) return -8;
 
         hstring emptyPid;
 
@@ -221,33 +221,16 @@ namespace ScriptMethodsTest
         catch {
         }
 
-        try {
-            cr.ChangeItemSlot(zeroId, CritterItemSlot::Main);
-            Game.DestroyCritter(cr);
-            return -26;
-        }
-        catch {
-        }
+        Item peer = cr.AddItem("TestItem".hstr());
+        if (peer is null) return -29;
 
-        try {
-            cr.ChangeItemSlot(item2.Id, CritterItemSlot::Outside);
-            Game.DestroyCritter(cr);
-            return -27;
-        }
-        catch {
-        }
-
-        cr.ChangeItemSlot(item2.Id, CritterItemSlot::Main);
-        if (item2.CritterSlot != CritterItemSlot::Main) return -28;
-
-        Item slotPeer = cr.AddItem("TestItem".hstr());
-        if (slotPeer is null) return -29;
-
-        cr.ChangeItemSlot(slotPeer.Id, CritterItemSlot::Main);
-        if (slotPeer.CritterSlot != CritterItemSlot::Main) return -30;
-        if (item2.CritterSlot != CritterItemSlot::Inventory) return -31;
-
-        cr.ChangeItemSlot(slotPeer.Id, CritterItemSlot::Main);
+        // Nobody watches this critter, so the refresh has nobody to send the inventory to
+        item2.InventoryMark = 987;
+        peer.InventoryMark = 123;
+        item2.RefreshVisibility();
+        if (cr.GetItem(ItemProperty::InventoryMark, 987) !is item2) return -28;
+        if (cr.GetItem(ItemProperty::InventoryMark, 123) !is peer) return -30;
+        if (cr.GetItems().length() != 2) return -31;
 
         try {
             cr.AddItem("MissingItem".hstr());
@@ -958,12 +941,14 @@ namespace ScriptMethodsTest
     int ReentryMoveCalls;
 
     [[Event]]
-    void OnReentryCritterItemMoved(Critter cr, Item item, CritterItemSlot fromSlot)
+    void OnReentryItemInvOut(Critter cr, Item item)
     {
         if (item.Id != ReentryMoveItemId || item.Ownership != ItemOwnership::Nowhere) return;
 
         Critter? target = Game.GetCritter(ReentryMoveTargetId);
         if (target is null) return;
+
+        if (item.InventoryMark != 513 || item.CritterId != ident()) return;
 
         ReentryMoveCalls++;
         Game.MoveItem(item, target);
@@ -979,17 +964,19 @@ namespace ScriptMethodsTest
         Item item = owner.AddItem("TestItem".hstr());
         if (item is null) return -2;
 
+        item.InventoryMark = 513;
         ReentryMoveItemId = item.Id;
         ReentryMoveTargetId = interceptor.Id;
         ReentryMoveCalls = 0;
 
         // The removal event places the detached item elsewhere, so the outer move must not attach it a second time
-        Game.OnCritterItemMoved.Subscribe(OnReentryCritterItemMoved);
+        Game.OnItemInvOut.Subscribe(OnReentryItemInvOut);
         Item? moved = Game.MoveItem(item, receiver);
-        Game.OnCritterItemMoved.Unsubscribe(OnReentryCritterItemMoved);
+        Game.OnItemInvOut.Unsubscribe(OnReentryItemInvOut);
         ReentryMoveItemId = ident();
 
         if (ReentryMoveCalls != 1) return -3;
+        if (item.InventoryMark != 513) return -7;
         if (moved !is null) return -4;
         if (item.Ownership != ItemOwnership::CritterInventory || item.CritterId != interceptor.Id) return -5;
         if (receiver.GetItems("TestItem".hstr()).length() != 0 || interceptor.GetItems("TestItem".hstr()).length() != 1 || owner.GetItems("TestItem".hstr()).length() != 0) return -6;
@@ -2940,8 +2927,7 @@ namespace ScriptMethodsTest
 
     static auto AngelScriptServerScriptMethodsMakeResources() -> FileSystem
     {
-        // The engine names only the inventory and outside slots, so the scripts get an equip slot as a project would
-        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Enum", {{"CritterItemSlot", "", "Main", "1"}}}})};
+        auto metadata_blob {BakerTests::MakeMetadataBlob({{"Property", {{"Item", "Common", "int32", "InventoryMark", "Mutable", "PublicSync", "Persistent"}}}})};
 
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ScriptMethodsCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);

@@ -80,6 +80,10 @@ using readonly_vector = const vector<T>&;
 template<typename K, typename V>
 using readonly_map = const map<K, V>&;
 
+// Both manifests use the metadata spelling, including mutable slots, nullable arguments and nested callbacks
+auto MakeScriptTypeSignature(const ComplexTypeDesc& type) -> string;
+auto MakeScriptArgsSignature(const_span<ArgDesc> args) -> string;
+
 struct ScriptFuncDesc;
 
 class DataAccessor

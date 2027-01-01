@@ -47,8 +47,6 @@ public:
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItems() noexcept -> vector<ptr<Item>>;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetInvItems() const noexcept -> vector<ptr<const Item>>;
-    [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>;
-    [[nodiscard]] auto GetInvItemBySlot(CritterItemSlot slot) noexcept -> nptr<Item>;
     [[nodiscard]] auto GetVisibleItems() const noexcept -> const unordered_set<ident_t>&;
     [[nodiscard]] auto IsSeeItem(ident_t item_id) const noexcept -> bool;
     [[nodiscard]] auto IsSeeCritter(ident_t cr_id) const -> bool;
@@ -61,7 +59,10 @@ public:
     [[nodiscard]] auto GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>;
     [[nodiscard]] auto GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&;
     [[nodiscard]] auto IsMoving() const noexcept -> bool;
+    [[nodiscard]] auto HasMovementObservers() -> bool;
     [[nodiscard]] auto GetMovingRevision() const noexcept -> uint64_t;
+    // Changes with every stop the game makes, of a standing critter too. The end of a way and a blocked hex leave it alone
+    [[nodiscard]] auto GetStopRevision() const noexcept -> uint64_t { return _stopRevision; }
     [[nodiscard]] auto GetLastMovingRevision() const noexcept -> uint64_t;
     [[nodiscard]] auto GetMoving() const noexcept -> nptr<const MovingContext>;
     [[nodiscard]] auto GetMoving() noexcept -> nptr<MovingContext>;
@@ -71,9 +72,13 @@ public:
     [[nodiscard]] auto GetReservedMoveDestination() const noexcept -> optional<mpos>;
     [[nodiscard]] auto GetMoveDestinations() const -> small_vector<mpos, 2>;
     [[nodiscard]] auto GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>;
+    [[nodiscard]] auto GetMovingOrFinished() noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanMoving(uint32_t plan_seq) noexcept -> nptr<MovingContext>;
     [[nodiscard]] auto GetPlayerPlanDistanceShift() const noexcept -> float32_t { return _playerPlanDistanceShift; }
     [[nodiscard]] auto GetPlayerMovingPlayerId() const noexcept -> ident_t { return _playerMovingPlayerId; }
+    [[nodiscard]] auto GetStandingSince() const noexcept -> nanotime { return _standingSince; }
+    // Whether the game has put a standing critter where it is, on the map it was on already
+    [[nodiscard]] auto IsPlacedByGame() const noexcept -> bool { return _placedByGame; }
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
@@ -96,7 +101,11 @@ public:
     void UnmarkIsForPlayer();
     FO_LTA_BEFORE_DESTRUCTION void SetMoving(refcount_ptr<MovingContext> moving);
     FO_LTA_BEFORE_DESTRUCTION void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
+    auto TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool;
     void StopMoving(MovingState reason = MovingState::Stopped);
+    void SetStandingSince(nanotime time);
+    void MarkPlacedByGame();
+    void UnmarkPlacedByGame();
     void SetReservedMoveDestination(optional<mpos> hex);
     FO_LTA_BEFORE_DESTRUCTION void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
@@ -120,11 +129,10 @@ public:
     FO_LTA_BEFORE_DESTRUCTION void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
+    void Broadcast_Inventory();
 
-    void SendAndBroadcast(nptr<const Player> ignore_player, FO_LTA_NO_SCRIPTS FO_LTA_ACCEPTS_DESTROYED const function<void(ptr<Player>)>& player_callback);
+    void SendAndBroadcast(FO_LTA_ACCEPTS_DESTROYED nptr<const Player> ignore_player, FO_LTA_NO_SCRIPTS FO_LTA_ACCEPTS_DESTROYED const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
-    // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
-    void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);
     FO_LTA_BEFORE_DESTRUCTION void SendAndBroadcast_Attachments();
 
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
@@ -142,7 +150,6 @@ public:
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
     void Send_TimeSync();
     void Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text = "");
-    void Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot);
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
     void Send_Attachments(ptr<const Critter> from_cr);
@@ -171,13 +178,14 @@ public:
 
 private:
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
-    auto GetBroadcastRecipients(nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
+    auto GetBroadcastRecipients(FO_LTA_ACCEPTS_DESTROYED nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
     void UnlinkPlayer(ptr<Player> player) noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
     void RefreshMapMoveDestinations();
 
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
     uint64_t _movingRevision {};
     uint64_t _lastMovingRevision {};
+    uint64_t _stopRevision {};
     uint64_t _playerMovingRevision {};
     ident_t _playerMovingPlayerId {};
     ident_t _playerMovingActorId {};
@@ -188,6 +196,11 @@ private:
     // The player's plan number and the distance added by bridging its start or removed by joining its prefix
     uint32_t _playerPlanSeq {};
     float32_t _playerPlanDistanceShift {};
+    timespan _moveCatchUpDebt {};
+    nanotime _moveCatchUpTime {};
+    // When a standing critter came to its place, by walking there or by being put there
+    nanotime _standingSince {};
+    bool _placedByGame {};
     refcount_nptr<MovingContext> _moving {};
     refcount_nptr<MovingContext> _lastMoving {};
     // A script-owned move destination that the map index reports beside the end hex of the active movement

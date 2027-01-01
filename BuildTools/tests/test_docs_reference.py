@@ -292,6 +292,21 @@ class DocumentationReferenceTests(unittest.TestCase):
             self.assertEqual(len(anchors), len(set(anchors)))
             self.assertTrue(content.endswith("\n"))
 
+    def test_receiver_indexes_link_each_declaration_group_once_in_both_locales(self) -> None:
+        pages = docs_reference.render_reference_pages(ENGINE_ROOT)
+        for directory in (docs_reference.DEFAULT_OUTPUT_DIR, docs_reference.RUSSIAN_OUTPUT_DIR):
+            index = pages[f"{directory}/index.md"]
+            for filename in ("methods.md", "events.md", "properties.md"):
+                with self.subTest(directory=directory, filename=filename):
+                    anchors = re.findall(r'<a id="(group-[^"]+)"></a>', pages[f"{directory}/{filename}"])
+                    links = re.findall(rf"\]\({re.escape(filename)}#(group-[^)]+)\)", index)
+                    self.assertTrue(anchors)
+                    self.assertCountEqual(links, anchors)
+
+        russian = pages[f"{docs_reference.RUSSIAN_OUTPUT_DIR}/index.md"]
+        self.assertIn("| Получатель | Методы | События | Свойства |", russian)
+        self.assertNotIn("Choose the receiver", russian)
+
     def test_russian_pages_render_translated_descriptions_and_contract_notes(self) -> None:
         model = _model()
         russian_model = copy.deepcopy(model)
@@ -341,7 +356,10 @@ class DocumentationReferenceTests(unittest.TestCase):
         self.assertIn("## Scope contract", english_index)
         self.assertIn(f"{model['summary']['symbol_count']} stable IDs", english_index)
         self.assertIn("## Контракт области", russian_index)
-        self.assertIn(f"{model['summary']['symbol_count']} стабильных ID", russian_index)
+        self.assertIn(f"{model['summary']['symbol_count']} стабильных идентификаторов", russian_index)
+        inventory_hash = model["scope"]["contract"]["inventory_sha256"]
+        for index in (english_index, russian_index):
+            self.assertIn(f"SHA-256 <code>{inventory_hash}</code>", index)
         self.assertNotIn("The complete current inventory", russian_index)
 
     def test_engine_russian_pages_pin_hashes_and_use_semantic_overlay(self) -> None:

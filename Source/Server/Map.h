@@ -41,7 +41,7 @@ public:
     [[nodiscard]] FO_LTA_HOLDER_COVER auto GetLocation() noexcept -> nptr<Location>;
     [[nodiscard]] FO_LTA_HOLDER_COVER auto GetLocation() const noexcept -> nptr<const Location>;
     [[nodiscard]] auto IsHexMovable(mpos hex) const noexcept -> bool;
-    [[nodiscard]] auto IsHexOffsetSettled(mpos hex, ipos16 hex_offset) const -> bool;
+    [[nodiscard]] auto IsHexOffsetSettled(mpos hex, ipos16 hex_offset, int32_t multihex) const -> bool;
     [[nodiscard]] auto IsHexShootable(mpos hex) const noexcept -> bool;
     [[nodiscard]] auto IsHexesMovable(mpos hex, int32_t radius) const -> bool;
     [[nodiscard]] auto GetMovableHexesInSight(mpos origin, int32_t radius) const -> vector<mpos>;
@@ -85,13 +85,17 @@ public:
     [[nodiscard]] auto GetStaticItemsInRadius(mpos hex, int32_t radius, hstring pid) const -> vector<refcount_ptr<const StaticItem>>;
     [[nodiscard]] auto GetTriggerStaticItemsOnHex(mpos hex) const noexcept -> const_span<refcount_ptr<const StaticItem>>;
     [[nodiscard]] auto HasStaticItem(ident_t static_item_id) const noexcept -> bool;
+    [[nodiscard]] auto GetRuntimeStaticItems() const noexcept -> const_span<refcount_ptr<const StaticItem>>;
     [[nodiscard]] auto IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool;
     [[nodiscard]] auto HasRemovedStaticItems() const noexcept -> bool;
+    [[nodiscard]] auto IsGenerationLocked() const noexcept -> bool;
     [[nodiscard]] auto IsOutsideArea(mpos hex) const noexcept -> bool;
     [[nodiscard]] auto IsMoveDestination(mpos hex, CritterFindType find_type, nptr<const Critter> ignore_cr) const -> bool;
 
     void SetLocation(ptr<Location> loc);
     void LeaveLocation();
+    void LockGeneration() noexcept;
+    void UnlockGeneration() noexcept;
     auto RemoveStaticItem(ident_t static_item_id) -> bool;
     FO_LTA_BEFORE_DESTRUCTION void AddRuntimeStaticItems(span<refcount_ptr<StaticItem>> static_items);
     void RemoveRuntimeStaticItems(const unordered_set<ident_t>& static_item_ids);
@@ -199,6 +203,8 @@ private:
     unordered_map<mpos, StaticMap::Field> _staticFieldOverrides {};
     vector<refcount_ptr<const StaticItem>> _visibleStaticItems {};
     unique_nptr<StaticMap> _runtimeStatics {};
+    // The end of a generation clears it, possibly without the cover of the map
+    std::atomic_bool _generationLocked {};
     FO_LTA_HOLDER_COVER nptr<Location> _mapLocation {};
     // Critters update their destinations under their own cover while other critters of the map are covered elsewhere
     mutable shared_mutex _moveDestinationsLock {};

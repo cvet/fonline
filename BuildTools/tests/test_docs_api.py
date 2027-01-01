@@ -455,8 +455,24 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 20)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2668)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 21)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2660)
+        direct_hold = next(
+            symbol for symbol in model["symbols"]
+            if symbol["id"] == "script.method.client.Critter.HoldDirectMove"
+        )
+        self.assertEqual(direct_hold["runtime_sides"], ["client", "mapper"])
+        self.assertEqual(direct_hold["signature"], "void Critter.HoldDirectMove()")
+        self.assertNotIn("ReadOnly", direct_hold["flags"])
+        signatures = {symbol["id"]: symbol["signature"] for symbol in model["symbols"]}
+        for side in ("client", "server"):
+            self.assertIn(
+                "Item[] Critter.GetItems(hstring protoId)",
+                {value for key, value in signatures.items() if key.startswith(f"script.method.{side}.Critter.GetItems#")},
+            )
+            for event in ("OnItemInvIn", "OnItemInvOut"):
+                arguments = "Critter cr, Item item" if side == "server" else "Item item"
+                self.assertEqual(signatures[f"script.event.{side}.Game.{event}"], f"event Game.{event}({arguments})")
         render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
         self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
         self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
@@ -474,7 +490,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2667, "internal": 1},
+            {"experimental": 2659, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -504,6 +520,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         attachment_id = "script.method.client.Critter.GetAttachedCritterIds"
         mouse_grab_id = "script.method.client.Game.SetMouseGrab"
         preview_id = "script.method.client.Game.DrawMountedCritter3d"
+        fade_id = "script.method.client.Item.CompleteFade"
         manual_scroll_property_ids = {
             "script.property.Map.ManualScroll",
             "script.property.Map.ManualScrollSpeed",
@@ -527,7 +544,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id}))
+                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id, fade_id}))
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
@@ -540,6 +557,11 @@ class DocumentationApiModelTests(unittest.TestCase):
         )
         self.assertTrue(all(symbol["contract"]["selector"] == symbol["id"]
                             for symbol in experimental_symbols if symbol["id"] in view_refresh_ids | move_destination_ids | departed_map_ids))
+        fade = next(symbol for symbol in experimental_symbols if symbol["id"] == fade_id)
+        self.assertEqual(fade["since"], "2026.1.279-dev")
+        self.assertEqual(fade["runtime_sides"], ["client", "mapper"])
+        self.assertEqual(fade["contract"]["selector"], fade_id)
+        self.assertEqual(fade["signature"], "void Item.CompleteFade()")
         preview = next(symbol for symbol in experimental_symbols if symbol["id"] == preview_id)
         self.assertEqual(preview["since"], "2026.1.246-dev")
         self.assertEqual(preview["runtime_sides"], ["client", "mapper"])
@@ -574,7 +596,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id}))
+                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id, fade_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

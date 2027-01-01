@@ -72,7 +72,7 @@ static auto GetManagedConfigDir(const BakingSettings& settings) -> std::filesyst
 static auto ResolveManagedPath(const std::filesystem::path& config_dir, string_view path_value) -> std::filesystem::path;
 static auto ResolveManagedPaths(const std::filesystem::path& config_dir, const vector<string>& path_values) -> vector<string>;
 static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std::filesystem::path& config_dir) -> ManagedProjectAnalysis;
-static auto CollectPatchPointWeaverInputs(const ManagedProjectAnalysis& analysis) -> vector<string>;
+static auto CollectManagedProjectInputs(string_view project, bool analyzer = false) -> vector<string>;
 static auto ParseManagedAnalyzerPackages(const vector<string>& entries) -> vector<pair<string, string>>;
 static auto ParseManagedDefineConstants(const vector<string>& entries) -> vector<string>;
 static auto CollectManagedDirSources(const vector<string>& source_dirs, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>;
@@ -881,7 +881,7 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
 
                 out << CS_INDENT << "}\n";
 
-                if (!event.Exported) {
+                if (!abi_event->Exported) {
                     out << "\n";
                     AppendCsCallableDeclaration(out, CS_INDENT, "public EventResult ", "Fire", MakeCsArgumentDeclarations(event.Args), "");
                     out << CS_INDENT << "{\n";
@@ -1016,14 +1016,25 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
                     out << CS_INDENT << "            return;\n";
                     out << CS_INDENT << "        }\n";
                     out << CS_INDENT << "        object?[] __args = new object?[] { " << boxed_list << " };\n";
-                    out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
 
-                    for (size_t i {0}; i < event.Args.size(); i++) {
-                        if (!event.Args[i].Type.IsMutable) {
-                            continue;
+                    if (HasMutableArgs(event.Args)) {
+                        // A handler that failed keeps its writes to itself, as the typed calls above do by throwing
+                        out << CS_INDENT << "        bool __faulted = false;\n";
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args, ref __faulted);\n";
+                        out << CS_INDENT << "        if (!__faulted) {\n";
+
+                        for (size_t i {0}; i < event.Args.size(); i++) {
+                            if (!event.Args[i].Type.IsMutable) {
+                                continue;
+                            }
+
+                            out << CS_INDENT << "            global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
                         }
 
-                        out << CS_INDENT << "        global::System.Runtime.CompilerServices.Unsafe.WriteUnaligned(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, " << abi_event->Args[i].Offset << "), global::FOnline.Native.UnboxArg<" << MakeCsTypeName(event.Args[i].Type) << ">(__args[" << i + (desc->IsGlobal ? 0 : 1) << "]));\n";
+                        out << CS_INDENT << "        }\n";
+                    }
+                    else {
+                        out << CS_INDENT << "        result = (int)global::FOnline.Native.InvokeEvent(handler, hasExplicitResult, __args);\n";
                     }
 
                     out << CS_INDENT << "    }\n";
@@ -1302,6 +1313,11 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         file << "    <RunAnalyzers>false</RunAnalyzers>\n";
     }
 
+    // Literals left in the user string heap share 16 MB per assembly, and the compiler refuses to emit beyond it
+    if (analysis.DataSectionStringLength != 0) {
+        file << "    <Features>$(Features);experimental-data-section-string-literals=" << analysis.DataSectionStringLength << "</Features>\n";
+    }
+
     file << "    <NoWarn>$(NoWarn);8981</NoWarn>\n";
     file << "    <GenerateDependencyFile>false</GenerateDependencyFile>\n";
     file << "    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>\n";
@@ -1440,7 +1456,7 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
         // A woven assembly is left alone, so a changed weaver has to compile the scripts again
         file << "  <ItemGroup Condition=\" '$(Configuration)' != 'Mapper' \">\n";
 
-        for (const string& input : CollectPatchPointWeaverInputs(analysis)) {
+        for (const string& input : CollectManagedProjectInputs(analysis.PatchPointWeaver)) {
             file << "    <CustomAdditionalCompileInputs Include=\"" << EscapeXml(MakeRelativeProjectPath(project_dir, std::filesystem::path {fs::make_path(input)})) << "\" />\n";
         }
 
@@ -1587,7 +1603,7 @@ auto ManagedScriptBaker::CollectReferences(const vector<string>& extra_reference
     unordered_set<string> unique_refs {result.begin(), result.end()};
 
     for (const string& reference_value : CollectScopedValues(extra_references, assembly_name, target_name)) {
-        bool is_path_reference {reference_value.find('\\') != string::npos || reference_value.find('/') != string::npos || std::filesystem::path(fs::make_path(reference_value)).extension() == ".dll"};
+        bool is_path_reference {IsManagedProjectReference(reference_value) || reference_value.find('\\') != string::npos || reference_value.find('/') != string::npos || std::filesystem::path(fs::make_path(reference_value)).extension() == ".dll"};
         string reference {reference_value};
 
         if (is_path_reference) {
@@ -1660,27 +1676,24 @@ static auto GetManagedBakeStamp(const BakingContext& context, string_view target
         merge_disk_file(strex("{}", (*runtime_dir / fs::make_path(MANAGED_RUNTIME_MANIFEST_FILE)).string()).str());
     }
 
-    for (const string& reference : references) {
-        if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == ResourceExtensions::Dll) {
-            merge_disk_file(reference);
+    auto merge_project {[&](string_view project, bool analyzer = false) {
+        for (const string& input : CollectManagedProjectInputs(project, analyzer)) {
+            merge_disk_file(input);
         }
+    }};
 
-        // A referenced project compiles into the target, so the sources beside it are inputs of the bake as well
+    for (const string& reference : references) {
         if (IsManagedProjectReference(reference)) {
-            std::error_code ec {};
-
-            for (std::filesystem::directory_iterator it {std::filesystem::path {fs::make_path(reference)}.parent_path(), ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-                if (it->is_regular_file() && it->path().extension() == ".cs") {
-                    merge_disk_file(fs::path_to_string(it->path()));
-                }
-            }
+            merge_project(reference);
+        }
+        else if (reference.find('/') != string::npos || reference.find('\\') != string::npos || reference.find(':') != string::npos || strex(reference).get_file_extension() == ResourceExtensions::Dll) {
+            merge_disk_file(reference);
         }
     }
 
-    // An analyzer decides which diagnostics are reported, so editing one must recompile the scripts:
-    // otherwise an added rule stays silent until something else changes, reading as a rule that found nothing
+    // RunAnalyzers=false skips diagnostics in the script compilation. MSBuild still builds the analyzer projects
     for (const string& analyzer_project : analysis.AnalyzerProjects) {
-        merge_disk_file(analyzer_project);
+        merge_project(analyzer_project, true);
     }
 
     for (const string& additional_file : analysis.AdditionalFiles) {
@@ -1689,9 +1702,7 @@ static auto GetManagedBakeStamp(const BakingContext& context, string_view target
 
     // The weaver rewrites the compiled assembly, so its sources decide the output as much as the scripts do
     if (target_name != "Mapper") {
-        for (const string& input : CollectPatchPointWeaverInputs(analysis)) {
-            merge_disk_file(input);
-        }
+        merge_project(analysis.PatchPointWeaver);
     }
 
     // The same covers .editorconfig, where severities live: the stamp walks up from each source file exactly
@@ -2168,11 +2179,16 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
 {
     string patch_point_weaver {TrimString(settings.ManagedScript.PatchPointWeaver)};
 
+    if (settings.ManagedScript.DataSectionStringLength < 0) {
+        throw ManagedScriptBakerException("ManagedScript.DataSectionStringLength setting is negative", settings.ManagedScript.DataSectionStringLength);
+    }
+
     return ManagedProjectAnalysis {
         .Level = TrimString(settings.ManagedScript.AnalysisLevel),
         .Mode = TrimString(settings.ManagedScript.AnalysisMode),
         .DisableAnalyzers = settings.ManagedScript.DisableAnalyzers,
         .ClientDebugSymbols = settings.ManagedScript.ClientDebugSymbols,
+        .DataSectionStringLength = settings.ManagedScript.DataSectionStringLength,
         .DefineConstants = ParseManagedDefineConstants(settings.ManagedScript.DefineConstants),
         .AnalyzerProjects = ResolveManagedPaths(config_dir, settings.ManagedScript.Analyzers),
         .AnalyzerPackages = ParseManagedAnalyzerPackages(settings.ManagedScript.AnalyzerPackages),
@@ -2181,26 +2197,35 @@ static auto MakeManagedProjectAnalysis(const BakingSettings& settings, const std
     };
 }
 
-// The weaver project and its sources: whatever changes how the scripts are woven
-static auto CollectPatchPointWeaverInputs(const ManagedProjectAnalysis& analysis) -> vector<string>
+// Managed helper projects keep their sources beside the project file. Subdirectories include independent
+// test projects and the SDK's generated bin/obj trees
+static auto CollectManagedProjectInputs(string_view project, bool analyzer) -> vector<string>
 {
     vector<string> inputs {};
 
-    if (analysis.PatchPointWeaver.empty()) {
+    if (project.empty()) {
         return inputs;
     }
 
-    inputs.emplace_back(analysis.PatchPointWeaver);
+    inputs.emplace_back(project);
+    auto project_dir {std::filesystem::path {fs::make_path(project)}.parent_path()};
     vector<string> sources {};
     std::error_code ec {};
 
-    for (std::filesystem::directory_iterator it {std::filesystem::path {fs::make_path(analysis.PatchPointWeaver)}.parent_path(), ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
-        if (it->is_regular_file() && it->path().extension() == ".cs") {
-            sources.emplace_back(fs::path_to_string(it->path()));
+    for (std::filesystem::directory_iterator it {project_dir, ec}; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        const auto& path {it->path()};
+        bool analyzer_release {analyzer && path.extension() == ".md" && fs::path_to_string(path.filename()).starts_with("AnalyzerReleases.")};
+
+        if ((path.extension() == ".cs" || analyzer_release) && it->is_regular_file()) {
+            sources.emplace_back(fs::path_to_string(path));
         }
     }
 
-    // Directory order differs between file systems, and the stamp must not
+    if (ec) {
+        throw ManagedScriptBakerException("Can't enumerate Managed project directory", project_dir.string(), ec.message());
+    }
+
+    // Keep CustomAdditionalCompileInputs stable across directory enumeration orders
     std::ranges::sort(sources);
     inputs.insert(inputs.end(), sources.begin(), sources.end());
     return inputs;
@@ -4027,7 +4052,8 @@ static void AppendNativeProperty(ostringstream& out, ptr<const Property> prop, b
     else if (use_scalar_bridge) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyValue<" << decl_type << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
-    else if (use_array_bridge) {
+    // The raw list reader can retry with a larger buffer. A virtual getter must produce just one snapshot per read
+    else if (use_array_bridge && !prop->IsVirtual()) {
         out << CS_INDENT << "        " << result_prefix << "global::FOnline.Native.GetPropertyList<" << MakeCsTypeName(base_type) << ">(" << entity_ptr << ", " << prop->GetRegIndex() << ");\n";
     }
     else if (prop->IsArray() || prop->IsDict()) {

@@ -50,14 +50,9 @@ auto StaticMap::GetCritterBillets() const noexcept -> const_span<CritterBillet>
     return _critterBillets;
 }
 
-auto StaticMap::GetHexItemBillets() const noexcept -> const_span<ItemBillet>
+auto StaticMap::GetDynamicItemBillets() const noexcept -> const_span<refcount_ptr<const StaticItem>>
 {
-    return _hexItemBillets;
-}
-
-auto StaticMap::GetChildItemBillets() const noexcept -> const_span<ItemBillet>
-{
-    return _childItemBillets;
+    return _dynamicItemBillets;
 }
 
 void StaticMap::ForEachItemHex(ident_t static_item_id, const function<void(mpos)>& callback) const
@@ -102,8 +97,7 @@ void StaticMap::ReserveCritters(size_t critter_count)
 void StaticMap::ReserveItems(size_t item_count)
 {
     // The record count is the upper bound for each list, because one item lands in exactly one of them
-    _hexItemBillets.reserve(item_count);
-    _childItemBillets.reserve(item_count);
+    _dynamicItemBillets.reserve(item_count);
     _staticItems.reserve(item_count);
     _staticItemsById.reserve(item_count);
 }
@@ -121,14 +115,9 @@ void StaticMap::AddStaticItem(ident_t item_id, refcount_ptr<const StaticItem> it
     ForEachItemHex(item, [this, &item](mpos item_hex) { ApplyItemToField(item, _hexField->GetCellForWriting(item_hex)); });
 }
 
-void StaticMap::AddHexItemBillet(ident_t item_id, refcount_ptr<const StaticItem> item)
+void StaticMap::AddDynamicItemBillet(refcount_ptr<const StaticItem> item)
 {
-    _hexItemBillets.emplace_back(item_id, std::move(item));
-}
-
-void StaticMap::AddChildItemBillet(ident_t item_id, refcount_ptr<const StaticItem> item)
-{
-    _childItemBillets.emplace_back(item_id, std::move(item));
+    _dynamicItemBillets.emplace_back(std::move(item));
 }
 
 void StaticMap::MarkScrollBlocked(mpos hex)
@@ -142,8 +131,7 @@ void StaticMap::MarkScrollBlocked(mpos hex)
 void StaticMap::ShrinkToFit()
 {
     _critterBillets.shrink_to_fit();
-    _hexItemBillets.shrink_to_fit();
-    _childItemBillets.shrink_to_fit();
+    _dynamicItemBillets.shrink_to_fit();
     _staticItems.shrink_to_fit();
 }
 

@@ -162,10 +162,10 @@ The logical hex and `HexOffset` change in opposite directions when movement cros
 
 `SetMoving` and `StopMoving` clear the sheet anchor and phase displacement. `StopMoving` then calls `CritterHexView::NormalizeHexOffset` to cash whole-hex displacement out of a potentially large `HexOffset` while preserving the rendered world position.
 
-`GeometryHelper::NormalizeHexOffset` re-splits the same pixel position into the nearest logical hex plus a sub-hex remainder. `CritterHexView` supplies a predicate that rejects map fields whose `MoveBlocked` flag is set. The client therefore follows these rules:
+`GeometryHelper::NormalizeHexOffset` re-splits the same pixel position into the nearest logical hex plus a sub-hex remainder. `CritterHexView` calls it through `PathFinding::NormalizeStandingPlace` with a predicate that rejects map fields whose `MoveBlocked` flag is set, and the whole body of a multihex critter has to fit at the target hex. The server uses the same rule. The client therefore follows these rules:
 
 - if normalization stays on the current hex, the remainder may be updated without consulting passability;
-- if the nearest target hex is inside the map and movable, the logical hex and remainder are updated, then sprite offsets are refreshed;
+- if the nearest target hex is inside the map and the critter fits there, the logical hex and remainder are updated, then sprite offsets are refreshed;
 - if the target is outside the map or blocked, normalization is refused and the existing hex/offset pair remains unchanged;
 - both successful representations draw at the same world position, so a normal stop produces no visual jump.
 

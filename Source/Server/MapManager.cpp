@@ -182,7 +182,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<cons
                 item_props.RestoreAllData(props_data);
 
                 auto item_props_ptr {make_nptr(&item_props)};
-                auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_id, item_proto, item_props_ptr)};
+                auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_id, item_proto, item_props_ptr, map_proto->GetProtoId())};
                 item->SetEntityLock(nullptr);
 
                 // Checks
@@ -190,6 +190,9 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<cons
                     if (auto hex {item->GetHex()}; !map_size.is_valid_pos(hex)) {
                         throw MapManagerException("Invalid item position on map", map_proto->GetName(), item->GetName(), hex);
                     }
+
+                    // Scripts ask dynamic placements as well which hexes they cover
+                    AssignStaticItemFootprint(item, map_size);
                 }
 
                 BindStaticItemScripts(map_proto->GetName(), item);
@@ -197,17 +200,11 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<cons
                 // Sort
                 if (item->GetStatic()) {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
-                    AssignStaticItemFootprint(item, map_size);
                     static_map.AddStaticItem(item_id, item);
                 }
                 else {
-                    if (item->GetOwnership() == ItemOwnership::MapHex) {
-                        static_map.AddHexItemBillet(item_id, item);
-                    }
-                    else {
-                        FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::CritterInventory || item->GetOwnership() == ItemOwnership::ItemContainer, "Map item load produced item with unsupported ownership");
-                        static_map.AddChildItemBillet(item_id, item);
-                    }
+                    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex || item->GetOwnership() == ItemOwnership::CritterInventory || item->GetOwnership() == ItemOwnership::ItemContainer, "Map item load produced item with unsupported ownership");
+                    static_map.AddDynamicItemBillet(item);
                 }
             }
         }
@@ -347,11 +344,20 @@ auto MapManager::UnloadStaticMap(ptr<const ProtoMap> proto) -> bool
         return false;
     }
 
+    // Another use may end in a registered map or begin with one, so it is looked for on both sides of the scan
+    if (_staticMapUses.load() != 0) {
+        return false;
+    }
+
     // A map keeps the content of its proto for its whole life, so while one is listed nothing would be freed
     for (ptr<const Map> map : _engine->EntityMngr.GetMaps()) {
         if (map->GetProtoMap() == proto) {
             return false;
         }
+    }
+
+    if (_staticMapUses.load() != 0) {
+        return false;
     }
 
     _staticMaps.erase(it);
@@ -389,44 +395,54 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
     WorldChangeBan::VerifyInactive();
 
     auto source {GetStaticMap(source_proto)};
+    vector<ptr<const StaticItem>> source_items {};
+
+    for (ptr<const StaticItem> item : source->GetStaticItems()) {
+        mpos hex {item->GetHex()};
+
+        if (hex.x >= source_hex.x && hex.y >= source_hex.y && hex.x - source_hex.x < source_size.width && hex.y - source_hex.y < source_size.height) {
+            source_items.emplace_back(item);
+        }
+    }
+
+    return LoadRuntimeStaticItems(map, source_items, dest_hex, source_hex, id_offset);
+}
+
+auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<const StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>
+{
     msize map_size {map->GetSize()};
 
     // The source area's first hex lands at dest_hex
-    auto move_hex {[dest_hex, source_hex, map_size, source_proto](mpos hex) -> mpos {
+    auto move_hex {[dest_hex, source_hex, map_size](mpos hex, hstring origin) -> mpos {
         int64_t x {safe_numeric_cast<int64_t>(hex.x) - source_hex.x + dest_hex.x};
         int64_t y {safe_numeric_cast<int64_t>(hex.y) - source_hex.y + dest_hex.y};
 
         if (x < 0 || y < 0 || x >= map_size.width || y >= map_size.height) {
-            throw MapManagerException("Runtime static item lands outside the map", source_proto->GetName(), hex, dest_hex, map_size);
+            throw MapManagerException("Runtime static item lands outside the map", origin, hex, dest_hex, map_size);
         }
 
         return mpos {numeric_cast<mcoord_t>(x), numeric_cast<mcoord_t>(y)};
     }};
 
-    vector<ptr<const StaticItem>> source_items {};
     vector<ident_t> item_ids {};
     unordered_set<ident_t> unique_ids {};
 
-    for (ptr<const StaticItem> source_item : source->GetStaticItems()) {
-        mpos hex {source_item->GetHex()};
+    for (ptr<const StaticItem> source_item : source_items) {
+        hstring origin {source_item->GetSourceMap()};
+        (void)move_hex(source_item->GetHex(), origin);
+        ident_t item_id {checked_add(source_item->GetId().underlying_value(), id_offset)};
 
-        if (hex.x >= source_hex.x && hex.y >= source_hex.y && hex.x - source_hex.x < source_size.width && hex.y - source_hex.y < source_size.height) {
-            (void)move_hex(hex);
-            ident_t item_id {checked_add(source_item->GetId().underlying_value(), id_offset)};
-
-            if (!item_id) {
-                throw MapManagerException("Runtime static item id is zero", source_proto->GetName(), source_item->GetId(), id_offset);
-            }
-            if (map->HasStaticItem(item_id)) {
-                throw MapManagerException("Runtime static item id is already used on the map", source_proto->GetName(), item_id);
-            }
-            if (!unique_ids.emplace(item_id).second) {
-                throw MapManagerException("Runtime static item id repeats", source_proto->GetName(), item_id);
-            }
-
-            source_items.emplace_back(source_item);
-            item_ids.emplace_back(item_id);
+        if (!item_id) {
+            throw MapManagerException("Runtime static item id is zero", origin, source_item->GetId(), id_offset);
         }
+        if (map->HasStaticItem(item_id)) {
+            throw MapManagerException("Runtime static item id is already used on the map", origin, item_id);
+        }
+        if (!unique_ids.emplace(item_id).second) {
+            throw MapManagerException("Runtime static item id repeats", origin, item_id);
+        }
+
+        item_ids.emplace_back(item_id);
     }
 
     vector<refcount_ptr<StaticItem>> items {};
@@ -440,13 +456,13 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
         // Positions move on the plain property set before the item exists, so no entity setter observes them
         Properties item_props {source_item->GetProperties()->Copy()};
         ItemProperties item_view {item_props};
-        item_view.SetHex(move_hex(item_view.GetHex()));
+        item_view.SetHex(move_hex(item_view.GetHex(), source_item->GetSourceMap()));
 
         if (item_view.IsNonEmptyMultihexMesh()) {
             vector<mpos> mesh {item_view.GetMultihexMesh()};
 
             for (mpos& mesh_hex : mesh) {
-                mesh_hex = move_hex(mesh_hex);
+                mesh_hex = move_hex(mesh_hex, source_item->GetSourceMap());
             }
 
             item_view.SetMultihexMesh(mesh);
@@ -454,7 +470,7 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
 
         auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_ids[i], item_proto, make_nptr(&item_props))};
         item->SetEntityLock(nullptr);
-        BindStaticItemScripts(source_proto->GetName(), item);
+        BindStaticItemScripts(source_item->GetSourceMap(), item);
         items.emplace_back(std::move(item));
     }
 
@@ -476,8 +492,12 @@ void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runt
 {
     FO_TRACE_ZONE(Map);
 
+    WorldChangeBan::VerifyInactive();
+
     unordered_set<ident_t> ids {};
     ids.reserve(runtime_static_item_ids.size());
+    vector<refcount_ptr<const StaticItem>> items {};
+    items.reserve(runtime_static_item_ids.size());
 
     for (ident_t runtime_static_item_id : runtime_static_item_ids) {
         if (!map->IsRuntimeStaticItem(runtime_static_item_id)) {
@@ -486,9 +506,36 @@ void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runt
         if (!ids.emplace(runtime_static_item_id).second) {
             throw MapManagerException("Runtime static item id to unload repeats", map->GetName(), runtime_static_item_id);
         }
+
+        items.emplace_back(map->GetStaticItem(runtime_static_item_id).as_ptr().hold_ref());
     }
 
+    RetainStaticItems(items);
     map->RemoveRuntimeStaticItems(ids);
+}
+
+// A generation handler can still return a copy that has just left its map, and the checks of its choice have to read it
+void MapManager::RetainStaticItems(const_span<refcount_ptr<const StaticItem>> items)
+{
+    scoped_lock lock {_staticMapsLock};
+
+    if (_staticMapUses.load() != 0) {
+        _retainedStaticItems.insert(_retainedStaticItems.end(), items.begin(), items.end());
+    }
+}
+
+void MapManager::EndStaticMapUse() noexcept
+{
+    vector<refcount_ptr<const StaticItem>> released_items {};
+
+    // The last use lets the copies go, and their destructors run outside the lock
+    {
+        scoped_lock lock {_staticMapsLock};
+
+        if (_staticMapUses.fetch_sub(1) == 1) {
+            released_items.swap(_retainedStaticItems);
+        }
+    }
 }
 
 void MapManager::ClearStaticMaps() noexcept
@@ -517,7 +564,132 @@ void MapManager::GenerateMapContent(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    (void)GenerateContent(map, map->HoldStaticMap(), mpos {}, true);
+    // The handlers of a generation run again in the next one, so a nested one might never come to an end
+    if (map->IsGenerationLocked()) {
+        throw MapManagerException("Map generation is already running", map->GetId());
+    }
+
+    map->LockGeneration();
+    auto unlock_generation {scope_exit([map]() mutable noexcept { map->UnlockGeneration(); })};
+
+    // The old content goes only after the new selection is accepted. On a new map there is nothing to clear,
+    // unless a handler has put something there itself
+    auto placements {SelectMapItems(map)};
+    DestroyMapContent(map);
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map destroyed during generation");
+
+    (void)SpawnContent(map, map->HoldStaticMap(), map->GetProtoId(), placements, mpos {}, true);
+}
+
+// Every check comes before the first change, so a rejected selection leaves the map as it was
+auto MapManager::SelectMapItems(ptr<Map> map) -> ItemPlacements
+{
+    FO_TRACE_ZONE(Map);
+
+    auto static_map {map->HoldStaticMap()};
+    const_span<refcount_ptr<const StaticItem>> baked_dynamics {static_map->GetDynamicItemBillets()};
+
+    if (!_engine->HasEventCallbacks("OnMapGenerate")) {
+        return {baked_dynamics.begin(), baked_dynamics.end()};
+    }
+
+    // Handlers read the choice stored on the location, so its cover is their need and not every caller's
+    auto location {map->GetLocation()};
+    FO_VERIFY_AND_THROW(location, "Map generation requires a location", map->GetId());
+    ValidateEntityAccess(location);
+
+    // The choice comes back as plain pointers, so map content and runtime copies that scripts give up meanwhile
+    // stay until it is held or copied
+    _staticMapUses.fetch_add(1);
+    auto use_end {scope_exit([this]() noexcept { EndStaticMapUse(); })};
+
+    vector<ptr<StaticItem>> offered_dynamics {vec_transform(baked_dynamics, [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item); })};
+    vector<ptr<StaticItem>> offered_statics {vec_transform(static_map->GetStaticItems(), [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item); })};
+
+    if (map->HasRemovedStaticItems()) {
+        std::erase_if(offered_statics, [map](ptr<const StaticItem> item) { return !map->GetStaticItem(item->GetId()); });
+    }
+
+    vector<ptr<StaticItem>> static_items {offered_statics};
+    vector<ptr<StaticItem>> dynamic_items {offered_dynamics};
+    _engine->OnMapGenerate.Fire(map, static_items, dynamic_items);
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map destroyed during generation");
+
+    // Baked lists were checked when the map was read, so an untouched one costs nothing more
+    if (dynamic_items != offered_dynamics) {
+        CheckDynamicSelection(map, dynamic_items);
+    }
+    if (static_items != offered_statics) {
+        ApplyStaticSelection(map, offered_statics, static_items);
+    }
+
+    return vec_transform(dynamic_items, [](ptr<const StaticItem> item) { return item.hold_ref(); });
+}
+
+void MapManager::CheckDynamicSelection(ptr<const Map> map, const_span<ptr<StaticItem>> selected_items) const
+{
+    unordered_map<hstring, unordered_set<ident_t>> selected_ids {};
+
+    for (ptr<const StaticItem> item : selected_items) {
+        // A script list may hold an empty entry, and it crosses into the native one as it is
+        if (!item.as_nptr()) {
+            throw MapManagerException("Handler left a null dynamic map placement", map->GetId());
+        }
+
+        hstring origin {item->GetSourceMap()};
+        FO_VERIFY_AND_THROW(origin && !item->GetStatic(), "Expected a dynamic map placement", item->GetId());
+
+        if (!selected_ids[origin].emplace(item->GetId()).second) {
+            throw MapManagerException("Duplicate dynamic map placement", origin, item->GetId());
+        }
+        if (item->GetOwnership() == ItemOwnership::MapHex && !map->GetSize().is_valid_pos(item->GetHex())) {
+            throw MapManagerException("Dynamic map placement lands outside the map", origin, item->GetId(), item->GetHex(), map->GetSize());
+        }
+    }
+}
+
+void MapManager::ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> offered_items, const_span<ptr<StaticItem>> selected_items)
+{
+    vector<ptr<const StaticItem>> additions {};
+    unordered_set<ident_t> retained {};
+    retained.reserve(selected_items.size());
+
+    for (ptr<const StaticItem> item : selected_items) {
+        if (!item.as_nptr()) {
+            throw MapManagerException("Handler left a null static map placement", map->GetId());
+        }
+
+        FO_VERIFY_AND_THROW(item->GetSourceMap() && item->GetStatic(), "Expected a static map placement", item->GetId());
+
+        if (item->GetSourceMap() != map->GetProtoId()) {
+            additions.emplace_back(item);
+        }
+        else if (!retained.emplace(item->GetId()).second) {
+            throw MapManagerException("Duplicate static map placement", map->GetProtoId(), item->GetId());
+        }
+        else if (!map->GetStaticItem(item->GetId())) {
+            throw MapManagerException("Static map placement was already removed from this map for good", map->GetProtoId(), item->GetId());
+        }
+    }
+
+    vector<ident_t> removed {map->GetRemovedStaticItemIds()};
+    size_t initial_count {removed.size()};
+
+    for (ptr<const StaticItem> item : offered_items) {
+        if (!retained.contains(item->GetId()) && map->GetStaticItem(item->GetId())) {
+            removed.emplace_back(item->GetId());
+        }
+    }
+
+    // Additions check themselves in full before the first one lands, so removals wait for them
+    if (!additions.empty()) {
+        (void)LoadRuntimeStaticItems(map, additions, mpos {}, mpos {}, 0);
+    }
+
+    if (removed.size() != initial_count) {
+        map->SetRemovedStaticItemIds(removed);
+        map->RefreshRemovedStaticItems();
+    }
 }
 
 auto MapManager::GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto, mpos dest_hex) -> vector<ident_t>
@@ -529,11 +701,15 @@ auto MapManager::GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto,
     // A source that is not cached yet is read here, which may wait for other threads
     WorldChangeBan::VerifyInactive();
 
-    return GenerateContent(map, GetStaticMap(source_proto), dest_hex, false);
+    auto source {GetStaticMap(source_proto)};
+    const_span<refcount_ptr<const StaticItem>> dynamic_items {source->GetDynamicItemBillets()};
+    ItemPlacements placements {dynamic_items.begin(), dynamic_items.end()};
+
+    return SpawnContent(map, std::move(source), source_proto->GetProtoId(), placements, dest_hex, false);
 }
 
 // Keeps the source in memory, because the created entities run scripts that may unload it
-auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>
+auto MapManager::SpawnContent(ptr<Map> map, shared_ptr<const StaticMap> source, hstring source_pid, const ItemPlacements& placements, mpos dest_hex, bool fresh_map) -> vector<ident_t>
 {
     FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
     WorldChangeBan::VerifyInactive();
@@ -555,7 +731,11 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
     for (const auto& billet : source->GetCritterBillets()) {
         (void)move_hex(billet.Hex);
     }
-    for (const auto& base_item : source->GetHexItemBillets() | std::views::values) {
+    for (const auto& base_item : placements) {
+        if (base_item->GetOwnership() != ItemOwnership::MapHex) {
+            continue;
+        }
+
         (void)move_hex(base_item->GetHex());
 
         if (dest_hex != mpos {} && base_item->IsNonEmptyMultihexMesh()) {
@@ -572,21 +752,26 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
         }
     }};
 
-    unordered_map<ident_t, ident_t> id_map {};
+    // Placement ids are local to the source map, including the ids of inventory and container owners
+    unordered_map<hstring, unordered_map<ident_t, ident_t>> id_maps {};
     vector<ident_t> created_ids {};
     vector<refcount_ptr<Critter>> created_critters {};
 
     // Generate critters
     for (const auto& billet : source->GetCritterBillets()) {
         auto cr {_engine->CrMngr.CreateCritterOnMap(billet.Proto->GetProtoId(), &billet.Props, map, move_hex(billet.Hex), billet.Dir)};
-        id_map.emplace(billet.Id, cr->GetId());
+        id_maps[source_pid].emplace(billet.Id, cr->GetId());
         created_ids.emplace_back(cr->GetId());
         created_critters.emplace_back(cr.hold_ref());
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
     }
 
     // Generate hex items
-    for (auto&& [base_item_id, base_item] : source->GetHexItemBillets()) {
+    for (const auto& base_item : placements) {
+        if (base_item->GetOwnership() != ItemOwnership::MapHex) {
+            continue;
+        }
+
         nptr<const Properties> item_props {base_item->GetProperties()};
         optional<Properties> moved_props {};
 
@@ -606,7 +791,7 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
 
         auto item {_engine->ItemMngr.CreateItem(base_item->GetProtoId(), item_props).hold_ref()};
         auto discard_on_failure {scope_fail([&]() noexcept { safe_call([&] { discard_unplaced(item); }); })};
-        id_map.emplace(base_item_id, item->GetId());
+        id_maps[base_item->GetSourceMap()].emplace(base_item->GetId(), item->GetId());
         created_ids.emplace_back(item->GetId());
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
         map->AddItem(item, move_hex(base_item->GetHex()), base_item->GetDir(), nullptr);
@@ -614,7 +799,11 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
     }
 
     // Add children items
-    for (const auto& base_item : source->GetChildItemBillets() | std::views::values) {
+    for (const auto& base_item : placements) {
+        if (base_item->GetOwnership() == ItemOwnership::MapHex) {
+            continue;
+        }
+
         // Map id to owner
         ident_t owner_id {};
 
@@ -627,6 +816,8 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
         else {
             FO_UNREACHABLE_PLACE();
         }
+
+        auto& id_map {id_maps[base_item->GetSourceMap()]};
 
         if (id_map.count(owner_id) == 0) {
             continue;
@@ -651,7 +842,7 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
             auto item_cont {map->GetItem(owner_id)};
             FO_VERIFY_AND_THROW(item_cont && !item_cont->IsDestroying(), "Missing required item container");
 
-            item_cont->AddItemToContainer(item, any_t {string {base_item->GetContainerStack()}});
+            item_cont->AddItemToContainer(item);
         }
         else {
             FO_UNREACHABLE_PLACE();
@@ -682,6 +873,7 @@ auto MapManager::GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> sourc
     return created_ids;
 }
 
+// Exit and finish handlers can destroy the map or take away whatever is still to go
 void MapManager::DestroyMapContent(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
@@ -723,17 +915,32 @@ void MapManager::DestroyMapContent(ptr<Map> map)
             }
         }
 
+        // Each pass must strictly reduce the map's remaining content. Handlers can refill a map that lives on, so it only
+        // throws there; for a map that goes away no progress is corruption
         size_t remaining_deps {map->GetCritters().size() + map->GetItems().size()};
 
-        // A map that lives on takes what others bring while the handlers wait
         if (remaining_deps >= prev_deps && !is_ending) {
-            throw GenericException("Map content is brought in faster than it can be destroyed", map->GetId(), remaining_deps);
+            throw MapManagerException("Map content destruction made no progress", map->GetId(), remaining_deps, prev_deps);
         }
 
-        // Each pass must strictly reduce the map's remaining content; non-convergence is corruption
         FO_STRONG_ASSERT(remaining_deps < prev_deps, "Map content destruction made no progress", map->GetId(), remaining_deps, prev_deps);
         prev_deps = remaining_deps;
     }
+}
+
+auto MapManager::AddNewMap(ptr<const ProtoMap> proto, ptr<Location> loc) -> refcount_ptr<Map>
+{
+    // Until the map is registered nothing else shows that it reads this content
+    _staticMapUses.fetch_add(1);
+    auto use_end {scope_exit([this]() noexcept { EndStaticMapUse(); })};
+
+    auto static_map {GetStaticMap(proto)};
+    auto map {safe_alloc::make_refcounted<Map>(_engine, ident_t {}, proto, static_map)};
+
+    _engine->EntityMngr.RegisterMap(map);
+    loc->AddMap(map);
+
+    return map;
 }
 
 auto MapManager::CreateLocation(hstring proto_id, const_span<hstring> map_pids, nptr<const Properties> props) -> ptr<Location>
@@ -762,10 +969,7 @@ auto MapManager::CreateLocation(hstring proto_id, const_span<hstring> map_pids, 
                 throw GenericException("Map proto not found", map_pid);
             }
 
-            auto static_map {GetStaticMap(map_proto)};
-            auto map {safe_alloc::make_refcounted<Map>(_engine, ident_t {}, map_proto, static_map)};
-            _engine->EntityMngr.RegisterMap(map);
-            loc->AddMap(map);
+            auto map {AddNewMap(map_proto, loc)};
             GenerateMapContent(map);
 
             if (loc->IsDestroying()) {
@@ -806,12 +1010,7 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
 
     WorldChangeBan::VerifyInactive();
 
-    auto static_map {GetStaticMap(map_proto)};
-    auto map {safe_alloc::make_refcounted<Map>(_engine, ident_t {}, map_proto, static_map)};
-
-    _engine->EntityMngr.RegisterMap(map);
-    loc->AddMap(map);
-
+    auto map {AddNewMap(map_proto, loc)};
     GenerateMapContent(map);
 
     if (!map->IsDestroyed()) {
@@ -852,11 +1051,7 @@ void MapManager::RegenerateMap(ptr<Map> map)
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
 
-    DestroyMapContent(map);
-
-    if (!map->IsDestroying()) {
-        GenerateMapContent(map);
-    }
+    GenerateMapContent(map);
 }
 
 auto MapManager::GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept -> refcount_nptr<Location>
@@ -864,7 +1059,7 @@ auto MapManager::GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept 
     vector<refcount_ptr<Location>> locations {_engine->EntityMngr.GetLocations()};
 
     for (size_t i {0}; i < locations.size(); i++) {
-        if (locations[i]->GetProtoId() == loc_pid) {
+        if (!locations[i]->IsDestroying() && locations[i]->GetProtoId() == loc_pid) {
             if (skip_count <= 0) {
                 return std::move(locations[i]);
             }
@@ -881,7 +1076,7 @@ auto MapManager::GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> re
     vector<refcount_ptr<Map>> maps {_engine->EntityMngr.GetMaps()};
 
     for (size_t i {0}; i < maps.size(); i++) {
-        if (maps[i]->GetProtoId() == map_pid) {
+        if (!maps[i]->IsDestroying() && maps[i]->GetProtoId() == map_pid) {
             if (skip_count <= 0) {
                 return std::move(maps[i]);
             }
@@ -1041,6 +1236,7 @@ void MapManager::DestroyMapInternal(ptr<Map> map)
     FO_STRONG_ASSERT(map_loc, "Map has lost its location during its destruction", map->GetId());
     map_loc->RemoveMap(map);
 
+    RetainStaticItems(map->GetRuntimeStaticItems());
     map->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterMap(map);
 }
@@ -1273,12 +1469,20 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
         return;
     }
 
-    // No map reload clears the departing client's view when it starts a group of its own
-    if (!group_cr_id) {
-        for (ptr<Critter> member : cr->GetOffMapGroup()) {
-            if (member != cr) {
-                cr->Send_RemoveCritter(member);
-            }
+    // Exit callbacks may have changed either group. Check all recipients before sending the first removal
+    auto former_members {cr->GetOffMapGroup()};
+
+    for (ptr<Critter> member : former_members) {
+        ValidateEntityAccess(member);
+    }
+    for (ptr<Critter> member : target_group->GetMembers()) {
+        ValidateEntityAccess(member);
+    }
+
+    // Neither joining another group nor starting a new one reloads the departing client's view
+    for (ptr<Critter> member : former_members) {
+        if (member != cr) {
+            cr->Send_RemoveCritter(member);
         }
     }
 
@@ -1424,6 +1628,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
                 return;
             }
 
+            cr->MarkPlacedByGame();
             cr->Send_Teleport(cr, start_hex);
             cr->Broadcast_Teleport(start_hex);
             cr->ClearVisibleEnitites();
@@ -1657,6 +1862,7 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
 
         cr->SetMapId(map->GetId());
         cr->SetHex(hex);
+        cr->SetStandingSince(_engine->GameTime.GetFrameTime());
         cr->ChangeDir(dir);
 
         // The restore index lists critters that have their own records; promotion lists a temporary one
@@ -1857,6 +2063,11 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
 
     if (is_see) {
         if (target->AddVisibleCritter(cr, vis_mode)) {
+            // A walk that started out of sight goes on ahead of unseen work from here
+            if (cr->HasPlayer() && target->IsMoving()) {
+                _engine->MarkCritterMovementObserved(target);
+            }
+
             cr->Send_AddCritter(target);
             cr->OnCritterAppeared.Fire(target);
         }
@@ -1942,6 +2153,11 @@ void MapManager::ViewMap(ptr<Player> view_player, ptr<Map> map)
 
         if (cr->IsDestroyed() || mode == CritterVisibilityMode::None) {
             continue;
+        }
+
+        // A walk that started out of sight goes on ahead of unseen work from here
+        if (cr->IsMoving()) {
+            _engine->MarkCritterMovementObserved(cr);
         }
 
         view_player->Send_AddObservedCritter(cr, mode);

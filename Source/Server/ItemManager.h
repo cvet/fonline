@@ -40,7 +40,7 @@ public:
     FO_LTA_RUNS_SCRIPTS void ReleaseEndingItem(ptr<Item> item);
     FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>;
     FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to_dir) -> nptr<Item>;
-    FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack_id) -> nptr<Item>;
+    FO_LTA_RUNS_SCRIPTS auto MoveItem(ptr<Item> item, ptr<Item> to_cont) -> nptr<Item>;
 
 private:
     FO_LTA_HOLDER_COVER auto GetItemHolder(ptr<Item> item) -> ptr<Entity>;

@@ -165,18 +165,33 @@ SetValue(codegenTouchCommand
     -E touch
     "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/CodeGenTouch")
 
+# The Engine's tracked dirty state can change without touching metadata or Git refs. Only a change
+# of the reported revision updates this input, so repeated builds skip the full generator
+set(engineRevisionPath "")
+if(EXISTS "${engineVersionRoot}/.git")
+    set(engineRevisionPath "${CMAKE_CURRENT_BINARY_DIR}/codegen-engine-revision.txt")
+    AddCommandTarget(CodeGenerationRevision
+        COMMAND_ARGS
+        BYPRODUCTS "${engineRevisionPath}"
+        COMMAND ${CMAKE_COMMAND} "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
+            "-DengineRoot=${engineVersionRoot}" "-DrevisionPath=${engineRevisionPath}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/../helpers/EngineVersion.cmake"
+        VERBATIM)
+endif()
+
 AddCustomCommand(OUTPUT "${codegenStampPath}"
     BYPRODUCTS ${FO_CODEGEN_OUTPUT}
     COMMAND ${FO_CODEGEN_COMMAND}
     COMMAND ${codegenTouchCommand}
     DEPENDS ${FO_CODEGEN_SCRIPT} ${FO_CODEGEN_META_SOURCE} "${codegenArgsPath}"
         "${engineVersionRoot}/VERSION" "${engineVersionRoot}/BuildTools/engine_version.py"
-        ${engineGitDependencies}
+        ${engineGitDependencies} ${FO_GIT_DEPENDENCIES} ${engineRevisionPath}
+    VERBATIM
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Code generation")
 
 AddCommandTarget(CodeGeneration
-    COMMAND_ARGS COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_BINARY_DIR}/EnsureCodegenOutputs.cmake"
+    COMMAND_ARGS COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_BINARY_DIR}/EnsureCodegenOutputs.cmake" VERBATIM
     DEPENDS "${codegenStampPath}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 AppendList(FO_GEN_DEPENDENCIES CodeGeneration)
@@ -185,7 +200,13 @@ AddCommandTarget(ForceCodeGeneration
     COMMAND_ARGS
     COMMAND ${FO_CODEGEN_COMMAND}
     COMMAND ${codegenTouchCommand}
+    VERBATIM
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+if(engineRevisionPath)
+    add_dependencies(CodeGeneration CodeGenerationRevision)
+    add_dependencies(ForceCodeGeneration CodeGenerationRevision)
+endif()
 
 # The interop shim table is generated here rather than in ThirdParty because it needs the Python
 # interpreter this stage resolves, while the archives it reads come from the Managed runtime setup
@@ -214,18 +235,36 @@ if(FO_MANAGED_SCRIPTING)
         AbortMessage("Symbol reader for the Managed interop shim table not found. Install LLVM (llvm-nm) or the Visual Studio \"C++ Clang tools for Windows\" component, or set FO_MANAGED_NM")
     endif()
 
-    AddCustomCommand(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/ManagedPInvokeTable.gen.cpp"
+    # Xcode needs one source path for all configurations. FO_DEBUG and the Mono configuration
+    # select the same runtime through expr_DebugBuild
+    set(pinvokeSource "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/ManagedPInvokeTable.gen.cpp")
+    set(pinvokeTemplate "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/ManagedPInvokeTable.cpp.in")
+    file(CONFIGURE OUTPUT "${pinvokeTemplate}"
+        CONTENT [=[#if FO_DEBUG
+#include "ManagedPInvokeTable.Debug.gen.inc"
+#else
+#include "ManagedPInvokeTable.Release.gen.inc"
+#endif
+]=] @ONLY)
+    AddCustomCommand(OUTPUT "${pinvokeSource}"
+        COMMAND ${CMAKE_COMMAND} -E copy "${pinvokeTemplate}" "${pinvokeSource}"
+        DEPENDS "${pinvokeTemplate}"
+        VERBATIM)
+
+    set(pinvokeTable "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/ManagedPInvokeTable.${FO_MONO_CONFIGURATION}.gen.inc")
+    AddCustomCommand(OUTPUT "${pinvokeTable}"
         COMMAND ${Python3_EXECUTABLE}
             "${FO_MANAGED_PINVOKE_SCRIPT}"
             --nm "${FO_MANAGED_NM}"
-            --output "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/ManagedPInvokeTable.gen.cpp"
+            --output "${pinvokeTable}"
             ${FO_MANAGED_PINVOKE_ARGS}
-        DEPENDS "${FO_MANAGED_PINVOKE_SCRIPT}"
+        DEPENDS "${FO_MANAGED_PINVOKE_SCRIPT}" "${FO_MANAGED_NM}" ${FO_MANAGED_SHIM_ARCHIVES}
+        VERBATIM
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         COMMENT "Generate Managed interop shim table")
 
     AddCommandTarget(ManagedPInvokeTable
-        DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/GeneratedSource/ManagedPInvokeTable.gen.cpp"
+        DEPENDS "${pinvokeSource}" "${pinvokeTable}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
     # Ordered against the runtime setup as a target, not by depending on its marker file: a second

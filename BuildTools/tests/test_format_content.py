@@ -623,7 +623,7 @@ def test_real_clang_format_round_trip(tmp_path: Path) -> None:
         ("void f() {\n    Critter ? cr = Game.GetCritter(id);\n    Item ? [] items;\n}\n", "void f() {\n    Critter? cr = Game.GetCritter(id);\n    Item?[] items;\n}\n"),
         ("Critter ? MakeFixture(Testing::TestContext ctx, Map homeMap)\n", "Critter? MakeFixture(Testing::TestContext ctx, Map homeMap)\n"),
         ("NpcPlanes::NpcPlane ? MakeFixture(Testing::TestContext ctx)\n", "NpcPlanes::NpcPlane? MakeFixture(Testing::TestContext ctx)\n"),
-        ("ProtoItem ? MakeFixture(Critter cr, int slot = CritterItemSlot::Main)\n", "ProtoItem? MakeFixture(Critter cr, int slot = CritterItemSlot::Main)\n"),
+        ("ProtoItem ? MakeFixture(Critter cr, CritterFindType find = CritterFindType::Any)\n", "ProtoItem? MakeFixture(Critter cr, CritterFindType find = CritterFindType::Any)\n"),
         ("Item ? Find()\r\n", "Item? Find()\r\n"),
         ("Map ?\n    Create(Testing::TestContext ctx)\n", "Map? Create(Testing::TestContext ctx)\n"),
         ("class A {\n    Object ? get_Parent() final\n}\n", "class A {\n    Object? get_Parent() final\n}\n"),

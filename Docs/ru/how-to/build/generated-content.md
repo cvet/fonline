@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 ---
 
 # Работа с генерируемым содержимым
-<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"9847c8d2e3805406739a19e9d38e0e47fe55d6a971d94f8434d5124ab4a365ed"} -->
+<!-- docs-translation: {"document_id":"generated-content-workflow","locale":"ru","source_path":"Docs/en/how-to/build/generated-content.md","source_sha256":"9d433fc9d631bfc5109fef6b5c6ef5b9c11262471fbd88d0bb0959688e9ce8e9"} -->
 После изменений Engine/игры перегенерируйте результаты из авторитетных источников; проверяйте их без ручного редактирования.
 
 ## Проверенные исходные пути
@@ -27,17 +27,26 @@ permalink: /Docs/ru/how-to/build/generated-content.html
 
 ## Сначала классифицируйте результат
 
-В FOnline есть три разных generated layers:
+Определите, что вы изменили и какой инструмент читает эти данные.
+Работайте из **корня игры** с настроенным каталогом сборки нужного пресета.
+В командах ниже замените `<build-dir>` этим путём и выберите конфигурацию
+своего проекта (в уроках используется Release).
 
-| Слой | Типичный результат | Владеющий источник |
+| Изменение | Что проверить сначала | Дальнейшие действия |
 |---|---|---|
-| Configure/code generation | build-tree `GeneratedSource/`, generated native bindings и internal config | CMake project interface, C++ tags/templates, project options |
-| Resource baking | `Baking/`, `Resources/`, `PlatformBinaries/`, `Cache/` | `.fomain` resource packs, scripts, prototypes, maps, assets, metadata tags |
-| Documentation generation | `Docs/generated/`, `Docs/Site/Data/docs-site.json`, search/AI artifacts | source-backed interface models и `Docs/documentation-manifest.json` |
+| Параметр CMake, зарегистрированный исходник C++ или `ExportMethod` | Каталог `GeneratedSource/` в дереве сборки CMake, в том числе `EngineConfig.gen.h` и привязки для ролей | Пересоберите затронутые нативные цели и скрипты. [MinimalProject](../../tutorials/first-project.md) проверяет весь путь вызова серверного метода |
+| Свойство или удалённый вызов в скрипте | Метаданные нужных ролей из `MetadataBaker` | Перекомпилируйте скрипты для включённых языков, соберите ресурсы обеих сторон вместе, проверьте необходимость миграции и запустите сценарий взаимодействия |
+| Прототип, карта или локализованная строка | Результат нужного сборщика в `Baking.BakeOutput` | Проверьте использование в игре. [Смена названия](../../tutorials/first-content.md) меняет пакет текстов даже при неизменном идентификаторе предмета |
+| Профиль упаковки или поставляемая среда выполнения | Выбранная конфигурация, пакеты ресурсов и двоичные файлы платформы в [дистрибутиве](../release/packaging.md) | Запустите клиент и сервер из пакета на целевой платформе |
+| Документация движка | Модели и справочники по исходникам, затем навигация, поиск и файлы публикации | Запустите [проверки документации](../../contributing/documentation/) из **корня движка** |
 
-Generated output является evidence, а не editing surface. Исправьте source
-annotation, interface model, project config, generator или authored asset,
-затем выполните генерацию снова.
+Каталог сборки и каталог результатов могут различаться. Стандартные цели
+компиляции скриптов и сборки ресурсов запускаются в `FO_OUTPUT_PATH`.
+Относительный путь `Baking.BakeOutput` отсчитывается оттуда, а пути входных
+файлов пакетов — от каталога их конфигурации. В `MinimalMultiplayer` задано
+`FO_OUTPUT_PATH` равным каталогу сборки CMake. В Linux готовые ресурсы
+находятся в `Build/linux/Baking`. Кэш запущенного приложения не заменяет
+результаты сборки.
 
 <figure class="docs-diagram">
 <picture>
@@ -73,7 +82,12 @@ BuildPackages()
 FinalizeProjectGeneration()
 ```
 
-`SetupCodeGeneration()` читает native-исходники Engine/проекта, tags, templates и options. Компиляция scripts и baking зависят от `ForceCodeGeneration`; incremental bake не обходит генерацию native metadata.
+`SetupCodeGeneration()` регистрирует нативные исходники, шаблоны, настройки и входы генератора.
+Нативные цели, компиляция скриптов и запекание ресурсов зависят от общей цели `CodeGeneration`.
+Если входы актуальны, сборка проверяет наличие выходных файлов и пропускает генерацию C++ API.
+`ForceBakeResources` принудительно запускает преобразование ресурсов. Чтобы заново
+сгенерировать нативные файлы, перед сборкой потребителей выполните
+`cmake --build <build-dir> --config RelWithDebInfo --target ForceCodeGeneration`.
 
 Повторите configure после изменения CMake options, source registration, stage
 hooks, generated templates или Engine pin. Соберите самый узкий target, который
@@ -112,7 +126,7 @@ BuildTools вызывает generated ASCompiler с параметрами:
 cmake --build <build-dir> --config RelWithDebInfo --target CompileManagedScripts
 ```
 
-`ManagedScriptBaker` следует за `ForceCodeGeneration`, генерирует target API/`.gen.csproj`/`.gen.sln` и компилирует assemblies без полного bake. Поставка всё равно требует `BakeResources`/`ForceBakeResources`: baker `Managed` упаковывает target assemblies и `ManagedRuntime/`. Исправляйте generated C# во владеющих native metadata, config, CoreScripts, analyzer или baker и повторяйте генерацию; см. [Managed C#](../scripting/managed-csharp.md).
+`ManagedScriptBaker` следует за `CodeGeneration`, генерирует target API/`.gen.csproj`/`.gen.sln` и компилирует assemblies без полного bake. Поставка всё равно требует `BakeResources`/`ForceBakeResources`: baker `Managed` упаковывает target assemblies и `ManagedRuntime/`. Исправляйте generated C# во владеющих native metadata, config, CoreScripts, analyzer или baker и повторяйте генерацию; см. [Managed C#](../scripting/managed-csharp.md).
 
 Для проектов Native C++ отдельного target компиляции нет. Baker `NativeScript` выполняется во время `BakeResources`, записывает CMake-проект в `NativeScript.GeneratedDir` и собирает по одной библиотеке на роль. Executable, к которому такая библиотека прилинкована статически, нужно пересобрать после bake; см. [Скрипты на Native C++](../scripting/native-cpp.md).
 
@@ -157,27 +171,33 @@ Baking/Metadata/Metadata.fometa-client
 Baking/Metadata/Metadata.fometa-mapper
 ```
 
-Пару для server и client читает runtime dynamic metadata registration. По ней
-также можно создать project-owned каталог remote calls:
+После успешной сборки ресурсов [Minimal Multiplayer](../../tutorials/first-client.md)
+в Linux выполните команду из корня примера. Она документирует парные вызовы.
 
 ```bash
-python Engine/BuildTools/docs_metadata.py \
-  --metadata Baking/Metadata/Metadata.fometa-server \
-  --metadata Baking/Metadata/Metadata.fometa-client \
+python3 Engine/BuildTools/docs_metadata.py \
+  --metadata Build/linux/Baking/Metadata/Metadata.fometa-server \
+  --metadata Build/linux/Baking/Metadata/Metadata.fometa-client \
   --write
 ```
 
-Обе стороны должны совпадать для каждого paired remote call, включая
-пределы `MaxBytes` и `MaxCount` каждого аргумента. Запись каждого аргумента
-заканчивается числом объявленных пределов и парой selector/value для каждого, например
-`Item.MaxBytes 4096`; значение — число или имя настройки. Не
-восстанавливайте каталог повторным разбором `.fos` или `.cs` с другой grammar: baked
-metadata является authoritative.
+В исходном примере ожидается шесть вызовов. Файлы
+`Docs/generated/project-remote-calls.json` и `Docs/generated/project-remote-calls.md`
+принадлежат проекту. Повторите команду с `--check` вместо `--write` для
+проверки актуальности. В другом проекте подставьте реальные пути к
+метаданным из одной сборки.
 
-Metadata changes могут влиять на persistence, network synchronization, script
-bindings, content validation и save compatibility, даже если native C++
-компилируется. Проверьте generated model и выполните реальный bake вместе с
-узким runtime/test route.
+Для каждого [удалённого вызова](../../reference/scripting/remote-calls.md)
+обе стороны должны согласовать и ограничения аргументов. В конце записи
+аргумента указано число ограничений, затем по паре из селектора и значения
+на каждое ограничение (например, `Item.MaxBytes 4096`). Значение может быть
+литералом или именем настройки. Читайте готовые метаданные напрямую.
+Отдельному анализатору `.fos` или `.cs` пришлось бы воспроизводить работу
+препроцессора и правила отбора по ролям.
+
+Проверьте [требования к миграциям](../migration/engine-upgrade.md) и
+выполните затронутый игровой сценарий. По одной лишь компиляции нельзя
+судить о загрузке сохранения или данных, полученных другой стороной.
 
 ## Регенерация контрактов документации
 

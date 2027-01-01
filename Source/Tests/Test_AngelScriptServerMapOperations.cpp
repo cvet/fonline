@@ -290,6 +290,11 @@ TEST_CASE("AngelScriptMapStaticItems")
         RUN_FUNC_THROWS("MapOpsTest::TestMapRemoveUnknownStaticItemThrows", "Static item not found on map");
     }
 
+    SECTION("StaticItemWriteThrows")
+    {
+        RUN_FUNC_THROWS("MapOpsTest::TestStaticItemWriteThrows", "Static item is shared between maps and cannot be changed");
+    }
+
     SECTION("GetStaticItemsOnHexInvalidHexThrows")
     {
         RUN_FUNC_THROWS("MapOpsTest::TestMapGetStaticItemsOnHexInvalidHexThrows", "Invalid hex arg");
@@ -783,24 +788,24 @@ TEST_CASE("AngelScriptMapReentrantEvents")
         RUN_FUNC("MapOpsTest::TestItemOnMapChangedEventMayMoveItemAwayBeforeNextObserver");
     }
 
-    SECTION("CritterItemMovedEventMayDestroyItem")
+    SECTION("InventoryRemovalMayDestroyItem")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedEventMayDestroyItem");
+        RUN_FUNC("MapOpsTest::TestInventoryRemovalMayDestroyItem");
     }
 
-    SECTION("CritterItemMovedAddEventMayMoveItemAway")
+    SECTION("InventoryAddMayMoveItemAway")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedAddEventMayMoveItemAway");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMoveItemAway");
     }
 
-    SECTION("CritterItemMovedSwapEventMayMoveOriginalItem")
+    SECTION("InventoryAddMayMovePeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayMoveOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayMovePeer");
     }
 
-    SECTION("CritterItemMovedSwapEventMayDestroyOriginalItem")
+    SECTION("InventoryAddMayDestroyPeer")
     {
-        RUN_FUNC("MapOpsTest::TestCritterItemMovedSwapEventMayDestroyOriginalItem");
+        RUN_FUNC("MapOpsTest::TestInventoryAddMayDestroyPeer");
     }
 
     SECTION("CritterWalkEventMayDestroyCritter")

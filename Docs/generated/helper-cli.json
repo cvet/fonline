@@ -1571,7 +1571,7 @@
       "description": "Print effective configuration, resource-pack inputs, inherited prototype values and text-pack entries as the Engine parsers read them.",
       "parser_description": "Print Engine content formats as the Engine reads them, as JSON.",
       "usage": "usage: fo_formats.py [-h] {config,protos,text} ...",
-      "help_output": "usage: fo_formats.py [-h] {config,protos,text} ...\n\nPrint Engine content formats as the Engine reads them, as JSON.\n\npositional arguments:\n  {config,protos,text}\n    config              Effective settings, resource packs and sub-configs of a main config.\n    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.\n    text                Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.\n\noptions:\n  -h, --help            show this help message and exit\n",
+      "help_output": "usage: fo_formats.py [-h] {config,protos,text} ...\n\nPrint Engine content formats as the Engine reads them, as JSON.\n\npositional arguments:\n  {config,protos,text}\n    config              Effective settings, resource packs and sub-configs of a main config.\n    protos              Effective prototype values and texts of every Proto and ProtoText baker pack.\n    text                Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.\n\noptions:\n  -h, --help            show this help message and exit\n",
       "global_arguments": [],
       "commands": [
         {
@@ -1721,10 +1721,10 @@
         {
           "id": "helper-cli.fo-formats.command.text",
           "name": "text",
-          "summary": "Entries of one .fotxt text pack file as ParseFotxt reads them, up to four key parts.",
+          "summary": "Entries of one .fotxt text file as ParseFotxt reads them, with their complete keys.",
           "description": null,
           "usage": "usage: fo_formats.py text [-h] path",
-          "help_output": "usage: fo_formats.py text [-h] path\n\npositional arguments:\n  path        Text pack file named <TextPack>.<Language>.fotxt.\n\noptions:\n  -h, --help  show this help message and exit\n",
+          "help_output": "usage: fo_formats.py text [-h] path\n\npositional arguments:\n  path        Text file; its name means nothing to the Engine.\n\noptions:\n  -h, --help  show this help message and exit\n",
           "arguments": [
             {
               "id": "helper-cli.fo-formats.command.text.argument.path",
@@ -1738,7 +1738,7 @@
               "choices": null,
               "default": null,
               "type": "Path",
-              "description": "Text pack file named <TextPack>.<Language>.fotxt."
+              "description": "Text file; its name means nothing to the Engine."
             }
           ]
         }
@@ -6808,10 +6808,10 @@
         "ci-maintainer"
       ],
       "invocation_owner": "embedding-project localization tasks and CI content gates",
-      "description": "Check raw .fotxt packs for parse errors, duplicate variants, wrong-script text and language key parity before baking.",
-      "parser_description": "Lint raw .fotxt text packs against the Engine grammar and language normalization.",
+      "description": "Check raw .fotxt files for parse errors, keys repeated across files, duplicate variants, wrong-script text and language key parity before baking.",
+      "parser_description": "Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.",
       "usage": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]",
-      "help_output": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]\n\nLint raw .fotxt text packs against the Engine grammar and language normalization.\n\npositional arguments:\n  roots                 text directories to scan recursively; each root is checked as one resource-pack input\n\noptions:\n  -h, --help            show this help message and exit\n  --languages LANGUAGES\n                        ordered Baking.BakeLanguages declarations, such as 'engl russ'\n  --config CONFIG       main .fomain config whose Baking.BakeLanguages is read\n  --sub-config SUB_CONFIG\n                        sub-config applied over the main config section (with --config)\n  --script LANGUAGE=SCRIPTS\n                        letter scripts a language allows, such as engl=latin (repeatable)\n  --ignore-pattern REGEX\n                        text removed before the script check, such as project placeholders (repeatable)\n  --sparse LANGUAGE     language that intentionally inherits missing packs and keys from its fallback (repeatable)\n  --strict-variant-counts\n                        also report keys whose variant count differs from the fallback language\n  --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)\n  --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)\n  --json JSON           also write the remaining findings as JSON\n",
+      "help_output": "usage: check_text_packs.py [-h] (--languages LANGUAGES | --config CONFIG) [--sub-config SUB_CONFIG] [--script LANGUAGE=SCRIPTS] [--ignore-pattern REGEX] [--sparse LANGUAGE] [--strict-variant-counts] [--baseline BASELINE]\n                           [--base-dir BASE_DIR] [--json JSON]\n                           roots [roots ...]\n\nLint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.\n\npositional arguments:\n  roots                 text directories to scan recursively; each root is checked as one resource-pack input\n\noptions:\n  -h, --help            show this help message and exit\n  --languages LANGUAGES\n                        ordered Baking.BakeLanguages declarations, such as 'engl russ'\n  --config CONFIG       main .fomain config whose Baking.BakeLanguages is read\n  --sub-config SUB_CONFIG\n                        sub-config applied over the main config section (with --config)\n  --script LANGUAGE=SCRIPTS\n                        letter scripts a language allows, such as engl=latin (repeatable)\n  --ignore-pattern REGEX\n                        text removed before the script check, such as project placeholders (repeatable)\n  --sparse LANGUAGE     language that intentionally inherits missing packs and keys from its fallback (repeatable)\n  --strict-variant-counts\n                        also report keys whose variant count differs from the fallback language\n  --baseline BASELINE   JSON exemption file with a reason per known finding (repeatable)\n  --base-dir BASE_DIR   directory that finding and exemption paths are relative to (default: current directory)\n  --json JSON           also write the remaining findings as JSON\n",
       "global_arguments": [
         {
           "id": "helper-cli.check-text-packs.argument.roots",
@@ -7002,11 +7002,11 @@
         "embedding-project-build-system",
         "ci-maintainer"
       ],
-      "invocation_owner": "embedding-project text migrations and CI checks for the removed brace syntax",
-      "description": "Convert raw .fotxt packs from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = \"Text\" entries with \\n line breaks, or report unconverted files with --check.",
-      "parser_description": "Convert brace-syntax .fotxt files to the config-file syntax.",
+      "invocation_owner": "embedding-project text migrations and CI checks for the removed brace syntax and file-named packs",
+      "description": "Convert raw .fotxt files from the removed {Key1}{Key2}{Text} brace syntax to single-line Key1 Key2 = \"Text\" entries with \\n line breaks, give a file without a section the [<TextPack> <Language>] section of its name, or report unconverted files with --check.",
+      "parser_description": "Convert brace-syntax .fotxt files to the config-file syntax and give a file without sections its [Pack Language] section.",
       "usage": "usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]",
-      "help_output": "usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]\n\nConvert brace-syntax .fotxt files to the config-file syntax.\n\npositional arguments:\n  paths       Files or directories with .fotxt files.\n\noptions:\n  -h, --help  show this help message and exit\n  --check     Only report files that still use the brace syntax.\n",
+      "help_output": "usage: convert_fotxt_syntax.py [-h] [--check] paths [paths ...]\n\nConvert brace-syntax .fotxt files to the config-file syntax and give a file without sections its [Pack Language] section.\n\npositional arguments:\n  paths       Files or directories with .fotxt files.\n\noptions:\n  -h, --help  show this help message and exit\n  --check     Only report files that still use the brace syntax or have no section.\n",
       "global_arguments": [
         {
           "id": "helper-cli.convert-fotxt-syntax.argument.check",
@@ -7022,7 +7022,7 @@
           "choices": null,
           "default": false,
           "type": null,
-          "description": "Only report files that still use the brace syntax."
+          "description": "Only report files that still use the brace syntax or have no section."
         },
         {
           "id": "helper-cli.convert-fotxt-syntax.argument.paths",
@@ -7149,5 +7149,5 @@
     "global_argument_count": 175,
     "command_argument_count": 209
   },
-  "contract_digest": "844cbb0ec3112a0a0ec75ee20fe20764147b5163d07e18ab789bfb55abf730a6"
+  "contract_digest": "3b72823bdf22f2898209892ea12f813eac4ddb9ba622b25746a0a82a505e4de3"
 }

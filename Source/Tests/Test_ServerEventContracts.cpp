@@ -25,11 +25,8 @@ namespace
     };
 
     static constexpr EventCallContract ExpectedServerEventCalls[] {
-        {"Source/Scripting/ServerCritterScriptMethods.cpp", "self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);", 1, "post-commit item move"},
-        {"Source/Scripting/ServerCritterScriptMethods.cpp", "self->GetEngine()->OnCritterItemMoved.Fire(self, item_swap, slot);", 1, "post-commit item swap"},
-        {"Source/Scripting/ServerCritterScriptMethods.cpp", "self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);", 2, "post-commit item move"},
-        {"Source/Server/CritterManager.cpp", "_engine->OnCritterItemMoved.Fire(cr, item, CritterItemSlot::Outside);", 1, "post-commit inventory add"},
-        {"Source/Server/CritterManager.cpp", "_engine->OnCritterItemMoved.Fire(cr, item, prev_slot);", 1, "post-commit inventory remove"},
+        {"Source/Server/CritterManager.cpp", "_engine->OnItemInvIn.Fire(cr, item);", 1, "post-commit inventory add"},
+        {"Source/Server/CritterManager.cpp", "_engine->OnItemInvOut.Fire(cr, item);", 1, "post-commit inventory remove"},
         {"Source/Server/CritterManager.cpp", "_engine->OnMapCritterIn.Fire(map, cr);", 1, "post-attach critter create"},
         {"Source/Server/CritterManager.cpp", "_engine->OnCritterFinish.Fire(cr);", 1, "pre-teardown critter finish"},
         {"Source/Server/EntityManager.cpp", "_engine->OnLocationInit.Fire(loc, first_time);", 1, "init guarded"},
@@ -47,6 +44,7 @@ namespace
         {"Source/Server/Map.cpp", "_engine->OnStaticItemWalk.Fire(static_item, cr, true, dir);", 1, "walk trigger guarded"},
         {"Source/Server/Map.cpp", "item->OnCritterWalk.Fire(cr, false, dir);", 1, "walk trigger guarded"},
         {"Source/Server/Map.cpp", "item->OnCritterWalk.Fire(cr, true, dir);", 1, "walk trigger guarded"},
+        {"Source/Server/MapManager.cpp", "_engine->OnMapGenerate.Fire(map, static_items, dynamic_items);", 1, "before spawning, map lifetime checked before applying the edited lists"},
         {"Source/Server/MapManager.cpp", "loc->OnMapAdded.Fire(map);", 1, "post-create map add"},
         {"Source/Server/MapManager.cpp", "_engine->OnLocationFinish.Fire(loc);", 1, "pre-teardown location finish"},
         {"Source/Server/MapManager.cpp", "_engine->OnMapFinish.Fire(map);", 1, "pre-teardown map finish in location"},
@@ -95,6 +93,7 @@ namespace
         {"Source/Server/Server.cpp", "OnCritterMoved.Fire(cr, old_hex);", 2, "post-move guarded"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, was_moving);", 1, "post-start-moving notification"},
         {"Source/Server/Server.cpp", "OnCritterStopMoving.Fire(cr);", 1, "post-stop-moving notification"},
+        {"Source/Server/Server.cpp", "OnCritterStopMoving.Fire(cr);", 2, "post-stop-moving notification of a refused order"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, true);", 1, "post-speed-change notification"},
     };
 

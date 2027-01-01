@@ -57,7 +57,7 @@
     "Map Solo": {"Size": "5 5"}
   },
   "prototype_texts": {
-    "derivation": "ProtoTextBaker.cpp: $Text fields and the raw entries 'Item <Proto> [Key2 [Key3]]' of any Protos/<Pack>.<lang>.fotxt file that the golden project binder (text_rules.py) binds to prototypes are the prototype's own texts and inherit along $Parent, a raw key repeated adds a variant, unbound entries of Items.<lang>.fotxt join the Items pack and those of other files are ignored, values pass StringEscaping::DecodeString, unknown languages are dropped, then TextPack::FixPacks fills russ from engl with the first variant (Test_ProtoTextBaker BakesProtoTextPacksByTypeLanguageAndInheritedParents, MergesRawTextFilesWithPrototypeText and the raw-pack merge cases).",
+    "derivation": "ProtoTextBaker.cpp: $Text fields and the raw entries 'Item <Proto> [Key2 [Key3]]' of any Protos/*.fotxt file that the golden project binder (text_rules.py) binds to prototypes are the prototype's own texts and inherit along $Parent, a raw key repeated adds a variant, unbound entries of the Items collection join the Items pack and those of other collections are ignored, values pass StringEscaping::DecodeString, unknown languages are dropped, then TextPack::FixPacks fills russ from engl with the first variant (Test_ProtoTextBaker BakesProtoTextPacksByTypeLanguageAndInheritedParents, MergesRawTextFilesWithPrototypeText and the raw-pack merge cases).",
     "engl": {
       "Items ChildItem Desc": ["Child item description"],
       "Items ChildItem Long": ["Line\nBreak"],
@@ -77,7 +77,7 @@
     "unbound_engl_items": ["LooseKey Tip Extra"]
   },
   "text_packs": {
-    "derivation": "ParseFotxt reads the file as a ConfigFile without sections, keeps duplicate keys as ordered variants, decodes an escaped \\n line break and joins a trailing ' \\' continuation with one space; FixPacks gives a missing key the first base variant and removes keys the base lacks (Test_TextPack FixStrAddsMissingAndRemovesUnknownKeys).",
+    "derivation": "ParseFotxt reads the file as a ConfigFile whose section prefixes every entry key with its collection and language, keeps duplicate keys as ordered variants, decodes an escaped \\n line break and joins a trailing ' \\' continuation with one space; FixPacks gives a missing key the first base variant and removes keys the base lacks (Test_TextPack FixStrAddsMissingAndRemovesUnknownKeys).",
     "engl": {
       "Dialogs 100 ": ["Hello"],
       "Dialogs 200 3": ["World"],

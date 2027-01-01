@@ -54,23 +54,23 @@ class DocumentationDescriptionTranslationTests(unittest.TestCase):
         self.assertTrue(first["summary"]["complete"])
         for domain, count in (
             ("agent-protocol", 185),
-            ("api", 2672),
+            ("api", 2664),
             ("audio", 112),
             ("cli", 71),
             ("cmake", 92),
             ("effect-format", 160),
-            ("font-format", 151),
+            ("font-format", 157),
             ("helper-cli", 518),
             ("image-format", 255),
-            ("map-format", 214),
+            ("map-format", 215),
             ("model-format", 161),
             ("native-extension", 40),
             ("package", 71),
             ("particle-format", 360),
-            ("prototype-format", 192),
+            ("prototype-format", 190),
             ("public-examples", 13),
             ("support-matrix", 76),
-            ("text-format", 184),
+            ("text-format", 187),
             ("video", 106),
         ):
             with self.subTest(domain=domain):

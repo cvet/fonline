@@ -1,6 +1,7 @@
 namespace EngineTests;
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -289,6 +290,15 @@ public static class ManagedRuntimeProbe
                                    PropertyGetterCalls++;
                                    return "get:" + owner.RuntimeStoredText;
                                });
+
+        // The first result already exceeds the raw reader's buffer. Each extra evaluation changes its length
+        List<int> steps = new List<int>(new int[128]);
+        Game.SetPropertyGetter(CritterProperty.RuntimeVirtualSteps,
+                               (Critter owner) =>
+                               {
+                                   steps.Add(steps.Count);
+                                   return steps;
+                               });
 #endif
     }
 
@@ -353,6 +363,44 @@ public static class ManagedRuntimeProbe
     {
         CritterInitCalls++;
         LastCritterId = critter.Id.value;
+    }
+
+    [Event]
+    internal static EventResult StopStartChain() => EventResult.StopChain;
+
+    // Exercise both bridge entries directly. The generated view only exposes subscriptions
+    [CallableFromNative]
+    internal static bool RejectScriptStart(int eventId, int frameSize, bool indexed)
+    {
+        try {
+            if (indexed) {
+                ScalarCallFrame frame = default;
+                Native.FireEventIndexed(eventId, IntPtr.Zero, ref frame[0], frameSize);
+            }
+            else {
+                Native.FireEventBoxed(eventId, IntPtr.Zero, Array.Empty<object?>());
+            }
+        }
+        catch (NativeCallException ex)
+            when (ex.Message.Contains("Only the engine can fire an exported event", StringComparison.Ordinal)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    [CallableFromNative]
+    internal static void SubscribeStartGate() => Game.OnStart.Subscribe(StopStartChain);
+
+    [CallableFromNative]
+    internal static void UnsubscribeStartGate(bool all)
+    {
+        if (all) {
+            Game.OnStart.UnsubscribeAll();
+        }
+        else {
+            Game.OnStart.Unsubscribe(StopStartChain);
+        }
     }
 
     [CallableFromNative]
@@ -421,11 +469,15 @@ public static class ManagedRuntimeProbe
     {
         hstring collection = "test_collection".hstr();
         ident id = new ident(1234511);
-        Dictionary<string, string> first = new Dictionary<string, string> { { "Name", "First" } };
+        Dictionary<string, string> first = new Dictionary<string, string> { { "Name", "First" }, { "Probe", "Other" } };
         Dictionary<string, string> second = new Dictionary<string, string> { { "Name", "Second" } };
+        SinglePassDictionary<string, string> record = new SinglePassDictionary<string, string>(first);
 
-        if (!Game.DbTryInsertRecord(collection, id, first)) {
+        if (!Game.DbTryInsertRecord(collection, id, record)) {
             return -1;
+        }
+        if (record.Enumerations != 1 || Game.DbGetRecord(collection, id)["Probe"] != "Other") {
+            return -12;
         }
         if (Game.DbTryInsertRecord(collection, id, second)) {
             return -2;
@@ -682,6 +734,28 @@ public static class ManagedRuntimeProbe
         return new List<byte>(values);
     }
 
+    // Both halves of every pair must cross in one pass
+    private sealed class SinglePassDictionary<TKey, TValue> : Dictionary<TKey, TValue>, IDictionary
+        where TKey : notnull
+    {
+        internal SinglePassDictionary(Dictionary<TKey, TValue> source) : base(source)
+        {
+        }
+
+        internal int Enumerations { get; private set; }
+
+        IDictionaryEnumerator IDictionary.GetEnumerator()
+        {
+            Enumerations++;
+
+            if (Enumerations != 1) {
+                throw new InvalidOperationException("Dictionary enumerated more than once");
+            }
+
+            return ((IDictionary) new Dictionary<TKey, TValue>(this)).GetEnumerator();
+        }
+    }
+
     [CallableFromNative]
     internal static int SumDictionary(Dictionary<int, int> values)
     {
@@ -699,7 +773,7 @@ public static class ManagedRuntimeProbe
     {
         values[1] += 5;
         values[3] = 30;
-        return values;
+        return new SinglePassDictionary<int, int>(values);
     }
 
     [CallableFromNative]
@@ -722,6 +796,21 @@ public static class ManagedRuntimeProbe
     }
 
 #if SERVER
+    // Collect after the snapshot has crossed into native code, before it reads the next pair
+    private sealed class CollectingList : List<string>, ICollection
+    {
+        internal bool Collected { get; private set; }
+
+        int ICollection.Count
+        {
+            get {
+                GC.Collect();
+                Collected = true;
+                return Count;
+            }
+        }
+    }
+
     private static T ReadCounted<T>(Func<T> read, List<long> crossings)
     {
         Native.GetAndResetListItemCrossings();
@@ -734,6 +823,19 @@ public static class ManagedRuntimeProbe
     [CallableFromNative]
     internal static string ProbePropertyCollections(Critter owner)
     {
+        List<int> steps = owner.RuntimeVirtualSteps;
+
+        if (steps.Count != 129 || steps[128] != 128) {
+            return "first virtual snapshot";
+        }
+
+        steps.Clear();
+        List<int> nextSteps = owner.RuntimeVirtualSteps;
+
+        if (nextSteps.Count != 130 || nextSteps[128] != 128 || nextSteps[129] != 129) {
+            return "second virtual snapshot";
+        }
+
         hstring first = "RuntimeFirst".hstr();
         hstring second = "RuntimeSecond".hstr();
 
@@ -744,10 +846,21 @@ public static class ManagedRuntimeProbe
             { -3, new List<any>() },
             { 0, new List<any> { "last" } },
         };
-        owner.RuntimeTextGroups = new Dictionary<hstring, List<string>> {
-            { second, new List<string> { "x", "", "z" } },
+        CollectingList textsWithCollection = new CollectingList { "x", "", "z" };
+        Dictionary<hstring, List<string>> groups = new Dictionary<hstring, List<string>> {
+            { second, textsWithCollection },
             { first, new List<string>() },
         };
+        SinglePassDictionary<hstring, List<string>> source = new SinglePassDictionary<hstring, List<string>>(groups);
+
+        owner.RuntimeTextGroups = source;
+
+        if (source.Enumerations != 1 || !textsWithCollection.Collected) {
+            return "dictionary traversal";
+        }
+
+        textsWithCollection.Clear();
+
         owner.RuntimeHashGroups = new Dictionary<hstring, List<hstring>> {
             { first, new List<hstring> { second, first } },
             { second, new List<hstring>() },
@@ -810,9 +923,67 @@ public static class ManagedRuntimeProbe
             return "detached";
         }
 
+        owner.RuntimeTextGroups = groups;
+
+        if (owner.RuntimeTextGroups[second].Count != 0) {
+            return "replacement";
+        }
+
         owner.RuntimeAnyGroups = new Dictionary<int, List<any>>();
         owner.RuntimeTexts = new List<string>();
         return owner.RuntimeAnyGroups.Count == 0 && owner.RuntimeTexts.Count == 0 ? "ok" : "empty";
+    }
+
+    private static string PlacementEdit = "";
+
+    [CallableFromNative]
+    internal static void SubscribePlacementEdits() => Game.OnMapGenerate.Subscribe(EditPlacements);
+
+    [CallableFromNative]
+    internal static void ChoosePlacementEdit(string edit) => PlacementEdit = edit;
+
+    [CallableFromNative]
+    internal static long TakeListCrossings() => Native.GetAndResetListItemCrossings();
+
+    [CallableFromNative]
+    internal static void SubscribeFailingSpeedEdit() =>
+        Game.OnPlayerMoveCritter.Subscribe(new GameOnPlayerMoveCritterEventHandlerAsyncResult(FailAfterSpeedEdit));
+
+    [Event]
+    internal static Task<EventResult> FailAfterSpeedEdit(Player player, Critter critter, ref int speed)
+    {
+        speed = 0;
+        return Task.FromException<EventResult>(new InvalidOperationException("Expected failure after an edit"));
+    }
+
+    // Every edit begins with a valid change, which must not outlive a failure that follows it
+    [Event]
+    internal static void EditPlacements(Map map, ref List<StaticItem> staticItems, ref List<StaticItem> dynamicItems)
+    {
+        if (PlacementEdit.Length == 0) {
+            return;
+        }
+
+        staticItems.RemoveAt(0);
+
+        switch (PlacementEdit) {
+        case "replace":
+            dynamicItems = new List<StaticItem> { dynamicItems[1], dynamicItems[0] };
+            break;
+        case "fault":
+            dynamicItems.Clear();
+            throw new InvalidOperationException("Expected failure halfway through an edit");
+        case "null entry":
+            // An untouched array cell is null without a word from the compiler
+            dynamicItems.Add((new StaticItem[1])[0]);
+            break;
+        case "null list":
+            dynamicItems = (new List<StaticItem>[1])[0];
+            break;
+        case "write":
+            dynamicItems[0].NoBlock = !dynamicItems[0].NoBlock;
+            break;
+        }
     }
 #endif
 

@@ -54,7 +54,7 @@ Default: No-op during guarded client/application shutdown.
 <a id="entry-native-extension-hook-serverinithook-9f02a4bdf2"></a>
 ## `ServerInitHook`
 
-Initialize project-owned server services and engine user data.
+Initialize project-owned server services and engine user data. To show selected inventory items to observers, register SetInventoryItemVisibility before Hooks.Seal().
 
 - Stable ID: `native-extension.hook.ServerInitHook`
 - Role: `SERVER`

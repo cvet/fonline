@@ -12,10 +12,10 @@ FO_BEGIN_NAMESPACE
 
 // The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.
 // SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
-///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2668 InventorySha256=8aa144a8d0b27d061ee93ea0d4d133dc482ef33bc91649c382883f70b53f034d
+///@ ApiContract scope:native-codegen experimental Since=2022.1.0.wip SymbolCount=2660 InventorySha256=6013f3e729d7c26bec6a213d806a10a4db60611b3385044533195b1acb813782
 
 // Force change of compatability version
-///@ MigrationRule Version 0 0 102
+///@ MigrationRule Version 0 0 106
 
 extern std::atomic_bool IsTestingInProgress;
 
@@ -497,7 +497,7 @@ enum class NetMessage : uint8_t
     AddItemOnMap = 71,
     RemoveItemFromMap = 74,
     SomeItems = 83,
-    CritterMoveItem = 93,
+    CritterInventory = 93,
     TimeSync = 107,
     LoadMap = 109,
     RemoteCall = 111,
@@ -974,15 +974,6 @@ auto RemoveInterthreadListener(uint16_t port) -> bool;
 auto FindInterthreadListener(uint16_t port) -> optional<InterthreadListener>;
 auto HasInterthreadListener(uint16_t port) -> bool;
 
-// Critter item slots: the engine names the plain inventory and the outside marker, projects add the rest with
-// `///@ Enum CritterItemSlot Name = Value` and configure them through the Critter.CritterSlot* settings
-///@ ExportEnum
-enum class CritterItemSlot : uint8_t
-{
-    Inventory = 0, // Places the item in the critter's unequipped inventory
-    Outside = 255, // Marks the item as outside the critter's owned inventory slots
-};
-
 // Persistent critter animation posture passed to model animation resolution
 ///@ ExportEnum
 enum class CritterStateAnim : uint16_t
@@ -1050,7 +1041,7 @@ enum class CritterFindType : uint8_t
 enum class ItemOwnership : uint8_t
 {
     MapHex = 0, // Item is placed directly on a map hex
-    CritterInventory = 1, // Item is owned by a critter inventory or equipped slot
+    CritterInventory = 1, // Item belongs directly to the inventory of its critter
     ItemContainer = 2, // Item is nested inside another item used as a container
     Nowhere = 3, // Item has no map, critter, or item-container owner
 };

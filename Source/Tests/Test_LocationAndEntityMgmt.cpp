@@ -168,7 +168,7 @@ TEST_CASE("LoadUnloadCritter")
         auto container {server->ItemMngr.CreateItem(get_func("TestItem"), nullptr)};
         auto container_holder {container.hold_ref()};
 
-        auto inner {container->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), {})};
+        auto inner {container->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr))};
         auto inner_holder {inner.hold_ref()};
 
         server->EntityMngr.MakePersistent(container, true, true);
@@ -205,7 +205,7 @@ TEST_CASE("LoadUnloadCritter")
         CHECK(loaded->GetInnerItemIds() == vector<ident_t> {inner_id});
         CHECK(server->EntityMngr.GetItem(container_id) == loaded);
 
-        auto loaded_inner_items {loaded->GetAllInnerItems()};
+        auto loaded_inner_items {loaded->GetInnerItems()};
         REQUIRE(loaded_inner_items.size() == 1);
 
         auto loaded_inner {loaded_inner_items.front()};
@@ -226,11 +226,11 @@ TEST_CASE("LoadUnloadCritter")
         auto outer {server->ItemMngr.CreateItem(get_func("TestItem"), nullptr)};
         auto outer_holder {outer.hold_ref()};
 
-        auto inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr), {})};
+        auto inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(get_func("TestItem"), nullptr))};
         auto inner_holder {inner.hold_ref()};
 
-        CHECK_THROWS(outer->AddItemToContainer(outer, {}));
-        CHECK_THROWS(inner->AddItemToContainer(outer, {}));
+        CHECK_THROWS(outer->AddItemToContainer(outer));
+        CHECK_THROWS(inner->AddItemToContainer(outer));
 
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == outer->GetId());
@@ -735,6 +735,55 @@ TEST_CASE("LocationCppApiTests")
         CHECK(found_loc == loc);
 
         server->MapMngr.DestroyLocation(loc);
+    }
+
+    SECTION("DestroyingLocationIsNotFoundByProtoId")
+    {
+        vector<hstring> map_pids {get_func("TestMap")};
+        auto dying {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+        auto survivor {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+        nptr<Map> dying_map {dying->GetMapByPid(get_func("TestMap"))};
+        nptr<Map> survivor_map {survivor->GetMapByPid(get_func("TestMap"))};
+        REQUIRE(dying_map);
+        REQUIRE(survivor_map);
+
+        bool finish_called {false};
+        size_t live_locations {0};
+        size_t live_maps {0};
+        bool dying_location_found {false};
+        bool dying_map_found {false};
+
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&](FuncCallData&) {
+            finish_called = dying->IsDestroying() && !dying->IsDestroyed();
+
+            while (auto found = server->MapMngr.GetLocationByPid(get_func("TestLocation"), numeric_cast<int32_t>(live_locations))) {
+                dying_location_found |= found == dying;
+                live_locations++;
+            }
+
+            while (auto found = server->MapMngr.GetMapByPid(get_func("TestMap"), numeric_cast<int32_t>(live_maps))) {
+                dying_map_found |= found == dying_map;
+                live_maps++;
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&finish_called);
+
+        {
+            server->OnLocationFinish.Subscribe(std::move(callback));
+            auto unsubscribe {scope_exit([&server, &finish_called]() noexcept { server->OnLocationFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&finish_called)); })};
+            server->MapMngr.DestroyLocation(dying);
+        }
+
+        CHECK(finish_called);
+        CHECK_FALSE(dying_location_found);
+        CHECK_FALSE(dying_map_found);
+        CHECK(live_locations == server->EntityMngr.GetLocationsCount());
+        CHECK(live_maps == server->EntityMngr.GetMapsCount());
+
+        server->MapMngr.DestroyLocation(survivor);
     }
 
     SECTION("LocationProtoId")

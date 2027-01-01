@@ -30,6 +30,9 @@ The canonical generated reference moved to locale-specific paths.
 <a id="entry-text-format-validation-raw-pack-intersection-3a2cc539fe"></a>
 - [`entry-text-format-validation-raw-pack-intersection-3a2cc539fe`](../../en/reference/text-format/validation.md#entry-text-format-validation-raw-pack-intersection-3a2cc539fe)
 
+<a id="entry-text-format-validation-key-of-several-files-53d9391964"></a>
+- [`entry-text-format-validation-key-of-several-files-53d9391964`](../../en/reference/text-format/validation.md#entry-text-format-validation-key-of-several-files-53d9391964)
+
 <a id="entry-text-format-validation-proto-text-packs-96eed7dc94"></a>
 - [`entry-text-format-validation-proto-text-packs-96eed7dc94`](../../en/reference/text-format/validation.md#entry-text-format-validation-proto-text-packs-96eed7dc94)
 

@@ -9,6 +9,7 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerItemsTests;
 
+auto Server_Game_CloneItem(ptr<ServerEngine> server, ptr<Item> item) -> ptr<Item>;
 auto Server_Item_IsPublic(ptr<Item> self) -> bool;
 
 TEST_CASE("ServerItemDetachedMoves")
@@ -43,17 +44,27 @@ TEST_CASE("ServerItemDetachedMoves")
 
     SECTION("CloneIsDetachedCopyPlacedByMove")
     {
-        auto clone {server->ItemMngr.CloneItem(source)};
+        source->SetLightDistance(5);
+        auto clone {Server_Game_CloneItem(server, source)};
+
         CHECK(clone->GetId() != source->GetId());
         CHECK(clone->GetProtoId() == item_pid);
+        CHECK(clone->GetLightDistance() == 5);
         CHECK(clone->GetOwnership() == ItemOwnership::Nowhere);
+        CHECK(clone->GetCritterId() == ident_t {});
+        CHECK_FALSE(clone->GetParentRaw());
+        CHECK_FALSE(owner->GetInvItem(clone->GetId()));
 
+        clone->SetLightDistance(2);
         auto moved {server->ItemMngr.MoveItem(clone, receiver)};
-        REQUIRE(static_cast<bool>(moved));
-        CHECK(moved->GetId() == clone->GetId());
+
+        REQUIRE(moved == clone);
         CHECK(clone->GetOwnership() == ItemOwnership::CritterInventory);
-        CHECK(static_cast<bool>(receiver->GetInvItem(clone->GetId())));
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+        CHECK(clone->GetCritterId() == receiver->GetId());
+        CHECK(receiver->GetInvItem(clone->GetId()) == clone);
+        CHECK(clone->GetLightDistance() == 2);
+        CHECK(owner->GetInvItem(source->GetId()) == source);
+        CHECK(source->GetLightDistance() == 5);
     }
 
     SECTION("DetachedItemIsPlacedByMove")
@@ -67,47 +78,127 @@ TEST_CASE("ServerItemDetachedMoves")
         CHECK(static_cast<bool>(receiver->GetInvItem(detached->GetId())));
     }
 
-    SECTION("AbandonedCloneIsDestroyedByCreator")
+    SECTION("DiscardingACloneLeavesOnlyTheOriginalInItsContainer")
     {
-        auto clone {server->ItemMngr.CloneItem(source)};
+        auto original {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+        auto clone {Server_Game_CloneItem(server, original)};
         ident_t clone_id {clone->GetId()};
+
+        REQUIRE(clone_id != original->GetId());
+        CHECK(clone->GetOwnership() == ItemOwnership::Nowhere);
+        CHECK(clone->GetContainerId() == ident_t {});
+        CHECK_FALSE(clone->GetParentRaw());
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {original});
+
         server->ItemMngr.DestroyItem(clone);
-        CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetItem(clone_id)));
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+
+        CHECK_FALSE(server->EntityMngr.GetItem(clone_id));
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {original});
+        CHECK(original->GetParentRaw() == source);
     }
 
     SECTION("ContainerWithContentsIsNotCloned")
     {
-        (void)source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {});
-        CHECK_THROWS(server->ItemMngr.CloneItem(source));
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+        size_t items_before {server->EntityMngr.GetItems().size()};
+
+        REQUIRE_THROWS_AS(Server_Game_CloneItem(server, source), VerificationException);
+
+        CHECK(server->EntityMngr.GetItems().size() == items_before);
+        CHECK(owner->GetInvItem(source->GetId()) == source);
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {inner});
+        CHECK(inner->GetParentRaw() == source);
     }
 
     SECTION("ContainerMovedIntoItselfKeepsItsHolder")
     {
-        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, source, {}), VerificationException);
+        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, source), VerificationException);
         CHECK(source->GetOwnership() == ItemOwnership::CritterInventory);
         CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
     }
 
     SECTION("ContainerMovedIntoItsDescendantKeepsItsHolderAndContents")
     {
-        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        auto inner {source->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+        auto nested {inner->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
 
-        CHECK_THROWS_AS(server->ItemMngr.MoveItem(source, inner, {}), VerificationException);
+        SECTION("DirectChild")
+        {
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, inner), VerificationException);
+        }
+
+        SECTION("Grandchild")
+        {
+            REQUIRE_THROWS_AS(server->ItemMngr.MoveItem(source, nested), VerificationException);
+        }
+
+        CHECK(owner->GetInvItem(source->GetId()) == source);
         CHECK(source->GetOwnership() == ItemOwnership::CritterInventory);
-        CHECK(static_cast<bool>(owner->GetInvItem(source->GetId())));
+        CHECK(source->GetParentRaw() == owner);
+        CHECK(source->GetInnerItems() == vector<ptr<Item>> {inner});
         CHECK(inner->GetOwnership() == ItemOwnership::ItemContainer);
         CHECK(inner->GetContainerId() == source->GetId());
+        CHECK(inner->GetInnerItems() == vector<ptr<Item>> {nested});
+        CHECK(nested->GetContainerId() == inner->GetId());
+        CHECK_FALSE(nested->HasInnerItems());
+    }
+
+    SECTION("CritterFinishTransfersItemWithoutExitEvent")
+    {
+        ident_t source_id {source->GetId()};
+        bool moved_during_finish {};
+        bool removal_notified {};
+
+        {
+            Entity::EventCallbackData finish {};
+            finish.Callback = [&](FuncCallData&) {
+                auto moved {server->ItemMngr.MoveItem(source, receiver)};
+                moved_during_finish = owner->IsDestroying() && moved == source;
+                return Entity::EventResult::ContinueChain;
+            };
+            finish.SubscriptionPtr = reinterpret_cast<uintptr_t>(&moved_during_finish);
+            server->OnCritterFinish.Subscribe(std::move(finish));
+            auto unsubscribe_finish {scope_exit([&]() noexcept { server->OnCritterFinish.Unsubscribe(reinterpret_cast<uintptr_t>(&moved_during_finish)); })};
+
+            Entity::EventCallbackData removal {};
+            removal.Callback = [&removal_notified](FuncCallData&) {
+                removal_notified = true;
+                return Entity::EventResult::ContinueChain;
+            };
+            removal.SubscriptionPtr = reinterpret_cast<uintptr_t>(&removal_notified);
+            server->OnItemInvOut.Subscribe(std::move(removal));
+            auto unsubscribe_removal {scope_exit([&]() noexcept { server->OnItemInvOut.Unsubscribe(reinterpret_cast<uintptr_t>(&removal_notified)); })};
+
+            REQUIRE_NOTHROW(server->CrMngr.DestroyCritter(owner));
+        }
+
+        REQUIRE(moved_during_finish);
+        CHECK_FALSE(removal_notified);
+        auto received {receiver->GetInvItem(source_id)};
+        REQUIRE(received);
+        CHECK(received->GetCritterId() == receiver->GetId());
+
+        server->CrMngr.DestroyCritter(receiver);
+        return;
     }
 
     server->CrMngr.DestroyCritter(receiver);
     server->CrMngr.DestroyCritter(owner);
 }
 
-TEST_CASE("ServerItemPublicVisibilityFollowsSlotHiddenAndContainer")
+TEST_CASE("ServerInventoryVisibilityFailureHidesTheItemWithoutBlockingDestruction")
 {
+    auto rule_fails {safe_alloc::make_shared<bool>(false)};
     auto settings {ServerItemsTests::MakeSettings()};
-    auto server {ServerItemsTests::MakeServerEngine(settings)};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerItemsTests::MakeResources(), std::nullopt, [rule_fails](ServerHooks& hooks) {
+        hooks.SetInventoryItemVisibility("Test", [rule_fails](ptr<const Item>) -> bool {
+            if (*rule_fails) {
+                throw GenericException("Simulated visibility rule failure");
+            }
+
+            return true;
+        });
+    })};
 
     auto shutdown {scope_exit([&server]() noexcept {
         safe_call([&server] {
@@ -128,25 +219,77 @@ TEST_CASE("ServerItemPublicVisibilityFollowsSlotHiddenAndContainer")
     hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
     hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
 
-    // Default slot settings send slot 1 to observers and keep the inventory slot private
-    constexpr CritterItemSlot public_slot {static_cast<CritterItemSlot>(1)};
-    REQUIRE(settings.Critter.CritterSlotSendData.size() > 1);
-    REQUIRE_FALSE(settings.Critter.CritterSlotSendData[0]);
-    REQUIRE(settings.Critter.CritterSlotSendData[1]);
+    auto owner {server->CreateCritter(critter_pid, false)};
+    auto item {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    auto carried {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    ident_t item_id {item->GetId()};
+    ident_t carried_id {carried->GetId()};
+    ident_t owner_id {owner->GetId()};
+    CHECK(Server_Item_IsPublic(item));
+
+    auto previous_exception_callback {exceptions::get_callback()};
+    int32_t exception_reports {};
+    exceptions::set_callback([&exception_reports](string_view, const stack_trace::catched_data&, bool) { exception_reports++; });
+    auto restore_exception_callback {scope_exit([previous = std::move(previous_exception_callback)]() mutable noexcept { exceptions::set_callback(std::move(previous)); })};
+
+    *rule_fails = true;
+    CHECK_FALSE(Server_Item_IsPublic(item));
+    CHECK(exception_reports == 1);
+    CHECK(item->CanSendItem(false));
+
+    server->ItemMngr.DestroyItem(item);
+    CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetItem(item_id)));
+
+    server->CrMngr.DestroyCritter(owner);
+    CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetItem(carried_id)));
+    CHECK_FALSE(static_cast<bool>(server->EntityMngr.GetCritter(owner_id)));
+    CHECK(exception_reports > 1);
+}
+
+TEST_CASE("ServerItemPublicVisibilityFollowsInventoryPolicyHiddenAndContainer")
+{
+    bool install_policy {GENERATE(false, true)};
+    auto settings {ServerItemsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerItemsTests::MakeResources(), std::nullopt, [install_policy](ServerHooks& hooks) {
+        if (install_policy) {
+            hooks.SetInventoryItemVisibility("Test", [](ptr<const Item> item) { return item->GetLightDistance() == 17; });
+        }
+    })};
+
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerItemsTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring critter_pid {server->Hashes.to_hashed_string("TestCritter")};
+    hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
 
     auto owner {server->CreateCritter(critter_pid, false)};
     auto item {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
     CHECK_FALSE(Server_Item_IsPublic(item));
 
-    item->SetCritterSlot(public_slot);
-    CHECK(Server_Item_IsPublic(item));
+    CHECK(item->CanSendItem(false));
+    item->SetLightDistance(17);
+    CHECK(Server_Item_IsPublic(item) == install_policy);
 
     item->SetHidden(true);
     CHECK_FALSE(Server_Item_IsPublic(item));
+    CHECK_FALSE(item->CanSendItem(false));
 
     item->SetHidden(false);
-    auto inner {item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
-    CHECK(Server_Item_IsPublic(item));
+    auto inner {item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    CHECK(Server_Item_IsPublic(item) == install_policy);
     CHECK_FALSE(Server_Item_IsPublic(inner));
 
     server->CrMngr.DestroyCritter(owner);

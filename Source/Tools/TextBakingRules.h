@@ -14,7 +14,7 @@ FO_DECLARE_EXCEPTION(TextBakingRulesException);
 
 class BakingContext;
 
-// What a raw `.fotxt` entry is: an entry of the pack its file names, an own text of a prototype, or text to leave out
+// What a raw `.fotxt` entry is: an entry of the pack its key names, an own text of a prototype, or text to leave out
 enum class RawTextKind : uint8_t
 {
     PackText,
@@ -32,12 +32,10 @@ struct RawTextBinding
     string Key3 {};
 };
 
-// The raw file an entry comes from: its pack, language and source path, and the context of the baker reading it,
-// through which a binder reports a content finding with BakingContext::ReportDiagnostic
+// The raw file an entry comes from and the context of the baker reading it, through which a binder reports a content
+// finding with BakingContext::ReportDiagnostic; the entry itself carries its collection and language
 struct RawTextSource
 {
-    string_view Pack {};
-    string_view Language {};
     string_view Path {};
     nptr<const BakingContext> Context {};
 };

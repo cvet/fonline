@@ -1390,6 +1390,9 @@ TEST_CASE("ManagedScriptBaker")
     // A faulting handler without an explicit result must not stop the chain
     CHECK(server_events.find("result = (int)(hasExplicitResult ? EventResult.StopChain : EventResult.ContinueChain);") != string::npos);
     CHECK(server_events.find("result = (int)EventResult.StopChain;") == string::npos);
+    // The frame takes back what a handler wrote only when the handler did not fail
+    CHECK(server_events.find("InvokeEvent(handler, hasExplicitResult, __args, ref __faulted);\n            if (!__faulted) {\n") != string::npos);
+    CHECK(server_events.find("InvokeEvent(handler, hasExplicitResult, __args);\n") != string::npos);
 
     // An entity argument rides the event frame as a pointer slot: the adapter wraps it, Fire writes the wrapper's pointer
     CHECK(server_events.find("Critter __a0 = global::FOnline.Native.WrapEntityNotNull<Critter>(global::FOnline.Native.ReadHandleSlot(ref global::System.Runtime.CompilerServices.Unsafe.Add(ref frame, 0)));") != string::npos);
@@ -1901,7 +1904,14 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
     OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
     OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
     OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitDirectGetters");
-    vector<uint8_t> properties {MakeMetadataBlob({{"Property", {{"Critter", "Common", "int32", "ProbeScore", "Virtual"}, {"Critter", "Common", "int32", "ProbeStored", "Mutable", "NoSync"}, {"Critter", "Common", "bool", "ProbeGroup", "Component"}, {"Critter", "Common", "bool", "ProbeGroup.Ready", "Virtual"}}}})};
+    vector<uint8_t> properties {MakeMetadataBlob({{"Property",
+        {
+            {"Critter", "Common", "int32", "ProbeScore", "Virtual"},
+            {"Critter", "Common", "int32", "ProbeStored", "Mutable", "NoSync"},
+            {"Critter", "Common", "int32[]", "ProbeSteps", "Virtual", "Mutable"},
+            {"Critter", "Common", "bool", "ProbeGroup", "Component"},
+            {"Critter", "Common", "bool", "ProbeGroup.Ready", "Virtual"},
+        }}})};
     rig.AddBakedFile("Metadata.fometa-server", properties);
     rig.AddBakedFile("Metadata.fometa-client", properties);
     rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
@@ -1920,6 +1930,13 @@ TEST_CASE("ManagedScriptBaker calls the getter of a virtual property directly ou
     string server_entities {ReadTextFile(script_dir / "ServerEntities.gen.cs")};
     CHECK(server_entities.find("public int ProbeScore") != string::npos);
     CHECK(server_entities.find("DirectGetter_") == string::npos);
+
+    // Both roles need a single snapshot, even for arrays that outgrow the raw reader's buffer
+    for (string_view entities : {string_view {server_entities}, string_view {client_entities}}) {
+        CHECK(entities.find("public List<int> ProbeSteps\n    {\n        get\n        {\n            List<int> result = (List<int>?)global::FOnline.Native.GetPropertyCollection(_entityPtr, ") != string_view::npos);
+        CHECK(entities.find("DirectGetter_ProbeSteps") == string_view::npos);
+        CHECK(entities.find("global::FOnline.Native.SetPropertyList<int>(_entityPtr, ") != string_view::npos);
+    }
 }
 
 TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources changes")
@@ -1968,6 +1985,89 @@ TEST_CASE("ManagedScriptBaker rebakes when an editorconfig above the sources cha
 
     REQUIRE(!stamps.empty());
     CHECK(std::ranges::max(stamps) == fs::last_write_time(strex("{}", editor_config.string()).str()));
+#endif
+}
+
+TEST_CASE("ManagedScriptBaker tracks analyzer and helper inputs for the roles that build them")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    ScopedCurrentPath current_path {temp_dir.Path()};
+    auto support {temp_dir.Path() / "ManagedSupport"};
+    auto analyzer {support / "Analyzers"};
+    auto compiler {support / "Compiler"};
+    auto weaver {support / "Weaver"};
+
+    WriteTextFile(support / "CoreScripts" / "Initializator.cs", "namespace FOnline { public static class Initializator {} }\n");
+    WriteTextFile(support / "CoreScripts" / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(support / "ManagedHost" / "ManagedLoadContextHost.cs", "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(analyzer / "Rules.csproj", "<Project />\n");
+    WriteTextFile(analyzer / "Rule.cs", "class Rule {}\n");
+    WriteTextFile(analyzer / "AnalyzerReleases.Shipped.md", "Shipped\n");
+    WriteTextFile(analyzer / "AnalyzerReleases.Unshipped.md", "Unshipped\n");
+    WriteTextFile(compiler / "Compiler.csproj", "<Project />\n");
+    WriteTextFile(compiler / "Compiler.cs", "class Compiler {}\n");
+    WriteTextFile(weaver / "Weaver.csproj", "<Project />\n");
+    WriteTextFile(weaver / "Weave.cs", "class Weave {}\n");
+
+    auto input_time {std::filesystem::last_write_time(analyzer / "Rule.cs")};
+
+    for (const auto& subdir : {"obj", "bin", "Tests"}) {
+        auto ignored {analyzer / subdir / "Generated.cs"};
+        WriteTextFile(ignored, "class Generated {}\n");
+        std::filesystem::last_write_time(ignored, input_time + std::chrono::hours(240));
+    }
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {"ManagedSupport/CoreScripts"});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, "Generated");
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitProjectInputs");
+    OverrideSetting(rig.Settings.ManagedScript.Analyzers, vector<string> {"ManagedSupport/Analyzers/Rules.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.DisableAnalyzers, GENERATE(false, true));
+    OverrideSetting(rig.Settings.ManagedScript.ExtraReferences, vector<string> {"UnitManaged,Server,ManagedSupport/Compiler/Compiler.csproj"});
+    OverrideSetting(rig.Settings.ManagedScript.PatchPointWeaver, "ManagedSupport/Weaver/Weaver.csproj");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    map<string, uint64_t> stamps {};
+    ManagedScriptBaker baker {rig.MakeContext("TestPack", [&stamps](string_view path, uint64_t write_time) {
+        stamps.emplace(string {path}, write_time);
+        return false;
+    })};
+
+    auto advance_input {[&](const std::filesystem::path& path) {
+        input_time += std::chrono::hours(24);
+        std::filesystem::last_write_time(path, input_time);
+        stamps.clear();
+        baker.BakeFiles(rig.GetAllSourceFiles(), "");
+        return fs::last_write_time(fs::path_to_string(path));
+    }};
+
+    for (const auto& name : {"Rule.cs", "AnalyzerReleases.Shipped.md", "AnalyzerReleases.Unshipped.md"}) {
+        uint64_t analyzer_time {advance_input(analyzer / name)};
+        REQUIRE(stamps.size() == 6);
+
+        for (const auto& [path, stamp] : stamps) {
+            CAPTURE(name, path);
+            CHECK(stamp == analyzer_time);
+        }
+    }
+
+    uint64_t compiler_time {advance_input(compiler / "Compiler.cs")};
+    CHECK(stamps.at("Assemblies/Assemblies-server/TestPack.Server.dll") == compiler_time);
+    CHECK(stamps.at("Assemblies/Assemblies-client/TestPack.Client.dll") < compiler_time);
+    CHECK(stamps.at("Assemblies/Assemblies-mapper/TestPack.Mapper.dll") < compiler_time);
+
+    uint64_t weaver_time {advance_input(weaver / "Weave.cs")};
+    CHECK(stamps.at("Assemblies/Assemblies-server/TestPack.Server.dll") == weaver_time);
+    CHECK(stamps.at("Assemblies/Assemblies-client/TestPack.Client.dll") == weaver_time);
+    CHECK(stamps.at("Assemblies/Assemblies-mapper/TestPack.Mapper.dll") < weaver_time);
 #endif
 }
 
@@ -2133,6 +2233,56 @@ TEST_CASE("ManagedScriptBaker switches script analysis off only on request")
     // The host compiles engine-owned source and is never analyzed, so it carries no such property either way
     string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
     CHECK(managed_host_project.find("<RunAnalyzers>") == string::npos);
+#endif
+}
+
+TEST_CASE("ManagedScriptBaker moves long string literals to the data section only on request")
+{
+#if FO_MANAGED_SCRIPTING
+    using namespace BakerTests;
+
+    ScopedTempDirectory temp_dir {};
+    std::filesystem::path managed_source_dir {temp_dir.Path() / "ManagedSupport"};
+    std::filesystem::path core_scripts_dir {managed_source_dir / "CoreScripts"};
+    std::filesystem::path managed_host_source {managed_source_dir / "ManagedHost" / "ManagedLoadContextHost.cs"};
+    std::filesystem::path script_dir {temp_dir.Path() / "Scripts" / "Managed"};
+
+    WriteTextFile(core_scripts_dir / "Initializator.cs", "namespace FOnline { public static class Initializator { static void Initialize() {} } }\n");
+    WriteTextFile(core_scripts_dir / "Native.cs", "namespace FOnline { internal static class Native {} }\n");
+    WriteTextFile(managed_host_source, "namespace FOnline.ManagedHost { public static class ManagedLoadContextHost {} }\n");
+    WriteTextFile(script_dir / "Shared.cs", "namespace Demo { public static class Shared {} }\n");
+
+    ScopedCurrentPath current_path {temp_dir.Path()};
+
+    TestRig rig {};
+    OverrideSetting(rig.Settings.Baking.BakeOutput, string {"Baking"});
+    OverrideSetting(rig.Settings.ManagedScript.BakerDryRun, true);
+    OverrideSetting(rig.Settings.ManagedScript.Dirs, vector<string> {string(core_scripts_dir.string()), string(script_dir.string())});
+    OverrideSetting(rig.Settings.ManagedScript.GeneratedDir, script_dir.string());
+    OverrideSetting(rig.Settings.ManagedScript.Assemblies, vector<string> {"UnitManaged"});
+    OverrideSetting(rig.Settings.ManagedScript.ProjectName, "UnitStringLength");
+    rig.AddBakedFile("Metadata.fometa-server", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-client", MakeEmptyMetadataBlob());
+    rig.AddBakedFile("Metadata.fometa-mapper", MakeEmptyMetadataBlob());
+
+    ManagedScriptBaker default_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(default_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string default_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
+    CHECK(default_project.find("<Features>") == string::npos);
+
+    OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, 100);
+    ManagedScriptBaker moving_baker {rig.MakeContext()};
+    REQUIRE_NOTHROW(moving_baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+    string moving_project {ReadTextFile(script_dir / "UnitStringLength.gen.csproj")};
+    CHECK(moving_project.find("<Features>$(Features);experimental-data-section-string-literals=100</Features>") != string::npos);
+
+    string managed_host_project {ReadTextFile(script_dir / "FOnline.ManagedHost.gen.csproj")};
+    CHECK(managed_host_project.find("<Features>") == string::npos);
+
+    // A negative length has no meaning, and the compiler would silently ignore the feature
+    OverrideSetting(rig.Settings.ManagedScript.DataSectionStringLength, -1);
+    ManagedScriptBaker invalid_baker {rig.MakeContext()};
+    CHECK_THROWS_AS(invalid_baker.BakeFiles(rig.GetAllSourceFiles(), ""), ManagedScriptBakerException);
 #endif
 }
 

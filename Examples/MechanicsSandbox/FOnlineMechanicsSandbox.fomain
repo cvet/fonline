@@ -42,6 +42,7 @@ ManagedScript.AnalysisMode =
 ManagedScript.DisableAnalyzers = False
 ManagedScript.ClientDebugSymbols = True
 ManagedScript.DefineConstants =
+ManagedScript.DataSectionStringLength = 0
 ManagedScript.BakerDryRun = False
 ManagedScript.PatchPointWeaver =
 ManagedScript.ServerPatchesEnabled = False
@@ -62,7 +63,7 @@ Network.WebSocketPort = 4031
 Network.NetBufferSize = 4096
 Network.UdpPortOffset = 0
 Network.UdpPacketSize = 1200
-Network.UdpWindowSize = 65536
+Network.UdpWindowSize = 1048576
 Network.UdpResendMargin = 150
 Network.UdpMaxResendTimeout = 5000
 Network.UdpConnectRetry = 500
@@ -285,11 +286,6 @@ Baking.ResourcePackMinCompressGain = 5
 Baking.BundleCompressLevel = 1
 Baking.BootstrapGameSettings =
 
-# Critter
-Critter.CritterSlotEnabled = true true true
-Critter.CritterSlotSendData = false true
-Critter.CritterSlotMultiItem = true false
-
 # CritterView
 CritterView.NameOffset = 0
 
@@ -384,6 +380,7 @@ Server.FrameTimePeriodNs = 900
 Server.ConnectionProcessPeriodMs = 100
 Server.CritterMovingPeriodMs = 50
 Server.MoveBridgeReportHexes = 2
+Server.MoveBridgeCatchUpMaxMs = 2000
 Server.MoveFinishCatchUpMaxMs = 300
 Server.HealthFilePeriodMs = 300
 Server.ShutdownGraceMs = 5000

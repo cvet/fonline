@@ -411,6 +411,9 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
     ManagedAbiManifest abi {};
     abi.GeneratorIdentity = MANAGED_ABI_GENERATOR_IDENTITY;
 
+    MixHash(abi.Hash, numeric_cast<uint64_t>(abi.GeneratorIdentity));
+    MixHash(abi.Hash, target_name);
+
     auto append_methods {[&](string_view owner, const vector<MethodDesc>& methods, bool is_ref_type) {
         for (size_t method_index {0}; method_index < methods.size(); method_index++) {
             const MethodDesc& method {methods[method_index]};
@@ -418,6 +421,12 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
             if (!IsManagedAbiBridgeMethod(method)) {
                 continue;
             }
+
+            // The packed slots alone omit boxed arguments and cannot distinguish equal-width script types
+            MixHash(abi.Hash, MakeScriptTypeSignature(method.Ret));
+            MixHash(abi.Hash, numeric_cast<uint64_t>(method.ReturnNullable ? 1 : 0));
+            MixHash(abi.Hash, numeric_cast<uint64_t>(method.PassOwnership ? 1 : 0));
+            MixHash(abi.Hash, MakeScriptArgsSignature(method.Args));
 
             ManagedAbiMethodEntry entry {};
             entry.Id = numeric_cast<int32_t>(abi.Methods.size());
@@ -438,11 +447,14 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         append_methods(type_name, desc->Methods, false);
 
         for (const EntityEventDesc& event : desc->Events) {
+            MixHash(abi.Hash, MakeScriptArgsSignature(event.Args));
+
             ManagedAbiEventEntry entry {};
             entry.Id = numeric_cast<int32_t>(abi.Events.size());
             entry.Owner = type_name;
             entry.Name = event.Name;
             entry.IsGlobal = desc->IsGlobal;
+            entry.Exported = event.Exported;
 
             ManagedAbiSlot unused_ret {};
             uint16_t result_offset {0};
@@ -500,9 +512,6 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         abi.Settings[numeric_cast<size_t>(i)].Id = i;
     }
 
-    MixHash(abi.Hash, numeric_cast<uint64_t>(abi.GeneratorIdentity));
-    MixHash(abi.Hash, target_name);
-
     for (const ManagedAbiMethodEntry& method : abi.Methods) {
         MixHash(abi.Hash, "method");
         MixHash(abi.Hash, numeric_cast<uint64_t>(method.Id));
@@ -529,6 +538,8 @@ auto BuildManagedAbiManifest(const EngineMetadata& meta, string_view target_name
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.Id));
         MixHash(abi.Hash, event.Owner);
         MixHash(abi.Hash, event.Name);
+        MixHash(abi.Hash, numeric_cast<uint64_t>(event.IsGlobal ? 1 : 0));
+        MixHash(abi.Hash, numeric_cast<uint64_t>(event.Exported ? 1 : 0));
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.UsesScalarFrame ? 1 : 0));
         MixHash(abi.Hash, numeric_cast<uint64_t>(event.Args.size()));
 

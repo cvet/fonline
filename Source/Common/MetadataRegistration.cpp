@@ -407,17 +407,22 @@ static void RegisterDynamicMetadataNativeScripts(ptr<EngineMetadata> meta, const
 {
     FO_TRACE_ZONE(Engine);
 
+#if FO_NATIVE_SCRIPTING
     for (const auto& tokens : engine_data) {
         FO_VERIFY_AND_THROW(tokens.size() == 1, "NativeScript metadata record must contain one role", tokens.size());
-
-#if FO_NATIVE_SCRIPTING
         meta->RegisterNativeScriptLibrary(tokens[0]);
-#else
-        // Running such resources without their library would silently drop the native part of the game
-        ignore_unused(meta);
-        throw MetadataOutdatedException("Resources are baked with a native script library, which this build can't run; build with FO_NATIVE_SCRIPTING", tokens[0]);
-#endif
     }
+
+#else
+    ignore_unused(meta);
+
+    // Running such resources without their library would silently drop the native part of the game
+    if (!engine_data.empty()) {
+        const auto& tokens {engine_data.front()};
+        FO_VERIFY_AND_THROW(tokens.size() == 1, "NativeScript metadata record must contain one role", tokens.size());
+        throw MetadataOutdatedException("Resources are baked with a native script library, which this build can't run; build with FO_NATIVE_SCRIPTING", tokens[0]);
+    }
+#endif
 }
 
 auto ReadMetadataBin(ptr<const FileSystem> resources, string_view target) -> vector<uint8_t>

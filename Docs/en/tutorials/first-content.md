@@ -8,30 +8,30 @@ permalink: /Docs/en/tutorials/first-content.html
 
 # First Content Change
 
-Change localized prototype text and prove the baked result in the
-[Minimal Multiplayer](../../../Examples/MinimalMultiplayer/README.md) example.
+Rename an item in two languages without changing its identity or the
+server script. Start with a passing [First Playable Client](first-client.md)
+and stop both manual processes. Paths below are relative to the
+[Minimal Multiplayer](../../../Examples/MinimalMultiplayer/README.md) project.
 
 ## Locate the owning sources
 
-The lesson deliberately separates authored data from behavior:
+Trace the displayed name backwards from the panel.
 
-| Source | Responsibility |
+| Stop | What to look for |
 |---|---|
-| `Content/StarterContent.fopro` | player, NPC, item, and location prototypes plus English/Russian text |
-| `Maps/TutorialMap.fomap` | map identity, size, and work hex |
-| `Scripts/Tutorial.fos` | world creation, interaction, and client presentation |
-| `FOnlineMinimalMultiplayer.fomain` | generated baker inputs, language order, and runtime settings |
+| [`Scripts/Tutorial.fos`](../../../Examples/MinimalMultiplayer/Scripts/Tutorial.fos) | The server sends `SupplyPid` in `WorldReady`. The client calls `Game.GetText` with the `Items` pack and that ID. |
+| [`FOnlineMinimalMultiplayer.fomain`](../../../Examples/MinimalMultiplayer/FOnlineMinimalMultiplayer.fomain) | `Baking.ProtoTextPacks` maps `Item:Items`. `Baking.ClientTextCollections = Items` makes the collection available to the client. The `Texts` pack runs `ProtoText` over `Content` and `Maps`. |
+| [`Content/StarterContent.fopro`](../../../Examples/MinimalMultiplayer/Content/StarterContent.fopro) | The `TutorialSupply` prototype owns both names. The `Protos` pack reads the same file for the item definition. |
 
-Do not edit `Build/*`, `Baking/*`, generated metadata, or a packaged resource
-to author content. Those are outputs. Project-owned configuration choices live
-in `generate_config.py`; its generated `.fomain` must remain reproducible.
+[`Maps/TutorialMap.fomap`](../../../Examples/MinimalMultiplayer/Maps/TutorialMap.fomap)
+defines the map, size and work hex. `EnterWorld` and `RunContentTest` each
+spawn their own supply. Adding an item to the map file as well would change
+the number of items. No map or config edit is needed here.
 
 ## Rename the tutorial item
 
-Open
-[`Content/StarterContent.fopro`](../../../Examples/MinimalMultiplayer/Content/StarterContent.fopro)
-and replace both `$Text` values on `TutorialSupply`. Keep the stable prototype
-name unchanged:
+Keep `$Name` unchanged. Replace the two `$Text` values in the existing
+`TutorialSupply` section so it reads as follows.
 
 ```ini
 [ProtoItem]
@@ -40,77 +40,65 @@ $Text engl = "Emergency cache"
 $Text russ = "Аварийный контейнер"
 ```
 
-`Baking.BakeLanguages = engl russ` makes English the normalization base for
-this example. Both locale values are authored together so the content contract
-does not silently rely on fallback.
-
-The checked smoke and packaged-runtime scenarios intentionally treat the
-visible English name as a public expectation. Update the client marker in both
-`tutorial-smoke.json` and `package-smoke.json` in the same change:
+`Baking.BakeLanguages = engl russ` uses English as the normalization base.
+The strings `engl` and `russ` are this project's language identifiers.
+Change the required client marker from `tutorial_client_content=Signal cache`
+to the following string in both [`tutorial-smoke.json`](../../../Examples/MinimalMultiplayer/tutorial-smoke.json)
+and [`package-smoke.json`](../../../Examples/MinimalMultiplayer/package-smoke.json).
 
 ```json
 "tutorial_client_content=Emergency cache"
 ```
 
-Keeping the assertion with the content revision distinguishes an intentional
-rename from missing or stale baked text.
-
 ## Bake and verify
 
-Run the complete check from a standalone example checkout:
-
-```powershell
-python validate.py
-```
-
-Expected semantic evidence includes:
+Run `py -3 validate.py` on Windows or `python3 validate.py` on Linux from
+the example root. Require exit code 0. Look for these messages in the
+labelled process output and the final summary.
 
 ```text
-[tutorial-smoke] remote calls and replicated persistent property verified
 [gameplay-test] scenario content-test: passed
 tutorial_client_content=Emergency cache
 tutorial_server_supply_collected=1
 [gameplay-test] summary: suite=minimal-multiplayer-tutorial status=passed scenarios=2 passed=2 failed=0
 ```
 
-Process-output lines may have runner labels around the markers. The markers and
-final passed summary are the contract.
+`validate.py` exercises `tutorial-smoke.json`. To check the packaged copy
+as well, follow the [package checks](../../../Examples/MinimalMultiplayer/README.md#validate-native-packages).
+They run the second manifest against packaged binaries.
 
-For an Engine checkout, run `python validate.py` from
-`Examples/MinimalMultiplayer`; the script selects the supported host preset.
-
-To inspect Russian text visibly, set the `Client.Language` override to `russ`
-in `generate_config.py`, regenerate the checked `.fomain`, rebuild the check
-preset, and launch the normal desktop client. Restore or deliberately commit
-the selected default language as project policy; language selection does not
-belong in Engine source.
+To check Russian, repeat the [visible launch](first-client.md#start-the-visible-client)
+and append `-Client.Language russ` **only to the client command**.
+Look for `tutorial_client_content=Аварийный контейнер` and the new name
+in the panel. The English Space prompt is a script literal and stays
+unchanged. This one-run override leaves the default English smoke checks
+intact.
 
 ## Add content safely
 
-For a new prototype or map:
+1. Put new prototypes and maps in directories covered by the appropriate
+   resource packs. Change `generate_config.py` and regenerate the config if
+   the selection needs to change.
+2. Choose a stable `$Name`. Renaming a stored identity needs a
+   [migration plan](../how-to/project/data-migrations.md).
+3. Supply the intended translation for each language and check whether the
+   client needs the collection.
+4. Choose whether the map file or a script creates each object.
+5. [Extend the content test](first-test.md) and check the consuming client.
 
-1. Add the authored section under a directory consumed by the appropriate
-   `ResourcePack`.
-2. Give it a stable `$Name`; changing persisted identities later is a migration,
-   not a cosmetic rename.
-3. Author every locale in `Baking.BakeLanguages`.
-4. Reference it through script metadata or a validated `hstring`, according to
-   the owning API.
-5. Extend the content test, then bake and run the smallest consuming route.
-
-Use [Prototype Format](../how-to/content/prototype-format.md), [Map Format](../how-to/content/map-format.md),
-and [Text and Localization](../how-to/content/text-and-localization.md) for the complete
-contracts.
+For the full contracts, see [Prototype Format](../how-to/content/prototype-format.md),
+[Map Format](../how-to/content/map-format.md) and
+[Text and Localization](../how-to/content/text-and-localization.md).
 
 ## Recovery
 
-- `Unknown prototype`: confirm the extension is in
-  `Baking.ProtoFileExtensions` and the containing directory is mounted by the
-  `Protos` resource pack.
-- The old name remains: do not patch generated or packaged outputs; rerun the
-  checked bake and inspect `Baking/Baking.report.json` for the owning pack.
-- The content test passes but the client marker fails: inspect the `Texts`
-  resource pack and runtime `Game.GetText()` lookup, not only prototype
-  existence.
+- **Unknown prototype** — check `Baking.ProtoFileExtensions` and the
+  `Protos` pack's input directories and patterns.
+- **Old name** — check the `Texts` pack in
+  `Build/<host>/Baking/Baking.report.json` and the working directory of
+  the client. Keep edits in the source files.
+- **Content test passes but the client marker fails** — compare the
+  language, collection, prototype ID and exact expected text in the manifest.
+  The server test counts items without looking up their display names.
 
 Continue with [First Automated Test](first-test.md).

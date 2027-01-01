@@ -121,6 +121,10 @@ FO_LTA_RUNS_SCRIPTS void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<
 // the accessor of the call that owns `destination`
 FO_LTA_RUNS_SCRIPTS void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage);
 
+// The two halves of it for several values that change together or not at all: the first one makes every check
+auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type, NativeScriptValueStorage& storage) -> ptr<void>;
+FO_LTA_RUNS_SCRIPTS void AssignNativeScriptValue(const ComplexTypeDesc& type, ptr<void> value, ptr<void> destination, const DataAccessor& accessor);
+
 // Entities, prototypes and fixed-type references travel as entity handles in calls, events and callbacks
 auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool;
 

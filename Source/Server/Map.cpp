@@ -485,6 +485,12 @@ void Map::RefreshSpectatorCritter(ptr<Player> player, shared_ptr<const Spectator
     else if (old_mode == CritterVisibilityMode::None) {
         sight->VisibleEntities.emplace(cr->GetId());
         sight->CritterModes.emplace(cr->GetId(), mode);
+
+        // A walk that started out of sight goes on ahead of unseen work from here
+        if (cr->IsMoving()) {
+            _engine->MarkCritterMovementObserved(cr);
+        }
+
         player->Send_AddObservedCritter(cr, mode);
     }
     else {
@@ -552,7 +558,8 @@ auto Map::FindStartHex(mpos hex, int32_t multihex, int32_t seek_radius, bool ski
         return std::nullopt;
     }
 
-    int32_t hexes_around {GeometryHelper::HexesInRadius(seek_radius)};
+    // Index zero is the center already checked above
+    int32_t hexes_around {GeometryHelper::HexesInRadius(seek_radius) - 1};
     int32_t pos {GetEngine()->Random(1, hexes_around)};
     int32_t iterations {0};
 
@@ -887,8 +894,8 @@ void Map::AddItem(ptr<Item> item, mpos hex, mdir dir, nptr<Critter> dropper)
             continue;
         }
 
-        if (cr->CanSeeItemOnMap(item)) {
-            cr->AddVisibleItem(item->GetId());
+        // An earlier observer's callback may already have refreshed this observer's view
+        if (cr->CanSeeItemOnMap(item) && cr->AddVisibleItem(item->GetId())) {
             cr->Send_AddItemOnMap(item);
             cr->OnItemOnMapAppeared.Fire(item, dropper);
 
@@ -975,12 +982,13 @@ void Map::RemoveItem(ident_t item_id)
     }
 
     for (auto& cr : observers) {
-        if (IsDestroyed() || item->IsDestroyed()) {
+        // Whoever has placed the item anew has told its new observers already
+        if (IsDestroyed() || item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere) {
             return;
         }
 
         // The map lock covers only the critters that earlier handlers left on the map
-        if (GetCritter(cr->GetId()) == cr && !cr->CheckVisibleItem(item_id)) {
+        if (GetCritter(cr->GetId()) == cr) {
             cr->OnItemOnMapDisappeared.Fire(item, nullptr);
         }
     }
@@ -1113,14 +1121,14 @@ auto Map::IsHexMovable(mpos hex) const noexcept -> bool
 }
 
 // A stopped critter keeps the lag offset of its plan, which can reach into the next hex; the client re-homes it there
-// unless that hex is blocked. Only an offset inside its own hex or one the client declines is settled
-auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset) const -> bool
+// unless it cannot step there. Only an offset inside its own hex or one the client declines is settled
+auto Map::IsHexOffsetSettled(mpos hex, ipos16 hex_offset, int32_t multihex) const -> bool
 {
     mpos normalized_hex {hex};
     ipos16 normalized_offset {hex_offset};
     auto is_movable {[this](mpos check_hex) { return IsHexMovable(check_hex); }};
 
-    return !GeometryHelper::NormalizeHexOffset(normalized_hex, normalized_offset, GetSize(), is_movable) || normalized_hex == hex;
+    return !PathFinding::NormalizeStandingPlace(normalized_hex, normalized_offset, multihex, GetSize(), is_movable) || normalized_hex == hex;
 }
 
 auto Map::IsHexShootable(mpos hex) const noexcept -> bool
@@ -1677,6 +1685,15 @@ auto Map::HasStaticItem(ident_t static_item_id) const noexcept -> bool
     return _staticMap->HasStaticItem(static_item_id) || IsRuntimeStaticItem(static_item_id);
 }
 
+auto Map::GetRuntimeStaticItems() const noexcept -> const_span<refcount_ptr<const StaticItem>>
+{
+    if (_runtimeStatics) {
+        return _runtimeStatics->GetStaticItems();
+    }
+
+    return {};
+}
+
 auto Map::IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool
 {
     return _runtimeStatics && _runtimeStatics->HasStaticItem(static_item_id);
@@ -1685,6 +1702,22 @@ auto Map::IsRuntimeStaticItem(ident_t static_item_id) const noexcept -> bool
 auto Map::HasRemovedStaticItems() const noexcept -> bool
 {
     return !_removedStaticItems.empty();
+}
+
+auto Map::IsGenerationLocked() const noexcept -> bool
+{
+    return _generationLocked;
+}
+
+void Map::LockGeneration() noexcept
+{
+    _generationLocked = true;
+}
+
+void Map::UnlockGeneration() noexcept
+{
+    // Runs on every way out of a generation, also after a handler has destroyed the map or given up its cover
+    _generationLocked = false;
 }
 
 auto Map::RemoveStaticItem(ident_t static_item_id) -> bool
@@ -1735,22 +1768,24 @@ void Map::RefreshRemovedStaticItems()
 
 auto Map::GetStaticField(mpos hex) const noexcept -> const StaticMap::Field&
 {
-    if (!_staticFieldOverrides.empty()) {
-        if (auto it {_staticFieldOverrides.find(hex)}; it != _staticFieldOverrides.end()) {
-            return it->second;
+    const auto& baked_field {_staticMap->GetField(hex)};
+
+    // An override stands only over a baked cell with content, so the empty cells most queries meet need no lookup
+    if (!baked_field.StaticItems.empty() || baked_field.ScrollBlocked) {
+        if (!_staticFieldOverrides.empty()) {
+            if (auto it {_staticFieldOverrides.find(hex)}; it != _staticFieldOverrides.end()) {
+                return it->second;
+            }
         }
+
+        return baked_field;
     }
 
-    // Where both static maps hold content an override merges them, so a non-empty runtime field here stands alone
     if (_runtimeStatics) {
-        const auto& runtime_field {_runtimeStatics->GetField(hex)};
-
-        if (!runtime_field.StaticItems.empty()) {
-            return runtime_field;
-        }
+        return _runtimeStatics->GetField(hex);
     }
 
-    return _staticMap->GetField(hex);
+    return baked_field;
 }
 
 void Map::RebuildStaticOverlay()
@@ -2107,19 +2142,23 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         return select_triggers(touched, other, step_arrival, [this](ptr<Item> item) { return GetLinkedItemTriggers(item); });
     }};
 
-    // Own the lists: a callback below may call RemoveStaticItem(), which rebuilds the very field the
-    // returned span borrows from
+    // Retain every original trigger through the arrival comparison. A callback can destroy items, unload runtime
+    // statics and load a different instance with the same id
     auto from_static_triggers {collect_static_triggers(from_footprint)};
+    auto from_static_holders {copy_hold_ref(from_static_triggers)};
+    ignore_unused(from_static_holders);
     auto from_item_triggers {collect_item_triggers(from_footprint)};
-    // The callbacks below may destroy the triggers that are compared again after them
-    auto static_trigger_holders {copy_hold_ref(from_static_triggers)};
-    auto item_trigger_holders {copy_hold_ref(from_item_triggers)};
-    ignore_unused(static_trigger_holders);
-    ignore_unused(item_trigger_holders);
+    auto from_item_holders {copy_hold_ref(from_item_triggers)};
+    ignore_unused(from_item_holders);
+
     auto exited_static_triggers {select_static(from_static_triggers, collect_static_triggers(to_footprint), false)};
     auto exited_item_triggers {select_items(from_item_triggers, collect_item_triggers(to_footprint), false)};
 
     for (auto trigger_item : exited_static_triggers) {
+        if (GetStaticItem(trigger_item->GetId()) != trigger_item) {
+            continue;
+        }
+
         auto static_item {MakeMutableScriptHandle(trigger_item)};
 
         if (trigger_item->TriggerScriptFunc) {
@@ -2127,6 +2166,9 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 
             if (is_trigger_context_changed()) {
                 return;
+            }
+            if (GetStaticItem(static_item->GetId()) != static_item) {
+                continue;
             }
         }
 
@@ -2139,6 +2181,10 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 
     // Read after the exit callbacks: a removed static item contributes no trigger
     for (auto trigger_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
+        if (GetStaticItem(trigger_item->GetId()) != trigger_item) {
+            continue;
+        }
+
         auto static_item {MakeMutableScriptHandle(trigger_item)};
 
         if (trigger_item->TriggerScriptFunc) {
@@ -2146,6 +2192,9 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
 
             if (is_trigger_context_changed()) {
                 return;
+            }
+            if (GetStaticItem(static_item->GetId()) != static_item) {
+                continue;
             }
         }
 
@@ -2170,7 +2219,8 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     }
 
     for (auto item : copy_hold_ref(select_items(collect_item_triggers(to_footprint), from_item_triggers, from_hex != to_hex))) {
-        if (GetItem(item->GetId()) != item) {
+        // Unlike a static item, this one can also move away or stop being a trigger while it stays on the map
+        if (GetItem(item->GetId()) != item || !vec_exists(collect_item_triggers(to_footprint), item)) {
             continue;
         }
 

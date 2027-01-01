@@ -111,6 +111,18 @@ TEST_CASE("NetSockets")
         CHECK(sender.send_to("127.0.0.1", receiver_port, oversized_payload) == -1);
     }
 
+    SECTION("UdpBufferSizeNeedsAnOpenSocket")
+    {
+        udp_socket socket {};
+        CHECK_FALSE(socket.set_buffer_size(256 * 1024));
+
+        REQUIRE(socket.bind("127.0.0.1", 0, false));
+        CHECK(socket.set_buffer_size(256 * 1024));
+
+        socket.close();
+        CHECK_FALSE(socket.set_buffer_size(256 * 1024));
+    }
+
     SECTION("NonBlockingTcpPreservesWouldBlockError")
     {
         tcp_server server {};

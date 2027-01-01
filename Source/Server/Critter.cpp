@@ -101,6 +101,16 @@ auto Critter::IsMoving() const noexcept -> bool
     return !!_moving;
 }
 
+auto Critter::HasMovementObservers() -> bool
+{
+    // Include the controlling player even when its predicted route needs no echo
+    if (HasPlayer() || std::ranges::any_of(_visibleCrWhoSeeMe, [](ptr<Critter> viewer) { return viewer->HasPlayer(); })) {
+        return true;
+    }
+
+    return !GetMapSpectators().empty();
+}
+
 auto Critter::GetMovingRevision() const noexcept -> uint64_t
 {
     return _movingRevision;
@@ -167,6 +177,13 @@ auto Critter::GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>
     }
 
     return _lastMoving;
+}
+
+// The plan that tells where the critter has been lately: the one it walks, or its player's last one as long as nothing
+// has moved or stopped the critter since that ran out
+auto Critter::GetMovingOrFinished() noexcept -> nptr<MovingContext>
+{
+    return _moving ? nptr<MovingContext> {_moving} : GetFinishedPlayerMoving();
 }
 
 // The plan the controlling player started under this number, while the critter still walks it
@@ -396,6 +413,7 @@ void Critter::SetMoving(refcount_ptr<MovingContext> moving)
 
     _moving = std::move(moving);
     _movingRevision = _engine->NextRevision();
+    _placedByGame = false;
     RefreshMapMoveDestinations();
     SetMovingSpeed(numeric_cast<int32_t>(_moving->GetSpeed()));
 }
@@ -416,6 +434,24 @@ void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_
     _playerPlanDistanceShift = plan_distance_shift;
 }
 
+// Time the critter was brought ahead by was never seen walked. It is given back at a quarter of real time, so whatever
+// a client claims, its critter gains no more than that on its speed once the allowance is spent
+auto Critter::TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool
+{
+    constexpr int32_t drain_divider {4};
+
+    timespan drained {(current_time - _moveCatchUpTime).value() / drain_divider};
+    timespan debt {_moveCatchUpDebt > drained ? _moveCatchUpDebt - drained : timespan::zero};
+
+    if (debt + time > max_time) {
+        return false;
+    }
+
+    _moveCatchUpDebt = debt + time;
+    _moveCatchUpTime = current_time;
+    return true;
+}
+
 void Critter::StopMoving(MovingState reason)
 {
     // Transfer teardown stops movement after IsDestroying begins, too
@@ -425,18 +461,48 @@ void Critter::StopMoving(MovingState reason)
         _playerMovingActorId = {};
         _playerPlanSeq = 0;
     }
+    if (reason != MovingState::Success && reason != MovingState::HexBusy) {
+        _stopRevision = _engine->NextRevision();
+    }
 
+    // What the game does to a standing critter ends the time an order may be dated back into
     if (!_moving) {
+        if (reason != MovingState::Success) {
+            _standingSince = _engine->GameTime.GetFrameTime();
+        }
+
         return;
     }
 
     _moving->Complete(reason);
+
+    // The plan's clock may have come to this place some time ago: at its end, at its lease or where its player stopped
+    nanotime current_time {_engine->GameTime.GetFrameTime()};
+    timespan stood_time {_moving->GetUnheldElapsedTime(current_time) - std::min(_moving->GetElapsedTime(), _moving->GetWholeTime())};
+    _standingSince = current_time - std::max(stood_time, timespan::zero);
+
     _lastMoving = _moving;
     _lastMovingRevision = _movingRevision;
     _moving.reset();
     _movingRevision = _engine->NextRevision();
     RefreshMapMoveDestinations();
     SetMovingSpeed(0);
+}
+
+void Critter::SetStandingSince(nanotime time)
+{
+    _standingSince = time;
+}
+
+void Critter::MarkPlacedByGame()
+{
+    _standingSince = _engine->GameTime.GetFrameTime();
+    _placedByGame = true;
+}
+
+void Critter::UnmarkPlacedByGame()
+{
+    _placedByGame = false;
 }
 
 void Critter::SetReservedMoveDestination(optional<mpos> hex)
@@ -483,9 +549,8 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!HasAttachedCritters(), "Has attached critters is already set");
     WorldChangeBan::VerifyInactive();
 
-    if (IsMoving()) {
-        StopMoving(MovingState::Stopped);
-    }
+    // A standing critter leaves its finished way too: from here on it is where the other one carries it
+    StopMoving(MovingState::Stopped);
 
     // The master comes first, so the handlers of IsAttached find the whole pair
     SetAttachMaster(cr->GetId());
@@ -513,6 +578,7 @@ void Critter::DetachFromCritter(bool publish)
 
     cr->RemoveAttachedCritter(this);
     _attachmentRevision = _engine->NextRevision();
+    _standingSince = _engine->GameTime.GetFrameTime();
     SetIsAttached(false);
     SetAttachMaster({});
 
@@ -922,38 +988,6 @@ auto Critter::HasItems() const noexcept -> bool
     return !_invItems.empty();
 }
 
-auto Critter::GetItemByPidInvPriority(hstring item_pid) -> nptr<Item>
-{
-    auto proto {_engine->GetProtoItem(item_pid)};
-    FO_VERIFY_AND_THROW(proto, "Item proto not found", item_pid);
-
-    // Prefer an item actually in the Inventory slot over one equipped elsewhere
-    nptr<Item> another_slot {};
-
-    for (auto& item : _invItems) {
-        if (item->GetProtoId() == item_pid) {
-            if (item->GetCritterSlot() == CritterItemSlot::Inventory) {
-                return item.get();
-            }
-
-            another_slot = item.get();
-        }
-    }
-
-    return another_slot;
-}
-
-auto Critter::GetInvItemBySlot(CritterItemSlot slot) noexcept -> nptr<Item>
-{
-    auto it {std::ranges::find_if(_invItems, [&](ptr<Item> item) noexcept -> bool { return item->GetCritterSlot() == slot; })};
-
-    if (it == _invItems.end()) {
-        return nullptr;
-    }
-
-    return it->as_nptr();
-}
-
 auto Critter::GetMapSpectators() -> vector<refcount_ptr<Player>>
 {
     auto map {GetParent<Map>()};
@@ -1025,6 +1059,31 @@ void Critter::Broadcast_Teleport(mpos to_hex)
     }
 }
 
+void Critter::Broadcast_Inventory()
+{
+    FO_TRACE_ZONE(Entity);
+
+    // The owner knows every item and hears about each change separately
+    auto observers {GetBroadcastRecipients(GetPlayerForSend())};
+
+    if (observers.empty()) {
+        return;
+    }
+
+    auto inv_items {copy_hold_ref(_invItems)};
+    vector<ptr<const Item>> visible_items {};
+
+    for (ptr<const Item> item : inv_items) {
+        if (item->CanSendItem(true)) {
+            visible_items.emplace_back(item);
+        }
+    }
+
+    for (refcount_ptr<Player> player : observers) {
+        player->Send_Inventory(this, visible_items);
+    }
+}
+
 void Critter::SendAndBroadcast(nptr<const Player> ignore_player, const function<void(ptr<Player>)>& player_callback)
 {
     FO_TRACE_ZONE(Entity);
@@ -1046,17 +1105,6 @@ void Critter::SendAndBroadcast_Moving()
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Moving(this);
-    }
-}
-
-void Critter::SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot)
-{
-    FO_TRACE_ZONE(Entity);
-
-    Send_MoveItem(this, item, prev_slot);
-
-    for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
-        player->Send_MoveItem(this, item, prev_slot);
     }
 }
 
@@ -1184,13 +1232,6 @@ void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra
 {
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_InfoMessage(info_message, extra_text);
-    }
-}
-
-void Critter::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> item, CritterItemSlot prev_slot)
-{
-    if (auto player {_player.load(std::memory_order_acquire)}) {
-        player->Send_MoveItem(from_cr, item, prev_slot);
     }
 }
 

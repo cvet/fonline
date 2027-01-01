@@ -54,6 +54,7 @@ SETTING(string, ManagedScript, AnalysisMode); // Analysis mode of the generated 
 SETTING(bool, ManagedScript, DisableAnalyzers, false); // If true, the script compilation skips every Roslyn analyzer, trading the diagnostics gate for build time; the managed host is never analyzed
 SETTING(bool, ManagedScript, ClientDebugSymbols, true); // If false, the Client assembly ships without debug symbols, so players receive no source paths, local names or line numbers; the bake keeps its portable PDB for offline symbolization
 SETTING(vector<string>, ManagedScript, DefineConstants); // Conditional compilation symbols every script target defines besides TRACE and its role symbol, such as one that keeps development tools out of a shipping build
+SETTING(int32_t, ManagedScript, DataSectionStringLength, 0); // String literals of the script assemblies longer than this many characters are stored in the data section instead of the user string heap, which holds at most 16 MB per assembly; 0 keeps every literal in the heap
 SETTING(bool, ManagedScript, BakerDryRun, false); // If true, managed baker writes stub markers instead of compiling assemblies
 SETTING(string, ManagedScript, PatchPointWeaver); // Patch point weaver project path; when set, the script build gives every eligible script method a patch point, so a running process can replace its body (ScriptPatches)
 SETTING(bool, ManagedScript, ServerPatchesEnabled, false); // If true, the server applies script patches (ScriptPatches.Apply); the woven patch points cost the same either way
@@ -78,13 +79,13 @@ SETTING(int32_t, Network, WebSocketPort, 4001); // WebSockets port for server li
 SETTING(int32_t, Network, NetBufferSize, 4096); // Network buffer size
 SETTING(int32_t, Network, UdpPortOffset, 0); // UDP port offset relative to ServerPort
 SETTING(int32_t, Network, UdpPacketSize, 1200); // Target UDP payload budget in bytes
-SETTING(int32_t, Network, UdpWindowSize, 65536); // Reliable UDP send window size in bytes
+SETTING(int32_t, Network, UdpWindowSize, 1048576); // Most unacknowledged bytes a reliable UDP sender keeps on the way; the send window adapts to the link below it
 SETTING(int32_t, Network, UdpResendMargin, 150); // Least time in milliseconds a reliable UDP packet waits beyond the measured round trip before it is resent
 SETTING(int32_t, Network, UdpMaxResendTimeout, 5000); // Longest time in milliseconds a reliable UDP packet waits before it is resent, including the doubled waits of a packet resent again
 SETTING(int32_t, Network, UdpConnectRetry, 500); // UDP connect retry timeout in milliseconds
 SETTING(int32_t, Network, UdpConnectTimeout, 4000); // UDP connect timeout in milliseconds before failing transport bootstrap
 SETTING(int32_t, Network, UdpSendUpdateInterval, 16); // UDP send tick interval in milliseconds
-SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data
+SETTING(int32_t, Network, UdpRedundancy, 1); // Number of previous UDP packets redundantly resent with new data that fits the send window
 SETTING(int32_t, Network, UpdateFileMaxPortionSize, 1000000); // Maximum update file portion size in bytes
 SETTING(bool, Network, SecuredWebSockets, false); // If true, secured WebSockets are enabled
 SETTING(bool, Network, DisableTcpNagle, true); // If true, TCP Nagle algorithm is disabled
@@ -93,7 +94,7 @@ SETTING(bool, Network, DisableInterthreadCommunication, false); // If true, serv
 SETTING(int32_t, Network, ArtificalLags, 0); // Artificial lags in milliseconds, applied to both directions
 SETTING(int32_t, Network, ArtificalLagsJitter, 0); // Extra per-batch random delay in milliseconds on top of the artificial lag, emulating stalls
 SETTING(int32_t, Network, LinkDelayWindowMs, 30000); // How far back in milliseconds the usual transit of a link is remembered; a message's lateness is its transit over the median usual one
-SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one
+SETTING(int32_t, Network, LinkDelayRebaseMs, 3000); // A link whose every message was late for this many milliseconds got slower for good: its new transit becomes the usual one. For the server a client's message is late by no more than its connection's longest silence within this time
 SETTING(int32_t, Network, MoveLateCatchUpMinMs, 150); // A movement plan that arrived later than the link's usual transit by at least this many milliseconds is played from where it would be by now; such messages never count as usual
 SETTING(int32_t, Network, MoveLateCatchUpMaxMs, 10000); // Upper bound in milliseconds on how far ahead a late movement plan is placed
 SETTING(int32_t, Network, MovePlanJoinMaxSteps, 3); // A received movement plan whose first steps the receiver's critter has already walked is joined where the critter stands, up to this many steps in, instead of walking back to its start; 0 disables
@@ -332,13 +333,6 @@ SETTING(int32_t, Baking, BundleCompressLevel, 1); // Compression level of the di
 SETTING(vector<string>, Baking, BootstrapGameSettings); // Game settings an embedding project consumes before metadata is available (ApplicationInitHook and earlier); written to the binary config in full instead of as a sub-config delta
 SETTING_GROUP_END(Baking);
 
-///@ ExportSettings Common
-SETTING_GROUP(Critter, virtual TimerSettings, virtual NetworkSettings, virtual GeometrySettings)
-SETTING(vector<bool>, Critter, CritterSlotEnabled, true, true); // Critter slot enabled flags
-SETTING(vector<bool>, Critter, CritterSlotSendData, false, true); // Critter slot send data flags
-SETTING(vector<bool>, Critter, CritterSlotMultiItem, true, false); // Critter slot multi-item flags
-SETTING_GROUP_END(Critter);
-
 ///@ ExportSettings Client
 SETTING_GROUP(CritterView, virtual ViewSettings, virtual GeometrySettings, virtual TimerSettings)
 SETTING(int32_t, CritterView, NameOffset, 0); // Name offset value
@@ -419,14 +413,14 @@ SETTING(int32_t, Client, DirectMoveExtendAheadSteps, 4); // A held direction's p
 SETTING(int32_t, Client, DirectMoveLeaseSteps, 4); // Hexes ahead of the player the server and the other players may run a held direction's plan; this bounds how far they walk on when the player's link stalls
 SETTING(int32_t, Client, DirectMoveLeaseRenewSteps, 2); // The lease is renewed once at most this many of its steps are left ahead of the player; must be below DirectMoveLeaseSteps
 SETTING(int32_t, Client, DirectMoveRetargetMinMs, 100); // Minimum time in milliseconds between re-plans of a held direction for turns smaller than DirectMoveRetargetImmediateAngle
-SETTING(int32_t, Client, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees, like a key change, is planned at once
+SETTING(int32_t, Client, DirectMoveRetargetImmediateAngle, 60); // A turn of a held direction of at least this many degrees is planned at once; smaller ones, the 45 degrees between adjacent keys included, wait out DirectMoveRetargetMinMs
 SETTING(bool, Client, DirectMoveSlide, true); // If true, a held direction blocked ahead steps along the obstacle toward the direction instead of stopping at it
 SETTING(float32_t, Client, MoveCatchUpRate, 3.0f); // Playback rate at which another critter's late plan catches up with where it would be by now, instead of jumping there
 SETTING(int32_t, Client, MoveCatchUpSmoothMaxMs, 1500); // Largest lateness in milliseconds caught up smoothly; the rest of a later plan is skipped at once
 SETTING_GROUP_END(Client);
 
 ///@ ExportSettings Server
-SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual CritterSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
+SETTING_GROUP(Server, virtual CommonSettings, virtual AngelScriptSettings, virtual ManagedScriptSettings, virtual BakingSettings, virtual ServerNetworkSettings, virtual AudioSettings, virtual RenderSettings, virtual GeometrySettings, virtual TimerSettings, virtual DataBaseSettings, virtual WebSettings, virtual PackagingSettings, virtual AgentSettings)
 SETTING(string, Server, DbStorage, "Memory"); // Database storage type
 SETTING(bool, Server, ServerPropertiesPackData, true); // If true, server entities with prototypes use overlay property storage
 SETTING(bool, Server, NoStart, false); // If true, server start is disabled
@@ -448,6 +442,7 @@ SETTING(int32_t, Server, FrameTimePeriodNs, 900); // Frame-time update job perio
 SETTING(int32_t, Server, ConnectionProcessPeriodMs, 100); // Player / unlogined-player connection job re-poll period between data-arrival wakes, in milliseconds
 SETTING(int32_t, Server, CritterMovingPeriodMs, 50); // Critter movement-step job period in milliseconds
 SETTING(int32_t, Server, MoveBridgeReportHexes, 2); // Async-fix bridge length in hexes from which the client/server movement divergence is logged; 0 disables the report
+SETTING(int32_t, Server, MoveBridgeCatchUpMaxMs, 2000); // How much walking time in milliseconds a player's orders, stops and arrivals may place a critter away from where its movement had it; the amount used comes back at a quarter of real time. 0 makes the critter walk the way to a new plan's start as part of the plan, leaves stops where the server has them and passes over arrivals reported early
 SETTING(int32_t, Server, MoveFinishCatchUpMaxMs, 300); // Upper bound in milliseconds on the movement remainder a client-reported arrival may fast-forward; the effective allowance is also capped by the connection round trip
 SETTING(int32_t, Server, HealthFilePeriodMs, 300); // Health-file refresh job period in milliseconds
 SETTING(int32_t, Server, ShutdownGraceMs, 5000); // Grace period in milliseconds for in-flight worker jobs to drain on shutdown before parked entity-lock waiters are force-aborted
@@ -456,4 +451,3 @@ SETTING_GROUP_END(Server);
 #undef SETTING
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
-

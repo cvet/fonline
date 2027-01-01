@@ -5,6 +5,7 @@
 
 #if FO_MANAGED_SCRIPTING
 
+#include "ManagedInteropAbi.h"
 #include "ManagedScriptBackend.h"
 #include "ManagedScriptBaker.h"
 #include "PropertiesSerializer.h"
@@ -54,6 +55,7 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
 
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeStoredText", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string", "RuntimeVirtualText", "Virtual"});
+    properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeVirtualSteps", "Virtual"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "string[]", "RuntimeTexts", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "any[]", "RuntimeAnyValues", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int32=>any[]", "RuntimeAnyGroups", "Mutable"});
@@ -67,6 +69,7 @@ static auto MakeRuntimeCallbackMetadata(const vector<vector<string_view>>& migra
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeCounts", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int32", "RuntimeFatalValue", "Mutable"});
     properties.emplace_back(vector<string_view> {"Critter", "Server", "int32[]", "RuntimeShiftingCounts", "Virtual"});
+    properties.emplace_back(vector<string_view> {"Game", "Server", "int32[]", "RuntimeSharedCounts", "Mutable"});
 
     return BakerTests::MakeMetadataBlob({
         {"Setting", {{"PackagedProbe.Value", "int64"}}},
@@ -199,6 +202,51 @@ TEST_CASE("ManagedScriptRuntime", "[managed][scripting]")
     REQUIRE(server->CallFunc(name("GetInitCalls"), init_calls));
     CHECK(init_calls == 1);
     CHECK_FALSE(server->FindFunc<void>(name("MissingFunction")));
+
+    {
+        auto manifest {BuildManagedAbiManifest(*server, "Server")};
+        auto start {FindManagedAbiEvent(manifest, "Game", "OnStart")};
+        REQUIRE(start);
+        REQUIRE(start->Exported);
+        REQUIRE(start->UsesScalarFrame);
+        auto blocked {server->FindFunc<bool, int32_t, int32_t, bool>(name("RejectScriptStart"))};
+        REQUIRE(blocked);
+
+        for (bool indexed : {false, true}) {
+            CAPTURE(indexed);
+            REQUIRE(blocked.Call(start->Id, numeric_cast<int32_t>(start->FrameSize), indexed));
+            CHECK(blocked.GetResult());
+        }
+    }
+
+    for (bool all : {false, true}) {
+        CAPTURE(all);
+        auto managed {server->GetBackend<ManagedScriptBackend>(ScriptSystemBackend::MANAGED_BACKEND_INDEX)};
+        REQUIRE(managed);
+        REQUIRE(server->CallFunc(name("SubscribeStartGate")));
+        auto subscriptions {server->GetEventSubscriptions("OnStart", managed.as_uintptr())};
+        REQUIRE(subscriptions.size() == 1);
+
+        // A foreign observer with the same token comes first in dispatch and in the subscription list
+        int32_t calls {};
+        Entity::EventCallbackData observer {};
+        observer.Priority = Entity::EventPriority::High;
+        observer.SubscriptionPtr = subscriptions.front();
+        observer.Callback = [&calls](FuncCallData&) {
+            calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnStart.Subscribe(std::move(observer));
+        auto remove_observer {scope_exit([&]() noexcept { server->OnStart.Unsubscribe(subscriptions.front()); })};
+
+        CHECK(server->OnStart.Fire() == Entity::EventResult::StopChain);
+        auto unsubscribe {server->FindFunc<void, bool>(name("UnsubscribeStartGate"))};
+        REQUIRE(unsubscribe);
+        REQUIRE(unsubscribe.Call(all));
+
+        CHECK(server->OnStart.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 2);
+    }
 
     auto transport {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
     auto rpc_player {server->CreateNotLoggedInPlayer(std::move(transport))};
@@ -660,8 +708,9 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
     vector<int32_t> calls(property_names.size(), 0);
 
     auto register_valid {[&](int32_t slot, int32_t form) {
-        INFO(strex("register {} form {}", property_names[slot], form).str());
-        REQUIRE(register_callback.Call(slot, form, property_indices[slot]));
+        size_t slot_index {numeric_cast<size_t>(slot)};
+        INFO(strex("register {} form {}", property_names[slot_index], form).str());
+        REQUIRE(register_callback.Call(slot, form, property_indices[slot_index]));
         string error {register_callback.GetResult()};
         INFO(error);
         CHECK(error.empty());
@@ -676,10 +725,11 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
         CHECK(error.find("Managed property not found") != string::npos);
     }};
     auto exercise {[&](int32_t slot, int32_t form, int32_t input) {
-        INFO(strex("execute {} form {} input {}", property_names[slot], form, input).str());
-        int32_t expected_calls {++calls[slot]};
+        size_t slot_index {numeric_cast<size_t>(slot)};
+        INFO(strex("execute {} form {} input {}", property_names[slot_index], form, input).str());
+        int32_t expected_calls {++calls[slot_index]};
         int32_t expected_value {form == 0 ? 731 + slot : input + (form == 5 ? 10 : (form == 6 ? 20 : 0))};
-        auto prop {registrar->FindProperty(property_names[slot])};
+        auto prop {registrar->FindProperty(property_names[slot_index])};
         REQUIRE(prop);
 
         if (form == 0) {
@@ -698,7 +748,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
             CHECK(state.GetResult()[2] == expected_calls - 1);
         }
 
-        auto started {nanotime::now()};
+        nanotime started {nanotime::now()};
         timespan timeout {std::chrono::seconds {30}};
 
         for (;;) {
@@ -715,7 +765,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
                 CHECK(observed[1] == expected_value);
 
                 if (form == 6) {
-                    CHECK(observed[3] == property_indices[slot]);
+                    CHECK(observed[3] == property_indices[slot_index]);
                     CHECK(observed[4] == 1);
                 }
 
@@ -728,7 +778,7 @@ TEST_CASE("ManagedPropertyCallbacksUseCanonicalNames", "[managed][scripting][pro
 
             // FrameTimeJob advances timers and pumps managed continuations; never pump a live server manually
             while (!locked) {
-                auto elapsed {nanotime::now() - started};
+                timespan elapsed {nanotime::now() - started};
                 REQUIRE(elapsed < timeout);
                 locked = server->Lock(std::min(timeout - elapsed, timespan {std::chrono::milliseconds {20}}));
 
@@ -1056,12 +1106,15 @@ public static class ShiftingListProbe
 #if SERVER
     [CallableFromNative]
     internal static List<int> ReadCounts(Critter owner) => owner.RuntimeShiftingCounts;
+
+    [CallableFromNative]
+    internal static List<int> ReadSharedCounts() => Game.RuntimeSharedCounts;
 #endif
 }
 )"};
 
-// Any thread may write a property of the engine, so a list can change its length after the script has made room for it
-TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scripting][property]")
+// Every read of a virtual list runs its getter, so a script has to get the answer of a single one
+TEST_CASE("ManagedVirtualListIsReadOnce", "[managed][scripting][property]")
 {
     ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
@@ -1083,8 +1136,8 @@ TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scrip
     auto prop {registrar->FindProperty("RuntimeShiftingCounts")};
     REQUIRE(prop);
 
-    // The lengths that the reads find one after another, the last of them for all further ones. The first is over the room on the stack
-    auto lengths {GENERATE(vector<size_t> {200, 400}, vector<size_t> {200, 400, 150}, vector<size_t> {200, 150}, vector<size_t> {200, 0})};
+    // The lengths that the reads find one after another, the last of them for all further ones
+    auto lengths {GENERATE(vector<size_t> {200, 400}, vector<size_t> {200, 150}, vector<size_t> {100, 400}, vector<size_t> {0, 200})};
     size_t reads {};
 
     prop->SetGetter([&](nptr<Entity>, ptr<const Property>) -> PropertyRawData {
@@ -1100,9 +1153,89 @@ TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scrip
 
     auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
     REQUIRE(read_counts.Call(critter));
-    CHECK(read_counts.GetResult() == vector<int32_t>(lengths.back(), numeric_cast<int32_t>(lengths.back())));
-    CHECK(reads >= lengths.size());
+    CHECK(read_counts.GetResult() == vector<int32_t>(lengths.front(), numeric_cast<int32_t>(lengths.front())));
+    CHECK(reads == 1);
     server->CrMngr.DestroyCritter(critter);
+}
+
+// Any thread may write a property of the engine, so a list can change its length after the script has made room for it
+TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scripting][property]")
+{
+    ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto read_counts {server->FindFunc<vector<int32_t>>(server->Hashes.to_hashed_string("ShiftingListProbe::ReadSharedCounts"))};
+    REQUIRE(read_counts);
+    auto registrar {server->GetPropertyRegistrar("Game")};
+    REQUIRE(registrar);
+    auto prop {registrar->FindProperty("RuntimeSharedCounts")};
+    REQUIRE(prop);
+
+    // All of them but the last are over the room on the stack, so they are read a second time
+    static constexpr array<size_t, 4> LENGTHS {200, 400, 150, 0};
+    std::atomic_bool stop_writing {};
+    std::atomic_bool write_failed {};
+    std::atomic_size_t writes {};
+
+    std::thread writer {[&] {
+        try {
+            while (!stop_writing.load()) {
+                size_t length {LENGTHS[writes.load() % LENGTHS.size()]};
+                vector<int32_t> values(length, numeric_cast<int32_t>(length));
+                PropertyRawData prop_data {};
+                prop_data.Set(values.data(), values.size() * sizeof(int32_t));
+
+                server->LockForPropertyAccess();
+                auto unlock_property {scope_exit([&server]() noexcept { server->UnlockForPropertyAccess(); })};
+                server->GetPropertiesForEdit()->SetValue(prop, prop_data);
+                writes.fetch_add(1);
+            }
+        }
+        catch (const std::exception&) {
+            write_failed.store(true);
+        }
+    }};
+    auto stop_writer {scope_exit([&]() noexcept {
+        stop_writing.store(true);
+        writer.join();
+    })};
+
+    while (writes.load() == 0 && !write_failed.load()) {
+        std::this_thread::yield();
+    }
+
+    size_t wrong_lists {};
+    size_t failed_calls {};
+
+    for (size_t i {0}; i < 20000; i++) {
+        if (!read_counts.Call()) {
+            failed_calls++;
+            continue;
+        }
+
+        vector<int32_t> counts {read_counts.GetResult()};
+        bool length_is_known {vec_exists(LENGTHS, counts.size())};
+        bool is_whole {std::ranges::all_of(counts, [&counts](int32_t count) { return numeric_cast<size_t>(count) == counts.size(); })};
+
+        if (!length_is_known || !is_whole) {
+            wrong_lists++;
+        }
+    }
+
+    CHECK(failed_calls == 0);
+    CHECK(wrong_lists == 0);
+    CHECK_FALSE(write_failed.load());
+    CHECK(writes.load() != 0);
 }
 
 #if FO_ANGELSCRIPT_SCRIPTING
@@ -1168,7 +1301,7 @@ TEST_CASE("ManagedDocumentMigratorsStartWithEveryBackend", "[managed][scripting]
     CHECK(document["RuntimeAngelScriptMigrated"].AsString() == "second");
 #endif
 
-    auto migrated_proto {server->ResolveDocumentProto(server->Hashes.to_hashed_string("Critter"), server->Hashes.to_hashed_string("RuntimeLegacyRat"), document)};
+    hstring migrated_proto {server->ResolveDocumentProto(server->Hashes.to_hashed_string("Critter"), server->Hashes.to_hashed_string("RuntimeLegacyRat"), document)};
     CHECK(migrated_proto.as_str() == "UnitTestRat");
 }
 
@@ -1285,6 +1418,104 @@ TEST_CASE("ManagedCritterRegistryScanCover", "[managed][scripting][entity]")
             CHECK(ctx->GetHeldEntities() == before);
         }
     }
+}
+
+TEST_CASE("ManagedEventListsCrossAsBlocksAndApplyTogether", "[managed][scripting][entity]")
+{
+    ManagedRuntimeTestResources assemblies {};
+    auto settings {ServerEngineTests::MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
+    assemblies.AddTo(resources);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto name {[&server](string_view method) { return server->Hashes.to_hashed_string(strex("ManagedRuntimeProbe::{}", method).str()); }};
+
+    auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestMap")})};
+    REQUIRE(location->GetMaps().size() == 1);
+    ptr<Map> map {location->GetMaps().front()};
+    auto proto {server->GetProtoItem(server->Hashes.to_hashed_string("TestItem"))};
+    REQUIRE(proto);
+    vector<refcount_ptr<StaticItem>> items {};
+
+    for (int64_t i {1}; i <= 220; i++) {
+        auto item {safe_alloc::make_refcounted<StaticItem>(server.get(), ident_t {i}, proto, nullptr, map->GetProtoId())};
+        item->SetEntityLock(nullptr);
+        items.emplace_back(std::move(item));
+    }
+
+    REQUIRE(server->CallFunc(name("SubscribePlacementEdits")));
+    auto choose_edit {server->FindFunc<void, string>(name("ChoosePlacementEdit"))};
+    auto take_crossings {server->FindFunc<int64_t>(name("TakeListCrossings"))};
+    REQUIRE(choose_edit);
+    REQUIRE(take_crossings);
+
+    auto pick {[&items](size_t first, size_t count) {
+        vector<ptr<StaticItem>> picked {};
+
+        for (size_t i {first}; i < first + count; i++) {
+            picked.emplace_back(items[i]);
+        }
+
+        return picked;
+    }};
+    vector<ptr<StaticItem>> statics {};
+    vector<ptr<StaticItem>> dynamics {};
+    auto fire {[&](string_view edit, size_t static_count) {
+        statics = pick(0, static_count);
+        dynamics = pick(static_count, 20);
+        REQUIRE(choose_edit.Call(string {edit}));
+        REQUIRE(take_crossings.Call());
+        Entity::EventResult result {server->OnMapGenerate.Fire(map, statics, dynamics)};
+        REQUIRE(take_crossings.Call());
+        return result;
+    }};
+
+    // Each list goes over once and comes back once, however many placements the map has
+    for (size_t static_count : vector<size_t> {10, 200}) {
+        INFO(static_count);
+        CHECK(fire("", static_count) == Entity::EventResult::ContinueChain);
+        CHECK(statics == pick(0, static_count));
+        CHECK(dynamics == pick(static_count, 20));
+        CHECK(take_crossings.GetResult() == 4);
+    }
+
+    CHECK(fire("replace", 10) == Entity::EventResult::ContinueChain);
+    CHECK(statics == pick(1, 9));
+    CHECK(dynamics == vector<ptr<StaticItem>> {items[11], items[10]});
+
+    // The bridge reports the fault of a handler without a result, and a rejected value reaches the event itself
+    for (string_view edit : {"fault", "null list"}) {
+        INFO(edit);
+        CHECK(fire(edit, 10) == (edit == "fault" ? Entity::EventResult::ContinueChain : Entity::EventResult::StopChain));
+        CHECK(statics == pick(0, 10));
+        CHECK(dynamics == pick(10, 20));
+    }
+
+    // An empty entry crosses as it is, and the map generation refuses it
+    CHECK(fire("null entry", 10) == Entity::EventResult::ContinueChain);
+    REQUIRE(dynamics.size() == 21);
+    CHECK_FALSE(dynamics.back().as_nptr());
+
+    // Placements are shared between maps, so a write is a fault and leaves the template alone
+    CHECK(fire("write", 10) == Entity::EventResult::ContinueChain);
+    CHECK(statics == pick(0, 10));
+    CHECK(items[10]->GetNoBlock() == proto->GetNoBlock());
+
+    // Scalars cross in a frame. A handler that wrote one and then failed does not reach it either
+    auto player {ServerEngineTests::CreateStandalonePlayer(server, "SpeedEditor")};
+    auto critter {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false)};
+    vector<ptr<ServerEntity>> cover {player, critter};
+    server->RequireCurrentSyncContext()->SyncEntities(cover);
+    REQUIRE(server->CallFunc(name("SubscribeFailingSpeedEdit")));
+    int32_t speed {400};
+    CHECK(server->OnPlayerMoveCritter.Fire(player, critter, speed) == Entity::EventResult::StopChain);
+    CHECK(speed == 400);
 }
 
 TEST_CASE("ManagedTimeEventsAwaitCompletion", "[managed][scripting][time-events]")

@@ -185,7 +185,10 @@ and requests failed shutdown directly. The graphical implementation owns both th
 unattended path and the system dialog. Message handling stays in `Application.cpp`
 and `ApplicationHeadless.cpp`; `ApplicationInit.cpp` owns early policy resolution
 and exception callback installation. `Render.HeadlessWindow` hides a graphical
-window and does not select the headless frontend implementation.
+window and does not select the headless frontend implementation. The system never
+gives a hidden window the focus, so the engine counts it as focused: a key that an
+agent tool holds down stays down, and the pointer stands where the tool put it,
+not at the system cursor.
 
 Launchers of unattended graphical apps should pass `--Common.NonInteractive True` explicitly. Initialization reads
 this switch before loading configuration, so a missing or invalid config cannot
@@ -222,6 +225,11 @@ After initialization, the client records the OS/version, CPU count, memory, SDL 
 - main-loop callback registration;
 - quit requests and wait-for-quit synchronization;
 - touch gesture resolution and gamepad state refresh.
+
+The SDL frontend scales the length of each stick vector from 20–100% to 0–1
+and preserves its direction. The two trigger axes have independent thresholds.
+Removing the active controller yields an unavailable snapshot for one frame
+before the frontend selects a replacement. Clear held input on that boundary.
 
 ### `AppRender` / `IAppRender`
 
@@ -997,7 +1005,7 @@ The ordinary map pass skips a sprite whose current alpha is zero, while `Map.Dra
 
 ## Direct-to-scene sprites
 
-A `Sprite` may override `IsDirectDraw()` to render its own geometry **straight into the current scene render target** (with the shared depth buffer) instead of being batched as an atlas quad. Because such a sprite uses its own shader (not the sprite batch's), drawing it at its interleaved draw-order position would split the sprite batch around every one. Instead `SpriteManager::DrawSprites` **collects** direct-draw sprites during the batch loop and replays them in a single `Sprite::DrawInScene(scene_pos, depth)` pass (a `const` method, like `FillData`) *after* the whole sprite batch is flushed — so the batch stays intact. Opaque sprites write depth (`DepthFunc = Always`, `DepthWrite = True`) and direct-draw transparents only test it (`LessEqual`, `DepthWrite = False`), so scene occlusion comes from the shared depth buffer. Direct-draw anchors use the projected `hex + HexOffset + SpriteOffset/TweakOffset + Elevation` map position, deliberately excluding viewport-only `field.Offset`, and keep only a single computed anchor-bias step instead of inheriting their late draw order; otherwise `DrawOrderType::Particles` would become depth-closer than critters/scenery before the particle geometry itself is even considered.
+A `Sprite` may override `IsDirectDraw()` to render its own geometry **straight into the current scene render target** (with the shared depth buffer) instead of being batched as an atlas quad. Because such a sprite uses its own shader (not the sprite batch's), drawing it at its interleaved draw-order position would split the sprite batch around every one. Instead `SpriteManager::DrawSprites` **collects** direct-draw sprites during the batch loop and replays them in a single `Sprite::DrawInScene(scene_pos, depth, tint)` pass (a `const` method, like `FillData`) *after* the whole sprite batch is flushed — so the batch stays intact. Opaque sprites write depth (`DepthFunc = Always`, `DepthWrite = True`) and direct-draw transparents only test it (`LessEqual`, `DepthWrite = False`), so scene occlusion comes from the shared depth buffer. Direct-draw anchors use the projected `hex + HexOffset + SpriteOffset/TweakOffset + Elevation` map position, deliberately excluding viewport-only `field.Offset`, and keep only a single computed anchor-bias step instead of inheriting their late draw order; otherwise `DrawOrderType::Particles` would become depth-closer than critters/scenery before the particle geometry itself is even considered.
 
 `ParticleSprite` supports **two render types**, chosen per particle system by the `SparkQuadRenderer` `draw in scene` `.spark` attribute (`ATTRIBUTE_TYPE_BOOL`, default false — alongside `draw size`):
 
@@ -1287,10 +1295,9 @@ another.
 
 A standing item whose `PicMap` has baked
 [sprite geometry](../content-pipeline/baking.md#sprite-geometry-index) is drawn
-as vertical strips of one picture. Each strip is a separate map sprite that
-sorts, is lit and takes part in the transparent egg by the footprint hex it
-belongs to, so a wide prop stays correctly ordered against critters and walls
-beside its far end instead of being sorted as one sprite at the main hex.
+as vertical strips of one picture. Each strip is a separate map sprite whose
+footprint hex controls sorting and the transparent egg. This keeps a wide prop
+correctly ordered against critters and walls beside its far end.
 
 An item without sprite geometry is one map sprite that sorts by the screen row of
 its one hex (`MapSpriteList::MakeDrawOrderPos`). The mitigations for a large
@@ -1330,8 +1337,16 @@ strip hex. That hex drives everything that is not placement:
 
 - the sort key (`GetHexScreenRow` of the strip hex, then its X);
 - the depth anchor of `GetHexMapDepth`;
-- the light colours of `SetupSpriteLight`, taken from `Field::Light` of that hex;
+- the strip's own light sample from `Field::Light`;
 - the transparent-egg eligibility of `IsCutByTransparentEgg`.
+
+At each shared edge, `GetLitSpriteColors` averages the light of the two
+adjacent strips' resolved `ItemStrip::Hex` values. Both sides use the same pair
+even where the footprint turns or the two hexes differ in both coordinates.
+The two outer edges use the neighbour selected by the item's `Corner`. If that
+neighbour falls outside the map, the outer edge uses the strip's own light.
+`NoLightInfluence` still disables vertex lighting. Wide scenery without sprite
+geometry can use [lighting along its row](#light-of-wide-scenery).
 
 All strips follow the hiding policy of the primary sprite, so a hidden item
 (`SetHideSprite`) is neither drawn nor hit through any strip (`SetItemOwner` is
@@ -1373,6 +1388,19 @@ sprite drawn last wins where pictures overlap. The click tolerance
 `HexView::GetVisibleMapSpriteAtHex` and `IsMapSpriteVisibleAtHex` compare the
 requested hex with the hex of each sprite, so at a strip hex they return that
 strip, and they return nothing at a footprint hex that no strip uses.
+
+### Light of wide scenery
+
+A picture lit by one hex and its neighbours gets one brightness over its whole
+width. Scenery made of several wide pictures side by side then shows vertical
+edges at night. `MapView::SetupSpriteLightRow` gives a static standing item that
+is not a wall, has no sprite geometry and is wider than two hexes the light of
+every hex of its row under the picture (`MapSprite::GetLightRow`, the column of
+the first one in `GetLightRowFirst`). `SpriteManager::DrawSprites` cuts such a
+picture at the hex centres and changes the light evenly between them. Pictures
+of one row therefore have the same colour at their common edge. Sorting, depth,
+hit testing and the transparent egg still use the item's own hex. `SetLight`
+drops the row. A picture without a usable atlas region keeps the light of its hex.
 
 ### Strips of multihex critters
 
@@ -1443,8 +1471,8 @@ map. The origin sprite becomes the band of shift `0` and every other shift gets
 an `AddExtraSprite` band; all of them are chained to the origin field and
 follow its hiding, alpha and invalidation like strips.
 
-`MapSprite::SetGroundBand(rowShift, firstShift, lastShift)` sets the vertical
-clip and the sort key of a band. The band of shift `k` covers the map rows
+`MapSprite::SetGroundBand(rowShift, firstShift, lastShift, sortShift)` sets the
+vertical clip and the sort key of a band. The band of shift `k` covers the map rows
 `[k * L + H / 2 - L, k * L + H / 2)` from the hex center, where `L` is
 `MAP_HEX_LINE_HEIGHT` and `H` is `MAP_HEX_HEIGHT`: it ends at the lower edge
 of the hexes of its row, so the feet of a standing sprite inside its own hex
@@ -1453,7 +1481,22 @@ open, so a later animation frame of another size is still drawn whole. The
 range is held relative to the hex center raised by the sprite elevation;
 `GetClipY` returns it and `GetClipMapY` resolves it to map coordinates. The key
 is the standing key of `MakeDrawOrderPos` with the row of the origin hex plus
-`k`; it is rejected for other draw orders and for a row above the map.
+`sortShift`, which is `k` unless the band is raised; it is rejected for other
+draw orders and for a row above the map.
+
+The foot of a large standing picture, such as a rock, can go several rows below
+the hex it sorts by, and those rows can hold free hexes. A body there lies on
+the foot, but its bands of the rows above that hex would go under the picture
+and cut the body. `MapView::GetGroundBandFloor` looks for a static standing item
+whose picture has opaque pixels under the middle of the body two or more rows
+in front of the item's own row, and no farther than the row of the body. Every
+band above the row next to that item then sorts by that row, so it is drawn over
+the item. The rule raises a band no higher than the origin row. A foot of one
+row does not count, so a wall still hides the part of a body that lies behind
+it. Items with sprite geometry are skipped, because their strips sort by the
+hexes they stand on, and so are movable items, because bands are not made again
+when an item moves. A critter standing beside the item on a row above the raised
+one is drawn under the raised bands.
 
 Unlike strips, every band keeps the origin hex as its map-sprite hex. The
 light colours, the depth anchor, the entity hex queries

@@ -621,8 +621,12 @@ void ValidateInboundMoveLease(float32_t lease_distance, bool allow_zero)
     }
 }
 
-void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps)
+void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>& steps, const vector<uint16_t>& control_steps, int32_t max_steps)
 {
+    if (std::cmp_greater(steps.size(), max_steps)) {
+        throw ClientDataValidationException("Movement plan is longer than a route may be", steps.size(), max_steps);
+    }
+
     // A plan is a walk from its start hex, split into control-step segments that end where the walk does
     size_t last_control_step {control_steps.empty() ? size_t {0} : size_t {control_steps.back()}};
 
@@ -630,29 +634,64 @@ void ValidateInboundMovePlan(msize map_size, mpos start_hex, const vector<mdir>&
         throw ClientDataValidationException("Movement control steps do not end with the plan", steps.size(), last_control_step);
     }
 
+    if (steps.empty()) {
+        if (!control_steps.empty()) {
+            throw ClientDataValidationException("Movement plan without steps has control steps", control_steps.size());
+        }
+
+        return;
+    }
+
+    // Every segment walks at least one step, so there are no more of them than steps
     uint16_t previous {0};
 
     for (uint16_t control_step : control_steps) {
-        if (control_step < previous) {
+        if (control_step <= previous) {
             throw ClientDataValidationException("Movement control steps are not ordered", control_step, previous);
         }
 
         previous = control_step;
     }
 
-    if (steps.empty()) {
-        return;
-    }
-
     if (!map_size.is_valid_pos(start_hex)) {
         throw ClientDataValidationException("Movement plan starts outside the map", start_hex, map_size);
     }
 
-    mpos hex {start_hex};
+    // The hexes of a planned or traced way keep within one hex of its line
+    constexpr float64_t max_line_dist {GameSettings::MAP_HEX_WIDTH * 2.0};
 
-    for (mdir step : steps) {
-        if (!GeometryHelper::MoveHexByDir(hex, step, map_size)) {
-            throw ClientDataValidationException("Movement plan leaves the map", start_hex, map_size, steps.size());
+    mpos hex {start_hex};
+    size_t step_index {0};
+    vector<ipos32> hex_places {}; // Of the hexes of a segment, from its first one
+
+    for (uint16_t control_step : control_steps) {
+        mpos segment_start_hex {hex};
+        size_t segment_steps {control_step - step_index};
+        hex_places.clear();
+
+        for (; step_index < control_step; step_index++) {
+            if (!GeometryHelper::MoveHexByDir(hex, steps[step_index], map_size)) {
+                throw ClientDataValidationException("Movement plan leaves the map", start_hex, map_size, steps.size());
+            }
+
+            hex_places.emplace_back(GeometryHelper::GetHexOffset(segment_start_hex, hex));
+        }
+
+        // A segment takes the time of the straight line between its ends, so a winding one would run through hexes the
+        // critter has no time to walk
+        if (std::cmp_not_equal(GeometryHelper::GetDistance(segment_start_hex, hex), segment_steps)) {
+            throw ClientDataValidationException("Movement plan is not straight between its control steps", segment_start_hex, hex, segment_steps);
+        }
+
+        // The critter is drawn on that line while the game goes by its hexes, so a bend would part the two
+        for (size_t i {0}; i < segment_steps; i++) {
+            float64_t part {numeric_cast<float64_t>(i + 1) / numeric_cast<float64_t>(segment_steps)};
+            float64_t line_dx {numeric_cast<float64_t>(hex_places[i].x) - numeric_cast<float64_t>(hex_places.back().x) * part};
+            float64_t line_dy {(numeric_cast<float64_t>(hex_places[i].y) - numeric_cast<float64_t>(hex_places.back().y) * part) * numeric_cast<float64_t>(GeometryHelper::GetYProj())};
+
+            if (std::sqrt(line_dx * line_dx + line_dy * line_dy) > max_line_dist) {
+                throw ClientDataValidationException("Movement plan bends between its control steps", segment_start_hex, hex, segment_steps);
+            }
         }
     }
 }

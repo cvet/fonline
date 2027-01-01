@@ -230,34 +230,22 @@ void TextPack::AppendBinaryData(const_span<uint8_t> data, string_view collection
     }
 }
 
-void TextPack::LoadFromFotxt(string_view source, string_view collection, string_view source_name)
+void TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view source_name)
 {
     FO_TRACE_ZONE(Core);
 
-    if (collection.empty()) {
-        throw TextPackException("Text pack collection name is empty", source_name);
-    }
-
-    LoadFromFotxtEntries(ParseFotxt(source, source_name), collection, source_name);
-}
-
-void TextPack::LoadFromFotxtEntries(vector<FotxtEntry> entries, string_view collection, string_view source_name)
-{
-    FO_TRACE_ZONE(Core);
-
-    if (collection.empty()) {
-        throw TextPackException("Text pack collection name is empty", source_name);
-    }
-
-    // A fourth part is left for a project text binder; a pack entry that kept one was not bound
+    // A pack holds one language; a fourth part is left for a project text binder, so a pack entry that kept one was not bound
     for (const auto& entry : entries) {
+        if (entry.Language != entries.front().Language) {
+            throw TextPackException("Text pack entries belong to several languages", source_name, entry.Line, entries.front().Language, entry.Language);
+        }
         if (!entry.Key4.empty()) {
             throw TextPackException("Text entry key has more than three parts", source_name, entry.Line, entry.Key1);
         }
     }
 
     for (auto& entry : entries) {
-        AddStr(TextPackKey::FromParts(*_hashResolver, collection, entry.Key1, entry.Key2, entry.Key3), std::move(entry.Value));
+        AddStr(TextPackKey::FromParts(*_hashResolver, entry.Collection, entry.Key1, entry.Key2, entry.Key3), std::move(entry.Value));
     }
 
     EnsureSorted();
@@ -596,11 +584,6 @@ auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntr
 
     // The ordinary config syntax; repeated keys are text variants, so entries come in file order, not from the key maps
     ConfigFile config {string(source), ConfigFileOption::CollectEntries};
-
-    if (config.GetOrderedSections().size() > 1) {
-        throw TextPackException("Text file declares a section, text files have no sections", source_name, config.GetOrderedSections()[1].first);
-    }
-
     const vector<ConfigFileEntry>& config_entries {config.GetEntries()};
     vector<FotxtEntry> entries {};
     entries.reserve(config_entries.size());
@@ -619,16 +602,24 @@ auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntr
             throw TextPackException("Text entry appends with '+=', write the whole text in one entry", source_name, config_entry.Line);
         }
 
-        vector<string_view> key_parts {strvex(config_entry.Key).split(' ')};
+        // The section parts prefix the entry key: the complete key is `Collection Language Key1 [Key2 [Key3 [Key4]]]`
+        vector<string_view> key_parts {strvex(config_entry.Section).split(' ')};
 
-        if (key_parts.size() > 4) {
-            throw TextPackException("Text entry key has more than four parts", source_name, config_entry.Line, key_parts.size());
+        for (string_view part : strvex(config_entry.Key).split(' ')) {
+            key_parts.emplace_back(part);
         }
 
         for (string_view part : key_parts) {
             if (part.find_first_of("\"\t") != string_view::npos) {
                 throw TextPackException("Text entry key part contains a quote or tab", source_name, config_entry.Line, part);
             }
+        }
+
+        if (key_parts.size() < 3) {
+            throw TextPackException("Text entry key must name a collection, a language and a key", source_name, config_entry.Line, config_entry.Section, config_entry.Key);
+        }
+        if (key_parts.size() > 6) {
+            throw TextPackException("Text entry key has more than four parts after its collection and language", source_name, config_entry.Line, key_parts.size() - 2);
         }
 
         string_view raw_value {config_entry.Value};
@@ -653,10 +644,12 @@ auto ParseFotxt(string_view source, string_view source_name) -> vector<FotxtEntr
         }
 
         FotxtEntry entry {};
-        entry.Key1 = key_parts[0];
-        entry.Key2 = key_parts.size() > 1 ? key_parts[1] : string_view {};
-        entry.Key3 = key_parts.size() > 2 ? key_parts[2] : string_view {};
-        entry.Key4 = key_parts.size() > 3 ? key_parts[3] : string_view {};
+        entry.Collection = key_parts[0];
+        entry.Language = key_parts[1];
+        entry.Key1 = key_parts[2];
+        entry.Key2 = key_parts.size() > 3 ? key_parts[3] : string_view {};
+        entry.Key3 = key_parts.size() > 4 ? key_parts[4] : string_view {};
+        entry.Key4 = key_parts.size() > 5 ? key_parts[5] : string_view {};
         entry.Value = StringEscaping::DecodeString(raw_value);
         entry.Line = config_entry.Line;
         entries.emplace_back(std::move(entry));

@@ -586,6 +586,7 @@ void AngelScriptContextManager::SuspendScriptContext(ptr<AngelScript::asIScriptC
     }
 
     FO_VERIFY_AND_THROW(_delayedScheduler, "Missing required delayed scheduler");
+
     nanotime now {GetGameEngine(_asEngine)->GameTime.GetFrameTime()};
     timespan delay {time > now ? time - now : timespan::zero};
     uint64_t ctx_generation {GetContextGeneration(ctx)};
@@ -624,6 +625,7 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
 
         if (ctx_ext->ExecutionActive.exchange(true)) {
             FO_STRONG_ASSERT(_delayedScheduler, "Missing required delayed scheduler");
+
             _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx, expected_generation]() { ResumeSpecificContext(ctx, expected_generation); });
             return;
         }

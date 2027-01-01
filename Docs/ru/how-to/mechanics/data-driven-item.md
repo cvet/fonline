@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Поведение предмета, выбираемое данными
-<!-- docs-translation: {"document_id":"recipe-data-driven-item","locale":"ru","source_path":"Docs/en/how-to/mechanics/data-driven-item.md","source_sha256":"a087f63155de8b60a275165e6e339af15849b5bcfdbc25fc505b4d310b39b99a"} -->
+<!-- docs-translation: {"document_id":"recipe-data-driven-item","locale":"ru","source_path":"Docs/en/how-to/mechanics/data-driven-item.md","source_sha256":"b5c9f7af22c52e2009c7e0fa7f566618d7d2b4c3596a0d6bdd043de42f2c9538"} -->
 Предмет должен быть лекарством потому, что так сказано в его прототипе, а не потому, что скрипт перечисляет идентификаторы прототипов. Этот рецепт делает вид предмета компонентом свойств прототипа, один раз задаёт состояние каждого предмета через `InitScript` прототипа, читает настроечный предел из настройки в момент использования и добавляет проверку контента и правило переименования, которые удерживают данные в порядке. Игровая политика (чего стоит лекарство, какие бывают виды) остаётся в контенте и настройках.
 
 | Backend | Статус |
@@ -236,10 +236,11 @@ InitScript = DataDrivenItem::InitRemedy
     location.MakePersistent(true);
 
     ident crId = cr.Id;
+    ident tonicId = tonic.Id;
     Game.UnloadCritter(cr);
 
     Critter restored = Game.LoadCritter(crId, false, map);
-    Item? restoredTonic = restored.GetItem(TonicPid);
+    Item? restoredTonic = restored.GetItem(tonicId);
     if (restoredTonic == null) {
         Testing::Fail(ctx, "The inventory item did not come back with its critter");
         return;
@@ -263,7 +264,9 @@ InitScript = DataDrivenItem::InitRemedy
 
 ## Managed C#
 
-Статус `shape`: тест движка разбирает `Managed/Recipes/DataDrivenItem.cs` и сравнивает его строки `///@` с модулем AngelScript, они совпадают; ни одна линия движка его не компилирует и не запускает. Callback инициализации и путь использования сохраняют ту же структуру; параметры сущностей несут `[RequiresCover]` ([серверная синхронизация сущностей](../scripting/managed-csharp.md#серверная-синхронизация-сущностей)):
+Статус `shape`. Тест движка проверяет совпадение объявлений `///@` в `Managed/Recipes/DataDrivenItem.cs` и AngelScript. Он не компилирует и не запускает пример на C#. Фрагмент ниже показывает только логику инициализации. Одного публичного метода с такой сигнатурой для регистрации обработчика недостаточно.
+
+В серверных скриптах игры укажите `[ItemInit]` над объявлением `internal static void InitRemedy([RequiresCover] Item item, bool firstTime)` в классе `DataDrivenItem`. В прототипе оставьте `InitScript = DataDrivenItem::InitRemedy`. По атрибуту движок регистрирует метод под этим именем без пространства имён C#. Атрибут `[RequiresCover]` описывает [условия синхронизации сущности](../scripting/managed-csharp.md#серверная-синхронизация-сущностей). Пересоберите проект, запеките ресурсы и проверьте создание лекарства и его восстановление после частичного расхода зарядов.
 
 ```csharp
     // The prototype names this method in its InitScript: it runs for each created item and for each restored one

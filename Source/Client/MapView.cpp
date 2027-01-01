@@ -233,16 +233,20 @@ void MapView::LoadFromFile(string_view map_name, string_view file_name, const st
             MapLoader::ValidateItemProperties(props, *proto->GetProperties(), proto->GetName(), id);
 
             auto props_ptr {make_nptr(&props)};
-            auto item {safe_alloc::make_refcounted<ItemHexView>(this, id, proto, props_ptr)};
+            auto ownership {props.GetValueFast<ItemOwnership>(proto->GetPropertyOwnership())};
 
-            if (item->GetOwnership() == ItemOwnership::MapHex) {
+            // The map draws only the items that lie on it. Editing tells them from held items by the view type
+            if (ownership == ItemOwnership::MapHex) {
+                auto item {safe_alloc::make_refcounted<ItemHexView>(this, id, proto, props_ptr)};
+
                 if (auto hex {item->GetHex()}; !_mapSize.is_valid_pos(hex)) {
                     item->SetHex(_mapSize.clamp_pos(hex));
                 }
 
                 AddItemInternal(item);
             }
-            else if (item->GetOwnership() == ItemOwnership::CritterInventory) {
+            else if (ownership == ItemOwnership::CritterInventory) {
+                auto item {safe_alloc::make_refcounted<ItemView>(_engine, id, proto, props_ptr)};
                 auto cr {GetCritter(item->GetCritterId())};
 
                 if (!cr) {
@@ -251,7 +255,8 @@ void MapView::LoadFromFile(string_view map_name, string_view file_name, const st
 
                 cr->AddRawInvItem(item);
             }
-            else if (item->GetOwnership() == ItemOwnership::ItemContainer) {
+            else if (ownership == ItemOwnership::ItemContainer) {
+                auto item {safe_alloc::make_refcounted<ItemView>(_engine, id, proto, props_ptr)};
                 auto cont {GetItem(item->GetContainerId())};
 
                 if (!cont) {
@@ -1108,8 +1113,7 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
     DrawOrderType draw_order {MapSpriteList::GetItemDrawOrder(*item)};
     int8_t sub_layer {item->GetDrawOrderSubLayer()};
 
-    // A standing item with sprite geometry is drawn as clipped strips, each ordered and lit by its own hex
-    // but placed at the origin screen position, so the strips join into the full sprite
+    // Strips sort by their own hex but meet at the same light sample and share the item's screen origin
     vector<ItemStrip> strips {};
 
     if (!extra_draw) {
@@ -1120,8 +1124,24 @@ void MapView::DrawHexItem(ptr<ItemHexView> item, ptr<Field> field, mpos hex, boo
         for (size_t i {0}; i < strips.size(); i++) {
             const ItemStrip& strip {strips[i]};
             auto strip_spr {i == 0 ? item->AddSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset) : item->AddExtraSprite(target_sprites, draw_order, strip.Hex, sub_layer, &field->Offset)};
-            strip_spr->SetClipX(strip.Left, strip.Right);
+
+            optional<mpos> left {};
+            optional<mpos> right {};
+
+            if (i > 0) {
+                left = strips[i - 1].Hex;
+            }
+
+            if (i + 1 < strips.size()) {
+                right = strips[i + 1].Hex;
+            }
+
+            strip_spr->SetClipX(strip.Left, strip.Right, left, right);
             strip_spr->SetItemOwner(item, false);
+
+            if (!item->GetNoLightInfluence() && draw_order >= DrawOrderType::PreLight) {
+                SetupSpriteLight(strip_spr, item->GetCorner());
+            }
 
             AddSpriteToChain(field, strip_spr);
         }
@@ -2402,34 +2422,77 @@ void MapView::CalculateHexLight(ptr<Field> field)
 void MapView::SetupSpriteLight(ptr<MapSprite> mspr, CornerType corner)
 {
     mpos hex {mspr->GetHex()};
+    optional<mpos> left {mspr->GetStripLightLeftHex()};
+    optional<mpos> right {mspr->GetStripLightRightHex()};
 
-    if (hex.x < 1 || hex.x >= _mapSize.width - 1 || hex.y < 1 || hex.y >= _mapSize.height - 1) {
+    if (!left && !right && (hex.x < 1 || hex.x >= _mapSize.width - 1 || hex.y < 1 || hex.y >= _mapSize.height - 1)) {
         mspr->SetLight(nullptr, nullptr, nullptr);
         return;
     }
 
-    // Fields are written here so that the sprite keeps the addresses a later light change updates
-    auto light_at {[this, hex](int32_t ox, int32_t oy) -> ptr<const ucolor> {
-        mpos light_hex {numeric_cast<mcoord_t>(hex.x + ox), numeric_cast<mcoord_t>(hex.y + oy)};
+    // Both sides of a cut average the same two live fields. Only open edges follow the item corner
+    auto light_at {[this, hex](optional<mpos> neighbour, int32_t ox, int32_t oy) -> ptr<const ucolor> {
+        if (neighbour) {
+            return &_hexField->GetCellForWriting(*neighbour)->Light;
+        }
+
+        ipos32 pos {hex.x + ox, hex.y + oy};
+        mpos light_hex {_mapSize.is_valid_pos(pos) ? _mapSize.from_raw_pos(pos) : hex};
         return &_hexField->GetCellForWriting(light_hex)->Light;
     }};
+
+    ptr<const ucolor> center {&_hexField->GetCellForWriting(hex)->Light};
 
     switch (corner) {
     case CornerType::EastWest:
     case CornerType::East:
-        mspr->SetLight(light_at(0, 0), light_at(-1, 0), light_at(1, 0));
+        mspr->SetLight(center, light_at(right, -1, 0), light_at(left, 1, 0));
         break;
     case CornerType::NorthSouth:
     case CornerType::West:
-        mspr->SetLight(light_at(0, 0), light_at(0, 1), light_at(0, -1));
+        mspr->SetLight(center, light_at(right, 0, 1), light_at(left, 0, -1));
         break;
     case CornerType::South:
-        mspr->SetLight(light_at(0, 0), light_at(-1, 0), light_at(0, -1));
+        mspr->SetLight(center, light_at(right, -1, 0), light_at(left, 0, -1));
         break;
     case CornerType::North:
-        mspr->SetLight(light_at(0, 0), light_at(0, 1), light_at(1, 0));
+        mspr->SetLight(center, light_at(right, 0, 1), light_at(left, 1, 0));
         break;
     }
+}
+
+void MapView::SetupSpriteLightRow(ptr<MapSprite> mspr)
+{
+    constexpr int32_t column {GameSettings::MAP_HEX_WIDTH};
+    mpos hex {mspr->GetHex()};
+
+    if (!mspr->GetSprite() || !mspr->GetLight()) {
+        return;
+    }
+
+    irect32 rect {mspr->GetDrawRect()};
+    int32_t left {rect.x - mspr->GetGroundCenterX()};
+    int32_t right {left + rect.width};
+
+    // The base light of one hex and its neighbours is enough for a picture two hexes wide
+    if (rect.width <= column * 2) {
+        return;
+    }
+
+    auto floor_column {[](int32_t x) noexcept -> int32_t { return x >= 0 ? x / column : -((-x + column - 1) / column); }};
+    int32_t first {floor_column(left)};
+    int32_t last {floor_column(right - 1) + 1};
+    ipos32 hex_pos {GeometryHelper::GetHexPos(hex)};
+    vector<ptr<const ucolor>> light_row {};
+    light_row.reserve(numeric_cast<size_t>(last - first + 1));
+
+    for (int32_t i {first}; i <= last; i++) {
+        ipos32 raw_hex {GeometryHelper::GetHexPosCoord(ipos32 {hex_pos.x + i * column, hex_pos.y})};
+        mpos light_hex {_mapSize.is_valid_pos(raw_hex) ? _mapSize.from_raw_pos(raw_hex) : hex};
+        light_row.emplace_back(&_hexField->GetCellForWriting(light_hex)->Light);
+    }
+
+    mspr->SetLightRow(std::move(light_row), first);
 }
 
 void MapView::LightFanToPrimitves(ptr<const LightSource> ls, vector<PrimitivePoint>& points) const
@@ -2835,12 +2898,75 @@ void MapView::AddSpriteToChain(ptr<Field> field, ptr<MapSprite> mspr)
     }
 }
 
+auto MapView::GetGroundBandFloor(mpos hex, int32_t first_shift, irect32 picture_rect) const -> int32_t
+{
+    // A foot of one row belongs to every standing picture, so only a longer one is a surface to lie on
+    constexpr int32_t min_foot_rows {2};
+    constexpr int32_t reach_columns {8};
+    constexpr int32_t probe_step {GameSettings::MAP_HEX_WIDTH / 4};
+    constexpr int32_t line {GameSettings::MAP_HEX_LINE_HEIGHT};
+
+    ipos32 hex_pos {GeometryHelper::GetHexPos(hex)};
+    int32_t probe_left {std::max(picture_rect.x, -GameSettings::MAP_HEX_WIDTH)};
+    int32_t probe_right {std::min(picture_rect.x + picture_rect.width, GameSettings::MAP_HEX_WIDTH)};
+
+    auto is_foot_under_picture {[&](ptr<const ItemHexView> item, int32_t item_shift) -> bool {
+        auto spr {item->GetSprite()};
+
+        // Pictures with sprite geometry are cut into strips that already sort by the hexes they stand on
+        if (!spr || !item->GetStatic() || MapSpriteList::GetItemDrawOrder(*item) != DrawOrderType::Item || item->GetAlwaysHideSprite() || item->GetHideSprite() || _engine->GetSpriteGeometry(item->GetPicMap())) {
+            return false;
+        }
+
+        irect32 item_rect {item->GetPictureRect(GeometryHelper::GetHexPos(item->GetHex()) - hex_pos)};
+
+        for (int32_t shift {item_shift + min_foot_rows}; shift <= 0; shift++) {
+            int32_t y {shift * line + (GameSettings::MAP_HEX_HEIGHT - line) / 2};
+
+            for (int32_t x {probe_left}; x < probe_right; x += probe_step) {
+                if (_engine->SprMngr.SpriteHitTest(spr, ipos32 {x - item_rect.x, y - item_rect.y})) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }};
+
+    // The nearest row wins, because raising above it covers every farther one
+    for (int32_t shift {-min_foot_rows}; shift >= first_shift; shift--) {
+        for (int32_t i {-reach_columns}; i <= reach_columns; i++) {
+            int32_t row_offset {(shift & 1) != 0 ? GameSettings::MAP_HEX_WIDTH / 2 : 0};
+            ipos32 raw_hex {GeometryHelper::GetHexPosCoord(ipos32 {hex_pos.x + i * GameSettings::MAP_HEX_WIDTH + row_offset, hex_pos.y + shift * line})};
+
+            if (!_mapSize.is_valid_pos(raw_hex)) {
+                continue;
+            }
+
+            for (ptr<const ItemHexView> item : _hexField->GetCellForReading(_mapSize.from_raw_pos(raw_hex)).OriginItems) {
+                if (is_foot_under_picture(item, shift)) {
+                    return shift + 1;
+                }
+            }
+        }
+    }
+
+    return first_shift;
+}
+
 // Every ground row of the picture becomes a band that sorts with the standing sprites of that row; all bands keep the
 // origin hex, so light, depth and the entity hex queries stay those of the whole picture
 void MapView::AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHexView> item_owner, ptr<MapSprite> origin, ptr<Field> field, mpos hex, int8_t sub_layer, bool hit_test_when_hidden)
 {
     auto [first_shift, last_shift] {origin->GetGroundBandShifts(_mapSize)};
-    origin->SetGroundBand(0, first_shift, last_shift);
+    int32_t floor_shift {first_shift};
+
+    if (first_shift < 0) {
+        irect32 picture_rect {view->GetPictureRect({})};
+        floor_shift = GetGroundBandFloor(hex, first_shift, picture_rect);
+    }
+
+    origin->SetGroundBand(0, first_shift, last_shift, 0);
 
     for (int32_t row_shift {first_shift}; row_shift <= last_shift; row_shift++) {
         if (row_shift == 0) {
@@ -2848,7 +2974,7 @@ void MapView::AddGroundBands(MapSpriteList& list, ptr<HexView> view, nptr<ItemHe
         }
 
         auto band {view->AddExtraSprite(list, origin->GetDrawOrder(), hex, sub_layer, &field->Offset)};
-        band->SetGroundBand(row_shift, first_shift, last_shift);
+        band->SetGroundBand(row_shift, first_shift, last_shift, std::max(row_shift, floor_shift));
 
         if (item_owner) {
             band->SetItemOwner(item_owner, hit_test_when_hidden);
@@ -4271,6 +4397,11 @@ auto MapView::GetItemAtScreen(ipos32 screen_pos, bool& item_egg, int32_t extra_r
             nptr<ItemHexView> item {mspr->GetItemOwner()};
 
             if (!item || ((mspr->IsHidden() || item->IsFullyTransparent()) && !mspr->IsItemHitTestWhenHidden())) {
+                continue;
+            }
+
+            // An item that has left the map only fades out and lets the click through
+            if (item->IsFinishing()) {
                 continue;
             }
 

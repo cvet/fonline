@@ -108,7 +108,7 @@ auto Item::GetInnerItem(ident_t item_id) noexcept -> nptr<Item>
     return nullptr;
 }
 
-auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
+auto Item::GetInnerItems() -> vector<ptr<Item>>
 {
     vector<ptr<Item>> result {};
 
@@ -119,9 +119,24 @@ auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
     result.reserve(_innerItems->size());
 
     for (auto& item : *_innerItems) {
-        if (stack_id.empty() || item->GetContainerStack() == stack_id) {
-            result.emplace_back(item);
-        }
+        result.emplace_back(item);
+    }
+
+    return result;
+}
+
+auto Item::GetInnerItems() const -> vector<ptr<const Item>>
+{
+    vector<ptr<const Item>> result {};
+
+    if (!_innerItems) {
+        return result;
+    }
+
+    result.reserve(_innerItems->size());
+
+    for (const auto& item : *_innerItems) {
+        result.emplace_back(item);
     }
 
     return result;
@@ -130,34 +145,6 @@ auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
 auto Item::HasInnerItems() const noexcept -> bool
 {
     return _innerItems && !_innerItems->empty();
-}
-
-auto Item::GetAllInnerItems() -> vector<ptr<Item>>
-{
-    FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
-
-    vector<ptr<Item>> result {};
-    result.reserve(_innerItems->size());
-
-    for (auto& item : *_innerItems) {
-        result.emplace_back(item);
-    }
-
-    return result;
-}
-
-auto Item::GetAllInnerItems() const -> vector<ptr<const Item>>
-{
-    FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
-
-    vector<ptr<const Item>> result {};
-    result.reserve(_innerItems->size());
-
-    for (const auto& item : *_innerItems) {
-        result.emplace_back(item);
-    }
-
-    return result;
 }
 
 auto Item::TakeAllInnerItems() -> vector<refcount_ptr<Item>>
@@ -191,19 +178,17 @@ void Item::SetItemToContainer(ptr<Item> item)
     item->SetContainerId(GetId());
 }
 
-auto Item::AddItemToContainer(ptr<Item> item, const any_t& stack_id) -> ptr<Item>
+auto Item::AddItemToContainer(ptr<Item> item) -> ptr<Item>
 {
     EnsureEntitySynced(item);
 
     ValidateCanContain(item);
-    // The new holder refuses such an item too, but only after the stack id is written
     FO_VERIFY_AND_THROW(!item->GetParent(), "Item has not left its holder yet", GetId(), item->GetId());
 
     if (!_innerItems) {
         _innerItems.emplace();
     }
 
-    item->SetContainerStack(stack_id);
     SetItemToContainer(item);
 
     // The restore index lists items that have their own records; promotion lists a temporary one
@@ -233,7 +218,6 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     item->SetParent(nullptr);
     item->SetOwnership(ItemOwnership::Nowhere);
     item->SetContainerId({});
-    item->SetContainerStack({});
 
     if (item->IsPersistent()) {
         auto inner_item_ids {GetInnerItemIds()};
@@ -246,23 +230,15 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     }
 }
 
-auto Item::IsInPublicSlot() const noexcept -> bool
-{
-    return IsSlotSet(_engine->Settings->Critter.CritterSlotEnabled) && IsSlotSet(_engine->Settings->Critter.CritterSlotSendData);
-}
-
-auto Item::IsSlotSet(const vector<bool>& slots) const noexcept -> bool
-{
-    size_t slot_num {static_cast<size_t>(GetCritterSlot())};
-
-    return slot_num < slots.size() && slots[slot_num];
-}
-
 auto Item::CanSendItem(bool as_public) const noexcept -> bool
 {
+    if (GetHidden()) {
+        return false;
+    }
+
     switch (GetOwnership()) {
     case ItemOwnership::CritterInventory:
-        if (!IsSlotSet(_engine->Settings->Critter.CritterSlotEnabled) || (as_public && !IsInPublicSlot())) {
+        if (as_public && !_engine->Hooks.CheckInventoryItemVisibility(this)) {
             return false;
         }
         break;
@@ -271,10 +247,6 @@ auto Item::CanSendItem(bool as_public) const noexcept -> bool
     case ItemOwnership::ItemContainer:
         return false;
     default:
-        return false;
-    }
-
-    if (GetHidden()) {
         return false;
     }
 
@@ -295,9 +267,15 @@ void Item::SetMultihexEntries(vector<mpos> entries)
     }
 }
 
+StaticItem::StaticItem(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoItem> proto, nptr<const Properties> props, hstring source_map) noexcept :
+    Item(engine, id, proto, props),
+    _sourceMap {source_map}
+{
+}
+
 void StaticItem::LockForPropertyAccess()
 {
-    throw ScriptException("Static item is shared by every copy of its map and cannot be changed", GetName(), GetId());
+    throw ScriptException("Static item is shared between maps and cannot be changed", GetId(), GetProtoId());
 }
 
 auto MakeMutableScriptHandle(ptr<const StaticItem> item) noexcept -> ptr<StaticItem>

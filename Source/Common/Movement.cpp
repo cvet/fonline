@@ -6,21 +6,9 @@
 FO_BEGIN_NAMESPACE
 
 static constexpr timespan MIN_MOVEMENT_DURATION {std::chrono::nanoseconds {100}};
-static constexpr timespan MOVEMENT_OFFSET_RESCALE_RESOLUTION {std::chrono::milliseconds {1}};
-static constexpr timespan MOVEMENT_DURATION_RESCALE_RESOLUTION {std::chrono::nanoseconds {1}};
-static constexpr size_t NEXT_HEX_TIME_SEARCH_ITERATIONS {20};
+static constexpr size_t STEP_TIME_SEARCH_ITERATIONS {20};
 
-static auto RescaleMovementTime(timespan time, uint16_t speed, uint16_t new_speed, timespan resolution) -> timespan
-{
-    int64_t numerator {speed};
-    int64_t divisor {checked_mul(numeric_cast<int64_t>(new_speed), resolution.nanoseconds())};
-
-    int64_t whole {checked_mul(time.nanoseconds() / divisor, numerator)};
-    int64_t remainder {(time.nanoseconds() % divisor) * numerator};
-    int64_t units {checked_add(whole, (remainder + divisor / 2) / divisor)};
-
-    return timespan {checked_mul(units, resolution.nanoseconds())};
-}
+static auto EvaluateWalkedPart(ipos32 start_offset, ipos32 segment_offset, ipos32 end_offset, float32_t normalized_dist) -> float64_t;
 
 MovingContext::MovingContext(msize map_size, uint16_t speed, vector<mdir> steps, vector<uint16_t> control_steps, nanotime start_time, timespan offset_time, mpos start_hex, ipos16 start_hex_offset, ipos16 end_hex_offset) :
     _mapSize {map_size},
@@ -34,13 +22,8 @@ MovingContext::MovingContext(msize map_size, uint16_t speed, vector<mdir> steps,
     _endHexOffset {end_hex_offset}
 {
     _elapsedTime = std::max(offset_time, timespan::zero);
+    _enteredHex = start_hex;
     RecalculateMetrics();
-}
-
-MovingContext::MovingContext(msize map_size, uint16_t speed, vector<mdir> steps, vector<uint16_t> control_steps, nanotime start_time, timespan offset_time, mpos start_hex, ipos16 start_hex_offset, ipos16 end_hex_offset, timespan whole_time) :
-    MovingContext(map_size, speed, std::move(steps), std::move(control_steps), start_time, offset_time, start_hex, start_hex_offset, end_hex_offset)
-{
-    _wholeTime = std::max(whole_time, MIN_MOVEMENT_DURATION);
 }
 
 MovingContext::MovingContext(const MovingContext& other) :
@@ -56,7 +39,11 @@ MovingContext::MovingContext(const MovingContext& other) :
     _wholeTime {other._wholeTime},
     _wholeDist {other._wholeDist},
     _elapsedTime {other._elapsedTime},
+    _enteredSteps {other._enteredSteps},
+    _enteredHex {other._enteredHex},
     _leaseTime {other._leaseTime},
+    _leaseWaitTime {other._leaseWaitTime},
+    _speedChangeTime {other._speedChangeTime},
     _completed {other._completed},
     _completeReason {other._completeReason},
     _startHexOffset {other._startHexOffset},
@@ -91,13 +78,33 @@ auto MovingContext::GetRuntimeElapsedTime(nanotime current_time) const noexcept 
     return runtime_elapsed;
 }
 
+auto MovingContext::GetUnheldElapsedTime(nanotime current_time) const noexcept -> timespan
+{
+    return std::max(current_time - _startTime + _offsetTime, timespan::zero) + _leaseWaitTime;
+}
+
+auto MovingContext::GetRecordedTime(nanotime current_time) const noexcept -> timespan
+{
+    timespan unheld_time {GetUnheldElapsedTime(current_time)};
+
+    return _speedChangeTime ? std::min(unheld_time, current_time - _speedChangeTime) : unheld_time;
+}
+
+auto MovingContext::GetElapsedTimeBefore(nanotime current_time, timespan ago) const noexcept -> timespan
+{
+    timespan last_time {_leaseTime > timespan::zero ? std::min(_leaseTime, _wholeTime) : _wholeTime};
+
+    return std::clamp(GetUnheldElapsedTime(current_time) - ago, timespan::zero, last_time);
+}
+
 // The time a plan spends waiting at its lease is taken out of its clock, so a longer lease resumes it where it stood
-auto MovingContext::HoldAtLease(nanotime current_time) -> timespan
+auto MovingContext::HoldAtLease(nanotime current_time) noexcept -> timespan
 {
     timespan clock_elapsed {std::max(current_time - _startTime + _offsetTime, timespan::zero)};
 
     if (_leaseTime > timespan::zero && clock_elapsed > _leaseTime) {
         _offsetTime -= clock_elapsed - _leaseTime;
+        _leaseWaitTime += clock_elapsed - _leaseTime;
         return _leaseTime;
     }
 
@@ -158,10 +165,13 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
 
         if ((normalized_time < 1.0f && dist_pos >= cur_dist && dist_pos <= cur_dist + clamped_dist) || (normalized_time == 1.0f && i == _controlSteps.size() - 1)) {
             float32_t normalized_dist {std::clamp((dist_pos - cur_dist) / clamped_dist, 0.0f, 1.0f)};
+            ipos32 start_offset {control_step_begin == 0 ? ipos32(_startHexOffset) : ipos32 {}};
+            ipos32 end_offset {i == _controlSteps.size() - 1 ? ipos32(_endHexOffset) : ipos32 {}};
+            float64_t walked_part {normalized_time < 1.0f ? EvaluateWalkedPart(start_offset, segment_offset, end_offset, normalized_dist) : 1.0};
 
-            int32_t step_index {control_step_begin + iround<int32_t>(normalized_dist * numeric_cast<float32_t>(_controlSteps[i] - control_step_begin))};
-            FO_VERIFY_AND_THROW(step_index >= numeric_cast<int32_t>(control_step_begin), "Interpolated movement step is before the current control-step segment", step_index, control_step_begin, _controlSteps[i], normalized_dist);
-            FO_VERIFY_AND_THROW(step_index <= numeric_cast<int32_t>(_controlSteps[i]), "Interpolated movement step is after the current control-step segment", step_index, control_step_begin, _controlSteps[i], normalized_dist);
+            int32_t step_index {control_step_begin + iround<int32_t>(walked_part * numeric_cast<float64_t>(_controlSteps[i] - control_step_begin))};
+            FO_VERIFY_AND_THROW(step_index >= numeric_cast<int32_t>(control_step_begin), "Interpolated movement step is before the current control-step segment", step_index, control_step_begin, _controlSteps[i], walked_part);
+            FO_VERIFY_AND_THROW(step_index <= numeric_cast<int32_t>(_controlSteps[i]), "Interpolated movement step is after the current control-step segment", step_index, control_step_begin, _controlSteps[i], walked_part);
 
             mpos current_hex {next_start_hex};
 
@@ -173,7 +183,9 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
             raw_progress.Hex = current_hex;
             raw_progress.SegmentStartHex = next_start_hex;
             raw_progress.SegmentOffset = segment_offset;
+            raw_progress.FirstSegment = control_step_begin == 0;
             raw_progress.NormalizedDist = normalized_dist;
+            raw_progress.WalkedSteps = numeric_cast<size_t>(step_index);
             raw_progress.Completed = normalized_time == 1.0f;
             raw_progress.Found = true;
             return raw_progress;
@@ -181,6 +193,7 @@ auto MovingContext::EvaluateRawProgress(timespan elapsed_time) const -> MovingRa
 
         cur_dist += clamped_dist;
         raw_progress.Hex = segment_end_hex;
+        raw_progress.WalkedSteps = _controlSteps[i];
         control_step_begin = _controlSteps[i];
         next_start_hex = segment_end_hex;
     }
@@ -192,25 +205,31 @@ void MovingContext::ChangeSpeed(uint16_t speed, nanotime current_time)
 {
     FO_VERIFY_AND_THROW(_speed != 0 && speed != 0, "Speed must be non-zero");
 
-    timespan new_offset_time {RescaleMovementTime(_elapsedTime, _speed, speed, MOVEMENT_OFFSET_RESCALE_RESOLUTION)};
-    timespan new_whole_time {std::max(RescaleMovementTime(_wholeTime, _speed, speed, MOVEMENT_DURATION_RESCALE_RESOLUTION), MIN_MOVEMENT_DURATION)};
-    timespan new_lease_time {_leaseTime > timespan::zero ? RescaleMovementTime(_leaseTime, _speed, speed, MOVEMENT_DURATION_RESCALE_RESOLUTION) : timespan::zero};
+    timespan new_elapsed_time {RescaleMovementTime(_elapsedTime, _speed, speed)};
+    timespan new_offset_time {RescaleMovementTime(GetRuntimeElapsedTime(current_time), _speed, speed)};
+    timespan new_whole_time {std::max(RescaleMovementTime(_wholeTime, _speed, speed), MIN_MOVEMENT_DURATION)};
+    timespan new_lease_time {_leaseTime > timespan::zero ? RescaleMovementTime(_leaseTime, _speed, speed) : timespan::zero};
+
+    // The clock starts anew from here, so the wait it has not settled yet is settled first
+    (void)HoldAtLease(current_time);
 
     _wholeTime = new_whole_time;
     _leaseTime = new_lease_time;
     _startTime = current_time;
     _offsetTime = new_offset_time;
-    _elapsedTime = std::max(_offsetTime, timespan::zero);
+    _elapsedTime = new_elapsed_time;
     _speed = speed;
+    _speedChangeTime = current_time;
 }
 
-void MovingContext::SetLeaseTime(timespan lease_time, nanotime current_time)
+auto MovingContext::SetLeaseTime(timespan lease_time, nanotime current_time) -> timespan
 {
     FO_VERIFY_AND_THROW(lease_time >= timespan::zero, "Movement lease must not be negative", lease_time);
 
     // The wait under the old lease is settled first, so a longer lease resumes from where the plan stood
     (void)HoldAtLease(current_time);
     _leaseTime = lease_time;
+    return std::exchange(_leaseWaitTime, timespan::zero);
 }
 
 // The plan runs ahead by the given time from the next time update on: a late plan catching up with where it would be
@@ -219,6 +238,48 @@ void MovingContext::FastForward(timespan time)
     FO_VERIFY_AND_THROW(time >= timespan::zero, "Movement can only be fast-forwarded", time.milliseconds());
 
     _offsetTime += time;
+}
+
+void MovingContext::SetElapsedTime(timespan elapsed_time)
+{
+    FO_VERIFY_AND_THROW(elapsed_time >= timespan::zero && elapsed_time <= _wholeTime, "Movement progress is outside its route", elapsed_time.milliseconds(), _wholeTime.milliseconds());
+
+    _elapsedTime = elapsed_time;
+}
+
+auto MovingContext::SetEnteredHex(mpos hex) -> bool
+{
+    size_t walked_steps {EvaluateRawProgress(_elapsedTime).WalkedSteps};
+    optional<size_t> entered_steps {};
+    size_t entered_steps_away {};
+    mpos route_hex {_startHex};
+
+    for (size_t i {0}; i <= _steps.size(); i++) {
+        if (i != 0) {
+            bool move_ok {GeometryHelper::MoveHexByDir(route_hex, _steps[i - 1], _mapSize)};
+            FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+        }
+
+        size_t steps_away {i > walked_steps ? i - walked_steps : walked_steps - i};
+
+        if (route_hex == hex && (!entered_steps.has_value() || steps_away < entered_steps_away)) {
+            entered_steps = i;
+            entered_steps_away = steps_away;
+        }
+    }
+
+    if (!entered_steps.has_value()) {
+        return false;
+    }
+
+    _enteredSteps = entered_steps.value();
+    _enteredHex = hex;
+    return true;
+}
+
+void MovingContext::SetWholeTime(timespan whole_time)
+{
+    _wholeTime = std::max(whole_time, MIN_MOVEMENT_DURATION);
 }
 
 void MovingContext::Complete(MovingState reason) noexcept
@@ -392,10 +453,148 @@ auto MovingContext::EvaluateProgress(mpos current_hex) const -> MovingProgress
     return BuildProgress(EvaluateRawProgress(_elapsedTime), current_hex);
 }
 
+auto MovingContext::EvaluateProgressAt(timespan elapsed_time) const -> MovingProgress
+{
+    auto raw_progress {EvaluateRawProgress(elapsed_time)};
+    return BuildProgress(raw_progress, raw_progress.Hex);
+}
+
+auto MovingContext::EvaluateNearestHexPlace(mpos hex, timespan elapsed_time) const -> optional<MovingHexPlace>
+{
+    timespan place_time {std::clamp(elapsed_time, timespan::zero, _wholeTime)};
+    auto progress {EvaluateProgressAt(place_time)};
+    mpos drawn_hex {progress.Hex};
+    ipos16 drawn_offset {progress.HexOffset};
+
+    if (GeometryHelper::NormalizeHexOffset(drawn_hex, drawn_offset, _mapSize) && drawn_hex == hex) {
+        return MovingHexPlace {.PlanTime = place_time, .HexOffset = drawn_offset, .WalkedSteps = progress.WalkedSteps};
+    }
+
+    size_t walked_steps {progress.WalkedSteps};
+    size_t place_steps {walked_steps};
+    optional<size_t> last_visit {};
+    optional<size_t> next_visit {};
+    mpos route_hex {_startHex};
+
+    for (size_t i {0}; i <= _steps.size() && !next_visit.has_value(); i++) {
+        if (i != 0) {
+            bool move_ok {GeometryHelper::MoveHexByDir(route_hex, _steps[i - 1], _mapSize)};
+            FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+        }
+
+        if (route_hex == hex) {
+            (i <= walked_steps ? last_visit : next_visit) = i;
+        }
+    }
+
+    if (!last_visit.has_value() && !next_visit.has_value()) {
+        return std::nullopt;
+    }
+
+    // Outside the hex by then: the edge the route left it over last or enters it over next, whichever is nearer in time
+    if (last_visit != walked_steps) {
+        optional<timespan> left_time {};
+        optional<timespan> enter_time {};
+
+        if (last_visit.has_value()) {
+            left_time = FindStepTime(last_visit.value() + 1, timespan::zero, place_time);
+        }
+        if (next_visit.has_value()) {
+            enter_time = FindStepTime(next_visit.value(), place_time, _wholeTime);
+        }
+
+        bool left_nearer {left_time.has_value() && (!enter_time.has_value() || place_time - left_time.value() <= enter_time.value() - place_time)};
+        place_time = left_nearer ? left_time.value() : enter_time.value();
+        place_steps = left_nearer ? last_visit.value() : next_visit.value();
+    }
+
+    return MovingHexPlace {.PlanTime = place_time, .HexOffset = BuildProgress(EvaluateRawProgress(place_time), hex).HexOffset, .WalkedSteps = place_steps};
+}
+
+auto MovingContext::EvaluateHexPlaceBeside(mpos hex, timespan elapsed_time) const -> optional<MovingHexPlace>
+{
+    auto progress {EvaluateProgressAt(EvaluateNearestPlace(hex, {}, elapsed_time).PlanTime)};
+
+    if (GeometryHelper::GetDistance(progress.Hex, hex) != 1) {
+        return std::nullopt;
+    }
+
+    // The nearest place of the line to the middle of the hex lies in the hex when the line cuts it and beside it otherwise
+    ipos32 line_offset {GeometryHelper::GetHexOffset(hex, progress.Hex) + ipos32(progress.HexOffset)};
+    ipos16 hex_offset {GeometryHelper::ClampHexOffset(hex, line_offset)};
+    auto nearest_place {EvaluateNearestPlace(hex, hex_offset, elapsed_time)};
+
+    return MovingHexPlace {.PlanTime = nearest_place.PlanTime, .AwayTime = nearest_place.AwayTime, .HexOffset = hex_offset, .WalkedSteps = progress.WalkedSteps};
+}
+
+// Measured on the drawn line of the route: its hexes only round that line, and neither a stop nor a turn waits for a
+// hex to be crossed
+auto MovingContext::EvaluateNearestPlace(mpos hex, ipos16 hex_offset, timespan elapsed_time) const -> MovingNearestPlace
+{
+    ValidateRuntimeState();
+
+    // Whole pixels are all a reported place is told in
+    constexpr float64_t equal_away_dist {2.0};
+
+    auto to_plane {[this](mpos at_hex, ipos16 at_offset) -> fpos<float64_t> {
+        ipos32 from_start {GeometryHelper::GetHexOffset(_startHex, at_hex)};
+        return {numeric_cast<float64_t>(from_start.x + at_offset.x), numeric_cast<float64_t>(from_start.y + at_offset.y) * numeric_cast<float64_t>(GeometryHelper::GetYProj())};
+    }};
+
+    fpos<float64_t> place {to_plane(hex, hex_offset)};
+    fpos<float64_t> segment_start {to_plane(_startHex, _startHexOffset)};
+    float64_t segment_start_dist {0.0};
+    float64_t least_away_dist {std::numeric_limits<float64_t>::max()};
+    vector<pair<float64_t, float64_t>> segment_places {}; // Nearest place of each segment: its distance along the route and from the given place
+    mpos control_hex {_startHex};
+    size_t step_index {0};
+
+    for (size_t i {0}; i < _controlSteps.size(); i++) {
+        for (; step_index < _controlSteps[i]; step_index++) {
+            bool move_ok {GeometryHelper::MoveHexByDir(control_hex, _steps[step_index], _mapSize)};
+            FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
+        }
+
+        fpos<float64_t> segment_end {to_plane(control_hex, i == _controlSteps.size() - 1 ? _endHexOffset : ipos16 {})};
+        fpos<float64_t> way {segment_end - segment_start};
+        fpos<float64_t> to_place {place - segment_start};
+        float64_t segment_dist {way.dist()};
+        float64_t nearest_part {segment_dist > 0.0 ? std::clamp((to_place.x * way.x + to_place.y * way.y) / (segment_dist * segment_dist), 0.0, 1.0) : 0.0};
+        float64_t away_dist {(to_place - way * nearest_part).dist()};
+
+        segment_places.emplace_back(segment_start_dist + segment_dist * nearest_part, away_dist);
+        least_away_dist = std::min(least_away_dist, away_dist);
+        segment_start_dist += segment_dist;
+        segment_start = segment_end;
+    }
+
+    float64_t elapsed_dist {segment_start_dist * std::clamp(elapsed_time.div<float64_t>(_wholeTime), 0.0, 1.0)};
+    pair<float64_t, float64_t> nearest {segment_places.front()};
+    bool found {};
+
+    for (const auto& segment_place : segment_places) {
+        if (segment_place.second > least_away_dist + equal_away_dist) {
+            continue;
+        }
+
+        if (!found || std::abs(segment_place.first - elapsed_dist) < std::abs(nearest.first - elapsed_dist)) {
+            nearest = segment_place;
+            found = true;
+        }
+    }
+
+    // The way aside is no part of the route and takes the time of the critter's speed, however short the route itself is
+    float64_t plan_time {nearest.first * numeric_cast<float64_t>(_wholeTime.nanoseconds()) / std::max(segment_start_dist, 0.0001)};
+    float64_t away_time {nearest.second * 1000000000.0 / numeric_cast<float64_t>(_speed)};
+
+    return MovingNearestPlace {.PlanTime = std::min(timespan {iround<int64_t>(plan_time)}, _wholeTime), .AwayTime = timespan {iround<int64_t>(away_time)}};
+}
+
 auto MovingContext::BuildProgress(const MovingRawProgress& raw_progress, mpos current_hex) const -> MovingProgress
 {
     MovingProgress progress {};
     progress.Hex = raw_progress.Hex;
+    progress.WalkedSteps = raw_progress.WalkedSteps;
     progress.Completed = raw_progress.Completed;
 
     if (!raw_progress.Found) {
@@ -404,7 +603,7 @@ auto MovingContext::BuildProgress(const MovingRawProgress& raw_progress, mpos cu
 
     auto&& [current_ox, current_oy] {GeometryHelper::GetHexOffset(raw_progress.SegmentStartHex, current_hex)};
 
-    if (raw_progress.SegmentStartHex == _startHex) {
+    if (raw_progress.FirstSegment) {
         current_ox -= _startHexOffset.x;
         current_oy -= _startHexOffset.y;
     }
@@ -425,32 +624,45 @@ void MovingContext::UpdateCurrentTime(nanotime current_time)
     _elapsedTime = HoldAtLease(current_time);
 }
 
-void MovingContext::UpdateCurrentTimeToNextHex(nanotime current_time, mpos current_hex)
+// Keep playback at its last sampled position. Repeated holds in the same frame defer no additional time
+auto MovingContext::HoldCurrentTime(nanotime current_time) -> timespan
+{
+    timespan deferred {std::max(HoldAtLease(current_time) - _elapsedTime, timespan::zero)};
+    _offsetTime -= deferred;
+    return deferred;
+}
+
+auto MovingContext::EnterNextHex(nanotime current_time) -> optional<mpos>
 {
     timespan runtime_elapsed {HoldAtLease(current_time)};
 
-    if (runtime_elapsed <= _elapsedTime) {
+    if (EvaluateRawProgress(runtime_elapsed).WalkedSteps <= _enteredSteps) {
         _elapsedTime = runtime_elapsed;
-        return;
+        return std::nullopt;
     }
 
-    if (EvaluateRawProgress(_elapsedTime).Hex != current_hex) {
-        _elapsedTime = runtime_elapsed;
-        return;
-    }
+    mpos next_hex {_enteredHex};
+    bool move_ok {GeometryHelper::MoveHexByDir(next_hex, _steps[_enteredSteps], _mapSize)};
+    FO_VERIFY_AND_THROW(move_ok, "Hex step moved past the map edge");
 
-    if (EvaluateRawProgress(runtime_elapsed).Hex == current_hex) {
-        _elapsedTime = runtime_elapsed;
-        return;
-    }
+    // The count of steps can jump past several at once or be ahead of the critter after a change of speed; a step it has
+    // passed already is made at once
+    _elapsedTime = FindStepTime(_enteredSteps + 1, std::min(_elapsedTime, runtime_elapsed), std::min(runtime_elapsed, _wholeTime));
+    _enteredSteps++;
+    _enteredHex = next_hex;
+    return next_hex;
+}
 
-    timespan low {_elapsedTime};
-    timespan high {std::min(runtime_elapsed, _wholeTime)};
+// The moment the plan has made the given number of steps, sought between one before it and one at or after it
+auto MovingContext::FindStepTime(size_t steps, timespan before_time, timespan after_time) const -> timespan
+{
+    timespan low {before_time};
+    timespan high {after_time};
 
-    for (size_t i {0}; i < NEXT_HEX_TIME_SEARCH_ITERATIONS; i++) {
+    for (size_t i {0}; i < STEP_TIME_SEARCH_ITERATIONS; i++) {
         timespan middle {low + timespan {(high - low).nanoseconds() / 2}};
 
-        if (EvaluateRawProgress(middle).Hex == current_hex) {
+        if (EvaluateRawProgress(middle).WalkedSteps < steps) {
             low = middle;
         }
         else {
@@ -458,7 +670,33 @@ void MovingContext::UpdateCurrentTimeToNextHex(nanotime current_time, mpos curre
         }
     }
 
-    _elapsedTime = std::min(high, runtime_elapsed);
+    return high;
+}
+
+// How much of the way between the centers of a segment's end hexes the drawn place has passed. A step is made half way
+// between two centers, or a plan begun behind its center would enter the next hex ahead of its own critter
+static auto EvaluateWalkedPart(ipos32 start_offset, ipos32 segment_offset, ipos32 end_offset, float32_t normalized_dist) -> float64_t
+{
+    // No plan has made a step before it sets off
+    if (normalized_dist <= 0.0f) {
+        return 0.0;
+    }
+
+    auto to_plane {[](float64_t x, float64_t y) -> fpos<float64_t> { return {x, y * numeric_cast<float64_t>(GeometryHelper::GetYProj())}; }};
+    float64_t passed {numeric_cast<float64_t>(normalized_dist)};
+    ipos32 way_offset {segment_offset + start_offset - end_offset};
+    fpos<float64_t> way {to_plane(numeric_cast<float64_t>(way_offset.x), numeric_cast<float64_t>(way_offset.y))};
+    fpos<float64_t> place {to_plane(numeric_cast<float64_t>(start_offset.x) + numeric_cast<float64_t>(segment_offset.x) * passed, numeric_cast<float64_t>(start_offset.y) + numeric_cast<float64_t>(segment_offset.y) * passed)};
+    float64_t way_dist {way.dist()};
+    fpos<float64_t> drawn_way {to_plane(numeric_cast<float64_t>(segment_offset.x), numeric_cast<float64_t>(segment_offset.y))};
+
+    // A segment that comes back to its first hex has no way between the two, and one drawn against that way would take
+    // back the steps it has made
+    if (way_dist <= 0.0 || drawn_way.x * way.x + drawn_way.y * way.y <= 0.0) {
+        return passed;
+    }
+
+    return std::clamp((place.x * way.x + place.y * way.y) / (way_dist * way_dist), 0.0, 1.0);
 }
 
 auto FindPathPrefixSteps(mpos start_hex, const vector<mdir>& steps, mpos hex, msize map_size, size_t max_steps) -> size_t
@@ -508,6 +746,18 @@ auto EvaluateMovementLeaseDuration(float64_t distance, uint16_t speed) -> timesp
     float64_t seconds {std::max(distance / speed, 0.000001)};
 
     return timespan {iround<int64_t>(seconds * 1000000000.0)};
+}
+
+auto RescaleMovementTime(timespan time, uint16_t speed, uint16_t new_speed) -> timespan
+{
+    FO_VERIFY_AND_THROW(new_speed != 0, "Speed must be non-zero");
+
+    int64_t numerator {speed};
+    int64_t divisor {new_speed};
+    int64_t whole {checked_mul(time.nanoseconds() / divisor, numerator)};
+    int64_t remainder {(time.nanoseconds() % divisor) * numerator};
+
+    return timespan {checked_add(whole, (remainder + divisor / 2) / divisor)};
 }
 
 void WriteMoveSyncTrace(string_view side, string_view event, synctime sync_time, string_view details)

@@ -8,13 +8,15 @@ permalink: /Docs/en/explanation/maps-and-movement.html
 
 # Maps, Movement, and Geometry
 
-Engine geometry/movement owners: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers and tests.
+A door can look open, still block a path and change state again before a critter arrives. Trace these decisions separately.
 
-For `.fomap` sections, placement identity/ownership, Mapper round-trips, side-specific baking and runtime materialization, see [Map Format](../how-to/content/map-format.md).
+1. The [map file](../how-to/content/map-format.md) places the item. Its [footprint](#item-direction-and-footprint) determines which cells the server and client index.
+2. [Blocking flags](#blocking-model) describe those cells. [Path finding](#path-finding) chooses a route for one body and one goal using the current flags.
+3. A [movement context](#movement-contexts) evaluates the route over time. Check how it finished before running the next action. The [NPC patrol recipe](../how-to/mechanics/npc-patrol.md) does this on the server.
 
 ## Ownership model
 
-Engine owns coordinate types, path algorithms, interpolation and file loading. Projects own maps, blockers, encounter rules and gameplay navigation/quests.
+The Engine provides coordinates, loading, search and interpolation in `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*` and `MapLoader.*`. The project decides who may open a door, when it changes the item's flags and how to handle a failed move.
 
 ## Coordinate and direction types
 
@@ -57,9 +59,9 @@ When combining center offsets with `GetHexMapPos`, apply that half-hex bias. `Ge
 `hdir` is compiled differently depending on `FO_GEOMETRY`:
 
 - `FO_GEOMETRY == 1` — six directions: north-east, east, south-east, south-west, west, north-west.
-- `FO_GEOMETRY == 2` — eight directions: the six above plus south and north.
+- `FO_GEOMETRY == 2` — eight directions in index order: north-east, east, south-east, south, south-west, west, north-west, north.
 
-`GameSettings::MAP_DIR_COUNT` participates in direction normalization. When changing geometry, inspect compile-time geometry settings, generated value types, path-finding tests, and any rendering code that projects map positions.
+For example, index `3` means south-west (210°) on a hex grid and south (180°) on a square grid. Check authored [`MultihexLines`](../how-to/content/prototype-format.md) when changing geometry. Their indices depend on `GameSettings::MAP_DIR_COUNT`. Review generated value types, path-finding tests and projection code too.
 
 `mdir` stores normalized angles and `hdir` stores discrete map directions. Use the shared conversion helpers when moving or reversing directions: square builds place the north direction at angle `0`, so hand-written angle bucketing must handle wraparound at `360`/`0`.
 
@@ -75,7 +77,7 @@ The map camera uses a world frame of `+X` right, `+Y` up, and `+Z` map-south, wi
 
 ## Geometry helper responsibilities
 
-`GeometryHelper` is a static utility class. It owns coordinate projection and directional math such as:
+`GeometryHelper` is a namespace. It owns coordinate projection and directional math such as:
 
 - map hex/tile to projected screen/map coordinate conversion: `GetHexPos()`, `GetHexPosCoord()`, `GetHexOffset()`;
 - hex/offset canonicalization: `NormalizeHexOffset()` rewrites a projected point to the nearest in-bounds hex plus a small local offset;
@@ -130,8 +132,7 @@ its center. The same hex and a blocked target both have length zero; the path
 and its reported length agree. `Test_ClientMapPaths.cpp` exercises these script
 exports with a real client map and multihex critter.
 
-For the coordinate overload, `GetPathLength(fromHex, toHex, cut)` also returns
-zero when both hexes are the same, including when `cut` is zero or negative.
+The client coordinate overloads in `Source/Scripting/ClientMapScriptMethods.cpp` have a shortcut. For identical hexes they return an empty path and length zero. For distinct **adjacent** hexes at `cut = 0`, both coordinate versions of `GetPath` return one direction and `GetPathLength` returns one, even across a blocker. The callback overload requires a callback but does not invoke it here. With positive `cut` the move is empty. With negative `cut` these adjacent cases disagree in the current implementation (empty path, length one). Use a nonnegative cut and the critter overload to preview actual clearance. The server checks its own map.
 
 For non-adjacent hexes, the client `Map.GetPath(fromHex, toHex, cut, gagCallback)`
 overload applies `cut` and the gag predicate in one native search. A permitted gag
@@ -139,15 +140,11 @@ may be crossed even when the ordinary physical route is blocked; a refused gag
 or a solid non-gag blocker still prevents that route. Cut zero reaches the exact
 target, a positive cut stops within the requested distance, and a start already
 within that distance needs no movement. Negative cut follows native zero-cut
-normalization. The existing adjacent-hex shortcut is unchanged. The native client
+normalization. The native client
 map tests exercise the exported callback, real script-function argument/return
 conversion and a complete wall barrier, separately from core path-finding tests.
 
-`MapManager::FindPathToAny()` builds an indexed target set and supplies it through `CheckTarget`,
-so a server caller can find the nearest reachable exact target with one search instead of launching a
-full path search for every candidate. The server script `Map.FindPathToAny(...)` overloads expose
-the same operation for a raw start hex or a critter and return both the selected target and route
-length through output arguments.
+On the server, `Map.GetPathLength` returns zero for both an already satisfied goal and a failed search. To distinguish them for **exact** targets, use `Map.FindPathToAny` with a nonempty list of in-bounds cells, even for one candidate. Check the boolean before reading the selected target. A start already in the list succeeds with length zero. Failure returns false and sets the length to zero. The critter overload takes its body size into account. `MapManager::FindPathToAny()` indexes candidates for one `CheckTarget` search. Route costs can make a farther cell cheaper to reach.
 
 For a set of targets that each needs a reachability answer rather than one chosen route,
 `PathFinding::FindReachable()` performs one breadth-first flood from `FromHex` and stops when
@@ -184,6 +181,17 @@ search returns `TooFar`; closing the whole reachable region returns `NoWay`.
 The engine caches each single-hex `CheckHex` answer, while multihex footprints
 are checked for the entry direction, so an actor can enter the same center hex
 from one side but not another.
+
+The step limit applies independently of cost. The first pass keeps only the
+cheapest route to each hex. Its answer stands unless the pass met an obstacle
+that costs extra and the limit cut a route that could have ended cheaper than
+the one found. If the first pass found no route, a second pass by steps alone
+tells whether any fits the limit. The last pass keeps every route that is
+cheaper or shorter than the others through the same hex. A detour that exceeds
+the limit therefore cannot displace a shorter route through an obstacle, and an
+ordinary request does not pay for the extra routes. The passes share the cached
+`CheckHex` answers. The `PathFindingCost` benchmark covers obstacles, a tight
+limit and multihex actors.
 
 After finding the cheapest goal, the search settles all equally cheap choices
 and backtracks along the straightest cheapest route. For equally cheap goals
@@ -228,14 +236,20 @@ distances. Behavior:
   snapped to the reached hex center. `MapView::FindPath` and `MapManager::FindPath` fill
   `FromHexOffset` from the supplied critter automatically.
 
-Callers supply `ToHexOffset` and consume `EndHexOffset` directly: on the client through
-`MapView::FindPath` plus the cut-aware `Critter.MoveToHex(hex, cut, hexOffset, speed)` script
-overload; on the server through `MapManager::FindPath` plus
-`Critter.MoveToHex(hex, cut, endHexOffset, speed)`. The resolved offset travels in the existing
-`SendCritterMove` end-offset field (a concrete `ipos16`), so client prediction and server
-authority stop at the same continuous point and there is no protocol change.
+Both movement requests clamp the target offset to half a hex on each axis. The client overload `Critter.MoveToHex(hex, cut, hexOffset, speed)` accepts `ipos32` and returns a nullable movement context. The corresponding server overload `Critter.MoveToHex(hex, cut, endHexOffset, speed, gagCallback)` accepts `ipos16` and returns a [context that may already be complete](#movement-contexts). The resolved `ipos16` travels in the `SendCritterMove` end-offset field.
 
 ## Blocking model
+
+Read these as the contribution of **one item** on each cell it covers. A shot blocker always blocks ordinary movement too.
+
+| `NoBlock` | `ShootThru` | Movement | Shots |
+| --- | --- | --- | --- |
+| `False` | `False` | Blocked | Blocked |
+| `True` | `False` | Blocked | Blocked |
+| `False` | `True` | Blocked | Allowed |
+| `True` | `True` | Allowed | Allowed |
+
+For example, open a passable door by setting both flags to `True`. If a path still fails, inspect overlapping footprints, static scenery, scroll boundaries and manual blocks. `StaticMap::ApplyItemToField`, `Map::RecacheHexFlags` and `MapView::RecacheHexFlags` apply the same item rule. Allowing an `IsGag` item in a path query only changes the search. Gameplay must still arrange passage.
 
 `HexBlockResult` expresses path-finding priority:
 
@@ -425,37 +439,109 @@ because that policy belongs to the project. A script checks the footprint itself
    from `map.GetCrittersOnHex` on the other hexes. Requiring `IsHexMovable` for
    every footprint hex is a stricter policy.
 
+## Item selection during generation
+
+The server fires `OnMapGenerate(map, staticItems, dynamicItems)` when it first
+fills a map and when it regenerates one, before spawning critters and dynamic
+items. The handler can remove, add or replace entries in both lists of immutable
+`StaticItem` templates. The map's critters are outside these lists. See
+[selecting placements](../how-to/content/map-format.md#selecting-placements).
+
+Each run starts with the map's own remaining baked static items and its full
+set of dynamic placements, including inventories and container contents. The
+server checks the placement kind, rejects null and duplicate entries and checks that
+items on the ground fit the map at their authored coordinates. Dynamic owner
+IDs are local to the source map. The server skips a child whose owner was never
+spawned. Omitted dynamic items never receive a live ID or run initialization.
+
+The handler only chooses. It runs with the map and its location covered, so it can
+read a choice stored on either of them. After the last handler the server clears
+the map and spawns the selection. Critters and items that a handler creates on the
+map are lost, so create extra content in `OnMapInit`. Regeneration does not fire
+`OnMapInit`; there, create it after `Map.Regenerate()` returns. While the handlers
+run, a map being regenerated still holds its old content.
+
+All maps of a prototype share the templates, so scripts can only read them.
+Property writes, `SetupScript`, `AddItem` and `MakePersistent` on a template
+throw. Templates may come from any loaded map, but not from its
+[runtime layer](#runtime-map-content): the server refuses such copies. A script
+that unloaded a donor map earlier with `Game.UnloadStaticMap` holds the last
+references to its templates and must keep them until the generation ends.
+
+The server checks both lists before it changes the map. The map's own static
+entries must come from the offered list, so an item removed earlier cannot
+return. An invalid selection throws from the call that started the generation.
+A regenerated map then keeps its content. A new map stays registered but empty.
+A location whose creation stops this way stays registered as well: none of its
+maps is initialized, and those filled earlier keep their content.
+`Location.Regenerate()` takes its maps in order and stops at the first invalid
+selection. If a handler throws, its own edits are dropped and generation
+continues with the lists it was given.
+
+Clearing a map runs exit and finish handlers. Critters and items that such a
+handler has destroyed or moved away are skipped. The call throws if a finish
+handler destroys the map or keeps filling it. A handler cannot start another
+generation of the same map from inside a running one: `Map.Regenerate()` throws
+there.
+
+Never destroy or regenerate the map from `OnMapCritterOut`, or from `OnItemFinish`
+of an item in an inventory or a container. The critter or the item is still
+attached there, so the call throws, or the server hangs or stops. Start a time
+event and do it there.
+
+Without a subscriber the server spawns the baked placements directly. Every
+subscriber costs one transfer of both lists to the script and back, so prefer one
+handler to several. With a subscriber, the caller of `Map.Regenerate()` must cover
+the location as well.
+
+Omitting a baked static item adds its ID to `Map.RemovedStaticItemIds`.
+[Permanent removals](#static-item-removal) survive regeneration and restoration.
+A later generation does not offer these items again.
+
+A static placement from another map enters the [runtime layer](#runtime-map-content)
+through `LoadRuntimeStaticItems` on the server. It keeps its coordinates and
+positive placement ID. Reserve distinct IDs across all additions and avoid
+the destination's baked IDs, including removed ones, and existing runtime IDs.
+Regeneration leaves runtime layers in place. To replace a previous addition,
+unload it with `Map.UnloadRuntimeStaticItems` before selecting its ID again.
+
+Project scripts must reproduce runtime loads on clients and reload them on the
+server after a restart. For a source rectangle at its original coordinates,
+use `Map.LoadRuntimeStaticItems(mapPid, sourceHex, sourceHex, sourceSize, 0)`.
+The call loads the entire rectangle. Neither restoring a saved map nor
+calling `Map.GenerateContent` explicitly fires `OnMapGenerate`.
+
 ## Static item removal
 
 Baked static items live in `StaticMap` (`Source/Server/StaticMap.h`), which `MapManager` keys by `ProtoMap` and shares across **every** live instance of that map. A map instance can still drop individual static items, and it does so without touching that shared data.
 
 Nobody changes the baked content after it was read, because every thread reads it without a lock. Native code gets it as `shared_ptr<const StaticMap>` and its items as `ptr<const StaticItem>`; `MakeMutableScriptHandle` (`Source/Server/Item.h`) makes the handle that a script receives. A static item cannot hold other items, and a script cannot change it: writing its properties, moving it, destroying it, making it persistent or giving it an init script throws.
 
-**Removal is one-way for the life of the map instance.** `RemovedStaticItemIds` only ever grows: scripts read the property but cannot write it, and its only writer, `Map::RemoveStaticItem()`, appends an id and never takes one out. Do not expect an item to reappear on maps players already have loaded — the live client path is only ever told to drop a static item, never to build one back. `MapManager::RegenerateMap()` regenerates map *content* and leaves removals in place; a map that needs its static layer whole again is a new map instance. Regeneration throws `Map content is brought in faster than it can be destroyed` when scripts keep bringing critters or items into the map while it destroys the old ones. The content of the proto map is then not created, and the map has to be regenerated once more.
+**Permanent removal lasts for the life of the map instance.** Both generation exclusions and `Map::RemoveStaticItem()` append to `RemovedStaticItemIds`. Scripts can read the property. `MapManager::RegenerateMap()` preserves all removals. A permanently removed item can appear again on a new map instance. Regeneration throws `Map content destruction made no progress` when scripts keep bringing critters or items into the map while it destroys the old ones. The content of the proto map is then not created, and the map has to be regenerated once more.
 
-The mechanics:
+The server uses the saved removal list when building the map's static fields.
 
-- `Map::RemovedStaticItemIds` (`Common PublicSync Persistent NoPostSetter`, without `Mutable`) is the stored list. It is the whole contract: persistence, client sync, and script visibility all follow from the property.
-- `Map` derives three caches from it in `RefreshRemovedStaticItems()` → `RebuildStaticOverlay()`: the removed-id set, a `vector` of the surviving static items, and a `StaticMap::Field` override for each hex a removed item covered. All three stay empty while the map keeps every baked item, so an untouched map reads the shared grid with no extra indirection.
-- `Map::RemoveStaticItem()` owns the append-only rule: it refuses a runtime static item, returns `false` for an id already in the list, and otherwise appends the id and rebuilds the caches itself.
-- `Map::GetStaticField()` returns the override when one exists, otherwise a non-empty field of the map's [runtime static items](#runtime-map-content), otherwise the shared cell. Every static query (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) and both blocking queries go through it, so a removed item is gone from movement, shooting, triggers, and lookup alike.
+- `Map::RemovedStaticItemIds` is stored as `Common PublicSync Persistent NoPostSetter` without `Mutable`.
+- `Map` builds an ID set from the list in `RefreshRemovedStaticItems()`. From this set `RebuildStaticOverlay()` builds a vector of surviving static items and `StaticMap::Field` overrides for affected hexes. An untouched map reads the shared grid directly.
+- `Map::RemoveStaticItem()` rejects runtime items, returns `false` for a baked item already removed, and otherwise appends the ID and rebuilds the caches.
+- `Map::GetStaticField()` starts from the shared cell. A cell with items or a scroll block gives way to its override when one exists. Any other cell has no override and gives way to the map's [runtime static items](#runtime-map-content). Every static query (`GetStaticItem`, `GetStaticItemOnHex`, `GetStaticItems`, `GetStaticItemsOnHex`, `GetStaticItemsInRadius`, `GetTriggerStaticItemsOnHex`, `IsTriggerStaticItemOnHex`) and both blocking queries go through it, so a removed item is gone from movement, shooting, triggers, and lookup alike.
 - `StaticMap::ForEachItemHex()` gives the hexes an item covers, and the private `StaticMap::ApplyItemToField()` adds an item to a field for the loader (`AddStaticItem()`), for the overlay rebuild (`BuildFieldWithout()`, `MergeFieldInto()`) and for unloading runtime static items (`RemoveStaticItems()`), so none of them can disagree about which hexes an item contributes to or what blocking it implies.
 - `StaticMap::Field::ScrollBlocked` exists for this rebuild. The loader's scroll-block pass writes `MoveBlocked` with no owning item, so an override rebuilt purely from the surviving items would silently open the map border; the rebuild seeds `MoveBlocked` from `ScrollBlocked` first.
 - Baked static items carry the `ident_t` their map file authored, read with the map's content on first use (`MapManager::ReadStaticMap()`); runtime static items carry that id plus their load's `idOffset`. That id is what `GetStaticItem()` looks up and what the client's `ItemHexView` carries; the removal list records baked ids only.
 
-`EntityManager::CallInit(Map, bool)` builds the overlay once per map — that hook covers both a freshly created map and one restored from the database. At runtime the list changes only through `RemoveStaticItem()`, which rebuilds the overlay after appending the id.
+`EntityManager::LoadMap()` applies the saved list before any script can look at the restored map, `OnLocationInit` included. A new map starts without removals, and its generation applies the selection before spawning any critters or dynamic items.
 
-On the client there are exactly two paths, and the map view holds no state of its own for this. `ContinueStaticDataLoading()` skips an id in the removed list outright, so the item is never constructed, fielded, drawn, or indexed — the record is still walked past, because the baked entries are variable length and the reader has no index to seek with. `ClientEngine::OnSetMapRemovedStaticItems` calls `MapView::ApplyStaticItemRemovals()`, which destroys the now-removed views through the ordinary `DestroyItems()` path. There is no third path: nothing on the client ever rebuilds a static item on a loaded map.
+On entry, `MapView::ContinueStaticDataLoading()` skips removed records before constructing any views for them. During play `ClientEngine::OnSetMapRemovedStaticItems` calls `MapView::ApplyStaticItemRemovals()`, which destroys newly removed views through `DestroyItems()`.
 
 ## Runtime map content
 
 A map instance can take in the content of other proto maps while it runs and give the static part back later. Projects use this to stream a large map in pieces, to compose a map from reusable parts or to place a prefab into a running map; which content goes where and when belongs to project scripts.
 
-- **Baked content on demand.** `MapManager::LoadFromResources()` only checks that every `.fomap-bin-server` has its proto map. `MapManager::GetStaticMap()` reads a proto map's baked content (`ReadStaticMap()`, on the requesting thread) when a map instance, `LoadRuntimeStaticItems`, `GenerateContent` or `Game.GetStaticItemsForProtoMap` first needs it, and caches it. The pending read is cached at once, so concurrent first requests for one map wait for a single read and share its result; a failed read is dropped and the next request reads the file again. `Game.LoadStaticMap(mapPid, asyncLoad)` and `Game.LoadStaticMaps(mapPids, asyncLoad)` read one or several maps ahead: on the calling thread when the flag is false, otherwise on worker threads (each with its own sync context), returning at once; a request for a map being read waits for its read, and `Game.IsStaticMapLoaded(mapPid)` reports a finished one. `ClearStaticMaps()` waits for background reads before the manager goes away. `Game.UnloadStaticMap(mapPid)` drops it from the cache and returns whether it is unloaded: false while it is being read or while a map instance of that proto exists, because an instance holds its proto's content for its whole life. Code that is still using the dropped content keeps it in memory until it is done. Because the content is read on demand, a damaged map file is reported on first use, not at startup.
+- **Baked content on demand.** `MapManager::LoadFromResources()` only checks that every `.fomap-bin-server` has its proto map. `MapManager::GetStaticMap()` reads a proto map's baked content (`ReadStaticMap()`, on the requesting thread) when a map instance, `LoadRuntimeStaticItems`, `GenerateContent`, `Game.GetStaticItemsForProtoMap` or `Game.GetDynamicItemBilletsForProtoMap` first needs it, and caches it. The pending read is cached at once, so concurrent first requests for one map wait for a single read and share its result; a failed read is dropped and the next request reads the file again. `Game.LoadStaticMap(mapPid, asyncLoad)` and `Game.LoadStaticMaps(mapPids, asyncLoad)` read one or several maps ahead: on the calling thread when the flag is false, otherwise on worker threads (each with its own sync context), returning at once; a request for a map being read waits for its read, and `Game.IsStaticMapLoaded(mapPid)` reports a finished one. `ClearStaticMaps()` waits for background reads before the manager goes away. `Game.UnloadStaticMap(mapPid)` drops it from the cache and returns whether it is unloaded: false while it is being read, while a map instance of that proto exists, because an instance holds its proto's content for its whole life, or while any map is being created or is choosing its items in `OnMapGenerate`. Code that is still using the dropped content keeps it in memory until it is done. Because the content is read on demand, a damaged map file is reported on first use, not at startup.
 - **Runtime static items.** `Map.LoadRuntimeStaticItems(mapPid, destHex, idOffset)` (`MapManager::LoadRuntimeStaticItems()`) copies the source's static items into the map as its runtime static items, with `Hex` and `MultihexMesh` moved so that the source's first hex lands at `destHex`; every copy must land on the map. `Map.LoadRuntimeStaticItems(mapPid, destHex, sourceHex, sourceSize, idOffset)` copies only the items whose hex lies in that area of the source, which must lie inside the source map, and the area's first hex lands at `destHex`; the shorter form is this with the whole source map. Each copy's id is its baked id plus `idOffset`. A collision is an error that rejects the whole load before the map changes: a copy id that overflows, is zero, repeats or is already used by the map's baked or runtime static items. Choose `idOffset` per placement, outside the range of baked ids and entity ids (`Server.EntityStartId`), so the client can reproduce it. Copies keep the source's bound static and trigger scripts and live in a per-instance sparse `StaticMap` of the map's size (`Server.MapInstanceGridType`). They are not persisted: a restored map has only its baked static items, and the project loads its content again.
-- **Queries and blocking.** `Map::GetStaticField()` reads an override first, then a non-empty runtime field, then the baked field. Where baked and runtime static items share a hex, `RefreshStaticFieldOverride()` merges them into an override, so every static query, both blocking queries and triggers see both. `GetStaticItems()` returns the baked or the runtime list directly when only one is non-empty and no static item is removed, and otherwise a joined list without removed items. `HasStaticItem()` and `GetStaticItem()` cover runtime static items, and `IsRuntimeStaticItem()` tells them apart. `RemoveStaticItem()` refuses a runtime static item, because the removal list persists baked ids only.
+- **Queries and blocking.** `Map::GetStaticField()` returns the runtime field where the baked one is empty. Elsewhere it returns the override when one exists, otherwise the baked field. Where baked and runtime static items share a hex, `RefreshStaticFieldOverride()` merges them into an override, so every static query, both blocking queries and triggers see both. `GetStaticItems()` returns the baked or the runtime list directly when only one is non-empty and no static item is removed, and otherwise a joined list without removed items. `HasStaticItem()` and `GetStaticItem()` cover runtime static items, and `IsRuntimeStaticItem()` tells them apart. `RemoveStaticItem()` refuses a runtime static item, because the removal list persists baked ids only.
 - **Unloading.** `Map.UnloadRuntimeStaticItems(runtimeStaticItemIds)` accepts only ids of this map's runtime static items. `StaticMap::RemoveStaticItems()` rebuilds each covered field from the remaining items and releases fields left with no item and no scroll block. The static or trigger script of an item may unload that very item, so native code that keeps a runtime static item across a script call holds a counted reference to it.
-- **Critters and dynamic items.** `Map.GenerateContent(mapPid, destHex)` creates the source's critters, map items and the items inside them the way `GenerateMapContent()` fills a new map, with the source's first hex at `destHex`, after checking that all of them land on the map. In the baked content a critter is a record (`StaticMap::CritterBillet`: prototype, properties, hex and direction) and not an entity, so every call creates new critters from the same records. The method returns the ids of the created critters and map items; they are ordinary entities that persist with the map until the project destroys them.
+- **Critters and dynamic items.** `Map.GenerateContent(mapPid, destHex)` places the source's critters, map items and their contents with the source's first hex at `destHex`. It checks the destination bounds and bypasses `OnMapGenerate`. In the baked content a critter is a record (`StaticMap::CritterBillet`: prototype, properties, hex and direction) and not an entity, so every call creates new critters from the same records. The returned IDs refer to the new critters and map items. They persist with the map until the project destroys them.
 - **Clients.** The engine sends no runtime static items. A client script calls `Map.LoadRuntimeStaticItems(mapPid, destHex, idOffset)` or its area overload on its map view, which reads the same proto map's client bake (`{map}.fomap-bin-client`) and needs that proto map on the client; the client passes the server's `idOffset`, so every item gets the id the server gave it, and the same collisions reject the load. `Map.UnloadRuntimeStaticItems(runtimeStaticItemIds)` destroys those views and releases client field blocks inside the unloaded runtime static items' area that hold nothing, except blocks within one block of the current view, whose fields map sprites may reference for light.
 
 `MapLoadsAndUnloadsContentOfOtherMaps` and `ClientMapLoadsAndUnloadsStaticItemsOfOtherMaps` own the contract.
@@ -473,11 +559,17 @@ Under caller-held map cover, native `Map::GetMovableHexesInSight` / script `Map.
 `TraceDirectionInput`: `StartHex`, rendered `StartHexOffset`, `Dir`, line point (`RayHex` + `RayHexOffset`), `MaxSteps`, `Multihex`, `MapSize`, `CheckHex`, `Slide`. `PathFinding::TraceDirection()` picks the bracketing direction whose hex centre is nearest the line in `MovingContext`'s camera-projected plane, without re-aiming at rounded targets. Only `Passable` permits steps; gags/critters block. `TraceDirectionOutput`: steps, control steps, `EndHexOffset`:
 
 - Without deviation: one segment ends projected onto the line. Its line point is the fresh start or whole run's start on extension; rounding never accumulates across plans.
-- `Slide`: replace a blocked step with the free neighbour nearest the input angle, strictly within 90°; resume parallel from there. Steps advance without oscillation/backtracking. Slid traces use hex centres, a control step per side step, zero `EndHexOffset`. Perpendicular flat-wall input stops. Map edges stop without `Slide`, follow with it.
+- `Slide`: replace a blocked step with the free neighbour nearest the input angle, strictly within 90°; resume parallel from there. Steps advance without oscillation/backtracking. Slid traces use hex centres, a control step per side step, zero `EndHexOffset`. Perpendicular flat-wall input stops. A step off the map counts as blocked, so map edges stop without `Slide`, follow with it.
 
 `MapView::TraceMoveWay()` adds map blocking; only the client's [direct-move controller](runtime/client.md#held-direction-movement) calls it.
 
 ## Movement contexts
+
+On the server, hold cover for the critter and map. `StartCritterMoveToHex` in `Source/Scripting/ServerCritterScriptMethods.cpp` validates the request, searches and can stop a previous route even when the new one fails. Use a path query for a preview.
+
+- Check `IsCompleted()` on the returned context immediately. A zero speed completes as `CantMove`. Speeds outside `0..65535` throw. For a moving leg, speed is distance per second in the map's projected pixel metric (`MovingContext::EvaluateSegment` applies `GetYProj()` to Y).
+- If complete, read `GetCompleteReason()`. Already within range counts as `Success`. A busy exact target can give `HexBusy`, a length limit `HexTooFar` and no route `Deadlock`. Waiting for a future stop event for this request would stall the action.
+- Otherwise observe `Game.OnCritterStopMoving`, verify the critter still belongs to the intended action and inspect `GetMovingState()`. A script can stop or replace a route. Recheck interaction conditions at the destination.
 
 `Source/Common/Movement.h` defines movement state and interpolation:
 
@@ -500,12 +592,18 @@ Under caller-held map cover, native `Map::GetMovableHexesInSight` / script `Map.
 
 Key operations:
 
-- evaluate: `EvaluateMetrics()`, `EvaluateProjectedHex()`, `EvaluateNearestPathHex()`, `EvaluatePathHexes()`, `EvaluateProgress()`;
-- advance time: `UpdateCurrentTime()`, `UpdateCurrentTimeToNextHex()`;
-- mutate runtime state: `ChangeSpeed()`, `Complete()`, `SetBlockHexes()`;
+- evaluate: `EvaluateMetrics()`, `EvaluateProjectedHex()`, `EvaluateNearestPathHex()`, `EvaluatePathHexes()`, `EvaluateProgress()`, `EvaluateProgressAt()`;
+- find the plan time of a place: `EvaluateNearestHexPlace()` for a hex of the route, `EvaluateHexPlaceBeside()` for a hex the route passes by, `EvaluateNearestPlace()` for any point, measured on the drawn line;
+- advance time: `UpdateCurrentTime()`, `EnterNextHex()`, `FastForward()`;
+- hold a plan at a boundary: `SetLeaseTime()`;
+- mutate runtime state: `ChangeSpeed()`, `SetElapsedTime()`, `SetWholeTime()`, `Complete()`, `SetBlockHexes()`;
 - sanity check: `ValidateRuntimeState()`.
 
 Movement is therefore a reusable time-based plan, not just a list of positions. Client prediction, server correction, and script-visible movement data should all preserve that distinction.
+
+A plan keeps two times. The clock (`GetRuntimeElapsedTime()`) tells how far the critter should be, the stored progress (`GetElapsedTime()`) how far its steps have been processed. Between them lies way the critter still owes. `EnterNextHex()` pays it back one hex at a time: it counts the steps made so far and returns the hex the next one leads to, so no hex is skipped even when the plan sets off from a place far ahead of the center of its first hex. `ChangeSpeed()` and `FastForward()` keep it owed, so a server that is behind with its work enters every hex of the route with its checks and triggers.
+
+The critter's hex changes where the critter is drawn: once its drawn place passes the middle between the centers of two neighboring hexes of the segment. It does not matter how far off the center of its first hex the plan starts, so orders given one after another on the way never take the hex ahead of the picture. No step is made before the plan sets off, and all of them are made when it completes. The server sets the offset of a stepping critter together with its hex, before any reaction to the step. A trigger or a handler that stops the critter there leaves it at the edge it came over.
 
 A server script gets a copy of the plan. `Critter.GetMovingContext()` and `Critter.MoveToHex()` return it as it is at that moment, and the copy does not follow later steps, speed changes or the stop. Ask the critter for the current state with `IsMoving()`, `GetMovingState()` or `GetLastMovingRevision()`, or take a new copy.
 
@@ -532,10 +630,10 @@ shrink/grow preservation and removal independently of map geometry.
 
 ## Map loading
 
-`Source/Common/MapLoader.h` exposes `MapLoader::Load()`:
+`Source/Common/MapLoader.h` declares this function inside namespace `MapLoader`.
 
 ```cpp
-static void Load(
+void Load(
     string_view name,
     string_view file_name,
     const string& buf,
@@ -550,7 +648,7 @@ The loader parses a map buffer, uses `file_name` in source diagnostics, and call
 - `CrLoadFunc(ident_t id, ptr<const ProtoCritter> proto, ptr<const map<string_view, string_view>> kv)`
 - `ItemLoadFunc(ident_t id, ptr<const ProtoItem> proto, ptr<const map<string_view, string_view>> kv)`
 
-This keeps file parsing generic while letting server/tools decide how loaded critters/items become live entities or editor objects.
+`MapBaker` and Mapper use the parser for authored source. At runtime the server and client read their own baked binaries, checking the header with `MapLoader::ReadBakedFileHeader`. Rebuild both sides from the same source when the file version changes.
 
 `MapLoader::EnumerateMaps(file_name, buf)` returns the map names declared by a source file without materializing their entities. Keep source-name diagnostics and multi-map enumeration covered when changing the parser.
 

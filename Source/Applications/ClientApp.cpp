@@ -5,6 +5,7 @@
 
 #include "Application.h"
 #include "ClientMainLoop.h"
+#include "ClientRelaunch.h"
 #include "ClientRuntimeApi.h"
 #include "ClientSessionMarker.h"
 #include "DiskSpace.h"
@@ -42,7 +43,6 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool;
 static void ShowDiskShortageFailure(string_view failed_path);
 static auto RunEmbeddedClient(CommandLineArgs args) noexcept -> ClientRuntimeHostResult;
 static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, ClientRuntimeExports& exports) -> nptr<void>;
-static auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool;
 static auto ResolveRequestedClientRuntime(CommandLineArgs args) -> RequestedClientRuntime;
 static auto ResolveBundledRuntimePath() -> string;
 static auto GetCurrentClientRuntimeFileName() -> string;
@@ -73,6 +73,9 @@ int main(int argc, char** argv) // Handled by SDL
 
 static auto RunEmbeddedOrLoadedClient(CommandLineArgs args) -> bool
 {
+    // Before the log of the client that started this one is renamed, and before its runtime is looked up
+    WaitForRelaunchingClient();
+
     // The same rule the runtime applies, and it needs no settings, so both halves of the client agree on
     // one writable root without the runtime having to hand it back
     Data->WritableRoot = ResolveWritableRoot(args);
@@ -189,27 +192,12 @@ static auto PromoteStagedReloadForRestart(string_view runtime_path) -> bool
 {
     FO_VERIFY_AND_THROW(!runtime_path.empty(), "Client runtime host received a reload result without a requested runtime path");
 
-    if (!ApplyStagedBinaryUpdate(runtime_path)) {
-        logging::write(logging::type::warning, "Client runtime host: failed to promote staged runtime at {}", runtime_path);
+    if (!PublishStagedClientRuntime(Data->WritableRoot, runtime_path)) {
         ShowDiskShortageFailure(runtime_path);
         return false;
     }
 
-    auto bootstrap_path {MakeClientRuntimeBootstrapPath(Data->WritableRoot)};
-
-    if (bootstrap_path.has_value()) {
-        string runtime_file_name {GetCurrentClientRuntimeFileName()};
-
-        if (!WriteClientRuntimeBootstrapTarget(bootstrap_path.value(), runtime_path, runtime_file_name)) {
-            logging::write(logging::type::warning, "Client runtime host: failed to persist runtime bootstrap {} -> {}", bootstrap_path.value(), runtime_path);
-            ShowDiskShortageFailure(bootstrap_path.value());
-            return false;
-        }
-
-        logging::write("Client runtime host: persisted runtime bootstrap {} -> {}", bootstrap_path.value(), runtime_path);
-    }
-
-    logging::write("Client runtime host: staged self-update promoted at {}, exiting for user restart", runtime_path);
+    logging::write("Client runtime host: staged self-update promoted at {}, exiting", runtime_path);
     return true;
 }
 
@@ -314,53 +302,6 @@ static auto TryLoadRuntime(const RequestedClientRuntime& requested_runtime, Clie
 
     logging::write("Client runtime host: accepted DLL {}, runtime {}, build {}, compatibility {}, ABI {}", requested_runtime.Path, exports.Metadata.RuntimeName, exports.Metadata.BuildHash, exports.Metadata.CompatibilityVersion, exports.Metadata.HostAbiVersion);
     return runtime_module;
-}
-
-static auto ApplyStagedBinaryUpdate(string_view runtime_live_path) -> bool
-{
-    FO_TRACE_ZONE(App);
-
-    // Staging follows the runtime being loaded: the install-dir base DLL on the initial load, the
-    // writable-root DLL on an installed client's reload, and the exe dir for portable clients
-    string staged_path {MakeClientRuntimeStagingPath(runtime_live_path)};
-    string binary_dir {strex(runtime_live_path).extract_dir().str()};
-
-    if (!fs::exists(staged_path)) {
-        logging::write("Client runtime host: no staged DLL at {}", staged_path);
-        PromoteStagedRuntimeCompanions(binary_dir);
-        return true;
-    }
-
-    string final_path {string(runtime_live_path)};
-    string backup_path {strex("{}{}", final_path, REPLACED_FILE_BACKUP_SUFFIX).str()};
-    bool final_exists {fs::exists(final_path)};
-
-    logging::write("Client runtime host: promoting staged DLL {} to {}, backup {}, live DLL exists {}", staged_path, final_path, backup_path, final_exists ? "yes" : "no");
-    (void)fs::remove_file(backup_path);
-
-    if (final_exists && !fs::rename(final_path, backup_path)) {
-        logging::write(logging::type::warning, "Client runtime host: failed to move live DLL {} to backup {}", final_path, backup_path);
-        return false;
-    }
-
-    if (!fs::rename(staged_path, final_path)) {
-        logging::write(logging::type::warning, "Client runtime host: failed to promote staged DLL {} to {}", staged_path, final_path);
-
-        if (final_exists) {
-            (void)fs::rename(backup_path, final_path);
-        }
-
-        return false;
-    }
-
-    if (final_exists) {
-        (void)fs::remove_file(backup_path);
-    }
-
-    PromoteStagedRuntimeCompanions(binary_dir);
-    logging::write("Client runtime host: promoted staged DLL to {}", final_path);
-
-    return true;
 }
 
 static auto ResolveRequestedClientRuntime(CommandLineArgs args) -> RequestedClientRuntime

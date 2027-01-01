@@ -5,7 +5,7 @@ locale: ru
 document_id: sprite-root-motion
 permalink: /Docs/ru/how-to/content/sprite-root-motion.html
 ---
-<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"28a653435d2e8c1ba50c9796d789dddb591ebca5bb8aed6c1bc41716a1deb3b8"} -->
+<!-- docs-translation: {"document_id":"sprite-root-motion","locale":"ru","source_path":"Docs/en/how-to/content/sprite-root-motion.md","source_sha256":"dba49e0052561dcb021cad12507f9675cc589b27659f718763cf1d97e08b9b40"} -->
 # Корневое движение спрайтов и циклы ходьбы
 
 FOnline переносит запечённые 2D-дельты кадров и согласует позы walk/run с
@@ -162,10 +162,10 @@ pos = GetHexOffset(start_hex, current_hex)
 
 `SetMoving` и `StopMoving` очищают anchor sheet и phase displacement. Затем `StopMoving` вызывает `CritterHexView::NormalizeHexOffset`, чтобы перенести целые гексы из потенциально большого `HexOffset` в логический гекс, сохранив отображаемую мировую позицию.
 
-`GeometryHelper::NormalizeHexOffset` заново представляет ту же пиксельную позицию как ближайший логический гекс плюс внутригексовый остаток. `CritterHexView` передаёт predicate, отклоняющий поля карты с флагом `MoveBlocked`. Клиент соблюдает следующие правила:
+`GeometryHelper::NormalizeHexOffset` заново представляет ту же пиксельную позицию как ближайший логический гекс плюс внутригексовый остаток. `CritterHexView` вызывает его через `PathFinding::NormalizeStandingPlace` с predicate, отклоняющим поля карты с флагом `MoveBlocked`, а существо в несколько гексов должно помещаться в целевом гексе целиком. Сервер применяет то же правило. Клиент соблюдает следующие правила:
 
 - если нормализация остаётся на текущем гексе, остаток можно обновить без проверки проходимости;
-- если ближайший целевой гекс находится внутри карты и проходим, логический гекс и остаток обновляются, после чего offsets спрайта обновляются;
+- если ближайший целевой гекс находится внутри карты и существо в нём помещается, логический гекс и остаток обновляются, после чего offsets спрайта обновляются;
 - если цель находится вне карты или заблокирована, нормализация отклоняется, а существующая пара гекс/offset остаётся без изменений;
 - оба успешных представления рисуются в одной мировой позиции, поэтому обычная остановка не создаёт визуального скачка.
 

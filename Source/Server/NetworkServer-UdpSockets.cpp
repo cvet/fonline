@@ -44,6 +44,7 @@ private:
     std::atomic_bool _disconnectRequested {};
     std::atomic_bool _sendRequested {true};
     vector<uint8_t> _pendingOutput {};
+    size_t _pendingOutputPos {}; // Bytes before it are already in the channel
     vector<uint8_t> _readyData {};
 };
 
@@ -169,15 +170,19 @@ void NetworkServerConnection_UdpSockets::TickSend(udp_socket& socket, nanotime n
         auto buf {SendCallback()};
 
         if (!buf.empty()) {
+            _pendingOutput.erase(_pendingOutput.begin(), _pendingOutput.begin() + numeric_cast<ptrdiff_t>(_pendingOutputPos));
+            _pendingOutputPos = 0;
             _pendingOutput.insert(_pendingOutput.end(), buf.begin(), buf.end());
         }
     }
 
     if (!_pendingOutput.empty() || _channel.NeedSend(now)) {
-        size_t consumed {_channel.PrepareOutput(_pendingOutput, packets, now)};
+        _pendingOutputPos += _channel.PrepareOutput(make_const_span(_pendingOutput).subspan(_pendingOutputPos), packets, now);
 
-        if (consumed != 0) {
-            _pendingOutput.erase(_pendingOutput.begin(), _pendingOutput.begin() + numeric_cast<ptrdiff_t>(consumed));
+        // The window lets a large update portion out in small parts, and moving its rest every time would cost more than sending
+        if (_pendingOutputPos == _pendingOutput.size()) {
+            _pendingOutput.clear();
+            _pendingOutputPos = 0;
         }
     }
 
@@ -223,6 +228,11 @@ NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> se
     }
     if (!_socket.bind("0.0.0.0", numeric_cast<uint16_t>(_settings->Network.ServerPort + _settings->Network.UdpPortOffset))) {
         throw NetworkServerException("Can't bind UDP server socket");
+    }
+
+    // One socket carries the packets of every session, so a default buffer drops them between two passes
+    if (!_socket.set_buffer_size(MakeUdpTransportOptions(*_settings).MaxPendingBytes * 2)) {
+        logging::write(logging::type::warning, "Can't enlarge UDP server socket buffers");
     }
 
     auto packet_capacity {numeric_cast<size_t>(std::max(_settings->Network.UdpPacketSize, 0)) * 2};

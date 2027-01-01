@@ -34,9 +34,6 @@ auto Common_Game_GetProtoItem(ptr<BaseEngine> engine, hstring pid) -> ptr<ProtoI
 auto Common_Game_GetSpriteAngles(ptr<BaseEngine> engine, hstring picMap) -> vector<int16_t>;
 auto Common_Game_ResolveSpriteAngle(ptr<BaseEngine> engine, hstring picMap, mdir dir) -> mdir;
 
-// An exclusive equipped slot under the default slot settings; the engine names only the inventory and outside slots
-static constexpr CritterItemSlot LIFETIME_MAIN_SLOT {static_cast<CritterItemSlot>(1)};
-
 class LifetimeMaskReadEffect final : public RenderEffect
 {
 public:
@@ -614,114 +611,7 @@ TEST_CASE("ClientCritterDestroyClearsAttachmentsBeforeDelayedFinalRelease")
     passenger->DestroySelf();
 }
 
-TEST_CASE("ClientAuthoritativeInventorySlotMoveSwapsExclusivePeers")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false, true});
-    auto client {MakeClientLifetimeEngine(settings)};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("SlotCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("SlotItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1002}, critter_proto)};
-    auto first {critter->AddMapperInvItem(ident_t {1003}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
-    auto second {critter->AddMapperInvItem(ident_t {1004}, item_proto, CritterItemSlot::Inventory, nullptr)};
-    auto third {critter->AddMapperInvItem(ident_t {1005}, item_proto, CritterItemSlot::Inventory, nullptr)};
-    auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
-
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
-    CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(second->GetCritterSlot() == LIFETIME_MAIN_SLOT);
-    CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
-
-    critter->ApplyAuthoritativeItemSlotMove(first->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
-    CHECK(first->GetCritterSlot() == LIFETIME_MAIN_SLOT);
-    CHECK(second->GetCritterSlot() == CritterItemSlot::Inventory);
-
-    // The local predictor already made this swap before its authoritative echo
-    first->SetCritterSlot(CritterItemSlot::Inventory);
-    second->SetCritterSlot(LIFETIME_MAIN_SLOT);
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
-    CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(second->GetCritterSlot() == LIFETIME_MAIN_SLOT);
-
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), LIFETIME_MAIN_SLOT, CritterItemSlot::Inventory);
-    CHECK(first->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(second->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(third->GetCritterSlot() == CritterItemSlot::Inventory);
-
-    // Authored multi-item equipment slots have the same peer-preservation rule
-    auto multi_slot {static_cast<CritterItemSlot>(2)};
-    first->SetCritterSlot(multi_slot);
-    critter->ApplyAuthoritativeItemSlotMove(second->GetId(), CritterItemSlot::Inventory, multi_slot);
-    CHECK(first->GetCritterSlot() == multi_slot);
-    CHECK(second->GetCritterSlot() == multi_slot);
-
-    critter->ApplyAuthoritativeItemSlotMove(ident_t {9999}, CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
-    CHECK(first->GetCritterSlot() == multi_slot);
-    CHECK(second->GetCritterSlot() == multi_slot);
-}
-
-TEST_CASE("ClientAuthoritativeInventorySlotMoveStopsAfterReentrantLocalDrop")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false});
-    auto client {MakeClientLifetimeEngine(settings)};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("ReentrantSlotCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("ReentrantSlotItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1101}, critter_proto)};
-    auto callback_active {safe_alloc::make_shared<bool>(true)};
-    auto cleanup {scope_exit([&critter, callback_active]() mutable noexcept {
-        *callback_active = false;
-
-        if (!critter->IsDestroyed()) {
-            safe_call([&critter] { critter->DestroySelf(); });
-        }
-    })};
-    auto displaced {critter->AddMapperInvItem(ident_t {1102}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
-    auto moved {critter->AddMapperInvItem(ident_t {1103}, item_proto, CritterItemSlot::Inventory, nullptr).hold_ref()};
-    auto peer {critter->AddMapperInvItem(ident_t {1104}, item_proto, LIFETIME_MAIN_SLOT, nullptr).hold_ref()};
-    int32_t mutation {GENERATE(0, 1)};
-    CAPTURE(mutation);
-    int32_t callback_count {0};
-
-    // A slot callback script can only drop an item locally, which detaches it and defers its destruction
-    displaced->GetPropertyCritterSlot()->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
-        if (*callback_active && entity == displaced) {
-            callback_count++;
-
-            if (mutation == 0) {
-                critter->DeleteInvItemDeferred(moved);
-            }
-            else {
-                critter->DeleteInvItemDeferred(peer);
-            }
-        }
-    });
-
-    critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT);
-
-    CHECK(callback_count == 1);
-    CHECK(displaced->GetCritterSlot() == CritterItemSlot::Inventory);
-
-    if (mutation == 1) {
-        CHECK(moved->GetCritterSlot() == LIFETIME_MAIN_SLOT);
-        CHECK_FALSE(peer->IsDestroyed());
-        CHECK(peer->GetOwnership() == ItemOwnership::Nowhere);
-        CHECK(peer->GetCritterSlot() == LIFETIME_MAIN_SLOT);
-    }
-    else {
-        CHECK_FALSE(moved->IsDestroyed());
-        CHECK(moved->GetOwnership() == ItemOwnership::Nowhere);
-        CHECK(moved->GetCritterSlot() == CritterItemSlot::Inventory);
-    }
-
-    client->ProcessDeferredTeardown();
-
-    CHECK((mutation == 1 ? peer : moved)->IsDestroyed());
-}
-
-TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNextPass")
+TEST_CASE("ClientDeferredTeardownWaitsForItsOwnPass")
 {
     auto settings {MakeClientLifetimeSettings()};
     auto client {MakeClientLifetimeEngine(settings)};
@@ -730,18 +620,13 @@ TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNext
     auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("DeferredDeleteItem"), client->GetPropertyRegistrar("Item"))};
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1201}, critter_proto)};
     auto cleanup {scope_exit([&critter]() noexcept { safe_call([&critter] { critter->DestroySelf(); }); })};
-    auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, LIFETIME_MAIN_SLOT, nullptr).hold_ref()};
-    auto kept {critter->AddMapperInvItem(ident_t {1203}, item_proto, CritterItemSlot::Inventory, nullptr).hold_ref()};
+    auto item {critter->AddMapperInvItem(ident_t {1202}, item_proto, nullptr).hold_ref()};
+    auto kept {critter->AddMapperInvItem(ident_t {1203}, item_proto, nullptr).hold_ref()};
 
-    critter->DeleteInvItemDeferred(item);
+    client->DeferTeardown([critter, item]() mutable FO_DEFERRED { critter->DeleteInvItem(item); });
 
-    CHECK_FALSE(static_cast<bool>(critter->GetInvItem(item->GetId())));
-    CHECK(critter->GetInvItems().size() == 1);
-    CHECK(critter->GetInvItem(kept->GetId()) == kept);
+    CHECK(critter->GetInvItem(item->GetId()) == item);
     CHECK_FALSE(item->IsDestroying());
-    CHECK_FALSE(item->IsDestroyed());
-    CHECK(item->GetOwnership() == ItemOwnership::Nowhere);
-    CHECK(item->GetCritterId() == ident_t {});
     CHECK(client->GetEntity(item->GetId()) == item);
 
     // Ordinary delayed callbacks do not carry teardown
@@ -751,6 +636,8 @@ TEST_CASE("ClientDeferredInventoryItemDeleteDetachesImmediatelyAndDestroysOnNext
     client->ProcessDeferredTeardown();
 
     CHECK(item->IsDestroyed());
+    CHECK(critter->GetInvItems().size() == 1);
+    CHECK(critter->GetInvItem(kept->GetId()) == kept);
     CHECK_FALSE(static_cast<bool>(client->GetEntity(ident_t {1202})));
     CHECK_FALSE(kept->IsDestroyed());
     CHECK(kept->GetOwnership() == ItemOwnership::CritterInventory);
@@ -763,48 +650,15 @@ TEST_CASE("ClientShutdownCompletesDeferredTeardown")
     auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("ShutdownTeardownCritter"), client->GetPropertyRegistrar("Critter"))};
     auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("ShutdownTeardownItem"), client->GetPropertyRegistrar("Item"))};
     auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1301}, critter_proto)};
-    auto item {critter->AddMapperInvItem(ident_t {1302}, item_proto, CritterItemSlot::Inventory, nullptr).hold_ref()};
+    auto item {critter->AddMapperInvItem(ident_t {1302}, item_proto, nullptr).hold_ref()};
 
-    critter->DeleteInvItemDeferred(item);
-    critter->DestroySelf();
-    CHECK_FALSE(item->IsDestroyed());
+    client->DeferTeardown([critter]() mutable FO_DEFERRED { critter->DestroySelf(); });
+    CHECK_FALSE(critter->IsDestroyed());
 
     client->Shutdown();
 
+    CHECK(critter->IsDestroyed());
     CHECK(item->IsDestroyed());
-}
-
-TEST_CASE("ClientAuthoritativeInventorySlotMoveFinishesWhenACallbackFails")
-{
-    auto settings {MakeClientLifetimeSettings()};
-    BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false});
-    auto client {MakeClientLifetimeEngine(settings)};
-    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
-    auto critter_proto {safe_alloc::make_refcounted<ProtoCritter>(client->Hashes.to_hashed_string("FailingSlotCritter"), client->GetPropertyRegistrar("Critter"))};
-    auto item_proto {safe_alloc::make_refcounted<ProtoItem>(client->Hashes.to_hashed_string("FailingSlotItem"), client->GetPropertyRegistrar("Item"))};
-    auto critter {safe_alloc::make_refcounted<CritterView>(client, ident_t {1201}, critter_proto)};
-    auto displaced {critter->AddMapperInvItem(ident_t {1202}, item_proto, LIFETIME_MAIN_SLOT, nullptr)};
-    auto moved {critter->AddMapperInvItem(ident_t {1203}, item_proto, CritterItemSlot::Inventory, nullptr)};
-    auto callback_active {safe_alloc::make_shared<bool>(true)};
-    auto cleanup {scope_exit([&critter, callback_active]() mutable noexcept {
-        *callback_active = false;
-        safe_call([&critter] { critter->DestroySelf(); });
-    })};
-    int32_t callback_count {0};
-    displaced->GetPropertyCritterSlot()->AddPostSetter([&, callback_active](nptr<Entity> entity, ptr<const Property>) {
-        if (*callback_active && entity == displaced) {
-            callback_count++;
-            throw ScriptException("Simulated slot callback failure");
-        }
-    });
-
-    CHECK_NOTHROW(critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT));
-    CHECK(callback_count == 1);
-    CHECK_FALSE(critter->IsDestroyed());
-    CHECK(critter->GetInvItem(displaced->GetId()) == displaced);
-    CHECK(critter->GetInvItem(moved->GetId()) == moved);
-    CHECK(displaced->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(moved->GetCritterSlot() == LIFETIME_MAIN_SLOT);
 }
 
 TEST_CASE("ClientEntityFinalReleasePreservesSuccessorRegistration")

@@ -33,10 +33,6 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
     // The new holder refuses such an item too, but only after the placement is written
     FO_VERIFY_AND_THROW(!item->GetParent(), "Item has not left its holder yet", cr->GetId(), item->GetId());
 
-    if (item->GetOwnership() != ItemOwnership::CritterInventory) {
-        item->SetCritterSlot(CritterItemSlot::Inventory);
-    }
-
     item->SetOwnership(ItemOwnership::CritterInventory);
     item->SetCritterId(cr->GetId());
 
@@ -55,13 +51,14 @@ auto CritterManager::AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send
 
     if (send && !item->GetHidden()) {
         cr->Send_ChosenAddItem(item);
-
-        if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-            cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
-        }
     }
 
-    _engine->OnCritterItemMoved.Fire(cr, item, CritterItemSlot::Outside);
+    // Map generation fills the inventory of a critter that observers may already see
+    if (item->CanSendItem(true)) {
+        cr->Broadcast_Inventory();
+    }
+
+    _engine->OnItemInvIn.Fire(cr, item);
 
     if (cr->IsDestroyed() || item->IsDestroyed()) {
         throw CritterManagerException("Critter item add event destroyed the committed entity", cr->GetId(), item->GetId());
@@ -77,6 +74,8 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
 {
     FO_TRACE_ZONE(Entity);
 
+    bool was_public {item->CanSendItem(true)};
+
     cr->RemoveItem(item);
 
     if (item->IsPersistent()) {
@@ -86,25 +85,21 @@ void CritterManager::RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool
     }
 
     item->SetOwnership(ItemOwnership::Nowhere);
-
-    if (send) {
-        cr->Send_ChosenRemoveItem(item);
-    }
-    if (item->GetCritterSlot() != CritterItemSlot::Inventory) {
-        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
-    }
-
-    auto prev_slot {item->GetCritterSlot()};
-
     item->SetCritterId(ident_t {});
-    item->SetCritterSlot(CritterItemSlot::Inventory);
 
     if (item->IsPersistent() && !item->IsExplicitlyPersistent()) {
         _engine->EntityMngr.MakePersistent(item, false);
     }
 
+    if (send) {
+        cr->Send_ChosenRemoveItem(item);
+    }
+    if (was_public) {
+        cr->Broadcast_Inventory();
+    }
+
     if (!cr->IsDestroying()) {
-        _engine->OnCritterItemMoved.Fire(cr, item, prev_slot);
+        _engine->OnItemInvOut.Fire(cr, item);
     }
 }
 
@@ -142,7 +137,7 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
         int32_t hexes_around {GeometryHelper::HexesInRadius(2)};
         auto map_size {map->GetSize()};
 
-        for (int32_t i {1}; i <= hexes_around; i++) {
+        for (int32_t i {1}; i < hexes_around; i++) {
             mpos check_hex {hex};
 
             if (!GeometryHelper::MoveHexAroundAway(check_hex, i, map_size)) {

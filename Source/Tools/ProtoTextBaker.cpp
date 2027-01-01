@@ -59,11 +59,8 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         string ext {static_cast<string&&>(strex(file_header.GetPath()).get_file_extension())};
 
         if (ext == ResourceExtensions::Fotxt) {
-            if (strex(file_header.GetNameNoExt()).split('.').size() == 2) {
-                max_write_time = std::max(max_write_time, file_header.GetWriteTime());
-                raw_text_files.emplace_back(File::Load(file_header));
-            }
-
+            max_write_time = std::max(max_write_time, file_header.GetWriteTime());
+            raw_text_files.emplace_back(File::Load(file_header));
             continue;
         }
 
@@ -215,34 +212,41 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
     }
 
     // A raw entry the rules bind to a prototype is that prototype's own text and inherits along $Parent; the text of an
-    // excluded prototype is dropped, other entries of an output pack file go to that pack as they are
+    // excluded prototype is dropped, other entries of an output pack collection go to that pack as they are
     size_t errors {0};
     vector<tuple<string, string, TextPack>> unbound_raw_packs {};
 
     for (const auto& file : raw_text_files) {
-        auto name_pair {strex(file.GetNameNoExt()).split('.')};
-        const auto& pack_name {name_pair[0]};
-        const auto& lang_name {name_pair[1]};
-        bool output_pack {output_packs.contains(pack_name)};
-
-        if (std::ranges::find(bake_languages.Languages, lang_name) == bake_languages.Languages.end()) {
-            logging::write(logging::type::warning, "Unsupported language {} in text file {}", lang_name, file.GetPath());
-            continue;
-        }
-
         vector<FotxtEntry> entries {ParseFotxt(file.GetStr(), file.GetPath())};
-        vector<FotxtEntry> unbound_entries {};
+        vector<pair<string, string>> unbound_packs {};
+        map<pair<string, string>, vector<FotxtEntry>> unbound_entries {};
+        set<string> unsupported_languages {};
 
         for (auto& entry : entries) {
-            RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Pack = pack_name, .Language = lang_name, .Path = file.GetPath(), .Context = _context.as_nptr()})};
+            if (std::ranges::find(bake_languages.Languages, entry.Language) == bake_languages.Languages.end()) {
+                if (unsupported_languages.emplace(entry.Language).second) {
+                    logging::write(logging::type::warning, "Unsupported language {} in text file {}", entry.Language, file.GetPath());
+                }
+
+                continue;
+            }
+
+            RawTextBinding binding {text_rules.BindRawText(entry, RawTextSource {.Path = file.GetPath(), .Context = _context.as_nptr()})};
 
             if (binding.Kind == RawTextKind::Dropped) {
                 continue;
             }
 
             if (binding.Kind == RawTextKind::PackText) {
-                if (output_pack) {
-                    unbound_entries.emplace_back(std::move(entry));
+                if (output_packs.contains(entry.Collection)) {
+                    pair<string, string> pack_language {entry.Collection, entry.Language};
+                    auto& pack_entries {unbound_entries[pack_language]};
+
+                    if (pack_entries.empty()) {
+                        unbound_packs.emplace_back(pack_language);
+                    }
+
+                    pack_entries.emplace_back(std::move(entry));
                 }
 
                 continue;
@@ -279,10 +283,10 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
                 continue;
             }
 
-            auto& own_text {(*bound_texts)[ProtoTextKey {lang_name, binding.Key2, binding.Key3}]};
+            auto& own_text {(*bound_texts)[ProtoTextKey {entry.Language, binding.Key2, binding.Key3}]};
 
             if (!own_text.Values.empty() && !own_text.FromRawFile) {
-                logging::write("Text file {} line {} repeats text {} {} {} already declared by prototype {} as $Text", file.GetPath(), entry.Line, lang_name, binding.Key2, binding.Key3, pid);
+                logging::write("Text file {} line {} repeats text {} {} {} already declared by prototype {} as $Text", file.GetPath(), entry.Line, entry.Language, binding.Key2, binding.Key3, pid);
                 errors++;
             }
 
@@ -290,10 +294,11 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
             own_text.FromRawFile = true;
         }
 
-        if (output_pack) {
+        // One pack per collection and language of the file, in the order the file first names them
+        for (const auto& pack_language : unbound_packs) {
             TextPack unbound_pack {&engine.Hashes};
-            unbound_pack.LoadFromFotxtEntries(std::move(unbound_entries), pack_name, file.GetPath());
-            unbound_raw_packs.emplace_back(lang_name, pack_name, std::move(unbound_pack));
+            unbound_pack.LoadFromFotxtEntries(std::move(unbound_entries.at(pack_language)), file.GetPath());
+            unbound_raw_packs.emplace_back(pack_language.second, pack_language.first, std::move(unbound_pack));
         }
     }
 
@@ -463,7 +468,7 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
         auto& text_pack {find_lang_pack(lang_name)->at(pack_name)};
 
         if (text_pack.CheckIntersections(unbound_pack)) {
-            logging::write("Raw text entries of pack {} language {} repeat prototype text keys", pack_name, lang_name);
+            logging::write("Raw text entries of pack {} language {} repeat keys of another text source", pack_name, lang_name);
             errors++;
         }
 

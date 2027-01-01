@@ -1258,14 +1258,14 @@ namespace CommonMethods
 
         cr.AddItem("TestItem".hstr());
 
-        // Get items by property: CritterSlot == Inventory (0)
-        array<Item> items = cr.GetItems(ItemProperty::CritterSlot, CritterItemSlot::Inventory);
+        // Both property filters must find the same inventory item
+        array<Item> items = cr.GetItems(ItemProperty::Ownership, int(ItemOwnership::CritterInventory));
         if (items is null) return -2;
         if (items.length() == 0) return -3;
 
         // Get single item by property
-        Item? found = cr.GetItem(ItemProperty::CritterSlot, CritterItemSlot::Inventory);
-        if (found is null) return -4;
+        Item? found = cr.GetItem(ItemProperty::Ownership, int(ItemOwnership::CritterInventory));
+        if (found !is items[0]) return -4;
 
         Game.DestroyCritter(cr);
         return 0;

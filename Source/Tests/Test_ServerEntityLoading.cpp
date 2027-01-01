@@ -12,6 +12,8 @@
 
 FO_BEGIN_NAMESPACE
 
+auto Server_Item_GetItems(ptr<Item> self) -> vector<ptr<Item>>;
+
 static auto MakeEntityLoadingSettings() -> GlobalSettings
 {
     GlobalSettings settings {false};
@@ -173,8 +175,8 @@ TEST_CASE("ServerNonPersistentContainerItemDoesNotLeaveRestoreDependency", "[ser
     auto cr {server->CreateCritter(critter_pid, true)};
     server->EntityMngr.MakePersistent(cr, true, true);
     auto bag {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
-    auto kept {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
-    auto temporary {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+    auto kept {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    auto temporary {bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
     ident_t cr_id {cr->GetId()};
     ident_t bag_id {bag->GetId()};
     ident_t kept_id {kept->GetId()};
@@ -184,7 +186,7 @@ TEST_CASE("ServerNonPersistentContainerItemDoesNotLeaveRestoreDependency", "[ser
 
     CHECK_FALSE(temporary->IsPersistent());
     CHECK(server->DbStorage.Get(server->Hashes.to_hashed_string("Items"), temporary_id).Empty());
-    CHECK(CollectItemIds(bag->GetAllInnerItems()) == vector<ident_t> {kept_id, temporary_id});
+    CHECK(CollectItemIds(bag->GetInnerItems()) == vector<ident_t> {kept_id, temporary_id});
     CHECK(bag->GetInnerItemIds() == vector<ident_t> {kept_id});
     auto bag_doc {server->DbStorage.Get(server->Hashes.to_hashed_string("Items"), bag_id)};
     REQUIRE_FALSE(bag_doc.Empty());
@@ -200,7 +202,67 @@ TEST_CASE("ServerNonPersistentContainerItemDoesNotLeaveRestoreDependency", "[ser
     CHECK_FALSE(is_error);
     auto loaded_bag {server->EntityMngr.GetItem(bag_id)};
     REQUIRE(loaded_bag);
-    CHECK(CollectItemIds(loaded_bag->GetAllInnerItems()) == vector<ident_t> {kept_id});
+    CHECK(CollectItemIds(loaded_bag->GetInnerItems()) == vector<ident_t> {kept_id});
+}
+
+TEST_CASE("ServerContainerMoveSurvivesReload", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto cr {server->CreateCritter(critter_pid, true)};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    auto source_bag {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
+    auto target_bag {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
+    auto kept {source_bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    auto moving {source_bag->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    ident_t cr_id {cr->GetId()};
+    ident_t source_bag_id {source_bag->GetId()};
+    ident_t target_bag_id {target_bag->GetId()};
+    ident_t kept_id {kept->GetId()};
+    ident_t moving_id {moving->GetId()};
+    server->DbStorage.WaitCommitChanges();
+
+    REQUIRE(kept_id != moving_id);
+
+    {
+        INFO("After moving an item into the container that already holds it");
+        REQUIRE(server->ItemMngr.MoveItem(moving, source_bag) == moving);
+        CHECK(CollectItemIds(Server_Item_GetItems(source_bag)) == vector<ident_t> {kept_id, moving_id});
+        CHECK(Server_Item_GetItems(target_bag).empty());
+    }
+
+    auto check_bags {[&](ptr<Item> source, ptr<Item> target) {
+        CHECK(CollectItemIds(Server_Item_GetItems(source)) == vector<ident_t> {kept_id});
+        CHECK(CollectItemIds(Server_Item_GetItems(target)) == vector<ident_t> {moving_id});
+
+        auto member {target->GetInnerItem(moving_id)};
+        REQUIRE(member);
+        CHECK(member->GetParentRaw() == target);
+        CHECK(member->GetContainerId() == target_bag_id);
+    }};
+
+    REQUIRE(server->ItemMngr.MoveItem(moving, target_bag) == moving);
+
+    {
+        INFO("After moving one of two identical items to another bag");
+        check_bags(source_bag, target_bag);
+    }
+
+    server->DbStorage.WaitCommitChanges();
+    server->UnloadCritter(cr);
+    REQUIRE_FALSE(server->EntityMngr.GetItem(moving_id));
+
+    bool is_error {false};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    REQUIRE_FALSE(is_error);
+    REQUIRE(loaded);
+    auto loaded_source {loaded->GetInvItem(source_bag_id)};
+    auto loaded_target {loaded->GetInvItem(target_bag_id)};
+    REQUIRE(loaded_source);
+    REQUIRE(loaded_target);
+
+    INFO("After reloading the owner's inventory from storage");
+    check_bags(loaded_source, loaded_target);
 }
 
 // A restore index lists exactly the items with their own records: demotion of the holder or of one item unlinks them,
@@ -415,7 +477,7 @@ TEST_CASE("ServerLoadCritterReadsInventoryTreeOneRequestPerLevel", "[server][ent
     vector<ident_t> second_level_ids {};
 
     for (size_t i {0}; i < second_level_items; i++) {
-        ptr<Item> inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        ptr<Item> inner {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
         second_level_ids.emplace_back(inner->GetId());
     }
 
@@ -424,7 +486,7 @@ TEST_CASE("ServerLoadCritterReadsInventoryTreeOneRequestPerLevel", "[server][ent
     vector<ident_t> third_level_ids {};
 
     for (size_t i {0}; i < third_level_items; i++) {
-        ptr<Item> inner {middle->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+        ptr<Item> inner {middle->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
         third_level_ids.emplace_back(inner->GetId());
     }
 
@@ -454,13 +516,13 @@ TEST_CASE("ServerLoadCritterReadsInventoryTreeOneRequestPerLevel", "[server][ent
     auto loaded_outer {server->EntityMngr.GetItem(top_level_ids.front())};
     REQUIRE(loaded_outer);
     CHECK(loaded_outer->GetInnerItemIds() == second_level_ids);
-    CHECK(CollectItemIds(loaded_outer->GetAllInnerItems()) == second_level_ids);
+    CHECK(CollectItemIds(loaded_outer->GetInnerItems()) == second_level_ids);
 
     auto loaded_middle {server->EntityMngr.GetItem(second_level_ids.back())};
     REQUIRE(loaded_middle);
     CHECK(loaded_middle->GetContainerId() == top_level_ids.front());
     CHECK(loaded_middle->GetInnerItemIds() == third_level_ids);
-    CHECK(CollectItemIds(loaded_middle->GetAllInnerItems()) == third_level_ids);
+    CHECK(CollectItemIds(loaded_middle->GetInnerItems()) == third_level_ids);
 
     for (ident_t third_level_id : third_level_ids) {
         auto loaded_inner {server->EntityMngr.GetItem(third_level_id)};
@@ -479,9 +541,9 @@ TEST_CASE("ServerLoadCritterPrunesMissingNestedItemAndKeepsItsSiblings", "[serve
 
     ptr<Critter> cr {server->CreateCritter(critter_pid, true)};
     ptr<Item> outer {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
-    ptr<Item> kept_first {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
-    ptr<Item> missing {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
-    ptr<Item> kept_last {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), {})};
+    ptr<Item> kept_first {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    ptr<Item> missing {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    ptr<Item> kept_last {outer->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
 
     server->EntityMngr.MakePersistent(cr, true, true);
     server->DbStorage.WaitCommitChanges();
@@ -507,7 +569,7 @@ TEST_CASE("ServerLoadCritterPrunesMissingNestedItemAndKeepsItsSiblings", "[serve
     auto loaded_outer {server->EntityMngr.GetItem(outer_id)};
     REQUIRE(loaded_outer);
     CHECK(loaded_outer->GetInnerItemIds() == vector<ident_t> {kept_first_id, kept_last_id});
-    CHECK(CollectItemIds(loaded_outer->GetAllInnerItems()) == vector<ident_t> {kept_first_id, kept_last_id});
+    CHECK(CollectItemIds(loaded_outer->GetInnerItems()) == vector<ident_t> {kept_first_id, kept_last_id});
 
     DiscardLoadedCritter(server, loaded);
 }
@@ -1088,8 +1150,8 @@ TEST_CASE("ServerFailedLoadLeavesNoItemBehind", "[server][entity][database]")
     ptr<Critter> cr {server->CreateCritter(critter_pid, false)};
     ptr<Item> container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
     ptr<Item> last_item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
-    ptr<Item> inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {})};
-    ptr<Item> last_inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {})};
+    ptr<Item> inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
+    ptr<Item> last_inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr))};
     server->EntityMngr.MakePersistent(cr, true, true);
     server->DbStorage.WaitCommitChanges();
 

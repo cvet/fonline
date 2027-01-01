@@ -518,22 +518,6 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 <a id="symbol-setting-common-common-userwritablepath-cca1a3f0a8"></a>
 - [`symbol-setting-common-common-userwritablepath-cca1a3f0a8`](../../en/reference/script-api/settings.md#symbol-setting-common-common-userwritablepath-cca1a3f0a8)
 
-<a id="group-setting-common-critter-5b1e947f25"></a>
-- [`group-setting-common-critter-5b1e947f25`](../../en/reference/script-api/settings.md#group-setting-common-critter-5b1e947f25)
-
-## <code>Critter</code> (common)
-
-Continue with the [canonical reference](../../en/reference/script-api/settings.md).
-
-<a id="symbol-setting-common-critter-critterslotenabled-4801703088"></a>
-- [`symbol-setting-common-critter-critterslotenabled-4801703088`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotenabled-4801703088)
-
-<a id="symbol-setting-common-critter-critterslotmultiitem-05055249b2"></a>
-- [`symbol-setting-common-critter-critterslotmultiitem-05055249b2`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotmultiitem-05055249b2)
-
-<a id="symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87"></a>
-- [`symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87`](../../en/reference/script-api/settings.md#symbol-setting-common-critter-critterslotsenddata-7e3c5bbf87)
-
 <a id="group-setting-common-geometry-d5696be362"></a>
 - [`group-setting-common-geometry-d5696be362`](../../en/reference/script-api/settings.md#group-setting-common-geometry-d5696be362)
 
@@ -613,6 +597,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8"></a>
 - [`symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-clientpatchesenabled-5fb9b9d7a8)
+
+<a id="symbol-setting-common-managedscript-datasectionstringlength-0043e47c62"></a>
+- [`symbol-setting-common-managedscript-datasectionstringlength-0043e47c62`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-datasectionstringlength-0043e47c62)
 
 <a id="symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48"></a>
 - [`symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48`](../../en/reference/script-api/settings.md#symbol-setting-common-managedscript-deeptrackentitywrappers-bbf6341b48)
@@ -1090,6 +1077,9 @@ Continue with the [canonical reference](../../en/reference/script-api/settings.m
 
 <a id="symbol-setting-server-server-maxserverloglines-942b1f7897"></a>
 - [`symbol-setting-server-server-maxserverloglines-942b1f7897`](../../en/reference/script-api/settings.md#symbol-setting-server-server-maxserverloglines-942b1f7897)
+
+<a id="symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed"></a>
+- [`symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed`](../../en/reference/script-api/settings.md#symbol-setting-server-server-movebridgecatchupmaxms-c689f2d2ed)
 
 <a id="symbol-setting-server-server-movebridgereporthexes-2d8ec276c6"></a>
 - [`symbol-setting-server-server-movebridgereporthexes-2d8ec276c6`](../../en/reference/script-api/settings.md#symbol-setting-server-server-movebridgereporthexes-2d8ec276c6)

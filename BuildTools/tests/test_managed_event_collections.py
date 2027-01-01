@@ -103,7 +103,7 @@ static auto ReadCollectionProbeAssembly(const std::filesystem::path& path) -> ve
 static auto MakeCollectionSubscription(ptr<ManagedScriptBackend> backend, const char* factory_name,
     const ComplexTypeDesc& type) -> shared_ptr<ManagedEventSubscription>
 {
-    MonoDomain* domain = GetDomainOrThrow(backend->GetDomain());
+    auto domain {GetDomainOrThrow(backend->GetDomain())};
     ManagedThreadAttachment attachment {domain};
     REQUIRE(backend->GetImages().size() == 1);
     MonoImage* image = backend->GetImages().front().reinterpret_as<MonoImage>().get();
@@ -115,12 +115,11 @@ static auto MakeCollectionSubscription(ptr<ManagedScriptBackend> backend, const 
     MonoObject* handler = mono_runtime_invoke(factory, nullptr, nullptr, &exception);
     REQUIRE(exception == nullptr);
     REQUIRE(handler != nullptr);
-    auto subscription = safe_alloc::make_shared<ManagedEventSubscription>();
+    auto subscription {safe_alloc::make_shared<ManagedEventSubscription>()};
     subscription->Backend = backend;
-    subscription->Domain = domain;
+    subscription->Handler.Acquire(domain, handler);
+    REQUIRE(subscription->Handler.GetHandle() != 0);
     subscription->Args.emplace_back(type);
-    subscription->Handler = NewManagedGcHandle(handler, false);
-    REQUIRE(subscription->Handler != 0);
     return subscription;
 }
 
@@ -221,12 +220,11 @@ def run_logged(args: list[str], cwd: Path, name: str, log_dir: Path, **kwargs):
 
 
 def without_collection_writeback(source: str) -> str:
-    declaration = ("static void WriteBackManagedEventArg(ptr<ManagedScriptBackend> backend, "
-                   "const ComplexTypeDesc& type, MonoObject* value, ptr<void> dst, ptr<const DataAccessor> accessor)")
-    definition = source.index(declaration + "\n{")
-    start = source.index("    if (type.Kind == ComplexTypeKind::Array || type.Kind == ComplexTypeKind::Dict)", definition)
-    end = source.index("    if (type.Kind != ComplexTypeKind::Simple)", start)
-    return source[:start] + source[end:]
+    supported = "    if (type.Kind != ComplexTypeKind::Array && type.Kind != ComplexTypeKind::Dict) {\n"
+    definition = source.index("ptr<const DataAccessor> accessor, ManagedEventArgResult& result)\n{")
+    start = source.index(supported, definition)
+    # Collections join the types that are refused, so the control build keeps every other line
+    return source[:start] + "    if (type.Kind != ComplexTypeKind::Simple) {\n" + source[start + len(supported):]
 
 
 @pytest.fixture(scope="module")
@@ -277,7 +275,7 @@ def collection_inputs(tmp_path_factory):
     output = tmp_path_factory.mktemp("managed-event-collections")
     managed = output / "managed"
     managed.mkdir()
-    for name in ("ScriptStaticCleanup.cs", "EntityWrapperTracker.cs"):
+    for name in ("ScriptStaticCleanup.cs", "ScriptTypes.cs", "EntityWrapperTracker.cs", "NativeRefTypeLifetime.cs"):
         shutil.copyfile(callbacks.CORE / name, managed / name)
     project = callbacks.PROJECT.replace("<TargetFramework>", "<AssemblyName>Probe.Server</AssemblyName><TargetFramework>")
     callbacks.build_probe(dotnet, managed, MANAGED_PROBE, project_source=project)
@@ -327,7 +325,9 @@ def build_native_probe(inputs, *, negative: bool):
     compiled = run_logged(compile_args, Path(inputs["entry"]["directory"]), "compile", output)
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
     binary = output / "collection-probe"
-    link_args = list(inputs["link"])
+    # Keep CMake's dependency file for the real unit binary intact
+    link_args = ["--dependency-file=" + str(output / "link.d") if arg.startswith("--dependency-file=") else arg
+                 for arg in inputs["link"]]
     link_args[link_args.index("-o") + 1] = str(binary)
     link_args.insert(link_args.index("-o"), str(obj))
     linked = run_logged(link_args, inputs["build"], "link", output)

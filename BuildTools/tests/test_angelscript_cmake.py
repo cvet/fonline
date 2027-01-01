@@ -25,7 +25,8 @@ class AngelScriptCMakeTests(unittest.TestCase):
         self.assertIn("if(CMAKE_ASM_MASM_COMPILER_WORKS)", source)
         self.assertGreaterEqual(source.count("if(CMAKE_ASM_COMPILER_WORKS)"), 5)
         self.assertIn("../../source/as_callfunc_x64_msvc_asm.asm", source)
-        self.assertGreaterEqual(source.count("message(FATAL ERROR"), 5)
+        self.assertGreaterEqual(source.count("message(FATAL_ERROR"), 6)
+        self.assertNotIn("FATAL ERROR", source)
         self.assertGreaterEqual(source.count("(FOnline Patch)"), 3)
 
     def test_sdk_headers_reach_consumers_only_as_system_headers(self) -> None:
