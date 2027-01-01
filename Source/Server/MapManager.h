@@ -95,7 +95,9 @@ private:
     };
 
     auto IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode;
+    auto GetCritterLook(ptr<Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode;
     FO_LTA_RUNS_SCRIPTS void ProcessCritterLook(FO_LTA_ACCEPTS_DESTROYED ptr<Map> map, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> target);
+    void RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr);
     // A forced transfer takes the critter even out of a transfer that another thread has begun and that waits in its events
     FO_LTA_RUNS_SCRIPTS void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id, bool is_forced = false);
     auto PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;

@@ -486,7 +486,8 @@ private:
     static auto MakePlayerMovementAuthority(ptr<Player> player, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LTA_ACCEPTS_DESTROYED ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
     FO_LTA_RUNS_SCRIPTS auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    FO_LTA_RUNS_SCRIPTS void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority);
+    // Makes every step due by then, or a single one of them. Returns whether the critter has gone on and steps may be left
+    FO_LTA_RUNS_SCRIPTS auto ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, bool single_step, const function<bool()>& validate_authority) -> bool;
     // Tells whether the critter stands now: a reaction to the stop may have started another movement
     FO_LTA_RUNS_SCRIPTS auto EndCritterMoving(ptr<Critter> cr, MovingState reason, MovingStopNotice notice) -> bool;
     FO_LTA_RUNS_SCRIPTS void RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr);

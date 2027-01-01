@@ -4672,7 +4672,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
             // What comes of the old way here came before the order, and a client that has left that way passes it over
             player->SetLastMoveOrder(previous_order_seq);
             auto count_order {scope_exit([&player, order_seq]() noexcept { player->SetLastMoveOrder(order_seq); })};
-            ProcessCritterMovingBySteps(cr, map, current_time - order_age, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
+            (void)ProcessCritterMovingBySteps(cr, map, current_time - order_age, false, [this, &authority] { return CheckPlayerMovementAuthority(*authority); });
         }
 
         if (!IsPlayerMovementAuthorityCurrent(*authority)) {
@@ -6107,7 +6107,7 @@ static void BringRidersAfterStep(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LT
     }
 }
 
-void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority)
+auto ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, bool single_step, const function<bool()>& validate_authority) -> bool
 {
     FO_VERIFY_AND_THROW(cr->IsMoving(), "Critter is not moving");
 
@@ -6137,12 +6137,12 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
     bool authorized {!validate_authority || validate_authority()};
 
     if (!continue_moving(start_hex, authorized)) {
-        return;
+        return false;
     }
 
     // Walked further already, which a late order alone can ask for
     if (moving->GetRuntimeElapsedTime(until_time) < moving->GetElapsedTime()) {
-        return;
+        return false;
     }
 
     optional<mpos> next_hex {};
@@ -6152,7 +6152,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
     do {
         // A teardown of the critter or of its map takes the critter off the map itself, so its movement ends when either has started
         if (cr->IsDestroying() || map->IsDestroying()) {
-            return;
+            return false;
         }
 
         mpos old_hex {cr->GetHex()};
@@ -6175,7 +6175,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
                 bool step_authorized {!validate_authority || validate_authority()};
 
                 if (!continue_moving(target_hex, step_authorized)) {
-                    return;
+                    return false;
                 }
 
                 if (Settings->Network.MoveSyncTrace) {
@@ -6185,31 +6185,31 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
                 map->VerifyTrigger(cr, old_hex, target_hex, dir);
 
                 if (!continue_moving(target_hex, true)) {
-                    return;
+                    return false;
                 }
 
                 MapMngr.ProcessVisibleEntities(cr);
 
                 if (!continue_moving(target_hex, true)) {
-                    return;
+                    return false;
                 }
             }
             else {
                 moving->SetBlockHexes(old_hex, target_hex);
                 StopCritterMoving(cr, MovingState::HexBusy);
-                return;
+                return false;
             }
 
             OnCritterMoved.Fire(cr, old_hex);
 
             if (!continue_moving(target_hex, true)) {
-                return;
+                return false;
             }
 
             MapMngr.ProcessVisibleEntities(cr);
 
             if (!continue_moving(target_hex, true)) {
-                return;
+                return false;
             }
         }
 
@@ -6217,7 +6217,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
             cr->SetHexOffset(progress.HexOffset);
 
             if (!continue_moving(target_hex, true)) {
-                return;
+                return false;
             }
         }
 
@@ -6225,7 +6225,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
             cr->SetDir(progress.Dir);
 
             if (!continue_moving(target_hex, true)) {
-                return;
+                return false;
             }
         }
 
@@ -6234,7 +6234,11 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
         }
 
         if (!continue_moving(target_hex, true)) {
-            return;
+            return false;
+        }
+
+        if (single_step && next_hex.has_value()) {
+            return true;
         }
     } while (next_hex.has_value());
 
@@ -6250,6 +6254,8 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, na
             StopCritterMoving(cr, MovingState::Success, MovingStopNotice::None);
         }
     }
+
+    return false;
 }
 
 // The player gets what the server has instead of what it asked for. The direction it held until then goes no further: the
@@ -6808,9 +6814,14 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
         validate_authority = [this, &authority, &player, cr] { return CheckPlayerMovementAuthority(*authority) && cr->IsPlayerMovementOwner(player); };
     }
 
+    bool steps_left {false};
+
     try {
         if (map && !cr->GetIsAttached()) {
-            ProcessCritterMovingBySteps(cr, map, GameTime.GetFrameTime(), validate_authority);
+            // A critter far behind its plan keeps the map from everyone else until it has made up every step. One that
+            // nobody sees can wait, so it lets the map go after each step
+            bool single_step {!cr->HasMovementObservers()};
+            steps_left = ProcessCritterMovingBySteps(cr, map, GameTime.GetFrameTime(), single_step, validate_authority);
         }
         else {
             auto reason {cr->GetIsAttached() ? MovingState::Attached : MovingState::GenericError};
@@ -6826,6 +6837,11 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
     }
 
     _workerPool->SetObservedMovement(MakeCritterMovementJobKey(cr->GetId()), cr->HasMovementObservers());
+
+    // The steps left take their turn behind the work that has become due meanwhile
+    if (steps_left) {
+        return timespan::zero;
+    }
 
     return std::chrono::milliseconds {Settings->Server.CritterMovingPeriodMs};
 }
