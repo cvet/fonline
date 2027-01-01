@@ -39,8 +39,6 @@ SetOption(FO_OUTPUT_PATH ${CMAKE_BINARY_DIR})
 StartProjectGeneration()
 RegisterProjectOptions()
 AddThirdPartyLibraries()
-AddEngineSources(
-    SERVER TestServerExtension.cpp)
 RegisterEngineSources()
 SetupCodeGeneration()
 BuildCoreLibraries()

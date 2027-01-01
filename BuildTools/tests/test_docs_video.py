@@ -42,14 +42,13 @@ class VideoDocumentationTests(unittest.TestCase):
         self.assertEqual(outputs["output_channels"], 4)
         self.assertEqual(outputs["output_alpha"], 255)
         self.assertEqual(outputs["native_test_files"], ["Source/Tests/Test_VideoClip.cpp"])
-        self.assertEqual(self.model["summary"]["entry_count"], 34)
+        self.assertEqual(self.model["summary"]["entry_count"], 25)
 
     def test_delivery_and_decoder_boundaries_are_explicit(self) -> None:
         outputs = self.model["outputs"]
 
         self.assertTrue(outputs["whole_resource_buffered"])
         self.assertFalse(outputs["container_audio_decoded"])
-        self.assertEqual(outputs["fullscreen_path_separator"], "|")
         self.assertEqual(outputs["runtime_side"], "client")
         delivery_ids = {
             entry["id"] for entry in self.model["delivery_rules"]
@@ -59,20 +58,6 @@ class VideoDocumentationTests(unittest.TestCase):
         }
         self.assertIn("video.delivery.memory-budget", delivery_ids)
         self.assertIn("video.decoding.no-container-audio", decoding_ids)
-
-    def test_fullscreen_semantics_are_pinned(self) -> None:
-        source = (ENGINE_ROOT / "Source/Client/Client.cpp").read_text(
-            encoding="utf-8"
-        )
-
-        replace = source.index("_videoQueue.clear()")
-        load = source.index("Resources.ReadFile(names.front())", replace)
-        self.assertLess(replace, load)
-        self.assertIn("if (_video && enqueue)", source)
-        self.assertIn("AudioMngr.StopMusic()", source)
-        self.assertIn("OnRenderIface.Fire()", source)
-        self.assertIn("SprMngr.DrawTexture(_video->Tex, false)", source)
-        self.assertTrue(self.model["outputs"]["fullscreen_stretches_to_target"])
 
     def test_embedded_semantics_are_pinned(self) -> None:
         source = (
@@ -109,10 +94,6 @@ class VideoDocumentationTests(unittest.TestCase):
             "## Authoring requirements",
             "## Memory and performance",
             "## Fullscreen playback",
-            "### Queue and replacement",
-            "### Interruption",
-            "### Separate music",
-            "### Drawing and aspect",
             "## Embedded playback",
             "## Looping",
             "## Diagnostics",
@@ -163,10 +144,6 @@ class VideoDocumentationTests(unittest.TestCase):
         self.assertIn(
             "No container-audio decode",
             pages["Docs/en/reference/video/decoding.md"],
-        )
-        self.assertIn(
-            "Completion stops music",
-            pages["Docs/en/reference/video/fullscreen.md"],
         )
         self.assertIn(
             "RenderIface-only drawing",

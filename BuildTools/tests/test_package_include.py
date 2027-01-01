@@ -96,7 +96,7 @@ def test_cmake_package_includes_reach_the_archive_written_by_the_packager(tmp_pa
     for tool in tools:
         payload = output / "Binaries" / tool
         payload.mkdir(parents=True)
-        (payload / "Editor.exe").write_bytes(tool.encode())
+        (payload / "Editor.exe").write_bytes(tool.encode() * 100)
 
     wrapper = tmp_path / "fixture-engine" / "BuildTools" / "package.py"
     wrapper.parent.mkdir(parents=True)
@@ -119,7 +119,8 @@ def test_cmake_package_includes_reach_the_archive_written_by_the_packager(tmp_pa
         "    packager.finalize_output()\n",
         encoding="utf-8",
     )
-    (tmp_path / "Test.fomain").write_text("Baking.BundleCompressLevel = 6\n", encoding="utf-8")
+    (tmp_path / "Test.fomain").write_text(
+        "Packaging.BundleCompressLevel = 6\n[SubConfig]\nName = Dev\nPackaging.BundleCompressLevel = 0\n", encoding="utf-8")
     cmake = '''cmake_minimum_required(VERSION 3.22)
 project(PackageInclude NONE)
 macro(StatusMessage)
@@ -156,7 +157,10 @@ set(Package_Dev_Parts "Client,Linux,x64,SingleZip+Raw,Dev,")
     with zipfile.ZipFile(package_root / "LF-Dev.zip") as archive:
         assert archive.read("LF_Client.exe") == b"client"
         for tool in tools:
-            assert archive.read(f"Tools/{tool}/Editor.exe") == tool.encode()
-            assert (package_root / "Tools" / tool / "Editor.exe").read_bytes() == tool.encode()
+            assert archive.read(f"Tools/{tool}/Editor.exe") == tool.encode() * 100
+            assert (package_root / "Tools" / tool / "Editor.exe").read_bytes() == tool.encode() * 100
+            # The root compresses bundles, the config of the package does not
+            info = archive.getinfo(f"Tools/{tool}/Editor.exe")
+            assert info.compress_size > info.file_size
     assert "SingleZip not present" not in result.stdout
     assert not (output / "LF-Dev.zip").exists()

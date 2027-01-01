@@ -70,7 +70,7 @@ int main(int argc, char** argv) // Handled by SDL
         GetApp()->MainWindow.SetTitle("Server");
 
         Data->ConfiguredClientSize = GetApp()->ScreenState.Size;
-        GetApp()->MainWindow.SetSize({GetApp()->Settings.Server.ServerWidth, GetApp()->Settings.Server.ServerHeight});
+        GetApp()->MainWindow.SetSize({GetApp()->Settings.ServerWindow.Width, GetApp()->Settings.ServerWindow.Height});
 
         logging::set_callback("ServerApp", [](logging::type type, string_view str, nptr<const stack_trace::catched_data> st) FO_DEFERRED {
             scoped_lock locker {Data->LogBufferLocker};
@@ -78,7 +78,7 @@ int main(int argc, char** argv) // Handled by SDL
             auto lines {strex(str).split('\n')};
             Data->LogBuffer.emplace_back(std::move(lines), st ? *st : stack_trace::catched_data {std::nullopt, stack_trace::get()});
 
-            if (Data->LogBuffer.size() > numeric_cast<size_t>(GetApp()->Settings.Server.MaxServerLogLines)) {
+            if (Data->LogBuffer.size() > numeric_cast<size_t>(GetApp()->Settings.ServerWindow.MaxLogRecords)) {
                 Data->LogBuffer.pop_front();
             }
 
@@ -87,9 +87,7 @@ int main(int argc, char** argv) // Handled by SDL
             }
         });
 
-        if (!GetApp()->Settings.Server.NoStart) {
-            logging::write("Auto start server");
-        }
+        logging::write("Auto start server");
 
         bool loop_finished {GetApp()->RunMainLoop(ServerEntry)};
         FO_VERIFY_AND_THROW(loop_finished, "Server runs only where the application owns its main loop");
@@ -129,7 +127,7 @@ static void ServerEntry() noexcept
 
     try {
         // Autostart
-        if (!GetApp()->Settings.Server.NoStart && !Data->Server && !Data->AutoStartTriggered) {
+        if (!Data->Server && !Data->AutoStartTriggered) {
             Data->AutoStartTriggered = true;
             StartServer();
         }
@@ -468,7 +466,7 @@ static void ServerEntry() noexcept
                         }
                     }
 
-                    ImGui::SetNextItemOpen(!GetApp()->Settings.Server.CollapseLogOnStart, ImGuiCond_FirstUseEver);
+                    ImGui::SetNextItemOpen(!GetApp()->Settings.ServerWindow.CollapseLog, ImGuiCond_FirstUseEver);
 
                     if (ImGui::CollapsingHeader("Log")) {
                         float32_t log_height {std::max(150.0f, ImGui::GetContentRegionAvail().y)};

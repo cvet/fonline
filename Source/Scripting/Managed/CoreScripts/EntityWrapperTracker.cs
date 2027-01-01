@@ -37,7 +37,7 @@ internal static class EntityWrapperTracker
     // Whether this run can name what it counts: the static cleanup says more when it can
     internal static bool IsDeepTracking => DeepTrackingEnabled;
 
-    // Switched on by the engine, which reads ManagedScript.DeepTrackEntityWrappers once while it loads the assemblies
+    // Switched on by the engine, which reads Script.ManagedDeepTrackEntityWrappers once while it loads the assemblies
     [CallableByEngine]
     internal static void EnableDeepWrapperTracking()
     {
@@ -150,7 +150,7 @@ internal static class EntityWrapperTracker
         if (!DeepTrackingEnabled) {
             return live == 0 ? string.Empty
                              : "outstanding entity wrappers: " + live +
-                                   " (set ManagedScript.DeepTrackEntityWrappers to name them)";
+                                   " (set Script.ManagedDeepTrackEntityWrappers to name them)";
         }
 
         StringBuilder report = new StringBuilder();

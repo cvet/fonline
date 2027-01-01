@@ -108,7 +108,7 @@ For a runtime-facing script failure, debugger route selection starts with the ow
 | Native assertion, C++ exception, signal, SEH failure, or lifecycle invariant | Matching native symbols, original log, then the smallest native target under a debugger | Focused `Source/Tests/Test_*.cpp` case when the boundary is reusable. |
 | Script compile, binding, remote-call, or nullability failure | [Scripting Runtime](../explanation/scripting-runtime/) and [Testing](../contributing/testing/) before live attach | Minimal compile/bake fixture or owning test; use attach only for execution-state questions. |
 | AngelScript breakpoint, stepping, script stack, or local value | Development config with `AngelScript.DebuggerEnabled = True`, then a `fos` attach profile | Verified breakpoint/stop at the intended process and source revision. |
-| Managed C# compiler/analyzer failure | First diagnostic in `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln`, and the configured source/reference/analyzer set | Reproduce with the same `ManagedScript.TargetFramework`, SDK, assemblies, and generated API. |
+| Managed C# compiler/analyzer failure | First diagnostic in `CompileManagedScripts`, generated `.gen.csproj`/`.gen.sln`, and the configured source/reference/analyzer set | Reproduce with the same .NET SDK, references, and generated API. |
 | Managed C# load, callback, async, or lifetime failure | Managed baker/runtime log plus a focused `Test_ManagedScriptBaker` or `test_managed_*.py` case | Match content-hashed assemblies, runtime payload, backend load scope, target role, and continuation context before interactive attach. |
 | Native C++ script compile, load, or callback failure | First compiler diagnostic of the bake, or the `ScriptSystemException` that names the role and library; then the native debugger with the library symbols | `Source/Tests/Test_NativeScripting.cpp`, or the failing module of the same bake. |
 | Mixed script/native exception | Engine log's unified trace first, native debugger second | Preserve throw origin and catch site; isolate the reusable boundary in a native test. |
@@ -227,7 +227,7 @@ Projects built with `FO_NATIVE_SCRIPTING` compile their script modules into one 
 - A process does not load the library from that directory. It restores a copy from the resource pack to `NativeScripts/<content hash>/` in the cache directory (`Common.CachePath`) and loads the copy. Add `Build/Output/` to the debugger symbol path when the debugger does not find the PDB. A role linked statically has no library; its symbols are those of the executable.
 - The library is never unloaded or reloaded. Rebake and restart the process to run changed modules.
 - Only the C boundary connects the library to the Engine. An exception that leaves a callback, or an Engine error that returns to the library, crosses it as message text. The report shows the stack of the side that raised it again, so break on the C++ throw to see the origin.
-- `NativeScript.OverrunReportTime` logs `Script execution overrun` and `Script lock wait overrun` for slow callbacks. A process that started under a native debugger and an Engine built with `FO_DEBUG=1` do not log them.
+- `Script.OverrunReportMs` logs `Script execution overrun` and `Script lock wait overrun` for slow callbacks. A process that started under a native debugger and an Engine built with `FO_DEBUG=1` do not log them.
 
 ## Visual Studio Visualizers
 
@@ -356,13 +356,13 @@ The current Engine suite does not open the AngelScript TCP/UDP endpoint, attach 
 
 ## Network latency emulation
 
-`Network.ArtificalLags` (milliseconds, `0` disables) delays both inbound and outbound client batches in `ClientConnection::ProcessConnection`. Each batch independently samples `ArtificalLags / 2 .. ArtificalLags`; `Network.ArtificalLagsJitter` adds another `0 .. jitter` milliseconds. The emulation delays delivery but does not throttle the network pump.
+`ClientNetwork.ArtificialLagMs` (milliseconds, `0` disables) delays both inbound and outbound client batches in `ClientConnection::ProcessConnection`. Each batch independently samples a delay between half of this value and the whole; `ClientNetwork.ArtificialLagJitterMs` adds another `0 .. jitter` milliseconds. The emulation delays delivery but does not throttle the network pump.
 
 The client reads both settings when it creates its connection. To change the delay of a live client, for example for one step of a test, call `Game.SimulateLinkDelay(delayMs, jitterMs)` in a client script. The new values stay in force until the next call, through a reconnect too, and zeros remove the delay.
 
 Both directions are required to reproduce authority divergence. Inbound delay makes the client learn server state late; outbound delay makes the server learn client actions late. Because related messages receive independent samples, their delay difference produces divergence even though a truly fixed equal delay would cancel. Use a modest base and larger jitter to model occasional stalls.
 
-Server-to-client movement includes an `offset_time`, allowing the client to fast-forward a late movement. A client's order carries the time it was given. `Process_Move` starts an order that the link's usual transit has delayed from the server's current frame time, so the authoritative critter trails the client by roughly one-way delay while walking. An order later than that by at least `Network.MoveLateCatchUpMinMs` starts with its age on the clock. Settings participate in the generated compatibility hash; adding or renaming one does not require a manual compatibility-marker edit.
+Server-to-client movement includes an `offset_time`, allowing the client to fast-forward a late movement. A client's order carries the time it was given. `Process_Move` starts an order that the link's usual transit has delayed from the server's current frame time, so the authoritative critter trails the client by roughly one-way delay while walking. An order later than that by at least `Network.LinkDelayLateMs` starts with its age on the clock. Settings participate in the generated compatibility hash; adding or renaming one does not require a manual compatibility-marker edit.
 
 ## AngelScript debugger
 
@@ -442,14 +442,14 @@ Use unique script filenames across debugger-relevant source roots. Because the E
 Treat Managed C# failures as four separate layers. Preserve the first failure from the owning layer instead of debugging the final wrapper exception:
 
 1. **Generation** — inspect the generated `.gen.cs`, `.gen.csproj`, and `.gen.sln` in `ManagedScript.GeneratedDir`, or in `GeneratedSource/Managed` of the build directory when the setting is empty. A missing or stale native export is a code-generation problem, not a Mono problem.
-2. **Compilation and analysis** — run `CompileManagedScripts` and read the first Roslyn/MSBuild diagnostic. Confirm `ManagedScript.TargetFramework`, `ManagedScript.Dirs`, extra sources/references, analyzers, configured assemblies, and the selected .NET SDK. Synchronization diagnostics use the `FOSYNC` ids documented in [Managed C# Scripting](../how-to/scripting/managed-csharp.md).
+2. **Compilation and analysis** — run `CompileManagedScripts` and read the first Roslyn/MSBuild diagnostic. Confirm `ManagedScript.Dirs`, extra sources/references, analyzers, and that the selected .NET SDK builds `net10.0`, the framework of every script assembly. Synchronization diagnostics use the `FOSYNC` ids documented in [Managed C# Scripting](../how-to/scripting/managed-csharp.md).
 3. **Bake and delivery** — verify that each resource pack contains the expected target assembly and ManagedRuntime payload, and that packaging selected the target-specific runtime. Missing assemblies may be tolerated by deliberately minimal Engine fixtures; an embedding project's enabled backend must treat them as a packaging/configuration defect.
 4. **Runtime execution** — use the managed backend log to distinguish assembly/load-context failures, indexed-ABI bind/hash/count mismatches, P/Invoke registration, callback signature/invocation, scheduler-context violations, synchronization-cover failures, and GC-root/lifetime defects. Generated hot paths report whether the failure came through `CallMethodIndexed`; complex fallback calls retain `CallMethodBoxed`. Both preserve the originating native exception in the active managed entry instead of letting C++ unwind through Mono. Match the content hash and process role before attaching a debugger.
 
 Fallible internal calls return an error payload and `Native.cs` throws `NativeCallException` after Mono has left the native frame. Native throw-site information is retained in the active managed entry by the identity of its message object, not its text, so equal messages do not conflate failures and moving GC does not invalidate the association. Reporting searches current and enclosing entries; reflection and single-cause aggregate wrappers are transparent, but a semantic managed wrapper keeps its own frames. If the originating entry ended before a delayed report, only the managed exception description remains. Diagnose an `await` failure at that boundary before blaming the later entry-unwind assertion.
 
 For transport diagnosis without a managed debugger, enable
-`ManagedScript.InteropProbeOnStart` or call the engine-owned `InteropProbe` from a
+`Script.ManagedInteropProbeOnStart` or call the engine-owned `InteropProbe` from a
 controlled test. Its `INTEROP-TRANSPORT` checks separate runtime-invoke/thunk/
 `UnmanagedCallersOnly` availability from production dispatch, wrapper creation,
 lookup, GC-handle, and allocation costs. Treat failed checks as correctness

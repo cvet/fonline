@@ -8,7 +8,6 @@
 #include "EntityProperties.h"
 #include "EntityProtos.h"
 #include "EntitySync.h"
-#include "ScriptSystem.h"
 #include "ServerEntity.h"
 
 FO_BEGIN_NAMESPACE
@@ -57,9 +56,6 @@ public:
     // Runs when a critter crosses this static item's trigger footprint; `isIn` distinguishes entry from exit
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterWalk, ptr<Critter> /*critter*/, bool /*isIn*/, mdir /*dir*/);
-
-    ScriptFunc<bool, ptr<Critter>, ptr<StaticItem>, nptr<Item>, any_t> StaticScriptFunc {};
-    ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> TriggerScriptFunc {};
 
 private:
     ptr<const ProtoItem> _protoItem;

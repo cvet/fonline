@@ -209,7 +209,7 @@ The server creates critters and non-static map items first, records their author
 
 ## Static And Dynamic Items
 
-A static item must use `MapHex` ownership. During server map loading it becomes an immutable static-grid entry. Its `Hex`, multihex geometry, `NoBlock`, `ShootThru`, trigger flags and static scripts contribute to [collision and interaction](../../explanation/maps-and-movement.md#blocking-model). A hidden static item can still block the server's route even though the client map contains no such item.
+A static item must use `MapHex` ownership. During server map loading it becomes an immutable static-grid entry. Its `Hex`, multihex geometry, `NoBlock`, `ShootThru` and trigger flags contribute to [collision and interaction](../../explanation/maps-and-movement.md#blocking-model). A hidden static item can still block the server's route even though the client map contains no such item.
 
 A non-static `MapHex` placement serves as a template (a *billet* in the source). The server creates a fresh runtime item for each map instance and remaps its authored ID. Placed critters follow the same per-instance generation model. Inventory and container children are created after those owners.
 

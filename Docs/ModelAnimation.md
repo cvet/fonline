@@ -30,6 +30,10 @@ Continue with the [canonical English guide](en/how-to/content/model-animation.md
 
 Continue with the [canonical English guide](en/how-to/content/model-animation.md#authoring-animation-tuples).
 
+### Resting pose
+
+Continue with the [canonical English guide](en/how-to/content/model-animation.md#resting-pose).
+
 ### Source conversion and geometry exceptions
 
 Continue with the [canonical English guide](en/how-to/content/model-animation.md#source-conversion-and-geometry-exceptions).

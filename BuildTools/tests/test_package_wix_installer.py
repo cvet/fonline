@@ -36,7 +36,7 @@ def _make_packager(
     fomain = foconfig.ConfigParser()
     fomain.loadFromLines(fomain_lines)
     packager = _package.Packager.__new__(_package.Packager)
-    packager.fomain = fomain
+    packager.settings = _package.PackageSettings(fomain, str(maincfg), "")
     packager.args = SimpleNamespace(
         maincfg=str(maincfg),
         nicename=nicename,
@@ -49,15 +49,15 @@ def _make_packager(
     return packager
 
 
-def test_resolve_game_version_resolves_file_directive(tmp_path: Path) -> None:
-    (tmp_path / "VERSION").write_text("0.3.422\n", encoding="utf-8")
-    packager = _make_packager(tmp_path, ["Common.GameVersion = $FILE{VERSION}"])
-    assert packager.resolve_game_version() == "0.3.422"
-
-
-def test_resolve_game_version_keeps_literal(tmp_path: Path) -> None:
-    packager = _make_packager(tmp_path, ["Common.GameVersion = 1.2.3"])
-    assert packager.resolve_game_version() == "1.2.3"
+def _installer_lines(**packaging: str) -> list[str]:
+    values = {
+        "MsiIcon": "",
+        "MsiUpgradeCode": "B6A1F2C0-3D4E-4A5B-9C7D-0E1F2A3B4C5D",
+        "MsiUriScheme": "lastfrontier",
+        **packaging,
+    }
+    return ["Common.GameName = Last Frontier", "Common.GameVersion = $FILE{VERSION}",
+            *(f"Packaging.{name} = {value}" for name, value in values.items())]
 
 
 def test_ensure_msi_toolset_requires_wixl_on_posix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,6 +93,7 @@ def test_ensure_msi_toolset_finds_workspace_local_wix_on_windows(tmp_path: Path,
 
 
 def _staged_client(output_dir: Path) -> Path:
+    (output_dir.parent / "VERSION").write_text("0.3.422\n", encoding="utf-8")
     staged = output_dir / "LF-Client"
     (staged / "Resources").mkdir(parents=True)
     (staged / "LastFrontier.exe").write_text("exe", encoding="utf-8")
@@ -105,14 +106,7 @@ def test_make_wix_installer_builds_config_and_xml(tmp_path: Path, monkeypatch: p
     staged = _staged_client(output_dir)
     (tmp_path / "app.ico").write_bytes(b"\x00\x00\x01\x00")
 
-    fomain_lines = [
-        "Common.GameName = Last Frontier",
-        "Common.GameVersion = 0.3.422",
-        "Auth.UriScheme = lastfrontier",
-        "Packaging.AppIcon = app.ico",
-        "Packaging.MsiUpgradeCode = B6A1F2C0-3D4E-4A5B-9C7D-0E1F2A3B4C5D",
-    ]
-    packager = _make_packager(tmp_path, fomain_lines)
+    packager = _make_packager(tmp_path, _installer_lines(MsiIcon="app.ico"))
     packager.target_output_path = str(staged)
     workspace_wix = tmp_path / "WiX Toolset"
     monkeypatch.setattr(packager, "ensure_msi_toolset", lambda: str(workspace_wix))
@@ -208,19 +202,46 @@ def test_make_wix_installer_builds_config_and_xml(tmp_path: Path, monkeypatch: p
     assert "WixUI_FeatureTree" not in wxs
 
 
-def test_make_wix_installer_rejects_missing_upgrade_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    output_dir = tmp_path / "output"
-    staged = _staged_client(output_dir)
-    fomain_lines = [
-        "Common.GameVersion = 0.3.422",
-        "Auth.UriScheme = lastfrontier",
-    ]
-    packager = _make_packager(tmp_path, fomain_lines)
+def test_make_wix_installer_rejects_an_unset_upgrade_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    staged = _staged_client(tmp_path / "output")
+    packager = _make_packager(tmp_path, _installer_lines(MsiUpgradeCode=""))
     packager.target_output_path = str(staged)
     monkeypatch.setattr(packager, "ensure_msi_toolset", lambda: None)
 
-    with pytest.raises(AssertionError, match="MsiUpgradeCode"):
+    with pytest.raises(AssertionError, match="Packaging.MsiUpgradeCode to be a stable GUID"):
         packager.make_wix_installer()
+
+
+@pytest.mark.parametrize("scheme", ["lastfrontier", ""])
+def test_make_wix_installer_registers_a_link_only_for_a_named_scheme(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scheme: str,
+) -> None:
+    staged = _staged_client(tmp_path / "output")
+    packager = _make_packager(tmp_path, _installer_lines(MsiUriScheme=scheme))
+    packager.target_output_path = str(staged)
+    monkeypatch.setattr(packager, "ensure_msi_toolset", lambda: None)
+    monkeypatch.setattr(createmsi.platform, "system", lambda: "Windows")
+
+    def generate_xml(cmd: list[str], cwd: str, check: bool) -> SimpleNamespace:
+        with monkeypatch.context() as directory:
+            directory.chdir(cwd)
+            createmsi.PackageGenerator(cmd[-1]).generate_files()
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(_package.subprocess, "run", generate_xml)
+
+    packager.make_wix_installer()
+
+    root = ET.parse(tmp_path / "output" / "LastFrontier.wxs").getroot()
+    component = next(node for node in root.iter(WIX_NAMESPACE + "Component") if node.get("Id") == "RegistryEntries")
+    link_keys = [key for key in component.iter(WIX_NAMESPACE + "RegistryKey") if "Software\\Classes" in key.get("Key", "")]
+    values = list(component.iter(WIX_NAMESPACE + "RegistryValue"))
+    commands = [value.get("Value") for value in values if "--DeepLinkUri" in value.get("Value", "")]
+    assert len(link_keys) == (3 if scheme else 0)
+    assert commands == (['"[INSTALLDIR]LastFrontier.exe" --DeepLinkUri "%1"'] if scheme else [])
+    # WiX refuses a component without a key path or with two of them
+    assert [value.get("KeyPath") for value in values].count("yes") == 1
+    assert "InstallLocation" in [value.get("Name") for value in values]
 
 
 def test_workspace_wix_builds_a_real_msi_when_requested(tmp_path: Path) -> None:
@@ -230,12 +251,7 @@ def test_workspace_wix_builds_a_real_msi_when_requested(tmp_path: Path) -> None:
 
     output_dir = tmp_path / "output"
     staged = _staged_client(output_dir)
-    packager = _make_packager(tmp_path, [
-        "Common.GameName = Last Frontier",
-        "Common.GameVersion = 0.3.422",
-        "Auth.UriScheme = lastfrontier",
-        "Packaging.MsiUpgradeCode = B6A1F2C0-3D4E-4A5B-9C7D-0E1F2A3B4C5D",
-    ])
+    packager = _make_packager(tmp_path, _installer_lines())
     packager.target_output_path = str(staged)
 
     packager.make_wix_installer()
@@ -250,14 +266,8 @@ def test_make_wix_installer_uses_distinct_legacy_x86_artifact_names(tmp_path: Pa
     staged = output_dir / "LF-Client-Win7"
     staged.mkdir(parents=True)
     (staged / "LastFrontier_Win7.exe").write_text("exe", encoding="utf-8")
-
-    fomain_lines = [
-        "Common.GameName = Last Frontier",
-        "Common.GameVersion = 0.3.422",
-        "Auth.UriScheme = lastfrontier",
-        "Packaging.MsiUpgradeCode = B6A1F2C0-3D4E-4A5B-9C7D-0E1F2A3B4C5D",
-    ]
-    packager = _make_packager(tmp_path, fomain_lines, arch="win32-win7", binary_output_postfix="Win7")
+    (tmp_path / "VERSION").write_text("0.3.422\n", encoding="utf-8")
+    packager = _make_packager(tmp_path, _installer_lines(), arch="win32-win7", binary_output_postfix="Win7")
     packager.target_output_path = str(staged)
     monkeypatch.setattr(packager, "ensure_msi_toolset", lambda: None)
     monkeypatch.setattr(createmsi.platform, "system", lambda: "Windows")

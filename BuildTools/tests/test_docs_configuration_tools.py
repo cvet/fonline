@@ -97,7 +97,7 @@ class ConfigurationAndToolsDocumentationTests(unittest.TestCase):
             load_settings.index("if (!packaged)"),
         )
         self.assertLess(
-            load_settings.index("settings.ApplyCommandLine(args);"),
+            load_settings.index("settings.ApplyCommandLine(args"),
             load_settings.index("settings.ApplyAutoSettings(PackagedBuildName);"),
         )
         bootstrap_body = load_settings[:load_settings.index("void ApplyAppSettingsOverrides(")]

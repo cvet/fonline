@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/backup-and-recovery.html
 ---
 
 # Резервное копирование и восстановление
-<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"e4c6a464a3ae957becb440bad166e8b9313b039a3f08f44ffdcc82bf9dd12fe9"} -->
+<!-- docs-translation: {"document_id":"backup-and-recovery","locale":"ru","source_path":"Docs/en/how-to/release/backup-and-recovery.md","source_sha256":"d44ea0b317f7d2521b911472cf8bf82c755dbc67fc09a136d69648e896582b94"} -->
 Этот runbook определяет переиспользуемую границу резервного копирования, восстановления и disaster recovery для сервера FOnline. Используйте его вместе с [Persistence](../../explanation/persistence/) для механики хранилища, [Release Operations](operations.md) для управления процессом и [Engine Upgrade Guide](../migration/engine-upgrade.md), когда долговечные данные переходят между ревизиями Engine или игры.
 
 ## Решение о восстановлении
@@ -47,7 +47,7 @@ Engine предоставляет согласованные байтовые с
 
 ## Определите долговечный набор
 
-`Server.DbStorage` выбирает одну из следующих форм подключения:
+`DataBase.Storage` выбирает одну из следующих форм подключения:
 
 | Backend | Долговечные данные | Граница согласованности и восстановления |
 |---|---|---|
@@ -60,7 +60,7 @@ JSON/SQLite сохраняют внутренние пробелы катало�
 
 Записи JSON используют обычный JSON, записи SQLite — CBOR. Для обоих провайдеров нужно новое хранилище; reader и автоматической миграции исторических BSON-хранилищ нет. Перед выбором или восстановлением backup смотрите [форматы хранения и границу обновления](../../explanation/persistence/#storage-formats-and-upgrade-boundary).
 
-Engine также открывает `DataBase.OpLogPath` и получает путь файла подтверждённого прогресса заменой `.oplog` на `-committed.oplog`. Имена по умолчанию: `DbPendingChanges.oplog` и `DbPendingChanges-committed.oplog`. Относительный путь отсчитывается от `Common.UserWritablePath`, если эта настройка не пуста, а иначе от рабочего каталога сервера. При запуске отклоняется только пустой настроенный путь; суффикс `.oplog` не проверяется. Сохраняйте обычный суффикс и до deployment убеждайтесь, что два разрешённых пути различны.
+Engine также открывает `DataBase.OpLogPath`, а рядом с ним файл подтверждённого прогресса с тем же именем и `-committed` перед расширением. Имена по умолчанию: `DbPendingChanges.oplog` и `DbPendingChanges-committed.oplog`. Относительный путь отсчитывается от `Common.UserWritablePath`, если эта настройка не пуста, а иначе от рабочего каталога сервера. Пустой настроенный путь при запуске отклоняется.
 
 Оба oplog входят в backup и evidence инцидента. Сохраняйте их вместе со snapshot backend, даже если они пусты. Никогда не редактируйте, не объединяйте, не меняйте порядок, не копируйте частично и не обрезайте их вручную.
 
@@ -79,7 +79,7 @@ Recovery oplog не является резервной копией, replicatio
 
 Replay намеренно идемпотентен только в узких случаях: удаление отсутствующей записи принимается, идентичная уже существующая вставка принимается, а update, уже содержащийся в сохранённом документе, принимается. Конфликтующая вставка, malformed file, несовпадающий prefix, ошибка replay, append или truncation останавливает восстановление.
 
-При отключённом oplog первая ошибка записи backend запускает database panic. При включённом Engine повторяет попытки согласно `DataBase.ReconnectRetryPeriod`; достижение `DataBase.PanicOpLogSizeThreshold` или ошибка восстановления запускает panic. Panic запрашивает остановку приложения и после `DataBase.PanicShutdownTimeout` принудительно завершает процесс.
+При отключённом oplog первая ошибка записи backend запускает database panic. При включённом Engine повторяет попытки согласно `DataBase.ReconnectRetryPeriodMs`; достижение `DataBase.PanicOpLogSizeThreshold` или ошибка восстановления запускает panic. Panic запрашивает остановку приложения и после `DataBase.PanicShutdownTimeoutMs` принудительно завершает процесс. Держите этот срок больше `Server.ShutdownGraceMs`, иначе процесс завершится, пока сервер ещё останавливает рабочие потоки.
 
 Oplog не может восстановить успешные изменения после старой резервной копии и не покрывает потерю питания, о которой backend не успел сообщить. Никогда не объединяйте устаревший snapshot с более поздним oplog и не называйте результат point-in-time recovery.
 

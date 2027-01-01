@@ -26,6 +26,22 @@ Continue with the [canonical English reference](en/reference/settings/configurat
 
 Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md).
 
+### Recipients of a group
+
+Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#recipients-of-a-group).
+
+### Values from a list
+
+Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#values-from-a-list).
+
+### Read-only and retired names
+
+Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#read-only-and-retired-names).
+
+### Options saved by a player
+
+Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md#options-saved-by-a-player).
+
 ## Resource packs and data sources
 
 Continue with the [canonical English reference](en/reference/settings/configuration-and-data-sources.md).

@@ -70,7 +70,7 @@ auto Map::CreateHexField(string_view grid_type) -> unique_ptr<TwoDimensionalGrid
     if (grid_type == "Chunked") {
         return safe_alloc::make_unique<ChunkedTwoDimensionalGrid<Field, mpos, msize, GameSettings::SERVER_MAP_CHUNK_SIDE>>(_mapSize);
     }
-    if (grid_type == "Dynamic") {
+    if (grid_type == "Dynamic" || grid_type.empty()) {
         return safe_alloc::make_unique<DynamicTwoDimensionalGrid<Field, mpos, msize>>(_mapSize);
     }
 
@@ -2316,16 +2316,6 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
         if (GetStaticItem(static_item->GetId()) != static_item) {
             continue;
         }
-        if (static_item->TriggerScriptFunc) {
-            static_item->TriggerScriptFunc.Call(cr, static_item, false, dir);
-
-            if (is_trigger_context_changed()) {
-                return;
-            }
-            if (GetStaticItem(static_item->GetId()) != static_item) {
-                continue;
-            }
-        }
 
         ValidateEntityAccess(static_item);
         ValidateEntityAccess(cr);
@@ -2340,16 +2330,6 @@ void Map::VerifyTrigger(ptr<Critter> cr, mpos from_hex, mpos to_hex, mdir dir)
     for (auto static_item : copy_hold_ref(select_static(collect_static_triggers(to_footprint), from_static_triggers, from_hex != to_hex))) {
         if (GetStaticItem(static_item->GetId()) != static_item) {
             continue;
-        }
-        if (static_item->TriggerScriptFunc) {
-            static_item->TriggerScriptFunc.Call(cr, static_item, true, dir);
-
-            if (is_trigger_context_changed()) {
-                return;
-            }
-            if (GetStaticItem(static_item->GetId()) != static_item) {
-                continue;
-            }
         }
 
         ValidateEntityAccess(static_item);

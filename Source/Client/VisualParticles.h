@@ -110,7 +110,6 @@ private:
     class Impl;
 
     unique_ptr<Impl> _impl;
-    ptr<RenderSettings> _settings;
     ptr<GameTimer> _gameTime;
     timespan _animUpdateThreshold {};
     unordered_map<string, float32_t> _windResponses {};

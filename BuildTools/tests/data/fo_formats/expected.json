@@ -3,7 +3,7 @@
   "config": {
     "derivation": "Source/Common/ConfigFile.cpp continuation and quote rules, Source/Common/Settings.cpp ResolveSettingValue ($FILE relative to the config directory, trimmed) and SetValue; Test_ConfigFile PreservesCommentCharactersInsideDoubleQuotes and StoresViewsIntoOwnedInput.",
     "settings": {
-      "Baking.BakeLanguages": "engl russ",
+      "Common.Languages": "engl russ",
       "Baking.ProtoFileExtensions": "fopro fomap",
       "Common.GameName": "Golden Project",
       "Common.GameVersion": "1.2.3",

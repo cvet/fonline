@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"b791bb9447f145d15f704616486cc6bfbac0ae91fbf02c272165217656845c4d"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"69ae6d6f63105f0d751e3174da3103b5a8cd83c07d0c439aa6f7e5da412b8903"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -36,34 +36,31 @@ Managed C# встраивает Mono и компилирует скрипты н
 - `Analyzers/FOnline.Analyzers.csproj` — compile-time анализ synchronization cover сущностей;
 - `Source/Tools/ManagedScriptBaker.*` — генерация project/API и assemblies.
 
-Проект владеет игровыми скриптами/пространством имён, своими attributes/registrars, высокоуровневыми библиотеками (включая GUI), выбором пакетов, target framework, analyzers, tests и release qualification. Прежняя высокоуровневая AngelScript CoreScripts принадлежит проекту; не возвращайте её в Engine в виде C#.
+Проект владеет игровыми скриптами/пространством имён, своими attributes/registrars, высокоуровневыми библиотеками (включая GUI), выбором пакетов, analyzers, tests и release qualification. Прежняя высокоуровневая AngelScript CoreScripts принадлежит проекту; не возвращайте её в Engine в виде C#.
 
 ## Настройка backend
 
 `FO_MANAGED_SCRIPTING` включает runtime, backend, baker, тесты CoreScripts и wiring приложений. Он независим от `FO_NATIVE_SCRIPTING` и `FO_ANGELSCRIPT_SCRIPTING`. Обычно проект поставляет один языковой backend и при необходимости добавляет рядом нативные модули; оба языковых backend включают для постепенного переноса и тестов cross-backend invocation.
 
-Immutable startup settings группы `ManagedScript` определяют generated project:
+Настройки группы `ManagedScript` определяют generated project. Группа `Script` содержит переключатели работающих скриптов:
 
 | Настройка | Контракт |
 | --- | --- |
-| `ManagedScript.Assemblies` | Логические entry assemblies для сборки. |
 | `ManagedScript.ProjectName` | Базовое имя generated solution и project. |
-| `ManagedScript.TargetFramework` | Target framework generated SDK-style project. |
 | `ManagedScript.MsBuild` | Команда сборки generated project. |
 | `ManagedScript.Dirs` | Source roots для top-level `.cs`; обычно Engine CoreScripts и проектные скрипты. |
 | `ManagedScript.GeneratedDir` | Необязательный каталог generated project; пустое значение выбирает `GeneratedSource/Managed` в build tree. |
-| `ManagedScript.ExtraSources` | Дополнительные inputs вида `assembly,target,path`. |
-| `ManagedScript.ExtraReferences` | Дополнительные references вида `assembly,target,reference`. |
+| `ManagedScript.ExtraSources` | Дополнительные inputs вида `target,path`. Target — `Server`, `Client`, `Mapper` или `*` для всех трёх; запись другого вида останавливает baking. |
+| `ManagedScript.ExtraReferences` | Дополнительные references вида `target,reference` с теми же targets. |
 | `ManagedScript.Analyzers` | Проекты Roslyn analyzer, включённые в generated build. |
 | `ManagedScript.AnalyzerPackages` | NuGet packages Roslyn analyzer в виде точных пар `name,version`. |
 | `ManagedScript.AdditionalFiles` | Файлы конфигурации analyzer, передаваемые как MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Необязательные overrides analysis level/mode SDK. |
 | `ManagedScript.DisableAnalyzers` | По умолчанию `False`. `True` добавляет `RunAnalyzers=false` в проект скриптов: ни один Roslyn-анализатор не запускается, и диагностики не гейтят сборку; это обмен гейта на время сборки, managed host он не затрагивает. Смена значения перегенерирует проект и перекомпилирует скрипты. |
 | `ManagedScript.DataSectionStringLength` | По умолчанию `0`: все строковые литералы остаются в куче строк. Положительное значение переносит литералы длиннее этого числа знаков в секцию данных, см. [строковые литералы и предел кучи](#строковые-литералы-и-предел-кучи). Смена значения перегенерирует проект и перекомпилирует скрипты. |
-| `ManagedScript.BakerDryRun` | Структурный режим baker для тестов; он не доказывает наличие исполняемых assemblies. |
 | `ManagedScript.PatchPointWeaver` | Необязательный путь к Engine-проекту weaver точек подмены. При заданном значении методы серверных и клиентских скриптов обрабатываются при компиляции; Mapper не обрабатывается. |
-| `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Разрешение применять патчи отдельно на сервере и клиенте; оба значения по умолчанию `false`. Каждый клиент читает собственный переключатель. Стоимость вплетённых точек от них не зависит. |
-| `ManagedScript.DeepTrackEntityWrappers` | Opt-in shutdown diagnostics с именами живых entity wrappers; обычный счётчик активен всегда. |
+| `Script.ManagedServerPatchesEnabled` / `Script.ManagedClientPatchesEnabled` | Разрешение применять патчи отдельно на сервере и клиенте; оба значения по умолчанию `false`. Каждый клиент читает собственный переключатель. Стоимость вплетённых точек от них не зависит. |
+| `Script.ManagedDeepTrackEntityWrappers` | Opt-in shutdown diagnostics с именами живых entity wrappers; обычный счётчик активен всегда. |
 
 Пакеты `Managed` включают Engine `CoreScripts`, игровые исходники и их `///@` metadata. Выбор assembly, target, pack и metadata образует один контракт; отдельный project с другими входами его не проверяет.
 
@@ -73,7 +70,7 @@ Immutable startup settings группы `ManagedScript` определяют gen
 
 Generated project включает nullable analysis, warnings as errors, стиль движка, настроенные analyzers и sources/references выбранных assembly и runtime target. Генерация API покрывает:
 
-- Engine settings, enums, value types, entities, prototypes, fixed types и dynamic ref types;
+- Engine settings, доступные target, enums, value types, entities, prototypes, fixed types и dynamic ref types;
 - scalar, array, list, dictionary и поддерживаемые dict-of-list формы properties;
 - methods, overload identities, mutable arguments, callback delegates и events;
 - sender facades remote calls и регистрацию inbound handlers;
@@ -98,7 +95,7 @@ patches. Ограничивайте `unchecked` выражениями, чей �
 Арифметика floating point сохраняет правила IEEE 754 и может давать NaN или infinity; проверяйте
 конечность числа на соответствующей границе инварианта.
 
-`<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll` зависят от роли. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
+У каждой роли одна assembly: `<Pack>.Server.dll`, `<Pack>.Client.dll` и `<Pack>.Mapper.dll`. Все они собираются для `net10.0`, framework поставляемого runtime. MSBuild intermediates находятся в `Assemblies/<Target>Assemblies/`; опубликованные entry assemblies и соседние зависимости — в ресурсах пакета `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging читает эти ресурсы; очистка устаревших outputs удаляет intermediates.
 
 Каждая цель компилируется с `TRACE` и символом своей роли, `SERVER`, `CLIENT` или `MAPPER`, поэтому `#if SERVER` не пускает серверный код в клиентскую assembly. `ManagedScript.DefineConstants` перечисляет символы проекта, которые каждая цель определяет дополнительно. Поставочный sub-config может очистить такой символ, например охраняющий инструменты разработки, и тогда охраняемый код не попадёт ни в одну из трёх assemblies. Запись должна быть идентификатором C# и не может повторять `TRACE` или символ роли; managed host этих символов не получает.
 
@@ -167,7 +164,7 @@ Managed marker attributes соответствуют ролям Engine dispatche
 - `[TimeEvent]` для callbacks time events;
 - `[PropertyGetter]` и `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]` и `[AdminRemoteCall]`;
-- `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`;
+- `[ItemInit]`, `[CritterInit]`, `[MapInit]` и `[LocationInit]`;
 - зарегистрированные проектом markers;
 - `[CallableByName]` для functions, намеренно доступных named invocation.
 
@@ -265,11 +262,11 @@ Managed `FOnline.any` — value type с текстовым представле�
 
 Generated entity properties имеют native backing. Dynamic ref types — managed DTO, значения которых материализуются из native property storage или присваиваются туда. Getter возвращает detached structured state; сохраняйте изменение через read-modify-reassign, если generated member сам не является live wrapper.
 
-Native RefTypes с фабрикой без аргументов имеют конструктор `new MapSpriteHolder()`. Типы без фабрики (`FogLayer`, `SpritePattern`, `VideoPlayback`, `TimeEventContext`, `MovingContext`) выдаются создающими API; dynamic RefTypes остаются DTO.
+Native RefTypes с фабрикой без аргументов имеют конструктор `new MapSpriteHolder()`. Типы без фабрики (`VideoPlayback`, `TimeEventContext`, `MovingContext`) выдаются создающими API; dynamic RefTypes остаются DTO.
 
 Refcounted-обёртки реализуют `IDisposable` и владеют одной ссылкой. Результат factory/`PassOwnership` принимает её; остальные результаты, callback и элементы коллекций приобретают её. Независимые обёртки владеют независимыми leases; aliases разделяют одну обёртку. Конструктор разделяет lease временной обёртки без ещё одного приобретения. Публичные `__Factory`/`__AddRef`/`__Release` скрыты: используйте конструктор, создающий API, `using` и `Dispose`.
 
-`Dispose` закрывает обёртку на разрешённом скриптовом потоке и подавляет финализацию; повтор и освобождение после shutdown безвредны. Обращение к закрытому pointer, включая boxed/packed аргументы и элементы коллекций, вызывает исключение; не совмещайте вызовы с освобождением. Native cleanup без аргументов предшествует освобождению: `FogLayer.Dispose` удаляет слой и отдаёт владение. Ошибка cleanup сохраняет владение для повтора; завершённый cleanup не повторяется. Non-refcounted-обёртки/DTO не имеют этого интерфейса.
+`Dispose` закрывает обёртку на разрешённом скриптовом потоке и подавляет финализацию; повтор и освобождение после shutdown безвредны. Обращение к закрытому pointer, включая boxed/packed аргументы и элементы коллекций, вызывает исключение; не совмещайте вызовы с освобождением. Native cleanup без аргументов предшествует освобождению: сначала вызывается `Dispose()`, который экспортирует сам native-тип. Ошибка cleanup сохраняет владение для повтора; завершённый cleanup не повторяется. Non-refcounted-обёртки/DTO не имеют этого интерфейса.
 
 Недостижимые leases ставят cleanup в очередь и будят backend; следующий `Process` очищает на потоке Engine до continuations. Финализатор не вызывает native-деструкторы; момент GC не определён. Native-вызов удерживает receiver/packed RefType arguments. `Map.DrawMapSprite` заимствует поля holder на время отрисовки: удерживайте владельца до последнего кадра, затем `StopDraw` и `Dispose`; область `using` должна охватывать это использование.
 
@@ -379,7 +376,7 @@ Fragment запускается как новый entry и не заменяет
 
 Weaver создаёт точки в методах скриптов с телом вне пространства имён Engine `FOnline`. Исключены конструкторы, generic-методы и generic-типы, varargs, compiler-generated тела (в том числе lambda, local function и `MoveNext` state machine), а также методы с `[NoPatchPoint]`. Для lambda либо async/iterator state machine патчите создающий её метод; уже начатый или приостановленный вызов заканчивает прежнее тело. `[NoPatchPoint]` оставляйте только для измеренного горячего метода, неисправность которого можно исправить патчем вызывающего метода. Компилятор отклоняет патч без замен (`FOPATCH001`) или с неверной, неоднозначной, чужой, не обработанной weaver либо несовместимой по сигнатуре целью (`FOPATCH002`) до применения. Патч может содержать собственные helpers и static state, но изменение layout существующего типа, сигнатур методов или generated metadata требует обычного deploy.
 
-`ScriptPatches.Apply(assembly)` проверяет все замены и публикует одну таблицу для целого патча: новые вызовы видят все его методы либо ни одного. Поздний патч того же метода имеет приоритет; `Revert(set)` восстанавливает предыдущий патч или исходное тело, `RevertAll()` снимает все наборы. `IsAvailable`, `PatchPointCount`, `HasPatchPoint(method)` и `Applied` показывают доступность и состояние. Применение запрещено, когда переключатель `ServerPatchesEnabled` или `ClientPatchesEnabled` соответствующей стороны выключен; Mapper патчи не применяет. Каждая опубликованная таблица остаётся в памяти до конца процесса, поскольку конкурентный вызов ещё может держать её; загруженные patch assemblies также не выгружаются. Вплетённый быстрый путь проверяет static active flag и обращается к слоту метода только при наличии патчей. Он остаётся и при отключённом разрешении на применение. Движок предоставляет механизм, а не удалённую авторизацию, хранение, доставку, аудит или политику deploy: эти границы принадлежат подключающему проекту.
+`ScriptPatches.Apply(assembly)` проверяет все замены и публикует одну таблицу для целого патча: новые вызовы видят все его методы либо ни одного. Поздний патч того же метода имеет приоритет; `Revert(set)` восстанавливает предыдущий патч или исходное тело, `RevertAll()` снимает все наборы. `IsAvailable`, `PatchPointCount`, `HasPatchPoint(method)` и `Applied` показывают доступность и состояние. Применение запрещено, когда переключатель `Script.ManagedServerPatchesEnabled` или `Script.ManagedClientPatchesEnabled` соответствующей стороны выключен; Mapper патчи не применяет. Каждая опубликованная таблица остаётся в памяти до конца процесса, поскольку конкурентный вызов ещё может держать её; загруженные patch assemblies также не выгружаются. Вплетённый быстрый путь проверяет static active flag и обращается к слоту метода только при наличии патчей. Он остаётся и при отключённом разрешении на применение. Движок предоставляет механизм, а не удалённую авторизацию, хранение, доставку, аудит или политику deploy: эти границы принадлежат подключающему проекту.
 
 Weaver записывает в каждую обработанную assembly манифест `FOnline.PatchPoints.Table`. Компилятор по нему проверяет допустимость цели, в том числе при компиляции против image другой стороны. Манифест замен содержит методы и их function pointers. Redirect разделяется методами с одинаковой упрощённой сигнатурой; на JIT runtime он вызывает native code, а Web interpreter использует method handle. Если конкурентный revert оставил redirect с пустым слотом, он вызывает исходный метод, а не устаревшую замену. Стоимость на desktop JIT и расход памяти зависят от подключающего проекта и нагрузки; Web и Android требуют отдельных измерений.
 
@@ -440,13 +437,13 @@ Web использует Mono interpreter и Engine JavaScript glue планир
 
 Исключение C++ не должно проходить сквозь кадр internal call Mono: иначе обходятся managed `catch`/`finally`, а после продолжения с `await` может остаться активной вложенная запись скрипта. Поэтому `RegisterInternalCalls` принимает только указатели на `noexcept` функции. Потенциально ошибочная операция сохраняет native failure через `CaptureNativeError`, возвращает его в `CoreScripts/Native.cs` и выбрасывает `NativeCallException` уже после возврата в managed-код. Ошибку можно поймать в C# в том числе после `await`; действительно неошибающиеся вызовы остаются `noexcept` и при нарушении контракта детерминированно завершают процесс.
 
-Managed backend передаёт фиксированный native context, managed exception text и stack information в общий script error path. `ScriptExceptions.GlobalCount` считает ошибки всего процесса; тестовый harness может вызвать `ScriptExceptions.OpenScope()` и прочитать `Count` закрытого scope для ошибок своего логического async-потока, включая продолжения на другом OS thread. Вложенные scope учитывают ошибку также в родительских. Отложенные ошибки Task при наблюдении учитываются глобально, но не как синхронные ошибки scope. Факт создания assemblies не доказывает startup или callback dispatch. Для qualification client/device/browser, где нельзя запустить native test suite, задайте `ManagedScript.InteropProbeOnStart = True`: startup логирует строку `INTEROP-TRANSPORT` для каждого условия и финальный summary.
+Managed backend передаёт фиксированный native context, managed exception text и stack information в общий script error path. `ScriptExceptions.GlobalCount` считает ошибки всего процесса; тестовый harness может вызвать `ScriptExceptions.OpenScope()` и прочитать `Count` закрытого scope для ошибок своего логического async-потока, включая продолжения на другом OS thread. Вложенные scope учитывают ошибку также в родительских. Отложенные ошибки Task при наблюдении учитываются глобально, но не как синхронные ошибки scope. Факт создания assemblies не доказывает startup или callback dispatch. Для qualification client/device/browser, где нельзя запустить native test suite, задайте `Script.ManagedInteropProbeOnStart = True`: startup логирует строку `INTEROP-TRANSPORT` для каждого условия и финальный summary.
 
 Managed-обработчик события, который бросает исключение, один раз регистрируется в `Native.InvokeEvent` или сгенерированном `AdaptInvoke`, а его [правки аргументов-коллекций](#изменяемые-коллекции-событий) отбрасываются. Обработчик, возвращающий `EventResult`, после этого останавливает цепочку через `StopChain`. Обработчик без результата возвращает `ContinueChain`, поэтому все подписчики с меньшим приоритетом выполняются, а сбой не меняет результат события; обработчик, который должен уметь отказать событию, возвращает `EventResult`.
 
 `ScriptExceptions.OpenCaptureScope()` позволяет harness проверять намеренно зарегистрированные ошибки без native-уведомления и завершения unattended-приложения. Текст исключения по-прежнему записывается в лог; все охватывающие scope и `GlobalCount` учитывают ошибку. Harness обязан проверить и подтвердить точное число наблюдаемых ошибок. Перехват действует только в своём логическом async-потоке, прекращается при Dispose даже у сохранившего его дочернего потока и не перехватывает отложенные ошибки Task. Обычный `OpenScope()` и регистрация вне перехвата сохраняют поведение.
 
-Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server забирает буфер на каждом такте синхронизации и, если есть agent host, публикует каждую запись agent-событием `server.script_overrun` (см. [agent host](../project/agent-host.md)) вместо script event; mapper буфер не забирает. Overrun из subscriber попадёт в следующую отправку. Прежние suppression по threshold и debugger сохраняются. Лог сообщает о превышении так же: первое превышение entry записывается сразу, а его повторы становятся одной строкой сводки на окно.
+Оба script backend хранят не более 32 разных имён overrun entry на каждый Engine, считают повторы и независимо сохраняют максимальные execution и lock-wait times. `TakeScriptOverruns()` забирает буфер. Клиент забирает его перед `OnLoop` и отправляет `OnScriptOverrun(entry, execution, lockWait, count)` вне lock буфера; server забирает буфер на каждом такте синхронизации и, если есть agent host, публикует каждую запись agent-событием `server.script_overrun` (см. [agent host](../project/agent-host.md)) вместо script event; mapper буфер не забирает. Overrun из subscriber попадёт в следующую отправку. Ниже порога `Script.OverrunReportMs`, общего для всех backends, и под отладчиком сообщений нет. Лог сообщает о превышении так же: первое превышение entry записывается сразу, а его повторы становятся одной строкой сводки на окно.
 
 Управляемая среда запрашивает имя обработчика через Mono только при достижении порога времени выполнения или ожидания блокировки.
 
@@ -458,7 +455,7 @@ Managed-обработчик события, который бросает ис�
 
 Имена методов и source locations один раз разрешаются в process-wide table, общую для всех managed backend, а затем читаются под shared lock. В именах зон нет parameter lists и запятых, потому что Tracy CSV hotspot exporter не заключает это поле в кавычки. Callbacks Mono profiler являются `noexcept` C-ABI boundaries и не должны разворачивать стек через JIT-generated code. Как читать эти зоны под entry `Script execution overrun`, описано в [профилировании](../quality/profiling.md#зоны-managed-скриптов).
 
-`ManagedScript.InterpreterOnly = True` заставляет desktop-приложение выполнять скрипты интерпретатором Mono — единственным режимом, доступным в браузере. Снимите профиль одной и той же сцены с этой настройкой и без неё, чтобы обычными native-инструментами увидеть, за какой код скриптов и связки платит цель без JIT. Режим закрепляет первый script backend процесса, baker настройку не читает, а абсолютное время не равно браузерному: сам интерпретатор в WebAssembly работает медленнее native-сборки.
+`Script.ManagedInterpreterOnly = True` заставляет desktop-приложение выполнять скрипты интерпретатором Mono — единственным режимом, доступным в браузере. Снимите профиль одной и той же сцены с этой настройкой и без неё, чтобы обычными native-инструментами увидеть, за какой код скриптов и связки платит цель без JIT. Режим закрепляет первый script backend процесса, baker настройку не читает, а абсолютное время не равно браузерному: сам интерпретатор в WebAssembly работает медленнее native-сборки.
 
 Используйте generated solution/project для IDE navigation и Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` печатает, куда `ManagedScriptBaker` их записал, а `--open` открывает solution; см. [Поиск сгенерированного управляемого проекта](../project/content-and-diagnostics-tools.md#поиск-сгенерированного-управляемого-проекта). Native startup и P/Invoke отлаживайте на границе host process; managed behavior — через runtime logs и focused callbacks, если подключающий проект не поддерживает проверенный managed debugger attach. UDP debugger AngelScript не отлаживает C#, и его settings нельзя выдавать за managed debugger.
 
@@ -518,7 +515,7 @@ Source port завершён только тогда, когда перенес�
 
 Каждый managed embedding project должен документировать:
 
-- выбранные backend options, target framework, pin SDK/runtime, source roots, assemblies, analyzers и generated directory;
+- выбранные backend options, pin SDK/runtime, source roots, дополнительные references, analyzers и generated directory;
 - project namespace/layout, generated inputs, formatter/style gates и открытие generated project;
 - module catalog, authority boundaries, project attributes, higher-level libraries и owners mutable state;
 - точные команды compile, bake, test, package, launch, browser/device и update;
@@ -531,7 +528,7 @@ Engine guide задаёт reusable behavior; документация проек
 Сверяйте эту страницу и английский оригинал в том же изменении, когда меняются:
 
 - `FO_MANAGED_SCRIPTING`, managed CMake targets, toolchain setup или структура generated project;
-- настройки `ManagedScript.*` либо discovery/output `ManagedScriptBaker`;
+- настройки `ManagedScript.*` и `Script.Managed*` либо discovery/output `ManagedScriptBaker`;
 - CoreScript attributes, marshalling shapes, generated wrappers, events, remote calls или named invocation;
 - continuation scheduling, thread attachment, load-context isolation, exception accounting или shutdown;
 - synchronization-cover attributes или diagnostics analyzer;

@@ -5,7 +5,7 @@ locale: ru
 document_id: effect-format-guide
 permalink: /Docs/ru/how-to/content/effect-format.html
 ---
-<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"08f8a829ea7a0af5f2f80add34f3a88e62f4592a3a62488546e96cc83bd2b6d4"} -->
+<!-- docs-translation: {"document_id":"effect-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/effect-format.md","source_sha256":"69c42573e504bea70809308a6b2df89f7767bdba80f2388b6b9d7f2d7a153390"} -->
 # Формат эффектов и runtime шейдеров
 
 FOnline использует файлы `.fofx` для авторских GPU-эффектов. Один исходный файл
@@ -416,25 +416,11 @@ Runtime ведёт себя так:
 практикой, когда варианты используют разные пути или объявления buffer-а, но
 `SetEffect` не гарантирует сброс. SetEffect does not reset cached values.
 
-Сам Engine записывает `ScriptValueBuf` в двух случаях. Первый — engine-внутренний
-эффект `ModelShadow_Blur`: перед каждым draw factory model sprite записывает первые пять
+Сам Engine записывает `ScriptValueBuf` только для своего внутреннего
+эффекта `ModelShadow_Blur`: перед каждым draw factory model sprite записывает первые пять
 значений — смещения ближней и дальней пары в текселях mask, затем веса центра, ближней
 и дальней пары ядра размытия. Проект, загрузивший тот же путь в script slot, делит
 кешированный effect, и эти пять значений перезаписываются перед каждым draw размытия.
-
-Второй — flush effect слоя тумана карты. Если этот effect объявляет `ScriptValueBuf`,
-map view перед отрисовкой слоя записывает значения с 0 по 13:
-
-| Значения | Смысл |
-|---|---|
-| 0-1 | Центр тумана в текстурных координатах |
-| 2-3 | Полуоси тумана в текстурных координатах |
-| 4-7 | `OvalRoundness`, `EdgeNoise`, `Depth`, `ClearRadius` |
-| 8-10 | Цвет оттенка: RGB от 0 до 1 |
-| 11 | Зарезервировано, всегда 0 |
-| 12-13 | Мировая позиция начала тумана в единицах текстуры; благодаря ей шум не смещается при прокрутке камеры |
-
-Не занимайте эти слоты значениями проекта в таком effect.
 
 ## Runtime-загрузка и идентичность кеша
 
@@ -522,7 +508,7 @@ Game.ClearEffectScriptValues(effectType, effectSubtype);
 | `msl_mac` | SDL_GPU Metal на macOS |
 | `msl_ios` | SDL_GPU Metal на iOS |
 
-При `Baking.Direct3DLevel9Shaders = True` baker также помещает chunk `Aon9`
+При `Render.Direct3DLevel9 = True` baker также помещает chunk `Aon9`
 для уровня 9.3 в эффекты, не относящиеся к моделям. Если shader не укладывается
 в этот профиль, запекание завершается ошибкой; эффекты 3D-моделей его не
 получают. Настройка по умолчанию выключена. Это opt-in для 2D-only Direct3D,

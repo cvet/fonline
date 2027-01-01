@@ -155,7 +155,8 @@ blocking, and undo history before saving.
 ### System
 
 System toggles fullscreen (`F11`), minimizes (`F12`), dumps texture atlases,
-and controls edge scrolling for the active window mode. Atlas dumps are
+and controls edge scrolling for the active window mode. At start edge scrolling
+follows `Mapper.FullscreenMouseScroll` and `Mapper.WindowedMouseScroll`. Atlas dumps are
 diagnostic output; they are not authored resources.
 
 ## Open and inspect a map
@@ -426,7 +427,8 @@ source version. Source control remains the recovery path after a saved mistake.
 ## Settings and layout recovery
 
 Settings lists the current resolution, fullscreen state, popular resolutions,
-and **Reset layout**. Window layout is stored separately from baked resources:
+and **Reset layout**. A resolution chosen here lasts until the Mapper closes;
+`Window.Width` and `Window.Height` set the size at start. Window layout is stored separately from baked resources:
 the registry under `HKCU\Software\FOnline\Mapper` on Windows and the
 per-application user-data store on other platforms.
 
@@ -468,7 +470,7 @@ and fixes the viewport at `1280x800`. The checked-in PNG and complete source
 hashes are recorded in
 [generated/screenshots.json](https://fonline.ru/Docs/generated/screenshots.json).
 
-Use `Render.HeadlessWindow = True` for off-screen map rendering, but not
+Use `Window.Hidden = True` for off-screen map rendering, but not
 `Render.NullRenderer`: a null renderer cannot produce a visual frame.
 
 ## Failure diagnosis

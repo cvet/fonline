@@ -8,7 +8,6 @@
 #include "AnimationViewer.h"
 #include "AnyData.h"
 #include "AudioManager.h"
-#include "CacheStorage.h"
 #include "Client.h"
 #include "CritterHexView.h"
 #include "CritterView.h"
@@ -452,9 +451,9 @@ public:
     uint8_t GeometryLayers {};
 
 private:
-    auto GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>;
+    auto GetCritterPreviewSpr(hstring model_name, mdir dir) -> ptr<const Sprite>;
 #if FO_ENABLE_3D
-    auto GetCritterPreviewModelSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> nptr<const ModelSprite>;
+    auto GetCritterPreviewModelSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir) -> nptr<const ModelSprite>;
     unordered_map<hstring, shared_ptr<ModelSprite>> _critterPreviewModels {};
 #endif
 
@@ -492,7 +491,6 @@ private:
     auto ImGuiInputTextStringWithHint(ptr<const char> label, ptr<const char> hint, string& value, ImGuiInputTextFlags flags = 0, bool latin_only = false, bool move_caret_to_end = false) const -> bool;
     auto ImGuiInputTextStringImpl(ptr<const char> label, nptr<const char> hint, string& value, ImGuiInputTextFlags flags, bool latin_only, bool move_caret_to_end) const -> bool;
     auto IsInspectorValueSameAsProto(ptr<const Entity> entity, ptr<const Property> prop, string_view value_text) const -> bool;
-    void UpdateLocalConfigValue(CacheStorage& cache, string_view key, string_view value) const;
     void SetSelectionContour(ptr<ClientEntity> entity, ucolor color) const;
     void RefreshCritterView(ptr<CritterHexView> cr, bool no_smooth = false);
     void DrawExplodedStrips(ptr<MapView> map, ptr<ItemHexView> item);

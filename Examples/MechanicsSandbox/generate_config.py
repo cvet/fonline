@@ -26,44 +26,41 @@ OUTPUT_PATH = PROJECT_ROOT / "FOnlineMechanicsSandbox.fomain"
 OVERRIDES = {
     "Common.GameName": "FOnline Mechanics Sandbox",
     "Common.GameVersion": "0.1.0",
+    "Common.Languages": "engl russ",
+    "Common.ResourcesPath": "Resources",
+    "Common.CachePath": "Cache",
+    "Common.PlatformBinariesPath": "PlatformBinaries",
+    # The copied script test harness keeps its run state in its own namespace
+    "AngelScript.MutableGlobalsAllowedNamespaces": "Testing",
     "Network.ServerPort": "4030",
     "Network.WebSocketPort": "4031",
-    "Client.Language": "engl",
-    "ClientNetwork.ServerHost": "127.0.0.1",
+    "ServerNetwork.DisableNetworking": "False",
     # Throwaway secure-channel identity for local runs; run_mechanics_smoke.py creates it in the ignored Workspace/
     "ServerNetwork.ChannelSecretKey": "$TARGET_FILE{Workspace/SandboxChannel.key}",
     "ClientNetwork.ChannelServerKeys": "$TARGET_FILE{Workspace/SandboxChannel.pub}",
-    "Server.DbStorage": "Memory",
-    "Server.WorkerThreads": "2",
-    "Server.EntityStartId": "10000000001",
-    "Server.EntityIdReserveBatch": "1000",
-    "ServerNetwork.DisableNetworking": "False",
-    # The copied script test harness keeps its run state in its own namespace
-    "AngelScript.MutableGlobalsAllowedNamespaces": "Testing",
-    "Baking.ForceBaking": "False",
-    # RunMechanicsChecks bakes once before the scenarios; their server and client processes reuse that bake
-    "Baking.PrebakeOnStartup": "False",
-    "Baking.SingleThreadBaking": "False",
-    "Baking.IgnoreMissingBakerWarning": "False",
-    "Baking.RawCopyFileExtensions": "ttf acm ogg wav ogv json ini",
-    "Baking.ProtoFileExtensions": "fopro fomap",
-    "Baking.BakeLanguages": "engl russ",
-    "Baking.BakeOutput": "Baking",
-    "Common.ResourcesPath": "Resources",
-    "Common.PlatformBinariesPath": "PlatformBinaries",
-    "Common.CachePath": "Cache",
-    "Baking.ResourcePackCompressLevel": "1",
-    "Baking.BundleCompressLevel": "1",
+    "ClientNetwork.ServerHost": "127.0.0.1",
+    "Geometry.WorldUnitPixels": "40.0",
+    "Window.Width": "1024",
+    "Window.Height": "768",
+    "Render.FrameRateCap": "60",
     "SpriteMesh.Enabled": "False",
     "SpriteMesh.AlphaThreshold": "0",
     "SpriteMesh.MaxTriangles": "4096",
     "SpriteMesh.AreaSavingsWeight": "32.0",
-    "View.ScreenWidth": "1024",
-    "View.ScreenHeight": "768",
-    "Render.FixedFPS": "60",
-    # Enum settings are read as integers, while Settings.inc spells these defaults as C++ enumerators
-    "Animation.PreviewStateAnim": "0",
-    "Animation.PreviewActionAnim": "0",
+    "Baking.ForceBaking": "False",
+    "Baking.SingleThreadBaking": "False",
+    # RunMechanicsChecks bakes once before the scenarios; their server and client processes reuse that bake
+    "Baking.PrebakeOnStartup": "False",
+    "Baking.BakeOutput": "Baking",
+    "Baking.RawCopyFileExtensions": "ttf acm ogg wav ogv json ini",
+    "Baking.ProtoFileExtensions": "fopro fomap",
+    "Packaging.ResourcePackCompressLevel": "1",
+    "Packaging.BundleCompressLevel": "1",
+    "DataBase.Storage": "Memory",
+    "Client.Language": "engl",
+    "Server.WorkerThreads": "2",
+    "Server.EntityStartId": "10000000001",
+    "Server.EntityIdReserveBatch": "1000",
 }
 
 PROJECT_SECTIONS = """
@@ -83,30 +80,29 @@ DataDrivenItem.MaxVigor = 100
 Name = RecipeTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 
-# Two-phase restart tests; the runner passes its own JSON directory with -Server.DbStorage
+# Two-phase restart tests; the runner passes its own JSON directory with -DataBase.Storage
 [SubConfig]
 Name = RecipeRestart
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = JSON RecipeRestartDb
+DataBase.Storage = JSON RecipeRestartDb
 
 # Server side of tests that need a connected headless client
 [SubConfig]
 Name = RecipeNetworkTests
 Testing.Enabled = True
 Testing.TestTimeout = 60000
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 
 # Headless client that follows the server-side test drill
 [SubConfig]
 Name = RecipeClient
 Sandbox.ClientAutomation = True
-Baking.IgnoreMissingBakerWarning = True
-Render.HeadlessWindow = True
+Window.Hidden = True
 Render.NullRenderer = True
-Render.FixedFPS = 30
+Render.FrameRateCap = 30
 Audio.DisableAudio = True
 
 [ResourcePack]

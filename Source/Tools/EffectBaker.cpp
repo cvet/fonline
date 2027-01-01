@@ -473,7 +473,7 @@ void EffectBaker::BakeShaderStage(string_view fname_wo_ext, const glslang::TInte
         auto source {compiler.compile()};
         vector<uint8_t> dxbc {CompileHlsl(source, is_vertex ? "vs_4_0" : "ps_4_0", VKD3D_SHADER_TARGET_DXBC_TPF, fname_wo_ext)};
 
-        if (_context->GetSettings()->Baking.Direct3DLevel9Shaders && !IsModelEffect(fname_wo_ext)) {
+        if (_context->GetSettings()->Render.Direct3DLevel9 && !IsModelEffect(fname_wo_ext)) {
             vector<uint8_t> level9 {CompileHlsl(source, is_vertex ? "vs_2_a" : "ps_2_0", VKD3D_SHADER_TARGET_D3D_BYTECODE, fname_wo_ext)};
             dxbc = AddDirect3DLevel9Code(dxbc, level9, is_vertex, fname_wo_ext);
         }

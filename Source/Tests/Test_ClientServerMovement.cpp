@@ -50,18 +50,18 @@ static auto MakeWalkServerSettings(uint16_t port) -> GlobalSettings
 {
     auto settings {MakeServerTestSettings(port)};
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, true);
-    BakerTests::OverrideSetting(settings.Network.MoveSyncTrace, true);
+    BakerTests::OverrideSetting(settings.Movement.SyncTrace, true);
     // A long frame on a busy machine must not slow the clock of one side against the others'
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 0);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 0);
     return settings;
 }
 
 static auto MakeWalkClientSettings(uint16_t port, int32_t link_lag) -> GlobalSettings
 {
     auto settings {MakeClientTestSettings(port)};
-    BakerTests::OverrideSetting(settings.Network.MoveSyncTrace, true);
-    BakerTests::OverrideSetting(settings.Network.ArtificalLags, link_lag);
-    BakerTests::OverrideSetting(settings.Timer.DeltaTimeCap, 0);
+    BakerTests::OverrideSetting(settings.Movement.SyncTrace, true);
+    BakerTests::OverrideSetting(settings.ClientNetwork.ArtificialLagMs, link_lag);
+    BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 0);
     return settings;
 }
 
@@ -217,9 +217,6 @@ public:
         RunOnServer([](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter> watcher) {
             auto map {server->EntityMngr.GetMap(walker->GetMapId())};
             FO_VERIFY_AND_THROW(map, "The walker stands on no map");
-            // Keeps the critters in sight of each other under a distance-based visibility hook
-            walker->SetLookDistance(100);
-            watcher->SetLookDistance(100);
             server->MapMngr.TransferToMap(watcher, map, WATCHER_START_HEX, mdir {}, std::nullopt);
             server->MapMngr.TransferToMap(walker, map, WALKER_START_HEX, mdir {}, std::nullopt);
         });
@@ -283,23 +280,23 @@ public:
     }
 
     // Nothing passes the walker's link either way until it is released, then everything held back arrives at once
-    void StallWalkerLink() { _walker->GetConnection()->SetArtificalLag(60000, 0); }
+    void StallWalkerLink() { _walker->GetConnection()->SetArtificialLag(60000, 0); }
 
     void ReleaseWalkerLink()
     {
-        _walker->GetConnection()->SetArtificalLag(0, 0);
+        _walker->GetConnection()->SetArtificialLag(0, 0);
         PumpFrame();
-        _walker->GetConnection()->SetArtificalLag(_linkLag, 0);
+        _walker->GetConnection()->SetArtificialLag(_linkLag, 0);
     }
 
     // The same for the watcher's link. No server action can be asked for meanwhile
-    void StallWatcherLink() { _watcher->GetConnection()->SetArtificalLag(60000, 0); }
+    void StallWatcherLink() { _watcher->GetConnection()->SetArtificialLag(60000, 0); }
 
     void ReleaseWatcherLink()
     {
-        _watcher->GetConnection()->SetArtificalLag(0, 0);
+        _watcher->GetConnection()->SetArtificialLag(0, 0);
         PumpFrame();
-        _watcher->GetConnection()->SetArtificalLag(_linkLag, 0);
+        _watcher->GetConnection()->SetArtificialLag(_linkLag, 0);
     }
 
     // The game refuses the walker's next order to move
@@ -503,7 +500,7 @@ private:
 
         // Another critter's late plan may be played faster until it catches up; the player's own walk never is
         FollowDrawnPlace(_walker, _walkerTrack, 1.0, timespan::zero);
-        FollowDrawnPlace(_watcher, _watcherTrack, numeric_cast<float64_t>(_watcher->Settings->Client.MoveCatchUpRate), SLIDE_STEP_INTERVAL);
+        FollowDrawnPlace(_watcher, _watcherTrack, numeric_cast<float64_t>(_watcher->Settings->ClientMovement.CatchUpRate), SLIDE_STEP_INTERVAL);
 
         std::this_thread::sleep_for(std::chrono::milliseconds {2});
     }
@@ -1659,7 +1656,6 @@ TEST_CASE("RouteAPlayerSeesGoesAheadOfOlderWork", "[network][movement]")
 
         if (watching == Watching::BySwitchOnTheWay) {
             seer = server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), true);
-            seer->SetLookDistance(100);
             server->MapMngr.TransferToMap(seer, map, WATCHER_START_HEX, mdir {}, std::nullopt);
         }
         if (watching == Watching::AfterAnEndedRoute) {

@@ -58,11 +58,11 @@ Use this guide beside:
 
    One pack may serve the Managed and the Native baker. A build without the backend has no `NativeScript` baker and skips it, and its Metadata baker ignores module files.
 
-3. Initialize the settings of the `NativeScript` group in the main config, as for every other settings group.
+3. Initialize the settings of the `NativeScript` group and `Script.OverrunReportMs`, one threshold for every script backend, in the main config, as for every other settings group.
 
 | Setting | Meaning |
 | --- | --- |
-| `NativeScript.OverrunReportTime` | Milliseconds of execution or entity-lock wait after which a callback is reported; `0` disables the report. |
+| `Script.OverrunReportMs` | Milliseconds of execution or entity-lock wait after which a callback is reported; `0` disables the report. |
 | `NativeScript.CMake` | CMake command that builds the libraries. Empty uses the CMake that configured the engine. |
 | `NativeScript.ConfigureArgs` | Configure arguments that replace the defaults. Empty repeats the generator, platform, toolset and compiler of the engine build. |
 | `NativeScript.BuildConfig` | Build configuration of the libraries, `RelWithDebInfo` by default. |
@@ -338,7 +338,7 @@ Packaging keeps only the library of the package target and fails when a role tha
 | `Native script library the resources were baked with is missing` | The library was lost after the bake; bake or package again |
 | `Native script library uses another ABI version`, `is built from other metadata` or `is built in another bake than its metadata` | Rebake, and rebuild every executable that links the library |
 
-The log line `Native scripting: <role> library started from <origin>` confirms the start. A callback that exceeds `NativeScript.OverrunReportTime` is logged as `native <kind> <name>`. Debug module code with the native debugger of the platform, using the symbols of the same build; see [Debugging](../../troubleshooting/debugging.md).
+The log line `Native scripting: <role> library started from <origin>` confirms the start. A callback that exceeds `Script.OverrunReportMs` is logged as `native <kind> <name>`. Debug module code with the native debugger of the platform, using the symbols of the same build; see [Debugging](../../troubleshooting/debugging.md).
 
 ## Understand the boundary
 

@@ -42,7 +42,7 @@
         "script.method.server.Game.UnloadCritter",
         "script.method.server.Game.LoadCritter#f50433829d33781c",
         "script.method.server.Game.GetLocations#8eb7a49e747de27a",
-        "setting.server.Server.DbStorage"
+        "setting.server.DataBase.Storage"
       ],
       "metadata": [
         "///@ Property Critter Common int32 VisitCount Mutable Persistent OwnerSync",
@@ -499,7 +499,6 @@
       },
       "symbols": [
         "script.property.Item.IsTrigger",
-        "script.property.Item.TriggerScript",
         "script.property.Item.TriggerPolicy",
         "script.event.server.Game.OnStaticItemWalk",
         "script.method.server.Critter.TransferToMap#c9880f573836f54f",
@@ -524,7 +523,8 @@
         "///@ Property Item Server bool ExitNeedsKey"
       ],
       "builtins": [
-        "[[ItemTrigger]]",
+        "[[ModuleInit]]",
+        "[[Event]]",
         "[[TimeEvent]]",
         "[[Async]]",
         "StaticItem",
@@ -583,7 +583,6 @@
         "script.event.server.Game.OnCritterStopMoving",
         "script.event.server.Critter.OnCritterAppeared",
         "script.event.server.Critter.OnCritterDisappeared",
-        "script.property.Critter.LookDistance",
         "script.property.Critter.InitScript",
         "script.method.server.Entity.StartTimeEvent#e59548a665ddb838",
         "script.method.server.Entity.CountTimeEvent#7ed3553b71048a0d",

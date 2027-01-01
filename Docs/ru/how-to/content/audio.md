@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/content/audio.html
 ---
 
 # Аудиоресурсы и воспроизведение
-<!-- docs-translation: {"document_id":"audio-guide","locale":"ru","source_path":"Docs/en/how-to/content/audio.md","source_sha256":"7f46873586c81435dbaf2046a9512edea8d3051c8dd88ebcac33cde9182ae404"} -->
+<!-- docs-translation: {"document_id":"audio-guide","locale":"ru","source_path":"Docs/en/how-to/content/audio.md","source_sha256":"081b55e85c8208de41901c44efe0f3bd0375c827ca2f1ca7783262ef445987b0"} -->
 > Документация, принадлежащая движку. Это руководство описывает переиспользуемое
 > запекание аудио, runtime-декодирование, воспроизведение, позиционирование,
 > микширование и проверку в `cvet/fonline`. Игра отвечает за каталог звуков,
@@ -72,10 +72,10 @@ Bakers = Audio
 маршруты подтверждают, что результат открывается как Vorbis. Baker сообщает
 число кодированных и скопированных ресурсов и суммарные входные/выходные байты.
 
-`AudioManager.IndexFiles()` записывает пути с суффиксами из
-`Audio.SoundFileExtensions` (обычно `wav ogg`). Каталог нужен для инспекции;
-само воспроизведение получает точный путь выбранного ресурса. Проекты, которым
-нужен каталог ACM, добавляют `acm` в эту настройку; default остаётся `wav ogg`.
+`AudioManager.IndexFiles()` записывает пути всех форматов, которые принимает
+baker этой сборки: `wav`, `ogg` и, с `FO_AUDIO_ACM`, `acm`.
+`Game.GetSoundNames()` возвращает их в этом порядке. Каталог нужен для
+инспекции; само воспроизведение получает точный путь выбранного ресурса.
 
 ## Воспроизведение эффектов
 

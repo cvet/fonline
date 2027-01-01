@@ -112,9 +112,6 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
 
     FO_VERIFY_AND_THROW(draw_width == 0 && draw_height == 0 && view_width == 0 && view_height == 0, "Baked model description contains obsolete explicit sprite dimensions", name, draw_width, draw_height, view_width, view_height);
 
-    string rotation_bone {reader.read_string()};
-    _rotationBone = !rotation_bone.empty() ? _modelMngr->GetBoneHashedString(rotation_bone) : hstring {};
-
     BakedModelDescriptionLink default_link {ReadBakedModelDescriptionLink(reader, name)};
 
     uint32_t links_count {reader.read<uint32_t>()};
@@ -191,6 +188,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     }
 
     BakedModelDescriptionMounting mounting {ReadBakedModelDescriptionMounting(reader, name)};
+    BakedModelDescriptionProceduralBones procedural_bones {ReadBakedModelDescriptionProceduralBones(reader, name)};
 
     uint64_t animation_rig_data_size {reader.read<uint64_t>()};
     FO_VERIFY_AND_THROW(animation_rig_data_size != 0 && animation_rig_data_size <= std::numeric_limits<size_t>::max(), "Baked model description contains invalid animation rig-data size", name, animation_rig_data_size);
@@ -209,6 +207,7 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     _hierarchy = hierarchy;
     IndexAnimationPoseJoints(*animation_runtime_rig);
     ResolveMounting(mounting, *animation_runtime_rig);
+    ResolveProceduralBones(procedural_bones, *animation_runtime_rig);
 
     auto anim_info {_modelMngr->_engineMetadata->GetAnimationInfo(_modelMngr->_engineMetadata->Hashes.to_hashed_string(name))};
     FO_VERIFY_AND_THROW(anim_info && anim_info->Model, "Baked model animation information was not found", name);
@@ -216,7 +215,6 @@ auto ModelInformation::LoadBaked(string_view name, data_reader& reader) -> bool
     _viewBounds = anim_info->Model->ViewBounds;
     FO_VERIFY_AND_THROW(IsValidModelBounds(_modelBounds) && IsValidModelBounds(_viewBounds), "Baked model contains invalid model or view bounds", name);
     _animationBounds.resize(animation_runtime_rig->GetClipCount());
-    FO_VERIFY_AND_THROW(!_rotationBone || FindModelBone(_hierarchy->_rootBone, _rotationBone), "Rotation bone was not found in a baked model description", rotation_bone, name);
 
     for (const hstring& bone_name : _fastTransitionBones) {
         FO_VERIFY_AND_THROW(FindModelBone(_hierarchy->_rootBone, bone_name), "Fast transition bone was not found in a baked model description", bone_name, name);
@@ -464,19 +462,6 @@ void ModelInformation::IndexPoseJointLookups()
 
     _poseJointIndexes = std::move(pose_joint_indexes);
     _poseBoneJointIndexes = std::move(pose_bone_joint_indexes);
-    _bodyRotationJointIndex.reset();
-    _headRotationJointIndex.reset();
-
-    if (_rotationBone) {
-        if (auto body_it {_poseJointIndexes.find(_rotationBone)}; body_it != _poseJointIndexes.end()) {
-            _bodyRotationJointIndex = body_it->second;
-        }
-    }
-    if (_modelMngr->_headBone) {
-        if (auto head_it {_poseJointIndexes.find(_modelMngr->_headBone)}; head_it != _poseJointIndexes.end()) {
-            _headRotationJointIndex = head_it->second;
-        }
-    }
 }
 
 auto ModelInformation::ReadBakedModelDescriptionMounting(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionMounting
@@ -511,34 +496,54 @@ auto ModelInformation::ReadBakedModelDescriptionMounting(data_reader& reader, st
         mounting.SeatIks.emplace_back(array<string, 3> {std::move(seat_bone), std::move(chain_name), std::move(target_bone)});
     }
 
-    uint32_t steer_bones_count {reader.read<uint32_t>()};
-    VerifyModelBakedCountFitsData(reader, steer_bones_count, BAKED_STRING_MIN_SIZE + 4 * sizeof(float32_t), "steer bones", context);
-    FO_VERIFY_AND_THROW(steer_bones_count <= MODEL_MAX_STEER_BONES, "Baked model description declares too many steer bones", context, steer_bones_count, MODEL_MAX_STEER_BONES);
+    return mounting;
+}
 
-    for (uint32_t i {0}; i < steer_bones_count; i++) {
+auto ModelInformation::ReadBakedModelDescriptionProceduralBones(data_reader& reader, string_view context) const -> ModelInformation::BakedModelDescriptionProceduralBones
+{
+    BakedModelDescriptionProceduralBones bones {};
+
+    uint32_t rotation_bones_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, rotation_bones_count, BAKED_STRING_MIN_SIZE + sizeof(float32_t), "rotation bones", context);
+
+    for (uint32_t i {0}; i < rotation_bones_count; i++) {
+        string bone_name {reader.read_string()};
+        float32_t share {reader.read<float32_t>()};
+        FO_VERIFY_AND_THROW(std::isfinite(share) && share > 0.0f && share <= 1.0f, "Baked model rotation bone has an invalid share", context, bone_name, share);
+        bones.RotationBones.emplace_back(std::move(bone_name), share);
+    }
+
+    uint32_t driven_bones_count {reader.read<uint32_t>()};
+    VerifyModelBakedCountFitsData(reader, driven_bones_count, BAKED_STRING_MIN_SIZE + 4 * sizeof(float32_t), "driven bones", context);
+
+    for (uint32_t i {0}; i < driven_bones_count; i++) {
         string bone_name {reader.read_string()};
         float32_t axis_x {reader.read<float32_t>()};
         float32_t axis_y {reader.read<float32_t>()};
         float32_t axis_z {reader.read<float32_t>()};
         float32_t max_angle {reader.read<float32_t>()};
         vec3 axis {axis_x, axis_y, axis_z};
-        FO_VERIFY_AND_THROW(std::isfinite(max_angle) && max_angle > 0.0f && max_angle <= 90.0f, "Baked model steer bone has an invalid maximum angle", context, bone_name, max_angle);
-        FO_VERIFY_AND_THROW(float_abs(glm::length(axis) - 1.0f) < 1.0e-4f, "Baked model steer bone axis is not normalized", context, bone_name);
-        mounting.SteerBones.emplace_back(std::move(bone_name), axis, max_angle);
+        FO_VERIFY_AND_THROW(std::isfinite(max_angle) && max_angle > 0.0f && max_angle <= 180.0f, "Baked model driven bone has an invalid maximum angle", context, bone_name, max_angle);
+        FO_VERIFY_AND_THROW(float_abs(glm::length(axis) - 1.0f) < 1.0e-4f, "Baked model driven bone axis is not normalized", context, bone_name);
+        bones.DrivenBones.emplace_back(std::move(bone_name), axis, max_angle);
     }
 
-    return mounting;
+    size_t bones_count {bones.RotationBones.size() + bones.DrivenBones.size()};
+    FO_VERIFY_AND_THROW(bones_count <= MODEL_MAX_PROCEDURAL_JOINTS, "Baked model description declares too many rotation and driven bones", context, bones_count, MODEL_MAX_PROCEDURAL_JOINTS);
+
+    return bones;
+}
+
+auto ModelInformation::ResolvePoseJoint(string_view bone_name, string_view token) const -> uint32_t
+{
+    hstring bone {_modelMngr->GetBoneHashedString(bone_name)};
+    auto it {_poseJointIndexes.find(bone)};
+    FO_VERIFY_AND_THROW(it != _poseJointIndexes.end(), "Model description bone was not found in the pose", _fileName, token, bone_name);
+    return it->second;
 }
 
 void ModelInformation::ResolveMounting(const BakedModelDescriptionMounting& mounting, const ModelAnimationRuntimeRig& rig)
 {
-    auto resolve_joint {[this](string_view bone_name, string_view token) -> uint32_t {
-        hstring bone {_modelMngr->GetBoneHashedString(bone_name)};
-        auto it {_poseJointIndexes.find(bone)};
-        FO_VERIFY_AND_THROW(it != _poseJointIndexes.end(), "Model description bone was not found in the pose", _fileName, token, bone_name);
-        return it->second;
-    }};
-
     auto is_ancestor {[&rig](uint32_t ancestor, uint32_t joint) -> bool {
         for (int32_t current {rig.GetJointParentIndex(joint)}; current >= 0; current = rig.GetJointParentIndex(numeric_cast<size_t>(current))) {
             if (numeric_cast<uint32_t>(current) == ancestor) {
@@ -551,9 +556,9 @@ void ModelInformation::ResolveMounting(const BakedModelDescriptionMounting& moun
 
     for (const auto& [chain_name, start_bone, mid_bone, end_bone] : mounting.IkChains) {
         ModelIkChainInfo chain {
-            .StartJoint = resolve_joint(start_bone, "IkChain"),
-            .MidJoint = resolve_joint(mid_bone, "IkChain"),
-            .EndJoint = resolve_joint(end_bone, "IkChain"),
+            .StartJoint = ResolvePoseJoint(start_bone, "IkChain"),
+            .MidJoint = ResolvePoseJoint(mid_bone, "IkChain"),
+            .EndJoint = ResolvePoseJoint(end_bone, "IkChain"),
         };
 
         FO_VERIFY_AND_THROW(is_ancestor(chain.StartJoint, chain.MidJoint) && is_ancestor(chain.MidJoint, chain.EndJoint), "IK chain bones must descend from start to mid to end", _fileName, chain_name, start_bone, mid_bone, end_bone);
@@ -561,20 +566,48 @@ void ModelInformation::ResolveMounting(const BakedModelDescriptionMounting& moun
     }
 
     for (const string& seat_bone : mounting.Seats) {
-        _seats.emplace(_modelMngr->GetBoneHashedString(seat_bone), ModelSeatInfo {.SeatJoint = resolve_joint(seat_bone, "Seat")});
+        _seats.emplace(_modelMngr->GetBoneHashedString(seat_bone), ModelSeatInfo {.SeatJoint = ResolvePoseJoint(seat_bone, "Seat")});
     }
 
     for (const auto& [seat_bone, chain_name, target_bone] : mounting.SeatIks) {
         auto seat_it {_seats.find(_modelMngr->GetBoneHashedString(seat_bone))};
         FO_VERIFY_AND_THROW(seat_it != _seats.end(), "Seat IK target refers to an undeclared seat", _fileName, seat_bone, chain_name);
-        seat_it->second.IkTargets.emplace_back(ModelSeatIkTarget {.ChainName = _modelMngr->GetBoneHashedString(chain_name), .TargetJoint = resolve_joint(target_bone, "SeatIk")});
+        seat_it->second.IkTargets.emplace_back(ModelSeatIkTarget {.ChainName = _modelMngr->GetBoneHashedString(chain_name), .TargetJoint = ResolvePoseJoint(target_bone, "SeatIk")});
+    }
+}
+
+void ModelInformation::ResolveProceduralBones(const BakedModelDescriptionProceduralBones& bones, const ModelAnimationRuntimeRig& rig)
+{
+    vector<uint8_t> turned_joints {vector<uint8_t>(_poseJointRuntimeNames.size())};
+
+    for (const auto& [bone_name, share] : bones.RotationBones) {
+        uint32_t joint_index {ResolvePoseJoint(bone_name, "RotationBone")};
+        FO_VERIFY_AND_THROW(turned_joints[joint_index] == 0, "Rotation or driven bone is declared twice", _fileName, bone_name);
+        turned_joints[joint_index] = 1;
+        _rotationJoints.emplace_back(ModelRotationJoint {.JointIndex = joint_index, .Share = share});
     }
 
-    for (const auto& [bone_name, axis, max_angle] : mounting.SteerBones) {
-        uint32_t joint_index {resolve_joint(bone_name, "SteerBone")};
-        bool rotation_joint {(_bodyRotationJointIndex && *_bodyRotationJointIndex == joint_index) || (_headRotationJointIndex && *_headRotationJointIndex == joint_index)};
-        FO_VERIFY_AND_THROW(!rotation_joint, "Steer bone cannot also be a body or head rotation joint", _fileName, bone_name);
-        _steerJoints.emplace_back(ModelSteerJoint {.JointIndex = joint_index, .Axis = axis, .MaxAngle = max_angle});
+    for (const auto& [bone_name, axis, max_angle] : bones.DrivenBones) {
+        uint32_t joint_index {ResolvePoseJoint(bone_name, "DrivenBone")};
+        bool declared {turned_joints[joint_index] != 0 || std::ranges::any_of(_drivenJoints, [joint_index](const ModelDrivenJoint& joint) { return joint.JointIndex == joint_index; })};
+        FO_VERIFY_AND_THROW(!declared, "Rotation or driven bone is declared twice", _fileName, bone_name);
+        _drivenJoints.emplace_back(ModelDrivenJoint {.JointIndex = joint_index, .Axis = axis, .MaxAngle = max_angle});
+    }
+
+    if (_rotationJoints.empty()) {
+        return;
+    }
+
+    // A parent precedes its children in the pose, so one pass carries the mark through the turned part
+    for (size_t joint_index {0}; joint_index < turned_joints.size(); joint_index++) {
+        int32_t parent_index {rig.GetJointParentIndex(joint_index)};
+
+        if (parent_index >= 0 && turned_joints[numeric_cast<size_t>(parent_index)] != 0) {
+            turned_joints[joint_index] = 1;
+        }
+        if (turned_joints[joint_index] == 0) {
+            _movementBones.emplace(_poseJointRuntimeNames[joint_index]);
+        }
     }
 }
 
@@ -949,7 +982,7 @@ auto ModelInformation::CreateInstance() -> shared_ptr<ModelInstance>
     if (_animController) {
         model->_bodyAnimController.emplace(_animController->Copy());
 
-        if (_rotationBone) {
+        if (!_rotationJoints.empty()) {
             model->_moveAnimController.emplace(_animController->Copy());
         }
     }

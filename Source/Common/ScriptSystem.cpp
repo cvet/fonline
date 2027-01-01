@@ -454,6 +454,39 @@ auto ScriptSystem::FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<
     return result;
 }
 
+auto ScriptSystem::CheckFunc(hstring func_name, const ComplexTypeDesc& callback_type) const -> bool
+{
+    FO_VERIFY_AND_THROW(callback_type.Kind == ComplexTypeKind::Callback, "Script function type is not a callback", func_name, callback_type.Kind);
+    FO_VERIFY_AND_THROW(callback_type.CallbackArgs && !callback_type.CallbackArgs->empty(), "Callback type has no signature", func_name);
+
+    // The first entry is the result type
+    const auto& signature {*callback_type.CallbackArgs};
+    auto range {_globalFuncMap.equal_range(func_name)};
+
+    for (auto it {range.first}; it != range.second; ++it) {
+        ptr<const ScriptFuncDesc> func {it->second};
+
+        if (!func->Call || func->Ret != signature.front() || func->Args.size() + 1 != signature.size()) {
+            continue;
+        }
+
+        bool args_match {true};
+
+        for (size_t i {0}; i < func->Args.size(); i++) {
+            if (func->Args[i].Type != signature[i + 1]) {
+                args_match = false;
+                break;
+            }
+        }
+
+        if (args_match) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void ScriptSystem::AddGlobalScriptFunc(ptr<ScriptFuncDesc> func)
 {
     FO_VERIFY_AND_THROW(func->Name, "Script function descriptor has no name");

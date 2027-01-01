@@ -788,7 +788,7 @@ def test_log_without_trace_lines_exits_2(tmp_path: Path, capsys: pytest.CaptureF
     log.write_text("[07/11/26] [12:00:00] Apply config Game.fomain\n", encoding="utf-8")
 
     assert msa.main([str(log), "--geometry", "square"]) == 2
-    assert "Network.MoveSyncTrace" in capsys.readouterr().err
+    assert "Movement.SyncTrace" in capsys.readouterr().err
 
 
 def test_missing_log_exits_2(tmp_path: Path) -> None:

@@ -25,18 +25,15 @@ enum class EffectType : uint32_t
     CritterSprite = 0x00000002, // Replaces the shared critter-sprite effect
     TileSprite = 0x00000004, // Replaces the default flat tile-sprite effect
     RoofSprite = 0x00000008, // Replaces the default roof-sprite effect
-    RainSprite = 0x00000010, // Replaces the default rain-sprite effect
     SkinnedMesh = 0x00000400, // Replaces the default skinned-model effect when 3D rendering is enabled
     Interface = 0x00001000, // Replaces the default interface-sprite effect
     Font = 0x00010000, // Replaces the default font effect or the effect of one font slot selected by subtype
     Primitive = 0x00100000, // Replaces the default generic primitive effect
     Light = 0x00200000, // Replaces the primitive effect used for map light accumulation
-    Fog = 0x00400000, // Replaces the primitive effect used for map fog rendering
     FlushRenderTarget = 0x01000000, // Replaces the effect used to flush a render-target texture
     FlushPrimitive = 0x04000000, // Replaces the effect used to flush primitive rendering
     FlushMap = 0x08000000, // Replaces the effect used to composite the rendered map
     FlushLight = 0x10000000, // Replaces the effect used to composite the light buffer
-    FlushFog = 0x20000000, // Replaces the effect used to composite the fog buffer
     Offscreen = 0x40000000, // Registers the effect in an indexed offscreen-effect subtype slot
 };
 
@@ -56,16 +53,12 @@ struct EffectCollection
     nptr<RenderEffect> RoofDefault {};
     nptr<RenderEffect> Flat {};
     nptr<RenderEffect> FlatDefault {};
-    nptr<RenderEffect> Rain {};
-    nptr<RenderEffect> RainDefault {};
     nptr<RenderEffect> Iface {};
     nptr<RenderEffect> IfaceDefault {};
     nptr<RenderEffect> Primitive {};
     nptr<RenderEffect> PrimitiveDefault {};
     nptr<RenderEffect> Light {};
     nptr<RenderEffect> LightDefault {};
-    nptr<RenderEffect> Fog {};
-    nptr<RenderEffect> FogDefault {};
     nptr<RenderEffect> FlushRenderTarget {};
     nptr<RenderEffect> FlushRenderTargetDefault {};
     nptr<RenderEffect> FlushPrimitive {};
@@ -74,8 +67,6 @@ struct EffectCollection
     nptr<RenderEffect> FlushMapDefault {};
     nptr<RenderEffect> FlushLight {};
     nptr<RenderEffect> FlushLightDefault {};
-    nptr<RenderEffect> FlushFog {};
-    nptr<RenderEffect> FlushFogDefault {};
 #if FO_ENABLE_3D
     nptr<RenderEffect> SkinnedModel {};
     nptr<RenderEffect> SkinnedModelDefault {};

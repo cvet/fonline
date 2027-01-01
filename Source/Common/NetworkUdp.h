@@ -27,7 +27,6 @@ struct UdpTransportOptions
     size_t MaxPendingBytes {}; // Ceiling of the unacknowledged bytes, under which the send window adapts to the link
     timespan ResendMargin {}; // Least wait beyond the smoothed round trip before a packet is resent
     timespan MaxResendTimeout {}; // Longest wait before a resend, also bounding the doubled waits of a packet resent again
-    timespan ConnectRetry {};
     uint32_t Redundancy {};
     uint32_t MaxReorderAhead {}; // Max packets buffered ahead of the next expected sequence (0 = unlimited)
 };

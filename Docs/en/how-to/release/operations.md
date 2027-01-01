@@ -31,7 +31,7 @@ The Engine emits binaries, not service accounts, supervisors, containers, traffi
 An immutable release unit contains the accepted server binary, baked resources/config, client packs, native updater payloads, and manifest. Keep writable state outside it when atomic replacement or rollback retention requires that split.
 
 The optional health file uses an executable-derived name below the same
-writable root as the log. The read-only `Common.UserWritablePath` is resolved
+writable root as the log. `Common.UserWritablePath` is resolved
 before the log or config is opened, from `--Common.UserWritablePath` or the
 executable's `INSTALLED` marker; when non-empty it roots the log, health file,
 cache, resource overlay, self-updated binaries, and server database. Set the

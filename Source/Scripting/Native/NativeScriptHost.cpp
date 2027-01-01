@@ -81,7 +81,7 @@ static void VerifyNotInHook(string_view operation);
 static void ValidateReadAccess(ptr<Entity> entity);
 
 // Every library callback runs as a script entry: the server gives it a nested synchronization context, and the run
-// is measured against NativeScript.OverrunReportTime the way the other backends measure theirs
+// is measured against Script.OverrunReportMs the way the other backends measure theirs
 static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body);
 static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, timespan total_duration, timespan lock_wait_duration);
 
@@ -1673,7 +1673,7 @@ static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind
 // reported by its exception instead
 static void ReportNativeScriptOverrun(ptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, timespan total_duration, timespan lock_wait_duration)
 {
-    timespan overrun_time {std::chrono::milliseconds(engine->Settings->NativeScript.OverrunReportTime)};
+    timespan overrun_time {std::chrono::milliseconds(engine->Settings->Script.OverrunReportMs)};
 
     if (!overrun_time || is_run_in_debugger() || engine->IsStartingUp()) {
         return;

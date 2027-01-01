@@ -127,7 +127,7 @@ Testing.Filter =
 Name = ScriptTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ```
 
 Managed C# projects declare the same tags in `.cs` files and read them as `Settings.Testing.Enabled`; see [Managed C#](../scripting/managed-csharp.md). Keep deterministic-fixture choices in the sub-config: no networking, in-memory storage, fixed seeds, headless rendering and audio off (the `TutorialSmoke` sub-config in the example shows the client side).
@@ -244,7 +244,7 @@ Notes:
 ## Make tests deterministic and isolated
 
 - Start each test from a fresh working directory, ports, accounts and output path. Never point a test at production storage, credentials or services.
-- Use `Server.DbStorage = Memory` for logic tests. A test that claims persistence needs a file-backed JSON or SQLite directory (`JSON <directory>`, `SQLite <directory>`), a stop, and a restart on the same directory. See [Backup and Recovery](../release/backup-and-recovery.md) for the storage forms.
+- Use `DataBase.Storage = Memory` for logic tests. A test that claims persistence needs a file-backed JSON or SQLite directory (`JSON <directory>`, `SQLite <directory>`), a stop, and a restart on the same directory. See [Backup and Recovery](../release/backup-and-recovery.md) for the storage forms.
 - Seed or remove randomness, and bound every wait. A fixed sleep may pace a fixture but is never the pass condition.
 - Create only the entities the assertion needs and clean up what the test created.
 - Verify that a new assertion can fail: temporarily break its input, observe the failure, then restore it. The [first test tutorial](../../tutorials/first-test.md) uses this fail-then-pass replay.

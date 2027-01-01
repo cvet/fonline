@@ -388,13 +388,12 @@ The same native ownership boundary applies to all registry-backed overloads of
 entity through backend array insertion. This ownership does not add entity cover
 or change the existing access requirements of their filters.
 
-Other `Game.GetCritters` filters and all `Game.GetAllNpc` overloads inspect mutable
+The `Players` and `NonPlayers` filters of `Game.GetCritters` inspect mutable
 candidate state. The caller must already cover every critter in the registry
-snapshot, including candidates excluded by the player-ownership or prototype
-filter. Missing cover raises an ordinary script exception before a protected
-native property read; the scan never acquires a missing lock. For selective work,
-start with `Any`, acquire the intended entities explicitly, and filter only while
-their required cover is held.
+snapshot, including candidates that the filter excludes. Missing cover raises an
+ordinary script exception before a protected native property read; the scan never
+acquires a missing lock. For selective work, start with `Any`, acquire the
+intended entities explicitly, and filter only while their required cover is held.
 
 ### Native entry covers
 

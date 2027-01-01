@@ -117,7 +117,7 @@ namespace
             source->AddFile(path, std::move(data));
         }
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Test_ItemEffect"}) {
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "3D_Skinned", "ModelShadow_Blur", "Test_ItemEffect"}) {
             source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
@@ -126,6 +126,18 @@ namespace
         resources.AddCustomSource(std::move(source));
         return resources;
     }
+}
+
+TEST_CASE("MapCompositeRectCoversTheChunkAndItsMargin")
+{
+    irect32 chunk {120, -40, 640, 400};
+
+    // One hex column and two hex lines of target padding, then an eighth of the chunk for a displaced lookup
+    CHECK(MapView::GetMapCompositeRect(chunk, isize32 {800, 500}) == irect32 {0, 0, 640 + GameSettings::MAP_HEX_WIDTH + 80, 400 + GameSettings::MAP_HEX_LINE_HEIGHT * 2 + 50});
+
+    // A smaller target is composited whole
+    CHECK(MapView::GetMapCompositeRect(chunk, isize32 {700, 450}) == irect32 {0, 0, 700, 450});
+    CHECK(MapView::GetMapCompositeRect(chunk, isize32 {800, 450}) == irect32 {0, 0, 640 + GameSettings::MAP_HEX_WIDTH + 80, 450});
 }
 
 TEST_CASE("ItemSpriteEffectFollowsThePropertyAndEntityEffectsAreRefused")
@@ -214,7 +226,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("TransparentItemRemainsAvailableToEffectsButNotHitTesting")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 0);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 0);
         wall->SetTargetAlpha(0);
         wall->RefreshSprite();
 
@@ -231,7 +243,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("CompletedFadeShowsTheTargetAlphaAtOnce")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         wall->FadeUp();
         CHECK(wall->IsFading());
         CHECK(wall->GetCurAlpha() == 0);
@@ -252,7 +264,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("CompletedFadeLeavesAFinishingItemAlone")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         wall->Finish();
         wall->CompleteFade();
         CHECK(wall->IsFinishing());
@@ -262,7 +274,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
     SECTION("FinishingItemLetsTheClickThrough")
     {
-        BakerTests::OverrideSetting(settings.View.FadingDuration, 1000);
+        BakerTests::OverrideSetting(settings.View.FadingDurationMs, 1000);
         CHECK(Client_Map_GetItemsOnHex(map, mpos {8, 8}).size() == 2);
 
         wall->Finish();
@@ -360,7 +372,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
         fpos32 initial_position {camera_position()};
         map->ScrollToHex(mpos {12, 12}, {}, 10000, true);
         CHECK(map->IsAutoScrolling());
-        CHECK(map->GetManualScrollSpeed() == client->Settings->Hex.ScrollSpeed);
+        CHECK(map->GetManualScrollSpeed() == client->Settings->View.MapScrollSpeed);
 
         // Ten frames of at most ten 10 ms steps cover 100 px on any machine, short of the edge that clamps the wider screen
         map->SetManualScrollSpeed(100);
@@ -396,7 +408,7 @@ TEST_CASE("MapViewItemHitTestingCanSelectTransparentEggOccluders")
 
         CHECK(camera_position() == scrolled_position);
         map->SetManualScroll(ScrollDirection::None);
-        map->SetManualScrollSpeed(client->Settings->Hex.ScrollSpeed);
+        map->SetManualScrollSpeed(client->Settings->View.MapScrollSpeed);
         map->SetScreenSize(isize32 {480, 220});
         CHECK(camera_position() == scrolled_position);
         CHECK(map->IsHexInViewArea(mpos {8, 8}));
@@ -1409,6 +1421,63 @@ TEST_CASE("MapViewWideSceneryIsLitAlongItsRow")
 
     // A picture two hexes wide or narrower keeps the light of its hex
     CHECK(small->GetMapSprite()->GetLightRow().empty());
+}
+
+TEST_CASE("MapViewLightCapacityFollowsTheLightKind")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    BakerTests::OverrideSetting(settings.View.DisableLighting, false);
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeMapViewHitTestResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1001}, client->GetProtoMap(client->Hashes.to_hashed_string("HitTestMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+
+    auto add_light {[&](mpos hex, LightFlag flags) {
+        ptr<ItemHexView> item {map->AddMapperItem(client->Hashes.to_hashed_string("HitTestStanding"), hex, nullptr)};
+        item->SetLightIntensity(int8_t {50});
+        item->SetLightDistance(int16_t {1});
+        item->SetLightFlags(static_cast<uint16_t>(flags));
+        item->SetLightSource(true);
+    }};
+
+    auto capacity_at {[&](mpos hex) -> int32_t {
+        for (ptr<const MapView::LightSource> source : map->GetField(hex).LightSources | std::views::keys) {
+            if (source->Hex == hex) {
+                return source->Capacity;
+            }
+        }
+
+        return -1;
+    }};
+
+    mpos ordinary_hex {7, 8};
+    mpos global_hex {9, 8};
+    mpos inverse_hex {11, 8};
+    add_light(ordinary_hex, LightFlag::None);
+    add_light(global_hex, LightFlag::Global);
+    add_light(inverse_hex, combine_enum(LightFlag::Global, LightFlag::Inverse));
+    map->InstantScrollTo(global_hex);
+    map->RebuildMap();
+
+    map->SetDayColors(ucolor {10, 20, 30, 255}, 40, 70);
+    map->DrawMap();
+    CHECK(map->GetMapDayColor() == ucolor {10, 20, 30, 255});
+    CHECK(capacity_at(ordinary_hex) == 40);
+    CHECK(capacity_at(global_hex) == 70);
+    CHECK(capacity_at(inverse_hex) == 30);
+
+    // Only the global capacity changes: global lights follow it, the ordinary light keeps its own
+    map->SetDayColors(ucolor {10, 20, 30, 255}, 40, 20);
+    map->DrawMap();
+    CHECK(capacity_at(ordinary_hex) == 40);
+    CHECK(capacity_at(global_hex) == 20);
+    CHECK(capacity_at(inverse_hex) == 80);
 }
 
 TEST_CASE("MapViewCritterFlatteningUsesProjectProperty")

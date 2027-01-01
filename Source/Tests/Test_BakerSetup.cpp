@@ -1563,7 +1563,7 @@ TEST_CASE("BakerMasterEffectiveConversionSettings")
     settings.SetupDefaultSettings();
     ConfigFile config {strex(R"(Baking.BakeOutput = {}
 Baking.SingleThreadBaking = True
-Baking.BakeLanguages = engl russ variant:russ
+Common.Languages = engl russ variant:russ
 Baking.ClientTextCollections = Game
 [ResourcePack]
 Name = Core
@@ -1587,9 +1587,19 @@ Bakers = Text
 
     SECTION("Fallback changed without source changes")
     {
-        BakerTests::OverrideSetting(settings.Baking.BakeLanguages, vector<string> {"engl", "russ", "variant:engl"});
+        BakerTests::OverrideSetting(settings.Common.Languages, vector<string> {"engl", "russ", "variant:engl"});
         CHECK(bake().at("mode").at("rebuildReason") == "content_selection_changed");
         CHECK(fs::read_file(variant) == fs::read_file(english));
+    }
+    SECTION("Footprint coverage changed without source changes")
+    {
+        BakerTests::OverrideSetting(settings.Baking.FootprintCoverage, settings.Baking.FootprintCoverage + 1);
+        CHECK(bake().at("mode").at("rebuildReason") == "content_selection_changed");
+    }
+    SECTION("Shader level changed without source changes")
+    {
+        BakerTests::OverrideSetting(settings.Render.Direct3DLevel9, !settings.Render.Direct3DLevel9);
+        CHECK(bake().at("mode").at("rebuildReason") == "content_selection_changed");
     }
     SECTION("Missing selection invalidates the cache")
     {
@@ -1599,7 +1609,7 @@ Bakers = Text
     SECTION("Packaging and scheduling are independent of conversion")
     {
         BakerTests::OverrideSetting(settings.Baking.SingleThreadBaking, false);
-        BakerTests::OverrideSetting(settings.Baking.ResourcePackCompressLevel, 0);
+        BakerTests::OverrideSetting(settings.Packaging.ResourcePackCompressLevel, 0);
     }
 
     CHECK(bake().at("totals").at("outputsScheduled") == 0);
@@ -1624,7 +1634,7 @@ TEST_CASE("BakerMasterRechecksAggregateInputs")
     settings.SetupDefaultSettings();
     ConfigFile config {strex(R"(Baking.BakeOutput = {}
 Baking.SingleThreadBaking = True
-Baking.BakeLanguages = engl russ
+Common.Languages = engl russ
 Baking.ClientTextCollections = Game
 Baking.ExcludeContent = other/dev/**
 [ResourcePack]
@@ -1829,7 +1839,7 @@ TEST_CASE("BakerMasterClientTextCollections")
 
         ConfigFile config {strex(R"(Baking.BakeOutput = {}
 Baking.SingleThreadBaking = True
-Baking.BakeLanguages = engl
+Common.Languages = engl
 Baking.ClientTextCollections = {}
 [ResourcePack]
 Name = Core
@@ -1959,6 +1969,8 @@ TEST_CASE("BakerMasterResourceFilteringModes")
     string input_dir {strex(temp_dir).combine_path("input").str()};
     string output_dir {strex(temp_dir).combine_path("output").str()};
     string referenced_path {strex(input_dir).combine_path("Data/Referenced.json").str()};
+    string critter_stub_path {strex(input_dir).combine_path("Data/CritterStub.json").str()};
+    string item_stub_path {strex(input_dir).combine_path("Data/ItemStub.json").str()};
     string unused_path {strex(input_dir).combine_path("Data/Unused.json").str()};
     string referenced_output_path {strex(output_dir).combine_path("Art/Data/Referenced.json").str()};
     string unused_output_path {strex(output_dir).combine_path("Art/Data/Unused.json").str()};
@@ -1967,7 +1979,14 @@ TEST_CASE("BakerMasterResourceFilteringModes")
     scope_exit cleanup {[&]() noexcept { (void)fs::remove_dir_tree(temp_dir); }};
 
     REQUIRE(fs::write_file(referenced_path, string_view {"referenced"}));
+    REQUIRE(fs::write_file(critter_stub_path, string_view {"critter stub"}));
+    REQUIRE(fs::write_file(item_stub_path, string_view {"item stub"}));
     REQUIRE(fs::write_file(unused_path, string_view {"unused"}));
+
+    nlohmann::json every_output {};
+    every_output = nlohmann::json::array({"Data/CritterStub.json", "Data/ItemStub.json", "Data/Referenced.json", "Data/Unused.json"});
+    nlohmann::json referenced_outputs {};
+    referenced_outputs = nlohmann::json::array({"Data/CritterStub.json", "Data/ItemStub.json", "Data/Referenced.json"});
 
     GlobalSettings settings {true};
     settings.SetupDefaultSettings();
@@ -1977,6 +1996,8 @@ TEST_CASE("BakerMasterResourceFilteringModes")
 Baking.SingleThreadBaking = True
 Baking.RawCopyFileExtensions = json
 Render.ImGuiDefaultEffect = Data/Referenced.json
+Render.CritterStubSpriteName = Data/CritterStub.json
+Render.ItemStubSpriteName = Data/ItemStub.json
 [ResourcePack]
 Name = Art
 InputDirs = input
@@ -1994,7 +2015,7 @@ Bakers = RawCopy
 
     MasterBaker default_baker {&settings};
     REQUIRE(default_baker.BakeAll());
-    CHECK(read_manifest().at("Packs").at("Art") == nlohmann::json::array({"Data/Referenced.json", "Data/Unused.json"}));
+    CHECK(read_manifest().at("Packs").at("Art") == every_output);
     auto default_usage {fs::read_file(usage_path)};
     REQUIRE(default_usage.has_value());
 
@@ -2005,13 +2026,13 @@ Bakers = RawCopy
     BakerTests::OverrideSetting(settings.Baking.FilterResources, false);
     MasterBaker explicit_false_baker {&settings};
     REQUIRE(explicit_false_baker.BakeAll());
-    CHECK(read_manifest().at("Packs").at("Art") == nlohmann::json::array({"Data/Referenced.json", "Data/Unused.json"}));
+    CHECK(read_manifest().at("Packs").at("Art") == every_output);
     CHECK(fs::read_file(usage_path) == default_usage);
 
     BakerTests::OverrideSetting(settings.Baking.FilterResources, true);
     MasterBaker filtered_baker {&settings};
     REQUIRE(filtered_baker.BakeAll());
-    CHECK(read_manifest().at("Packs").at("Art") == nlohmann::json::array({"Data/Referenced.json"}));
+    CHECK(read_manifest().at("Packs").at("Art") == referenced_outputs);
     CHECK(fs::read_file(unused_output_path).has_value());
     auto filtered_usage {fs::read_file(usage_path)};
     REQUIRE(filtered_usage.has_value());
@@ -2024,7 +2045,7 @@ Bakers = RawCopy
     BakerTests::OverrideSetting(settings.Baking.FilterResources, false);
     MasterBaker restored_baker {&settings};
     REQUIRE(restored_baker.BakeAll());
-    CHECK(read_manifest().at("Packs").at("Art") == nlohmann::json::array({"Data/Referenced.json", "Data/Unused.json"}));
+    CHECK(read_manifest().at("Packs").at("Art") == every_output);
     CHECK(fs::read_file(usage_path) == default_usage);
     CHECK(fs::read_file(referenced_output_path).has_value());
     CHECK(fs::read_file(unused_output_path).has_value());

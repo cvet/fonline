@@ -21,7 +21,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | Since | Not declared |
 | Support policy | Helper command lines are revision-pinned implementation interfaces; automation must pin an engine revision. |
 | Source manifest | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Contract digest | <code>dda2d1156cd21ea9688cb35850fdac7efee6cdae1737b4e2dede41d4f3ed3528</code> |
+| Contract digest | <code>08967cd6574c9a02398bf1e7f2d45ed23ecf18c76abe5e4b688939757743be5b</code> |
 
 ## Inventory
 

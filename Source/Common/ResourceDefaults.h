@@ -40,13 +40,24 @@ namespace ResourceExtensions
     inline constexpr string Bam {"bam"};
 #endif
 
-    // Audio and models
+    // Audio
     inline constexpr string Wav {"wav"};
     inline constexpr string Ogg {"ogg"};
 #if FO_AUDIO_ACM
     inline constexpr string Acm {"acm"};
 #endif
+
+    // Every audio format the baker takes; a baked sound keeps its authored name, so the client finds sounds by these too
+    inline constexpr auto AudioFormats {std::to_array<string_view>({
+        Wav,
+        Ogg,
+#if FO_AUDIO_ACM
+        Acm,
+#endif
+    })};
+
 #if FO_ENABLE_3D
+    // Models
     inline constexpr string Fo3d {"fo3d"};
     inline constexpr string Fbx {"fbx"};
     inline constexpr string Dae {"dae"};
@@ -144,12 +155,10 @@ namespace EffectDefaults
     inline constexpr string_view NoDepth2D {"Effects/2D_NoDepth.fofx"};
     inline constexpr string_view Primitive {"Effects/Primitive_Default.fofx"};
     inline constexpr string_view Light {"Effects/Primitive_Light.fofx"};
-    inline constexpr string_view Fog {"Effects/Primitive_Fog.fofx"};
     inline constexpr string_view FlushRenderTarget {"Effects/Flush_RenderTarget.fofx"};
     inline constexpr string_view FlushPrimitive {"Effects/Flush_Primitive.fofx"};
     inline constexpr string_view FlushMap {"Effects/Flush_Map.fofx"};
     inline constexpr string_view FlushLight {"Effects/Flush_Light.fofx"};
-    inline constexpr string_view FlushFog {"Effects/Flush_Fog.fofx"};
     inline constexpr string_view SkinnedModel {"Effects/3D_Skinned.fofx"};
     inline constexpr string_view ModelShadowBlur {"Effects/ModelShadow_Blur.fofx"};
 
@@ -165,12 +174,10 @@ namespace EffectDefaults
         NoDepth2D,
         Primitive,
         Light,
-        Fog,
         FlushRenderTarget,
         FlushPrimitive,
         FlushMap,
         FlushLight,
-        FlushFog,
         ViewAreaFog,
 #if FO_ENABLE_3D
         SkinnedModel,

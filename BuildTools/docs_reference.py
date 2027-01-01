@@ -639,9 +639,9 @@ def _render_settings(model: dict[str, Any]) -> str:
         [
             f"This page contains **{len(settings)}** settings parsed from native `ExportSettings` metadata.",
             "",
-            "`CLI redaction default` reports whether the setting name matches the default "
-            "`Common.SecretSettingTokens` command-line masking policy. It is not a semantic credential or "
-            "sensitivity classification.",
+            "`CLI redaction default` reports whether the Engine hides the value on a command line by default: it does so "
+            "for `DataBase.Storage` and for every name that matches a default `Common.SecretSettingTokens` entry. "
+            "It is not a semantic credential or sensitivity classification.",
             "",
         ]
     )
@@ -802,8 +802,8 @@ RUSSIAN_REPLACEMENTS = {
     "## Value Types": "## Value types",
     "## Reference Types": "## Reference types",
     "## Unattached Type Members": "## Непривязанные члены типов",
-    "`CLI redaction default` reports whether the setting name matches the default `Common.SecretSettingTokens` command-line masking policy. It is not a semantic credential or sensitivity classification.":
-        "`CLI redaction default` сообщает, совпадает ли имя настройки со стандартной политикой маскирования командной строки `Common.SecretSettingTokens`. По совпадению имени нельзя судить о конфиденциальности самого значения.",
+    "`CLI redaction default` reports whether the Engine hides the value on a command line by default: it does so for `DataBase.Storage` and for every name that matches a default `Common.SecretSettingTokens` entry. It is not a semantic credential or sensitivity classification.":
+        "`CLI redaction default` сообщает, скрывает ли движок значение в командной строке по умолчанию: так он поступает с `DataBase.Storage` и с каждым именем, которое совпало с одной из стандартных записей `Common.SecretSettingTokens`. По совпадению имени нельзя судить о конфиденциальности самого значения.",
 }
 
 RUSSIAN_TABLE_HEADERS = {
@@ -892,7 +892,7 @@ def _render_russian_page(
         ("Symbol ID:", "ID символа:"),
         ("Runtime:", "Runtime:"),
         ("Contract:", "Контракт:"),
-        ("Flags:", "Флаги:"),
+        ("Flags: ", "Флаги: "),
         ("Source:", "Исходник:"),
         (" (explicit)", " (явный)"),
         (" (scope)", " (область)"),

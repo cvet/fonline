@@ -158,7 +158,7 @@
       "name": "status",
       "stability": "experimental",
       "params": "{}",
-      "result": "{running, host, port, uptimeMs, ready, readyDetail, connections, maxConnections, queuedMainLoop, queuedWorker, runningOperations, maxQueuedOperations, tools, resources, latestEventSeq, events, maxEvents, lastError}",
+      "result": "{running, host, port, uptimeMs, ready, readyDetail, connections, maxConnections, queuedMainLoop, queuedWorker, runningOperations, maxQueuedOperations, maxRunningOperations, tools, resources, latestEventSeq, events, maxEvents, lastError}",
       "requirement": "Report host health, the readiness flag the application sets, queue depths, and the newest event sequence.",
       "rationale": "Readiness gates and monitoring need one cheap snapshot.",
       "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["status[\"readyDetail\"]", "status[\"latestEventSeq\"]"]}]
@@ -285,7 +285,7 @@
       "name": "Queue full",
       "code": -32002,
       "stability": "experimental",
-      "requirement": "The operation queue reached Agent.MaxQueuedOperations, the started and unfinished operations reached Agent.MaxRunningOperations for a main-loop or worker tool, or the host reached Agent.MaxConnections.",
+      "requirement": "The operation queue holds 64 operations, 32 operations are started and unfinished for a main-loop or worker tool, or the host reached Agent.MaxConnections; status reports the limits as maxQueuedOperations, maxRunningOperations and maxConnections.",
       "rationale": "Back pressure is explicit and retryable.",
       "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["static constexpr int32_t AGENT_ERROR_QUEUE_FULL {-32002};", "\"Too many running operations\""]}]
     },
@@ -402,7 +402,7 @@
       "name": "event",
       "stability": "experimental",
       "value_type": "{seq, topic, uptimeMs, data}",
-      "requirement": "Carry a host-wide increasing sequence; the journal keeps the newest Agent.MaxEvents entries and oldestSeq tells a reader what was dropped.",
+      "requirement": "Carry a host-wide increasing sequence; the journal keeps the newest 2048 entries, which status reports as maxEvents, and oldestSeq tells a reader what was dropped.",
       "rationale": "Readers resume from a cursor and notice gaps.",
       "source": [{"path": "BuildTools/agent_client.py", "anchors": ["events/read result must contain integer latestSeq and oldestSeq and an events array"]}]
     },
@@ -601,9 +601,9 @@
       "id": "agent-protocol.integration.embedded-clients",
       "name": "Embedded client hosts",
       "stability": "experimental",
-      "requirement": "Each embedded client of a server runs its own host with Agent.EmbeddedIndex set to its one-based index; a fixed Agent.Port is offset by index times Agent.PortStride.",
+      "requirement": "Each embedded client of a server runs its own host; the server gives it a one-based index in the read-only Agent.EmbeddedIndex, and a fixed Agent.Port plus that index is its port.",
       "rationale": "Server and clients of one process stay individually addressable.",
-      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["settings.Agent.PortStride"]}]
+      "source": [{"path": "Source/Common/AgentHost.cpp", "anchors": ["config.EmbeddedIndex = settings.Agent.EmbeddedIndex;"]}]
     },
     {
       "id": "agent-protocol.integration.input-schemas",

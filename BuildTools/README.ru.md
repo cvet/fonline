@@ -5,7 +5,7 @@ permalink: /BuildTools/README.ru.html
 locale: ru
 document_id: buildtools-readme
 ---
-<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"073fdcebc8c2d43896ddd1cefec09df6663129625df33610f6e34e5527c5a5d6"} -->
+<!-- docs-translation: {"document_id":"buildtools-readme","locale":"ru","source_path":"BuildTools/README.md","source_sha256":"cf10e4ab9d4b68ffadbd54874d526e690dc480f206d7b318e368f24e481ad57c"} -->
 # Инструменты сборки FOnline Engine
 
 ## Скрипты сборки
@@ -129,8 +129,8 @@ enum, atlas, cache, converter и shipped-face anchors и строит
 [справочник audio](../Docs/ru/reference/audio/index.md). Руководство по authoring
 находится в [Audio Resources and Playback](../Docs/ru/how-to/content/audio.md).
 
-Доставка Ogg/Theora, декодирование ресурса целиком, поведение fullscreen
-queue/input/music, embedded playback, rendering и пробелы в проверках
+Доставка Ogg/Theora, декодирование ресурса целиком, управляемое скриптом
+воспроизведение, rendering и пробелы в проверках
 версионируются в `VideoInterface.json`; `docs_video.py` выводит живые decoder,
 client, script, rendering, raw-copy, dependency и test evidence и строит
 [справочник video](../Docs/ru/reference/video/index.md). Руководство по интеграции
@@ -208,7 +208,7 @@ SDK используйте [Проектные зависимости](../Docs/r
 - `docs_image_format.py` проверяет `ImageFormatInterface.json` по ImageBaker, FOFRM/import sources, стандартному client factory/sheet/atlas/cache behavior и tests, затем записывает/проверяет `Docs/generated/image-format.json`, канонические английские страницы в `Docs/en/reference/image-format/` и совместимые маршруты в `Docs/generated/image-format/`.
 - `docs_particle_format.py` проверяет `ParticleFormatInterface.json` по raw-copy settings, SPARK XML/registry/descriptors, Engine renderer, ParticleEditor, client runtime, script/model integrations и tests, затем записывает/проверяет `Docs/generated/particle-format.json` вместе со страницами XML, object, renderer, tooling, runtime, integration и validation.
 - `docs_audio.py` проверяет `AudioInterface.json` по conversion/passthrough `AudioBaker`, indexing и Vorbis decoding `AudioManager`, script playback handles/spatial updates, frontend conversion/mixing, headless behavior и native-test inventory, затем записывает/проверяет `Docs/generated/audio.json` вместе со страницами format, delivery, decoding, playback и validation.
-- `docs_video.py` проверяет `VideoInterface.json` по raw-copy settings, декодированию Ogg/Theora, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies и native-test inventory, затем записывает/проверяет `Docs/generated/video.json` вместе со страницами format, delivery, decoding, fullscreen, embedded и validation.
+- `docs_video.py` проверяет `VideoInterface.json` по raw-copy settings, декодированию Ogg/Theora, управляемому скриптом воспроизведению, renderer behavior, dependencies и native-test inventory, затем записывает/проверяет `Docs/generated/video.json` вместе со страницами format, delivery, decoding, embedded и validation.
 - `docs_agent_protocol.py` проверяет `AgentProtocol.json` по reference client и константам нативного agent host, затем записывает/проверяет `Docs/generated/agent-protocol.json` вместе со страницами wire, method, scope/event, security и integration/validation.
 - `docs_package.py` проверяет документационную модель package и исполняемый parser `package.py`, затем записывает/проверяет `Docs/generated/package.json` вместе со страницами package reference.
 - `docs_examples.py` проверяет `Examples/PublicRepositories.json` и governance overlay, записывает/проверяет `Docs/generated/public-examples.json` и его registry page, материализует source-ready example в новом чистом candidate directory и проверяет metadata внешнего repository, точные gitlink pins, обязательные файлы и байты provenance file.
@@ -644,10 +644,10 @@ BuildTools использует интерфейс `android sdk install` это�
 Android Gradle Plugin 9.3.0 с Gradle 9.5.0, компилирует исходники Java на уровне
 языка 17 и использует tokens `$PLACEHOLDER$`, которые `package.py` заменяет при
 packaging.
-Значения Android configuration поступают из baked effective config выбранного
-`SubConfig`, поэтому overrides sub-config влияют на APK metadata. Bake разрешает
-build-host directives `$ENV`/`$FILE`; `package.py` не разрешает
-`$TARGET_ENV`/`$TARGET_FILE`. Android SDK, которым нужна application manifest metadata,
+Значения Android configuration поступают из main config с применённым
+`SubConfig`, поэтому overrides sub-config влияют на APK metadata. `package.py`
+разрешает в них `$ENV`, `$FILE`, `$TARGET_ENV` и `$TARGET_FILE` на packaging
+host. Android SDK, которым нужна application manifest metadata,
 могут использовать settings
 `Android.ManifestMetaData.<android:name> = <android:value>`; packager создаёт из
 них entries `<meta-data>` внутри `<application>`. Gradle setup SDK может
@@ -661,10 +661,11 @@ build-host directives `$ENV`/`$FILE`; `package.py` не разрешает
 
 Packaging release APK для Android подписывает artifact. Настройте signing через
 `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias` и
-`Android.KeyPassword` в main config или sub-config проекта. `package.py` читает их
-из baked config и не разрешает `$TARGET_ENV{...}` и `$TARGET_FILE{...}`, поэтому
-настоящий пароль попал бы в baked config. Оставляйте эти settings пустыми и
-подписывайте production APK в защищённой project-owned стадии. `package.py` передаёт
+`Android.KeyPassword` в main config или sub-config проекта. Задавайте пароли
+ссылками `$TARGET_ENV{...}` или `$TARGET_FILE{...}`: `package.py` разрешает их на
+packaging host, а в baked config эти settings не попадают. Проект, который не
+держит ключ подписи на этом host, оставляет settings пустыми и подписывает
+production APK в защищённой project-owned стадии. `package.py` передаёт
 `Android.KeystorePassword` и `Android.KeyPassword` в Gradle через переменные
 окружения `FO_ANDROID_RELEASE_STORE_PASSWORD` и
 `FO_ANDROID_RELEASE_KEY_PASSWORD`, а не записывает их в сгенерированный Gradle
@@ -810,8 +811,8 @@ runtime DLL, поэтому неподписанный client является �
 Signing **выключен по умолчанию**, текущее поведение - unsigned, и не привязан к
 конкретному tool:
 
-- Задайте `Packaging.CodeSigningHook` в main config проекта как **исполняемый script** на packaging host.
-- Во время `finalize_output`, до любого шага Zip/Tar/Wix/Raw, `package.py` вызывает `<hook> <absolute-pe-path>` один раз для **каждого `*.exe`/`*.dll`** в package tree: launcher executables, включая OpenGL variant, runtime DLL и client-runtime **update payloads**. Подпись после patch покрывает финальные bytes; охват всего дерева подписывает archives, MSI и updater payloads.
+- Задайте `Packaging.CodeSigningHook` в main config проекта как **исполняемый script** на packaging host. Путь считается от каталога этого config.
+- Во время `finalize_output`, до любого шага Zip/Tar/Wix/Raw, `package.py` вызывает `<hook> <absolute-pe-path>` один раз для **каждого `*.exe`/`*.dll`** в package tree: launcher executables, runtime DLL и client-runtime **update payloads**. Подпись после patch покрывает финальные bytes; охват всего дерева подписывает archives, MSI и updater payloads.
 - Hook обязан завершаться с `0`; ненулевой код **останавливает package**, поэтому release, для которого запросили signing, не выйдет unsigned. Hook должен запускаться непосредственно на host: shebang и `chmod +x` в Linux либо `.cmd`/`.bat`/`.exe` в Windows.
 - Hook владеет tool, certificate, timestamp URL и **secrets**. Храните passwords/tokens в environment variables, но не в repository или main config. Всегда используйте **timestamp** RFC-3161, чтобы signatures сохранялись после окончания cert.
 

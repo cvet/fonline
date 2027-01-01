@@ -129,7 +129,7 @@ class DocumentationScreenshotTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("Name = MapperDocumentationCapture", config)
-        self.assertIn("Render.HeadlessWindow = False", config)
+        self.assertIn("Window.Hidden = False", config)
         self.assertIn("Mapper_Game_SaveMapperScreenshot", mapper_methods)
         self.assertNotIn("RequestMapperWindowScreenshot", mapper_methods)
         self.assertIn(

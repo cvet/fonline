@@ -40,7 +40,7 @@ $Text engl = "Emergency cache"
 $Text russ = "Аварийный контейнер"
 ```
 
-`Baking.BakeLanguages = engl russ` uses English as the normalization base.
+`Common.Languages = engl russ` uses English as the normalization base.
 The strings `engl` and `russ` are this project's language identifiers.
 Change the required client marker from `tutorial_client_content=Signal cache`
 to the following string in both [`tutorial-smoke.json`](../../../Examples/MinimalMultiplayer/tutorial-smoke.json)

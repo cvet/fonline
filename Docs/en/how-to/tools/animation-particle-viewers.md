@@ -236,7 +236,7 @@ an animation list, and the 3D model hierarchy.
    `Sort by name` toggle (rows ordered by the displayed `state / action`
    label, kept across runs) and a `Search` field that narrows the rows by a
    case-insensitive part of the label.
-7. Enable `Root`, `Name level`, `Draw rect`, and `View rect` as needed to
+7. Enable `Root`, `Draw rect`, and `View rect` as needed to
    inspect anchors and authored bounds.
 8. For a 3D model, inspect the hierarchy. Tick relevant bones and attachments
    to project their markers into the preview: a cross at the point and three arrows from it,
@@ -259,7 +259,7 @@ there is no authored clip table, so the viewer probes the resource manager for
 resolvable state/action frame sets at the current direction.
 
 Model visual layers are project-defined. The viewer reads
-`Render.ModelLayerProperties` entries in `<PropertyName>=<LayerIndex>` form
+`Mapper.CritterLayerProperties` entries in `<PropertyName>=<LayerIndex>` form
 and supplies the selected prototype's property values to 3D animation
 playback. Missing or disabled properties are ignored; malformed mappings are
 written to the application log.
@@ -430,12 +430,12 @@ is hidden by default and its state is saved.
 - **Critter.** The panel combo lists every critter prototype with a filter box;
   `(silhouette)` stands for none. The preview is loaded as the Animation Viewer
   loads it (`CritterPreviewSprite::LoadIdle`): the model dressed through
-  `Render.ModelLayerProperties`, the idle pair `Animation.PreviewStateAnim` /
-  `Animation.PreviewActionAnim`, facing the chosen direction, with its sprite
-  offset, so the feet stand on the hex centre as in the game. A critter without
-  a model or without loadable art, and the empty choice, is drawn as a
-  silhouette of a typical critter height, with a line on the ground toward its
-  facing.
+  `Mapper.CritterLayerProperties`, in its
+  [resting pose](../content/model-animation.md#resting-pose), facing the chosen
+  direction, with its sprite offset, so the feet stand on the hex centre as in
+  the game. A critter without a model or without loadable art, and the empty
+  choice, is drawn as a silhouette of a typical critter height, with a line on
+  the ground toward its facing.
 - **Facing.** The `Facing` buttons (`NE`, `E`, `SE`, `SW`, `W`, `NW`) turn the
   figure. The default is `SW`, facing the viewer.
 - **Dragging.** The left button pressed on the figure takes it, and it follows
@@ -513,7 +513,7 @@ The viewers persist their layout and review state on clean shutdown:
 | ImGui layout | ImGui layout | ImGui layout |
 | zoom and direction | zoom and direction | zoom, layers, and grid |
 | loop and animation-sort toggles | seed, loop, and prewarm | tab and list width |
-| root/name/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
+| root/render/view overlays | root/draw-rect/wireframe overlays | last picture or prototype and its direction |
 | last valid prototype | last valid resource path | figure: visibility, critter, facing, hex, and offset |
 
 Filter and search text, pan, active clip, enabled hierarchy markers, a transient
@@ -547,7 +547,7 @@ clean-state comparison is required.
 | Prototype declares no model | Set a valid `ProtoCritter.ModelName`; fallback gameplay stubs do not create an authored animation contract. |
 | Model cannot load | Check the resource path, image/model baking output, enabled 3D support, and application log. |
 | No animation entries | For 3D, inspect the `.fo3d` animation table; for 2D, verify directional state/action frame resources resolve. |
-| Expected model clothes/layers are absent | Check `Render.ModelLayerProperties`, layer indices, and selected prototype values. |
+| Expected model clothes/layers are absent | Check `Mapper.CritterLayerProperties`, layer indices, and selected prototype values. |
 | Particle list is empty | Enable at least one particle backend, include a particle baker, and confirm `.spk`/`.efk` exists in the mounted output. |
 | Particle load fails | Inspect the visible error and log, then check backend capability, dependencies, atlas bounds, and baked format/version. |
 | Seed comparison differs | Pin build/content/backend, fixed timestep/workload, direction, prewarm, scale, and update count before comparing. |

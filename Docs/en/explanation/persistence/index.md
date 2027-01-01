@@ -8,7 +8,7 @@ permalink: /Docs/en/explanation/persistence/
 
 # Persistence
 
-**The default `Server.DbStorage` is `Memory`** (`Source/Common/Settings.inc`). An unload and reload can work in the same process while a restart loses the entire database. For a first restart test, use a build with `FO_DATABASE_JSON` and an isolated `JSON <directory>` shared by both runs. Follow the [two-phase sandbox test](../../how-to/mechanics/persistent-state.md#test-route).
+**The default `DataBase.Storage` is `Memory`** (`Source/Common/Settings.inc`). An unload and reload can work in the same process while a restart loses the entire database. For a first restart test, use a build with `FO_DATABASE_JSON` and an isolated `JSON <directory>` shared by both runs. Follow the [two-phase sandbox test](../../how-to/mechanics/persistent-state.md#test-route).
 
 If a value disappears, trace [the entity and its property](#relationship-to-entity-state) before debugging [the commit queue](#commit-queue). For recovery after a failed write, inspect [both operation logs](#recovery-logs-and-panic-policy). For a planned restore, distinguish [database snapshots and server snapshots](#backend-consistent-snapshots).
 
@@ -146,7 +146,7 @@ A backend without a byte representation throws `DataBaseException` in both direc
 - `_pendingChangesLog`
 - `_committedChangesLog`
 
-When operation logging is enabled, `DataBase.OpLogPath` must be non-empty. The configured path owns the pending log; the committed-progress path is derived by replacing `.oplog` with `-committed.oplog`. `InitializeOpLogs()` does not enforce that suffix, so keep the conventional `.oplog` name and verify that the derived path is distinct rather than relying on an arbitrary filename.
+When operation logging is enabled, `DataBase.OpLogPath` must be non-empty. The configured path owns the pending log. The committed-progress log lies beside it under the same file name with `-committed` before the extension: `DbPendingChanges.oplog` gets `DbPendingChanges-committed.oplog`, and a name without an extension takes the suffix at its end.
 
 Recovery requires the committed log to be an exact prefix of a nonempty pending log, and resumes at that prefix boundary. Once every command has durable progress, cleanup truncates and syncs the pending log **before** truncating the committed log. An empty pending log marks a retired generation: a surviving committed log is interrupted cleanup, not commands to replay. Startup and in-process reconnect finish that cleanup (syncing the empty pending log again first) before reusing the pending journal. A longer or mismatched progress log is still an error when pending commands remain. If truncation or sync fails in-process, the cleanup phase remains latched; failed-backend commits must finish it before appending new pending commands, so a new generation cannot inherit the previous progress prefix.
 
@@ -166,7 +166,7 @@ Relevant methods:
 - `StartPanic()`;
 - `TryReconnect()`.
 
-While commits are active, a failed read wakes the commit thread, so an idle database reconnects without waiting for the next write. `DataBase.ReconnectRetryPeriod` spaces out failed attempts. A panic releases the callers of `WaitCommitChanges()` and `CreateSnapshot()`. The changes still queued at that moment are not saved, and stopping the commit thread does not retry them.
+While commits are active, a failed read wakes the commit thread, so an idle database reconnects without waiting for the next write. `DataBase.ReconnectRetryPeriodMs` spaces out failed attempts. A panic releases the callers of `WaitCommitChanges()` and `CreateSnapshot()`. The changes still queued at that moment are not saved, and stopping the commit thread does not retry them.
 
 When changing commit durability, validate failed-write recovery and pending-log restoration, not only successful writes.
 
@@ -246,7 +246,7 @@ The hidden `MongoDataBaseRecoversAfterIsolatedServerRestart` test requires `FO_T
 3. Validate integer-key and string-key collections when changing key handling.
 4. Validate commit queue drain with `StartCommitChanges()` / `WaitCommitChanges()`.
 5. Validate operation-log restore after a simulated failed commit when durability/recovery behavior changes.
-6. Validate that an enabled `DataBase.OpLogPath` is non-empty and that replacing `.oplog` with `-committed.oplog` produces a distinct committed-log path.
+6. Validate that an enabled `DataBase.OpLogPath` is non-empty and that the pending and committed logs are two files in the same directory.
 7. For snapshot changes, prove pending changes are included, later source mutations are excluded, a restore survives a reconnect, the same bytes load into another storage, and empty or damaged bytes are rejected.
 8. Validate entity save/load paths when persistent property semantics change.
 9. Never put production credentials or live connection strings into repository docs or tests.

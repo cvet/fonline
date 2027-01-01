@@ -7,7 +7,7 @@ FO_BEGIN_NAMESPACE
 
 static constexpr timespan FPS_MEASURE_INTERVAL {std::chrono::seconds {1}};
 
-GameTimer::GameTimer(ptr<TimerSettings> settings) :
+GameTimer::GameTimer(ptr<CommonSettings> settings) :
     _settings {settings}
 {
     nanotime start_time {nanotime::now()};
@@ -89,11 +89,11 @@ void GameTimer::FrameAdvance(bool clamp_to_cap)
     nanotime now_time {nanotime::now() - pause_offset};
     nanotime new_frame_time {};
 
-    if (clamp_to_cap && _settings->Timer.DeltaTimeCap != 0) {
+    if (clamp_to_cap && _settings->Common.DebugFrameTimeCapMs != 0) {
         int32_t dt {(now_time - prev_frame_time - _debuggingOffset).to_ms<int32_t>()};
 
-        if (dt > _settings->Timer.DeltaTimeCap) {
-            _debuggingOffset += std::chrono::milliseconds(dt - _settings->Timer.DeltaTimeCap);
+        if (dt > _settings->Common.DebugFrameTimeCapMs) {
+            _debuggingOffset += std::chrono::milliseconds(dt - _settings->Common.DebugFrameTimeCapMs);
         }
 
         new_frame_time = now_time - _debuggingOffset;

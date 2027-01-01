@@ -6,6 +6,7 @@
 #include "AngelScriptScripting.h"
 #include "AnyData.h"
 #include "ConfigFile.h"
+#include "CritterPreviewSprite.h"
 #include "DefaultSprites.h"
 #include "ImGuiStuff.h"
 #include "ItemFootprint.h"
@@ -83,8 +84,8 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     InitNativeScripting(this, Settings, Resources, fs::make_writable_path(Settings->Common.UserWritablePath, Settings->Common.CachePath), "Mapper", GetLinkedNativeScriptLibrary("Mapper"));
 #endif
 
-    FullscreenMouseScroll = Settings->Hex.FullscreenMouseScroll;
-    WindowedMouseScroll = Settings->Hex.WindowedMouseScroll;
+    FullscreenMouseScroll = Settings->Mapper.FullscreenMouseScroll;
+    WindowedMouseScroll = Settings->Mapper.WindowedMouseScroll;
 
     _curLang = TextPack {&Hashes};
     _curLang.LoadFromResources(Resources, Settings->Client.Language);
@@ -178,7 +179,7 @@ MapperEngine::MapperEngine(ptr<GlobalSettings> settings, FileSystem&& resources,
     string history_str {Cache.GetString("mapper_console.txt")};
     ConsoleHistory = strex(history_str).normalize_line_endings().split('\n');
 
-    while (numeric_cast<int32_t>(ConsoleHistory.size()) > Settings->Input.ConsoleHistorySize) {
+    while (numeric_cast<int32_t>(ConsoleHistory.size()) > Settings->Mapper.ConsoleHistorySize) {
         ConsoleHistory.erase(ConsoleHistory.begin());
     }
 
@@ -358,10 +359,6 @@ auto MapperEngine::BeginMapperFrameInput() -> bool
     MapperWindowFocused = window_focused;
 
     if (InputLocked) {
-        ScrollMouseRight = false;
-        ScrollMouseLeft = false;
-        ScrollMouseDown = false;
-        ScrollMouseUp = false;
         ScrollKeybRight = false;
         ScrollKeybLeft = false;
         ScrollKeybDown = false;
@@ -373,15 +370,12 @@ auto MapperEngine::BeginMapperFrameInput() -> bool
         RightMouseVelocityTime = {};
     }
 
-    if (bool is_fullscreen {SprMngr.IsFullscreen()}; (is_fullscreen && FullscreenMouseScroll) || (!is_fullscreen && WindowedMouseScroll)) {
-        if (!InputLocked) {
-            isize32 screen_size {SprMngr.GetScreenSize()};
-            ScrollMouseRight = MousePos.x >= screen_size.width - 1;
-            ScrollMouseLeft = MousePos.x <= 0;
-            ScrollMouseDown = MousePos.y >= screen_size.height - 1;
-            ScrollMouseUp = MousePos.y <= 0;
-        }
-    }
+    bool edge_scroll {!InputLocked && (SprMngr.IsFullscreen() ? FullscreenMouseScroll : WindowedMouseScroll)};
+    isize32 screen_size {SprMngr.GetScreenSize()};
+    ScrollMouseRight = edge_scroll && MousePos.x >= screen_size.width - 1;
+    ScrollMouseLeft = edge_scroll && MousePos.x <= 0;
+    ScrollMouseDown = edge_scroll && MousePos.y >= screen_size.height - 1;
+    ScrollMouseUp = edge_scroll && MousePos.y <= 0;
 
     PushManualScroll();
 
@@ -2223,7 +2217,7 @@ void MapperEngine::DrawWorkspaceWindowImGui()
                             int32_t i {visible_indices[numeric_cast<size_t>(row)]};
                             const auto& proto {(*ActiveCritterProtos)[numeric_cast<size_t>(i)]};
                             string label {string(proto->GetName())};
-                            auto preview_sprite {GetCritterPreviewSpr(proto->GetModelName(), Settings->Animation.PreviewStateAnim, Settings->Animation.PreviewActionAnim, CritterDir, nullptr)};
+                            auto preview_sprite {GetCritterPreviewSpr(proto->GetModelName(), CritterDir)};
                             draw_proto_entry(i, label, preview_sprite, [&] {
                                 SetActiveProtoIndex(i);
                                 SetCurMode(CUR_MODE_PLACE_OBJECT);
@@ -6088,7 +6082,7 @@ void MapperEngine::CurDraw()
             }
 
             pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().x) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetOffset().y) * zoom));
-            pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexWidth / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(Settings->Geometry.MapHexHeight) * zoom));
+            pos += ipos32(iround<int32_t>(numeric_cast<float32_t>(GameSettings::MAP_HEX_WIDTH / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(GameSettings::MAP_HEX_HEIGHT) * zoom));
             pos -= ipos32(iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().width / 2) * zoom), iround<int32_t>(numeric_cast<float32_t>(spr->GetSize().height) * zoom));
 
             if (proto->GetIsTile() && PreviewRoofTiles) {
@@ -6108,7 +6102,7 @@ void MapperEngine::CurDraw()
 
     if (IsCritMode() && ActiveCritterProtos && !ActiveCritterProtos->empty()) {
         auto model_name {(*ActiveCritterProtos)[numeric_cast<size_t>(GetActiveProtoIndex())]->GetModelName()};
-        auto anim {GetCritterPreviewSpr(model_name, Settings->Animation.PreviewStateAnim, Settings->Animation.PreviewActionAnim, CritterDir, nullptr)};
+        auto anim {GetCritterPreviewSpr(model_name, CritterDir)};
 
         mpos hex {};
 
@@ -6150,8 +6144,6 @@ void MapperEngine::DrawSettingsWindowImGui()
 
         SprMngr.SetScreenSize(resolution);
         SprMngr.SetWindowSize(resolution);
-        UpdateLocalConfigValue(Cache, "ScreenWidth", strex("{}", resolution.width));
-        UpdateLocalConfigValue(Cache, "ScreenHeight", strex("{}", resolution.height));
         AddMess(strex("Resolution changed to {}x{}", resolution.width, resolution.height));
     }};
 
@@ -6377,7 +6369,7 @@ void MapperEngine::ConsoleSubmitCommand()
         }
     }
 
-    while (numeric_cast<int32_t>(ConsoleHistory.size()) > Settings->Input.ConsoleHistorySize) {
+    while (numeric_cast<int32_t>(ConsoleHistory.size()) > Settings->Mapper.ConsoleHistorySize) {
         ConsoleHistory.erase(ConsoleHistory.begin());
     }
 
@@ -7736,64 +7728,15 @@ auto MapperEngine::IsInspectorValueSameAsProto(ptr<const Entity> entity, ptr<con
     }
 }
 
-void MapperEngine::UpdateLocalConfigValue(CacheStorage& cache, string_view key, string_view value) const
+auto MapperEngine::GetCritterPreviewSpr(hstring model_name, mdir dir) -> ptr<const Sprite>
 {
-    FO_TRACE_ZONE(Editor);
+    auto [state_anim, action_anim] {CritterPreviewSprite::GetRestingAnimation(*this, model_name)};
 
-    string cfg_user {};
-
-    if (cache.HasEntry(LOCAL_CONFIG_NAME)) {
-        auto config {ConfigFile(cache.GetString(LOCAL_CONFIG_NAME))};
-        const auto& sections {config.GetSections()};
-        bool wrote_root_key {false};
-        bool has_root_section {false};
-
-        for (const auto& [section_name, key_values] : *sections) {
-            if (!section_name.empty()) {
-                cfg_user += strex("[{}]\n", section_name);
-            }
-            else {
-                has_root_section = true;
-            }
-
-            for (const auto& [entry_key, entry_value] : key_values) {
-                if (section_name.empty() && entry_key == key) {
-                    cfg_user += strex("{} = {}\n", key, value);
-                    wrote_root_key = true;
-                }
-                else {
-                    cfg_user += strex("{} = {}\n", entry_key, entry_value);
-                }
-            }
-
-            if (section_name.empty() && !wrote_root_key) {
-                cfg_user += strex("{} = {}\n", key, value);
-                wrote_root_key = true;
-            }
-
-            if (!section_name.empty()) {
-                cfg_user += "\n";
-            }
-        }
-
-        if (!has_root_section) {
-            cfg_user = strex("{} = {}\n", key, value).str() + cfg_user;
-        }
-    }
-    else {
-        cfg_user = strex("{} = {}\n", key, value);
-    }
-
-    cache.SetString(LOCAL_CONFIG_NAME, cfg_user);
-}
-
-auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> ptr<const Sprite>
-{
 #if FO_ENABLE_3D
     string ext {static_cast<string&&>(strex(model_name).get_file_extension())};
 
     if (ext == ResourceExtensions::Fo3d) {
-        auto model_spr {GetCritterPreviewModelSpr(model_name, state_anim, action_anim, dir, layers3d)};
+        auto model_spr {GetCritterPreviewModelSpr(model_name, state_anim, action_anim, dir)};
 
         if (model_spr) {
             return model_spr;
@@ -7801,8 +7744,6 @@ auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim sta
 
         return ResMngr.GetCritterDummyFrames();
     }
-#else
-    ignore_unused(layers3d);
 #endif
 
     auto frames {CritterFrames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
@@ -7815,7 +7756,7 @@ auto MapperEngine::GetCritterPreviewSpr(hstring model_name, CritterStateAnim sta
 }
 
 #if FO_ENABLE_3D
-auto MapperEngine::GetCritterPreviewModelSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir, nptr<const int32_t> layers3d) -> nptr<const ModelSprite>
+auto MapperEngine::GetCritterPreviewModelSpr(hstring model_name, CritterStateAnim state_anim, CritterActionAnim action_anim, mdir dir) -> nptr<const ModelSprite>
 {
     FO_TRACE_ZONE(Render);
 
@@ -7823,7 +7764,7 @@ auto MapperEngine::GetCritterPreviewModelSpr(hstring model_name, CritterStateAni
         auto& model_spr {it->second};
 
         model_spr->GetModel()->SetDir(dir, false);
-        model_spr->GetModel()->PlayAnim(state_anim, action_anim, layers3d, 0.0f, combine_enum(ModelAnimFlags::Freeze, ModelAnimFlags::NoSmooth));
+        model_spr->GetModel()->PlayAnim(state_anim, action_anim, nullptr, 0.0f, combine_enum(ModelAnimFlags::Freeze, ModelAnimFlags::NoSmooth));
 
         model_spr->DrawToAtlas();
 
@@ -7839,7 +7780,7 @@ auto MapperEngine::GetCritterPreviewModelSpr(hstring model_name, CritterStateAni
 
     auto model {model_spr->GetModel()};
 
-    model->PlayAnim(state_anim, action_anim, layers3d, 0.0f, combine_enum(ModelAnimFlags::Freeze, ModelAnimFlags::NoSmooth));
+    model->PlayAnim(state_anim, action_anim, nullptr, 0.0f, combine_enum(ModelAnimFlags::Freeze, ModelAnimFlags::NoSmooth));
     model->SetDir(dir, false);
     model->PrewarmParticles();
     model->StartMeshGeneration();

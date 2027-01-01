@@ -69,7 +69,7 @@ void ClientFrame() noexcept
         catch (const std::exception& ex) {
             exceptions::report_and_continue(ex);
 
-            if (GetApp()->Settings.Render.RecreateClientOnError) {
+            if (GetApp()->Settings.Client.RecreateOnError) {
                 auto client {GetClient()};
                 client->Shutdown();
                 ClientLoop->Client.reset();

@@ -56,7 +56,7 @@ The name follows the executable on disk, so renaming a packaged executable renam
 Related files that are not engine logs:
 
 - `<exe>_Health.txt` is the optional server health file, enabled by `Server.WriteHealthFile`. It holds `Starting...` during startup and then a periodically rewritten status report, not log text. See [Release Operations](../../how-to/release/operations.md).
-- `<DevName>_Log_<YYYY.MM.DD>_<HH-MM-SS>.log` is written by the **Save log** button of the server GUI. It contains the lines currently held in the on-screen buffer, limited by `Server.MaxServerLogLines`, and is never overwritten or removed by the Engine.
+- `<DevName>_Log_<YYYY.MM.DD>_<HH-MM-SS>.log` is written by the **Save log** button of the server GUI. It contains the lines currently held in the on-screen buffer, limited by `ServerWindow.MaxLogRecords`, and is never overwritten or removed by the Engine.
 - The file named by `Agent.AuditFile` is the audit journal of the agent host. It is appended, never truncated or rotated, and lies in the writable root. The same records also go to the log as `Agent audit:` lines. See [Embed the Agent Host](../../how-to/project/agent-host.md).
 - `<exe>.session` is the client session marker described below.
 - `<build-dir>/Testing/<target>-<config>.log` is the captured console output of the `RunUnitTests` target. It is a build-tree file, not an application log.
@@ -103,7 +103,7 @@ The marker is a diagnostic aid. Keep it with the `.prev.log` when collecting evi
 - Identical consecutive messages are collapsed. The next different message is preceded by `...and N more same messages`.
 - Every line is also written to standard output. A supervisor that captures stdout therefore receives a second copy of the log.
 - Fatal and crash paths write synchronously, including a stack trace with script and native frames. See [Debugging](../../troubleshooting/debugging.md).
-- Command-line setting overrides whose names contain a secret token (`Common.SecretSettingTokens`) are masked in the log. This is the only masking. See [Security and Secrets](../../how-to/release/security-and-secrets.md).
+- Command-line overrides of `DataBase.Storage` and of settings whose names contain a secret token (`Common.SecretSettingTokens`), and arguments with such names in `Agent audit:` lines, are masked in the log. Nothing else is masked. See [Security and Secrets](../../how-to/release/security-and-secrets.md).
 
 ## Levels and settings
 
@@ -114,10 +114,10 @@ The Engine has **no log level setting** and no per-category filter. Everything t
 | `Common.AsyncLogWrite` | Writes to the file and console from a background thread. The queue holds at most 100000 messages; beyond that messages are dropped and a `Dropped N log messages due to high volume` notice is written. Fatal errors, failed strong assertions and crash reports switch the logger back to synchronous writing before they report. |
 | `Common.NonInteractive` | Error dialogs log the error and request a failed exit instead of waiting for input. |
 | `Common.SecretSettingTokens` | Name substrings whose command-line values are masked. |
-| `Network.MoveSyncTrace` | Adds one `MOVESYNC` line per movement synchronization event on server and client; too verbose for production. |
-| `AngelScript.OverrunReportTime`, `ManagedScript.OverrunReportTime`, `NativeScript.OverrunReportTime` | Log script execution or an entity-lock wait of that backend that lasts longer than the given number of milliseconds; `0` disables the report. |
-| `ManagedScript.InteropProbeOnStart` | Adds one `INTEROP-TRANSPORT` line per checked transport at script start. |
-| `Server.MaxServerLogLines`, `Server.CollapseLogOnStart` | Affect only the server GUI log view and its **Save log** button. |
+| `Movement.SyncTrace` | Adds one `MOVESYNC` line per movement synchronization event on server and client; too verbose for production. |
+| `Script.OverrunReportMs` | Logs script execution or an entity-lock wait of any script backend that lasts at least this many milliseconds; `0` disables the report. |
+| `Script.ManagedInteropProbeOnStart` | Adds one `INTEROP-TRANSPORT` line per checked transport at script start. |
+| `ServerWindow.MaxLogRecords`, `ServerWindow.CollapseLog` | Affect only the server GUI log view and its **Save log** button. |
 
 See the [settings reference](../script-api/settings.md) for current defaults. Projects that need levels or structured output attach their own sink with the logging callback mechanism and filter there.
 

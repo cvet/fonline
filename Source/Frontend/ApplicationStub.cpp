@@ -12,8 +12,8 @@ class StubAppRender final : public IAppRender
 public:
     explicit StubAppRender(ptr<GlobalSettings> settings)
     {
-        _screen.Size = {settings->View.ScreenWidth, settings->View.ScreenHeight};
-        _screen.Fullscreen = settings->Render.Fullscreen;
+        _screen.Size = {settings->Window.Width, settings->Window.Height};
+        _screen.Fullscreen = settings->Window.Fullscreen;
         _renderer.Init(*settings, &_screen, nullptr);
     }
 
@@ -161,7 +161,7 @@ public:
         _render {settings},
         _input {settings}
     {
-        _state.Size = {settings->View.ScreenWidth, settings->View.ScreenHeight};
+        _state.Size = {settings->Window.Width, settings->Window.Height};
     }
 
     [[nodiscard]] auto GetSize() const -> isize32 override { return _state.Size; }

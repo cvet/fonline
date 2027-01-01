@@ -471,7 +471,7 @@
       "repeatable": true,
       "stability": "experimental",
       "description": "Creates a layer-selected child-model link. The path is relative to the file containing the directive.",
-      "runtime_effect": "With Link, the child is attached to one parent bone. Without Link, same-named child and parent bones are paired for a shared-skeleton attachment. A direct FBX/OBJ child has no description-level scale correction, so its static extent must stay within Baking.ModelAttachmentMinExtent and Baking.ModelAttachmentMaxExtent.",
+      "runtime_effect": "With Link, the child is attached to one parent bone. Without Link, same-named child and parent bones are paired for a shared-skeleton attachment. A direct FBX/OBJ child has no description-level scale correction, so its static extent must stay within Baking.ModelMinExtent and Baking.ModelMaxExtent.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
@@ -1159,7 +1159,7 @@
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
             "_modelInfo->_disableBackwardAnim",
-            "if (!_modelInfo->_rotationBone ||"
+            "if (_modelInfo->_rotationJoints.empty() ||"
           ]
         }
       ]
@@ -1170,25 +1170,25 @@
         "RotationBone"
       ],
       "category": "animation",
-      "syntax": "RotationBone <bone>",
+      "syntax": "RotationBone <bone> <share>",
       "context": "description",
       "repeatable": true,
       "stability": "experimental",
-      "description": "Selects the validated torso/body rotation bone and enables the movement overlay controller.",
-      "runtime_effect": "Look and move directions may diverge; body and configured head bones receive directional rotation while movement/turn animations play on the overlay controller.",
+      "description": "Turns a validated bone by a share, in (0, 1], of the angle between the look and the movement direction, and enables the movement overlay controller; repeat the directive for several bones.",
+      "runtime_effect": "Look and move directions may diverge; every rotation bone takes its share about the X axis of its parent joint. The movement overlay poses the bones that no rotation bone carries, and clip events of those bones come from it.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
           "anchors": [
             "else if (token == \"RotationBone\")",
-            "description.RotationBone"
+            "Rotation bone share must be in (0, 1]"
           ]
         },
         {
           "path": "Source/Client/ModelInformation.cpp",
           "anchors": [
-            "_rotationBone =",
-            "Rotation bone was not found in a baked model description"
+            "_rotationJoints.emplace_back",
+            "_movementBones.emplace"
           ]
         }
       ]
@@ -1278,29 +1278,30 @@
       ]
     },
     {
-      "id": "model-format.token.steer-bone",
+      "id": "model-format.token.driven-bone",
       "names": [
-        "SteerBone"
+        "DrivenBone"
       ],
       "category": "animation",
-      "syntax": "SteerBone <bone> <X|Y|Z|-X|-Y|-Z> <max-degrees>",
+      "syntax": "DrivenBone <bone> <X|Y|Z|-X|-Y|-Z> <max-degrees>",
       "context": "description",
       "repeatable": true,
       "stability": "experimental",
-      "description": "Turns a bone about its own axis by the model's steering angle, limited to (0, 90] degrees; at most six bones per model, never the rotation bone.",
-      "runtime_effect": "The steering angle follows the heading the model still has to turn toward its movement direction, quickly while the turn grows and slowly while it settles; it is applied on top of the playing clip in joint space.",
+      "description": "Lets scripts turn a bone about its own axis, limited to (0, 180] degrees; a bone cannot be a rotation bone and a driven bone, and both kinds together are limited to eight per model.",
+      "runtime_effect": "Before every pose that advances time the client asks Game.OnCritterAnimationDrivenBone for the angle of each driven bone of a critter model and applies it on top of the playing clip in joint space. Without a handler the bone keeps its clip pose.",
       "source": [
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
           "anchors": [
-            "else if (token == \"SteerBone\")",
-            "Steer bone maximum angle must be in (0, 90] degrees"
+            "else if (token == \"DrivenBone\")",
+            "Driven bone maximum angle must be in (0, 180] degrees",
+            "Model declares more rotation and driven bones than supported"
           ]
         },
         {
           "path": "Source/Client/ModelInstance.cpp",
           "anchors": [
-            "void ModelInstance::UpdateSteering(timespan elapsed)"
+            "void ModelInstance::UpdateDrivenAngles(timespan elapsed)"
           ]
         }
       ]
@@ -1508,6 +1509,33 @@
       ]
     },
     {
+      "id": "model-format.rule.first-clip-rests",
+      "name": "The first clip is the resting pose",
+      "requirement": "Author the resting clip as the first Anim entry. The critter previews of the Mapper, the Animation Viewer between clips, and the Geometry Viewer figure show that clip, and its bounds give the view frame of the model. A description without Anim entries shows its bind pose and takes the bounds of its static geometry. A critter on a map plays the clips that the project selects.",
+      "rationale": "The Engine gives no meaning to state and action identifiers. The baked animation bounds keep the authored order of the clips, so the description itself names the pose that stands for its model.",
+      "source": [
+        {
+          "path": "Source/Tools/ModelInfoBaker.cpp",
+          "anchors": [
+            "clip_bounds[entries.front().ClipIndex]",
+            "sampler.CalculateStaticBounds"
+          ]
+        },
+        {
+          "path": "Source/Common/AnimationInfo.cpp",
+          "anchors": [
+            "section_info.RestingAnimation = {"
+          ]
+        },
+        {
+          "path": "Source/Client/CritterPreviewSprite.cpp",
+          "anchors": [
+            "CritterPreviewSprite::GetRestingAnimation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "model-format.rule.runtime-composition",
       "name": "Layer changes rebuild composition",
       "requirement": "Treat model-layer arrays as composition state: changing a value may create or remove children and particles, change materials/effects, disable geometry, apply cuts, and regenerate combined meshes.",
@@ -1558,7 +1586,7 @@
     {
       "id": "model-format.rule.source-units-and-mirroring",
       "name": "Positive scale and Engine world units",
-      "requirement": "Freeze mirrored mesh nodes to a positive transform before export, and author direct FBX/OBJ attachments within Baking.ModelAttachmentMinExtent and Baking.ModelAttachmentMaxExtent. Use a child .fo3d when an explicit description-level scale is required.",
+      "requirement": "Freeze mirrored mesh nodes to a positive transform before export, and author direct FBX/OBJ attachments within Baking.ModelMinExtent and Baking.ModelMaxExtent. Use a child .fo3d when an explicit description-level scale is required.",
       "rationale": "Negative transforms invert winding and normals; foreign unit scales produce impossible model-sprite frames. Failing the bake keeps both defects at their authored source.",
       "source": [
         {
@@ -1571,8 +1599,8 @@
         {
           "path": "Source/Tools/ModelInfoBaker.cpp",
           "anchors": [
-            "ModelAttachmentMaxExtent",
-            "ModelAttachmentMinExtent"
+            "Baking.ModelMaxExtent",
+            "Baking.ModelMinExtent"
           ]
         }
       ]
@@ -1637,7 +1665,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 106"
+            "MigrationRule Version 0 0 107"
           ]
         }
       ]
@@ -1646,13 +1674,13 @@
       "id": "model-format.rule.texture-wire",
       "name": "Static texture compatibility",
       "stability": "experimental",
-      "requirement": "LFMODINF description schema 6 stores texture name, mesh and slot without an animation flag, each link stores cut volumes as baked primitives plus severs, and IK chains, seats, seat IK targets and steer bones follow the animation aliases. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.97. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
+      "requirement": "LFMODINF description schema 7 stores texture name, mesh and slot without an animation flag, each link stores cut volumes as baked primitives plus severs, and IK chains, seats, seat IK targets, rotation bones with their shares and driven bones follow the animation aliases. Rebuild matching baker/runtime and force-rebake model descriptions and metadata; runtime compatibility 0.0.105. Earlier description schemas are rejected. LFMODMSH, LFOZZRIG, sprite v3 and SpriteInfo 2 schemas are unchanged.",
       "rationale": "Model textures are static; multi-frame images and the TextureAnimation directive are rejected instead of selecting an implicit first frame.",
       "source": [
         {
           "path": "Source/Common/ModelAnimationData.h",
           "anchors": [
-            "MODEL_DESCRIPTION_SCHEMA_VERSION {6};"
+            "MODEL_DESCRIPTION_SCHEMA_VERSION {7};"
           ]
         },
         {
@@ -1699,13 +1727,18 @@
     },
     {
       "name": "ViewSize",
-      "replacement": "automatic view/name layout from baked project-selected preview bounds",
+      "replacement": "automatic view/name layout from the baked bounds of the first clip",
       "description": "The client projects baked model bounds and active child layers instead of accepting an authored interaction rectangle."
     },
     {
       "name": "Cut",
       "replacement": "CutVolume plus Sever",
       "description": "Cut classified shapes by vertex count and paired its geometry removal with sphere-driven unskin bones; volumes are now classified at bake time and skin separation follows bone weights."
+    },
+    {
+      "name": "SteerBone",
+      "replacement": "DrivenBone",
+      "description": "The project owns the steering law and returns the angle of the bone from Game.OnCritterAnimationDrivenBone."
     }
   ]
 }

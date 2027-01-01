@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 BUILDTOOLS_DIR = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ sys.path.insert(0, str(BUILDTOOLS_DIR))
 
 import docs_audio  # noqa: E402
 import docs_localization  # noqa: E402
+from docs_source_constants import resource_constant_array  # noqa: E402
 
 
 class AudioDocumentationTests(unittest.TestCase):
@@ -54,6 +56,22 @@ class AudioDocumentationTests(unittest.TestCase):
             ],
         )
         self.assertEqual(self.model["summary"]["entry_count"], 35)
+
+    def test_client_index_must_know_every_format_the_baker_takes(self) -> None:
+        common, optional = resource_constant_array(
+            ENGINE_ROOT, "ResourceExtensions", "AudioFormats"
+        )
+        self.assertEqual((common, optional), (["wav", "ogg"], {"FO_AUDIO_ACM": ["acm"]}))
+
+        for drift in ((["wav"], optional), (common, {})):
+            with self.subTest(drift=drift):
+                with mock.patch.object(
+                    docs_audio, "resource_constant_array", return_value=drift
+                ):
+                    with self.assertRaisesRegex(
+                        ValueError, "AudioFormats and AudioBaker extensions differ"
+                    ):
+                        docs_audio.generate_audio_model(ENGINE_ROOT)
 
     def test_validation_names_live_native_suites_and_keeps_device_gate(self) -> None:
         validation = docs_audio._render_validation(self.model)

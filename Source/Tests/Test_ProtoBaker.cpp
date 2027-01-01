@@ -55,9 +55,7 @@ TEST_CASE("ProtoBaker")
     }};
 
 #if FO_ANGELSCRIPT_SCRIPTING
-    auto make_script_blob {[](string_view script_source) {
-        auto metadata_blob {BakerTests::MakeEmptyMetadataBlob()};
-
+    auto make_script_blob {[](string_view script_source, const vector<uint8_t>& metadata_blob = BakerTests::MakeEmptyMetadataBlob()) {
         auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ProtoBakerCompilerResources")};
         compiler_resources_source->AddFile("Metadata.fometa-server", metadata_blob);
 
@@ -579,11 +577,6 @@ $Parent = SharedBase
 
 #if FO_ANGELSCRIPT_SCRIPTING
     auto server_only_bake {[](string_view path, uint64_t) { return path.ends_with(".fopro-bin-server"); }};
-    static constexpr string_view ProtoFile {R"([ProtoItem]
-$Name = TestItem
-StaticScript = TestItemCallbacks::OnStatic
-TriggerScript = TestItemCallbacks::OnTrigger
-)"};
 
     static constexpr string_view InitProtoFile {R"([ProtoItem]
 $Name = InitItem
@@ -601,20 +594,6 @@ InitScript = TestItemCallbacks::OnMapInit
 $Name = InitLocation
 InitScript = TestItemCallbacks::OnLocationInit
 )"};
-
-    static constexpr string_view ValidScript {R"(namespace TestItemCallbacks
-{
-[[ItemStatic]]
-bool OnStatic(Critter cr, StaticItem staticItem, Item? usedItem, any param)
-{
-    return true;
-}
-
-[[ItemTrigger]]
-void OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
-{
-}
-})"};
 
     static constexpr string_view ValidInitScript {R"(namespace TestItemCallbacks
 {
@@ -635,45 +614,54 @@ void OnLocationInit(Location loc, bool firstTime)
 }
 })"};
 
-    static constexpr string_view LegacyAttributeScript {R"(namespace TestItemCallbacks
-{
-[[StaticItemCallback]]
-bool OnStatic(Critter cr, StaticItem staticItem, Item? usedItem, any param)
-{
-    return true;
-}
+    // Bakes prototypes with a callback property of the project against the given script
+    auto bake_callback_items {[&](string_view script) {
+        auto metadata_blob {MakeMetadataBlob({{"Property", {{"Item", "Server", "hstring", "TestCallback", "Mutable", "Persistent", "ScriptFuncType", "=", "callback", "(", "bool", ",", "Critter", ",", "StaticItem", ",", "Item", ",", "any", ")"}}}})};
 
-[[Trigger]]
-void OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
-{
-}
-})"};
-
-    static constexpr string_view WrongSignatureScript {R"(namespace TestItemCallbacks
-{
-[[ItemStatic]]
-void OnStatic(Critter cr, StaticItem staticItem, Item? usedItem, any param)
-{
-}
-
-[[ItemTrigger]]
-bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
-{
-    return true;
-}
-})"};
-
-    SECTION("BakesItemScriptPropertiesWhenCallbacksHaveItemAttributes")
-    {
         TestRig local_rig {};
-        local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
+        local_rig.AddSourceFile("Items/TestItems.fopro", R"([ProtoItem]
+$Name = PlainItem
 
-        add_client_mapper_metadata(local_rig);
-        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(ValidScript));
+[ProtoItem]
+$Name = CallbackItem
+TestCallback = TestItemCallbacks::OnUse
+)");
+        add_client_mapper_metadata_blob(local_rig, metadata_blob);
+        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(script, metadata_blob));
 
         ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};
-        REQUIRE_NOTHROW(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""));
+        baker.BakeFiles(local_rig.GetAllSourceFiles(), "");
         CHECK(local_rig.Outputs.contains("ProtoPackTest.fopro-bin-server"));
+    }};
+
+    SECTION("AcceptsProjectCallbackOfTheDeclaredType")
+    {
+        CHECK_NOTHROW(bake_callback_items(R"(namespace TestItemCallbacks
+{
+bool OnUse(Critter cr, StaticItem staticItem, Item? usedItem, any param)
+{
+    return true;
+}
+})"));
+    }
+
+    SECTION("RejectsProjectCallbackThatDiffersFromTheDeclaredType")
+    {
+        // The lookup at run time is exact, so a mutable argument differs too
+        vector<pair<string, string>> function_cases {
+            {"missing function", "bool OnOther(Critter cr, StaticItem staticItem, Item? usedItem, any param) { return true; }"},
+            {"another result", "void OnUse(Critter cr, StaticItem staticItem, Item? usedItem, any param) { }"},
+            {"another argument type", "bool OnUse(Critter cr, Item staticItem, Item? usedItem, any param) { return true; }"},
+            {"another argument count", "bool OnUse(Critter cr, StaticItem staticItem, Item? usedItem) { return true; }"},
+            {"mutable argument", "bool OnUse(Critter cr, StaticItem staticItem, Item? usedItem, any& param) { return true; }"},
+        };
+
+        for (const auto& [case_name, function] : function_cases) {
+            DYNAMIC_SECTION(case_name)
+            {
+                CHECK_THROWS_AS(bake_callback_items(strex("namespace TestItemCallbacks\n{{\n{}\n}}", function)), ProtoBakerException);
+            }
+        }
     }
 
     SECTION("BakesInitScriptPropertiesForServerProtoTypes")
@@ -689,27 +677,18 @@ bool OnTrigger(Critter cr, StaticItem trigger, bool entered, mdir dir)
         CHECK(local_rig.Outputs.contains("ProtoPackInit.fopro-bin-server"));
     }
 
-    SECTION("RejectsLegacyTriggerAndStaticItemAttributeNames")
+    SECTION("RejectsInitScriptOfAnotherEntityType")
     {
         TestRig local_rig {};
-        local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
+        local_rig.AddSourceFile("Protos/InitScripts.fopro", R"([ProtoItem]
+$Name = InitItem
+InitScript = TestItemCallbacks::OnCritterInit
+)");
 
         add_client_mapper_metadata(local_rig);
-        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(LegacyAttributeScript));
+        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(ValidInitScript));
 
-        ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};
-        CHECK_THROWS_AS(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""), ProtoBakerException);
-    }
-
-    SECTION("RejectsWrongItemScriptCallbackSignaturesEvenWhenAttributed")
-    {
-        TestRig local_rig {};
-        local_rig.AddSourceFile("Items/TestItem.fopro", ProtoFile);
-
-        add_client_mapper_metadata(local_rig);
-        local_rig.AddBakedFile("TestItemCallbacks.fos-bin-server", make_script_blob(WrongSignatureScript));
-
-        ProtoBaker baker {local_rig.MakeContext("ProtoPackTest", server_only_bake)};
+        ProtoBaker baker {local_rig.MakeContext("ProtoPackInit", server_only_bake)};
         CHECK_THROWS_AS(baker.BakeFiles(local_rig.GetAllSourceFiles(), ""), ProtoBakerException);
     }
 #endif

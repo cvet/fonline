@@ -90,10 +90,6 @@ auto NetworkServer::StartUdpSocketsServer(ptr<ServerNetworkSettings> settings, N
 
     logging::write("Listen UDP connections on port {}", settings->Network.ServerPort + settings->Network.UdpPortOffset);
 
-    if (settings->ServerNetwork.RejectUdpConnections) {
-        logging::write(logging::type::warning, "UDP connect packets are rejected, clients will fall back to TCP after timeout");
-    }
-
     return safe_alloc::make_unique<NetworkServer_UdpSockets>(settings, std::move(callback));
 }
 
@@ -102,9 +98,8 @@ static auto MakeUdpTransportOptions(const ServerNetworkSettings& settings) -> Ud
     UdpTransportOptions options {};
     options.MaxPayload = numeric_cast<size_t>(std::max(settings.Network.UdpPacketSize, 256));
     options.MaxPendingBytes = std::max(numeric_cast<size_t>(std::max(settings.Network.UdpWindowSize, 0)), options.MaxPayload);
-    options.ResendMargin = std::chrono::milliseconds {settings.Network.UdpResendMargin};
-    options.MaxResendTimeout = std::chrono::milliseconds {settings.Network.UdpMaxResendTimeout};
-    options.ConnectRetry = std::chrono::milliseconds {std::max(settings.Network.UdpConnectRetry, 1)};
+    options.ResendMargin = std::chrono::milliseconds {settings.Network.UdpResendMarginMs};
+    options.MaxResendTimeout = std::chrono::milliseconds {settings.Network.UdpMaxResendTimeoutMs};
     options.Redundancy = numeric_cast<uint32_t>(std::max(settings.Network.UdpRedundancy, 0));
     options.MaxReorderAhead = numeric_cast<uint32_t>(std::max(settings.ServerNetwork.MaxUdpReorderAhead, 0));
     return options;
@@ -350,7 +345,7 @@ auto NetworkServer_UdpSockets::CanCreateSession(string_view host) -> bool
 
 void NetworkServer_UdpSockets::Run()
 {
-    auto tick {std::chrono::milliseconds {std::max(_settings->Network.UdpSendUpdateInterval, 1)}};
+    auto tick {std::chrono::milliseconds {std::max(_settings->ServerNetwork.UdpUpdatePeriodMs, 1)}};
 
     while (!_stopped) {
         try {
@@ -389,11 +384,6 @@ void NetworkServer_UdpSockets::ProcessIncomingPackets()
         }
 
         if (packet.Type == UdpPacketType::Connect) {
-            if (_settings->ServerNetwork.RejectUdpConnections) {
-                logging::write("Reject UDP connect packet from {}:{}", host, port);
-                continue;
-            }
-
             HandleConnectPacket(std::move(host), port, packet);
             continue;
         }

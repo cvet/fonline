@@ -153,7 +153,7 @@ updates, mixing, and audible-validation requirements.
 Video likewise relies on external authoring. `RawCopyBaker` copies `.ogv`
 without transcoding, and the client decodes Theora in Ogg. Use
 [Video](../../how-to/content/video.md) for exact paths, authoring limits, whole-resource memory,
-fullscreen/embedded presentation, separate sound, and visible validation.
+script-owned playback, separate sound, and visible validation.
 
 ## Interactive developer tools
 
@@ -346,7 +346,7 @@ These tests do not replace a visible check of the Mapper UI. Validate changed wi
   [Particle Authoring Tools](../../how-to/tools/particle-authoring.md).
 - Font face authoring and runtime binding: `BuildTools/bitmap_font_to_ttf.py`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, [Font Formats And Text Layout](../../how-to/content/font-format.md).
 - Audio authoring and playback: external audio tooling, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*`, `Source/Frontend/Application.*`, [Audio](../../how-to/content/audio.md).
-- Video authoring and playback: external video tooling, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*`, [Video](../../how-to/content/video.md).
+- Video authoring and playback: external video tooling, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Scripting/ClientGlobalScriptMethods.cpp`, [Video](../../how-to/content/video.md).
 - Application target wiring: [Applications](../applications.md) and [BuildTools Pipeline](../cmake-and-buildtools/pipeline.md).
 
 ## Validation checklist

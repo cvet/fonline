@@ -222,7 +222,7 @@ public:
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
     // A player has come to see the critter, so what is left of its walk goes ahead of unseen work
     void MarkCritterMovementObserved(ptr<const Critter> cr);
-    // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
+    // Writes one server-side MOVESYNC line. Call sites test Movement.SyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
 
@@ -349,7 +349,6 @@ public:
 
     DataBase DbStorage {};
     const hstring GameCollectionName {Hashes.to_hashed_string("Game")};
-    const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
 
@@ -469,7 +468,6 @@ private:
     void OnSendLocationValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Property> prop);
 
-    void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);

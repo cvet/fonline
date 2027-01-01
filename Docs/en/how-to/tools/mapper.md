@@ -46,7 +46,7 @@ The engine owns:
 
 - `MapperEngine` map loading, display, processing, saving, and teardown;
 - mapper-side `Game.*` script methods;
-- the `Render.HeadlessWindow` off-screen host mode;
+- the `Window.Hidden` off-screen host mode;
 - camera, overlay, visibility, and scroll controls used by automation;
 - PNG screenshot and atlas-diagnostic readback from mapper render targets;
 - the backend-neutral particle preview and the SPARK source editor.
@@ -253,7 +253,7 @@ is not frozen by this map-item rule.
 
 ## Headless capture integration
 
-`Render.HeadlessWindow=True` creates the render host window hidden while preserving the graphics path required for off-screen drawing. It does not define a batch protocol; the embedding project's mapper script owns that orchestration.
+`Window.Hidden=True` creates the render host window hidden while preserving the graphics path required for off-screen drawing. It does not define a batch protocol; the embedding project's mapper script owns that orchestration.
 
 A reusable batch driver follows this sequence:
 
@@ -332,7 +332,7 @@ Use [Script Methods Map](../../reference/script-api/method-ownership.md) as the 
 1. Build an embedding project's mapper target after changing mapper exports.
 2. Compile a minimal mapper script that loads, shows, captures, unloads, and quits.
 3. Run one visible interactive mapper smoke test to confirm editor behavior is unchanged.
-4. Run one `Render.HeadlessWindow=True` capture and verify dimensions plus non-uniform pixels.
+4. Run one `Window.Hidden=True` capture and verify dimensions plus non-uniform pixels.
 5. Capture one visible application window with a platform screenshot tool and
    verify that the intended menu/tool windows are present.
 6. Preview one baked effect for each enabled particle backend; for SPARK editor changes, save and reload one `.spark` source.

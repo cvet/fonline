@@ -137,7 +137,7 @@ Add `FORCE` only when that target must always request a full bake. The helper re
 
 ### Baker library next to prebaking applications
 
-An unpackaged client or server bakes changed sources before it starts. `Source/Frontend/ApplicationInit.cpp` looks for `FO_BakeResources` in the running process and otherwise loads `<FO_DEV_NAME>_BakerLib` from the directory of the executable. When the library is missing, the application shows `Warning! <FO_DEV_NAME>_BakerLib not found. Resources may be out of date` and starts on the existing bake output, or stops with `Baker not found. Unable to bake resources` when there is no bake output. `Baking.PrebakeOnStartup = False` skips the step deliberately.
+An unpackaged client or server bakes changed sources before it starts. `Source/Frontend/ApplicationInit.cpp` looks for `FO_BakeResources` in the running process and otherwise loads `<FO_DEV_NAME>_BakerLib` from the directory of the executable. When the library is missing, the application logs the warning `<FO_DEV_NAME>_BakerLib not found, resources may be out of date` and starts on the existing bake output, or stops with `Baker not found. Unable to bake resources` when there is no bake output. `Baking.PrebakeOnStartup = False` skips the step deliberately.
 
 `BuildApplications()` owns the copy. When the baker library target exists (`FO_BUILD_BAKER` is ON and the platform is not Web), the Applications stage makes each of these executables depend on it and copies it next to the executable after every build of that executable:
 

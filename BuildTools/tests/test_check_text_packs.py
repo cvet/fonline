@@ -262,10 +262,10 @@ def test_languages_are_read_from_the_config_and_sub_config(texts: Path) -> None:
     write_pack(texts, "Game.russ.fotxt", ["A = \"А\""])
     config = texts.parent / "Game.fomain"
     config.write_text("\n".join([
-        "Baking.BakeLanguages = engl",
+        "Common.Languages = engl",
         "[SubConfig]",
         "Name = Localized",
-        "Baking.BakeLanguages = engl russ",
+        "Common.Languages = engl russ",
         "[SubConfig]",
         "Name = LocalizedTest",
         "Parent = Localized",

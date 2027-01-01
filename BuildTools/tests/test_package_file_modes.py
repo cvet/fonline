@@ -53,20 +53,22 @@ def test_linux_packager_records_raw_executable_mode_on_windows_too(tmp_path: Pat
     }
 
 
-def test_zip_uses_logical_mode_independently_of_host_filesystem(tmp_path: Path) -> None:
+@pytest.mark.parametrize("compress_level", [0, 6])
+def test_zip_uses_logical_mode_independently_of_host_filesystem(tmp_path: Path, compress_level: int) -> None:
     payload = tmp_path / "payload"
     payload.mkdir()
     executable = payload / "LF_Server"
-    executable.write_bytes(b"linux executable")
+    executable.write_bytes(b"linux executable" * 100)
     os.chmod(executable, 0o644)
 
     archive_path = tmp_path / "server.zip"
-    _package.make_zip(archive_path, payload, 6, mode_overrides={"LF_Server": 0o755})
+    _package.make_zip(archive_path, payload, compress_level, mode_overrides={"LF_Server": 0o755})
 
     with zipfile.ZipFile(archive_path) as archive:
         info = archive.getinfo("LF_Server")
         assert info.create_system == 3
         assert (info.external_attr >> 16) & 0o777 == 0o755
+        assert (info.compress_size < info.file_size) == (compress_level != 0)
 
 
 def test_tar_uses_logical_mode_independently_of_host_filesystem(tmp_path: Path) -> None:

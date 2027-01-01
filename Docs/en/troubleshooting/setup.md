@@ -326,7 +326,7 @@ A server and every client it serves must run resources and binaries from one bak
 1. Rebuild and rebake from a single clean state: reconfigure, rebuild the targets, run `ForceBakeResources`.
 2. Deploy the server packs at `Common.ResourcesPath` and the client distribution in its `Client` child together.
 3. After switching commits, reconfigure and rebuild before baking again. `FO_BUILD_HASH` is compiled into the binaries and written to the bake markers, so an older binary cannot complete a newer bake.
-4. Keep `Network.ForceMetadataVersion` for simulating a stale client in tests; it is not a fix.
+4. Keep `ClientNetwork.ForceMetadataVersion` for simulating a stale client in tests; it is not a fix.
 
 For local launches, compare the actual directories before rebuilding.
 The selected config and the resource output resolve independently.
@@ -445,7 +445,7 @@ The first message ends with the ten stage names in order; the root `CMakeLists.t
 | Symptom | Page |
 | --- | --- |
 | `ConfigBakerException: Main config baking error`, `Nothing was built in the module`, missing `WorldTime` or `GuiScreens`, `[starter-smoke] server timed out` | [First FOnline Headless Project](../tutorials/first-project.md#troubleshooting) |
-| `Config file not found`, `Sub config not found`, `Resource pack name not specified`, a typo that became a custom setting | [Configure a Game Project](../how-to/build/project-configuration.md#common-failures) |
+| `Config file not found`, `Sub config not found`, `Resource pack name not specified`, `Setting is refused`, `Setting does not accept this word`, a typo that became a custom setting | [Configure a Game Project](../how-to/build/project-configuration.md#common-failures) |
 | Generated source does not compile, incremental resources stay stale, metadata sides disagree | [Generated Content Workflow](../how-to/build/generated-content.md#recovery) |
 | Crashes, stack traces, script debugger and Managed C# load failures | [Native, AngelScript, and Managed C# Debugging](debugging.md) |
 | Web and Android toolchain preparation | [Web](../how-to/platforms/web-debugging.md) and [Android](../how-to/platforms/android-debugging.md) build guides |

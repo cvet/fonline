@@ -7,15 +7,22 @@ namespace MapTransition
 ///@ Property Item Server mpos ExitHex
 ///@ Property Item Server bool ExitNeedsKey
 
+const hstring PadPid = "MapTransition_Pad".hstr();
 const hstring KeyPid = "MapTransition_Key".hstr();
 
 #if SERVER
 
-// The pad names this function in its TriggerScript; the engine calls it once for each entry and each exit of a hex
-[[ItemTrigger]]
-void OnExitPad(Critter cr, StaticItem pad, bool entered, mdir dir)
+[[ModuleInit]]
+void InitMapTransition()
 {
-    if (!entered) {
+    Game.OnStaticItemWalk.Subscribe(OnStaticItemWalk);
+}
+
+// The engine reports every static trigger here, once for each entry and each exit, so the handler picks its own pads
+[[Event]]
+void OnStaticItemWalk(StaticItem pad, Critter cr, bool entered, mdir dir)
+{
+    if (!entered || pad.ProtoId != PadPid) {
         return;
     }
 

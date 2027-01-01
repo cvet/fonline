@@ -67,11 +67,8 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba"></a>
 - [`symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-getspriteoffset-7f9e2aa1ba)
 
-<a id="symbol-script-method-client-critter-getsteerangle-01ddc081ec"></a>
-- [`symbol-script-method-client-critter-getsteerangle-01ddc081ec`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-getsteerangle-01ddc081ec)
-
-<a id="symbol-script-method-client-critter-gettextpos-61228b11c3"></a>
-- [`symbol-script-method-client-critter-gettextpos-61228b11c3`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-gettextpos-61228b11c3)
+<a id="symbol-script-method-client-critter-gettopscreenpos-3af1cd0fd7"></a>
+- [`symbol-script-method-client-critter-gettopscreenpos-3af1cd0fd7`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-gettopscreenpos-3af1cd0fd7)
 
 <a id="symbol-script-method-client-critter-holddirectmove-43cb8a5af5"></a>
 - [`symbol-script-method-client-critter-holddirectmove-43cb8a5af5`](../../en/reference/script-api/methods.md#symbol-script-method-client-critter-holddirectmove-43cb8a5af5)
@@ -561,9 +558,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-game-istextpresent-a86ff064ba"></a>
 - [`symbol-script-method-client-game-istextpresent-a86ff064ba`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-istextpresent-a86ff064ba)
 
-<a id="symbol-script-method-client-game-isvideoplaying-697925d960"></a>
-- [`symbol-script-method-client-game-isvideoplaying-697925d960`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-isvideoplaying-697925d960)
-
 <a id="symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5"></a>
 - [`symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-loadmapsprite-66274bd01954f0c1-cda0d1a4e5)
 
@@ -608,9 +602,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-client-game-playsprite-d4c7215e5b"></a>
 - [`symbol-script-method-client-game-playsprite-d4c7215e5b`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-playsprite-d4c7215e5b)
-
-<a id="symbol-script-method-client-game-playvideo-a86df855a2"></a>
-- [`symbol-script-method-client-game-playvideo-a86df855a2`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-playvideo-a86df855a2)
 
 <a id="symbol-script-method-client-game-popdrawscissor-7fbd476045"></a>
 - [`symbol-script-method-client-game-popdrawscissor-7fbd476045`](../../en/reference/script-api/methods.md#symbol-script-method-client-game-popdrawscissor-7fbd476045)
@@ -864,12 +855,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 Continue with the [canonical reference](../../en/reference/script-api/methods.md).
 
-<a id="symbol-script-method-client-map-addfog-2b31b535aa5f8b00-9dec313031"></a>
-- [`symbol-script-method-client-map-addfog-2b31b535aa5f8b00-9dec313031`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-addfog-2b31b535aa5f8b00-9dec313031)
-
-<a id="symbol-script-method-client-map-addfog-d8badb89913d2e1b-663df2bcd4"></a>
-- [`symbol-script-method-client-map-addfog-d8badb89913d2e1b-663df2bcd4`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-addfog-d8badb89913d2e1b-663df2bcd4)
-
 <a id="symbol-script-method-client-map-applyscreenscroll-9c784d1df5"></a>
 - [`symbol-script-method-client-map-applyscreenscroll-9c784d1df5`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-applyscreenscroll-9c784d1df5)
 
@@ -1041,14 +1026,8 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-client-map-movescreentohex-fdacc6780e"></a>
 - [`symbol-script-method-client-map-movescreentohex-fdacc6780e`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-movescreentohex-fdacc6780e)
 
-<a id="symbol-script-method-client-map-rebuildfog-22f4cfec7e"></a>
-- [`symbol-script-method-client-map-rebuildfog-22f4cfec7e`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-rebuildfog-22f4cfec7e)
-
 <a id="symbol-script-method-client-map-redrawmap-44dd59894b"></a>
 - [`symbol-script-method-client-map-redrawmap-44dd59894b`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-redrawmap-44dd59894b)
-
-<a id="symbol-script-method-client-map-runspritepattern-858a2b87aa"></a>
-- [`symbol-script-method-client-map-runspritepattern-858a2b87aa`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-runspritepattern-858a2b87aa)
 
 <a id="symbol-script-method-client-map-setdaycolors-083f3cb9a5"></a>
 - [`symbol-script-method-client-map-setdaycolors-083f3cb9a5`](../../en/reference/script-api/methods.md#symbol-script-method-client-map-setdaycolors-083f3cb9a5)
@@ -2362,9 +2341,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-critter-getplayer-e963a311e7"></a>
 - [`symbol-script-method-server-critter-getplayer-e963a311e7`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-getplayer-e963a311e7)
 
-<a id="symbol-script-method-server-critter-getplayerofflinetime-595389d507"></a>
-- [`symbol-script-method-server-critter-getplayerofflinetime-595389d507`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-getplayerofflinetime-595389d507)
-
 <a id="symbol-script-method-server-critter-getvisibilitymode-30aa31e289"></a>
 - [`symbol-script-method-server-critter-getvisibilitymode-30aa31e289`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-getvisibilitymode-30aa31e289)
 
@@ -2400,9 +2376,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-critter-movetohex-b27a6e0f0f8ceddb-b3810d59e5"></a>
 - [`symbol-script-method-server-critter-movetohex-b27a6e0f0f8ceddb-b3810d59e5`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-movetohex-b27a6e0f0f8ceddb-b3810d59e5)
-
-<a id="symbol-script-method-server-critter-refreshview-0272116fa9"></a>
-- [`symbol-script-method-server-critter-refreshview-0272116fa9`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-refreshview-0272116fa9)
 
 <a id="symbol-script-method-server-critter-refreshvisibility-3110360f2c"></a>
 - [`symbol-script-method-server-critter-refreshvisibility-3110360f2c`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-refreshvisibility-3110360f2c)
@@ -2613,9 +2586,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-game-agentsetready-aebc9e6b57"></a>
 - [`symbol-script-method-server-game-agentsetready-aebc9e6b57`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-agentsetready-aebc9e6b57)
 
-<a id="symbol-script-method-server-game-callstaticitemfunction-fe9136fa13"></a>
-- [`symbol-script-method-server-game-callstaticitemfunction-fe9136fa13`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-callstaticitemfunction-fe9136fa13)
-
 <a id="symbol-script-method-server-game-cloneitem-d5a9c56e8c"></a>
 - [`symbol-script-method-server-game-cloneitem-d5a9c56e8c`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-cloneitem-d5a9c56e8c)
 
@@ -2768,15 +2738,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-game-getallitems-986ac88634199639-218bc8e0b4"></a>
 - [`symbol-script-method-server-game-getallitems-986ac88634199639-218bc8e0b4`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallitems-986ac88634199639-218bc8e0b4)
-
-<a id="symbol-script-method-server-game-getallnpc-568d2e4962ad093b-c1b7212a9b"></a>
-- [`symbol-script-method-server-game-getallnpc-568d2e4962ad093b-c1b7212a9b`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallnpc-568d2e4962ad093b-c1b7212a9b)
-
-<a id="symbol-script-method-server-game-getallnpc-d318af6f5c78cd43-378ccfef3b"></a>
-- [`symbol-script-method-server-game-getallnpc-d318af6f5c78cd43-378ccfef3b`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallnpc-d318af6f5c78cd43-378ccfef3b)
-
-<a id="symbol-script-method-server-game-getallnpc-e7c595cfaf4c11a4-06770c0135"></a>
-- [`symbol-script-method-server-game-getallnpc-e7c595cfaf4c11a4-06770c0135`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallnpc-e7c595cfaf4c11a4-06770c0135)
 
 <a id="symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251"></a>
 - [`symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251`](../../en/reference/script-api/methods.md#symbol-script-method-server-game-getallocatormemoryusage-4fddcc3251)
@@ -3209,15 +3170,6 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 
 <a id="symbol-script-method-server-map-getcrittersonhex-bb3407ff13"></a>
 - [`symbol-script-method-server-map-getcrittersonhex-bb3407ff13`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-getcrittersonhex-bb3407ff13)
-
-<a id="symbol-script-method-server-map-getcritterswhoseehex-331d6938741ba331-a62eb9422d"></a>
-- [`symbol-script-method-server-map-getcritterswhoseehex-331d6938741ba331-a62eb9422d`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-getcritterswhoseehex-331d6938741ba331-a62eb9422d)
-
-<a id="symbol-script-method-server-map-getcritterswhoseehex-6295b4bbbc256992-575f7ba39b"></a>
-- [`symbol-script-method-server-map-getcritterswhoseehex-6295b4bbbc256992-575f7ba39b`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-getcritterswhoseehex-6295b4bbbc256992-575f7ba39b)
-
-<a id="symbol-script-method-server-map-getcritterswhoseepath-d349201c4a"></a>
-- [`symbol-script-method-server-map-getcritterswhoseepath-d349201c4a`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-getcritterswhoseepath-d349201c4a)
 
 <a id="symbol-script-method-server-map-gethexinpath-cabb86c8c4"></a>
 - [`symbol-script-method-server-map-gethexinpath-cabb86c8c4`](../../en/reference/script-api/methods.md#symbol-script-method-server-map-gethexinpath-cabb86c8c4)

@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"de7afc2af01fc90de9f2c81e3d9d2f19a2163567c28a1d6f491603de92ba7118"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"c6f99881e681b5f6dff05bf799cdc7614cd7a7486d0fbeb392af92bd4c43c7e1"} -->
 
 # Команды вспомогательных CLI
 
@@ -2435,7 +2435,7 @@ options:
 <a id="entry-helper-cli-move-sync-analysis-d49c9c73db"></a>
 ## Анализ трейса синхронизации движения
 
-Свести строки журнала MOVESYNC из Network.MoveSyncTrace в отчёты о расхождении, отставании и коррекциях по сценариям.
+Свести строки журнала MOVESYNC, которые пишет Movement.SyncTrace, в отчёты о расхождении, отставании и коррекциях по сценариям.
 
 - Стабильный ID: `helper-cli.move-sync-analysis`
 - Программа: `move_sync_analysis.py`
@@ -2465,7 +2465,7 @@ options:
 usage: move_sync_analysis.py [-h] --geometry {hexagonal,square} [--clock {t,st}] [--actor ACTOR] [--settle-ms SETTLE_MS] [--extra-side EXTRA_SIDE] [--timeline TIMELINE] [--json JSON] [--markdown MARKDOWN] [--require-converged]
                              logs [logs ...]
 
-Analyse MOVESYNC movement synchronization traces written with Network.MoveSyncTrace.
+Analyse MOVESYNC movement synchronization traces written with Movement.SyncTrace.
 
 positional arguments:
   logs                  log files holding MOVESYNC lines (server and clients)
@@ -2503,8 +2503,8 @@ options:
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <a id="entry-helper-cli-check-text-packs-argument-roots-627d26f42e"></a><code>helper-cli.check-text-packs.argument.roots</code> | <code>roots</code> | <code>positional</code> | да | <code>+</code> | - | - | Каталоги текстов для рекурсивного обхода; каждый корень проверяется как отдельный вход пакета ресурсов. |
-| <a id="entry-helper-cli-check-text-packs-argument-languages-7d3cd02ab0"></a><code>helper-cli.check-text-packs.argument.languages</code> | <code>--languages</code> | <code>option</code> | нет | <code>1</code> | - | - | Упорядоченные объявления Baking.BakeLanguages, например 'engl russ'. |
-| <a id="entry-helper-cli-check-text-packs-argument-config-f8719d6287"></a><code>helper-cli.check-text-packs.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | - | - | Основная конфигурация .fomain, из которой читается Baking.BakeLanguages. |
+| <a id="entry-helper-cli-check-text-packs-argument-languages-7d3cd02ab0"></a><code>helper-cli.check-text-packs.argument.languages</code> | <code>--languages</code> | <code>option</code> | нет | <code>1</code> | - | - | Упорядоченные объявления Common.Languages, например 'engl russ'. |
+| <a id="entry-helper-cli-check-text-packs-argument-config-f8719d6287"></a><code>helper-cli.check-text-packs.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | - | - | Основная конфигурация .fomain, из которой читается Common.Languages. |
 | <a id="entry-helper-cli-check-text-packs-argument-sub-config-8bcca85937"></a><code>helper-cli.check-text-packs.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | нет | <code>1</code> | - | - | Подконфигурация, применяемая поверх основной секции конфигурации (вместе с --config). |
 | <a id="entry-helper-cli-check-text-packs-argument-script-b9d05d8ff5"></a><code>helper-cli.check-text-packs.argument.script</code> | <code>--script</code> | <code>option</code> | нет | <code>1</code> | - | - | Письменности, допустимые для языка, например engl=latin (можно повторять). |
 | <a id="entry-helper-cli-check-text-packs-argument-ignore-pattern-97a578746d"></a><code>helper-cli.check-text-packs.argument.ignore_pattern</code> | <code>--ignore-pattern</code> | <code>option</code> | нет | <code>1</code> | - | - | Текст, удаляемый перед проверкой письменности, например подстановки проекта (можно повторять). |
@@ -2529,8 +2529,8 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --languages LANGUAGES
-                        ordered Baking.BakeLanguages declarations, such as 'engl russ'
-  --config CONFIG       main .fomain config whose Baking.BakeLanguages is read
+                        ordered Common.Languages declarations, such as 'engl russ'
+  --config CONFIG       main .fomain config whose Common.Languages is read
   --sub-config SUB_CONFIG
                         sub-config applied over the main config section (with --config)
   --script LANGUAGE=SCRIPTS

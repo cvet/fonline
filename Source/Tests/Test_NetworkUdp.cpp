@@ -11,14 +11,13 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
-    auto MakeOptions(size_t max_payload = 64, size_t max_pending = 1024, uint32_t resend_margin_ms = 100, uint32_t connect_retry_ms = 200, uint32_t redundancy = 0, uint32_t max_resend_ms = 2000) -> UdpTransportOptions
+    auto MakeOptions(size_t max_payload = 64, size_t max_pending = 1024, uint32_t resend_margin_ms = 100, uint32_t redundancy = 0, uint32_t max_resend_ms = 2000) -> UdpTransportOptions
     {
         UdpTransportOptions options {};
         options.MaxPayload = max_payload;
         options.MaxPendingBytes = max_pending;
         options.ResendMargin = std::chrono::milliseconds {resend_margin_ms};
         options.MaxResendTimeout = std::chrono::milliseconds {max_resend_ms};
-        options.ConnectRetry = std::chrono::milliseconds {connect_retry_ms};
         options.Redundancy = redundancy;
         return options;
     }
@@ -556,7 +555,7 @@ TEST_CASE("NetworkUdp::OrderedChannel")
     SECTION("TailRedundancyResendsRecentPackets")
     {
         // Redundancy=2: every new send round also re-emits up to 2 previously-sent packets
-        UdpOrderedChannel sender {MakeOptions(4, 1024, 100, 200, /*redundancy*/ 2)};
+        UdpOrderedChannel sender {MakeOptions(4, 1024, 100, /*redundancy*/ 2)};
         UdpOrderedChannel receiver {MakeOptions(4)};
 
         // Send 3 packets first, then a 4th that should trigger redundancy of 2 of the first 3
@@ -632,7 +631,7 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
 
     SECTION("FirstSampleWaitsTheRoundTripAndFourVariations")
     {
-        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 200, 0, /*max resend*/ 5000)};
+        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 0, /*max resend*/ 5000)};
         UdpOrderedChannel receiver {MakeOptions(8)};
 
         // The first 400 ms sample sets the smoothed round trip to 400 ms and its variation to 200 ms
@@ -645,7 +644,7 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
 
     SECTION("SteadyRoundTripWaitsTheMarginBeyondIt")
     {
-        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 200, 0, /*max resend*/ 5000)};
+        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 0, /*max resend*/ 5000)};
         UdpOrderedChannel receiver {MakeOptions(8)};
 
         // A steady queue decays the variation, so the margin alone keeps its packets from timing out
@@ -660,7 +659,7 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
 
     SECTION("FastLinkStillWaitsTheMargin")
     {
-        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 200, 0, /*max resend*/ 5000)};
+        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 0, /*max resend*/ 5000)};
         UdpOrderedChannel receiver {MakeOptions(8)};
 
         ExchangeOnce(sender, receiver, base_time, 10);
@@ -672,7 +671,7 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
 
     SECTION("AcknowledgedResendDoesNotSampleTheRoundTrip")
     {
-        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 200, 0, /*max resend*/ 5000)};
+        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 0, /*max resend*/ 5000)};
         UdpOrderedChannel receiver {MakeOptions(8)};
 
         ExchangeOnce(sender, receiver, base_time, 400);
@@ -699,7 +698,7 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
 
     SECTION("RepeatedResendsDoubleTheWaitUpToTheCap")
     {
-        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 200, 0, /*max resend*/ 1000)};
+        UdpOrderedChannel sender {MakeOptions(8, 1024, /*resend margin*/ 100, 0, /*max resend*/ 1000)};
         UdpOrderedChannel receiver {MakeOptions(8)};
 
         // A 50 ms round trip sets the timeout to 150 ms; then the waits run 150, 300, 600 and stay at the 1000 ms cap
@@ -788,13 +787,13 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
         }};
 
         // The link needs 2 s for the packets themselves, so each is sent once and the transfer ends near that
-        auto [adaptive_sends, adaptive_time] {run_transfer(MakeOptions(100, 3200, /*resend margin*/ 100, 200, 0, /*max resend*/ 5000))};
+        auto [adaptive_sends, adaptive_time] {run_transfer(MakeOptions(100, 3200, /*resend margin*/ 100, 0, /*max resend*/ 5000))};
         CAPTURE(adaptive_sends, adaptive_time.milliseconds());
         CHECK(adaptive_sends == packet_count);
         CHECK(adaptive_time < timespan {std::chrono::milliseconds {2200}});
 
         // Equal bounds pin every wait to 150 ms like a fixed timer, which resends the queue it waits behind
-        auto [pinned_sends, pinned_time] {run_transfer(MakeOptions(100, 3200, /*resend margin*/ 150, 200, 0, /*max resend*/ 150))};
+        auto [pinned_sends, pinned_time] {run_transfer(MakeOptions(100, 3200, /*resend margin*/ 150, 0, /*max resend*/ 150))};
         CAPTURE(pinned_sends, pinned_time.milliseconds());
         CHECK(pinned_sends > packet_count * 2);
     }
@@ -802,8 +801,8 @@ TEST_CASE("NetworkUdp::AdaptiveResend")
     SECTION("RejectsInvalidResendBounds")
     {
         CHECK_THROWS_AS(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 0)), NetworkUdpException);
-        CHECK_THROWS_AS(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 300, 200, 0, /*max resend*/ 200)), NetworkUdpException);
-        CHECK_NOTHROW(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 200, 200, 0, /*max resend*/ 200)));
+        CHECK_THROWS_AS(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 300, 0, /*max resend*/ 200)), NetworkUdpException);
+        CHECK_NOTHROW(UdpOrderedChannel(MakeOptions(8, 1024, /*resend margin*/ 200, 0, /*max resend*/ 200)));
     }
 }
 
@@ -1076,7 +1075,7 @@ TEST_CASE("NetworkUdp::SendWindow")
 TEST_CASE("NetworkUdp::BulkThroughput")
 {
     constexpr size_t data_size {4 * 1024 * 1024};
-    UdpTransportOptions options {MakeOptions(1200, 1024 * 1024, 150, 500, 1, 5000)};
+    UdpTransportOptions options {MakeOptions(1200, 1024 * 1024, 150, 1, 5000)};
 
     // With a fixed 64 KiB window and resends by timeout the fast link gave 1023, 508 and 25 KB/s at 60 ms
     // for 0, 1 and 5% of loss, and 256, 174 and 21 KB/s at 250 ms

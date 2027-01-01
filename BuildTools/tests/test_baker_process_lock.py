@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(
 
 
 # Headless batch applications initialize the null renderer from the supplied config
-HEADLESS_SETTINGS = "View.ScreenWidth = 1024\nView.ScreenHeight = 768\nCommon.CachePath = Cache\n"
+HEADLESS_SETTINGS = "Window.Width = 1024\nWindow.Height = 768\nCommon.CachePath = Cache\n"
 
 
 @contextlib.contextmanager

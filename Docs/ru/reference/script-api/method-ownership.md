@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/script-api/method-ownership.html
 ---
 
 # Карта методов скриптового API
-<!-- docs-translation: {"document_id":"script-methods-map","locale":"ru","source_path":"Docs/en/reference/script-api/method-ownership.md","source_sha256":"948220776546c2a495bb21489e4f09b391017efe7692b3f8b761df964091e32d"} -->
+<!-- docs-translation: {"document_id":"script-methods-map","locale":"ru","source_path":"Docs/en/reference/script-api/method-ownership.md","source_sha256":"fa94ed85a3f06241d23b2d7218dea3a5c8514c88be22b2a3757d1af8375e8925"} -->
 > Документация движка. Эта страница сопоставляет нативные файлы `///@ ExportMethod` в `Source/Scripting/` с их обязанностями в скриптовом интерфейсе. Она дополняет страницу [Скриптовый runtime](../../explanation/scripting-runtime/), но не является полным сгенерированным справочником API.
 
 ## Назначение
@@ -105,7 +105,7 @@ python BuildTools/docs_inventory.py --check
   - состояние движения, UID движения, перенос между картой и глобальной картой;
   - отношения игрока и управления;
   - helpers состояний alive, knockout и dead;
-  - видимость, направление, операции инвентаря и обновление представления.
+  - проверка и обновление видимости, направление и операции инвентаря.
 - Связанные страницы: [Серверный runtime](../../explanation/runtime/server.md), [Карты и движение](../../explanation/maps-and-movement.md).
 
 ### `Source/Scripting/ServerMapScriptMethods.cpp`
@@ -119,7 +119,7 @@ python BuildTools/docs_inventory.py --check
   - одностороннее удаление статического предмета на экземпляре карты (`RemoveStaticItem`; удалённые id читаются
     обратно через свойство `RemovedStaticItemIds`) — см.
     [Карты, движение и геометрия](../../explanation/maps-and-movement.md#удаление-статических-предметов);
-  - поиск существ по id, гексу, радиусу, пути и условиям видимости;
+  - поиск существ по id, гексу, радиусу, пути, прототипу и значению свойства;
   - запросы геометрии карты, пути и движения.
 - Изменяющие мир операции должны оставаться здесь, а не в общих или клиентских helpers.
 
@@ -188,7 +188,7 @@ python BuildTools/docs_inventory.py --check
   - отображаемое имя, online/alive/movement/model/visibility state;
   - наличие, запуск, остановка и обновление анимации и длительность пары `(state, action)` для загруженной модели (`Critter.GetModelAnimDuration`);
   - запросы инвентаря видимых клиентских существ;
-  - позиция текста, particles, animation callbacks, позиции костей;
+  - экранная позиция верха существа, particles, позиции костей;
   - локальные helpers движения.
 - Не добавляйте сюда авторитетную политику инвентаря или переноса: она принадлежит серверным методам.
 
@@ -198,7 +198,7 @@ python BuildTools/docs_inventory.py --check
 - Владение: клиентские операции карты, представления и rendering.
 - Типичные обязанности:
   - рисование map sprites и entity sprites;
-  - перестроение тумана и цветов дня;
+  - цвет дня и ёмкость источников света;
   - состояние экрана и прокрутки;
   - поиск видимых предметов и существ по id, гексу, радиусу, пути и коллекциям;
   - запросы path и line tracing;

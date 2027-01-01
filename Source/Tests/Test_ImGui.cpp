@@ -6,12 +6,65 @@
 #include "catch_amalgamated.hpp"
 
 #include "ImGuiStuff.h"
+#include "Settings.h"
 #include "Test_ImGuiHarness.h"
 
 TEST_CASE("PersistedImGuiLayoutIsDeferredWithoutContext", "[imgui][settings]")
 {
     REQUIRE(ImGui::GetCurrentContext() == nullptr);
     CHECK_FALSE(ImGuiExt::LoadIniSettingsIfContext("[Window][Persisted]\nPos=0,0\nSize=1,1\n"));
+}
+
+TEST_CASE("ImGuiColorStyleIsChosenByName", "[imgui][settings]")
+{
+    using Catch::Matchers::ContainsSubstring;
+    using Catch::Matchers::MessageMatches;
+
+    REQUIRE(ImGui::GetCurrentContext() == nullptr);
+    ImGuiExt::Init();
+
+    auto destroy_context {FO_NAMESPACE scope_exit([]() noexcept {
+        FO_NAMESPACE safe_call([] {
+            if (ImGui::GetCurrentContext() != nullptr) {
+                ImGui::DestroyContext();
+            }
+        });
+    })};
+
+    auto has_colors_of {[](void (*fill_style)(ImGuiStyle*)) -> bool {
+        ImGuiStyle expected {};
+        fill_style(&expected);
+        const ImGuiStyle& actual {ImGui::GetStyle()};
+
+        return std::ranges::equal(actual.Colors, expected.Colors, [](const ImVec4& left, const ImVec4& right) { //
+            return left.x == right.x && left.y == right.y && left.z == right.z && left.w == right.w;
+        });
+    }};
+
+    ImGuiExt::ApplyColorStyle("Dark");
+    CHECK(has_colors_of(&ImGui::StyleColorsDark));
+
+    ImGuiExt::ApplyColorStyle("Classic");
+    CHECK(has_colors_of(&ImGui::StyleColorsClassic));
+
+    ImGuiExt::ApplyColorStyle("Light");
+    CHECK(has_colors_of(&ImGui::StyleColorsLight));
+
+    ImGuiExt::ApplyColorStyle("Dark");
+    ImGuiExt::ApplyColorStyle("");
+    CHECK(has_colors_of(&ImGui::StyleColorsLight));
+
+    for (FO_NAMESPACE string_view word : {"Blue", "dark", "False"}) {
+        CAPTURE(word);
+        CHECK_THROWS_MATCHES(ImGuiExt::ApplyColorStyle(word), FO_NAMESPACE SettingsException, MessageMatches(ContainsSubstring("expected Light, Classic or Dark") && ContainsSubstring("Render.ImGuiColorStyle") && ContainsSubstring(std::string {word})));
+        CHECK(has_colors_of(&ImGui::StyleColorsLight));
+    }
+
+    // The baker checks a configuration against this list, so the two may not disagree
+    for (FO_NAMESPACE string_view word : FO_NAMESPACE GlobalSettings::GetSettingWords(FO_NAMESPACE SettingNames::Render_ImGuiColorStyle)) {
+        CAPTURE(word);
+        CHECK_NOTHROW(ImGuiExt::ApplyColorStyle(word));
+    }
 }
 
 TEST_CASE("FreshProportionalStretchTableHasFiniteLayout", "[imgui][tables]")

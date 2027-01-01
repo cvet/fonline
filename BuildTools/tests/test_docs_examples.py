@@ -95,8 +95,8 @@ class PublicExampleDocumentationTests(unittest.TestCase):
             with self.subTest(example=relative):
                 config = (ENGINE_ROOT / "Examples" / relative).read_text(encoding="utf-8")
                 self.assertNotIn("Baking.ZipCompressLevel", config)
-                self.assertIn("Baking.ResourcePackCompressLevel = 1", config)
-                self.assertIn("Baking.BundleCompressLevel = 1", config)
+                self.assertIn("Packaging.ResourcePackCompressLevel = 1", config)
+                self.assertIn("Packaging.BundleCompressLevel = 1", config)
 
     def make_fixture(self) -> Path:
         temporary = tempfile.TemporaryDirectory()
@@ -485,7 +485,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
         self.assertIn("SERVER SourceExt/ServerExtension.cpp", tutorial_cmake)
         self.assertIn("///@ EngineHook", tutorial_server_extension)
         self.assertIn("Hooks.SetCritterVisibility", tutorial_server_extension)
-        self.assertIn("GetLookDistance()", tutorial_server_extension)
+        self.assertIn("GeometryHelper::GetDistance", tutorial_server_extension)
         tutorial_package = (ENGINE_ROOT / "Examples/MinimalMultiplayer/package-smoke.json").read_text(
             encoding="utf-8"
         )
@@ -503,7 +503,7 @@ class PublicExampleDocumentationTests(unittest.TestCase):
             ENGINE_ROOT / "Examples/MinimalMultiplayer/generate_config.py"
         ).read_text(encoding="utf-8")
         for setting in (
-            "Baking.BakeLanguages = engl russ",
+            "Common.Languages = engl russ",
             "Render.ImGuiDefaultEffect = Effects/ImGui_Default.fofx",
             "Tutorial.Automation = False",
         ):

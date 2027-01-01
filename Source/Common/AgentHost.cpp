@@ -170,10 +170,8 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
     config.Host = settings.Agent.Host;
     config.AuditEveryCall = settings.Agent.AuditEveryCall;
     config.SecretKeyTokens = settings.Common.SecretSettingTokens;
+    config.SecretKeyTokens.emplace_back(SettingNames::DataBase_Storage);
     config.MaxConnections = settings.Agent.MaxConnections;
-    config.MaxQueuedOperations = settings.Agent.MaxQueuedOperations;
-    config.MaxRunningOperations = settings.Agent.MaxRunningOperations;
-    config.MaxEvents = settings.Agent.MaxEvents;
     config.OperateCallsPerMinute = settings.Agent.OperateCallsPerMinute;
 
     if (config.EmbeddedIndex < 0) {
@@ -182,10 +180,10 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
 
     // Embedded clients share the server settings, so a fixed port would collide without the per-index offset
     if (settings.Agent.Port != 0) {
-        int64_t port {int64_t {settings.Agent.Port} + int64_t {config.EmbeddedIndex} * int64_t {settings.Agent.PortStride}};
+        int64_t port {int64_t {settings.Agent.Port} + int64_t {config.EmbeddedIndex}};
 
-        if (settings.Agent.Port < 0 || settings.Agent.PortStride <= 0 || port > std::numeric_limits<uint16_t>::max()) {
-            throw AgentInterfaceException("Agent.Port with Agent.PortStride gives an invalid port", settings.Agent.Port, settings.Agent.PortStride, config.EmbeddedIndex);
+        if (settings.Agent.Port < 0 || port > std::numeric_limits<uint16_t>::max()) {
+            throw AgentInterfaceException("Agent.Port plus the index of the embedded client is not a valid port", settings.Agent.Port, config.EmbeddedIndex);
         }
 
         config.Port = numeric_cast<uint16_t>(port);
@@ -209,7 +207,15 @@ auto MakeAgentHostConfig(const GlobalSettings& settings, string_view app_role, s
 
         AgentToken token {};
         token.Label = label;
-        token.Scopes = ParseAgentScopes(string_view {entry}.substr(label_end + 1, scopes_end - label_end - 1));
+
+        try {
+            token.Scopes = ParseAgentScopes(string_view {entry}.substr(label_end + 1, scopes_end - label_end - 1));
+        }
+        catch (const AgentInterfaceException&) {
+            // An entry without scopes holds a part of its secret in this place
+            throw AgentInterfaceException("Agent.Tokens entry names an unknown scope, it must be 'label:scope,scope:secret'", label);
+        }
+
         token.Secret = entry.substr(scopes_end + 1);
         config.Tokens.emplace_back(std::move(token));
     }
@@ -240,7 +246,7 @@ void RegisterAgentAppTools(AgentHost& host, ptr<const GlobalSettings> settings, 
     AgentToolDesc settings_desc {};
     settings_desc.Name = "app.settings";
     settings_desc.Title = "Application settings";
-    settings_desc.Description = "Current setting values by full name, all or those starting with prefix or listed in names; values of Server.DbStorage and names like Common.SecretSettingTokens read ***";
+    settings_desc.Description = "Current setting values by full name, all or those starting with prefix or listed in names; values of DataBase.Storage and names like Common.SecretSettingTokens read ***";
     settings_desc.Group = "app";
     settings_desc.InputSchemaJson = AGENT_SETTINGS_SCHEMA;
     settings_desc.Scope = AgentScope::Observe;

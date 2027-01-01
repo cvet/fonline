@@ -26,7 +26,8 @@ BakingContext::BakingContext(BakingContextOptions options) :
     _requestedBakers {std::move(options.RequestedBakers)},
     _excludedContent {safe_alloc::make_shared<ExcludedContent>()},
     _textRules {safe_alloc::make_shared<TextBakingRules>()},
-    _step {std::move(options.Step)}
+    _step {std::move(options.Step)},
+    _dryRun {options.DryRun}
 {
 }
 
@@ -47,7 +48,8 @@ BakingContext::BakingContext(const BakingContext& context, string_view baker_nam
     _requestedBakers {context._requestedBakers},
     _excludedContent {context._excludedContent},
     _textRules {context._textRules},
-    _step {context._step}
+    _step {context._step},
+    _dryRun {context._dryRun}
 {
     FO_VERIFY_AND_THROW(_writeData, "Baker context has no output writer");
     FO_VERIFY_AND_THROW(!_bakerName.empty(), "Baker name is empty");
@@ -102,6 +104,11 @@ auto BakingContext::HasBakeChecker() const -> bool
 auto BakingContext::IsOutputDiscovery() const -> bool
 {
     return _outputDiscovery;
+}
+
+auto BakingContext::IsDryRun() const -> bool
+{
+    return _dryRun;
 }
 
 auto BakingContext::IsBakingReportEnabled() const noexcept -> bool

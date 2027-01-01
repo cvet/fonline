@@ -36,34 +36,31 @@ The Engine owns:
 - `Analyzers/FOnline.Analyzers.csproj`: compile-time entity-cover analysis;
 - `Source/Tools/ManagedScriptBaker.*`: generated project/API and assembly production.
 
-Projects own game scripts/namespaces, custom attributes/registrars, high-level libraries (including GUI), pack selection, target framework, analyzers, tests and release qualification. The former AngelScript high-level CoreScripts library is project-owned; do not reintroduce it into Engine as C#.
+Projects own game scripts/namespaces, custom attributes/registrars, high-level libraries (including GUI), pack selection, analyzers, tests and release qualification. The former AngelScript high-level CoreScripts library is project-owned; do not reintroduce it into Engine as C#.
 
 ## Configure the backend
 
 `FO_MANAGED_SCRIPTING` enables the runtime, backend, baker, CoreScripts tests and application wiring. It is independent of `FO_NATIVE_SCRIPTING` and `FO_ANGELSCRIPT_SCRIPTING`. A project normally ships one language backend and may add native modules beside it; a gradual port or cross-backend tests enable both language backends.
 
-The immutable startup settings in the `ManagedScript` group define the generated project:
+The settings of the `ManagedScript` group define the generated project. The `Script` group holds the switches of the running scripts:
 
 | Setting | Contract |
 | --- | --- |
-| `ManagedScript.Assemblies` | Logical entry assemblies to build. |
 | `ManagedScript.ProjectName` | Base name for the generated solution and project. |
-| `ManagedScript.TargetFramework` | Target framework passed to the generated SDK-style project. |
 | `ManagedScript.MsBuild` | Command used to build the generated project. |
 | `ManagedScript.Dirs` | Source roots scanned for top-level `.cs` files; normally Engine CoreScripts plus project scripts. |
 | `ManagedScript.GeneratedDir` | Optional generated-project directory; empty selects the build tree's `GeneratedSource/Managed`. |
-| `ManagedScript.ExtraSources` | Additional `assembly,target,path` inputs. |
-| `ManagedScript.ExtraReferences` | Additional `assembly,target,reference` inputs. |
+| `ManagedScript.ExtraSources` | Additional `target,path` inputs. The target is `Server`, `Client`, `Mapper`, or `*` for all three; an entry of another form stops the bake. |
+| `ManagedScript.ExtraReferences` | Additional `target,reference` inputs with the same targets. |
 | `ManagedScript.Analyzers` | Roslyn analyzer projects included in the generated build. |
 | `ManagedScript.AnalyzerPackages` | Roslyn analyzer NuGet packages as exact `name,version` pairs. |
 | `ManagedScript.AdditionalFiles` | Analyzer configuration files exposed through MSBuild `AdditionalFiles`. |
 | `ManagedScript.AnalysisLevel` / `AnalysisMode` | Optional SDK analysis-level and analysis-mode overrides. |
 | `ManagedScript.DisableAnalyzers` | `False` by default. `True` emits `RunAnalyzers=false` into the script project, so no Roslyn analyzer runs and diagnostics are not gated; it trades that gate for build time and never reaches the managed host. Flipping it regenerates the project and recompiles the scripts. |
 | `ManagedScript.DataSectionStringLength` | `0` by default, which keeps every string literal in the user string heap. A positive value moves literals longer than that many characters to the data section; see [string literals and the heap limit](#string-literals-and-the-heap-limit). Changing it regenerates the project and recompiles the scripts. |
-| `ManagedScript.BakerDryRun` | Structural baker mode for tests; it does not prove executable assemblies. |
 | `ManagedScript.PatchPointWeaver` | Optional path to the Engine patch-point weaver project. When set, server/client script methods are woven during compilation; Mapper methods are not. |
-| `ManagedScript.ServerPatchesEnabled` / `ClientPatchesEnabled` | Per-side runtime permission to apply patches; both default to `false`. Each client reads its own switch. Weaving cost is independent of these switches. |
-| `ManagedScript.DeepTrackEntityWrappers` | Opt-in shutdown diagnostics that name still-live entity wrappers; ordinary live-wrapper counting is always enabled. |
+| `Script.ManagedServerPatchesEnabled` / `Script.ManagedClientPatchesEnabled` | Per-side runtime permission to apply patches; both default to `false`. Each client reads its own switch. Weaving cost is independent of these switches. |
+| `Script.ManagedDeepTrackEntityWrappers` | Opt-in shutdown diagnostics that name still-live entity wrappers; ordinary live-wrapper counting is always enabled. |
 
 `Managed` packs include Engine `CoreScripts`, game sources and their `///@` metadata. Assembly, target, pack and metadata selections form one contract; a loose project with different inputs cannot validate it.
 
@@ -73,7 +70,7 @@ The immutable startup settings in the `ManagedScript` group define the generated
 
 The generated project enables nullable analysis, warnings as errors, Engine code style, configured analyzers, and the sources/references selected for each assembly and runtime target. API generation covers:
 
-- Engine settings, enums, value types, entities, prototypes, fixed types, and dynamic ref types;
+- Engine settings that reach the target, enums, value types, entities, prototypes, fixed types, and dynamic ref types;
 - scalar, array, list, dictionary, and supported dict-of-list property forms;
 - methods, overload identities, mutable arguments, callback delegates, and events;
 - remote-call sender facades and inbound handler registration;
@@ -97,7 +94,7 @@ packed RGBA bit pattern. The `ucolor` constructor packs masked bytes directly in
 preserving the low byte of each component. Floating-point arithmetic still follows IEEE 754 and may
 produce NaN or infinity; validate finiteness at the relevant invariant boundary.
 
-`<Pack>.Server.dll`, `<Pack>.Client.dll` and `<Pack>.Mapper.dll` are role-specific. MSBuild intermediates live in `Assemblies/<Target>Assemblies/`; published entries and sibling dependencies are pack resources under `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging read those resources; outdated-output cleanup removes intermediates.
+Each role has one assembly: `<Pack>.Server.dll`, `<Pack>.Client.dll` and `<Pack>.Mapper.dll`. All of them target `net10.0`, the framework of the bundled runtime. MSBuild intermediates live in `Assemblies/<Target>Assemblies/`; published entries and sibling dependencies are pack resources under `Assemblies/Assemblies-<target>/` (`server`, `client`, `mapper`). Runtime/packaging read those resources; outdated-output cleanup removes intermediates.
 
 Each target compiles with `TRACE` and its role symbol, `SERVER`, `CLIENT` or `MAPPER`, so `#if SERVER` keeps server code out of the client assembly. `ManagedScript.DefineConstants` lists project symbols that every target defines in addition. A shipping sub-config can clear such a symbol, for example one that guards development tools, to leave the guarded code out of all three assemblies. An entry must be a C# identifier and must not repeat `TRACE` or a role symbol; the managed host never receives these symbols.
 
@@ -165,7 +162,7 @@ Managed marker attributes mirror the Engine dispatch roles rather than ordinary 
 - `[TimeEvent]` for time-event callbacks;
 - `[PropertyGetter]` and `[PropertySetter]`;
 - `[ServerRemoteCall]`, `[ClientRemoteCall]`, and `[AdminRemoteCall]`;
-- `[ItemTrigger]`, `[ItemInit]`, `[ItemStatic]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
+- `[ItemInit]`, `[CritterInit]`, `[MapInit]`, and `[LocationInit]`;
 - project-registered marker attributes;
 - `[CallableByName]` for functions intentionally exposed to named invocation.
 
@@ -263,11 +260,11 @@ Typed getter/setter callbacks map `ItemProperty.Weapon_UseMode` to `Weapon.UseMo
 
 Generated entity properties are native-backed. Dynamic ref types are managed DTOs whose values are materialized from or assigned to native property storage. A getter returns detached structured state; persist a mutation with read-modify-reassign unless the generated member itself is a live wrapper.
 
-Zero-argument factory-backed native RefTypes expose `new MapSpriteHolder()`. Types without factories (`FogLayer`, `SpritePattern`, `VideoPlayback`, `TimeEventContext`, `MovingContext`) come from creating APIs; dynamic RefTypes remain DTOs.
+Zero-argument factory-backed native RefTypes expose `new MapSpriteHolder()`. Types without factories (`VideoPlayback`, `TimeEventContext`, `MovingContext`) come from creating APIs; dynamic RefTypes remain DTOs.
 
 Refcounted wrappers implement `IDisposable` and own one reference. Factory/`PassOwnership` results adopt it; other results, callbacks and collection elements acquire it. Each wrapper has a lease; aliases share it. Constructors share the temporary lease without reacquiring it. Use constructors, creating APIs, `using`/`Dispose`; public `__Factory`/`__AddRef`/`__Release` are hidden.
 
-`Dispose` closes the wrapper on an allowed script thread and suppresses finalization; repetition/after-shutdown disposal is harmless. Disposed pointer access, including boxed/packed arguments and collection elements, throws; do not race calls with disposal. Native zero-argument cleanup runs before release: `FogLayer.Dispose` removes the layer and releases ownership. Failed cleanup keeps ownership for retry; completed cleanup runs once. Non-refcounted wrappers/DTOs lack this interface.
+`Dispose` closes the wrapper on an allowed script thread and suppresses finalization; repetition/after-shutdown disposal is harmless. Disposed pointer access, including boxed/packed arguments and collection elements, throws; do not race calls with disposal. Native zero-argument cleanup runs before release: a `Dispose()` that the native type exports is called first. Failed cleanup keeps ownership for retry; completed cleanup runs once. Non-refcounted wrappers/DTOs lack this interface.
 
 Unreachable leases queue cleanup and wake the backend; its next `Process` cleans on the Engine thread before continuations. Finalizers never run native destructors; GC timing is unspecified. Calls keep receivers/packed RefTypes alive. `Map.DrawMapSprite` borrows holder fields through rendering: retain the owner through its last frame, then `StopDraw` and `Dispose`; a `using` scope must cover that use.
 
@@ -377,7 +374,7 @@ A fragment runs as a new entry; it cannot replace a method already called by scr
 
 The weaver gives a point to script methods with bodies outside Engine's `FOnline` namespace. It excludes constructors, generic methods or generic declaring types, varargs, compiler-generated bodies (including lambdas, local functions and state-machine `MoveNext`), and `[NoPatchPoint]` methods. Patch the method creating a lambda or async/iterator state machine instead; an invocation already running or suspended keeps its original body. Reserve `[NoPatchPoint]` for a measured hot method and patch its callers if needed. The compiler rejects a patch with no replacements (`FOPATCH001`) or an invalid, ambiguous, foreign, unweaved or signature-incompatible target (`FOPATCH002`) before application. A patch may define its own helpers and static state, but changing existing type layout, method signatures, or generated metadata requires a normal deploy.
 
-`ScriptPatches.Apply(assembly)` validates every replacement and publishes one table for the whole patch, so new calls see all of its replacements or none. A later patch of a method takes precedence; `Revert(set)` restores an earlier patch or the original body, and `RevertAll()` clears all sets. `IsAvailable`, `PatchPointCount`, `HasPatchPoint(method)` and `Applied` expose availability and state. Applying is refused when that side's `ServerPatchesEnabled` or `ClientPatchesEnabled` switch is off; Mapper has no patch application. Every published table remains allocated until process exit because concurrent callers can still hold it; loaded patch assemblies are non-collectible too. The woven fast path tests a static active flag, then consults a per-method slot only while patches are active. It remains present even if application is disabled. The Engine exposes the mechanism, not remote authorization, persistence, delivery, audit, or deployment policy; the embedding project must own those boundaries.
+`ScriptPatches.Apply(assembly)` validates every replacement and publishes one table for the whole patch, so new calls see all of its replacements or none. A later patch of a method takes precedence; `Revert(set)` restores an earlier patch or the original body, and `RevertAll()` clears all sets. `IsAvailable`, `PatchPointCount`, `HasPatchPoint(method)` and `Applied` expose availability and state. Applying is refused when that side's `Script.ManagedServerPatchesEnabled` or `Script.ManagedClientPatchesEnabled` switch is off; Mapper has no patch application. Every published table remains allocated until process exit because concurrent callers can still hold it; loaded patch assemblies are non-collectible too. The woven fast path tests a static active flag, then consults a per-method slot only while patches are active. It remains present even if application is disabled. The Engine exposes the mechanism, not remote authorization, persistence, delivery, audit, or deployment policy; the embedding project must own those boundaries.
 
 The weaver writes a `FOnline.PatchPoints.Table` manifest into each woven assembly. The compiler uses that manifest, including when compiling against an image for the other side, to verify target eligibility. The replacement manifest records each method and its function pointer. The redirect is shared per erased signature; on JIT runtimes it calls native code, while the Web interpreter uses its method handle. A concurrent revert can leave a redirect with an empty slot; it falls back to the original method rather than calling a stale replacement. Desktop JIT cost and memory measurements depend on the embedding project and workload; Web and Android performance need separate measurement.
 
@@ -437,13 +434,13 @@ MemorySanitizer and ThreadSanitizer configurations are rejected with `FO_MANAGED
 
 No C++ exception may unwind through a Mono internal-call frame: doing so bypasses managed `catch`/`finally` and can leave a nested script entry active after an awaited continuation. `RegisterInternalCalls` therefore accepts only `noexcept` function pointers. Fallible calls capture the native failure in `CaptureNativeError`, return an error payload to `CoreScripts/Native.cs`, and throw `NativeCallException` only after control is back in managed code. The native error remains catchable at the C# call site, including after `await`; genuinely non-failing calls remain `noexcept` and terminate deterministically if that contract is broken.
 
-The managed backend reports fixed native context plus managed exception text and stack information through the common script error path. `ScriptExceptions.GlobalCount` is process-wide; a harness can call `ScriptExceptions.OpenScope()` and inspect the disposed scope's `Count` for faults recorded in its logical async flow, including continuations on another OS thread. Nested scopes also charge their parents. Deferred task faults count globally when observed, not as synchronous faults in a scope. A build that merely produces assemblies does not prove startup or callback dispatch. Set `ManagedScript.InteropProbeOnStart = True` for a client/device/browser qualification run that cannot host the native test suite; startup logs one `INTEROP-TRANSPORT` line per condition and a final summary.
+The managed backend reports fixed native context plus managed exception text and stack information through the common script error path. `ScriptExceptions.GlobalCount` is process-wide; a harness can call `ScriptExceptions.OpenScope()` and inspect the disposed scope's `Count` for faults recorded in its logical async flow, including continuations on another OS thread. Nested scopes also charge their parents. Deferred task faults count globally when observed, not as synchronous faults in a scope. A build that merely produces assemblies does not prove startup or callback dispatch. Set `Script.ManagedInteropProbeOnStart = True` for a client/device/browser qualification run that cannot host the native test suite; startup logs one `INTEROP-TRANSPORT` line per condition and a final summary.
 
 A managed event handler that throws is reported once by `Native.InvokeEvent` or the generated `AdaptInvoke`, and its [edits of collection arguments](#mutable-event-collections) are dropped. A handler that returns `EventResult` then stops the chain with `StopChain`. A handler without a result returns `ContinueChain`, so every lower-priority subscriber still runs and the fault does not change the event result; a handler that must be able to refuse an event returns `EventResult`.
 
 `ScriptExceptions.OpenCaptureScope()` lets a harness exercise deliberately reported failures without native error notification or unattended application shutdown. Reports still log their exception text and increment every enclosing scope and `GlobalCount`; the harness must assert and acknowledge the exact observed failures. Capture follows only its logical async flow, ends on disposal even for a retained child flow, and never captures deferred Task faults. Ordinary `OpenScope()` and uncaptured reporting keep their behavior.
 
-Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; the server drains it on every synchronization tick and, with an agent host, publishes each record as the `server.script_overrun` agent event (see [agent host](../project/agent-host.md)) instead of a script event; the mapper does not drain. An overrun caused by a subscriber waits for the next drain. The usual threshold/debugger suppression still applies. The log reports an overrun the same way: the first overrun of an entry is written at once and its repeats become one summary line per window.
+Both script backends retain at most 32 distinct overrun entry names per Engine, counting repeats while preserving independent maximum execution and lock-wait times. `TakeScriptOverruns()` drains that buffer. The client drains before `OnLoop` and dispatches `OnScriptOverrun(entry, execution, lockWait, count)` outside the buffer lock; the server drains it on every synchronization tick and, with an agent host, publishes each record as the `server.script_overrun` agent event (see [agent host](../project/agent-host.md)) instead of a script event; the mapper does not drain. An overrun caused by a subscriber waits for the next drain. Nothing is reported below `Script.OverrunReportMs`, the one threshold of all backends, or under a debugger. The log reports an overrun the same way: the first overrun of an entry is written at once and its repeats become one summary line per window.
 
 The Managed backend resolves the entry name through Mono only when execution or lock wait reaches the reporting threshold.
 
@@ -455,7 +452,7 @@ When `FO_TRACE_ENABLED` and the `Script` category are enabled, the backend insta
 
 Method names and source locations are resolved once into a process-wide table shared by all managed backends and then read under a shared lock. Zone names omit parameter lists and commas because Tracy's CSV hotspot exporter does not quote that field. Mono profiler callbacks are `noexcept` C-ABI boundaries and must never unwind through JIT-generated code. See [Profiling](../quality/profiling.md#managed-script-zones) for how to read these zones beneath a `Script execution overrun` entry.
 
-`ManagedScript.InterpreterOnly = True` makes a desktop application run its scripts through the Mono interpreter, the only execution mode the browser has. Profile the same scene with and without it to see which script and glue code an interpreter-only target pays for, using the usual native tools. The first script backend of the process fixes the mode, the baker ignores the setting, and the absolute times are not browser times: WebAssembly runs the interpreter itself slower than a native build does.
+`Script.ManagedInterpreterOnly = True` makes a desktop application run its scripts through the Mono interpreter, the only execution mode the browser has. Profile the same scene with and without it to see which script and glue code an interpreter-only target pays for, using the usual native tools. The first script backend of the process fixes the mode, the baker ignores the setting, and the absolute times are not browser times: WebAssembly runs the interpreter itself slower than a native build does.
 
 Use the generated solution/project for IDE navigation and Roslyn diagnostics. `buildtools.py managed-project-path <main>.fomain --build-dir <build-dir>` prints where `ManagedScriptBaker` wrote them, and `--open` opens the solution; see [Locate the generated managed project](../project/content-and-diagnostics-tools.md#locate-the-generated-managed-project). Debug native startup and P/Invoke at the host process boundary; debug managed behavior with runtime logs and focused callbacks unless the embedding project provides a qualified managed debugger attachment workflow. The AngelScript UDP debugger does not debug C# and its settings should not be presented as a managed debugger.
 
@@ -515,7 +512,7 @@ Replace AngelScript `[[ModuleInit]]`, `[[Event]]`, `[[Async]]`/`Yield`, and dyna
 
 Every managed embedding project should document:
 
-- selected backend options, target framework, SDK/runtime pin, configured source roots, assemblies, analyzers, and generated directory;
+- selected backend options, SDK/runtime pin, configured source roots, extra references, analyzers, and generated directory;
 - project namespace and source layout, generated inputs, formatter/style gates, and how to open the generated project;
 - module catalog, authority boundaries, project attributes, higher-level libraries, and mutable-state owners;
 - exact compile, bake, test, package, launch, browser/device, and update commands;
@@ -528,7 +525,7 @@ The Engine guide defines reusable behavior; a project's documentation must say h
 Reconcile this page and its Russian mirror when any of these change:
 
 - `FO_MANAGED_SCRIPTING`, managed CMake targets, toolchain setup, or generated project structure;
-- `ManagedScript.*` settings or `ManagedScriptBaker` discovery/output;
+- `ManagedScript.*` and `Script.Managed*` settings or `ManagedScriptBaker` discovery/output;
 - CoreScript attributes, marshalling shapes, generated wrappers, events, remote calls, or named invocation;
 - continuation scheduling, thread attachment, load-context isolation, exception accounting, or shutdown;
 - synchronization-cover attributes or analyzer diagnostics;

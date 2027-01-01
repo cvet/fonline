@@ -58,7 +58,7 @@ class DocumentationRuntimeFoundationsTests(unittest.TestCase):
             "MaxMessageSize",
             "MaxMessagesPerProcessPass",
             "MaxUdpReorderAhead",
-            "LoginTimeout",
+            "LoginTimeoutMs",
         ):
             self.assertIn(marker, settings)
         self.assertIn("uint32_t MaxReorderAhead", udp)
@@ -73,12 +73,12 @@ class DocumentationRuntimeFoundationsTests(unittest.TestCase):
 
         for marker in (
             "must be non-empty",
-            "replacing `.oplog` with `-committed.oplog`",
+            "with `-committed` before the extension",
             "Source/Tests/Test_DataBase.cpp",
         ):
             self.assertIn(marker, guide)
         self.assertIn('throw DataBaseException("Empty oplog path in settings")', database)
-        self.assertIn('replace(".oplog", "-committed.oplog")', database)
+        self.assertIn('strex("{}-committed{}", ', database)
 
     def test_manifest_owns_canonical_and_legacy_routes(self) -> None:
         manifest = json.loads(

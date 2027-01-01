@@ -5,7 +5,7 @@ locale: ru
 document_id: entity-model
 permalink: /Docs/ru/explanation/entity-and-property-model/
 ---
-<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"020e65b0d676c94d97de04009e40e0a386147ff810fd8ee78eff9ab7f99239ad"} -->
+<!-- docs-translation: {"document_id":"entity-model","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/index.md","source_sha256":"c872b1cacf61caa37e07abe1ee8a202b802af90ce55c2a825ac717eac5c6eecf"} -->
 # Модель сущностей
 
 Если вы выбираете между свойством, каталогом и отдельной сущностью, начните с [модели данных](choosing-a-representation.md). Выбрав сущность, определите для каждого свойства, [кто может читать и менять его](#runtime-свойств), [каким клиентам оно передаётся](../authority-and-networking/index.md#связь-с-состоянием-сущностей-и-свойств) и [что сохранится после перезапуска](../persistence/index.md#связь-с-состоянием-сущности).
@@ -154,10 +154,11 @@ Post-setters выполняются от последней регистраци
 | Откуда берётся значение? | Константу можно задать в прототипе. `Mutable` допускает изменение во время работы. Начальное значение временного изменяемого поля в тексте прототипа задать нельзя. Значение `Virtual` вычисляется. Такое свойство не принимает флаги сохранения и синхронизации, даже `NoSync`. |
 | Кто получает изменения? | Для хранимого свойства `Common` с флагом `Mutable` обязателен ровно один режим — `NoSync` (независимые значения), `OwnerSync` или `PublicSync`. У свойств одной стороны все три режима запрещены. |
 | Может ли клиент передать своё значение серверу? | По умолчанию синхронизируемыми значениями распоряжается сервер. Для `ModifiableByClient` требуется синхронизация, для `ModifiableByAnyClient` — `PublicSync`. В обоих случаях нужен `Mutable`. Если действие требует затрат или проверки прав, используйте [запрос с проверкой на сервере](../../how-to/mechanics/validated-action.md). |
-| Может ли сервер сохранить значение? | Добавьте `Persistent` хранимому свойству `Mutable` на стороне `Server` или `Common`. Сама сущность тоже должна быть сохраняемой. При сохранении изменения сервер запишет его в историю, если указан `Historical`. |
+| Может ли сервер сохранить значение? | Добавьте `Persistent` хранимому свойству `Mutable` на стороне `Server` или `Common`. Сама сущность тоже должна быть сохраняемой. |
 | Может ли ссылка отсутствовать? | `Nullable` применим к ссылкам на прототипы или записи FixedType. |
+| Хранит ли значение имя скриптовой функции? | Добавьте `ScriptFuncType = callback(<результат>, <аргументы>)` свойству `hstring` на стороне `Server` или `Common`. Тогда сборка серверных ресурсов отклонит имя, если функции с такой сигнатурой нет. См. [Init scripts](../../how-to/content/prototype-format.md#init-scripts). |
 
-Сочетания проверяют `Source/Tools/MetadataBaker.cpp` и `PropertyRegistrar::RegisterProperty` в `Source/Common/Properties.cpp`. Нативные методы `IsServerOnly()`, `IsSynced()` и `IsTemporary()` описывают результат. Не переносите `ServerOnly`, `Synced` или `Temporary` в объявления. Собственные значения `CoreProperty` движок может сохранять или синхронизировать без права записи из скриптов.
+Сочетания проверяют `Source/Tools/MetadataBaker.cpp` и `PropertyRegistrar::RegisterProperty` в `Source/Common/Properties.cpp`. Нативные методы `IsServerOnly()`, `IsSynced()` и `IsTemporary()` описывают результат. Не переносите `ServerOnly`, `Synced` или `Temporary` в объявления: неизвестный флаг останавливает запекание метаданных с указанием файла и строки объявления. Собственные значения `CoreProperty` движок может сохранять или синхронизировать без права записи из скриптов.
 
 В `Source/Common/Properties.h` регистратор отвечает за метаданные и размещение данных одного типа сущности. Каждый объект `Property` описывает поле и его обработчики. У каждой сущности есть своё хранилище `Properties`, которое может наследовать значения прототипа. Буфер `PropertyRawData` передаёт значение при преобразованиях и вызовах обработчиков.
 
@@ -247,7 +248,7 @@ Holder lock предоставляет инициатор публикации. 
 
 `StartTimeEvent()` отклоняет и destroyed, и destroying entities, поэтому finish или cancellation callback не могут повторно запланировать работу после начала уничтожения сущности.
 
-Внешний dispatcher может измерять запланированную задержку по часам, которые идут не так, как engine frame clock, например когда `DeltaTimeCap` ограничивает время кадра при работе под debugger или без сети. `TimeEventManager::FireAndAdvance()` повторно сверяет сохранённый engine-clock `FireTime` перед вызовом script; при раннем пробуждении dispatcher получает оставшуюся задержку, а callback остаётся запланированным.
+Внешний dispatcher может измерять запланированную задержку по часам, которые идут не так, как engine frame clock, например когда `Common.DebugFrameTimeCapMs` ограничивает время кадра при работе под debugger или без сети. `TimeEventManager::FireAndAdvance()` повторно сверяет сохранённый engine-clock `FireTime` перед вызовом script; при раннем пробуждении dispatcher получает оставшуюся задержку, а callback остаётся запланированным.
 
 ## Снятие явного запроса persistence у critter
 

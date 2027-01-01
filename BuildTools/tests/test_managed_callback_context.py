@@ -34,8 +34,8 @@ struct ProbeSettings
 {
     struct
     {
-        int32_t OverrunReportTime {};
-    } ManagedScript {};
+        int32_t OverrunReportMs {};
+    } Script {};
 };
 class BaseEngine : public EngineMetadata
 {
@@ -82,8 +82,8 @@ TEST_CASE("ManagedCallbackPreservesCallerSyncContext")
 {
     using namespace ManagedCallbackContextProbe;
     ProbeSettings settings {};
-    settings.ManagedScript.OverrunReportTime = GENERATE(0, 1);
-    CAPTURE(settings.ManagedScript.OverrunReportTime);
+    settings.Script.OverrunReportMs = GENERATE(0, 1);
+    CAPTURE(settings.Script.OverrunReportMs);
 
     ManagedCallbackContextProbe::ServerEngine server {};
     server.Settings = &settings;

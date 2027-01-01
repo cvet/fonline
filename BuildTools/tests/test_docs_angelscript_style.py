@@ -122,8 +122,6 @@ class AngelScriptStyleDocumentationTests(unittest.TestCase):
             "ServerRemoteCall",
             "ClientRemoteCall",
             "AdminRemoteCall",
-            "ItemTrigger",
-            "ItemStatic",
             "ModuleInit",
             "InvokeEntry",
         ):

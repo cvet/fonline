@@ -95,6 +95,7 @@ foreach(package ${FO_PACKAGES})
                     "${CMAKE_CURRENT_SOURCE_DIR}/${FO_ENGINE_ROOT}/BuildTools/package.py"
                     include
                     -maincfg "${CMAKE_CURRENT_SOURCE_DIR}/${FO_MAIN_CONFIG}"
+                    -config "${Package_${package}_Config}"
                     -input "${FO_OUTPUT_PATH}"
                     -source "${includeSourceGlob}"
                     -output "${FO_OUTPUT_PATH}/${FO_DEV_NAME}-${package}"

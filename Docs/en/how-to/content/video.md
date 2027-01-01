@@ -26,22 +26,22 @@ integration, but it is not yet a versioned production media subsystem:
 - the complete compressed resource is loaded into memory before decoding;
 - decoding and YCbCr-to-RGBA conversion run on the client CPU;
 - the Ogg container's audio is not decoded;
-- there is no focused native video decoder, rendering, queue, or loop fixture;
+- there is no focused native video decoder, rendering, or loop fixture;
   `Test_VideoClip.cpp` checks only the rejection of malformed Ogg input;
-- there is no built-in subtitle, accessibility, aspect-fit, streaming, or
-  cinematic-state layer.
+- there is no built-in fullscreen player, subtitle, accessibility, aspect-fit,
+  streaming, or cinematic-state layer.
 
 Pin the exact Engine revision and re-run visible acceptance tests whenever the
-decoder, rendering, resource, input, or audio path changes.
+decoder, rendering, or resource path changes.
 
 ## Source map
 
 - `Source/Client/VideoClip.*` owns Ogg packet ingestion, Theora setup, frame
   timing, pixel conversion, stop/pause state, and the loop flag.
-- `Source/Client/Client.*` owns fullscreen playback, queueing, input
-  interruption, separate music pairing, draw order, and status.
-- `Source/Scripting/ClientGlobalScriptMethods.cpp` exports fullscreen and
-  script-owned playback methods.
+- `Source/Client/Client.h` declares `VideoPlayback`, the script-owned pair of a
+  clip and its texture.
+- `Source/Scripting/ClientGlobalScriptMethods.cpp` exports the methods that
+  create and draw a playback.
 - `Source/Client/SpriteManager.cpp` defines the target-rectangle behavior used
   by video drawing.
 - `Source/Common/Settings.inc` declares `.ogv` as a raw-copy extension.
@@ -57,10 +57,9 @@ There is no video baker. The default `Baking.RawCopyFileExtensions` contains
 resource pack that owns the files. Prefer a dedicated, client-only video pack
 so server and mapper payload decisions stay explicit.
 
-Both playback surfaces use exact resource paths:
+Playback uses an exact resource path:
 
 ```angelscript
-Game.PlayVideo("Video/Intro.ogv", true, false);
 VideoPlayback video = Game.CreateVideoPlayback("Video/Terminal.ogv", false);
 ```
 
@@ -68,9 +67,9 @@ Include the `.ogv` suffix. There is no default extension, normalized video-stem
 index, language fallback, or filesystem search. Path spelling and case must
 match the delivered resource on case-sensitive targets.
 
-The presence of `ogv` in `RawCopyFileExtensions` only permits copying. It does
-not select a resource pack, prove that the client received the file, or validate
-its container and codec.
+The presence of `ogv` in `Baking.RawCopyFileExtensions` only permits copying. It
+does not select a resource pack, prove that the client received the file, or
+validate its container and codec.
 
 ## Authoring requirements
 
@@ -99,10 +98,10 @@ ten stream states and rejects a further beginning-of-stream page; while headers
 are read, that rejection fails the clip with `Decode header packet failed`.
 
 The video path does not decode audio from the container. Export sound
-separately in a format accepted by [Audio Resources and Playback](audio.md).
-The built-in fullscreen path can start one separate music resource, but it does
-not provide sample-accurate synchronization, alternate tracks, dialogue
-ducking, or language selection.
+separately in a format accepted by [Audio Resources and Playback](audio.md) and
+start it from the script that starts the clip. The Engine does not provide
+sample-accurate synchronization, alternate tracks, dialogue ducking, or language
+selection.
 
 ## Memory and performance
 
@@ -115,9 +114,9 @@ the network. Each active playback also owns:
 - a GPU texture matching the encoded picture dimensions.
 
 Budget at least `compressed file size + width * height * 4` CPU bytes plus the
-GPU texture and decoder overhead for every simultaneous playback. Embedded
-instances retain their own copy and texture. Do not preload many long clips by
-creating dormant `VideoPlayback` objects.
+GPU texture and decoder overhead for every simultaneous playback. Each
+`VideoPlayback` retains its own copy and texture. Do not preload many long clips
+by creating dormant objects.
 
 Ogg input is fed to the parser in 1024-byte portions from the resident buffer.
 That implementation detail is not resource streaming. Frame selection uses a
@@ -127,74 +126,61 @@ Profile CPU conversion and texture upload on the weakest supported target.
 
 ## Fullscreen playback
 
-Call:
+The Engine has no fullscreen player. A project draws its own playback over the
+whole screen and owns the queue, the skip input, and the sound:
 
 ```angelscript
-Game.PlayVideo(videoName, canInterrupt, enqueue);
-bool pending = Game.IsVideoPlaying();
+VideoPlayback? Cinematic = null;
+
+[[ModuleInit]]
+void InitCinematic()
+{
+    Game.OnRenderIface.Subscribe(DrawCinematic, EventPriority::Low);
+    Game.OnKeyDown.Subscribe(SkipCinematic);
+}
+
+void PlayCinematic(string videoName)
+{
+    Cinematic = Game.CreateVideoPlayback(videoName, false);
+}
+
+[[Event]]
+void DrawCinematic()
+{
+    VideoPlayback? clip = Cinematic;
+
+    if (clip == null) {
+        return;
+    }
+
+    Game.DrawVideoPlayback(clip, ipos(0, 0), ScreenSize);
+
+    if (clip.Stopped) {
+        Cinematic = null;
+    }
+}
+
+[[Event]]
+void SkipCinematic(KeyCode key, string text)
+{
+    if (key == KeyCode::Escape) {
+        Cinematic = null;
+    }
+}
 ```
 
-The method returns no success value. A missing file leaves no active playback,
-and the current implementation emits no dedicated missing-video diagnostic on
-that path. Validate resources before entering a transition that depends on
-completion.
-
-`Game.IsVideoPlaying()` returns true when a clip is active **or** the fullscreen
-queue is non-empty. It does not prove that a frame is currently visible.
-
-### Queue and replacement
-
-When `enqueue` is false, `Game.PlayVideo` destroys the current clip, clears the
-entire queue, and then tries to load the requested file. Passing an empty string
-therefore acts as a fullscreen stop-and-clear operation.
-
-When `enqueue` is true and a clip is active, the request is appended. When no
-clip is active, the same request starts immediately; it does not create a
-waiting-only state. Queued entries start sequentially after the previous clip
-stops. Test a missing queued entry because loading failure can make the queue
-advance without showing a frame.
-
-### Interruption
-
-With `canInterrupt = true`, the current clip stops on:
-
-- key-down;
-- mouse-down;
-- touch down, move, up, tap, double-tap, scroll, or zoom.
-
-This is a broad transport primitive, not a complete skip policy. A game that
-requires hold-to-skip, a protected first interval, confirmation, input
-debouncing, or mandatory story state must implement that policy around its own
-cinematic controller.
-
-### Separate music
-
-The fullscreen string accepts one optional music path after `|`:
-
-```angelscript
-Game.PlayVideo("Video/Intro.ogv|Sound/Intro.ogg", true, false);
-```
-
-The Engine loads the first component as video and uses only the second component
-as one-shot music. Additional separators do not form a playlist. Starting a
-paired request first stops current music. Completion or interruption of every
-fullscreen clip also calls `StopMusic()` unconditionally, even when that clip
-did not start paired music.
-
-Do not place gameplay-critical music restoration behind an assumption that the
-video path preserves the previous music group. A project controller should
-record and restore the intended state explicitly.
-
-### Drawing and aspect
-
-Fullscreen frames are uploaded and drawn after `Game.OnRenderIface`. Drawing
-without source and target regions fills the complete current render target with
-alpha blending disabled. The encoded image is stretched when its aspect ratio
-differs from the target.
-
-The built-in path has no letterboxing, pillarboxing, safe-area, crop, caption,
-overlay, or transition policy. Use a project-owned embedded presentation when
-those requirements matter.
+- `EventPriority::Low` draws the frame after the ordinary interface handlers.
+  `Lowest` runs later still and accepts one handler per event.
+- There is no stop call. Release the object to end the playback: assign `null`
+  in AngelScript, call `Dispose()` in Managed C#.
+- Create the next clip of a queue only when the current one reports `Stopped`.
+  Its clock starts at creation, and from then on it holds its file, decoder, and
+  texture.
+- The clip neither starts nor stops music. Use `Game.PlayMusic(path, repeatTime)`,
+  where an empty path stops the current track, and restore the previous music in
+  project code.
+- The frame is stretched to the rectangle. To keep the aspect ratio, fill the
+  screen first and pass a fitted rectangle.
 
 ## Embedded playback
 
@@ -204,8 +190,8 @@ Create a script-owned instance with:
 VideoPlayback video = Game.CreateVideoPlayback("Video/Terminal.ogv", false);
 ```
 
-Unlike fullscreen playback, a missing resource throws `Video file not found`.
-The returned ref-counted object owns independent decoder state and a texture.
+A missing resource throws `Video file not found`. The returned ref-counted object
+owns independent decoder state and a texture.
 
 Draw it only during `Game.OnRenderIface`:
 
@@ -252,10 +238,10 @@ Construction and frame decode can report failures such as:
 - color-buffer output failure;
 - unsupported Theora pixel format.
 
-Inspect the client log around the first attempted frame. For fullscreen missing
-files, independently inspect baked resources because that lookup currently
-returns silently. A successful constructor still does not prove sustained
-rendering, correct aspect, synchronized audio, cleanup, or loop continuity.
+Inspect the client log around the first attempted frame. When it reports
+`Video file not found`, inspect the baked client resources. A successful
+constructor still does not prove sustained rendering, correct aspect,
+synchronized audio, cleanup, or loop continuity.
 
 ## Validation workflow
 
@@ -272,11 +258,12 @@ Then validate each representative asset in a visible client:
 1. Bake and confirm the exact client resource path and byte identity.
 2. Show the first frame and sustained motion at the intended resolution.
 3. Reach natural completion and verify resource cleanup.
-4. Exercise every allowed interruption input and the project's skip policy.
-5. Exercise replacement, multiple queued entries, and a deliberately missing
+4. Exercise every input of the project's skip policy.
+5. Exercise the project's replacement and queue rules and a deliberately missing
    path.
 6. Verify target resize, aspect policy, safe area, overlays, and captions.
-7. Verify separate music start, stop, restoration, and acceptable drift.
+7. Verify that the project starts, stops, and restores music with acceptable
+   drift.
 8. Profile memory, CPU decode/conversion, frame pacing, and texture upload.
 9. For looped playback, observe several complete cycles.
 10. Repeat on every native, web, Android, and mapper target the project claims.
@@ -292,14 +279,13 @@ The Engine owns:
 - exact-path client resource loading;
 - Ogg/Theora packet and frame decoding;
 - CPU RGBA conversion and texture upload;
-- fullscreen replacement, queue, interruption, and separate music pairing;
 - script-owned playback creation and rectangular interface drawing.
 
 An embedding game owns:
 
 - a video resource pack and asset catalog;
 - cinematic triggers, recipients, authority, and replay rules;
-- skip/queue policy and save-state consequences;
+- the fullscreen player, skip/queue policy, and save-state consequences;
 - subtitles, localization, accessibility, aspect, safe area, and overlays;
 - music/voice strategy and restoration;
 - source assets, licenses, attribution, and provenance;
