@@ -24,7 +24,7 @@ public:
     NativeScriptBackend(NativeScriptBackend&&) noexcept = delete;
     auto operator=(const NativeScriptBackend&) -> NativeScriptBackend& = delete;
     auto operator=(NativeScriptBackend&&) noexcept -> NativeScriptBackend& = delete;
-    FO_LTA_RUNS_SCRIPTS ~NativeScriptBackend() override;
+    ~NativeScriptBackend() override;
 
     [[nodiscard]] auto GetHost() noexcept -> ptr<NativeScriptHost> { return _host.as_ptr(); }
     [[nodiscard]] auto GetOrigin() const noexcept -> const string& { return _origin; }

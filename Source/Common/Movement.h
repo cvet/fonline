@@ -55,17 +55,19 @@ struct MovingRawProgress
 
 // Shared movement-path state containing route geometry, timing, offsets, blocking information, and current completion progress
 ///@ ExportRefType Common RefCounted Export = GetSpeed, GetStartHex, GetEndHex, GetStartHexOffset, GetEndHexOffset, GetPreBlockHex, GetBlockHex, GetWholeTime, GetWholeDist, GetElapsedTime, IsCompleted, GetCompleteReason, EvaluateProjectedHex, EvaluateNearestPathHex, EvaluatePathHexes
-class MovingContext final : public refcounted<MovingContext>
+class FO_LTA_ENTITY_STORAGE MovingContext final : public refcounted<MovingContext>
 {
 public:
     explicit MovingContext(msize map_size, uint16_t speed, vector<mdir> steps, vector<uint16_t> control_steps, nanotime start_time, timespan offset_time, mpos start_hex, ipos16 start_hex_offset, ipos16 end_hex_offset);
     explicit MovingContext(msize map_size, uint16_t speed, vector<mdir> steps, vector<uint16_t> control_steps, nanotime start_time, timespan offset_time, mpos start_hex, ipos16 start_hex_offset, ipos16 end_hex_offset, timespan whole_time);
-    MovingContext(const MovingContext&) = delete;
+    explicit MovingContext(const MovingContext& other);
     MovingContext(MovingContext&&) noexcept = delete;
     auto operator=(const MovingContext&) -> MovingContext& = delete;
     auto operator=(MovingContext&&) noexcept -> MovingContext& = delete;
     ~MovingContext() = default;
 
+    // A copy that the movement in progress never changes, for a reader that may outlive the lock of the critter
+    [[nodiscard]] auto MakeSnapshot() const -> refcount_ptr<MovingContext>;
     [[nodiscard]] auto GetMapSize() const noexcept -> msize { return _mapSize; }
     // Returns the movement speed used to derive route timing
     [[nodiscard]] auto GetSpeed() const noexcept -> uint16_t { return _speed; }

@@ -15,6 +15,39 @@ FO_BEGIN_NAMESPACE
 
 namespace
 {
+    class PropertyOwner final : public Entity
+    {
+    public:
+        explicit PropertyOwner(ptr<const PropertyRegistrar> registrar) noexcept :
+            Entity(registrar, nullptr, nullptr)
+        {
+        }
+        ~PropertyOwner() override = default;
+
+        [[nodiscard]] auto GetName() const noexcept -> string_view override { return "PropertyOwner"; }
+    };
+
+    // Tells when its memory is given back
+    class WatchedPropertyOwner final : public Entity
+    {
+    public:
+        WatchedPropertyOwner(ptr<const PropertyRegistrar> registrar, ptr<bool> freed) noexcept :
+            Entity(registrar, nullptr, nullptr),
+            _freed {freed}
+        {
+        }
+        WatchedPropertyOwner(const WatchedPropertyOwner&) = delete;
+        WatchedPropertyOwner(WatchedPropertyOwner&&) noexcept = delete;
+        auto operator=(const WatchedPropertyOwner&) = delete;
+        auto operator=(WatchedPropertyOwner&&) noexcept = delete;
+        ~WatchedPropertyOwner() override { *_freed = true; }
+
+        [[nodiscard]] auto GetName() const noexcept -> string_view override { return "WatchedPropertyOwner"; }
+
+    private:
+        ptr<bool> _freed;
+    };
+
     class TestNameResolver final : public NameResolver
     {
     public:
@@ -450,7 +483,7 @@ namespace
 
     auto MakeOwnedStoreData(const Properties::StoredData& stored_data) -> vector<vector<uint8_t>>
     {
-        const auto& raw_data {*stored_data.Data};
+        const auto& raw_data {stored_data.Data};
         const auto& raw_sizes {*stored_data.Sizes};
 
         vector<vector<uint8_t>> result {};
@@ -1597,7 +1630,7 @@ TEST_CASE("PropertiesOverlayFiltersAndCopies")
         props.SetValue<string>(public_name_prop, "public-override");
 
         auto stored_data {props.StoreData(false)};
-        const auto& raw_data {*stored_data.Data};
+        const auto& raw_data {stored_data.Data};
         const auto& raw_sizes {*stored_data.Sizes};
 
         REQUIRE(raw_data.size() == 4);
@@ -1638,7 +1671,7 @@ TEST_CASE("PropertiesOverlayFiltersAndCopies")
         props.SetValue<string>(public_name_prop, "public-override");
 
         auto stored_data {props.StoreData(true)};
-        const auto& raw_data {*stored_data.Data};
+        const auto& raw_data {stored_data.Data};
         const auto& raw_sizes {*stored_data.Sizes};
 
         REQUIRE(raw_data.size() == 5);
@@ -1677,7 +1710,7 @@ TEST_CASE("PropertiesOverlayFiltersAndCopies")
         props.SetValue<string>(public_name_prop, "");
 
         auto stored_data {props.StoreData(false)};
-        const auto& raw_data {*stored_data.Data};
+        const auto& raw_data {stored_data.Data};
         const auto& raw_sizes {*stored_data.Sizes};
 
         REQUIRE(raw_data.size() == 3);
@@ -2407,8 +2440,8 @@ TEST_CASE("PropertiesCustomAccessors")
     auto virtual_prop {registrar.RegisterProperty({"Common", "int32", "VirtualValue", "Mutable", "Virtual"})};
     auto virtual_without_setter_prop {registrar.RegisterProperty({"Common", "int32", "VirtualWithoutSetter", "Mutable", "Virtual"})};
 
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+    PropertyOwner owner {&registrar};
+    Properties& props {*owner.GetPropertiesForEdit()};
 
     int32_t setter_calls {0};
     int32_t post_setter_calls {0};
@@ -2466,8 +2499,8 @@ TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
 
     auto prop {registrar.RegisterProperty({"Common", "int32", "Value", "Mutable", "Persistent", "PublicSync"})};
 
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+    PropertyOwner owner {&registrar};
+    Properties& props {*owner.GetPropertiesForEdit()};
 
     bool setter_fails {};
     bool post_setter_fails {};
@@ -2518,6 +2551,199 @@ TEST_CASE("PropertyReceivedValueSurvivesFailedCallbacks")
     CHECK(setter_calls == 2);
     CHECK(post_setter_calls == 2);
     CHECK(exception_reports == 3);
+}
+
+TEST_CASE("PropertySetterThatDestroysTheEntityStopsTheWrite")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto number_prop {registrar.RegisterProperty({"Common", "int32", "Number", "Mutable", "Persistent", "PublicSync"})};
+    auto text_prop {registrar.RegisterProperty({"Common", "string", "Text", "Mutable", "Persistent", "PublicSync"})};
+    auto numbers_prop {registrar.RegisterProperty({"Common", "int32[]", "Numbers", "Mutable", "Persistent", "PublicSync"})};
+
+    int32_t destroying_calls {};
+    int32_t later_calls {};
+
+    for (ptr<const Property> prop : {number_prop, text_prop, numbers_prop}) {
+        // A later registration runs first, so the setter that destroys the entity stands before the counting one
+        prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { later_calls++; });
+        prop->AddSetter([&](nptr<Entity> entity, ptr<const Property>, PropertyRawData&) {
+            destroying_calls++;
+            entity->MarkAsDestroying();
+            entity->MarkAsDestroyed();
+        });
+        prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { later_calls++; });
+    }
+
+    auto check_refused {[&](const function<void(Properties&)>& write) {
+        PropertyOwner owner {&registrar};
+        Properties& props {*owner.GetPropertiesForEdit()};
+        destroying_calls = 0;
+
+        CHECK_THROWS_AS(write(props), PropertiesException);
+        CHECK(destroying_calls == 1);
+        CHECK(later_calls == 0);
+        CHECK(props.GetValue<int32_t>(number_prop) == 0);
+        CHECK(props.GetValue<string>(text_prop).empty());
+        CHECK(props.GetValue<vector<int32_t>>(numbers_prop).empty());
+    }};
+
+    check_refused([&](Properties& props) { props.SetValue<int32_t>(number_prop, 10); });
+    check_refused([&](Properties& props) { props.SetValue<string>(text_prop, "changed"); });
+    check_refused([&](Properties& props) { props.SetValue(numbers_prop, vector<int32_t> {1, 2}); });
+    check_refused([&](Properties& props) { props.SetValueAsInt(number_prop->GetRegIndex(), 10); });
+    check_refused([&](Properties& props) { props.SetValueAsAny(number_prop->GetRegIndex(), any_t {"10"}); });
+
+    // The script bridges write raw data
+    check_refused([&](Properties& props) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(10);
+        props.SetValue(number_prop, prop_data);
+    });
+
+    // A received value cannot be stored either, whatever happens to the errors of the callbacks
+    for (bool report_callback_errors : {false, true}) {
+        check_refused([&](Properties& props) {
+            PropertyRawData prop_data {};
+            prop_data.SetAs<int32_t>(10);
+            props.SetValueFromData(number_prop, prop_data, report_callback_errors);
+        });
+    }
+}
+
+TEST_CASE("VirtualPropertySetterMayDestroyTheEntity")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto prop {registrar.RegisterProperty({"Common", "int32", "VirtualValue", "Mutable", "Virtual"})};
+
+    int32_t destroying_calls {};
+    int32_t later_calls {};
+
+    prop->AddSetter([&](nptr<Entity>, ptr<const Property>, PropertyRawData&) { later_calls++; });
+    prop->AddSetter([&](nptr<Entity> entity, ptr<const Property>, PropertyRawData&) {
+        destroying_calls++;
+        entity->MarkAsDestroying();
+        entity->MarkAsDestroyed();
+    });
+
+    // Nothing had to be stored, so the write has done its work and only the setters that are left miss it
+    PropertyOwner owner {&registrar};
+    CHECK_NOTHROW(owner.GetPropertiesForEdit()->SetValue<int32_t>(prop, 10));
+    CHECK(owner.IsDestroyed());
+    CHECK(destroying_calls == 1);
+    CHECK(later_calls == 0);
+
+    PropertyOwner received_owner {&registrar};
+    PropertyRawData prop_data {};
+    prop_data.SetAs<int32_t>(10);
+    CHECK_NOTHROW(received_owner.GetPropertiesForEdit()->SetValueFromData(prop, prop_data));
+    CHECK(received_owner.IsDestroyed());
+    CHECK(destroying_calls == 2);
+    CHECK(later_calls == 0);
+}
+
+TEST_CASE("PropertyPostSetterThatDestroysTheEntityIsTheLastOne")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto prop {registrar.RegisterProperty({"Common", "int32", "Value", "Mutable", "Persistent", "PublicSync"})};
+
+    int32_t quiet_calls {};
+    int32_t destroying_calls {};
+    int32_t later_calls {};
+
+    // A later registration runs first, so the reaction that destroys the entity stands before the counting one
+    prop->AddQuietPostSetter([&](nptr<Entity>, ptr<const Property>) { quiet_calls++; });
+    prop->AddPostSetter([&](nptr<Entity>, ptr<const Property>) { later_calls++; });
+    prop->AddPostSetter([&](nptr<Entity> entity, ptr<const Property>) {
+        destroying_calls++;
+        entity->MarkAsDestroying();
+        entity->MarkAsDestroyed();
+    });
+
+    auto check_stopped {[&](const function<void(Properties&, int32_t)>& write) {
+        PropertyOwner owner {&registrar};
+        Properties& props {*owner.GetPropertiesForEdit()};
+        quiet_calls = 0;
+        destroying_calls = 0;
+
+        // The value is in place before the reactions, so the writer has nothing to learn
+        CHECK_NOTHROW(write(props, 10));
+        CHECK(owner.IsDestroyed());
+        CHECK(props.GetValue<int32_t>(prop) == 10);
+        CHECK(quiet_calls == 1);
+        CHECK(destroying_calls == 1);
+        CHECK(later_calls == 0);
+
+        // An entity that has ended still keeps values, while no script hears about them
+        CHECK_NOTHROW(write(props, 20));
+        CHECK(props.GetValue<int32_t>(prop) == 20);
+        CHECK(quiet_calls == 2);
+        CHECK(destroying_calls == 1);
+        CHECK(later_calls == 0);
+    }};
+
+    check_stopped([&](Properties& props, int32_t value) { props.SetValue<int32_t>(prop, value); });
+    check_stopped([&](Properties& props, int32_t value) { props.SetValueAsInt(prop->GetRegIndex(), value); });
+    check_stopped([&](Properties& props, int32_t value) {
+        PropertyRawData prop_data {};
+        prop_data.SetAs<int32_t>(value);
+        props.SetValue(prop, prop_data);
+    });
+
+    for (bool report_callback_errors : {false, true}) {
+        check_stopped([&](Properties& props, int32_t value) {
+            PropertyRawData prop_data {};
+            prop_data.SetAs<int32_t>(value);
+            props.SetValueFromData(prop, prop_data, report_callback_errors);
+        });
+    }
+}
+
+TEST_CASE("PropertyWriteHoldsTheEntityThroughItsReactions")
+{
+    hash_storage hashes {};
+    TestNameResolver resolver {};
+    PropertyRegistrar registrar {"AccessorEntity", EngineSideKind::ServerSide, &hashes, &resolver};
+
+    auto setter_prop {registrar.RegisterProperty({"Common", "int32", "SetterValue", "Mutable", "Persistent", "PublicSync"})};
+    auto post_setter_prop {registrar.RegisterProperty({"Common", "int32", "PostSetterValue", "Mutable", "Persistent", "PublicSync"})};
+
+    bool freed {};
+    bool freed_below_reaction {};
+    refcount_nptr<WatchedPropertyOwner> owner {safe_alloc::make_refcounted<WatchedPropertyOwner>(&registrar, &freed)};
+
+    // Destroys the entity and gives its last reference back, as a script does with the only variable that names it
+    auto end_entity {[&](nptr<Entity> entity) {
+        entity->MarkAsDestroying();
+        entity->MarkAsDestroyed();
+        owner = nullptr;
+        freed_below_reaction = freed;
+    }};
+
+    setter_prop->AddSetter([&](nptr<Entity> entity, ptr<const Property>, PropertyRawData&) { end_entity(entity); });
+    post_setter_prop->AddPostSetter([&](nptr<Entity> entity, ptr<const Property>) { end_entity(entity); });
+
+    SECTION("Setter")
+    {
+        CHECK_THROWS_AS(owner->GetPropertiesForEdit()->SetValue<int32_t>(setter_prop, 10), PropertiesException);
+    }
+
+    SECTION("PostSetter")
+    {
+        CHECK_NOTHROW(owner->GetPropertiesForEdit()->SetValue<int32_t>(post_setter_prop, 10));
+    }
+
+    CHECK_FALSE(owner);
+    CHECK_FALSE(freed_below_reaction);
+    CHECK(freed);
 }
 
 TEST_CASE("PropertyRawDataStorageModes")
@@ -3014,7 +3240,7 @@ TEST_CASE("PropertiesFullRestoreAndStoreDataEdges")
     Properties empty_complex {&registrar};
 
     auto empty_complex_data {empty_complex.StoreData(false)};
-    CHECK(empty_complex_data.Data->size() == 2);
+    CHECK(empty_complex_data.Data.size() == 2);
     CHECK(empty_complex_data.Sizes->size() == 2);
 
     Properties base {&registrar};
@@ -3032,7 +3258,7 @@ TEST_CASE("PropertiesFullRestoreAndStoreDataEdges")
     CHECK(derived.GetValue<int32_t>(value_prop) == 25);
     CHECK(derived.GetValue<string>(name_prop) == "base");
 
-    derived.RestoreData(*full_data.Data, *full_data.Sizes);
+    derived.RestoreData(full_data.Data, *full_data.Sizes);
     CHECK(derived.GetValue<int32_t>(value_prop) == 77);
     CHECK(derived.GetValue<string>(name_prop) == "full");
 }
@@ -3069,8 +3295,8 @@ TEST_CASE("PropertiesRefusePostSettersByFlag")
     auto list {registrar.RegisterProperty({"Server", "ident[]", "ChildIds", "Persistent", "NoPostSetter", "CoreProperty"})};
     auto open_list {registrar.RegisterProperty({"Server", "ident[]", "OtherIds", "Persistent", "CoreProperty"})};
 
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+    PropertyOwner owner {&registrar};
+    Properties& props {*owner.GetPropertiesForEdit()};
 
     int32_t engine_calls {0};
     int32_t other_calls {0};
@@ -3738,8 +3964,8 @@ TEST_CASE("PropertiesValueRangeClampingWithCallbacks")
 
     auto health_prop {registrar.RegisterProperty({"Common", "int32", "Health", "Mutable", "Persistent", "PublicSync", "Min", "=", "0", "Max", "=", "100"})};
 
-    Properties props {&registrar};
-    props.SetEntity(reinterpret_cast<Entity*>(size_t {1}));
+    PropertyOwner owner {&registrar};
+    Properties& props {*owner.GetPropertiesForEdit()};
 
     int32_t setter_calls {0};
     int32_t post_setter_calls {0};

@@ -70,19 +70,25 @@ void NetHashDelivery::Note(hstring value)
     _pendingStrings.emplace_back(value);
 }
 
-auto NetHashDelivery::TakePending() -> vector<string>
+auto NetHashDelivery::GetPending() const -> vector<string>
 {
     vector<string> hash_strings {};
     hash_strings.reserve(_pendingStrings.size());
 
     for (hstring value : _pendingStrings) {
         hash_strings.emplace_back(value.as_str());
+    }
+
+    return hash_strings;
+}
+
+void NetHashDelivery::MarkPendingDelivered()
+{
+    for (hstring value : _pendingStrings) {
         _deliveredHashes.emplace(value.as_hash());
     }
 
-    _pendingHashes.clear();
-    _pendingStrings.clear();
-    return hash_strings;
+    DiscardPending();
 }
 
 void NetHashDelivery::DiscardPending() noexcept
@@ -106,17 +112,13 @@ void NetTextDelivery::Note(TextPackKey key)
     _pendingOrder.emplace_back(key);
 }
 
-auto NetTextDelivery::TakePending() -> vector<TextPackKey>
+void NetTextDelivery::MarkPendingDelivered()
 {
-    vector<TextPackKey> keys {};
-    keys.swap(_pendingOrder);
-
-    for (TextPackKey key : keys) {
+    for (TextPackKey key : _pendingOrder) {
         _deliveredKeys.emplace(key);
     }
 
-    _pendingKeys.clear();
-    return keys;
+    DiscardPending();
 }
 
 void NetTextDelivery::DiscardPending() noexcept
@@ -292,9 +294,15 @@ void NetOutBuffer::EndMsg()
 {
     FinishMsgLength();
 
+    // A list that the size limit refuses takes its message along, and the peer has received nothing of either
+    auto drop_message {scope_fail([this]() noexcept {
+        _msgStarted = true;
+        AbortMsg();
+    })};
+
     // The TextList goes right before the message and the HashList before both, since the list writes key hashes too
     if (_textDelivery) {
-        vector<TextPackKey> text_keys {_textDelivery->TakePending()};
+        vector<TextPackKey> text_keys {_textDelivery->GetPending()};
 
         if (!text_keys.empty()) {
             PrependTextList(text_keys);
@@ -302,11 +310,17 @@ void NetOutBuffer::EndMsg()
     }
 
     if (_hashDelivery) {
-        vector<string> hash_strings {_hashDelivery->TakePending()};
+        vector<string> hash_strings {_hashDelivery->GetPending()};
 
         if (!hash_strings.empty()) {
             PrependHashList(hash_strings);
         }
+
+        _hashDelivery->MarkPendingDelivered();
+    }
+
+    if (_textDelivery) {
+        _textDelivery->MarkPendingDelivered();
     }
 }
 

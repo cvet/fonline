@@ -2720,9 +2720,12 @@ def run_validation(name: str, env: Mapping[str, str]) -> None:
 		log('Audit', source_audit[0])
 		audit_tool = resolve_buildtools_path(env, 'native_source_audit.py')
 		audit_jobs = min(os.cpu_count() or 1, MAX_SOURCE_AUDIT_JOBS)
+		engine_root = env['FO_ENGINE_ROOT']
+		# The engine calls hooks that only a project defines, so the audit reads the sources of this project too
+		scopes = [Path(engine_root) / 'Source', *sorted(Path(validation_root).glob('*.cpp'))]
 		run([
-			sys.executable, str(audit_tool), *source_audit, '--root', env['FO_ENGINE_ROOT'], '--require-tooling',
-			'--compilation-database', str(build_dir), '--jobs', str(audit_jobs),
+			sys.executable, str(audit_tool), *source_audit, '--root', os.path.commonpath([engine_root, validation_root]), '--engine-root', engine_root,
+			*(f'--scope={scope}' for scope in scopes), '--require-tooling', '--compilation-database', str(build_dir), '--jobs', str(audit_jobs),
 		])
 
 	run_target = validation.get('run_target')

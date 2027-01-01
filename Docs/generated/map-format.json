@@ -220,7 +220,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1056
+        "line": 1052
       }
     },
     {
@@ -240,7 +240,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1057
+        "line": 1053
       }
     },
     {
@@ -260,7 +260,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1058
+        "line": 1054
       }
     },
     {
@@ -279,7 +279,7 @@
       },
       "enum_source": {
         "path": "Source/Common/Common.h",
-        "line": 1059
+        "line": 1055
       }
     }
   ],
@@ -639,7 +639,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 63
+        "line": 68
       }
     },
     {
@@ -667,7 +667,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 60
+        "line": 65
       }
     },
     {
@@ -780,7 +780,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 66
+        "line": 71
       }
     },
     {
@@ -1704,7 +1704,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 63
+        "line": 68
       }
     },
     {
@@ -1732,7 +1732,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 60
+        "line": 65
       }
     },
     {
@@ -1955,7 +1955,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 66
+        "line": 71
       }
     },
     {
@@ -2954,7 +2954,7 @@
       "description": "For a custom entity, names the holder entry through which it is attached",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 63
+        "line": 68
       }
     },
     {
@@ -2982,7 +2982,7 @@
       "description": "For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 60
+        "line": 65
       }
     },
     {
@@ -3010,7 +3010,7 @@
       "description": "Marks an entity as independently persistent rather than persistent only through containment by another entity",
       "source": {
         "path": "Source/Common/Entity.h",
-        "line": 66
+        "line": 71
       }
     },
     {
@@ -3506,5 +3506,5 @@
       "Map": 12
     }
   },
-  "contract_digest": "6e6ccf15fb41b0d644c3551b3d3e4064ab8020e28921d9b8d3f2386ef4fba868"
+  "contract_digest": "0c017cf4b7a9caf9f33d8025cb0ea810a8a8c9eae02d2db88b372f581b429fd0"
 }

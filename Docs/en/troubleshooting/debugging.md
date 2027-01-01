@@ -269,6 +269,8 @@ Native call stacks come from platform capture when `stack_trace::get()` runs. `F
 
 `AngelScriptContext.cpp` registers a script stack provider without making Essentials depend on AngelScript headers. The provider walks the active context and parent context chain, resolves each function declaration and original `.fos` file/line through the preprocessor translator, and preserves the native birth anchors used to splice nested script re-entry into the native stack.
 
+A call that suspends leaves its parent chain and keeps a text copy of the script frames of its callers, at most the 32 innermost ones. When the call resumes, its trace shows its own frames, then this copy, and the native stack of the thread that resumed it. The copy is made at the first suspension and does not change when the call suspends again.
+
 Script frames are captured eagerly because an AngelScript context can be reused or changed after capture. The captured layers live behind immutable shared storage so copying an Engine exception remains noexcept.
 
 ### Managed C# bridge
@@ -390,7 +392,7 @@ The VS Code attach configuration accepts `processId`, a direct `endpoint` such a
 | Discover/select server, client, or mapper | Supported | Use the advertised `<pid>:<port>` when several instances exist. |
 | Line breakpoint | Supported | The Engine keys breakpoints by source file basename, so duplicate `.fos` filenames are ambiguous. |
 | Pause / continue | Supported | Pause takes effect at the next AngelScript line callback, not while no script line is executing. |
-| Step in / over / out | Supported | Operates on script context depth and original preprocessor-resolved lines. |
+| Step in / over / out | Supported | Operates on script context depth and original preprocessor-resolved lines. In a call that was resumed after a suspension, a step past the end of the call does not stop in its caller: execution continues. |
 | Script stack trace | Supported while stopped | The attach response exposes script frames; use the Engine log/native debugger for the unified native stack. |
 | Local variables | Read-only, supported while stopped | Values are formatted snapshots per script frame. |
 | Script globals | Not implemented | The adapter's Globals scope contains attach metadata, not live AngelScript globals. |

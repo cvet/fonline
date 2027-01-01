@@ -599,9 +599,7 @@ void GlobalSettings::CopyFrom(const GlobalSettings& other)
     _settingValues = other._settingValues;
     _resourceConfigContent = other._resourceConfigContent;
     _bakingMode = other._bakingMode;
-    _customSettings = other._customSettings;
-    _customSettingsGeneration++;
-    _emptySetting = other._emptySetting;
+    _customSettings.Assign(other._customSettings.GetAll());
     _setupState = other._setupState;
 
 #define SETTING_GROUP(group, ...)
@@ -628,7 +626,7 @@ void GlobalSettings::SetupResourceConfig(string_view content)
 
 void GlobalSettings::VerifyFreshSettings() const
 {
-    FO_VERIFY_AND_THROW(_setupState == SetupState::Fresh && !_resourceConfigContent && _packagedRuntimeName.empty() && _settingValues.empty() && _customSettings.empty() && _declaredResourcePacks.empty() && _resourcePacks.empty() && _subConfigs.empty() && _appliedConfigs.empty() && _commandLineArgs.empty() && _startupOverrides.empty(), "Settings setup requires fresh settings");
+    FO_VERIFY_AND_THROW(_setupState == SetupState::Fresh && !_resourceConfigContent && _packagedRuntimeName.empty() && _settingValues.empty() && _customSettings.IsEmpty() && _declaredResourcePacks.empty() && _resourcePacks.empty() && _subConfigs.empty() && _appliedConfigs.empty() && _commandLineArgs.empty() && _startupOverrides.empty(), "Settings setup requires fresh settings");
 
 #if FO_DEBUG
 #define SETTING(type, group, name, ...) FO_VERIFY_AND_THROW(group.name == type {}, "Settings setup requires zero engine settings", SettingNames::group##_##name)
@@ -646,14 +644,14 @@ void GlobalSettings::ApplyGameSettings(const GlobalSettings& other)
         return;
     }
 
-    for (const auto& entry : _customSettings) {
+    for (const auto& entry : _customSettings.GetAll()) {
         _settingValues.erase(entry.first);
         _appliedSettings.erase(entry.first);
     }
 
-    _customSettings = other._customSettings;
+    auto custom_settings {other._customSettings.GetAll()};
 
-    for (const auto& entry : _customSettings) {
+    for (const auto& entry : custom_settings) {
         auto source_it {other._settingValues.find(entry.first)};
 
         if (source_it != other._settingValues.end()) {
@@ -665,6 +663,7 @@ void GlobalSettings::ApplyGameSettings(const GlobalSettings& other)
         }
     }
 
+    _customSettings.Assign(std::move(custom_settings));
     _resourceConfigContent = other._resourceConfigContent;
 
     if (other.HasCompleteConfig()) {
@@ -673,8 +672,6 @@ void GlobalSettings::ApplyGameSettings(const GlobalSettings& other)
     else if (_setupState == SetupState::Complete) {
         _setupState = SetupState::Initialized;
     }
-
-    _customSettingsGeneration++;
 }
 
 void GlobalSettings::ApplyStartupOverrides(const GlobalSettings& source)
@@ -763,33 +760,72 @@ auto GlobalSettings::HasEngineSettingsChanges(const GlobalSettings& other) const
     return false;
 }
 
-auto GlobalSettings::GetCustomSetting(string_view name) const -> const any_t&
+CustomSettings::CustomSettings(CustomSettings&& other) noexcept
 {
-    auto it {_customSettings.find(name)};
+    scoped_lock own_locker {_locker};
+    scoped_lock other_locker {other._locker};
 
-    if (it == _customSettings.end()) {
-        return _emptySetting;
+    _values = std::move(other._values);
+    _generation = other._generation.load();
+}
+
+auto CustomSettings::Find(string_view name) const -> optional<any_t>
+{
+    shared_lock locker {_locker};
+
+    auto it {_values.find(name)};
+
+    if (it == _values.end()) {
+        return std::nullopt;
     }
 
     return it->second;
 }
 
-auto GlobalSettings::FindCustomSetting(string_view name) const -> nptr<const any_t>
+auto CustomSettings::GetAll() const -> unordered_map<string, any_t>
 {
-    auto it {_customSettings.find(name)};
+    shared_lock locker {_locker};
 
-    if (it == _customSettings.end()) {
-        return nullptr;
-    }
+    return _values;
+}
 
-    return &it->second;
+auto CustomSettings::IsEmpty() const -> bool
+{
+    shared_lock locker {_locker};
+
+    return _values.empty();
+}
+
+void CustomSettings::Set(string_view name, any_t value)
+{
+    scoped_lock locker {_locker};
+
+    _values[string(name)] = std::move(value);
+    ++_generation;
+}
+
+void CustomSettings::Assign(unordered_map<string, any_t> values)
+{
+    scoped_lock locker {_locker};
+
+    _values = std::move(values);
+    ++_generation;
+}
+
+auto GlobalSettings::GetCustomSetting(string_view name) const -> any_t
+{
+    return _customSettings.Find(name).value_or(any_t {});
+}
+
+auto GlobalSettings::FindCustomSetting(string_view name) const -> optional<any_t>
+{
+    return _customSettings.Find(name);
 }
 
 void GlobalSettings::SetCustomSetting(string_view name, any_t value)
 {
     _settingValues[string(name)] = value;
-    _customSettings[string(name)] = std::move(value);
-    _customSettingsGeneration++;
+    _customSettings.Set(name, std::move(value));
 }
 
 void GlobalSettings::SetSettingValue(string_view name, string_view value)
@@ -848,8 +884,7 @@ void GlobalSettings::SetRuntimeSetting(const string& name, const string& value)
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
 
-    _customSettings[name] = any_t(value);
-    _customSettingsGeneration++;
+    _customSettings.Set(name, any_t(value));
 }
 
 void GlobalSettings::SetValue(const string& setting_name, const string& setting_value, string_view config_dir)
@@ -909,9 +944,8 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
 
         [[fallthrough]];
     default:
-        _customSettings[setting_name] = any_t(string(value));
+        _customSettings.Set(setting_name, any_t(string(value)));
         _settingValues[setting_name] = string(value);
-        _customSettingsGeneration++;
         break;
     }
 
@@ -1051,7 +1085,7 @@ auto GlobalSettings::Save() const -> map<string, string>
 
     map<string, string> result {};
 
-    for (auto&& [key, value] : _customSettings) {
+    for (auto&& [key, value] : _customSettings.GetAll()) {
         if (_appliedSettings.count(key) != 0) {
             result.emplace(key, value);
         }
@@ -1077,7 +1111,7 @@ auto GlobalSettings::CollectSettingTexts() const -> map<string, string>
 
     map<string, string> result {};
 
-    for (auto&& [key, value] : _customSettings) {
+    for (auto&& [key, value] : _customSettings.GetAll()) {
         result.emplace(key, IsSecretSettingName(key) ? string("***") : string(value));
     }
 

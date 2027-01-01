@@ -20,8 +20,12 @@
 FO_BEGIN_NAMESPACE
 
 static constexpr timespan ACTIVE_CONTEXT_RESUME_RETRY_DELAY {std::chrono::milliseconds {1}};
+// A resumed call can start the next one and so on without end, so the text of an outer stack keeps its innermost frames only
+static constexpr size_t MAX_OUTER_SCRIPT_FRAMES {32};
 
+static void DetachFromOuterContexts(ptr<AngelScript::asIScriptContext> ctx, ptr<AngelScriptContextExtendedData> ctx_ext) noexcept;
 static auto BuildScriptFrameForContext(ptr<AngelScript::asIScriptContext> ctx, uint32_t stack_level) noexcept -> optional<stack_trace::frame>;
+static void VisitScriptStackLayers(nptr<AngelScript::asIScriptContext> ctx, size_t max_frames, FO_LTA_NO_SCRIPTS const function<void(stack_trace::script_layer&)>& visitor);
 static void CollectScriptStackLayers(const stack_trace::data& st, std::vector<stack_trace::script_layer>& out_layers) noexcept;
 
 static auto IsSameScriptContext(ptr<const AngelScript::asIScriptContext> lhs, ptr<const AngelScript::asIScriptContext> rhs) noexcept -> bool
@@ -110,6 +114,35 @@ auto GetAngelScriptContextData(nptr<const AngelScript::asIScriptContext> ctx) ->
     return GetAngelScriptContextData(checked_ctx);
 }
 
+auto ExecuteNestedScriptCall(ptr<AngelScript::asIScriptContext> ctx) -> int32_t
+{
+    // The library runs contexts of its own too, and those have no extended data
+    auto ctx_ext {GetAngelScriptContextData(ctx)};
+    std::exception_ptr outer_exception {ctx_ext ? std::exchange(ctx_ext->Exception, {}) : std::exception_ptr {}};
+
+    int32_t exec_result {ctx->Execute()};
+
+    std::exception_ptr exception {ctx_ext ? std::exchange(ctx_ext->Exception, std::move(outer_exception)) : std::exception_ptr {}};
+
+    if (exec_result == AngelScript::asEXECUTION_EXCEPTION) {
+        try {
+            if (exception) {
+                std::rethrow_exception(exception);
+            }
+
+            throw ScriptCoreException(ctx->GetExceptionString());
+        }
+        catch (const std::exception& ex) {
+            exceptions::report_and_continue(ex);
+        }
+        catch (...) {
+            FO_UNKNOWN_EXCEPTION();
+        }
+    }
+
+    return exec_result;
+}
+
 AngelScriptContextManager::AngelScriptContextManager(ptr<AngelScript::asIScriptEngine> as_engine, ptr<BaseEngine> engine, timespan overrun_timeout, function<void(string_view, string_view, string_view, optional<uint32_t>, string_view)> debugger_stop_callback) :
     _asEngine {as_engine},
     _engine {engine},
@@ -138,11 +171,18 @@ AngelScriptContextManager::~AngelScriptContextManager()
         });
     }};
 
-    for (size_t i {0}; i < _busyContexts.size(); i++) {
-        cleanup_context(_busyContexts[i]);
+    // Cleaning a context may run script destructors, which ask the pool for contexts, so its lock is free meanwhile
+    vector<refcount_ptr<AngelScript::asIScriptContext>> contexts {};
+
+    {
+        scoped_lock lock {_poolLocker};
+
+        contexts = _busyContexts;
+        contexts.insert(contexts.end(), _freeContexts.begin(), _freeContexts.end());
     }
-    for (size_t i {0}; i < _freeContexts.size(); i++) {
-        cleanup_context(_freeContexts[i]);
+
+    for (auto& ctx : contexts) {
+        cleanup_context(ctx);
     }
 }
 
@@ -207,7 +247,7 @@ auto AngelScriptContextManager::RequestContext() -> ptr<AngelScript::asIScriptCo
     _freeContexts.pop_back();
     vec_add_unique_value(_busyContexts, ctx);
 
-    auto restore_to_free {scope_fail([&]() FO_TSA_NO_ANALYSIS noexcept {
+    auto restore_to_free {scope_fail([&]() FO_TSA_REQUIRES(_poolLocker) noexcept {
         vec_remove_unique_value(_busyContexts, ctx);
         vec_add_unique_value(_freeContexts, ctx);
     })};
@@ -229,6 +269,7 @@ auto AngelScriptContextManager::RequestContext() -> ptr<AngelScript::asIScriptCo
         ctx_ext->Root = ctx.get();
     }
 
+    ctx_ext->ExceptionCount = 0;
     ctx_ext->Exception = {};
     ctx_ext->ExecutionSuspended.store(false);
 
@@ -238,7 +279,7 @@ auto AngelScriptContextManager::RequestContext() -> ptr<AngelScript::asIScriptCo
         _contextSetupCallback(ctx, AngelScriptContextSetupReason::Request);
     }
 
-    return ctx;
+    return ctx_ptr;
 }
 
 auto AngelScriptContextManager::GetDiagnostics() const -> Diagnostics
@@ -276,6 +317,7 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
 {
     try {
         function<void(bool)> completion {};
+        nptr<AngelScriptContextExtendedData> ctx_ext {};
         bool success {false};
 
         {
@@ -287,7 +329,7 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
                 return;
             }
 
-            auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
+            ctx_ext = GetAngelScriptContextData(ctx.as_ptr());
             FO_VERIFY_AND_THROW(ctx_ext, "Missing extended script execution context");
 
             if (ctx_ext->Generation.load() != expected_generation) {
@@ -304,7 +346,19 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
                 return;
             }
 
-            FO_AS_VERIFY(ctx->Unprepare());
+            // The reserved context belongs to this function alone until it is back in the pool
+            ctx_ext->ExecutionActive.store(true);
+            success = state == AngelScript::asEXECUTION_FINISHED;
+        }
+
+        ptr<AngelScriptContextExtendedData> reserved_ext {ctx_ext};
+        auto unreserve_on_failure {scope_fail([reserved_ext]() mutable noexcept { reserved_ext->ExecutionActive.store(false); })};
+
+        // This releases the objects of the call, and what their script destructors call asks the pool for contexts
+        FO_AS_VERIFY(ctx->Unprepare());
+
+        {
+            scoped_lock lock {_poolLocker};
 
             auto ctx_holder {refcount_ptr<AngelScript::asIScriptContext>::from_addref(ctx.get())};
 
@@ -312,35 +366,20 @@ void AngelScriptContextManager::ReturnContext(ptr<AngelScript::asIScriptContext>
                 _contextSetupCallback(ctx_holder, AngelScriptContextSetupReason::Return);
             }
 
-            ctx_ext->Parent = nullptr;
-            ctx_ext->Root = nullptr;
-            ctx_ext->Exception = {};
-            ctx_ext->ExecutionSuspended.store(false);
-            ctx_ext->BirthNativeFrameCount = 0;
-            ctx_ext->BirthNativeTruncated = false;
-
-            for (auto& other : _busyContexts) {
-                if (IsSameScriptContext(other, ctx)) {
-                    continue;
-                }
-
-                auto other_ptr {other.as_ptr()};
-                auto other_ext {GetAngelScriptContextData(other_ptr)};
-                FO_VERIFY_AND_THROW(other_ext, "Context extended data is null");
-
-                if (other_ext->Parent == ctx.get()) {
-                    other_ext->Parent.reset();
-                }
-                if (other_ext->Root == ctx.get()) {
-                    other_ext->Root.reset();
-                }
-            }
+            // No other context links here: a call made from this one has returned its context or cut its links by now
+            reserved_ext->Parent = nullptr;
+            reserved_ext->Root = nullptr;
+            reserved_ext->OuterScriptFrames.clear();
+            reserved_ext->Exception = {};
+            reserved_ext->ExecutionSuspended.store(false);
+            reserved_ext->BirthNativeFrameCount = 0;
+            reserved_ext->BirthNativeTruncated = false;
+            reserved_ext->ExecutionActive.store(false);
 
             // Single atomic busy->free move; reserve first so the add cannot half-complete
             vec_remove_unique_value(_busyContexts, ctx_holder);
             vec_add_unique_value(_freeContexts, ctx_holder);
-            success = state == AngelScript::asEXECUTION_FINISHED;
-            completion = std::move(ctx_ext->Completion);
+            completion = std::move(reserved_ext->Completion);
         }
 
         if (completion) {
@@ -473,6 +512,8 @@ auto AngelScriptContextManager::RunContext(ptr<AngelScript::asIScriptContext> ct
             throw ScriptCallException("Can't yield current routine");
         }
 
+        // Another thread may resume the call as soon as it stops being active here, so the links go before that
+        DetachFromOuterContexts(ctx, ctx_ext);
         ctx_ext->ExecutionSuspended.store(true);
         return false;
     }
@@ -539,21 +580,30 @@ auto AngelScriptContextManager::RunContext(ptr<AngelScript::asIScriptContext> ct
 
 void AngelScriptContextManager::SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time)
 {
-    if (ctx->GetState() != AngelScript::asEXECUTION_SUSPENDED) {
-        ctx->Suspend();
+    // Whoever compares or destroys an object goes on at once, on the same context or on one that is not from the pool
+    if (ctx->IsNested() || !GetAngelScriptContextData(ctx)) {
+        throw ScriptCallException("Can't yield in a comparison or a destructor");
     }
 
     FO_VERIFY_AND_THROW(_delayedScheduler, "Missing required delayed scheduler");
     nanotime now {GetGameEngine(_asEngine)->GameTime.GetFrameTime()};
     timespan delay {time > now ? time - now : timespan::zero};
-    _delayedScheduler(delay, [this, ctx]() { ResumeSpecificContext(ctx); });
+    uint64_t ctx_generation {GetContextGeneration(ctx)};
+
+    // The scheduler may refuse, and then the call goes on. A resume that comes before the suspension waits for it
+    _delayedScheduler(delay, [this, ctx, ctx_generation]() { ResumeSpecificContext(ctx, ctx_generation); });
+
+    if (ctx->GetState() != AngelScript::asEXECUTION_SUSPENDED) {
+        ctx->Suspend();
+    }
 }
 
-void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx)
+void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation)
 {
     FO_TRACE_ZONE(Script);
 
-    uint64_t ctx_generation {0};
+    // This thread may never request a context, so the cleanup of the storage that the library keeps for it is registered here too
+    EnsureAngelScriptThreadStorageReleasedOnExit();
 
     {
         scoped_lock lock {_poolLocker};
@@ -567,9 +617,14 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
         auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
         FO_STRONG_ASSERT(ctx_ext, "Missing extended script execution context");
 
+        // A call that asked for the resume and could not yield has ended, and its context may serve another call already
+        if (ctx_ext->Generation.load() != expected_generation) {
+            return;
+        }
+
         if (ctx_ext->ExecutionActive.exchange(true)) {
             FO_STRONG_ASSERT(_delayedScheduler, "Missing required delayed scheduler");
-            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx]() { ResumeSpecificContext(ctx); });
+            _delayedScheduler(ACTIVE_CONTEXT_RESUME_RETRY_DELAY, [this, ctx, expected_generation]() { ResumeSpecificContext(ctx, expected_generation); });
             return;
         }
 
@@ -577,17 +632,42 @@ void AngelScriptContextManager::ResumeSpecificContext(ptr<AngelScript::asIScript
             ctx_ext->ExecutionActive.store(false);
             return;
         }
-
-        ctx_generation = ctx_ext->Generation.load();
     }
 
+    // The call stands on the native stack of this thread from now on, not on that of the thread that made it
+    auto resumed_ext {GetAngelScriptContextData(ctx)};
+    FO_STRONG_ASSERT(resumed_ext, "Missing extended script execution context");
+    stack_trace::capture_native_frames(resumed_ext->BirthNativeFrames, resumed_ext->BirthNativeFrameCount, resumed_ext->BirthNativeTruncated);
+
     try {
-        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, ctx_generation); })};
+        auto return_ctx {scope_exit([&]() noexcept { ReturnContext(ctx, expected_generation); })};
         RunContext(ctx, true, true);
     }
     catch (const std::exception& ex) {
         exceptions::report_and_continue(ex);
     }
+}
+
+static void DetachFromOuterContexts(ptr<AngelScript::asIScriptContext> ctx, ptr<AngelScriptContextExtendedData> ctx_ext) noexcept
+{
+    // A call that was resumed before has no links anymore and keeps the text of its first suspension
+    if (!ctx_ext->Parent) {
+        return;
+    }
+
+    try {
+        VisitScriptStackLayers(ctx_ext->Parent, MAX_OUTER_SCRIPT_FRAMES, [&ctx_ext](stack_trace::script_layer& layer) {
+            for (auto& frame : layer.script_frames) {
+                ctx_ext->OuterScriptFrames.emplace_back(std::move(frame));
+            }
+        });
+    }
+    catch (...) {
+        break_into_debugger();
+    }
+
+    ctx_ext->Parent = nullptr;
+    ctx_ext->Root = ctx;
 }
 
 static auto BuildScriptFrameForContext(ptr<AngelScript::asIScriptContext> ctx, uint32_t stack_level) noexcept -> optional<stack_trace::frame>
@@ -628,6 +708,54 @@ static auto BuildScriptFrameForContext(ptr<AngelScript::asIScriptContext> ctx, u
     }
 }
 
+static void VisitScriptStackLayers(nptr<AngelScript::asIScriptContext> ctx, size_t max_frames, const function<void(stack_trace::script_layer&)>& visitor)
+{
+    size_t frames_left {max_frames};
+
+    while (ctx && frames_left != 0) {
+        auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
+
+        stack_trace::script_layer layer {};
+        size_t frames_count {std::min(numeric_cast<size_t>(ctx->GetCallstackSize()), frames_left)};
+        layer.script_frames.reserve(frames_count);
+        frames_left -= frames_count;
+
+        for (size_t i {0}; i < frames_count; i++) {
+            if (auto frame {BuildScriptFrameForContext(ctx, numeric_cast<uint32_t>(i))}; frame.has_value()) {
+                layer.script_frames.emplace_back(std::move(*frame));
+            }
+        }
+
+        if (ctx_ext) {
+            layer.birth_native_frames = ctx_ext->BirthNativeFrames;
+            layer.birth_native_frame_count = ctx_ext->BirthNativeFrameCount;
+            layer.birth_native_truncated = ctx_ext->BirthNativeTruncated;
+        }
+
+        if (!layer.script_frames.empty() || layer.birth_native_frame_count != 0) {
+            visitor(layer);
+        }
+
+        // The outer stack of a resumed call has no native frames of its own here, so its text comes right after the call
+        if (ctx_ext && !ctx_ext->OuterScriptFrames.empty() && frames_left != 0) {
+            const_span<stack_trace::frame> outer_frames {ctx_ext->OuterScriptFrames};
+            outer_frames = outer_frames.first(std::min(outer_frames.size(), frames_left));
+            frames_left -= outer_frames.size();
+
+            stack_trace::script_layer outer_layer {};
+            outer_layer.script_frames.assign(outer_frames.begin(), outer_frames.end());
+            visitor(outer_layer);
+        }
+
+        if (ctx_ext) {
+            ctx = ctx_ext->Parent;
+        }
+        else {
+            ctx = nullptr;
+        }
+    }
+}
+
 static void CollectScriptStackLayers(const stack_trace::data& st, std::vector<stack_trace::script_layer>& out_layers) noexcept
 {
     ignore_unused(st);
@@ -637,38 +765,7 @@ static void CollectScriptStackLayers(const stack_trace::data& st, std::vector<st
         // Register cleanup before the first access
         EnsureAngelScriptThreadStorageReleasedOnExit();
 
-        auto ctx {make_nptr(AngelScript::asGetActiveContext())};
-
-        while (ctx) {
-            auto ctx_ext {GetAngelScriptContextData(ctx.as_ptr())};
-
-            stack_trace::script_layer layer {};
-            auto callstack_size {ctx->GetCallstackSize()};
-            layer.script_frames.reserve(callstack_size);
-
-            for (AngelScript::asUINT i {0}; i < callstack_size; i++) {
-                if (auto frame {BuildScriptFrameForContext(ctx, numeric_cast<uint32_t>(i))}; frame.has_value()) {
-                    layer.script_frames.emplace_back(std::move(*frame));
-                }
-            }
-
-            if (ctx_ext) {
-                layer.birth_native_frames = ctx_ext->BirthNativeFrames;
-                layer.birth_native_frame_count = ctx_ext->BirthNativeFrameCount;
-                layer.birth_native_truncated = ctx_ext->BirthNativeTruncated;
-            }
-
-            if (!layer.script_frames.empty() || layer.birth_native_frame_count != 0) {
-                out_layers.emplace_back(std::move(layer));
-            }
-
-            if (ctx_ext) {
-                ctx = ctx_ext->Parent;
-            }
-            else {
-                ctx = nullptr;
-            }
-        }
+        VisitScriptStackLayers(AngelScript::asGetActiveContext(), std::numeric_limits<size_t>::max(), [&out_layers](stack_trace::script_layer& layer) { out_layers.emplace_back(std::move(layer)); });
     }
     catch (...) {
         break_into_debugger();
@@ -684,11 +781,22 @@ static void AngelScriptTranslateAppException(AngelScript::asIScriptContext* raw_
     FO_VERIFY_AND_CONTINUE(ctx, "Missing script execution context");
 
     // A context without extended data is not ours (AngelScript runs internal contexts of its own, for example
-    // while a module exit destroys global properties), so there is nothing to record into
+    // while a module exit destroys global properties), so only the text of the exception stays
     auto ctx_ext {GetAngelScriptContextData(ctx)};
 
     if (ctx_ext) {
         ctx_ext->Exception = std::current_exception();
+        return;
+    }
+
+    try {
+        throw;
+    }
+    catch (const std::exception& ex) {
+        ctx->SetException(ex.what());
+    }
+    catch (...) {
+        // The library sets a text of its own
     }
 }
 
@@ -704,17 +812,14 @@ static void AngelScriptException(AngelScript::asIScriptContext* raw_ctx, void* p
     auto backend {GetScriptBackend(as_engine)};
     backend->IncreaseExceptionCounter();
 
-    nptr<AngelScript::asIScriptContext> ctx_iter {ctx};
-
-    while (ctx_iter) {
-        auto ctx_ext {GetAngelScriptContextData(ctx_iter)};
-        FO_VERIFY_AND_THROW(ctx_ext, "Missing extended script execution context");
-        ctx_ext->ExceptionCount++;
-        ctx_iter = ctx_ext->Parent;
-    }
-
     auto ctx_ext {GetAngelScriptContextData(ctx)};
     FO_VERIFY_AND_THROW(ctx_ext, "Missing extended script execution context");
+
+    // Every call around counts the exception too, up to a context that AngelScript runs on its own
+    for (nptr<AngelScriptContextExtendedData> it {ctx_ext}; it; it = GetAngelScriptContextData(it->Parent)) {
+        it->ExceptionCount++;
+    }
+
     std::exception_ptr& ex {ctx_ext->Exception};
 
     if (ex) {

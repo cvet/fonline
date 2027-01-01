@@ -28,11 +28,9 @@ namespace EntityLifecycleTests
         // Plays the client half of the secure channel; the offer waits in the connection until a ServerConnection
         // takes it over, whose answer then opens the channel before any message is written
         explicit TestNetworkConnection(ptr<ServerNetworkSettings> settings) :
-            NetworkServerConnection(settings),
+            NetworkServerConnection(settings, {.Host = "Test"}),
             _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
         {
-            _host = "Test";
-
             vector<uint8_t> offer {};
             _clientChannel.TakeHandshakeOutput(offer);
             ReceiveCallback(offer);
@@ -103,9 +101,16 @@ namespace EntityLifecycleTests
             _sentTrackedMessageCount.store(0, std::memory_order_relaxed);
         }
 
+        // From now on every output fails, as if the transport had broken
+        void Break() noexcept { _isBroken.store(true); }
+
     protected:
         void DispatchImpl() override
         {
+            if (_isBroken.load()) {
+                throw GenericException("Test transport is broken");
+            }
+
             // Held across the pull and the decode, so frames are opened in the order the server sealed them
             scoped_lock locker {_clientChannelLocker};
 
@@ -192,6 +197,7 @@ namespace EntityLifecycleTests
         void DisconnectImpl() override { }
 
     private:
+        std::atomic_bool _isBroken {};
         std::atomic<size_t> _sentPacketCount {};
         std::atomic<size_t> _sentAddCritterCount {};
         std::atomic<size_t> _sentRemoveCritterCount {};

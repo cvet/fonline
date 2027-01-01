@@ -188,7 +188,7 @@ void ApplyImmediateRule(Critter critter)
 }
 ```
 
-Subscriptions are stored on the entity that owns the event. `Entity::MarkAsDestroyed()` clears all of that entity's event callbacks and time-event records before marking it destroyed. Server managers additionally cancel scheduled time-event jobs before final entity destruction.
+Subscriptions are stored on the entity that owns the event. `Entity::MarkAsDestroyed()` first marks the entity destroyed, so that it refuses new subscriptions, and then clears all of its event callbacks and time-event records. Server managers additionally cancel scheduled time-event jobs before final entity destruction.
 
 Explicitly unsubscribe when behavior must stop before the owner is destroyed, when replacing a callback, or when a long-lived global owner should release a project object. Do not maintain a second project-wide registry solely to unsubscribe ordinary entity callbacks during destruction; that duplicates engine lifetime ownership and creates another source of stale handles.
 
@@ -208,41 +208,67 @@ A value-transforming property setter runs before storage: it receives the propos
 
 Engine properties accept post-set reactions only. The engine stores them together with derived engine state, such as a critter's hex and its map field, so registering a transforming setter for one throws `Engine property accepts post-setters only`. A reaction that needs the transition reads the new value in a post-set handler; project-declared properties keep transforming setters.
 
+On the server the engine saves a new value before the script reactions run. It also sends the value to clients before them; only the value of an item property goes out after them. For every entity except an item, a reaction is therefore too late to correct the value or to hide the entity: the first value is already on its way to the clients. Correct the value in a transforming setter, and hide the entity before you write a property with the `PublicSync` flag. On the client the reactions of the engine run first as well, before those that scripts add while their modules are initialized.
+
+The callbacks of one property run from the newest registration to the oldest. When one of them destroys the entity, the later ones do not run. If it was a transforming setter, nothing is stored and the write throws `Property setter destroyed the entity before the value was stored`; the write of a virtual property ends without an error, because it stores nothing. If it was a post-set reaction, the value stays stored and the writer gets no error.
+
 The ID lists that the engine maintains accept no script callbacks at all: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry. The engine writes them in the middle of a move, a persistence change or a destruction, where a callback could move or destroy the same entities. A subscription throws `Property does not accept post-setters`. React to an event of the change instead, such as `Game.OnMapCritterIn`, `Game.OnMapCritterOut`, `Game.OnCritterItemMoved`, `Game.OnItemInit` or `Game.OnItemFinish`.
 
 Managed callbacks resolve component enum identifiers to exact dotted metadata names: `ItemProperty.Component_Value` selects `Component.Value`. Getters, transforming setters and sync/async post-set callbacks share this rule. Flat names retain underscores unchanged.
 
-### Property callbacks that cannot destroy entities
+### Property callbacks that cannot change the world
 
-A callback that the engine runs inside its own operation cannot destroy server entities. This covers the reactions to a
-property that native code writes, the getters of virtual properties, the property and prototype migrators, the server
-visibility hooks and the `gag` callbacks of path search. A destruction there throws
-`Entities cannot be destroyed while the engine writes a property or asks a predicate, do it from an event or a time event`
-into the callback, before anything has changed. Destroy the entity from an event, or start a time event and destroy it
-there.
+A callback that the engine runs inside its own operation leaves the world alone. Such callbacks are
 
-A reaction to a property that a script writes has no such limit. It may destroy the owner, so the script that wrote the
-property checks the entity again before it continues.
+- setters and post-set reactions of a property that native code writes;
+- getters of virtual properties;
+- property and prototype migrators;
+- the server visibility hooks and the `gag` callbacks of path search and of the search for an item on a hex;
+- script code that the engine calls while it converts a value or describes an exception, such as `ToString` or a
+  collection class;
+- destructors of AngelScript classes, because one runs wherever the last handle of its object goes;
+- `opCmp` and `opEquals` of AngelScript classes when an `array` or a `dict` compares its elements;
+- destructors of the objects that a native C++ callback has captured and of the module state of a native module.
+
+Such a callback may read and write properties, start and stop movements, call clients and use `Game.Lock()`, but it cannot
+
+- create, load, unload, move or destroy server entities, attach critters or connect a player with a critter;
+- add, remove, load or unload static items of a map, or generate map content;
+- lock an entity that the calling code has not covered, or give the locks of the thread away with
+  `Game.SyncYield()`.
+
+The attempt throws `WorldChangeBanException` into the callback before anything has changed. Do this work from an event, or
+start a time event and do it there.
+
+The setters and reactions of a property that a script or a client writes have no such limit, unless that script itself runs
+in one of the callbacks above. They may destroy the owner, so the script that wrote the property checks the entity again
+before it continues.
+
+While a script writes a property of `Game`, the setters and reactions of that property run under the lock of `Game`. They
+cannot wait for entity locks: `Game.Sync`, `Game.SyncWiden` and `Game.SyncYield` throw. For the same reason they cannot
+destroy or unload a critter, destroy or regenerate a map or destroy a location. Start a time event and do it there.
+
+An exception from a setter or a reaction reaches the script that writes the property. When a client writes it, the server only
+reports the exception: after a failed setter the value is not stored, and after a failed reaction the ones behind it do not
+run. When the engine itself writes it, the exception is reported, the value is stored and the operation of the engine goes on.
 
 ### Persistence property callbacks
 
 `MakePersistent` changes `ExplicitlyPersistent` through the normal property
 setter before recursively updating the entity graph's persistence. The write comes
-from native code, so a post-set reaction may relocate the root entity but cannot
-destroy it or its map. The native owner validates current entity access before
-entering either recursive persistence pass.
+from native code, so a post-set reaction can neither move nor destroy the entity,
+its content or its map.
 
 A request for an entity that is already being destroyed or unloaded, for example
 from `Game.OnCritterFinish` or `Game.OnCritterUnload`, is rejected before
 `ExplicitlyPersistent` changes. Change persistence before destroying or unloading
 the entity.
 
-A surviving relocation is not itself a failure. The operation can continue on
-the live entity under the caller's valid current cover; it does not acquire an
-omitted lock. This is a `Basic` exception guarantee: a failure does not roll back
-the property change or valid callback effects, including relocation.
-Recheck lifetime, current parent links and required cover before continuing or
-retrying; a retained handle is not proof that the original entity graph survived.
+An exception from such a reaction is reported and does not stop the operation. A
+failure of the database leaves it unfinished. This is a `Basic` exception
+guarantee: the property keeps its new value, and records that were already
+written or deleted stay so. Call `MakePersistent` again with the wanted state;
+the work that is already done is not repeated.
 
 ### Persistence preload boundary
 
@@ -329,6 +355,8 @@ void RefreshLater(Critter critter)
 
 When `Yield` runs, AngelScript suspends the active context and schedules `ResumeSpecificContext()` for the requested game-frame time. The script stack and local handles remain in that context. The native call that was executing the context returns as suspended.
 
+The resumed call has no caller on the stack any more. A stack trace that is taken after the resume still names the callers as they stood at the first `Yield`, at most the 32 innermost script frames. A debugger step out of the resumed function ends with that call and does not return to its former caller.
+
 The two runtime sides resume differently:
 
 - **Client:** delayed callbacks are processed from a snapshot of callbacks that were already due at the start of the current main-loop pass. `Yield(0)` therefore resumes on the next pass, after the loop can process network and input work.
@@ -366,6 +394,12 @@ Server callbacks can run concurrently. The engine validates authoritative entity
 - `Game.SyncRelease()` releases both the entity cover and any singleton lock entries held by the current script execution scope.
 
 `Game.Sync(...)` carries `[[Async]]`, so the marker propagates through its direct script callers even when acquisition completes without suspending the AngelScript context.
+
+A call that has to wait for a lock gives away all locks of the current thread while it waits, including those of the script or engine code that called the handler. `Game.SyncYield()` does this every time. When the call returns, the calling code has its locks again, but meanwhile another thread may have changed, moved or destroyed any of these entities. After `Game.Sync`, `Game.SyncWiden` or `Game.SyncYield`, check again every entity that you knew before. Do the same after an operation that runs handlers, such as an event, a property write or a move: a handler may have waited or changed the world itself.
+
+To write a property of an item in an inventory or a container, it is enough to cover the item. Two cases need more. Cover the critter too when the item is in a slot that other players see and the property has the `PublicSync` flag or is `Hidden`. Cover the map for an item on a hex when the property has the `PublicSync` flag or is one of `Hidden`, `NoBlock`, `ShootThru`, `IsGag`, `IsTrigger`, `PicMap` and `MultihexLines`. Without that cover the write throws, but the new value is already stored and saved.
+
+`Critter.IsSee`, `Critter.GetVisibilityMode` and `Game.DbHasEntity` need no cover of their argument.
 
 ### Registry handles and filtered critter scans
 
@@ -424,9 +458,13 @@ Offline stored-record login has no existing runtime player to add. It enters wit
 
 A static-item trigger callback runs synchronously inside the critter's walking step, where the critter and the walking map are covered but the destination's location is not. Do not call `TransferToMap` from the trigger itself: start an `[[Async]]` critter time event from it and transfer there, under a cover built as above.
 
+The transfer runs the leave events before the critter moves and the enter events after it. When a handler destroys or unloads the critter, the call ends without an exception, so check the critter before you continue. A handler cannot transfer the critter again: `Critter.MapTransfersLocked` is true until the call ends, and another transfer throws. Start a time event and transfer there.
+
 ### `Game.Lock` is separate
 
 `Game.Lock()` acquires the global `Game` singleton lock in a separate, recursive bucket. Pair it with `Game.Unlock()` and keep the critical section small. The entity cover is unchanged by `Game.Unlock()`.
+
+The lock protects the entities that `Game` itself holds. Take it before a script creates, lists, reads, changes or destroys them; without it the call throws `Game data access without the Game lock`. A property of `Game` needs no lock in the script, because the engine takes it around each single read and write. Take it when two properties have to agree.
 
 Do not call `Game.Sync(...)` while `Game.Lock()` is held. The engine rejects that order to prevent a singleton/entity lock cycle. `Game.SyncRelease()` drains both buckets, including unmatched recursive singleton entries, but that teardown behavior is a safety boundary rather than a recommended substitute for balanced `Lock`/`Unlock` calls.
 
@@ -455,7 +493,7 @@ and group dependencies. `ValidateEntityAccess` validates that package;
 `EnsureEntitySynced` retains an already-covered entity's own lock idempotently.
 Repeated calls, loops, catch handlers and recursion have no call-count limit.
 
-Retention adds the own lock and required ancestor marks as one address-ordered,
+Retention adds the own lock, that of the auto-widen partner and required ancestor marks as one address-ordered,
 all-or-nothing state-mutex transaction. It never releases/reacquires the caller's
 cover or parks on an entity lock. A transient acquire/release window retries the
 whole batch through `BackoffBeforeSyncRetry`, retaining no partial batch across
@@ -469,7 +507,8 @@ Fresh parentless entities use a separate private trusted capture before publicat
 that boundary does not authorize discovery of existing dependencies. Native callees
 must not repair missing cover with `SyncEntity` / `SyncEntities`. The explicit script
 primitives `Game.Sync`, `Game.SyncRelease`, `Game.Lock` and `Game.Unlock` are exceptions
-because synchronization is their visible purpose. `Server.SingleThreadedLogic`
+because synchronization is their visible purpose. The engine itself locks the
+spectators of a map that it destroys, so the caller does not cover them. `Server.SingleThreadedLogic`
 bypasses the cover model on its single logic worker. This is a backend-neutral
 contract, not a project workaround or an AngelScript-only rule.
 `BuildTools/native_safety_audit.py sync-scope` reports a script export whose
@@ -531,6 +570,8 @@ Entity destruction and runtime shutdown are related but distinct:
 - `ManagedScriptBackend` stops accepting work, drains and rejects pending scheduler entries in owner order, releases managed handles and its backend load scope, and leaves process-wide Mono shutdown to `ManagedRuntime`. Backend-scoped assemblies are isolated by `ManagedLoadContextHost`; do not use process-global static state as a substitute for an engine-instance owner.
 - `NativeScriptBackend` calls the shutdown entry of its library, which releases the module state and captured references of that engine. The library itself stays loaded until the process exits.
 
+While a server runs, AngelScript searches for cyclic garbage only at one place. The search reads what every script may change, so the synchronization job of the server pauses the workers for it. It does so when the collector tracks twice as many objects as after the last search, at 1000 objects at the earliest, or when a script has called `RunScriptGC()`, which returns before the search. Objects without cycles do not wait for it: they end with their last handle. On a client and during the start the library searches at the end of script calls.
+
 The garbage-collection stop condition is **empty or stable**, not always empty. A stable live set can contain unreclaimable survivors, which shutdown reports for diagnosis before continuing its ordered teardown.
 
 These bullets do not define one total order that interleaves client/server entity cleanup with the backend-internal module and garbage-collection stages. Follow each owning shutdown sequence independently unless the runtime source establishes a cross-owner ordering edge.
@@ -544,6 +585,8 @@ Script expression temporaries, returned object handles, delegates, arrays, and d
 A suspended continuation can outlive the gameplay assumptions under which it started. On resumption, a destroyed handle must be treated as invalid even if the local variable is still non-null at the script-language level; the normal entity access guard is expected to reject destroyed access. Prefer explicit resolution and nullable narrowing where destruction is a normal outcome.
 
 A player's critter outlives its map: destroying the map moves the critter off it. While that critter is being transferred or its view is being updated (`Critter.MapTransfersLocked`), it cannot be moved, so `Game.DestroyMap`, `Game.DestroyLocation` and `Map.Regenerate` throw before they change anything. In a handler such as `OnMapCritterIn` start a time event and destroy the map there.
+
+`Game.MoveItem` throws before it changes anything when the item or its new holder is being destroyed. The move runs handlers, which may destroy the item or the new holder or put the item elsewhere. The call then returns null, but it throws when a handler does so in the `Game.OnCritterItemMoved` event that reports the arrival at the new critter. If the new holder is destroyed before the item arrives, the item stays without a holder: move it somewhere else or destroy it. A call that creates an item throws `Item destroyed during init` when a handler destroys the item in its init events.
 
 ### Client destruction happens between script calls
 

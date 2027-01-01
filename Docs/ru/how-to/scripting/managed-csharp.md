@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"e7f60f497e12afe313ac00e357c226b324dd35a90ada7045fd5118cb3ad87122"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"cf32604f415f3aea2e668c6344736a343b55cde77c1088ccd3edcfc9d38258b3"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -208,7 +208,7 @@ Synchronous native-result callbacks и module initialization использую�
 
 Контракт server cover не зависит от backend: script caller должен покрыть все существующие сущности, которые native call graph может читать или изменять. `await` завершает прежний cover; перед повторным использованием заново найдите или проверьте сохранённую сущность и снова получите cover.
 
-Нативный bridge проверяет managed entity receiver до вызова экспортированного instance method или события через оба ABI; подписка на событие также проверяет target. Поэтому uncovered receiver сообщает ошибку cover на границе скрипта, а не доходит до `noexcept` accessor свойства с завершением процесса. Проверка не приобретает cover: caller по-прежнему должен выполнить объявленные требования.
+Нативный bridge проверяет managed entity receiver до вызова экспортированного instance method или события через оба ABI; подписка на событие также проверяет target. Поэтому uncovered receiver сообщает ошибку cover на границе скрипта: нативный код за ней полагается на cover и сам ничего не проверяет. Проверка не приобретает cover: caller по-прежнему должен выполнить объявленные требования.
 
 `Game.IsEntityLocked` принимает удерживаемые уничтоженные handle через bridge, сохраняя `Sync.IsUnavailable` при гонке без приобретения cover. Обычные native-вызовы отклоняют уничтоженные скалярные сущности.
 
@@ -246,7 +246,9 @@ Bridge преобразует поддерживаемые primitives, enums, st
 
 Managed `FOnline.any` — value type с текстовым представлением Engine `any_t`, не `object` и не `string`. Преобразование в него неявно для поддерживаемых primitives, strings, enums и generated value structs; обратное преобразование явно и отклоняет неверный или выходящий за диапазон текст. Пустой текст читается как zero/false/empty text, числовое значение enum проверяется по диапазону базового типа, а numeric read принимает суффикс `f` в нижнем регистре. `ToEnum<T>()` принимает qualified member, простое имя или число. Equality сравнивает текст; `IsEmpty` проверяет пустоту. Используйте explicit operators, а не `System.Convert`/`IConvertible`. Collections используют `List<any>` и `Dictionary<K, any>`, а generated `GetAsAny`/`SetAsAny` обслуживают properties. Изменение этого представления требует совместного обновления native ABI и baked assemblies.
 
-Записи managed script properties через unboxed, fixed-list и converting paths идут через `Properties::SetValue`: сначала validation/clamping, неизменившиеся bytes завершают запись, и только изменение вызывает setters/post-setters (persistence и client sync). `SetValueFromData` служит для применения полученных по сети данных, не для script assignment.
+Каждая запись свойства из managed-скрипта проходит одни и те же шаги. Bridge преобразует значение, а затем на сервере проверяет, что поток покрывает сущность. Engine проверяет значение, приводит его к допустимому диапазону и на этом останавливается, если оно равно хранимому. Изменившееся значение проходит через преобразующие setters и записывается. Затем Engine сохраняет и отправляет его согласно флагам свойства, и выполняются скриптовые реакции после записи; их порядок описан в разделе [«Преобразование свойства и реакция после записи»](lifecycle-and-concurrency.md#преобразование-свойства-и-реакция-после-записи). У виртуального свойства нет хранимого значения, поэтому каждая запись вызывает его setters. `SetValueFromData` служит для применения полученных по сети данных, не для script assignment.
+
+Преобразование значения и описание исключения могут выполнить скриптовый код, например класс коллекции или `ToString`. На сервере такой код [не может менять мир](lifecycle-and-concurrency.md#обработчики-свойств-которым-нельзя-менять-мир): создавать, перемещать и уничтожать сущности и ждать их блокировок.
 
 Типизированные getter/setter callbacks отображают `ItemProperty.Weapon_UseMode` в `Weapon.UseMode`, сохраняя обычные подчёркивания, значения enum и хранимые IDs. Не выводите имена заменой подчёркиваний в `ToString()`.
 

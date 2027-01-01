@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"2e19e099bd67498573c4ad3c0e9caf78b9420596213bc23992a15d26a5a200c3"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"7c31b9e0294b9d4e9f8f762f13e65021920f4c6ae0d7fa3e8e0c33dac4ce0ea0"} -->
 
 # Команды вспомогательных CLI
 
@@ -1220,7 +1220,7 @@ positional arguments:
     local-variables     Find redundant top-level const locals (clang-query) and use-after-move (clang-tidy).
     explicit-local-types
                         Find auto locals whose deduced type is a simple explicit type (clang-query).
-    entity-lifetime     Prove that server code does not use entities that scripts may have destroyed (libclang).
+    entity-lifetime     Prove that server code uses entities only under their locks and while they live (libclang).
 
 options:
   -h, --help            show this help message and exit
@@ -1604,7 +1604,7 @@ options:
 <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-e68fdbb2c5"></a>
 ### `entity-lifetime`
 
-Доказать, что серверный код не использует сущности, которые могли уничтожить скрипты (libclang).
+Доказать, что серверный код обращается к сущностям только под их блокировками и пока они живы (libclang).
 
 Stable ID: `helper-cli.native-source-audit.command.entity-lifetime`
 
@@ -1630,7 +1630,7 @@ usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE]
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.libclang</code> | <code>--libclang</code> | <code>option</code> | нет | <code>1</code> | - | - | Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling</code> | <code>--require-tooling</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.mode</code> | <code>--mode</code> | <code>option</code> | нет | <code>1</code> | <code>check</code>, <code>report</code>, <code>apply</code> | <code>check</code> | check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.self_check</code> | <code>--self-check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Дополнительно убрать существующие проверки на уничтожение по одной и сообщить о тех, пропажу которых аудит не заметил; его файлы --report и --emit-baseline получают суффикс -self-check. |
+| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.self_check</code> | <code>--self-check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файлы --report и --emit-baseline получают суффикс -self-check. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern</code> | <code>--unit-pattern</code> | <code>option</code> | нет | <code>1</code> | - | - | Читать только файлы, чей отображаемый путь соответствует этому регулярному выражению; остальные файлы заменяют объявленные отметки. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.jobs</code> | <code>--jobs</code> | <code>option</code> | нет | <code>1</code> | - | <code>4</code> | Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-timeout-b7c5e37053"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>900</code> | Число секунд на один файл (по умолчанию 900). |
@@ -1642,7 +1642,7 @@ usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE]
                                               [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE] [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check]
                                               [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]
 
-Parse the sources that handle server entities with libclang and report entities used after a call that can run scripts without a new IsDestroyed() check.
+Parse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.
 
 options:
   -h, --help            show this help message and exit
@@ -1665,7 +1665,7 @@ options:
   --require-tooling     Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.
   --mode {check,report,apply}
                         check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.
-  --self-check          Also remove the existing destruction checks one at a time and report the ones whose removal goes unnoticed; its --report and --emit-baseline files get the suffix -self-check.
+  --self-check          Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check.
   --unit-pattern UNIT_PATTERN
                         Only read files whose display path matches this regex; the declared marks stand in for the other files.
   --jobs JOBS           Files parsed in parallel, up to 700 MB each (default: 4).

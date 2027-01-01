@@ -535,7 +535,7 @@ void ModelSpriteFactory::DrawModelToAtlas(ptr<ModelSprite> model_spr)
     bool detailed {quality == MODEL_SPRITE_LEVEL_DETAIL && render_frame_size.width <= max_logical_frame.width / 2 && render_frame_size.height <= max_logical_frame.height / 2};
     int32_t samples {detailed ? 4 : (quality == MODEL_SPRITE_LEVEL_LOW ? 1 : ModelInstance::FRAME_SCALE)};
     isize32 frame_size {render_frame_size.width * samples, render_frame_size.height * samples};
-    FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, samples, AppRender::MAX_ATLAS_WIDTH, AppRender::MAX_ATLAS_HEIGHT);
+    FO_VERIFY_AND_THROW(frame_size.width <= AppRender::MAX_ATLAS_WIDTH && frame_size.height <= AppRender::MAX_ATLAS_HEIGHT, "Model sprite frame exceeds the device texture limit", frame_size.width, frame_size.height, render_frame_size.width, render_frame_size.height, samples, AppRender::MAX_ATLAS_WIDTH.load(), AppRender::MAX_ATLAS_HEIGHT.load());
 
     // Every actor advances its own pose and events. Only an identical completed frame can skip the GPU passes
     ptr<RenderTarget> rt_model {[&]() -> ptr<RenderTarget> {

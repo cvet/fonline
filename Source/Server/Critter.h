@@ -37,6 +37,8 @@ public:
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() const noexcept -> nptr<const Player>;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() noexcept -> nptr<Player>;
     [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
+    // The players whose critters see this one, pinned because its lock does not cover them
+    [[nodiscard]] auto GetObserverPlayers() const -> vector<refcount_ptr<Player>>;
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
     [[nodiscard]] auto GetOfflineTime() const -> timespan;
@@ -50,9 +52,12 @@ public:
     [[nodiscard]] auto GetVisibleItems() const noexcept -> const unordered_set<ident_t>&;
     [[nodiscard]] auto IsSeeItem(ident_t item_id) const noexcept -> bool;
     [[nodiscard]] auto IsSeeCritter(ident_t cr_id) const -> bool;
-    [[nodiscard]] auto GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter>;
-    [[nodiscard]] auto GetCritters(CritterSeeType see_type, CritterFindType find_type) -> vector<ptr<Critter>>;
-    [[nodiscard]] auto GetOffMapGroup() -> vector<ptr<Critter>>;
+    // The members of an off-map group have no common lock, so what may name one of them is pinned
+    [[nodiscard]] auto GetCritter(ident_t cr_id, CritterSeeType see_type) -> refcount_nptr<Critter>;
+    [[nodiscard]] auto GetCritters(CritterSeeType see_type, CritterFindType find_type) -> vector<refcount_ptr<Critter>>;
+    [[nodiscard]] auto GetOffMapGroup() -> vector<refcount_ptr<Critter>>;
+    // The visible critters of the map alone, which its lock covers
+    [[nodiscard]] auto GetCrittersOnMap(CritterSeeType see_type, CritterFindType find_type) -> vector<ptr<Critter>>;
     [[nodiscard]] auto GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>;
     [[nodiscard]] auto GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&;
     [[nodiscard]] auto IsMoving() const noexcept -> bool;
@@ -72,11 +77,13 @@ public:
     [[nodiscard]] auto GetAttachmentRevision() const noexcept -> uint64_t { return _attachmentRevision; }
     [[nodiscard]] auto IsPlayerMovementOwner(ptr<const Player> player) const -> bool;
     [[nodiscard]] auto IsMapTransfersLocked() const noexcept -> bool;
+    // Changes with every lock, so whoever holds one learns that somebody has locked the transfers over it
+    [[nodiscard]] auto GetMapTransfersLockRevision() const noexcept -> uint32_t { return _mapTransfersLockRevision; }
     [[nodiscard]] auto HasAttachedCritters() const noexcept -> bool;
-    [[nodiscard]] auto GetAttachedCritters() noexcept -> span<ptr<Critter>>;
-    [[nodiscard]] auto GetAttachedCritters() const noexcept -> const_span<ptr<Critter>>;
+    [[nodiscard]] auto GetAttachedCritters() noexcept -> span<refcount_ptr<Critter>>;
+    [[nodiscard]] auto GetAttachedCritters() const noexcept -> const_span<refcount_ptr<Critter>>;
 
-    auto AddVisibleCritter(ptr<Critter> cr, CritterVisibilityMode mode) -> bool;
+    FO_LTA_BEFORE_DESTRUCTION auto AddVisibleCritter(ptr<Critter> cr, CritterVisibilityMode mode) -> bool;
     auto GetVisibleCritterMode(ident_t cr_id) const noexcept -> CritterVisibilityMode;
     void SetVisibleCritterMode(ident_t cr_id, CritterVisibilityMode mode) noexcept;
     auto RemoveVisibleCritter(ptr<Critter> cr) -> bool;
@@ -85,48 +92,51 @@ public:
     auto CheckVisibleItem(ident_t item_id) const noexcept -> bool;
     auto CanSeeItemOnMap(ptr<const Item> item) const -> bool;
 
-    void MarkIsForPlayer();
+    FO_LTA_BEFORE_DESTRUCTION void MarkIsForPlayer();
     void UnmarkIsForPlayer();
-    void SetMoving(refcount_ptr<MovingContext> moving);
-    void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
+    FO_LTA_BEFORE_DESTRUCTION void SetMoving(refcount_ptr<MovingContext> moving);
+    FO_LTA_BEFORE_DESTRUCTION void MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift);
     void StopMoving(MovingState reason = MovingState::Stopped);
     void SetReservedMoveDestination(optional<mpos> hex);
-    void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
+    FO_LTA_BEFORE_DESTRUCTION void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
     void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
-    void AttachToCritter(ptr<Critter> cr);
+    FO_LTA_BEFORE_DESTRUCTION void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
+    // Outside of a map nothing that covers a critter covers the others of its attachment, so whoever ends one takes the locks
+    // of all of them before anything changes
+    void EnsureAttachmentSynced();
     FO_LTA_RUNS_SCRIPTS void MoveAttachedCritters();
-    void AddAttachedCritter(ptr<Critter> cr);
+    FO_LTA_BEFORE_DESTRUCTION void AddAttachedCritter(ptr<Critter> cr);
     void RemoveAttachedCritter(ptr<Critter> cr);
     void ClearVisibleEnitites();
-    void SetItem(ptr<Item> item);
+    FO_LTA_BEFORE_DESTRUCTION void SetItem(FO_LTA_BEFORE_DESTRUCTION ptr<Item> item);
     void RemoveItem(ptr<Item> item);
     void ChangeDir(mdir dir);
     void LockMapTransfers() noexcept;
-    void UnlockMapTransfers() noexcept;
+    FO_LTA_ACCEPTS_DESTROYED void UnlockMapTransfers() noexcept;
     void ClearAllAssociations() noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
-    void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
+    FO_LTA_BEFORE_DESTRUCTION void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
     void Broadcast_Dir();
     void Broadcast_Teleport(mpos to_hex);
 
-    void SendAndBroadcast(nptr<const Player> ignore_player, FO_LTA_NO_SCRIPTS const function<void(ptr<Player>)>& player_callback);
+    void SendAndBroadcast(nptr<const Player> ignore_player, FO_LTA_NO_SCRIPTS FO_LTA_ACCEPTS_DESTROYED const function<void(ptr<Player>)>& player_callback);
     void SendAndBroadcast_Moving();
     // A previous slot equal to the item's current one refreshes the public inventory without reporting a move
     void SendAndBroadcast_MoveItem(nptr<const Item> item, CritterItemSlot prev_slot);
-    void SendAndBroadcast_Attachments();
+    FO_LTA_BEFORE_DESTRUCTION void SendAndBroadcast_Attachments();
 
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
     void Send_Moving(ptr<const Critter> from_cr);
     void Send_MovingSpeed(ptr<const Critter> from_cr);
     void Send_Dir(ptr<const Critter> from_cr);
     void Send_AddCritter(ptr<const Critter> cr);
-    void Send_RemoveCritter(ptr<const Critter> cr);
+    void Send_RemoveCritter(FO_LTA_ACCEPTS_DESTROYED ptr<const Critter> cr);
     void Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilityMode mode);
     void Send_LoadMap(nptr<const Map> map);
     void Send_AddItemOnMap(ptr<const Item> item);
-    void Send_RemoveItemFromMap(ptr<const Item> item);
+    void Send_RemoveItemFromMap(FO_LTA_ACCEPTS_DESTROYED ptr<const Item> item);
     void Send_ChosenAddItem(ptr<const Item> item);
     void Send_ChosenRemoveItem(ptr<const Item> item);
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
@@ -162,6 +172,7 @@ public:
 private:
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
     auto GetBroadcastRecipients(nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
+    void UnlinkPlayer(ptr<Player> player) noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
     void RefreshMapMoveDestinations();
 
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
@@ -182,19 +193,20 @@ private:
     // A script-owned move destination that the map index reports beside the end hex of the active movement
     optional<mpos> _reservedMoveDestination {};
     mutable atomic_mutex _playerLinkLocker {};
-    std::atomic<Player*> _player {};
+    FO_LTA_PROVIDES_COVER std::atomic<Player*> _player {};
     nanotime _playerDetachTime {};
-    vector<ptr<Critter>> _attachedCritters {};
-    vector<ptr<Item>> _invItems {};
-    vector<ptr<Critter>> _visibleCrWhoSeeMe {};
-    vector<ptr<Critter>> _visibleCr {};
-    unordered_map<ident_t, ptr<Critter>> _visibleCrWhoSeeMeMap {};
-    unordered_map<ident_t, ptr<Critter>> _visibleCrMap {};
+    vector<refcount_ptr<Critter>> _attachedCritters {};
+    FO_LTA_PROVIDES_COVER vector<ptr<Item>> _invItems {};
+    FO_LTA_HOLDER_COVER vector<ptr<Critter>> _visibleCrWhoSeeMe {};
+    FO_LTA_HOLDER_COVER vector<ptr<Critter>> _visibleCr {};
+    FO_LTA_HOLDER_COVER unordered_map<ident_t, ptr<Critter>> _visibleCrWhoSeeMeMap {};
+    FO_LTA_HOLDER_COVER unordered_map<ident_t, ptr<Critter>> _visibleCrMap {};
     unordered_map<ident_t, CritterVisibilityMode> _visibleCrModes {};
     unordered_set<ident_t> _visibleItems {};
     shared_ptr<OffMapGroup> _offMapGroup {};
     int32_t _lockMapTransfers {};
-    EntityLock _ownedLock {};
+    uint32_t _mapTransfersLockRevision {};
+    EntityLock _ownedLock {this};
 };
 
 // Members are separate entity-lock roots, so a join under one member's cover races a read under another's and
@@ -209,8 +221,9 @@ public:
     auto operator=(OffMapGroup&&) noexcept = delete;
     ~OffMapGroup() = default;
 
-    [[nodiscard]] auto GetMembers() const -> vector<ptr<Critter>>;
+    [[nodiscard]] auto GetMembers() const -> vector<refcount_ptr<Critter>>;
     [[nodiscard]] auto GetMemberIds(uint64_t& revision) const -> vector<ident_t>;
+    [[nodiscard]] auto GetMemberPlayers(ptr<const Critter> except_cr) const -> vector<refcount_ptr<Player>>;
 
     void AddMember(ptr<Critter> cr, uint64_t revision);
     void RemoveMember(ptr<Critter> cr, uint64_t revision);
@@ -219,7 +232,7 @@ public:
 private:
     // Declared before the state it guards so it outlives it
     mutable shared_mutex _lock {};
-    vector<ptr<Critter>> _members FO_TSA_GUARDED_BY(_lock) {};
+    vector<refcount_ptr<Critter>> _members FO_TSA_GUARDED_BY(_lock) {};
     uint64_t _revision FO_TSA_GUARDED_BY(_lock) {};
 };
 

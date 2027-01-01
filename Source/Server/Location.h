@@ -15,7 +15,7 @@ FO_BEGIN_NAMESPACE
 class Map;
 class Location;
 
-class Location final : public ServerEntity, public EntityWithProto, public LocationProperties
+class FO_LTA_FIXED_HOLDER Location final : public ServerEntity, public EntityWithProto, public LocationProperties
 {
 public:
     Location() = delete;
@@ -37,8 +37,8 @@ public:
     [[nodiscard]] auto GetMapByPid(hstring map_pid) noexcept -> nptr<Map>;
     [[nodiscard]] auto GetMapIndex(hstring map_pid) const -> size_t;
 
-    void RestoreMap(ptr<Map> map);
-    void AddMap(ptr<Map> map);
+    FO_LTA_BEFORE_DESTRUCTION void RestoreMap(ptr<Map> map);
+    FO_LTA_BEFORE_DESTRUCTION void AddMap(ptr<Map> map);
     void RemoveMap(ptr<Map> map);
     void ClearAllAssociations() noexcept;
 
@@ -53,8 +53,8 @@ public:
     FO_ENTITY_EVENT(OnMapRemoved, ptr<Map> /*map*/);
 
 private:
-    vector<refcount_ptr<Map>> _locMaps {};
-    EntityLock _ownedLock {};
+    FO_LTA_PROVIDES_COVER vector<refcount_ptr<Map>> _locMaps {};
+    EntityLock _ownedLock {this};
 };
 
 FO_END_NAMESPACE

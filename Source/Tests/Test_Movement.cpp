@@ -397,4 +397,42 @@ TEST_CASE("MovingContextFastForward")
     CHECK_THROWS(moving->FastForward(std::chrono::milliseconds {-1}));
 }
 
+TEST_CASE("MovingContextSnapshotIsIndependent")
+{
+    auto moving {MakeMovingContext()};
+    moving->SetBlockHexes(mpos {21, 20}, mpos {22, 20});
+    moving->SetLeaseTime(std::chrono::milliseconds {400}, MakeTimePoint(0));
+    moving->UpdateCurrentTime(MakeTimePoint(100));
+
+    auto snapshot {moving->MakeSnapshot()};
+    ptr<const MovingContext> read_only_snapshot {snapshot};
+
+    CHECK(snapshot != moving);
+    CHECK(read_only_snapshot->GetMapSize() == moving->GetMapSize());
+    CHECK(read_only_snapshot->GetSpeed() == moving->GetSpeed());
+    CHECK(std::ranges::equal(read_only_snapshot->GetSteps(), moving->GetSteps()));
+    CHECK(std::ranges::equal(read_only_snapshot->GetControlSteps(), moving->GetControlSteps()));
+    CHECK(read_only_snapshot->GetStartHex() == moving->GetStartHex());
+    CHECK(read_only_snapshot->GetEndHex() == moving->GetEndHex());
+    CHECK(read_only_snapshot->GetStartHexOffset() == moving->GetStartHexOffset());
+    CHECK(read_only_snapshot->GetEndHexOffset() == moving->GetEndHexOffset());
+    CHECK(read_only_snapshot->GetPreBlockHex() == mpos {21, 20});
+    CHECK(read_only_snapshot->GetBlockHex() == mpos {22, 20});
+    CHECK(read_only_snapshot->GetWholeTime() == moving->GetWholeTime());
+    CHECK(read_only_snapshot->GetWholeDist() == moving->GetWholeDist());
+    CHECK(read_only_snapshot->GetElapsedTime() == moving->GetElapsedTime());
+    CHECK(read_only_snapshot->GetLeaseTime() == moving->GetLeaseTime());
+    CHECK(read_only_snapshot->GetRuntimeElapsedTime(MakeTimePoint(200)) == moving->GetRuntimeElapsedTime(MakeTimePoint(200)));
+
+    timespan elapsed_before {moving->GetElapsedTime()};
+    moving->UpdateCurrentTime(MakeTimePoint(300));
+    moving->ChangeSpeed(TEST_SPEED * 2, MakeTimePoint(300));
+    moving->Complete(MovingState::Stopped);
+
+    CHECK(read_only_snapshot->GetElapsedTime() == elapsed_before);
+    CHECK(read_only_snapshot->GetSpeed() == TEST_SPEED);
+    CHECK_FALSE(read_only_snapshot->IsCompleted());
+    CHECK(read_only_snapshot->GetCompleteReason() == MovingState::InProgress);
+}
+
 FO_END_NAMESPACE

@@ -45,7 +45,7 @@ public:
     auto operator=(MapManager&&) noexcept = delete;
     ~MapManager() = default;
 
-    [[nodiscard]] auto GetStaticMap(ptr<const ProtoMap> proto) -> ptr<StaticMap>;
+    [[nodiscard]] auto GetStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<const StaticMap>;
     [[nodiscard]] auto IsStaticMapLoaded(ptr<const ProtoMap> proto) const -> bool;
     [[nodiscard]] auto GetLocationByPid(hstring loc_pid, int32_t skip_count) noexcept -> refcount_nptr<Location>;
     [[nodiscard]] auto GetMapByPid(hstring map_pid, int32_t skip_count) noexcept -> refcount_nptr<Map>;
@@ -68,6 +68,8 @@ public:
     FO_LTA_RUNS_SCRIPTS void TransferToMap(ptr<Critter> cr, ptr<Map> map, mpos hex, hdir dir, optional<int32_t> safe_radius) { TransferToMap(cr, map, hex, mdir(dir), safe_radius); }
     FO_LTA_RUNS_SCRIPTS void TransferOffMap(ptr<Critter> cr, ident_t group_cr_id);
     FO_LTA_RUNS_SCRIPTS void RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id);
+    // Recomputes everything the critter sees and everyone who sees it, unless visibility events took it off its map
+    FO_LTA_RUNS_SCRIPTS void ProcessVisibleEntities(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
     FO_LTA_RUNS_SCRIPTS void ProcessVisibleCritters(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
     FO_LTA_RUNS_SCRIPTS void ProcessVisibleItems(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
     void ViewMap(ptr<Player> view_player, ptr<Map> map);
@@ -82,8 +84,8 @@ public:
     void AssignStaticItemFootprint(ptr<StaticItem> item, msize map_size);
 
 private:
-    using PendingStaticMap = std::shared_future<shared_ptr<StaticMap>>;
-    using StaticMapRead = std::promise<shared_ptr<StaticMap>>;
+    using PendingStaticMap = std::shared_future<shared_ptr<const StaticMap>>;
+    using StaticMapRead = std::promise<shared_ptr<const StaticMap>>;
 
     struct StaticMapEntry
     {
@@ -93,20 +95,23 @@ private:
 
     auto IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode;
     FO_LTA_RUNS_SCRIPTS void ProcessCritterLook(FO_LTA_ACCEPTS_DESTROYED ptr<Map> map, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LTA_ACCEPTS_DESTROYED ptr<Critter> target);
-    FO_LTA_RUNS_SCRIPTS void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id);
+    // A forced transfer takes the critter even out of a transfer that another thread has begun and that waits in its events
+    FO_LTA_RUNS_SCRIPTS void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id, bool is_forced = false);
     auto PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
     auto FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
     auto NextOffMapGroupRevision() noexcept -> uint64_t;
     void AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, shared_ptr<OffMapGroup> off_map_group);
+    // False when the critter is not there any more: while the handlers run it may end or its map may, or another thread that ends
+    // one of the two has taken it off
     FO_LTA_RUNS_SCRIPTS auto NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool;
     void DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map);
     FO_LTA_RUNS_SCRIPTS void GenerateMapContent(ptr<Map> map);
-    FO_LTA_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
+    FO_LTA_RUNS_SCRIPTS auto GenerateContent(ptr<Map> map, shared_ptr<const StaticMap> source, mpos dest_hex, bool fresh_map) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
-    auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>;
+    auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<const StaticMap>;
     void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
-    auto AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>;
+    void FailStaticMapRead(ptr<const ProtoMap> proto, shared_ptr<StaticMapRead> read_promise, std::exception_ptr error);
     FO_LTA_RUNS_SCRIPTS void DestroyMapContent(ptr<Map> map);
     FO_LTA_RUNS_SCRIPTS void DestroyMapInternal(FO_LTA_OWNS_DESTRUCTION ptr<Map> map);
 

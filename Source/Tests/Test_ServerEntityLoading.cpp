@@ -37,7 +37,9 @@ static auto MakeEntityLoadingResources() -> FileSystem
                 {"Server", "Critter", "LoadingRecord", "HeldRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "PersistentRecords", "Persistent"},
                 {"Server", "Game", "LoadingRecord", "TemporaryRecords"},
+                {"Server", "Item", "LoadingRecord", "ItemRecords", "PublicSync"},
                 {"Server", "LoadingRecord", "LoadingChild", "NestedRecords", "Persistent"},
+                {"Server", "Player", "LoadingRecord", "PlayerRecords", "Persistent"},
             }},
         {"MigrationRule", {{"Proto", "LoadingProtoRecord", "Remove", "RetiredProtoRecord"}}},
     })};
@@ -277,8 +279,8 @@ TEST_CASE("ServerNonPersistentCustomEntityDoesNotLeaveRestoreDependency", "[serv
     CHECK(cr->GetProperties()->GetValueFast<vector<ident_t>>(holder_prop.get()) == vector<ident_t> {kept_id});
 
     {
-        EntityDestructionBan destruction_ban {};
-        CHECK_THROWS_AS(server->EntityMngr.DestroyCustomEntity(temporary), EntityDestructionBanException);
+        WorldChangeBan change_ban {};
+        CHECK_THROWS_AS(server->EntityMngr.DestroyCustomEntity(temporary), WorldChangeBanException);
     }
 
     REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(temporary));
@@ -591,6 +593,102 @@ TEST_CASE("ServerLoadCritterPrunesMissingCustomInnerEntityAndKeepsItsSiblings", 
     DiscardLoadedCritter(server, loaded);
 }
 
+TEST_CASE("ServerLoadCritterRefusesCustomEntityOfAnotherHolder", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, true)};
+    ident_t kept_id {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})->GetId()};
+    ident_t foreign_id {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})->GetId()};
+
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    ident_t cr_id {cr->GetId()};
+    server->UnloadCritter(cr);
+    server->DbStorage.WaitCommitChanges();
+    server->DbStorage.Update(server->Hashes.to_hashed_string("LoadingRecords"), foreign_id, "CustomHolderId", AnyData::Value {cr_id.underlying_value() + 1000});
+    server->DbStorage.WaitCommitChanges();
+
+    bool is_error {false};
+    auto loaded {server->EntityMngr.LoadCritter(cr_id, false, nullptr, is_error)};
+    REQUIRE(loaded);
+
+    CHECK(is_error);
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(record_type, foreign_id));
+    CHECK(CollectCustomEntityIds(loaded, record_entry) == vector<ident_t> {kept_id});
+
+    DiscardLoadedCritter(server, loaded);
+
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(record_type, kept_id));
+}
+
+TEST_CASE("ServerPlayerTakesItsCustomEntitiesAlong", "[server][entity][player]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto player {server->CreateNotLoggedInPlayer(NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)).hold_ref()};
+    refcount_nptr<CustomEntity> record {};
+    refcount_nptr<CustomEntity> child {};
+    hstring child_type {server->Hashes.to_hashed_string("LoadingChild")};
+
+    Entity::EventCallbackData login {};
+    login.SubscriptionPtr = reinterpret_cast<uintptr_t>(&record);
+    login.HasExplicitResult = true;
+    login.Callback = [&](FuncCallData&) {
+        record = server->EntityMngr.CreateCustomInnerEntity(player, server->Hashes.to_hashed_string("PlayerRecords"), {}).hold_ref();
+        child = server->EntityMngr.CreateCustomInnerEntity(record, server->Hashes.to_hashed_string("NestedRecords"), {}).hold_ref();
+        return Entity::EventResult::StopChain;
+    };
+
+    server->OnPlayerLogin.Subscribe(std::move(login));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnPlayerLogin.Unsubscribe(reinterpret_cast<uintptr_t>(&record)); })};
+
+    CHECK_THROWS_AS(server->LoginPlayerToTempSession(player), GenericException);
+    REQUIRE(record);
+    REQUIRE(child);
+
+    CHECK(player->IsDestroyed());
+    CHECK(record->IsDestroyed());
+    CHECK(child->IsDestroyed());
+    CHECK_FALSE(player->HasInnerEntities());
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(record_type, record->GetId()));
+    CHECK_FALSE(server->EntityMngr.GetCustomEntity(child_type, child->GetId()));
+}
+
+// A synced entry is announced to those who see the holder, and the way up to them may lead past the locks of the caller
+TEST_CASE("ServerCustomEntityOfAnUncoveredHolderIsRefusedBeforeAnyChange", "[server][entity][sync]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    auto ctx {server->RequireCurrentSyncContext()};
+    hstring item_entry {server->Hashes.to_hashed_string("ItemRecords")};
+    auto cr {server->CreateCritter(critter_pid, false)};
+    auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
+    auto kept {server->EntityMngr.CreateCustomInnerEntity(item, item_entry, {})};
+    size_t entity_count {server->EntityMngr.GetEntitiesCount()};
+
+    ctx->SyncEntity(item);
+    REQUIRE_FALSE(IsEntityAccessValid(cr));
+
+    CHECK_THROWS(server->EntityMngr.CreateCustomInnerEntity(item, item_entry, {}));
+    CHECK(server->EntityMngr.GetEntitiesCount() == entity_count);
+    CHECK(CollectCustomEntityIds(item, item_entry) == vector<ident_t> {kept->GetId()});
+
+    CHECK_THROWS(server->EntityMngr.DestroyCustomEntity(kept));
+    CHECK_FALSE(kept->IsDestroying());
+    CHECK(server->EntityMngr.GetEntitiesCount() == entity_count);
+    CHECK(CollectCustomEntityIds(item, item_entry) == vector<ident_t> {kept->GetId()});
+
+    ctx->SyncEntity(cr);
+    auto added {server->EntityMngr.CreateCustomInnerEntity(item, item_entry, {})};
+    CHECK(CollectCustomEntityIds(item, item_entry) == vector<ident_t> {kept->GetId(), added->GetId()});
+
+    REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(kept));
+    REQUIRE_NOTHROW(server->EntityMngr.DestroyCustomEntity(added));
+    CHECK(CollectCustomEntityIds(item, item_entry).empty());
+}
+
 TEST_CASE("ServerFailedCritterLoadKeepsCustomEntityReferencesForRetry", "[server][entity][database]")
 {
     MAKE_ENTITY_LOADING_SERVER();
@@ -828,6 +926,55 @@ TEST_CASE("ServerUnloadLoadKeepsPersistentNpcAndItemRecordsUntilDestroy", "[serv
     CHECK_FALSE(server->DbStorage.Valid(items_collection, item_id));
 }
 
+// The values of a critter are not saved anymore when its leave events run, but what they destroy must not come back with it
+TEST_CASE("ServerUnloadForgetsWhatItsLeaveEventsDestroy", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, false)};
+    ident_t cr_id {cr->GetId()};
+    auto lost_item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true).hold_ref()};
+    ident_t kept_item_id {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)->GetId()};
+    auto lost_record {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {}).hold_ref()};
+    ident_t kept_record_id {server->EntityMngr.CreateCustomInnerEntity(cr, record_entry, {})->GetId()};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    hstring critters_collection {server->Hashes.to_hashed_string("Critters")};
+    REQUIRE(server->DbStorage.Get(critters_collection, cr_id)["ItemIds"].AsArray().Size() == 2);
+    REQUIRE(server->DbStorage.Get(critters_collection, cr_id)["HeldRecordsIds"].AsArray().Size() == 2);
+
+    int32_t leaves {};
+    Entity::EventCallbackData leave {};
+    leave.SubscriptionPtr = reinterpret_cast<uintptr_t>(&leaves);
+    leave.Callback = [&](FuncCallData&) {
+        leaves++;
+        server->ItemMngr.DestroyItem(lost_item);
+        server->EntityMngr.DestroyCustomEntity(lost_record);
+        return Entity::EventResult::ContinueChain;
+    };
+
+    {
+        server->OnOffMapCritterOut.Subscribe(std::move(leave));
+        auto unsubscribe {scope_exit([&]() noexcept { server->OnOffMapCritterOut.Unsubscribe(reinterpret_cast<uintptr_t>(&leaves)); })};
+
+        CHECK_NOTHROW(server->UnloadCritter(cr));
+    }
+
+    CHECK(leaves == 1);
+    CHECK(lost_item->IsDestroyed());
+    CHECK(lost_record->IsDestroyed());
+    server->DbStorage.WaitCommitChanges();
+    CHECK(server->DbStorage.Get(critters_collection, cr_id)["ItemIds"].AsArray().Size() == 1);
+    CHECK(server->DbStorage.Get(critters_collection, cr_id)["HeldRecordsIds"].AsArray().Size() == 1);
+
+    ptr<Critter> loaded {server->LoadCritter(cr_id, false)};
+    CHECK(CollectItemIds(loaded->GetInvItems()) == vector<ident_t> {kept_item_id});
+    CHECK(CollectCustomEntityIds(loaded, record_entry) == vector<ident_t> {kept_record_id});
+
+    DiscardLoadedCritter(server, loaded);
+}
+
 // The build option decides whether movement writes the critter position to the database and whether a load restores it
 TEST_CASE("ServerCritterPositionStorageFollowsBuildOption", "[server][entity][database]")
 {
@@ -928,6 +1075,71 @@ TEST_CASE("ServerFailedNpcLoadKeepsRecoverableRecords", "[server][entity][databa
     server->DbStorage.WaitCommitChanges();
     CHECK_FALSE(server->DbStorage.Valid(critters_collection, cr_id));
     CHECK_FALSE(server->DbStorage.Valid(items_collection, kept_id));
+}
+
+// Whatever a failed load has read goes with the critter, also an item that names another holder and the items behind it
+TEST_CASE("ServerFailedLoadLeavesNoItemBehind", "[server][entity][database]")
+{
+    MAKE_ENTITY_LOADING_SERVER();
+
+    bool is_inner {GENERATE(false, true)};
+    CAPTURE(is_inner);
+
+    ptr<Critter> cr {server->CreateCritter(critter_pid, false)};
+    ptr<Item> container {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    ptr<Item> last_item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(item_pid, nullptr), true)};
+    ptr<Item> inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {})};
+    ptr<Item> last_inner_item {container->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {})};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    server->DbStorage.WaitCommitChanges();
+
+    ident_t cr_id {cr->GetId()};
+    vector<ident_t> item_ids {container->GetId(), last_item->GetId(), inner_item->GetId(), last_inner_item->GetId()};
+    ident_t foreign_id {is_inner ? item_ids[2] : item_ids[0]};
+    ident_t holder_id {is_inner ? item_ids[0] : cr_id};
+    string holder_key {is_inner ? "ContainerId" : "CritterId"};
+    hstring critters_collection {server->Hashes.to_hashed_string("Critters")};
+    hstring items_collection {server->Hashes.to_hashed_string("Items")};
+
+    server->UnloadCritter(cr);
+    server->DbStorage.WaitCommitChanges();
+    REQUIRE(server->DbStorage.Get(items_collection, foreign_id)[holder_key].AsInt64() == holder_id.underlying_value());
+    server->DbStorage.Update(items_collection, foreign_id, holder_key, AnyData::Value {holder_id.underlying_value() + 1000});
+    server->DbStorage.WaitCommitChanges();
+
+    auto cr_doc {server->DbStorage.Get(critters_collection, cr_id)};
+    vector<AnyData::Document> item_docs {};
+
+    for (ident_t item_id : item_ids) {
+        item_docs.emplace_back(server->DbStorage.Get(items_collection, item_id));
+    }
+
+    size_t entities_count {server->EntityMngr.GetEntitiesCount()};
+
+    for (int32_t attempt {0}; attempt < 2; attempt++) {
+        CHECK_THROWS_AS(server->LoadCritter(cr_id, false), GenericException);
+        server->DbStorage.WaitCommitChanges();
+        CHECK(server->EntityMngr.GetEntitiesCount() == entities_count);
+        CHECK(server->DbStorage.Get(critters_collection, cr_id) == cr_doc);
+
+        for (size_t i {0}; i < item_ids.size(); i++) {
+            CHECK_FALSE(server->EntityMngr.GetItem(item_ids[i]));
+            CHECK(server->DbStorage.Get(items_collection, item_ids[i]) == item_docs[i]);
+        }
+    }
+
+    server->DbStorage.Update(items_collection, foreign_id, holder_key, AnyData::Value {holder_id.underlying_value()});
+    server->DbStorage.WaitCommitChanges();
+
+    ptr<Critter> loaded {server->LoadCritter(cr_id, false)};
+    CHECK(loaded->GetInvItems().size() == 2);
+
+    for (ident_t item_id : item_ids) {
+        CHECK(server->EntityMngr.GetItem(item_id));
+    }
+
+    server->CrMngr.DestroyCritter(loaded);
+    server->DbStorage.WaitCommitChanges();
 }
 
 FO_END_NAMESPACE

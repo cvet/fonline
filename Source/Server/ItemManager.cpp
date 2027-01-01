@@ -19,22 +19,19 @@ ItemManager::ItemManager(ptr<ServerEngine> engine) :
 
 auto ItemManager::GetItemHolder(ptr<Item> item) -> ptr<Entity>
 {
-    ValidateEntityAccess(item);
-
     if (item->GetOwnership() == ItemOwnership::Nowhere) {
         throw ItemManagerException("Item does not have a holder", item->GetId(), item->GetProtoId());
     }
 
     auto holder {item->GetParent()};
     FO_VERIFY_AND_THROW(holder, "Missing required holder");
-    ValidateEntityAccess(holder);
     return holder;
 }
 
 void ItemManager::RemoveItemHolder(ptr<Item> item, ptr<Entity> holder)
 {
-    ValidateEntityAccess(holder.dyn_cast<ServerEntity>());
     EnsureEntitySynced(item);
+    holder->RetainAccess();
 
     switch (item->GetOwnership()) {
     case ItemOwnership::CritterInventory: {
@@ -88,6 +85,8 @@ auto ItemManager::CreateItem(hstring pid, nptr<const Properties> props) -> ptr<I
         throw ItemManagerException("Item proto not found", pid);
     }
 
+    WorldChangeBan::VerifyInactive();
+
     auto item {safe_alloc::make_refcounted<Item>(_engine, ident_t {}, proto, props)};
     _engine->EntityMngr.RegisterItem(item);
 
@@ -107,11 +106,12 @@ auto ItemManager::CreateItem(hstring pid, nptr<const Properties> props) -> ptr<I
 
     _engine->EntityMngr.CallInit(item, true);
 
-    if (item->IsDestroyed()) {
+    // The end of an item may still wait in its events, and such an item gets no holder
+    if (item->IsDestroying()) {
         throw ItemManagerException("Item destroyed during init", pid);
     }
 
-    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::Nowhere, "Item is already owned by another holder");
+    FO_VERIFY_AND_THROW(!item->GetParentRaw() && item->GetOwnership() == ItemOwnership::Nowhere, "Item is already owned by another holder");
 
     return item;
 }
@@ -122,7 +122,6 @@ auto ItemManager::CreateItemOnHex(ptr<Map> map, mpos hex, mdir dir, hstring pid,
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
-    ValidateEntityAccess(map);
 
     auto item {CreateItem(pid, props)};
     auto item_holder {item.hold_ref()};
@@ -160,32 +159,27 @@ void ItemManager::DestroyItem(ptr<Item> item)
         return;
     }
 
-    EntityDestructionBan::VerifyInactive();
+    WorldChangeBan::VerifyInactive();
+
+    // From here the item gets no other holder, but scripts may take the holder itself away from what covers it now
+    EnsureEntitySynced(item->GetParent());
     item->MarkAsDestroying();
 
     // Finish events
     _engine->OnItemFinish.Fire(item);
     FO_VERIFY_AND_THROW(!item->IsDestroyed(), "Item is already destroyed");
 
-    if (item->GetOwnership() != ItemOwnership::Nowhere) {
-        auto holder {item->GetParent()};
-        FO_VERIFY_AND_THROW(holder, "Missing required holder");
-        ValidateEntityAccess(holder);
-    }
-
     // Tear off from environment
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; item->GetOwnership() != ItemOwnership::Nowhere || item->HasInnerItems() || item->HasInnerEntities();) {
         try {
             if (item->GetOwnership() != ItemOwnership::Nowhere) {
-                RemoveItemHolder(item, GetItemHolder(item));
+                auto holder {GetItemHolder(item)};
+                ValidateEntityAccess(holder);
+                RemoveItemHolder(item, holder);
             }
 
             while (item->HasInnerItems()) {
-                ptr<Item> inner {item->GetAllInnerItems().front()};
-                // Inner item is covered through the captured container's chain; the recursive
-                // DestroyItem takes the inner item's own lock itself as its teardown capture
-                ValidateEntityAccess(inner);
-                DestroyHeldItem(inner);
+                DestroyHeldItem(item->GetAllInnerItems().front());
             }
 
             if (item->HasInnerEntities()) {
@@ -203,8 +197,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
         prev_deps = remaining_deps;
     }
 
-    _engine->TimeEventMngr.CancelAllForEntity(item);
-    item->SetParent(nullptr);
+    FO_STRONG_ASSERT(!item->GetParentRaw(), "Destroyed item still has a holder", item->GetId());
     item->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterItem(item, true);
 }
@@ -216,14 +209,24 @@ void ItemManager::DestroyHeldItem(ptr<Item> item)
     if (!item->IsDestroying()) {
         DestroyItem(item);
     }
-    else if (item->GetOwnership() != ItemOwnership::Nowhere) {
-        RemoveItemHolder(item, GetItemHolder(item));
+    else {
+        ReleaseEndingItem(item);
+    }
+}
+
+void ItemManager::ReleaseEndingItem(ptr<Item> item)
+{
+    FO_TRACE_ZONE(Entity);
+
+    if (item->GetOwnership() != ItemOwnership::Nowhere) {
+        auto holder {GetItemHolder(item)};
+        ValidateEntityAccess(holder);
+        RemoveItemHolder(item, holder);
     }
 }
 
 auto ItemManager::CloneItem(ptr<Item> source) -> ptr<Item>
 {
-    EnsureEntitySynced(source);
     auto source_holder {source.hold_ref()};
     ignore_unused(source_holder);
 
@@ -237,8 +240,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>
 {
     FO_TRACE_ZONE(Entity);
 
-    EnsureEntitySynced(item);
-    ValidateEntityAccess(to_cr);
+    EnsureEntitySynced(to_cr);
     auto item_holder {item.hold_ref()};
     auto to_cr_holder {to_cr.hold_ref()};
     ignore_unused(item_holder);
@@ -248,6 +250,11 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>
         return item;
     }
 
+    // A refused placement leaves the item with its holder
+    FO_VERIFY_AND_THROW(!to_cr->IsDestroying(), "Cannot move an item to a critter that is being destroyed", item->GetId(), to_cr->GetId());
+
+    WorldChangeBan::VerifyInactive();
+
     auto holder {GetMoveSourceHolder(item)};
     auto holder_holder {holder.try_hold_ref()};
     ignore_unused(holder_holder);
@@ -256,8 +263,9 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Critter> to_cr) -> nptr<Item>
         RemoveItemHolder(item, holder);
     }
 
-    // Removal events re-enter scripts, and an item they have already placed somewhere else counts as moved
-    if (item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere || to_cr->IsDestroyed() || to_cr->IsDestroying()) {
+    // Removal events re-enter scripts. An item that they have placed somewhere else counts as moved, and one that is ending
+    // gets no new holder
+    if (item->IsDestroying() || item->GetOwnership() != ItemOwnership::Nowhere || to_cr->IsDestroying()) {
         return nullptr;
     }
 
@@ -268,8 +276,6 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to
 {
     FO_TRACE_ZONE(Entity);
 
-    EnsureEntitySynced(item);
-    ValidateEntityAccess(to_map);
     auto item_holder {item.hold_ref()};
     auto to_map_holder {to_map.hold_ref()};
     ignore_unused(item_holder);
@@ -280,7 +286,10 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to
     }
 
     // A refused placement leaves the item with its holder
+    FO_VERIFY_AND_THROW(!to_map->IsDestroying(), "Cannot move an item to a map that is being destroyed", item->GetId(), to_map->GetId());
     to_map->ValidateCanAddItem(item, to_hex);
+
+    WorldChangeBan::VerifyInactive();
 
     auto holder {GetMoveSourceHolder(item)};
     auto holder_holder {holder.try_hold_ref()};
@@ -293,8 +302,9 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Map> to_map, mpos to_hex, mdir to
         RemoveItemHolder(item, holder);
     }
 
-    // Removal events re-enter scripts, and an item they have already placed somewhere else counts as moved
-    if (item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere || to_map->IsDestroyed() || to_map->IsDestroying()) {
+    // Removal events re-enter scripts. An item that they have placed somewhere else counts as moved, and one that is ending
+    // gets no new holder
+    if (item->IsDestroying() || item->GetOwnership() != ItemOwnership::Nowhere || to_map->IsDestroying()) {
         return nullptr;
     }
 
@@ -314,8 +324,7 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
 {
     FO_TRACE_ZONE(Entity);
 
-    EnsureEntitySynced(item);
-    ValidateEntityAccess(to_cont);
+    EnsureEntitySynced(to_cont);
     auto item_holder {item.hold_ref()};
     auto to_cont_holder {to_cont.hold_ref()};
     ignore_unused(item_holder);
@@ -326,7 +335,10 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
     }
 
     // A refused placement leaves the item with its holder
+    FO_VERIFY_AND_THROW(!to_cont->IsDestroying(), "Cannot move an item to a container that is being destroyed", item->GetId(), to_cont->GetId());
     to_cont->ValidateCanContain(item);
+
+    WorldChangeBan::VerifyInactive();
 
     auto holder {GetMoveSourceHolder(item)};
     auto holder_holder {holder.try_hold_ref()};
@@ -336,8 +348,9 @@ auto ItemManager::MoveItem(ptr<Item> item, ptr<Item> to_cont, const any_t& stack
         RemoveItemHolder(item, holder);
     }
 
-    // Removal events re-enter scripts, and an item they have already placed somewhere else counts as moved
-    if (item->IsDestroyed() || item->GetOwnership() != ItemOwnership::Nowhere || to_cont->IsDestroyed() || to_cont->IsDestroying()) {
+    // Removal events re-enter scripts. An item that they have placed somewhere else counts as moved, and one that is ending
+    // gets no new holder
+    if (item->IsDestroying() || item->GetOwnership() != ItemOwnership::Nowhere || to_cont->IsDestroying()) {
         return nullptr;
     }
 

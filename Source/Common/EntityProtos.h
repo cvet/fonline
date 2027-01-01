@@ -17,6 +17,11 @@ public:
     [[nodiscard]] auto GetName() const noexcept -> string_view override { return _protoId.as_str(); }
     [[nodiscard]] auto GetProtoId() const noexcept -> hstring { return _protoId; }
 
+    // Every thread reads prototypes, so scripts cannot change them
+    void LockForPropertyAccess() override;
+    void LockForPropertyAccessShared() override { }
+    void UnlockForPropertyAccessShared() noexcept override { }
+
     string CollectionName {};
 
 protected:
@@ -41,7 +46,7 @@ protected:
     explicit EntityWithProto(ptr<const ProtoEntity> proto) noexcept;
     virtual ~EntityWithProto() = default;
 
-    refcount_ptr<const ProtoEntity> _proto;
+    const refcount_ptr<const ProtoEntity> _proto;
 };
 
 class ProtoItem final : public ProtoEntity, public ItemProperties

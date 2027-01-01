@@ -140,7 +140,7 @@ public:
     void AddStr(TextPackKey key, string&& str);
     void EraseStr(TextPackKey key);
     // Removes every variant the predicate accepts and returns how many it removed
-    auto EraseIf(const function<bool(TextPackKey, string_view)>& predicate) -> size_t;
+    auto EraseIf(FO_LTA_NO_SCRIPTS const function<bool(TextPackKey, string_view)>& predicate) -> size_t;
     void Merge(const TextPack& other);
     void FixStr(TextPack& base_pack);
     void Clear();
@@ -167,7 +167,6 @@ private:
     vector<pair<TextPackKey, string>> _strData {};
     bool _strDataSorted {true};
     string _emptyStr {};
-    mutable random_generator _randomGenerator {};
 };
 
 FO_END_NAMESPACE

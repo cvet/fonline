@@ -11,6 +11,16 @@ FO_BEGIN_NAMESPACE
 
 using namespace ServerMapOperationsTests;
 
+// Without a hook of the project every critter of a map is seen. The hooks of a started server are sealed, so a new object takes
+// their place while the test holds the server
+static void SeeByLookDistance(ptr<ServerEngine> server)
+{
+    std::destroy_at(&server->Hooks);
+    std::construct_at(&server->Hooks);
+
+    server->Hooks.SetCritterVisibility("Test", [](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return GeometryHelper::GetDistance(observer->GetHex(), target->GetHex()) <= observer->GetLookDistance() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; });
+}
+
 TEST_CASE("AngelScriptMapItemOperations")
 {
     MAKE_SERVER;
@@ -429,8 +439,7 @@ TEST_CASE("AngelScriptMapStaticItemRemoval")
     {
         // A scroll block is baked into the field with no owning item. Simulate one on the item hex the way
         // the map loader writes it, so removing the item must not open the hex
-        auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap())};
-        static_map->MarkScrollBlocked(visible_hex);
+        server->MapMngr.GetStaticMap(map->GetProtoMap()).cast_no_const()->MarkScrollBlocked(visible_hex);
 
         REQUIRE(map->RemoveStaticItem(visible_id));
 
@@ -718,16 +727,19 @@ TEST_CASE("AngelScriptMapReentrantEvents")
 
     SECTION("CritterAppearedEventMayDestroyTarget")
     {
+        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayDestroyTarget");
     }
 
     SECTION("CritterAppearedEventMayTransferTarget")
     {
+        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterAppearedEventMayTransferTarget");
     }
 
     SECTION("CritterDisappearedEventMayTransferTarget")
     {
+        SeeByLookDistance(server);
         RUN_FUNC("MapOpsTest::TestCritterDisappearedEventMayTransferTarget");
     }
 

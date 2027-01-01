@@ -7,13 +7,13 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "Entity.h"
 #include "ScriptSystem.h"
 
 FO_BEGIN_NAMESPACE
 
 FO_DECLARE_EXCEPTION(NativeScriptValueException);
 
-class Entity;
 class EngineMetadata;
 class NativeScriptValueStorage;
 
@@ -29,18 +29,18 @@ public:
     auto operator=(NativeScriptFuncRegistry&&) noexcept = delete;
     ~NativeScriptFuncRegistry() = default;
 
-    auto Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>;
+    auto Add(shared_ptr<const ScriptFuncDesc> func) -> ptr<const ScriptFuncDesc>;
     // The engine keeps the address of a function registered by name, so the library release leaves it in place
     void Pin(ptr<const ScriptFuncDesc> func);
     void Release(ptr<const ScriptFuncDesc> func);
 
     // A descriptor that keeps a function of the library alive while the engine holds it; any other one is borrowed
-    auto Share(ptr<ScriptFuncDesc> func) const -> unique_del_ptr<ScriptFuncDesc>;
+    auto Share(ptr<const ScriptFuncDesc> func) const -> unique_del_ptr<const ScriptFuncDesc>;
 
 private:
     struct Entry
     {
-        shared_ptr<ScriptFuncDesc> Func {};
+        shared_ptr<const ScriptFuncDesc> Func {};
         bool Pinned {};
         bool Released {};
     };
@@ -86,13 +86,14 @@ private:
         alignas(std::max_align_t) uint8_t Bytes[sizeof(uint64_t) * 2] {};
     };
 
-    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, refcount_nptr<DynamicRefTypeInstance>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
+    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, refcount_nptr<DynamicRefTypeInstance>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<const ScriptFuncDesc>>;
 
     static constexpr size_t INLINE_SLOTS {8};
 
     auto DecodeSimple(data_reader& reader, const BaseTypeDesc& type) -> ptr<void>;
     auto MakeSimpleOutput(const BaseTypeDesc& type) -> ptr<void>;
     auto AllocateBytes(size_t size) -> ptr<uint8_t>;
+    auto HoldHandle(nptr<Entity> entity) -> ptr<void>;
     auto AllocateHandle(nptr<Entity> entity) -> ptr<void>;
     auto AllocateRefObject(nptr<void> object) -> ptr<void>;
     auto AllocateRefValue(refcount_nptr<DynamicRefTypeInstance> value) -> ptr<void>;
@@ -104,6 +105,8 @@ private:
     size_t _plainSlotsUsed {};
     array<nptr<Entity>, INLINE_SLOTS> _handleSlots {};
     size_t _handleSlotsUsed {};
+    // A call may make the library give its last references back, and the list that an export returns ends with the export
+    small_vector<refcount_ptr<Entity>, INLINE_SLOTS> _heldEntities {};
     deque<Item> _items {};
 };
 

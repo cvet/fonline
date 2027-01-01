@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/release/operations.html
 ---
 
 # Эксплуатация релиза
-<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"cfbdf046eb3ac5fdaef7916c51939c1a47997973b4881dd82d2db7e937926e94"} -->
+<!-- docs-translation: {"document_id":"release-operations","locale":"ru","source_path":"Docs/en/how-to/release/operations.md","source_sha256":"f8e9aa7273d75fb918f200ab28f1a282d6142d2d1f2d51ea2fab8498313891d4"} -->
 Это руководство описывает переиспользуемый жизненный цикл сервера FOnline: готовность, развёртывание, остановку и откат. [Упаковка и выпуск](packaging.md) владеет артефактами; [Persistence](../../explanation/persistence/) — механикой базы данных; [резервное копирование и восстановление](backup-and-recovery.md) — нейтральной к провайдеру процедурой восстановления. Игра владеет инфраструктурой, политикой данных, целевыми показателями и инцидентами.
 
 ## Решение о rollout
@@ -45,12 +45,12 @@ health-файл, cache, resource overlay, self-updated binaries и server databa
 |---|---|---|
 | `<Game>_Server` | Оконный сервер с application frontend | Локальная разработка и диагностика под наблюдением |
 | `<Game>_ServerHeadless` | Foreground-процесс без рендеринга; ожидает запроса выхода или ошибки запуска | Предпочтительный процесс под внешним supervisor или в контейнере |
-| `<Game>_ServerService` | Только Windows SCM; сообщает `RUNNING` после `ServerEngine::IsStarted()`, корректно останавливается при ошибке запуска и обрабатывает `SERVICE_CONTROL_STOP` | Нативный Windows service route, который должен квалифицировать проект |
+| `<Game>_ServerService` | Только Windows SCM; сообщает `RUNNING` после `ServerEngine::IsStarted()`, при ошибке запуска останавливается с собственным кодом службы 1 и обрабатывает `SERVICE_CONTROL_STOP` и `SERVICE_CONTROL_SHUTDOWN` | Нативный Windows service route, который должен квалифицировать проект |
 | `<Game>_ServerDaemon` | На не-Windows вызывает `fork()`, закрывает standard streams и вызывает `setsid()` в child; текущее приложение игнорирует возвращённый failure flag и при ошибке `fork()` может продолжить работу в исходном процессе | Устаревший detached launch, требующий project qualification, владения PID и наблюдения за child |
 
 Предпочитайте foreground headless-бинарник под supervisor. Родитель daemon завершается до окончания запуска дочернего процесса, поэтому успешный exit команды запуска не доказывает готовность. Daemon не записывает PID-файл и не реализует протокол менеджера процессов.
 
-Windows helper регистрирует фиксированное имя SCM `FOnlineServer` с demand-start. Запуск service executable без распознанного control-флага регистрирует или обновляет команду из quoted executable path, текущей command line и `--server-service-start`. Регистрация и выбор SCM dispatcher используют общую константу `CommandLineSettings::ServerServiceStart`; `--server-service-delete` удаляет регистрацию. Для существующих регистраций с прежним нераспознаваемым суффиксом `--server-service` администратор должен обновить команду запуска либо пересоздать регистрацию. Одна регистрация не доказывает запуск: проверяйте команду под SCM на целевой Windows-системе. Helper не задаёт рабочий каталог, учётную запись, зависимости, recovery actions или продуктовое имя.
+Windows helper регистрирует фиксированное имя SCM `FOnlineServer` с demand-start. Запуск service executable без распознанного control-флага регистрирует или обновляет команду из quoted executable path, текущей command line и `--server-service-start`. Служба берёт настройки из этой команды и из параметров запуска, которые передаёт SCM. Параметры запуска важнее, кроме `Common.UserWritablePath`: если путь задан в зарегистрированной команде, действует он. Регистрация и выбор SCM dispatcher используют общую константу `CommandLineSettings::ServerServiceStart`; `--server-service-delete` удаляет регистрацию. Для существующих регистраций с прежним нераспознаваемым суффиксом `--server-service` администратор должен обновить команду запуска либо пересоздать регистрацию. Одна регистрация не доказывает запуск: проверяйте команду под SCM на целевой Windows-системе. Helper не задаёт рабочий каталог, учётную запись, зависимости, recovery actions или продуктовое имя.
 
 ## Определите готовность и здоровье
 
@@ -100,7 +100,7 @@ Engine не предоставляет HTTP endpoint для health/drain и не
 
 ## Остановите безопасно
 
-На Linux/macOS отправьте `SIGTERM` или `SIGINT` headless-процессу либо дочернему процессу daemon; цикл преобразует зафиксированный signal в запрос выхода. Для Windows service используйте `SERVICE_CONTROL_STOP`. Принудительное завершение обходит shutdown Engine.
+На Linux/macOS отправьте `SIGTERM` или `SIGINT` headless-процессу либо дочернему процессу daemon; цикл преобразует зафиксированный signal в запрос выхода. Для Windows service используйте `SERVICE_CONTROL_STOP`. Запрос возвращается, пока служба ещё в состоянии `STOP_PENDING`, поэтому не трогайте данные сервера, пока не увидите `STOPPED`: строка `Server stopped!` появляется в журнале чуть раньше, когда база данных ещё открыта. Служба заканчивается и тогда, когда сервер остановился сам. После неудачного запуска или паники базы данных она тоже заканчивается, с собственным кодом службы 1; причина записана в журнале. Более ранний сбой, в настройках или в метаданных, завершает процесс с кодом 1 и без `STOPPED`. Служба останавливает сервер и при выключении Windows, но Windows вскоре завершит процесс, готов сервер или нет. Перед плановой перезагрузкой машины остановите службу сами. Принудительное завершение обходит shutdown Engine.
 
 Обработка Windows console Ctrl+C и Ctrl+Break устанавливается безусловно после
 инициализации frontend. Handler только устанавливает флаг выхода; каждое

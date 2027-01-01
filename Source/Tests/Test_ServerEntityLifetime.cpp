@@ -29,7 +29,7 @@ static auto MakeServerEntityLifetimeSettings() -> GlobalSettings
 
 static auto MakeServerEntityLifetimeResources(bool load_map = false, optional<msize> requested_size = std::nullopt) -> FileSystem
 {
-    vector<uint8_t> metadata {BakerTests::MakeEmptyMetadataBlob()};
+    vector<uint8_t> metadata {BakerTests::MakeMetadataBlob({{"Enum", {{"CritterItemSlot", "", "Main", "1"}}}})};
     auto compiler_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("ServerEntityLifetimeCompiler")};
     compiler_source->AddFile("Metadata.fometa-server", metadata);
 
@@ -85,7 +85,7 @@ static auto WaitForServerEntityLifetimeStartup(ptr<ServerEngine> server) -> bool
     return false;
 }
 
-static auto MakeServerEntityLifetimeOwners(ptr<ServerEngine> server, ptr<StaticMap> static_map) -> vector<refcount_ptr<ServerEntity>>
+static auto MakeServerEntityLifetimeOwners(ptr<ServerEngine> server, shared_ptr<const StaticMap> static_map) -> vector<refcount_ptr<ServerEntity>>
 {
     // The caller quiesces the server after complete startup; registrar setup and hash interning cannot race it
     auto critter_proto {server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter"))};
@@ -100,7 +100,7 @@ static auto MakeServerEntityLifetimeOwners(ptr<ServerEngine> server, ptr<StaticM
     vector<refcount_ptr<ServerEntity>> entities {};
     entities.emplace_back(safe_alloc::make_refcounted<Critter>(server, ident_t {1}, critter_proto));
     entities.emplace_back(safe_alloc::make_refcounted<Item>(server, ident_t {2}, item_proto));
-    entities.emplace_back(safe_alloc::make_refcounted<Map>(server, ident_t {3}, map_proto, nullptr, static_map));
+    entities.emplace_back(safe_alloc::make_refcounted<Map>(server, ident_t {3}, map_proto, static_map));
     entities.emplace_back(safe_alloc::make_refcounted<Location>(server, ident_t {4}, location_proto));
 
     auto network {NetworkServer::CreateDummyConnection(server->Settings)};
@@ -171,7 +171,7 @@ TEST_CASE("ServerMapGridSelectionPreservesFieldBehavior", "[server][map][grid]")
         auto other_map {loc->GetMapByIndex(1)};
         REQUIRE(map);
         REQUIRE(other_map);
-        auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap())};
+        auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap()).cast_no_const()};
         CHECK(map->GetStaticMap() == other_map->GetStaticMap());
         constexpr int32_t side {const_numeric_cast<int32_t>(GameSettings::SERVER_MAP_CHUNK_SIDE)};
         mpos anchor {side - 1, side - 1};
@@ -251,7 +251,7 @@ TEST_CASE("ServerMapGridTypesRejectInvalidSettings", "[server][map][grid]")
 TEST_CASE("ServerMapInvalidGridConstructionUnwindsEntityOwner", "[server][map][grid][lifetime]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -259,12 +259,11 @@ TEST_CASE("ServerMapInvalidGridConstructionUnwindsEntityOwner", "[server][map][g
         auto proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
         REQUIRE(proto);
         BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, string {"Unknown"});
-        CHECK_THROWS_AS(safe_alloc::make_refcounted<Map>(server, ident_t {}, proto, nullptr, &static_map), SettingsException);
+        CHECK_THROWS_AS(safe_alloc::make_refcounted<Map>(server, ident_t {}, proto, static_map), SettingsException);
         BakerTests::OverrideSetting(settings.Server.MapInstanceGridType, string {"Dynamic"});
-        auto map {safe_alloc::make_refcounted<Map>(server, ident_t {}, proto, nullptr, &static_map)};
-        auto ctx {SyncContext::GetCurrentOnThisThread()};
-        REQUIRE(ctx);
-        ctx->WidenEntities(vector<ptr<ServerEntity>> {map});
+        auto map {safe_alloc::make_refcounted<Map>(server, ident_t {}, proto, static_map)};
+        ScopedSyncContext sync {};
+        sync.GetContext().SyncEntity(map);
         CHECK(map->GetSize() == msize {2, 2});
     }));
 }
@@ -545,7 +544,7 @@ TEST_CASE("ServerMapGridOperationsCost", "[.][server][map][grid][benchmark]")
                 auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), vector<hstring> {server->Hashes.to_hashed_string("LifetimeMap")})};
                 auto map {location->GetMapByIndex(0)};
                 REQUIRE(map);
-                auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap())};
+                auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap()).cast_no_const()};
                 size_t wall_count {0};
 
                 for (int32_t y {0}; y < side; y++) {
@@ -776,10 +775,9 @@ class AttachmentTestConnection final : public NetworkServerConnection
 {
 public:
     explicit AttachmentTestConnection(ptr<ServerNetworkSettings> settings) :
-        NetworkServerConnection(settings),
+        NetworkServerConnection(settings, {.Host = "Test"}),
         _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
     {
-        _host = "Test";
         vector<uint8_t> offer {};
         _clientChannel.TakeHandshakeOutput(offer);
         ReceiveCallback(offer);
@@ -1068,7 +1066,7 @@ TEST_CASE("AddCritterCarriesAttachmentState", "[server][entity][attachments]")
 TEST_CASE("ServerEntityOwnersReleasedAfterShutdownOnAnotherThread", "[server][entity][lifetime]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     bool shutdown_done {false};
     auto shutdown_guard {scope_exit([&]() noexcept {
@@ -1081,7 +1079,7 @@ TEST_CASE("ServerEntityOwnersReleasedAfterShutdownOnAnotherThread", "[server][en
     REQUIRE_FALSE(server->IsStartingError());
 
     vector<refcount_ptr<ServerEntity>> retained {};
-    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) { retained = MakeServerEntityLifetimeOwners(server, &static_map); }));
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) { retained = MakeServerEntityLifetimeOwners(server, static_map); }));
     REQUIRE(retained.size() == 5);
 
     for (const auto& entity : retained) {
@@ -1128,6 +1126,10 @@ TEST_CASE("ServerGeneratedWorldDrawsEntityIdsAboveTheConfiguredStart", "[server]
     ptr<Critter> cr {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false)};
 
     CHECK(cr->GetId().underlying_value() > settings.Server.EntityStartId);
+
+    server->LockForPropertyAccessShared();
+    auto unlock_shared {scope_exit([&server]() noexcept { server->UnlockForPropertyAccessShared(); })};
+
     CHECK(server->GetLastEntityId().underlying_value() >= cr->GetId().underlying_value());
 }
 
@@ -1323,7 +1325,7 @@ TEST_CASE("ServerCritterAttachmentsDetachDuringFinish", "[server][entity][lifeti
 TEST_CASE("ServerEntityOwnersReleaseBeforeShutdown", "[server][entity][lifetime]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     bool shutdown_done {false};
     auto shutdown_guard {scope_exit([&]() noexcept {
@@ -1335,7 +1337,7 @@ TEST_CASE("ServerEntityOwnersReleaseBeforeShutdown", "[server][entity][lifetime]
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
     REQUIRE_FALSE(server->IsShutdownInProgress());
     REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        vector<refcount_ptr<ServerEntity>> entities {MakeServerEntityLifetimeOwners(server, &static_map)};
+        vector<refcount_ptr<ServerEntity>> entities {MakeServerEntityLifetimeOwners(server, static_map)};
         REQUIRE(entities.size() == 5);
 
         for (const auto& entity : entities) {
@@ -1357,7 +1359,7 @@ TEST_CASE("ServerEntityOwnersReleaseBeforeShutdown", "[server][entity][lifetime]
 TEST_CASE("ServerSyncWidenOfCoveredEntityKeepsHeldLocks", "[server][sync]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
@@ -1373,7 +1375,7 @@ TEST_CASE("ServerSyncWidenOfCoveredEntityKeepsHeldLocks", "[server][sync]")
         auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
         REQUIRE(critter_proto);
         REQUIRE(map_proto);
-        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, nullptr, &static_map);
+        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, static_map);
         holder = safe_alloc::make_refcounted<Critter>(server, ident_t {2}, critter_proto);
         holder->SetParent(map);
         neighbour = safe_alloc::make_refcounted<Critter>(server, ident_t {3}, critter_proto);
@@ -1441,7 +1443,7 @@ TEST_CASE("ServerSyncWidenOfCoveredEntityKeepsHeldLocks", "[server][sync]")
 TEST_CASE("ServerSyncWidenKeepsHeldEntityBeingDestroyed", "[server][sync]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
@@ -1456,7 +1458,7 @@ TEST_CASE("ServerSyncWidenKeepsHeldEntityBeingDestroyed", "[server][sync]")
         auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
         REQUIRE(critter_proto);
         REQUIRE(map_proto);
-        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, nullptr, &static_map);
+        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, static_map);
         dying = safe_alloc::make_refcounted<Critter>(server, ident_t {2}, critter_proto);
         dying->SetParent(map);
         neighbour = safe_alloc::make_refcounted<Critter>(server, ident_t {3}, critter_proto);
@@ -1482,6 +1484,7 @@ TEST_CASE("ServerSyncWidenKeepsHeldEntityBeingDestroyed", "[server][sync]")
     CHECK(ctx.GetHeldEntities().size() == 2);
 
     // Destruction completes once the handler returns, and only then does a widen let the entity go
+    dying->SetParent(nullptr);
     dying->MarkAsDestroyed();
     ctx.WidenEntities({});
 
@@ -1492,7 +1495,7 @@ TEST_CASE("ServerSyncWidenKeepsHeldEntityBeingDestroyed", "[server][sync]")
 TEST_CASE("ServerSyncYieldHandsTheWholeThreadCoverToWaitersAndTakesItBack", "[server][sync]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
@@ -1507,7 +1510,7 @@ TEST_CASE("ServerSyncYieldHandsTheWholeThreadCoverToWaitersAndTakesItBack", "[se
         auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
         REQUIRE(critter_proto);
         REQUIRE(map_proto);
-        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, nullptr, &static_map);
+        map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, static_map);
         holder = safe_alloc::make_refcounted<Critter>(server, ident_t {2}, critter_proto);
         holder->SetParent(map);
         neighbour = safe_alloc::make_refcounted<Critter>(server, ident_t {3}, critter_proto);
@@ -1606,7 +1609,7 @@ TEST_CASE("ServerSyncYieldRefusesWhileTheSingletonIsHeld", "[server][sync]")
 TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {2, 2}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
@@ -1621,8 +1624,8 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
         auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
         REQUIRE(critter_proto);
         REQUIRE(map_proto);
-        old_map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, nullptr, &static_map);
-        new_map = safe_alloc::make_refcounted<Map>(server, ident_t {2}, map_proto, nullptr, &static_map);
+        old_map = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, static_map);
+        new_map = safe_alloc::make_refcounted<Map>(server, ident_t {2}, map_proto, static_map);
         cr = safe_alloc::make_refcounted<Critter>(server, ident_t {3}, critter_proto);
         cr->SetParent(old_map);
     }));
@@ -1648,6 +1651,7 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
 
         vector<ptr<ServerEntity>> transfer {cr, old_map, new_map};
         transfer_ctx.SyncEntities(transfer);
+        cr->SetParent(nullptr);
         cr->SetParent(new_map);
     }
 
@@ -1682,6 +1686,1196 @@ TEST_CASE("ServerSyncRetainedCoverRefreshesReparentedAncestors", "[server][sync]
     CHECK_FALSE(took_map.load());
 }
 
+// Every lock of a small world is known to the test: two maps, a critter on each, an item that the first one carries and a
+// player who controls it. The lock layer asks an entity only for its links, so nothing is registered
+struct ServerSyncWorld
+{
+    refcount_nptr<Map> FirstMap {};
+    refcount_nptr<Map> SecondMap {};
+    refcount_nptr<Critter> First {};
+    refcount_nptr<Critter> Second {};
+    refcount_nptr<Critter> Gate {}; // Unrelated to the others: whoever asks for it waits for the thread that holds it
+    refcount_nptr<Item> Thing {};
+    refcount_nptr<Player> User {};
+};
+
+static auto MakeServerSyncWorld(ptr<ServerEngine> server, shared_ptr<const StaticMap> static_map) -> ServerSyncWorld
+{
+    ServerSyncWorld world {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto critter_proto {server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter"))};
+        auto item_proto {server->GetProtoItem(server->Hashes.to_hashed_string("LifetimeItem"))};
+        auto map_proto {server->GetProtoMap(server->Hashes.to_hashed_string("LifetimeMap"))};
+        REQUIRE(critter_proto);
+        REQUIRE(item_proto);
+        REQUIRE(map_proto);
+
+        world.FirstMap = safe_alloc::make_refcounted<Map>(server, ident_t {1}, map_proto, static_map);
+        world.SecondMap = safe_alloc::make_refcounted<Map>(server, ident_t {2}, map_proto, static_map);
+        world.First = safe_alloc::make_refcounted<Critter>(server, ident_t {3}, critter_proto);
+        world.First->SetParent(world.FirstMap);
+        world.Second = safe_alloc::make_refcounted<Critter>(server, ident_t {4}, critter_proto);
+        world.Second->SetParent(world.SecondMap);
+        world.Gate = safe_alloc::make_refcounted<Critter>(server, ident_t {5}, critter_proto);
+        world.Thing = safe_alloc::make_refcounted<Item>(server, ident_t {6}, item_proto);
+        world.Thing->SetParent(world.First);
+
+        auto network {NetworkServer::CreateDummyConnection(server->Settings)};
+        auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, std::move(network), BakerTests::MakeTestChannelIdentity())};
+        world.User = safe_alloc::make_refcounted<Player>(server, ident_t {7}, std::move(connection));
+        world.First->MarkIsForPlayer();
+        world.Second->MarkIsForPlayer();
+        world.First->AttachPlayer(world.User);
+    }));
+
+    return world;
+}
+
+static auto GetServerSyncWorldEntities(const ServerSyncWorld& world) -> vector<ptr<ServerEntity>>
+{
+    return vector<ptr<ServerEntity>> {world.FirstMap.get_no_const(), world.SecondMap.get_no_const(), world.First.get_no_const(), world.Second.get_no_const(), world.Gate.get_no_const(), world.Thing.get_no_const(), world.User.get_no_const()};
+}
+
+// Parted under locks, because the link and the holders are what the other tests of the process must not find broken
+static void PartServerSyncWorld(ServerSyncWorld& world)
+{
+    ScopedSyncContext sync {};
+    sync.GetContext().SyncEntities(GetServerSyncWorldEntities(world));
+
+    if (auto cr {world.User->GetControlledCritter()}) {
+        cr->DetachPlayer();
+    }
+    for (auto entity : GetServerSyncWorldEntities(world)) {
+        entity->SetParent(nullptr);
+    }
+}
+
+// The entities that another thread covers after one attempt for the wanted one, made in the way of a sync request:
+// the own locks of it and of its widen partner with the marks above both. An attempt that fails covers nothing
+static auto CollectForeignCover(const vector<ptr<ServerEntity>>& entities, ptr<ServerEntity> wanted) -> vector<ptr<ServerEntity>>
+{
+    vector<ptr<ServerEntity>> covered {};
+
+    std::thread foreign {[&entities, &covered, wanted]() mutable {
+        ScopedSyncContext sync {};
+        vector<pair<ptr<EntityLock>, bool>> taken {}; // bool = is-exclusive
+        bool all_taken {true};
+
+        auto take {[&](nptr<EntityLock> lock, bool is_exclusive) {
+            if (lock && (is_exclusive ? lock->TryAcquire() : lock->TryRegisterDescendantHold())) {
+                taken.emplace_back(lock, is_exclusive);
+            }
+            else {
+                all_taken = false;
+            }
+        }};
+
+        vector<refcount_ptr<ServerEntity>> owners {};
+        owners.emplace_back(wanted.hold_ref());
+
+        if (auto partner {wanted->GetSyncWidenEntity()}) {
+            owners.emplace_back(partner.take_not_null());
+        }
+
+        for (auto& owner : owners) {
+            take(owner->GetEntityLock(), true);
+        }
+        for (auto& owner : owners) {
+            for (auto parent {owner->GetParentRaw()}; parent; parent = parent->GetParentRaw()) {
+                take(parent->GetEntityLock(), false);
+            }
+        }
+
+        if (all_taken) {
+            for (auto entity : entities) {
+                if (IsEntityAccessValid(entity, false)) {
+                    covered.emplace_back(entity);
+                }
+            }
+        }
+
+        for (auto it {taken.rbegin()}; it != taken.rend(); ++it) {
+            auto lock {it->first};
+
+            if (it->second) {
+                lock->Release();
+            }
+            else {
+                lock->UnregisterDescendantHold();
+            }
+        }
+    }};
+
+    foreign.join();
+    return covered;
+}
+
+// The one promise of the lock layer: what this thread covers no other thread can cover
+static void CheckNobodySharesTheCover(const ServerSyncWorld& world)
+{
+    vector<ptr<ServerEntity>> entities {GetServerSyncWorldEntities(world)};
+    size_t covered_count {0};
+
+    for (auto wanted : entities) {
+        for (auto shared : CollectForeignCover(entities, wanted)) {
+            CAPTURE(wanted->GetTypeName().as_str(), wanted->GetId().underlying_value(), shared->GetTypeName().as_str(), shared->GetId().underlying_value());
+            CHECK_FALSE(IsEntityAccessValid(shared, false));
+        }
+
+        covered_count += IsEntityAccessValid(wanted, false) ? 1 : 0;
+    }
+
+    CHECK(covered_count != 0);
+}
+
+// Another thread takes the gate, waits until this one is parked on it, does what it wants with the world and lets the
+// gate go, while this thread asks for the gate from a nested context
+static void WaitForGateWhile(const ServerSyncWorld& world, const function<void()>& changes)
+{
+    auto gate_lock {world.Gate->GetEntityLock()};
+    REQUIRE(gate_lock);
+    std::atomic_bool gate_taken {false};
+
+    std::thread foreign {[&]() {
+        ScopedSyncContext gate_ctx {};
+        gate_ctx.Sync(world.Gate.get_no_const());
+        gate_taken.store(true);
+
+        while (gate_lock->WaiterCount() == 0) {
+            std::this_thread::yield();
+        }
+
+        changes();
+    }};
+
+    auto join_foreign {scope_exit([&foreign]() noexcept { foreign.join(); })};
+
+    while (!gate_taken.load()) {
+        std::this_thread::yield();
+    }
+
+    ScopedSyncContext nested {};
+    nested.Sync(world.Gate.get_no_const());
+    CHECK(gate_lock->IsLockedByCurrentThread());
+}
+
+TEST_CASE("ServerSyncCoverSurvivesAMoveByANestedContext", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    bool has_new_holder {GENERATE(true, false)};
+    CAPTURE(has_new_holder);
+
+    ScopedSyncContext outer {};
+    vector<ptr<ServerEntity>> held {};
+
+    SECTION("TheEntityItself")
+    {
+        held.emplace_back(world.First);
+    }
+    SECTION("AnEntityInIt")
+    {
+        held.emplace_back(world.Thing);
+    }
+    SECTION("ThePartnerAndTheFormerHolder")
+    {
+        world.Second->SetParent(nullptr);
+        held.emplace_back(world.User);
+        held.emplace_back(world.FirstMap);
+    }
+    SECTION("OnlyTheFormerHolder")
+    {
+        held.emplace_back(world.FirstMap);
+    }
+
+    outer.GetContext().SyncEntities(held);
+    CheckNobodySharesTheCover(world);
+
+    {
+        ScopedSyncContext nested {};
+        nested.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.First, world.FirstMap, world.SecondMap});
+        world.First->SetParent(nullptr);
+
+        if (has_new_holder) {
+            world.First->SetParent(world.SecondMap);
+        }
+    }
+
+    CheckNobodySharesTheCover(world);
+}
+
+TEST_CASE("ServerSyncCoverIsWholeAgainAfterAWait", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    ScopedSyncContext outer {};
+
+    SECTION("ThePlayerGotAnotherCritter")
+    {
+        outer.Sync(world.User);
+        CheckNobodySharesTheCover(world);
+
+        WaitForGateWhile(world, [&world] {
+            ScopedSyncContext sync {};
+            sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.User, world.First, world.Second});
+            world.First->DetachPlayer();
+            world.Second->AttachPlayer(world.User);
+        });
+
+        CHECK(world.User->GetControlledCritter() == world.Second);
+        CHECK(IsEntityAccessValid(world.User, false));
+        CHECK(IsEntityAccessValid(world.Second, false));
+    }
+    SECTION("TheEntityGotAnotherHolder")
+    {
+        outer.Sync(world.Thing);
+        CheckNobodySharesTheCover(world);
+
+        WaitForGateWhile(world, [&world] {
+            ScopedSyncContext sync {};
+            sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.Thing, world.First, world.Second});
+            world.Thing->SetParent(nullptr);
+            world.Thing->SetParent(world.Second);
+        });
+
+        CHECK(world.Thing->GetParentRaw() == world.Second);
+        CHECK(IsEntityAccessValid(world.Thing, false));
+    }
+    SECTION("TheHolderGotAnotherHolder")
+    {
+        outer.Sync(world.Thing);
+        CheckNobodySharesTheCover(world);
+
+        WaitForGateWhile(world, [&world] {
+            ScopedSyncContext sync {};
+            sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.First, world.FirstMap, world.SecondMap});
+            world.First->SetParent(nullptr);
+            world.First->SetParent(world.SecondMap);
+        });
+
+        CHECK(IsEntityAccessValid(world.Thing, false));
+    }
+    SECTION("TheCritterLeftTheHeldMap")
+    {
+        outer.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.FirstMap, world.User});
+        CheckNobodySharesTheCover(world);
+
+        WaitForGateWhile(world, [&world] {
+            ScopedSyncContext sync {};
+            sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.First, world.FirstMap, world.SecondMap});
+            world.First->SetParent(nullptr);
+            world.First->SetParent(world.SecondMap);
+        });
+
+        CHECK(IsEntityAccessValid(world.User, false));
+        CHECK(IsEntityAccessValid(world.First, false));
+    }
+
+    CheckNobodySharesTheCover(world);
+}
+
+// A handler that has caught the refusal returns to native code, which goes on with its entities
+TEST_CASE("ServerSyncAbortedWaitLeavesTheOuterCoverInPlace", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    bool taken_meanwhile {GENERATE(false, true)};
+    bool aborted_yield {GENERATE(false, true)};
+    CAPTURE(taken_meanwhile, aborted_yield);
+
+    ScopedSyncContext outer {};
+    outer.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.First, world.FirstMap});
+
+    ptr<EntityLock> gate_lock {world.Gate->GetEntityLock()};
+    ptr<EntityLock> map_lock {world.FirstMap->GetEntityLock()};
+    ptr<EntityLock> awaited_lock {aborted_yield ? map_lock : gate_lock};
+    std::atomic_bool gate_taken {false};
+
+    std::thread foreign {[&]() {
+        ScopedSyncContext gate_ctx {};
+
+        if (!aborted_yield) {
+            gate_ctx.Sync(world.Gate);
+        }
+
+        gate_taken.store(true);
+
+        if (aborted_yield) {
+            // Takes the map while the other thread yields and keeps it until that one waits to get it back
+            gate_ctx.Sync(world.FirstMap);
+        }
+
+        while (awaited_lock->WaiterCount() == 0) {
+            std::this_thread::yield();
+        }
+
+        if (taken_meanwhile && !aborted_yield) {
+            // What the outer context held is somebody else's at the moment of the abort
+            ScopedSyncContext meanwhile_ctx {};
+            meanwhile_ctx.Sync(world.FirstMap);
+            awaited_lock->AbortPendingWaiters();
+            precise_sleep(std::chrono::milliseconds {20});
+        }
+        else {
+            awaited_lock->AbortPendingWaiters();
+        }
+    }};
+
+    auto join_foreign {scope_exit([&foreign]() noexcept { foreign.join(); })};
+
+    while (!gate_taken.load()) {
+        std::this_thread::yield();
+    }
+
+    {
+        ScopedSyncContext nested {};
+
+        if (aborted_yield) {
+            while (map_lock->WaiterCount() == 0) {
+                std::this_thread::yield();
+            }
+
+            CHECK_THROWS_AS(nested.GetContext().YieldLocks(), EntityLockWaitAbortedException);
+        }
+        else {
+            CHECK_THROWS_AS(nested.Sync(world.Gate), EntityLockWaitAbortedException);
+        }
+
+        CHECK(nested.GetContext().IsEmpty());
+    }
+
+    CHECK(outer.GetContext().ValidateAccess(world.First));
+    CHECK(outer.GetContext().ValidateAccess(world.FirstMap));
+    CHECK(outer.GetContext().ValidateAccess(world.User));
+    CheckNobodySharesTheCover(world);
+}
+
+// The request names the critter alone, so its former player is of no interest once the wait is over
+TEST_CASE("ServerSyncRequestFollowsARelinkedPartner", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    ptr<EntityLock> first_lock {world.First->GetEntityLock()};
+    ptr<EntityLock> user_lock {world.User->GetEntityLock()};
+    std::atomic_bool all_taken {false};
+
+    std::thread foreign {[&]() {
+        ScopedSyncContext sync {};
+        sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {world.User, world.First, world.Second});
+        all_taken.store(true);
+
+        while (first_lock->WaiterCount() + user_lock->WaiterCount() == 0) {
+            std::this_thread::yield();
+        }
+
+        world.First->DetachPlayer();
+        world.Second->AttachPlayer(world.User);
+    }};
+
+    auto join_foreign {scope_exit([&foreign]() noexcept { foreign.join(); })};
+
+    while (!all_taken.load()) {
+        std::this_thread::yield();
+    }
+
+    ScopedSyncContext ctx {};
+    ctx.Sync(world.First);
+
+    CHECK(ctx.GetContext().ValidateAccess(world.First));
+    CheckNobodySharesTheCover(world);
+}
+
+// The lock is a part of the holder, so an entity that outlives its holder keeps the memory of the holder
+TEST_CASE("ServerSyncSharedLockOutlivesTheHolder", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Critter> holder {};
+    refcount_nptr<CustomEntity> inner {};
+    refcount_nptr<CustomEntity> nested {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto critter_proto {server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter"))};
+        auto registrar {server->GetPropertyRegistrar("Critter")};
+        REQUIRE(critter_proto);
+        REQUIRE(registrar);
+
+        holder = safe_alloc::make_refcounted<Critter>(server, ident_t {1}, critter_proto);
+        inner = safe_alloc::make_refcounted<CustomEntity>(server, ident_t {2}, registrar, nullptr);
+        inner->SetParent(holder);
+        inner->SetEntityLock(holder->GetEntityLock());
+        nested = safe_alloc::make_refcounted<CustomEntity>(server, ident_t {3}, registrar, nullptr);
+        nested->SetParent(inner);
+        nested->SetEntityLock(inner->GetEntityLock());
+    }));
+
+    {
+        ScopedSyncContext sync {};
+        sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {holder, inner, nested});
+        nested->SetParent(nullptr);
+        inner->SetParent(nullptr);
+    }
+
+    // Only the entity that is left names the holder now
+    inner = nullptr;
+    REQUIRE(holder->GetRefCount() == 2);
+    ptr<EntityLock> holder_lock {holder->GetEntityLock()};
+    holder = nullptr;
+
+    ScopedSyncContext sync {};
+    sync.Sync(nested);
+    CHECK(holder_lock->IsLockedByCurrentThread());
+    CHECK(nested->GetEntityLock() == holder_lock);
+    CHECK(sync.GetContext().GetHeldEntities().size() == 1);
+}
+
+// Walks over the holders end only because no chain of them leads back to its beginning
+TEST_CASE("ServerEntityRefusesAHolderThatItHoldsItself", "[server][entity][lifetime]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto registrar {server->GetPropertyRegistrar("Critter")};
+        REQUIRE(registrar);
+
+        auto outer {safe_alloc::make_refcounted<CustomEntity>(server, ident_t {1}, registrar, nullptr)};
+        auto middle {safe_alloc::make_refcounted<CustomEntity>(server, ident_t {2}, registrar, nullptr)};
+        auto inner {safe_alloc::make_refcounted<CustomEntity>(server, ident_t {3}, registrar, nullptr)};
+        middle->SetParent(outer);
+        inner->SetParent(middle);
+
+        CHECK_THROWS_AS(outer->SetParent(inner), VerificationException);
+        CHECK_THROWS_AS(outer->SetParent(middle), VerificationException);
+        CHECK_THROWS_AS(outer->SetParent(outer), VerificationException);
+        CHECK(!outer->GetParent());
+        CHECK(outer->GetRefCount() == 2);
+        CHECK(inner->GetRefCount() == 1);
+
+        inner->SetParent(nullptr);
+        middle->SetParent(nullptr);
+        CHECK(outer->GetRefCount() == 1);
+    }));
+}
+
+// Such an entity shares the lock of the engine, which has to be free again when the entity goes with its last pin
+TEST_CASE("ServerSyncReleasesTheGameLockOfAnEntityThatDiesUnderIt", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<CustomEntity> entity {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto registrar {server->GetPropertyRegistrar("Critter")};
+        REQUIRE(registrar);
+        entity = safe_alloc::make_refcounted<CustomEntity>(server, ident_t {1}, registrar, nullptr);
+        entity->SetEntityLock(server->GetEntityLock());
+    }));
+
+    {
+        ScopedSyncContext sync {};
+        sync.Sync(entity);
+        REQUIRE(server->GetEntityLock()->IsLockedByCurrentThread());
+        entity = nullptr;
+    }
+
+    bool stays_locked {server->GetEntityLock()->IsLockedByCurrentThread()};
+
+    if (stays_locked) {
+        server->GetEntityLock()->Release();
+    }
+
+    CHECK_FALSE(stays_locked);
+}
+
+// A handler of an engine property runs under the lock of the engine, and a wait would keep that lock
+TEST_CASE("ServerSyncRefusesToWaitWhileAnEnginePropertyIsWritten", "[server][sync]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    ScopedSyncContext outer {};
+    outer.Sync(world.First);
+
+    {
+        server->LockForPropertyAccess();
+        auto unlock {scope_exit([&server]() noexcept { server->UnlockForPropertyAccess(); })};
+
+        ScopedSyncContext nested {};
+        CHECK_THROWS_AS(nested.Sync(world.Second), EntitySyncException);
+        CHECK_THROWS_AS(nested.GetContext().YieldLocks(), EntitySyncException);
+        CHECK(nested.GetContext().IsEmpty());
+    }
+
+    // The lock that a script has taken by itself is listed by the outer context and given away with the others
+    outer.GetContext().LockSingleton(server->GetEntityLock());
+
+    {
+        ScopedSyncContext nested {};
+        CHECK_NOTHROW(nested.Sync(world.Second));
+    }
+
+    CHECK(server->GetEntityLock()->IsLockedByCurrentThread());
+}
+
+// Threads with nested contexts move critters and items, relink the player, yield and get their waits aborted at random.
+// Whoever covers an entity marks it as his for a moment, and must never find the mark of another thread there
+TEST_CASE("ServerSyncCoverIsNeverSharedUnderRandomChanges", "[server][sync][stress]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    ServerSyncWorld world {MakeServerSyncWorld(server, static_map)};
+    auto part {scope_exit([&world]() noexcept { safe_call([&world] { PartServerSyncWorld(world); }); })};
+
+    constexpr int32_t THREADS {6};
+    constexpr std::chrono::milliseconds DURATION {2500};
+
+    vector<ptr<ServerEntity>> entities {GetServerSyncWorldEntities(world)};
+    vector<std::atomic_int32_t> users {vector<std::atomic_int32_t>(entities.size())};
+    vector<int64_t> uses {vector<int64_t>(entities.size())}; // Plain on purpose: a thread sanitizer sees a shared cover here
+    std::atomic_int64_t shared_covers {0};
+    std::atomic_int64_t moves {0};
+    std::atomic_int64_t relinks {0};
+    std::atomic_int64_t aborted_waits {0};
+    std::atomic_int64_t refusals {0};
+    std::atomic_int64_t strange_errors {0};
+    std::atomic_bool stop {false};
+
+    auto use_cover {[&](int32_t self) {
+        small_vector<size_t, 8> mine {};
+
+        for (size_t i {0}; i < entities.size(); i++) {
+            if (IsEntityAccessValid(entities[i], false)) {
+                mine.emplace_back(i);
+
+                if (users[i].exchange(self) != 0) {
+                    shared_covers.fetch_add(1);
+                }
+
+                uses[i]++;
+            }
+        }
+
+        for (size_t i : mine) {
+            if (users[i].exchange(0) != self) {
+                shared_covers.fetch_add(1);
+            }
+        }
+    }};
+
+    auto change_world {[&](std::minstd_rand& random, SyncContext& ctx) {
+        auto pick {[&](size_t count) { return numeric_cast<size_t>(random() % count); }};
+        auto covered {[](nptr<ServerEntity> entity) { return IsEntityAccessValid(entity, false); }};
+
+        switch (pick(4)) {
+        case 0: {
+            // A critter goes to the other map or to none
+            auto cr {pick(2) == 0 ? world.First.as_ptr() : world.Second.as_ptr()};
+            auto map {pick(2) == 0 ? world.FirstMap.as_ptr() : world.SecondMap.as_ptr()};
+
+            if (covered(cr) && covered(map) && covered(cr->GetParentRaw())) {
+                EnsureEntitySynced(cr);
+                cr->SetParent(nullptr);
+
+                if (pick(4) != 0) {
+                    cr->SetParent(map);
+                }
+
+                moves.fetch_add(1);
+            }
+        } break;
+        case 1: {
+            // The item goes to the other critter
+            auto cr {pick(2) == 0 ? world.First.as_ptr() : world.Second.as_ptr()};
+
+            if (covered(world.Thing) && covered(cr) && covered(world.Thing->GetParentRaw())) {
+                EnsureEntitySynced(world.Thing);
+                world.Thing->SetParent(nullptr);
+                world.Thing->SetParent(cr);
+                moves.fetch_add(1);
+            }
+        } break;
+        case 2: {
+            // The player gets the other critter
+            if (covered(world.User)) {
+                auto from {world.User->GetControlledCritter()};
+                auto to {from == world.First ? world.Second.as_ptr() : world.First.as_ptr()};
+
+                if (covered(to)) {
+                    if (from) {
+                        from->DetachPlayer();
+                    }
+
+                    to->AttachPlayer(world.User);
+                    relinks.fetch_add(1);
+                }
+            }
+        } break;
+        default:
+            ctx.YieldLocks();
+            break;
+        }
+    }};
+
+    auto run {[&](int32_t self) {
+        std::minstd_rand random {numeric_cast<uint32_t>(self)};
+
+        auto request {[&](SyncContext& ctx) {
+            vector<ptr<ServerEntity>> wanted {};
+            size_t count {1 + random() % 4};
+
+            for (size_t i {0}; i < count; i++) {
+                wanted.emplace_back(entities[random() % entities.size()]);
+            }
+
+            ctx.SyncEntities(wanted);
+        }};
+
+        // What a script catches or an event swallows must not leave the outer context without its cover
+        auto attempt {[&](const function<void()>& body) {
+            try {
+                body();
+            }
+            catch (const EntityLockWaitAbortedException&) {
+                aborted_waits.fetch_add(1);
+            }
+            catch (const EntitySyncException&) {
+                refusals.fetch_add(1);
+            }
+            catch (...) {
+                strange_errors.fetch_add(1);
+            }
+        }};
+
+        while (!stop.load(std::memory_order_relaxed)) {
+            ScopedSyncContext outer {};
+            attempt([&] { request(outer.GetContext()); });
+            use_cover(self);
+
+            for (int32_t i {0}; i < 3; i++) {
+                ScopedSyncContext nested {};
+                attempt([&] { request(nested.GetContext()); });
+                use_cover(self);
+                attempt([&] { change_world(random, nested.GetContext()); });
+                use_cover(self);
+
+                {
+                    ScopedSyncContext innermost {};
+                    attempt([&] { request(innermost.GetContext()); });
+                    use_cover(self);
+                    attempt([&] { change_world(random, innermost.GetContext()); });
+                    use_cover(self);
+                }
+
+                use_cover(self);
+            }
+
+            use_cover(self);
+        }
+    }};
+
+    vector<std::thread> threads {};
+
+    for (int32_t i {1}; i <= THREADS; i++) {
+        threads.emplace_back([&run, i]() { run(i); });
+    }
+
+    nanotime deadline {nanotime::now() + DURATION};
+    size_t aborted_index {0};
+
+    while (nanotime::now() < deadline) {
+        precise_sleep(std::chrono::microseconds {300});
+        entities[aborted_index++ % entities.size()]->GetEntityLock()->AbortPendingWaiters();
+    }
+
+    stop.store(true);
+
+    for (auto& thread : threads) {
+        thread.join();
+    }
+
+    CAPTURE(moves.load(), relinks.load(), aborted_waits.load(), refusals.load());
+    CHECK(shared_covers.load() == 0);
+    CHECK(strange_errors.load() == 0);
+    CHECK(moves.load() != 0);
+    CHECK(relinks.load() != 0);
+    CHECK(aborted_waits.load() != 0);
+
+    for (auto entity : entities) {
+        CHECK(entity->GetEntityLock()->TryAcquire());
+        entity->GetEntityLock()->Release();
+    }
+}
+
+// The handlers of the finish event run when no worker is left, and they may still stop whoever walks
+TEST_CASE("ServerFinishHandlerMayStopAWalkingCritter", "[server][movement]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Critter> cr {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+        auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids)};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+        cr = server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref();
+        server->MapMngr.TransferToMap(cr, map, mpos {4, 4}, mdir {}, std::nullopt);
+        server->StartCritterMoving(cr, uint16_t {1}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+        REQUIRE(cr->IsMoving());
+    }));
+
+    int32_t finishes {};
+    bool is_stopped {};
+    bool is_start_refused {};
+    Entity::EventCallbackData finish {};
+    finish.SubscriptionPtr = reinterpret_cast<uintptr_t>(&finishes);
+    finish.Callback = [&](FuncCallData&) {
+        finishes++;
+        server->StopCritterMoving(cr);
+        is_stopped = !cr->IsMoving();
+
+        // A movement needs somebody who makes its steps
+        try {
+            server->StartCritterMoving(cr, uint16_t {1}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+        }
+        catch (const EntitySyncException&) {
+            is_start_refused = !cr->IsMoving();
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnFinish.Subscribe(std::move(finish));
+
+    CHECK_NOTHROW(server->Shutdown());
+    CHECK(finishes == 1);
+    CHECK(is_stopped);
+    CHECK(is_start_refused);
+    CHECK(cr->IsDestroyed());
+}
+
+// A transfer leaves the critter without a map for a moment. A movement job that starts then waits for the critter, finds it
+// on a map that it has not locked and leaves it to the job of whoever moves the critter there
+TEST_CASE("CritterMovingJobGivesWayToATransferThatIsUnderWay", "[server][sync][movement]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Location> loc {};
+    refcount_nptr<Map> first_map {};
+    refcount_nptr<Map> next_map {};
+    refcount_nptr<Critter> cr {};
+    nptr<EntityLock> cr_lock {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        hstring map_pid {server->Hashes.to_hashed_string("LifetimeMap")};
+        vector<hstring> map_pids {map_pid, map_pid};
+        loc = server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids).hold_ref();
+        first_map = loc->GetMapByIndex(0).try_hold_ref();
+        next_map = loc->GetMapByIndex(1).try_hold_ref();
+        REQUIRE(first_map);
+        REQUIRE(next_map);
+
+        cr = server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref();
+        server->MapMngr.TransferToMap(cr, first_map, mpos {4, 4}, mdir {}, std::nullopt);
+        server->StartCritterMoving(cr, uint16_t {1}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+        REQUIRE(cr->IsMoving());
+
+        // Taken outside of the contexts, so it outlives them and the job has to wait
+        cr_lock = cr->GetEntityLock();
+        REQUIRE(cr_lock);
+        REQUIRE(cr_lock->TryAcquire());
+
+        first_map->RemoveCritter(cr);
+        cr->SetMapId({});
+    }));
+
+    bool job_waits {false};
+
+    for (int32_t i {0}; i < 2000 && !job_waits; i++) {
+        coarse_sleep(std::chrono::milliseconds {5});
+        job_waits = cr_lock->WaiterCount() != 0;
+    }
+
+    {
+        ScopedSyncContext sync {};
+        sync.GetContext().SyncEntities(vector<ptr<ServerEntity>> {loc, next_map, cr});
+        cr->SetMapId(next_map->GetId());
+        cr->SetHex(mpos {5, 5});
+        next_map->AddCritter(cr);
+    }
+
+    cr_lock->Release();
+    CHECK(job_waits);
+
+    // The quiescence waits for the end of the job and locks the whole world
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        CHECK_FALSE(cr->IsDestroyed());
+        CHECK(cr->IsMoving());
+        CHECK(next_map->GetCritter(cr->GetId()) == cr);
+        CHECK(cr->GetHex() == mpos {5, 5});
+
+        // The one who moves the critter there submits a job of its own
+        server->StopCritterMoving(cr);
+        server->StartCritterMoving(cr, uint16_t {1000}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+        REQUIRE(cr->IsMoving());
+    }));
+
+    bool has_arrived {false};
+
+    for (int32_t i {0}; i < 400 && !has_arrived; i++) {
+        coarse_sleep(std::chrono::milliseconds {25});
+
+        ScopedSyncContext sync {};
+        sync.Sync(cr);
+        has_arrived = !cr->IsMoving();
+    }
+
+    CHECK(has_arrived);
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        CHECK(cr->GetMovingState() == MovingState::Success);
+        server->MapMngr.DestroyLocation(loc);
+    }));
+}
+
+// The key of a movement job is the id of the critter, which a critter that comes back from the data base has again
+TEST_CASE("ReloadedCritterWalksAlthoughItsFormerJobIsStillQueued", "[server][movement][persistence]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Location> loc {};
+    refcount_nptr<Critter> cr {};
+
+    // No job runs in here, so the one of the first movement is still queued when the second movement starts
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+        loc = server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids).hold_ref();
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+
+        auto start_walking {[&](ptr<Critter> walker) {
+            server->MapMngr.TransferToMap(walker, map, mpos {4, 4}, mdir {}, std::nullopt);
+            server->StartCritterMoving(walker, uint16_t {1000}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+            REQUIRE(walker->IsMoving());
+        }};
+
+        auto former {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref()};
+        ident_t cr_id {former->GetId()};
+        server->EntityMngr.MakePersistent(former, true, true);
+        start_walking(former);
+        server->UnloadCritter(former);
+        REQUIRE(former->IsDestroyed());
+
+        cr = server->LoadCritter(cr_id, false).hold_ref();
+        start_walking(cr);
+    }));
+
+    bool has_arrived {false};
+
+    for (int32_t i {0}; i < 400 && !has_arrived; i++) {
+        coarse_sleep(std::chrono::milliseconds {25});
+
+        ScopedSyncContext sync {};
+        sync.Sync(cr);
+        has_arrived = !cr->IsMoving();
+    }
+
+    CHECK(has_arrived);
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        CHECK(cr->GetMovingState() == MovingState::Success);
+        server->MapMngr.DestroyLocation(loc);
+    }));
+}
+
+struct MovementRestartState
+{
+    std::atomic_bool Armed {};
+    std::atomic_int32_t Restarts {};
+    refcount_nptr<MovingContext> LastPlan {};
+};
+
+// Once armed, a change of the property starts two movements in a row.
+// A handler cannot be removed and outlives the body of the test, so it shares the state
+static void RestartMovementFromHandler(ptr<const Property> prop, shared_ptr<MovementRestartState> state)
+{
+    prop->AddPostSetter([state = std::move(state)](nptr<Entity> entity, ptr<const Property>) mutable {
+        auto cr {entity.dyn_cast<Critter>()};
+
+        if (!cr || !state->Armed.exchange(false)) {
+            return;
+        }
+
+        for (int32_t i {0}; i < 2; i++) {
+            cr->GetEngine()->StartCritterMoving(cr, uint16_t {1}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+            state->LastPlan = cr->GetMoving().try_hold_ref();
+            state->Restarts.fetch_add(1);
+        }
+    });
+}
+
+// With the second movement that a handler starts, the critter lets go of the plan of the current step. The step ends there,
+// because whatever it would do next concerns a movement that is not its own
+TEST_CASE("CritterStepEndsWhenAHandlerStartsOtherMovements", "[server][sync][movement]")
+{
+    bool by_dir {GENERATE(false, true)};
+    CAPTURE(by_dir);
+
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    auto restart {safe_alloc::make_shared<MovementRestartState>()};
+    refcount_nptr<Location> loc {};
+    refcount_nptr<Critter> cr {};
+
+    // Held here too, so a step that goes on with its former plan ends the new movement instead of reading freed memory
+    refcount_nptr<MovingContext> step_plan {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+        loc = server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids).hold_ref();
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(map);
+
+        cr = server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref();
+        server->MapMngr.TransferToMap(cr, map, mpos {4, 4}, hdir::West, std::nullopt);
+        RestartMovementFromHandler(by_dir ? cr->GetPropertyDir() : cr->GetPropertyHexOffset(), restart);
+
+        // The plan is long overdue, so the first pass of the job would walk it to the end
+        nanotime start_time {server->GameTime.GetFrameTime() - std::chrono::seconds {10}};
+        auto plan {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {100}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, start_time, timespan::zero, cr->GetHex(), cr->GetHexOffset(), ipos16 {})};
+        step_plan = plan.as_ptr().try_hold_ref();
+        server->StartCritterMoving(cr, plan, nullptr);
+        REQUIRE(cr->IsMoving());
+        restart->Armed.store(true);
+    }));
+
+    for (int32_t i {0}; i < 2000 && restart->Restarts.load() < 2; i++) {
+        coarse_sleep(std::chrono::milliseconds {5});
+    }
+
+    REQUIRE(restart->Restarts.load() == 2);
+
+    // The quiescence waits for the end of the job
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        CHECK(step_plan->get_refcount() == 1);
+        CHECK(cr->GetHex() == step_plan->GetEndHex());
+        CHECK(cr->IsMoving());
+        CHECK(cr->GetMoving() == restart->LastPlan);
+        server->MapMngr.DestroyLocation(loc);
+    }));
+}
+
+struct MovementStopState
+{
+    std::atomic_bool Armed {};
+    std::atomic_bool Stopped {};
+};
+
+// A reaction may stop a movement in the middle of a step, but the critter has reached its hex by then, and so has its rider
+TEST_CASE("RiderFollowsWhenAReactionEndsTheStep", "[server][sync][movement]")
+{
+    string place {GENERATE(string {"HexOffset"}, string {"Dir"}, string {"Moved"})};
+    CAPTURE(place);
+
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    // The handlers cannot be removed and outlive the body of the test, so they share the state
+    auto state {safe_alloc::make_shared<MovementStopState>()};
+    refcount_nptr<Location> loc {};
+    refcount_nptr<Critter> master {};
+    refcount_nptr<Critter> rider {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+        loc = server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids).hold_ref();
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(map);
+
+        master = server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref();
+        rider = server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false).hold_ref();
+        server->MapMngr.TransferToMap(master, map, mpos {4, 4}, hdir::West, std::nullopt);
+        server->MapMngr.TransferToMap(rider, map, mpos {4, 6}, hdir::West, std::nullopt);
+        rider->AttachToCritter(master);
+        master->MoveAttachedCritters();
+        REQUIRE(rider->GetHex() == master->GetHex());
+
+        auto stop {[state](ptr<Critter> cr) mutable {
+            if (state->Armed.exchange(false)) {
+                cr->GetEngine()->StopCritterMoving(cr, MovingState::Stopped);
+                state->Stopped.store(true);
+            }
+        }};
+
+        if (place == "Moved") {
+            Entity::EventCallbackData callback {};
+            callback.Callback = [stop, cr = ptr<Critter> {master}](FuncCallData&) mutable {
+                stop(cr);
+                return Entity::EventResult::ContinueChain;
+            };
+            server->OnCritterMoved.Subscribe(std::move(callback));
+        }
+        else {
+            auto prop {place == "Dir" ? master->GetPropertyDir() : master->GetPropertyHexOffset()};
+            prop->AddPostSetter([stop](nptr<Entity> entity, ptr<const Property>) mutable {
+                if (auto cr {entity.dyn_cast<Critter>()}) {
+                    stop(cr);
+                }
+            });
+        }
+
+        // The plan is long overdue, so the first pass of the job takes the step
+        nanotime start_time {server->GameTime.GetFrameTime() - std::chrono::seconds {10}};
+        auto plan {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), uint16_t {100}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, start_time, timespan::zero, master->GetHex(), master->GetHexOffset(), ipos16 {})};
+        server->StartCritterMoving(master, plan, nullptr);
+        REQUIRE(master->IsMoving());
+        state->Armed.store(true);
+    }));
+
+    for (int32_t i {0}; i < 2000 && !state->Stopped.load(); i++) {
+        coarse_sleep(std::chrono::milliseconds {5});
+    }
+
+    REQUIRE(state->Stopped.load());
+
+    // The quiescence waits for the end of the job
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        CHECK_FALSE(master->IsMoving());
+        CHECK(master->GetHex() != mpos {4, 4});
+        CHECK(rider->GetIsAttached());
+        CHECK(rider->GetHex() == master->GetHex());
+        server->MapMngr.DestroyLocation(loc);
+    }));
+}
+
+// Whoever replaces the movement in a handler of its speed tells everybody about the new one, so nothing is left to say
+// about the speed of the former one
+TEST_CASE("SpeedChangeEndsWhenAHandlerStartsOtherMovements", "[server][sync][movement]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    auto restart {safe_alloc::make_shared<MovementRestartState>()};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+        auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids)};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(map);
+
+        auto cr {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), false)};
+        server->MapMngr.TransferToMap(cr, map, mpos {4, 4}, mdir {}, std::nullopt);
+        server->StartCritterMoving(cr, uint16_t {1}, vector<mdir> {hdir::East}, vector<uint16_t> {1}, ipos16 {}, nullptr);
+        auto changed_plan {cr->GetMoving().try_hold_ref()};
+        REQUIRE(changed_plan);
+        RestartMovementFromHandler(cr->GetPropertyMovingSpeed(), restart);
+
+        int32_t started {0};
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&started](FuncCallData&) {
+            started++;
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&started);
+        server->OnCritterStartMoving.Subscribe(std::move(callback));
+        auto unsubscribe {scope_exit([&server, &started]() noexcept { server->OnCritterStartMoving.Unsubscribe(reinterpret_cast<uintptr_t>(&started)); })};
+
+        restart->Armed.store(true);
+        CHECK_NOTHROW(server->ChangeCritterMovingSpeed(cr, uint16_t {2}));
+
+        CHECK(restart->Restarts.load() == 2);
+        CHECK(started == 2);
+        CHECK(changed_plan->get_refcount() == 1);
+        CHECK(cr->IsMoving());
+        CHECK(cr->GetMoving() == restart->LastPlan);
+        CHECK(cr->GetMovingSpeed() == 1);
+        server->MapMngr.DestroyLocation(loc);
+    }));
+}
+
 TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][observation][native]")
 {
     ServerHooks hooks {};
@@ -1713,13 +2907,13 @@ TEST_CASE("ServerHooksReportIncompleteVisibilityRegistration", "[server][map][ob
 TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
 
     REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        auto owners {MakeServerEntityLifetimeOwners(server, &static_map)};
+        auto owners {MakeServerEntityLifetimeOwners(server, static_map)};
         ptr<Critter> cr {owners[0].dyn_cast<Critter>()};
         ptr<Item> item {owners[1].dyn_cast<Item>()};
         ptr<Map> map {owners[2].dyn_cast<Map>()};
@@ -1786,19 +2980,19 @@ TEST_CASE("BoundedMapSpectatorsTrackVisibility", "[server][map][observation]")
 TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
 
     bool prepared {server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        auto owners {MakeServerEntityLifetimeOwners(server, &static_map)};
+        auto owners {MakeServerEntityLifetimeOwners(server, static_map)};
         ptr<Critter> target {owners[0].dyn_cast<Critter>()};
         ptr<Item> item {owners[1].dyn_cast<Item>()};
         ptr<Map> map {owners[2].dyn_cast<Map>()};
         ptr<Player> player {owners[4].dyn_cast<Player>()};
         auto observer {safe_alloc::make_refcounted<Critter>(server, ident_t {6}, server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter")))};
-        auto other_map {safe_alloc::make_refcounted<Map>(server, ident_t {7}, map->GetProtoMap(), nullptr, &static_map)};
+        auto other_map {safe_alloc::make_refcounted<Map>(server, ident_t {7}, map->GetProtoMap(), static_map)};
         ScopedSyncContext sync {};
         vector<ptr<ServerEntity>> roots {map, player, target, item, observer, other_map};
         sync.GetContext().SyncEntities(roots);
@@ -1866,7 +3060,7 @@ TEST_CASE("MapViewContextControlsBothSubjectKinds", "[server][map][observation]"
 TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -1877,7 +3071,7 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
     auto clear {scope_exit([&]() noexcept { safe_call([&] { ClearServerEntityLifetimeViewOwners(server, owners, observer); }); })};
 
     bool prepared {server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        owners = MakeServerEntityLifetimeOwners(server, &static_map);
+        owners = MakeServerEntityLifetimeOwners(server, static_map);
         ptr<Critter> target {owners[0].dyn_cast<Critter>()};
         ptr<Item> item {owners[1].dyn_cast<Item>()};
         ptr<Map> map {owners[2].dyn_cast<Map>()};
@@ -1946,7 +3140,7 @@ TEST_CASE("MapViewDeferredRefreshCannotChangeReplacementSubscription", "[server]
 TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -1956,7 +3150,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
     auto clear {scope_exit([&]() noexcept { safe_call([&] { ClearServerEntityLifetimeViewOwners(server, owners, observer); }); })};
 
     bool prepared {server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        owners = MakeServerEntityLifetimeOwners(server, &static_map);
+        owners = MakeServerEntityLifetimeOwners(server, static_map);
         ptr<Critter> target {owners[0].dyn_cast<Critter>()};
         ptr<Map> map {owners[2].dyn_cast<Map>()};
         ptr<Player> player {owners[4].dyn_cast<Player>()};
@@ -2031,7 +3225,7 @@ TEST_CASE("MapViewDeferredRefreshSendsCurrentPosition", "[server][map][observati
 TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubjects", "[server][map][observation]")
 {
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
-    StaticMap static_map {msize {32, 32}, "Dynamic"};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
     auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -2042,7 +3236,7 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
     auto clear {scope_exit([&]() noexcept { safe_call([&] { ClearServerEntityLifetimeViewOwners(server, owners, observer); }); })};
 
     bool prepared {server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
-        owners = MakeServerEntityLifetimeOwners(server, &static_map);
+        owners = MakeServerEntityLifetimeOwners(server, static_map);
         ptr<Critter> target {owners[0].dyn_cast<Critter>()};
         ptr<Item> item {owners[1].dyn_cast<Item>()};
         ptr<Map> map {owners[2].dyn_cast<Map>()};
@@ -2124,6 +3318,394 @@ TEST_CASE("MapViewDeferredRefreshRestoresItemPropertiesWithoutBlockingOtherSubje
         CHECK_FALSE(input.NeedProcess());
     })};
     REQUIRE(verified);
+}
+
+// A refresh waits for whoever holds a part of the view. One whose wait has been aborted does not keep the next one from its work
+TEST_CASE("MapViewIsRefreshedAgainAfterARefreshThatFailed", "[server][map][observation]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {32, 32}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(false, msize {32, 32}))};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    vector<refcount_ptr<ServerEntity>> owners {};
+    refcount_nptr<Critter> observer {};
+    nptr<EntityLock> observer_lock {};
+    auto drained {safe_alloc::make_shared<std::atomic_bool>(false)};
+    auto clear {scope_exit([&]() noexcept { safe_call([&] { ClearServerEntityLifetimeViewOwners(server, owners, observer); }); })};
+
+    std::atomic_int32_t failures {0};
+    auto prev_callback {exceptions::get_callback()};
+    exceptions::set_callback([&failures](string_view, const stack_trace::catched_data&, bool) { failures.fetch_add(1); });
+    auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        owners = MakeServerEntityLifetimeOwners(server, static_map);
+        ptr<Item> item {owners[1].dyn_cast<Item>()};
+        ptr<Map> map {owners[2].dyn_cast<Map>()};
+        ptr<Player> player {owners[4].dyn_cast<Player>()};
+        observer = safe_alloc::make_refcounted<Critter>(server, ident_t {6}, server->GetProtoCritter(server->Hashes.to_hashed_string("LifetimeCritter")));
+
+        observer_lock = observer->GetEntityLock();
+        REQUIRE(observer_lock);
+
+        ScopedSyncContext sync {};
+        vector<ptr<ServerEntity>> roots {map, player, item, observer};
+        sync.GetContext().SyncEntities(roots);
+        observer->GetRawOffMapGroup() = safe_alloc::make_shared<OffMapGroup>();
+        observer->GetRawOffMapGroup()->AddMember(observer, uint64_t {1});
+        observer->SetLookDistance(10);
+        item->SetNoBlock(false);
+        map->AddItem(item, mpos {10, 10}, mdir {}, nullptr);
+        player->SetViewMap(map, mpos {10, 10}, 5, observer);
+        REQUIRE(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
+
+        sync.Sync(map);
+        item->SetNoBlock(true);
+        map->RefreshAreaSpectators(item);
+        CHECK_FALSE(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
+
+        // Taken outside of the contexts, so it outlives them and the refresh has to wait
+        REQUIRE(observer_lock->TryAcquire());
+    }));
+
+    bool refresh_waits {false};
+
+    for (int32_t i {0}; i < 2000 && !refresh_waits; i++) {
+        coarse_sleep(std::chrono::milliseconds {5});
+        refresh_waits = observer_lock->WaiterCount() != 0;
+    }
+
+    observer_lock->AbortPendingWaiters();
+
+    for (int32_t i {0}; i < 2000 && failures.load() == 0; i++) {
+        coarse_sleep(std::chrono::milliseconds {5});
+    }
+
+    observer_lock->Release();
+    CHECK(refresh_waits);
+    CHECK(failures.load() == 1);
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        ptr<Item> item {owners[1].dyn_cast<Item>()};
+        ptr<Map> map {owners[2].dyn_cast<Map>()};
+        ptr<Player> player {owners[4].dyn_cast<Player>()};
+        ScopedSyncContext sync {};
+        sync.Sync(map);
+        CHECK_FALSE(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
+        map->RefreshAreaSpectators(item);
+        server->ScheduleDelayedCallback(timespan::zero, [drained]() mutable FO_DEFERRED { drained->store(true); });
+    }));
+
+    nanotime deadline {nanotime::now() + std::chrono::seconds {10}};
+
+    while (!drained->load() && nanotime::now() < deadline) {
+        coarse_sleep(std::chrono::milliseconds {1});
+    }
+
+    REQUIRE(drained->load());
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        ptr<Item> item {owners[1].dyn_cast<Item>()};
+        ptr<Map> map {owners[2].dyn_cast<Map>()};
+        ptr<Player> player {owners[4].dyn_cast<Player>()};
+        ScopedSyncContext sync {};
+        sync.Sync(map);
+        CHECK(map->IsSpectatorEntityVisible(player->GetId(), item->GetId()));
+    }));
+    CHECK(failures.load() == 1);
+}
+
+// Scripts call a client from wherever they are; only who sees a critter is its own data
+TEST_CASE("ServerCallsAnOwnerWithoutItsLock", "[server][sync][network]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto static_map {safe_alloc::make_shared<StaticMap>(msize {2, 2}, "Dynamic")};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    refcount_nptr<Critter> cr {};
+    refcount_nptr<Player> player {};
+
+    REQUIRE(server->RunInQuiescence(std::chrono::seconds {10}, [&](const ServerQuiescenceState&) {
+        auto owners {MakeServerEntityLifetimeOwners(server, static_map)};
+        cr = owners[0].dyn_cast<Critter>();
+        player = owners[4].dyn_cast<Player>();
+        cr->MarkIsForPlayer();
+        cr->AttachPlayer(player);
+    }));
+
+    auto part {scope_exit([&]() noexcept {
+        safe_call([&] {
+            ScopedSyncContext sync {};
+            vector<ptr<ServerEntity>> roots {cr, player};
+            sync.GetContext().SyncEntities(roots);
+            cr->DetachPlayer();
+        });
+    })};
+
+    SyncContext ctx {};
+    ctx.Activate();
+    auto deactivate {scope_exit([&ctx]() noexcept {
+        ctx.Release();
+        ctx.Deactivate();
+    })};
+
+    // The recipient refuses a name that nobody has declared, so this refusal means that nothing before it asked for a lock
+    hstring name {server->Hashes.to_hashed_string("UndeclaredCall")};
+    CHECK_THROWS_WITH(server->SendRemoteCall(name, player, {}, RemoteCallAudience::Owner), Catch::Matchers::ContainsSubstring("Outbound remote call is not declared"));
+    CHECK_THROWS_WITH(server->SendRemoteCall(name, cr, {}, RemoteCallAudience::Owner), Catch::Matchers::ContainsSubstring("Outbound remote call is not declared"));
+    CHECK_THROWS_WITH(server->SendRemoteCall(name, cr, {}, RemoteCallAudience::Observers), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+}
+
+// A script may hold an item without its holder. What it writes is stored, saved and sent to the owner of a carried item,
+// and only the broadcast to those who see the critter needs the critter
+TEST_CASE("CarriedItemIsWrittenWithoutTheLockOfItsHolder", "[server][sync][network]")
+{
+    string place {GENERATE(string {"Inventory"}, string {"Worn"}, string {"Container"})};
+    CAPTURE(place);
+
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+
+    // The owner sees both slots, and everybody else only the second one
+    constexpr CritterItemSlot worn_slot {static_cast<CritterItemSlot>(1)};
+    REQUIRE(settings.Critter.CritterSlotSendData.size() > 1);
+    REQUIRE_FALSE(settings.Critter.CritterSlotSendData[0]);
+    REQUIRE(settings.Critter.CritterSlotSendData[1]);
+
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto ctx {server->RequireCurrentSyncContext()};
+
+    auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, NetworkServer::CreateDummyConnection(server->Settings), BakerTests::MakeTestChannelIdentity())};
+    auto player {safe_alloc::make_refcounted<Player>(server, ident_t {1000001}, std::move(connection))};
+    ctx->WidenEntities(vector<ptr<ServerEntity>> {player});
+    auto owner {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), true)};
+    server->EntityMngr.MakePersistent(owner, true, true);
+    owner->AttachPlayer(player);
+
+    hstring item_pid {server->Hashes.to_hashed_string("LifetimeItem")};
+    auto item {server->CrMngr.AddItemToCritter(owner, server->ItemMngr.CreateItem(item_pid, nullptr), false)};
+
+    if (place == "Worn") {
+        item->SetCritterSlot(worn_slot);
+    }
+    else if (place == "Container") {
+        item = item->AddItemToContainer(server->ItemMngr.CreateItem(item_pid, nullptr), any_t {});
+    }
+
+    item->SetNoBlock(false);
+    REQUIRE(item->IsPersistent());
+    REQUIRE(item->GetElevation() == 0);
+    REQUIRE_FALSE(item->GetHidden());
+
+    auto copy_output {[&player]() -> vector<uint8_t> {
+        ServerConnection::OutBufAccessor output {player->GetConnection(), std::nullopt};
+        auto bytes {output->GetData()};
+        return vector<uint8_t>(bytes.begin(), bytes.end());
+    }};
+
+    size_t sent_before {copy_output().size()};
+    ctx->SyncEntities(vector<ptr<ServerEntity>> {item});
+    REQUIRE_FALSE(IsEntityAccessValid(owner, false));
+
+    if (place == "Worn") {
+        CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyElevation(), 7), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyNoBlock(), 1), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyHidden(), 1), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+    }
+    else {
+        CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyElevation(), 7));
+        CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyNoBlock(), 1));
+        CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyHidden(), 1));
+    }
+
+    CHECK(item->GetElevation() == 7);
+    CHECK(item->GetNoBlock());
+    CHECK(item->GetHidden());
+
+    auto saved {server->DbStorage.Get(item->GetTypeNamePlural(), item->GetId())};
+    REQUIRE(saved.Contains("Elevation"));
+    REQUIRE(saved.Contains("NoBlock"));
+    REQUIRE(saved.Contains("Hidden"));
+    CHECK(saved["Elevation"].AsInt64() == 7);
+    CHECK(saved["NoBlock"].AsBool());
+    CHECK(saved["Hidden"].AsBool());
+
+    vector<uint8_t> sent {copy_output()};
+    NetInBuffer input {128};
+    input.AddData(const_span<uint8_t> {sent}.subspan(sent_before));
+
+    if (place != "Container") {
+        REQUIRE(input.NeedProcess());
+        CHECK(input.ReadMsg() == NetMessage::Property);
+        CHECK(input.Read<uint32_t>() == sizeof(int16_t));
+        CHECK(input.Read<NetProperty>() == NetProperty::ChosenItem);
+        CHECK(input.Read<ident_t>() == item->GetId());
+        CHECK(input.Read<uint16_t>() == item->GetPropertyElevation()->GetRegIndex());
+        CHECK(input.Read<int16_t>() == 7);
+
+        REQUIRE(input.NeedProcess());
+        CHECK(input.ReadMsg() == NetMessage::Property);
+        CHECK(input.Read<uint32_t>() == sizeof(bool));
+        CHECK(input.Read<NetProperty>() == NetProperty::ChosenItem);
+        CHECK(input.Read<ident_t>() == item->GetId());
+        CHECK(input.Read<uint16_t>() == item->GetPropertyNoBlock()->GetRegIndex());
+        CHECK(input.Read<bool>());
+
+        REQUIRE(input.NeedProcess());
+        CHECK(input.ReadMsg() == NetMessage::ChosenRemoveItem);
+        CHECK(input.Read<ident_t>() == item->GetId());
+    }
+
+    CHECK_FALSE(input.NeedProcess());
+
+    ctx->SyncEntities(vector<ptr<ServerEntity>> {owner, item});
+    CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyHidden(), 0));
+    CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyElevation(), 8));
+    owner->DetachPlayer();
+}
+
+// An item on a map is covered by its own lock as well, and then it is refused only where the map itself changes or is read
+TEST_CASE("ItemOnAMapIsRefusedOnlyWhereTheMapIsUsed", "[server][sync][persistence]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto ctx {server->RequireCurrentSyncContext()};
+
+    vector<hstring> map_pids {server->Hashes.to_hashed_string("LifetimeMap")};
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("LifetimeLocation"), map_pids)};
+    server->EntityMngr.MakePersistent(loc, true, true);
+    auto map {loc->GetMapByIndex(0)};
+    REQUIRE(map);
+    auto item {server->ItemMngr.CreateItemOnHex(map, mpos {4, 4}, mdir {}, server->Hashes.to_hashed_string("LifetimeItem"), nullptr)};
+    item->SetNoBlock(false);
+    REQUIRE(item->IsPersistent());
+    REQUIRE(item->GetElevation() == 0);
+
+    ctx->SyncEntities(vector<ptr<ServerEntity>> {item});
+    REQUIRE_FALSE(IsEntityAccessValid(map, false));
+
+    // The hex of the map takes the flag over, and the viewers are found through the map. The save comes before both
+    CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyNoBlock(), 1), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+    CHECK_THROWS_WITH(item->SetValueAsInt(item->GetPropertyElevation(), 7), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+    CHECK(item->GetNoBlock());
+    CHECK(item->GetElevation() == 7);
+
+    auto saved {server->DbStorage.Get(item->GetTypeNamePlural(), item->GetId())};
+    REQUIRE(saved.Contains("Elevation"));
+    CHECK(saved["Elevation"].AsInt64() == 7);
+    REQUIRE(saved.Contains("NoBlock"));
+    CHECK(saved["NoBlock"].AsBool());
+
+    // Nobody sees a hidden item, so its values concern no map
+    ctx->SyncEntities(vector<ptr<ServerEntity>> {map, item});
+    item->SetHidden(true);
+    ctx->SyncEntities(vector<ptr<ServerEntity>> {item});
+    REQUIRE_FALSE(IsEntityAccessValid(map, false));
+    CHECK_NOTHROW(item->SetValueAsInt(item->GetPropertyElevation(), 8));
+    CHECK(item->GetElevation() == 8);
+}
+
+// A transport that can be told to fail, so that a send or a close ends with an exception
+class FailingTestConnection final : public NetworkServerConnection
+{
+public:
+    explicit FailingTestConnection(ptr<ServerNetworkSettings> settings) :
+        NetworkServerConnection(settings, {.Host = "Test"})
+    {
+    }
+    FailingTestConnection(const FailingTestConnection&) = delete;
+    FailingTestConnection(FailingTestConnection&&) noexcept = delete;
+    auto operator=(const FailingTestConnection&) = delete;
+    auto operator=(FailingTestConnection&&) noexcept = delete;
+    ~FailingTestConnection() override = default;
+
+    void SetFailing(bool failing) noexcept { _failing.store(failing); }
+
+protected:
+    void DispatchImpl() override
+    {
+        if (_failing.load()) {
+            throw GenericException("Test transport has failed");
+        }
+    }
+
+    void DisconnectImpl() override
+    {
+        if (_failing.load()) {
+            throw GenericException("Test transport has failed");
+        }
+    }
+
+private:
+    std::atomic_bool _failing {};
+};
+
+// The save comes before the send, so a send that fails leaves the entity and its record with the same value
+TEST_CASE("CritterPropertyIsSavedWhenItsSendFails", "[server][sync][persistence]")
+{
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources())};
+    auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(WaitForServerEntityLifetimeStartup(server));
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto ctx {server->RequireCurrentSyncContext()};
+
+    auto transport {safe_alloc::make_shared<FailingTestConnection>(server->Settings)};
+    auto connection {safe_alloc::make_shared<ServerConnection>(server->Settings, transport, BakerTests::MakeTestChannelIdentity())};
+    auto player {safe_alloc::make_refcounted<Player>(server, ident_t {1000001}, std::move(connection))};
+    ctx->WidenEntities(vector<ptr<ServerEntity>> {player});
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("LifetimeCritter"), true)};
+    server->EntityMngr.MakePersistent(cr, true, true);
+    cr->AttachPlayer(player);
+    REQUIRE_FALSE(cr->GetHideSprite());
+
+    transport->SetFailing(true);
+    CHECK_FALSE(player->GetConnection()->IsInputRejected());
+    CHECK_NOTHROW(cr->SetHideSprite(true));
+    CHECK(player->GetConnection()->IsInputRejected());
+    transport->SetFailing(false);
+    CHECK(cr->GetHideSprite());
+
+    auto saved {server->DbStorage.Get(cr->GetTypeNamePlural(), cr->GetId())};
+    REQUIRE(saved.Contains("HideSprite"));
+    CHECK(saved["HideSprite"].AsBool());
+
+    cr->DetachPlayer();
+}
+
+// The transport outlives a connection whose constructor fails, so nobody else would close it
+TEST_CASE("ServerConnectionThatFailsToStartClosesItsTransport", "[server][network]")
+{
+    bool close_fails {GENERATE(false, true)};
+    GlobalSettings settings {MakeServerEntityLifetimeSettings()};
+    auto transport {safe_alloc::make_shared<FailingTestConnection>(&settings)};
+    int32_t disconnects {0};
+    transport->SetAsyncCallbacks([]() -> vector<uint8_t> { return {}; }, [](const_span<uint8_t>) {}, [&disconnects] { disconnects++; });
+    REQUIRE_FALSE(transport->IsDisconnected());
+
+    transport->SetFailing(close_fails);
+    CHECK_THROWS_WITH(ServerConnection(&settings, transport, BakerTests::MakeTestChannelIdentity()), Catch::Matchers::ContainsSubstring("Send callback is already set"));
+    transport->SetFailing(false);
+    CHECK(transport->IsDisconnected());
+    CHECK(disconnects == (close_fails ? 0 : 1));
+
+    // Nothing is left there that a late report could call
+    transport->Disconnect();
+    CHECK(disconnects == (close_fails ? 0 : 1));
 }
 
 TEST_CASE("ServerCoverageProbeAcceptsDestroyedNativeArguments", "[server][sync][binding]")

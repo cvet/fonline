@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/nullability.html
 ---
 
 # Nullable-типы
-<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"f493b820dc93551a0b3a21d2de7d6bdf80aaa7cbddcc601f945e02bcf9b9747b"} -->
+<!-- docs-translation: {"document_id":"nullability","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/nullability.md","source_sha256":"29889e0af43cc6d193a7556313bdf1d68e8dccaf8f6e08e480b4864634930ab1"} -->
 > Документация принадлежит движку. Эта страница задаёт переиспользуемый контракт компилятора, среды выполнения и нативной границы. Анализаторы на стороне проекта могут вводить более строгие правила написания кода, но частью контракта движка они не являются.
 
 Здесь описаны соглашение о значениях, допускающих null, и его проверка во время выполнения в AngelScript, Managed C#, нативных скриптах C++ и на границе с нативным кодом движка. О скриптовой среде выполнения в целом см. [Скриптовый runtime](../../explanation/scripting-runtime/); о том, каким файлам принадлежат экспортированные нативные методы, см. [Карту методов скриптового API](../../reference/script-api/method-ownership.md).
@@ -113,7 +113,7 @@ FO_SCRIPT_API void Server_Player_SwitchCritter(ptr<Player> self, nptr<Critter> c
 
 ### Геттеры компонентов не возвращают null, а бросают исключение; наличие проверяйте через `Has<Component>`
 
-Геттер компонента сущности (`item.Weapon`, `item.MapExit`, `cr.DialogContext`, `item.Locker`, … — любое свойство, объявленное как `///@ Property <Entity> ... <Name> Component`) **не допускает null** и **бросает исключение**, если компонента нет. `Entity_GetComponent` в [../Source/Scripting/AngelScript/AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp) бросает `ScriptException`, если логический признак наличия не установлен, поэтому геттер регистрируется как `{}@ get_{}() const` (без `?`). Рядом с каждым геттером компонента регистрируется метод доступа `bool get_Has<Component>() const` для проверки наличия.
+Геттер компонента сущности (`item.Weapon`, `item.MapExit`, `cr.DialogContext`, `item.Locker`, … — любое свойство, объявленное как `///@ Property <Entity> ... <Name> Component`) **не допускает null** и **бросает исключение**, если компонента нет. `Entity_GetComponent` в [../Source/Scripting/AngelScript/AngelScriptEntity.cpp](../../../../Source/Scripting/AngelScript/AngelScriptEntity.cpp) бросает `ScriptException`, если логический признак наличия не установлен, поэтому геттер регистрируется как `{}@+ get_{}() const` (без `?`). Возвращённый handle удерживает сущность в памяти, как и handle самой сущности; только компоненты `Game` регистрируются с простым `{}@`, без подсчёта ссылок. Рядом с каждым геттером компонента регистрируется метод доступа `bool get_Has<Component>() const` для проверки наличия. Он отвечает за саму сущность, а не за её прототип. На сервере оба метода требуют cover сущности (для `Game` и прототипов блокировка не нужна) и бросают исключение, если сущность уничтожена.
 
 ```angelscript
 // item.Weapon is ItemWeaponComponent (non-nullable) — access directly

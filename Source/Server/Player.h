@@ -45,6 +45,7 @@ public:
     [[nodiscard]] auto GetMovementControlRevision() const noexcept -> uint64_t { return _movementControlRevision; }
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
+    // The connection changes only under both the player's lock and the connection mutex, so the first is enough to read it
     [[nodiscard]] ptr<ServerConnection> GetConnection() noexcept FO_TSA_NO_ANALYSIS;
     [[nodiscard]] ptr<const ServerConnection> GetConnection() const noexcept FO_TSA_NO_ANALYSIS;
     [[nodiscard]] auto HoldConnection() -> shared_ptr<ServerConnection>;
@@ -52,30 +53,34 @@ public:
     [[nodiscard]] auto GetViewMapTarget() const noexcept -> nptr<const Map>;
     [[nodiscard]] auto GetViewMapTarget() noexcept -> nptr<Map>;
     [[nodiscard]] auto IsAreaView() const noexcept -> bool;
+    [[nodiscard]] auto IsLoggingOut() const noexcept -> bool { return _loggingOut; }
 
+    // A logout ends with the destruction of the player, so from here on no login takes the player over
+    void MarkAsLoggingOut() noexcept { _loggingOut = true; }
     void SetName(string_view name);
-    void SetControlledCritter(nptr<Critter> cr) FO_TSA_EXCLUDES(_controlledCrLinkLocker);
+    FO_LTA_BEFORE_DESTRUCTION void SetControlledCritter(ptr<Critter> cr) noexcept FO_TSA_EXCLUDES(_controlledCrLinkLocker);
+    void ResetControlledCritter() noexcept FO_TSA_EXCLUDES(_controlledCrLinkLocker);
     void DetachCritter();
     void SwapConnection(ptr<Player> other) noexcept;
     void SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept;
-    void SetViewMap(ptr<Map> map, mpos hex, int32_t radius = 0, nptr<Entity> context = nullptr);
+    FO_LTA_BEFORE_DESTRUCTION void SetViewMap(ptr<Map> map, mpos hex, int32_t radius = 0, nptr<Entity> context = nullptr);
     void RefreshViewMapVisibility(ptr<Map> map);
     void ResetViewMap() noexcept;
     void ClearAllAssociations() noexcept;
 
-    void Send_LoginSuccess();
+    FO_LTA_BEFORE_DESTRUCTION void Send_LoginSuccess();
     void Send_Moving(ptr<const Critter> from_cr);
     void Send_MovingSpeed(ptr<const Critter> from_cr);
     void Send_MovingLease(ptr<const Critter> from_cr);
     void Send_Dir(ptr<const Critter> from_cr);
     void Send_AddCritter(ptr<const Critter> cr);
     void Send_AddObservedCritter(ptr<const Critter> cr, CritterVisibilityMode mode = CritterVisibilityMode::Full);
-    void Send_RemoveCritter(ptr<const Critter> cr);
+    void Send_RemoveCritter(FO_LTA_ACCEPTS_DESTROYED ptr<const Critter> cr);
     void Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilityMode mode);
     void Send_LoadMap(nptr<const Map> map);
     void Send_Property(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity);
     void Send_AddItemOnMap(ptr<const Item> item);
-    void Send_RemoveItemFromMap(ptr<const Item> item);
+    void Send_RemoveItemFromMap(FO_LTA_ACCEPTS_DESTROYED ptr<const Item> item);
     void Send_ChosenAddItem(ptr<const Item> item);
     void Send_ChosenRemoveItem(ptr<const Item> item);
     void Send_Teleport(ptr<const Critter> cr, mpos to_hex);
@@ -90,7 +95,7 @@ public:
     void Send_ViewMap();
     void Send_PlaceToGameComplete();
     void Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param);
-    void Send_Attachments(ptr<const Critter> from_cr, nptr<const Critter> global_recipient = nullptr);
+    void Send_Attachments(ptr<const Critter> from_cr, FO_LTA_ACCEPTS_DESTROYED nptr<const Critter> global_recipient = nullptr);
     void Send_AddCustomEntity(ptr<CustomEntity> entity, bool owned);
     void Send_RemoveCustomEntity(ident_t id);
 
@@ -102,7 +107,6 @@ public:
     FO_ENTITY_EVENT(OnCritterSwitched, ptr<Critter> /*cr*/, ptr<Critter> /*prevCr*/);
 
 private:
-    auto CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer;
     void SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement);
     void SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities);
     void SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned);
@@ -110,19 +114,21 @@ private:
     void NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, bool owned) const;
 
     mutex _connectionLock {};
-    shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);
+    FO_LTA_ENTITY_STORAGE shared_ptr<ServerConnection> _connection FO_TSA_GUARDED_BY(_connectionLock);
     // Unknown while a LoadMap attempt is incomplete or has failed
     optional<ident_t> _sentMapId FO_TSA_GUARDED_BY(_connectionLock) {};
-    string _name {"(NotLoggedIn)"};
+    // Interned, so a sender without cover of this player reads a name that nothing frees or rewrites
+    std::atomic<hstring> _name {};
     mutable atomic_mutex _controlledCrLinkLocker {};
-    std::atomic<Critter*> _controlledCr {};
+    FO_LTA_PROVIDES_COVER std::atomic<Critter*> _controlledCr {};
     uint64_t _movementControlRevision {};
-    std::atomic<const Entity*> _sendIgnoreEntity {};
+    std::atomic<const void*> _sendIgnoreEntity {}; // Only compared, so nothing has to keep the entity in memory
     std::atomic<const Property*> _sendIgnoreProperty {};
     optional<ViewMapContext> _viewMap {};
     std::atomic<int32_t> _viewMapRadius {};
-    nptr<Map> _viewMapTarget {};
-    EntityLock _ownedLock {};
+    refcount_nptr<Map> _viewMapTarget {};
+    bool _loggingOut {};
+    EntityLock _ownedLock {this};
 };
 
 FO_END_NAMESPACE

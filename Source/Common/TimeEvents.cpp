@@ -50,6 +50,47 @@ auto TimeEventManager::GetTimeEventFuncAlternativeCount() noexcept -> size_t
     return std::variant_size_v<Entity::TimeEventData::FuncType>;
 }
 
+auto TimeEventManager::HasTimeEvents(ptr<const Entity> entity) const noexcept -> bool
+{
+    scoped_lock lock {_timeEventLocker};
+
+    return !!FindTimeEvents(entity);
+}
+
+auto TimeEventManager::GetTimeEvents(ptr<const Entity> entity) const -> Entity::TimeEventList
+{
+    scoped_lock lock {_timeEventLocker};
+
+    auto time_events {FindTimeEvents(entity)};
+    return time_events ? *time_events : Entity::TimeEventList {};
+}
+
+auto TimeEventManager::FindTimeEvents(ptr<const Entity> entity) noexcept -> nptr<Entity::TimeEventList>
+{
+    auto it {_timeEvents.find(entity.get())};
+    return it != _timeEvents.end() ? make_nptr(&it->second.Events) : nullptr;
+}
+
+auto TimeEventManager::FindTimeEvents(ptr<const Entity> entity) const noexcept -> nptr<const Entity::TimeEventList>
+{
+    auto it {_timeEvents.find(entity.get())};
+    return it != _timeEvents.end() ? make_nptr(&it->second.Events) : nullptr;
+}
+
+auto TimeEventManager::TakeOwners() const -> vector<refcount_ptr<Entity>>
+{
+    scoped_lock lock {_timeEventLocker};
+
+    vector<refcount_ptr<Entity>> owners {};
+    owners.reserve(_timeEvents.size());
+
+    for (const auto& entity_events : _timeEvents | std::views::values) {
+        owners.emplace_back(entity_events.Owner);
+    }
+
+    return owners;
+}
+
 auto TimeEventManager::RestartTimeEvent(ptr<Entity> entity, hstring func_name, size_t func_alternative, uint32_t event_id, timespan delay, timespan repeat, vector<any_t> data) -> uint32_t
 {
     FO_VERIFY_AND_THROW(func_alternative < GetTimeEventFuncAlternativeCount(), "Unknown time event function alternative", func_name, func_alternative);
@@ -83,9 +124,9 @@ auto TimeEventManager::CountTimeEvent(ptr<Entity> entity, ScriptFuncName func_na
 
     scoped_lock lock {_timeEventLocker};
 
-    auto time_events {entity->GetTimeEvents()};
+    auto time_events {FindTimeEvents(entity)};
 
-    if (!time_events || time_events->empty()) {
+    if (!time_events) {
         return 0;
     }
 
@@ -122,14 +163,10 @@ auto TimeEventManager::CaptureSerializableTimeEvents() const -> TimeEventCapture
     capture.LastEventId = _timeEventCounter.load(std::memory_order_relaxed);
     nanotime now {_engine->GameTime.GetFrameTime()};
 
-    for (const auto& entity : _timeEventEntities) {
-        nptr<const Entity::TimeEventList> time_events {entity->GetTimeEvents()};
+    for (const auto& entity_events : _timeEvents | std::views::values) {
+        ptr<const Entity> entity {entity_events.Owner};
 
-        if (!time_events) {
-            continue;
-        }
-
-        for (const auto& te : *time_events) {
+        for (const auto& te : entity_events.Events) {
             // Delegate object addresses are valid only in the current process
             if (te->FuncName.second != 0) {
                 capture.DelegateBoundCount++;
@@ -168,12 +205,10 @@ auto TimeEventManager::GetDiagnostics() const -> Diagnostics
     scoped_lock lock {_timeEventLocker};
 
     Diagnostics diagnostics {};
-    diagnostics.EntityCount = _timeEventEntities.size();
+    diagnostics.EntityCount = _timeEvents.size();
 
-    for (const auto& entity : _timeEventEntities) {
-        if (auto time_events {entity->GetTimeEvents()}; time_events) {
-            diagnostics.EventCount += time_events->size();
-        }
+    for (const auto& entity_events : _timeEvents | std::views::values) {
+        diagnostics.EventCount += entity_events.Events.size();
     }
 
     return diagnostics;
@@ -194,9 +229,9 @@ void TimeEventManager::ModifyTimeEvent(ptr<Entity> entity, ScriptFuncName func_n
     {
         scoped_lock lock {_timeEventLocker};
 
-        auto time_events {entity->GetTimeEvents()};
+        auto time_events {FindTimeEvents(entity)};
 
-        if (!time_events || time_events->empty()) {
+        if (!time_events) {
             return;
         }
 
@@ -257,9 +292,9 @@ void TimeEventManager::StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_nam
     {
         scoped_lock lock {_timeEventLocker};
 
-        auto time_events {entity->GetTimeEvents()};
+        auto time_events {FindTimeEvents(entity)};
 
-        if (!time_events || time_events->empty()) {
+        if (!time_events) {
             return;
         }
 
@@ -285,6 +320,10 @@ void TimeEventManager::StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_nam
                 break;
             }
         }
+
+        if (time_events->empty()) {
+            _timeEvents.erase(entity.get());
+        }
     }
 
     for (auto cid : cancelled_ids) {
@@ -292,47 +331,13 @@ void TimeEventManager::StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_nam
     }
 }
 
-void TimeEventManager::AddEntityTimeEventPolling(ptr<Entity> entity)
-{
-    scoped_lock lock {_timeEventLocker};
-
-    _timeEventEntities.emplace(entity.hold_ref());
-}
-
-void TimeEventManager::RemoveEntityTimeEventPolling(ptr<Entity> entity)
-{
-    scoped_lock lock {_timeEventLocker};
-
-    _timeEventEntities.erase(entity.hold_ref());
-}
-
 void TimeEventManager::ProcessTimeEvents()
 {
     FO_TRACE_ZONE(Entity);
 
-    auto entities {[&] {
-        scoped_lock lock {_timeEventLocker};
-
-        return copy_hold_ref(_timeEventEntities);
-    }()};
-
-    for (ptr<Entity> entity : entities) {
-        if (entity->IsDestroyed()) {
-            RemoveEntityTimeEventPolling(entity);
-            continue;
-        }
-
-        ProcessEntityTimeEvents(entity);
-
-        if (entity->IsDestroyed()) {
-            RemoveEntityTimeEventPolling(entity);
-            continue;
-        }
-
-        scoped_lock lock {_timeEventLocker};
-
-        if (!entity->HasTimeEvents()) {
-            RemoveEntityTimeEventPolling(entity);
+    for (ptr<Entity> entity : TakeOwners()) {
+        if (!entity->IsDestroyed()) {
+            ProcessEntityTimeEvents(entity);
         }
     }
 }
@@ -341,28 +346,23 @@ void TimeEventManager::ClearTimeEvents()
 {
     FO_TRACE_ZONE(Entity);
 
-    vector<uint32_t> cancelled_ids {};
+    // The last reference to an entity or to a script function may go with the records, so they go after the lock
+    unordered_map<const void*, EntityTimeEvents> dropped {};
 
     {
         scoped_lock lock {_timeEventLocker};
 
-        for (ptr<Entity> entity : copy_hold_ref(_timeEventEntities)) {
-            auto time_events {entity->GetTimeEvents()};
+        std::swap(dropped, _timeEvents);
+    }
 
-            if (time_events && !time_events->empty()) {
-                cancelled_ids.reserve(cancelled_ids.size() + time_events->size());
+    vector<uint32_t> cancelled_ids {};
 
-                for (auto& te : *time_events) {
-                    if (te->Id != 0) {
-                        cancelled_ids.push_back(te->Id);
-                    }
-                }
+    for (const auto& entity_events : dropped | std::views::values) {
+        for (const auto& te : entity_events.Events) {
+            if (te->Id != 0) {
+                cancelled_ids.push_back(te->Id);
             }
-
-            entity->ClearAllTimeEvents();
         }
-
-        _timeEventEntities.clear();
     }
 
     for (auto cid : cancelled_ids) {
@@ -378,7 +378,7 @@ void TimeEventManager::ProcessEntityTimeEvents(ptr<Entity> entity)
     {
         scoped_lock lock {_timeEventLocker};
 
-        auto time_events {entity->GetTimeEvents()};
+        auto time_events {FindTimeEvents(entity)};
 
         if (!time_events) {
             return;
@@ -406,40 +406,22 @@ auto TimeEventManager::CollectReadyTimeEvents(optional<timespan>& time_until_nex
     optional<nanotime> next_future_fire_time {};
     nanotime time {_engine->GameTime.GetFrameTime()};
 
-    for (ptr<Entity> entity : copy_hold_ref(_timeEventEntities)) {
-        if (entity->IsDestroyed()) {
-            RemoveEntityTimeEventPolling(entity);
-            continue;
-        }
-
-        auto time_events {entity->GetTimeEvents()};
-
-        if (!time_events || time_events->empty()) {
-            RemoveEntityTimeEventPolling(entity);
-            continue;
-        }
-
-        for (size_t i {0}; i < time_events->size(); i++) {
-            auto& te {(*time_events)[i]};
-
+    for (const auto& entity_events : _timeEvents | std::views::values) {
+        for (const auto& te : entity_events.Events) {
             if (te->Execution) {
                 if (te->Execution->Completed && !te->Execution->NativeCallActive) {
-                    ready.emplace_back(ReadyTimeEvent {entity.hold_ref(), te});
+                    ready.emplace_back(ReadyTimeEvent {entity_events.Owner, te});
                 }
 
                 continue;
             }
 
             if (te->FireTime <= time) {
-                ready.emplace_back(ReadyTimeEvent {entity.hold_ref(), te});
+                ready.emplace_back(ReadyTimeEvent {entity_events.Owner, te});
             }
             else if (!next_future_fire_time.has_value() || te->FireTime < next_future_fire_time.value()) {
                 next_future_fire_time = te->FireTime;
             }
-        }
-
-        if (!entity->HasTimeEvents()) {
-            RemoveEntityTimeEventPolling(entity);
         }
     }
 
@@ -454,7 +436,7 @@ void TimeEventManager::PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::
     }
 
     scoped_lock lock {_timeEventLocker};
-    auto time_events {entity->GetTimeEvents()};
+    auto time_events {FindTimeEvents(entity)};
 
     if (!time_events || te->Id == 0 || !te->Execution || !te->Execution->Completed || te->Execution->NativeCallActive) {
         return;
@@ -470,14 +452,18 @@ void TimeEventManager::PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::
     auto context {execution->Context};
     FO_VERIFY_AND_THROW(context, "Time event execution context is missing");
 
-    auto remove_event {[&] {
+    auto remove_event {[&]() FO_TSA_REQUIRES(_timeEventLocker) {
         te->Id = 0;
         te->Execution.reset();
         time_events->erase(it);
+
+        if (time_events->empty()) {
+            _timeEvents.erase(entity.get());
+        }
     }};
 
-    // A failed deadline cannot retain a record whose dispatcher job has terminated
-    auto remove_failed_event {scope_fail([&]() noexcept { remove_event(); })};
+    // A deadline outside the clock range would fail in every further run too, so the event goes with the first failure
+    auto remove_failed_event {scope_fail([&]() FO_TSA_REQUIRES(_timeEventLocker) noexcept { remove_event(); })};
 
     if (context->IsStopped()) {
         remove_event();
@@ -516,7 +502,7 @@ void TimeEventManager::FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::Time
 
     {
         scoped_lock lock {_timeEventLocker};
-        auto time_events {entity->GetTimeEvents()};
+        auto time_events {FindTimeEvents(entity)};
 
         if (entity->IsDestroyed() || !time_events || te->Id == 0 || te->Execution || std::ranges::find(*time_events, te) == time_events->end()) {
             return;
@@ -624,30 +610,25 @@ void TimeEventManager::NotifyCancel(uint32_t event_id)
 
 void TimeEventManager::CancelAllForEntity(ptr<Entity> entity) noexcept
 {
-    vector<uint32_t> cancelled_ids {};
+    // The last reference to a script function may go with the records, so they go after the lock
+    Entity::TimeEventList dropped {};
 
     {
         scoped_lock lock {_timeEventLocker};
 
-        auto time_events {entity->GetTimeEvents()};
-
-        if (time_events && !time_events->empty()) {
-            cancelled_ids.reserve(time_events->size());
-
-            for (auto& te : *time_events) {
-                if (te->Id != 0) {
-                    cancelled_ids.push_back(te->Id);
-                }
-            }
+        if (auto it {_timeEvents.find(entity.get())}; it != _timeEvents.end()) {
+            dropped = std::move(it->second.Events);
+            _timeEvents.erase(it);
         }
-
-        entity->ClearAllTimeEvents();
-        RemoveEntityTimeEventPolling(entity);
     }
 
-    for (auto cid : cancelled_ids) {
+    for (const auto& te : dropped) {
+        if (te->Id == 0) {
+            continue;
+        }
+
         try {
-            NotifyCancel(cid);
+            NotifyCancel(te->Id);
         }
         catch (const std::exception& ex) {
             exceptions::report_and_continue(ex);
@@ -669,7 +650,7 @@ auto TimeEventManager::FireAndAdvance(ptr<Entity> entity, uint32_t event_id) -> 
 
     {
         scoped_lock lock {_timeEventLocker};
-        auto time_events {entity->GetTimeEvents()};
+        auto time_events {FindTimeEvents(entity)};
 
         if (!time_events) {
             return std::nullopt;
@@ -713,7 +694,7 @@ auto TimeEventManager::FireAndAdvance(ptr<Entity> entity, uint32_t event_id) -> 
         return std::nullopt;
     }
 
-    auto time_events {entity->GetTimeEvents()};
+    auto time_events {FindTimeEvents(entity)};
 
     if (!time_events || te->Id == 0 || te->Execution || std::ranges::find(*time_events, te) == time_events->end()) {
         return std::nullopt;
@@ -747,8 +728,8 @@ auto TimeEventManager::StartTimeEventWithId(ptr<Entity> entity, Entity::TimeEven
         event_id = restored_id ? *restored_id : counter + 1;
 
         if (restored_id) {
-            for (const auto& owner : _timeEventEntities) {
-                if (auto events {owner->GetTimeEvents()}; events && std::ranges::any_of(*events, [event_id](const shared_ptr<Entity::TimeEventData>& event) { return event->Id == event_id; })) {
+            for (const auto& entity_events : _timeEvents | std::views::values) {
+                if (std::ranges::any_of(entity_events.Events, [event_id](const shared_ptr<Entity::TimeEventData>& event) { return event->Id == event_id; })) {
                     throw TimeEventException("Restored time event id is already active", event_id);
                 }
             }
@@ -756,8 +737,9 @@ auto TimeEventManager::StartTimeEventWithId(ptr<Entity> entity, Entity::TimeEven
 
         te->Id = event_id;
         _timeEventCounter.store(std::max(counter, event_id), std::memory_order_relaxed);
-        entity->EnsureTimeEvents()->emplace_back(std::move(te));
-        AddEntityTimeEventPolling(entity);
+
+        auto it {_timeEvents.try_emplace(entity.get(), EntityTimeEvents {.Owner = entity.hold_ref()}).first};
+        it->second.Events.emplace_back(std::move(te));
     }
 
     auto remove_unscheduled {scope_fail([&]() noexcept { safe_call([&] { StopTimeEvent(entity, {}, event_id); }); })};
@@ -798,7 +780,7 @@ auto TimeEventManager::ResolveTimeEventFunc(ptr<const Entity> entity, hstring fu
             arg_count = 2;
         }
 
-        nptr<ScriptFuncDesc> func {engine->FindFunc(func_name, const_span<ComplexTypeDesc> {args.data(), arg_count})};
+        nptr<const ScriptFuncDesc> func {engine->FindFunc(func_name, const_span<ComplexTypeDesc> {args.data(), arg_count})};
 
         if (!func) {
             return std::nullopt;

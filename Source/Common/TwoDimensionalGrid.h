@@ -8,7 +8,7 @@
 FO_BEGIN_NAMESPACE
 
 template<typename TCell, pos_type TPos, size_type TSize>
-class TwoDimensionalGrid
+class FO_LTA_ENTITY_STORAGE TwoDimensionalGrid
 {
 public:
     explicit TwoDimensionalGrid(TSize size)
@@ -142,7 +142,7 @@ class ChunkedTwoDimensionalGrid final : public TwoDimensionalGrid<TCell, TPos, T
     static constexpr int64_t CHUNK_SIDE {const_numeric_cast<int64_t>(ChunkSide)};
     static constexpr int64_t SUPER_SIDE {32};
 
-    struct SuperBlock
+    struct FO_LTA_ENTITY_STORAGE SuperBlock
     {
         array<unique_nptr<Chunk>, SUPER_SIDE * SUPER_SIDE> Chunks {};
         size_t ChunkCount {};
@@ -167,13 +167,14 @@ public:
 
         int64_t cx {safe_numeric_cast<int64_t>(pos.x) / CHUNK_SIDE};
         int64_t cy {safe_numeric_cast<int64_t>(pos.y) / CHUNK_SIDE};
-        const auto& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
+        const unique_nptr<SuperBlock>& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
 
         if (!super_block) {
             return _emptyCell;
         }
 
-        const auto& chunk {super_block->Chunks[GetSlotIndex(cx, cy)]};
+        const SuperBlock& block {*super_block};
+        const auto& chunk {block.Chunks[GetSlotIndex(cx, cy)]};
 
         if (!chunk) {
             return _emptyCell;
@@ -188,17 +189,18 @@ public:
 
         int64_t cx {safe_numeric_cast<int64_t>(pos.x) / CHUNK_SIDE};
         int64_t cy {safe_numeric_cast<int64_t>(pos.y) / CHUNK_SIDE};
-        auto& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
+        unique_nptr<SuperBlock>& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
 
         if (!super_block) {
             super_block = safe_alloc::make_unique<SuperBlock>();
         }
 
-        auto& chunk {super_block->Chunks[GetSlotIndex(cx, cy)]};
+        SuperBlock& block {*super_block};
+        auto& chunk {block.Chunks[GetSlotIndex(cx, cy)]};
 
         if (!chunk) {
             chunk = safe_alloc::make_unique<Chunk>();
-            super_block->ChunkCount++;
+            block.ChunkCount++;
             _chunkCount++;
         }
 
@@ -243,14 +245,15 @@ public:
 
         for (int64_t cy {y0 / CHUNK_SIDE}; cy <= (y1 - 1) / CHUNK_SIDE; cy++) {
             for (int64_t cx {x0 / CHUNK_SIDE}; cx <= (x1 - 1) / CHUNK_SIDE; cx++) {
-                auto& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
+                unique_nptr<SuperBlock>& super_block {_superBlocks[GetSuperIndex(cx, cy)]};
 
                 if (!super_block) {
                     cx = (cx / SUPER_SIDE + 1) * SUPER_SIDE - 1; // Skip the remaining slots of this absent super block row
                     continue;
                 }
 
-                auto& chunk {super_block->Chunks[GetSlotIndex(cx, cy)]};
+                SuperBlock& block {*super_block};
+                auto& chunk {block.Chunks[GetSlotIndex(cx, cy)]};
 
                 if (!chunk) {
                     continue;
@@ -264,7 +267,7 @@ public:
                     chunk.reset();
                     _chunkCount--;
 
-                    if (--super_block->ChunkCount == 0) {
+                    if (--block.ChunkCount == 0) {
                         super_block.reset();
                     }
                 }

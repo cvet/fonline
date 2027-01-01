@@ -21,22 +21,33 @@ FO_SCRIPT_API void Server_Item_SetupScript(ptr<Item> self, ScriptFunc<void, ptr<
         throw ScriptException("Init function must not be a delegate");
     }
 
+    // The init script may take the item away from the holder that covers it
+    EnsureEntitySynced(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc.GetName().first, true)) {
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the item
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 {
+    EnsureEntitySynced(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc, true)) {
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the item
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
 }
 
 // Creation events may destroy the container, and the new item would then stay without a holder
@@ -61,6 +72,9 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self
         throw ScriptException("Invalid proto", pid);
     }
 
+    // Creation events may take the container away from the holder that covers it
+    EnsureEntitySynced(self);
+
     return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(pid, nullptr), stackId);
 }
 
@@ -71,6 +85,8 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
     }
+
+    EnsureEntitySynced(self);
 
     return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr), stackId);
 }

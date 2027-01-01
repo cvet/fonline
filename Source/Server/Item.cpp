@@ -15,51 +15,41 @@ Item::Item(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoItem> proto, npt
     ItemProperties(*GetInitRef()),
     _protoItem {proto}
 {
-    FO_VALIDATE_ENTITY(NONE);
     SetEntityLock(&_ownedLock);
 }
 
 Item::~Item()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     FO_VERIFY_AND_CONTINUE(!_innerItems || _innerItems->empty(), "Server item has inner items during destruction", GetId());
 }
 
 void Item::ClearAllAssociations() noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     _innerItems.reset();
 }
 
 auto Item::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _protoItem->GetName();
 }
 
 auto Item::GetProtoItem() const noexcept -> ptr<const ProtoItem>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _protoItem;
 }
 
 auto Item::HasMultihexEntries() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !!_multihexEntries;
 }
 
 auto Item::GetMultihexEntries() const noexcept -> nptr<const vector<mpos>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _multihexEntries ? nptr<const vector<mpos>> {&*_multihexEntries} : nullptr;
 }
 
 auto Item::GetFootprintHexes() const -> vector<mpos>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(GetOwnership() == ItemOwnership::MapHex, "Item is not placed on a map hex", GetId(), GetProtoId());
 
     vector<mpos> hexes {GetHex()};
@@ -73,18 +63,18 @@ auto Item::GetFootprintHexes() const -> vector<mpos>
 
 auto Item::GetOwnedLock() noexcept -> ptr<EntityLock>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return &_ownedLock;
 }
 
 auto Item::IsInsideContainer(ptr<const Item> container) -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     for (auto current {make_nptr(this).try_hold_ref()}; current;) {
         if (current == container.get()) {
             return true;
         }
+
+        // The lock of a container says nothing about what holds it, so the walk asks about every holder
+        ValidateEntityAccess(current);
 
         if (current->GetOwnership() != ItemOwnership::ItemContainer) {
             break;
@@ -100,15 +90,11 @@ auto Item::IsInsideContainer(ptr<const Item> container) -> bool
 // move checks this before it detaches the item from its current holder
 void Item::ValidateCanContain(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     FO_VERIFY_AND_THROW(!IsInsideContainer(item), "Container cannot be placed inside itself", GetId(), item->GetId());
 }
 
 auto Item::GetInnerItem(ident_t item_id) noexcept -> nptr<Item>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (!_innerItems) {
         return nullptr;
     }
@@ -124,7 +110,6 @@ auto Item::GetInnerItem(ident_t item_id) noexcept -> nptr<Item>
 
 auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Item>> result {};
 
     if (!_innerItems) {
@@ -144,13 +129,11 @@ auto Item::GetInnerItems(const any_t& stack_id) -> vector<ptr<Item>>
 
 auto Item::HasInnerItems() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _innerItems && !_innerItems->empty();
 }
 
 auto Item::GetAllInnerItems() -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
 
     vector<ptr<Item>> result {};
@@ -165,7 +148,6 @@ auto Item::GetAllInnerItems() -> vector<ptr<Item>>
 
 auto Item::GetAllInnerItems() const -> vector<ptr<const Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
 
     vector<ptr<const Item>> result {};
@@ -180,19 +162,24 @@ auto Item::GetAllInnerItems() const -> vector<ptr<const Item>>
 
 auto Item::TakeAllInnerItems() -> vector<refcount_ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
 
-    vector<refcount_ptr<Item>> result {std::move(*_innerItems)};
+    // Without a holder an item has only its own lock
+    vector<refcount_ptr<Item>> result {*_innerItems};
+    EnsureEntitiesSynced(result);
+
     _innerItems.reset();
+
+    for (ptr<Item> item : result) {
+        item->SetParent(nullptr);
+    }
 
     return result;
 }
 
 void Item::SetItemToContainer(ptr<Item> item)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    EnsureEntitySynced(item);
+    item->SetParent(this);
 
     if (!_innerItems) {
         _innerItems.emplace();
@@ -202,15 +189,15 @@ void Item::SetItemToContainer(ptr<Item> item)
 
     item->SetOwnership(ItemOwnership::ItemContainer);
     item->SetContainerId(GetId());
-    item->SetParent(this);
 }
 
 auto Item::AddItemToContainer(ptr<Item> item, const any_t& stack_id) -> ptr<Item>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     EnsureEntitySynced(item);
 
     ValidateCanContain(item);
+    // The new holder refuses such an item too, but only after the stack id is written
+    FO_VERIFY_AND_THROW(!item->GetParent(), "Item has not left its holder yet", GetId(), item->GetId());
 
     if (!_innerItems) {
         _innerItems.emplace();
@@ -235,20 +222,18 @@ auto Item::AddItemToContainer(ptr<Item> item, const any_t& stack_id) -> ptr<Item
 
 void Item::RemoveItemFromContainer(ptr<Item> item)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(_innerItems, "Item inner container storage is missing");
-    EnsureEntitySynced(item);
-
-    item->SetParent(nullptr);
-    item->SetOwnership(ItemOwnership::Nowhere);
-    item->SetContainerId({});
-    item->SetContainerStack({});
 
     vec_remove_unique_value(*_innerItems, item.hold_ref());
 
     if (_innerItems->empty()) {
         _innerItems.reset();
     }
+
+    item->SetParent(nullptr);
+    item->SetOwnership(ItemOwnership::Nowhere);
+    item->SetContainerId({});
+    item->SetContainerStack({});
 
     if (item->IsPersistent()) {
         auto inner_item_ids {GetInnerItemIds()};
@@ -261,25 +246,26 @@ void Item::RemoveItemFromContainer(ptr<Item> item)
     }
 }
 
+auto Item::IsInPublicSlot() const noexcept -> bool
+{
+    return IsSlotSet(_engine->Settings->Critter.CritterSlotEnabled) && IsSlotSet(_engine->Settings->Critter.CritterSlotSendData);
+}
+
+auto Item::IsSlotSet(const vector<bool>& slots) const noexcept -> bool
+{
+    size_t slot_num {static_cast<size_t>(GetCritterSlot())};
+
+    return slot_num < slots.size() && slots[slot_num];
+}
+
 auto Item::CanSendItem(bool as_public) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     switch (GetOwnership()) {
-    case ItemOwnership::CritterInventory: {
-        auto slot {GetCritterSlot()};
-        size_t slot_num {static_cast<size_t>(slot)};
-
-        if (slot_num >= _engine->Settings->Critter.CritterSlotEnabled.size() || !_engine->Settings->Critter.CritterSlotEnabled[slot_num]) {
+    case ItemOwnership::CritterInventory:
+        if (!IsSlotSet(_engine->Settings->Critter.CritterSlotEnabled) || (as_public && !IsInPublicSlot())) {
             return false;
         }
-
-        if (as_public) {
-            if (slot_num >= _engine->Settings->Critter.CritterSlotSendData.size() || !_engine->Settings->Critter.CritterSlotSendData[slot_num]) {
-                return false;
-            }
-        }
-    } break;
+        break;
     case ItemOwnership::MapHex:
         break;
     case ItemOwnership::ItemContainer:
@@ -297,8 +283,6 @@ auto Item::CanSendItem(bool as_public) const noexcept -> bool
 
 void Item::SetMultihexEntries(vector<mpos> entries)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (!entries.empty()) {
         if (!_multihexEntries) {
             _multihexEntries.emplace();
@@ -309,6 +293,25 @@ void Item::SetMultihexEntries(vector<mpos> entries)
     else {
         _multihexEntries.reset();
     }
+}
+
+void StaticItem::LockForPropertyAccess()
+{
+    throw ScriptException("Static item is shared by every copy of its map and cannot be changed", GetName(), GetId());
+}
+
+auto MakeMutableScriptHandle(ptr<const StaticItem> item) noexcept -> ptr<StaticItem>
+{
+    return make_ptr(const_cast<StaticItem*>(std::addressof(*item)));
+}
+
+auto MakeMutableScriptHandle(nptr<const StaticItem> item) noexcept -> nptr<StaticItem>
+{
+    if (!item) {
+        return nullptr;
+    }
+
+    return MakeMutableScriptHandle(item.as_ptr());
 }
 
 FO_END_NAMESPACE

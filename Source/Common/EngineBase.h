@@ -181,7 +181,7 @@ struct ScriptOverrunLogRecord
     int32_t TicksLeft {1};
 };
 
-class FO_LTA_NEVER_DESTROYED BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
+class FO_LTA_NEVER_DESTROYED FO_LTA_LOCKS_ITSELF BaseEngine : public EngineMetadata, public ScriptSystem, public Entity, public GameProperties
 {
 public:
     using RemoteCallHandler = function<void(hstring, nptr<Entity>, span<uint8_t>, shared_ptr<ScriptCallCompletion>)>;
@@ -215,7 +215,7 @@ public:
     auto Random(int32_t min_value, int32_t max_value) const -> int32_t;
     auto CaptureRandomState() const -> random_generator::state_data;
     void RestoreRandomState(const random_generator::state_data& state);
-    void FrameAdvance(bool process_backends = true);
+    FO_LTA_RUNS_SCRIPTS void FrameAdvance(bool process_backends = true);
 
     FO_LTA_RUNS_SCRIPTS virtual void Shutdown() { }
     virtual void ScheduleDelayedCallback(timespan delay, function<void()> body);
@@ -231,7 +231,7 @@ public:
     void ReportScriptOverrun(string_view entry, timespan execution, timespan lock_wait, timespan total, timespan report_time);
     void FlushScriptOverrunLog();
 
-    void SendRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
+    void SendRemoteCall(hstring name, FO_LTA_ACCEPTS_DESTROYED ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience);
     void SetRemoteCallHandler(hstring name, RemoteCallHandler handler, RemoteCallHandlerMode mode = RemoteCallHandlerMode::Strict);
     void VerifyBindedRemoteCalls() const noexcept(false);
     void VerifyInboundRemoteCallLimits() const;
@@ -248,7 +248,7 @@ protected:
     explicit BaseEngine(ptr<GlobalSettings> settings, FileSystem&& resources, FO_LTA_NO_SCRIPTS const MetadataRegistrar& registrar);
     ~BaseEngine() override;
 
-    virtual void HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
+    virtual void HandleOutboundRemoteCall(hstring name, FO_LTA_ACCEPTS_DESTROYED ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience) { ignore_unused(name, caller, data, audience); } // Managed by derived class
 
 private:
     refcount_ptr<ScriptImGui> _imgui;

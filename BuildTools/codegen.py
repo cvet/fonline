@@ -530,19 +530,26 @@ def collect_stripped_block(lines: list[str], start_index: int, end_marker: str, 
     return None
 
 
+def strip_lifetime_marks(declaration: str) -> str:
+    # The marks of the entity lifetime analysis stand between the class keyword and the class name
+    return re.sub(r'\bFO_LTA_\w+\s+', '', declaration)
+
+
 def find_enclosing_class_name(lines: list[str], line_index: int) -> str | None:
     for index in range(line_index, 0, -1):
         if lines[index].startswith('class '):
-            return lines[index][6:lines[index].find(' ', 6)]
+            declaration = strip_lifetime_marks(lines[index])
+            return declaration[6:declaration.find(' ', 6)]
     return None
 
 
 def find_enclosing_property_entity(lines: list[str], line_index: int) -> str | None:
     for index in range(line_index, 0, -1):
         if lines[index].startswith('class '):
-            property_pos = lines[index].find('Properties')
+            declaration = strip_lifetime_marks(lines[index])
+            property_pos = declaration.find('Properties')
             assert property_pos != -1
-            return lines[index][6:property_pos]
+            return declaration[6:property_pos]
     return None
 
 
@@ -594,6 +601,8 @@ def collect_value_type_member_docs(lines: list[str], abs_path: str, tag_line_ind
 
 
 def infer_declared_type_name(declaration: str) -> str:
+    declaration = strip_lifetime_marks(declaration)
+
     if declaration.startswith('struct ') or declaration.startswith('class '):
         return declaration.split()[1]
     if declaration.startswith('using '):
@@ -1136,7 +1145,7 @@ def parse_export_method_signature(tag_context: str, valid_types: set[str], game_
             'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
         owned_type = raw_ret_type_text[len(owning_prefix):-2]
         owned_meta_type = engine_type_to_meta_type(owned_type + '*', valid_types, allow_raw_handle_pointer=True)
-        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type == 'Entity'), \
+        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type in entity_relatives or owned_meta_type == 'Entity'), \
             'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
     ret_type_text, ret_wrapper, ret_wrapper_nullable = strip_pointer_wrapper(raw_ret_type_text)
     ret = engine_type_to_meta_type(ret_type_text, valid_types, allow_raw_handle_pointer=ret_wrapper)
@@ -1737,7 +1746,7 @@ def parse_ref_type_tags(valid_types: set[str]) -> None:
             target = export_flags[0]
             export_flags = export_flags[1:]
 
-            first_line = ref_type_lines[0]
+            first_line = strip_lifetime_marks(ref_type_lines[0])
             first_line_tokens = tokenize(first_line)
             assert len(first_line_tokens) >= 2, 'Expected 4 or more tokens in first line'
             assert first_line_tokens[0] in ['class', 'struct'], 'Expected class/struct'
@@ -2394,7 +2403,6 @@ def generate_generic_code() -> None:
     
     # Engine properties
     global_lines.append('// Engine property indices')
-    global_lines.append('EntityProperties::EntityProperties(Properties& props) noexcept : _propsRef(&props) { }')
     common_parsed: set[str] = set()
     for entity in game_entities:
         index = 1

@@ -14,45 +14,36 @@ Location::Location(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoLocation
     EntityWithProto(proto),
     LocationProperties(*GetInitRef())
 {
-    FO_VALIDATE_ENTITY(NONE);
     SetEntityLock(&_ownedLock);
 }
 
 Location::~Location()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     FO_VERIFY_AND_CONTINUE(_locMaps.empty(), "Server location has maps during destruction", GetId(), _locMaps.size());
 }
 
 void Location::ClearAllAssociations() noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     _locMaps.clear();
 }
 
 auto Location::GetRawMaps() noexcept -> vector<refcount_ptr<Map>>&
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _locMaps;
 }
 
 auto Location::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _proto->GetName();
 }
 
 auto Location::GetProtoLoc() const noexcept -> ptr<const ProtoLocation>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _proto.dyn_cast<ProtoLocation>();
 }
 
 auto Location::GetMaps() const -> vector<ptr<const Map>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<const Map>> result {};
     result.reserve(_locMaps.size());
 
@@ -65,7 +56,6 @@ auto Location::GetMaps() const -> vector<ptr<const Map>>
 
 auto Location::GetMaps() -> vector<ptr<Map>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<Map>> result {};
     result.reserve(_locMaps.size());
 
@@ -78,20 +68,16 @@ auto Location::GetMaps() -> vector<ptr<Map>>
 
 auto Location::GetMapsCount() const -> size_t
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _locMaps.size();
 }
 
 auto Location::HasMaps() const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !_locMaps.empty();
 }
 
 auto Location::GetMapByIndex(int32_t index) noexcept -> nptr<Map>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (index < 0 || index >= numeric_cast<int32_t>(_locMaps.size())) {
         return nullptr;
     }
@@ -101,8 +87,6 @@ auto Location::GetMapByIndex(int32_t index) noexcept -> nptr<Map>
 
 auto Location::GetMapByPid(hstring map_pid) noexcept -> nptr<Map>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     for (auto& map : _locMaps) {
         if (map->GetProtoId() == map_pid) {
             return map;
@@ -114,7 +98,6 @@ auto Location::GetMapByPid(hstring map_pid) noexcept -> nptr<Map>
 
 auto Location::GetMapIndex(hstring map_pid) const -> size_t
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     size_t index {0};
 
     for (const auto& map : _locMaps) {
@@ -130,20 +113,24 @@ auto Location::GetMapIndex(hstring map_pid) const -> size_t
 
 void Location::RestoreMap(ptr<Map> map)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Cannot add a map to an already destroyed location", GetId());
     FO_VERIFY_AND_THROW(!IsDestroying(), "Cannot add a map to a location that is being destroyed", GetId());
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot add an already destroyed map to a location", map->GetId());
     FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a map that is being destroyed to a location", map->GetId());
 
+    // Handlers have run since the map was created, so only a check tells that it has no location yet
+    FO_VERIFY_AND_THROW(!map->GetLocation(), "Restored map already belongs to a location", map->GetId(), GetId());
+
+    map->SetLocation(this);
+
     size_t maps_count {_locMaps.size()};
     vec_add_unique_value(_locMaps, map.hold_ref());
     FO_VERIFY_AND_THROW(_locMaps.size() == maps_count + 1, "Restored map was not added to the location map list");
-    map->SetLocation(this);
 }
 
 void Location::AddMap(ptr<Map> map)
 {
+    map->SetLocation(this);
     vec_add_unique_value(_locMaps, map.hold_ref());
 
     // The restore index lists maps that have their own records; promotion lists a temporary one
@@ -155,7 +142,6 @@ void Location::AddMap(ptr<Map> map)
 
     map->SetLocId(GetId());
     map->SetLocMapIndex(numeric_cast<int32_t>(_locMaps.size()) - 1);
-    map->SetLocation(this);
 
     if (IsPersistent()) {
         _engine->EntityMngr.MakePersistent(map, true);
@@ -164,8 +150,8 @@ void Location::AddMap(ptr<Map> map)
 
 void Location::RemoveMap(ptr<Map> map)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vec_remove_unique_value(_locMaps, map.hold_ref());
+    map->LeaveLocation();
 
     if (map->IsPersistent()) {
         auto map_ids {GetMapIds()};
@@ -175,7 +161,6 @@ void Location::RemoveMap(ptr<Map> map)
 
     map->SetLocId({});
     map->SetLocMapIndex({});
-    map->SetLocation(nullptr);
 
     for (size_t index {0}; index < _locMaps.size(); index++) {
         _locMaps[index]->SetLocMapIndex(numeric_cast<int32_t>(index));

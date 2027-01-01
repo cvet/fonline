@@ -24,7 +24,7 @@ public:
     ///@ ExportProperty Common Persistent
     FO_ENTITY_PROPERTY(synctime, SynchronizedTime);
     // Persistent high-water mark used to allocate durable entity identifiers
-    ///@ ExportProperty Server Persistent
+    ///@ ExportProperty Server Persistent NoPostSetter
     FO_ENTITY_PROPERTY(ident_t, LastEntityId);
     // Persistent high-water mark used to allocate server history-record identifiers
     ///@ ExportProperty Server Persistent

@@ -3619,6 +3619,32 @@ TEST_CASE("MapperPropertyTextEditHandlesReentrantPostSetters")
         CHECK_FALSE(mapper->GetCurMap());
     }
 
+    SECTION("FailingPostSetterLeavesTheEditInPlace")
+    {
+        auto primary {map->GetItem(ident_t {20})};
+        REQUIRE(primary);
+        auto prop {primary->GetProperties()->GetRegistrar()->FindProperty("AuthoringNumber")};
+        REQUIRE(prop);
+        prop->AddPostSetter([](nptr<Entity>, ptr<const Property>) { throw GenericException("Deliberate failure behind the store"); });
+
+        CHECK(mapper->ApplyEntityPropertyText(primary, prop, "30"));
+        CHECK(primary->GetProperties()->SavePropertyToText(prop) == "30");
+        CHECK(mapper->IsMapDirty(map));
+    }
+
+    SECTION("RefusedValueEndsTheEdit")
+    {
+        auto primary {map->GetItem(ident_t {20})};
+        REQUIRE(primary);
+        auto prop {primary->GetProperties()->GetRegistrar()->FindProperty("AuthoringNumber")};
+        REQUIRE(prop);
+        string prev_text {primary->GetProperties()->SavePropertyToText(prop)};
+        prop->AddSetter([](nptr<Entity>, ptr<const Property>, PropertyRawData&) { throw GenericException("Deliberate refusal of the value"); });
+
+        CHECK_THROWS_WITH(mapper->ApplyEntityPropertyText(primary, prop, "30"), Catch::Matchers::ContainsSubstring("Deliberate refusal"));
+        CHECK(primary->GetProperties()->SavePropertyToText(prop) == prev_text);
+    }
+
     SECTION("DestroyingAnotherPreparedSiblingSkipsItsLaterCommit")
     {
         auto primary {map->GetItem(ident_t {20})};

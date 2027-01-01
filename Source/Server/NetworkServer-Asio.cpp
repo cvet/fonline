@@ -36,13 +36,14 @@ public:
     void StartAsyncRead();
 
 private:
+    [[nodiscard]] static auto ReadPeerAddress(const asio::ip::tcp::socket& socket) -> NetworkPeerAddress;
+
     void LogSocketOperationError(string_view operation, const std::error_code& error);
     void AsyncReadComplete(std::error_code error, size_t bytes);
     void NextAsyncRead();
-    void StartAsyncWrite();
-    void AsyncWriteComplete(std::error_code error, size_t bytes);
-    void NextAsyncWrite();
+    void SendNextBatch();
     void WriteSendBuf();
+    void AsyncWriteComplete(std::error_code error, size_t bytes);
     void CloseSocket();
 
     void DispatchImpl() override;
@@ -50,8 +51,8 @@ private:
 
     // Belongs to the io thread once reading starts; other threads only take its executor and queue work there
     asio::ip::tcp::socket _socket;
-    std::atomic_bool _writePending {};
     vector<uint8_t> _inBufData {};
+    // Belongs to the writer whose output is not stopped yet
     vector<uint8_t> _sendBuf {};
 };
 
@@ -63,7 +64,7 @@ public:
     NetworkServer_Asio(NetworkServer_Asio&&) noexcept = delete;
     auto operator=(const NetworkServer_Asio&) = delete;
     auto operator=(NetworkServer_Asio&&) noexcept = delete;
-    ~NetworkServer_Asio() override = default;
+    ~NetworkServer_Asio() override;
 
     void ShutdownImpl() override;
 
@@ -100,21 +101,9 @@ auto NetworkServer::StartAsioServer(ptr<ServerNetworkSettings> settings, NewConn
 }
 
 NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSettings> settings, unique_ptr<asio::ip::tcp::socket> socket) :
-    NetworkServerConnection(settings),
+    NetworkServerConnection(settings, ReadPeerAddress(*socket)),
     _socket {std::move(*socket)}
 {
-    std::error_code endpoint_error {};
-    auto endpoint {_socket.remote_endpoint(endpoint_error)};
-
-    if (!endpoint_error) {
-        _host = endpoint.address().to_string();
-        _port = endpoint.port();
-    }
-    else {
-        _host = "Unknown";
-        _port = 0;
-    }
-
     if (settings->Network.DisableTcpNagle) {
         std::error_code no_delay_error {};
         _socket.set_option(asio::ip::tcp::no_delay(true), no_delay_error);
@@ -122,6 +111,18 @@ NetworkServerConnection_Asio::NetworkServerConnection_Asio(ptr<ServerNetworkSett
     }
 
     _inBufData.resize(numeric_cast<size_t>(_settings->Network.NetBufferSize));
+}
+
+auto NetworkServerConnection_Asio::ReadPeerAddress(const asio::ip::tcp::socket& socket) -> NetworkPeerAddress
+{
+    std::error_code endpoint_error {};
+    auto endpoint {socket.remote_endpoint(endpoint_error)};
+
+    if (endpoint_error) {
+        return {.Host = "Unknown"};
+    }
+
+    return {.Host = string {endpoint.address().to_string()}, .Port = endpoint.port()};
 }
 
 void NetworkServerConnection_Asio::LogSocketOperationError(string_view operation, const std::error_code& error)
@@ -180,48 +181,31 @@ void NetworkServerConnection_Asio::NextAsyncRead()
     asio::async_read(_socket, asio::buffer(_inBufData), asio::transfer_at_least(1), read_handler);
 }
 
-void NetworkServerConnection_Asio::StartAsyncWrite()
+void NetworkServerConnection_Asio::SendNextBatch()
 {
-    bool expected {false};
+    // The written batch is freed first: an empty one stops the output, and then the member may belong to another writer.
+    // Each step stops the output for its own failure, since a second stop would take it from the next writer
+    _sendBuf = vector<uint8_t> {};
+    auto batch {TakeOutput()};
 
-    if (_writePending.compare_exchange_strong(expected, true)) {
-        NextAsyncWrite();
+    if (batch.empty()) {
+        return;
     }
-}
 
-void NetworkServerConnection_Asio::AsyncWriteComplete(std::error_code error, size_t bytes)
-{
-    ignore_unused(bytes);
+    _sendBuf = std::move(batch);
 
-    if (!error) {
-        NextAsyncWrite();
-    }
-    else {
-        _writePending = false;
-        Disconnect();
-    }
-}
+    // Asio keeps the failure of a write that runs at once, so this one means that the write could not be queued
+    auto output_guard {scope_fail([this]() noexcept { StopOutput(); })};
 
-void NetworkServerConnection_Asio::NextAsyncWrite()
-{
-    auto write_guard {scope_fail([this]() noexcept { _writePending = false; })};
-
-    _sendBuf = SendCallback();
-
-    if (!_sendBuf.empty()) {
-        asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
-            ignore_unused(lifetime);
-            WriteSendBuf();
-        });
-    }
-    else {
-        _writePending = false;
-    }
+    asio::dispatch(_socket.get_executor(), [lifetime = shared_from_this(), this]() FO_DEFERRED {
+        ignore_unused(lifetime);
+        WriteSendBuf();
+    });
 }
 
 void NetworkServerConnection_Asio::WriteSendBuf()
 {
-    auto write_guard {scope_fail([this]() noexcept { _writePending = false; })};
+    auto output_guard {scope_fail([this]() noexcept { StopOutput(); })};
 
     auto write_handler {[lifetime = shared_from_this(), this](std::error_code error, size_t bytes) FO_DEFERRED {
         ignore_unused(lifetime);
@@ -229,7 +213,9 @@ void NetworkServerConnection_Asio::WriteSendBuf()
     }};
 
     // The system takes a large batch in parts as the peer frees its window, so each part shows a live peer
-    auto write_progress {[this](const std::error_code& error, size_t bytes) FO_DEFERRED -> size_t {
+    auto write_progress {[lifetime = shared_from_this(), this](const std::error_code& error, size_t bytes) FO_DEFERRED -> size_t {
+        ignore_unused(lifetime);
+
         if (!error && bytes != 0) {
             RegisterDelivery(nanotime::now());
         }
@@ -237,14 +223,28 @@ void NetworkServerConnection_Asio::WriteSendBuf()
         return asio::transfer_all()(error, bytes);
     }};
 
-    // A member, unlike the other transports: the write reads the bytes after this returns, and
-    // _writePending admits one chain at a time so the next assignment comes from AsyncWriteComplete
+    // A member, unlike the other transports: the write reads the bytes after this returns, and the output stays
+    // busy until then, so the next assignment comes from AsyncWriteComplete
     asio::async_write(_socket, asio::buffer(_sendBuf.data(), _sendBuf.size()), write_progress, write_handler);
+}
+
+void NetworkServerConnection_Asio::AsyncWriteComplete(std::error_code error, size_t bytes)
+{
+    ignore_unused(bytes);
+
+    if (!error) {
+        SendNextBatch();
+    }
+    else {
+        Disconnect();
+    }
 }
 
 void NetworkServerConnection_Asio::DispatchImpl()
 {
-    StartAsyncWrite();
+    if (StartOutput()) {
+        SendNextBatch();
+    }
 }
 
 void NetworkServerConnection_Asio::DisconnectImpl()
@@ -277,6 +277,17 @@ NetworkServer_Asio::NetworkServer_Asio(ptr<ServerNetworkSettings> settings, NewC
     _runThread = run_thread("Network-Asio", [this] { Run(); });
 }
 
+NetworkServer_Asio::~NetworkServer_Asio()
+{
+    // The thread works with the fields of the server, so a server that nobody has shut down stops it here
+    safe_call([this] {
+        if (_runThread.joinable()) {
+            _context.stop();
+            _runThread.join();
+        }
+    });
+}
+
 void NetworkServer_Asio::ShutdownImpl()
 {
     FO_TRACE_ZONE(Network);
@@ -284,6 +295,14 @@ void NetworkServer_Asio::ShutdownImpl()
     // Queued behind the closes of the connections that shutdown has just disconnected
     asio::post(_context, [this] { _context.stop(); });
     _runThread.join();
+
+    // The object lives on with its context for the sockets that are still owned, while its port is free from here
+    std::error_code close_error {};
+    _acceptor.close(close_error);
+
+    if (close_error) {
+        logging::write(logging::type::warning, "TCP listener close failed: {}", GetAsioErrorText(close_error));
+    }
 }
 
 void NetworkServer_Asio::Run()

@@ -75,7 +75,7 @@ struct TraceLineInput
     msize MapSize {};
     bool CheckLastMovable {};
     FO_LTA_NO_SCRIPTS function<bool(mpos)> IsHexBlocked {}; // Return true if hex is blocked (stops trace)
-    function<bool(mpos)> IsHexMovable {}; // Optional: return true if hex is movable
+    FO_LTA_NO_SCRIPTS function<bool(mpos)> IsHexMovable {}; // Optional: return true if hex is movable
 };
 
 struct TraceLineOutput

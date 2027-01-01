@@ -83,6 +83,32 @@ protected:
     }
 #include "Settings.inc"
 
+// Scripts change custom settings while other threads read them, so a value leaves this class only as a copy
+class CustomSettings final
+{
+public:
+    CustomSettings() = default;
+    CustomSettings(const CustomSettings&) = delete;
+    CustomSettings(CustomSettings&& other) noexcept;
+    auto operator=(const CustomSettings&) -> CustomSettings& = delete;
+    auto operator=(CustomSettings&&) noexcept -> CustomSettings& = delete;
+    ~CustomSettings() = default;
+
+    [[nodiscard]] auto Find(string_view name) const -> optional<any_t>;
+    [[nodiscard]] auto GetAll() const -> unordered_map<string, any_t>;
+    [[nodiscard]] auto IsEmpty() const -> bool;
+    // Moves after every change, so a value that was read after it is at least as new as this generation
+    [[nodiscard]] auto GetGeneration() const noexcept -> uint64_t { return _generation; }
+
+    void Set(string_view name, any_t value);
+    void Assign(unordered_map<string, any_t> values);
+
+private:
+    mutable shared_mutex _locker {};
+    unordered_map<string, any_t> _values FO_TSA_GUARDED_BY(_locker) {};
+    std::atomic<uint64_t> _generation {};
+};
+
 struct GlobalSettings : virtual ClientSettings, virtual ServerSettings, virtual BakingSettings, virtual BaseSettings
 {
 public:
@@ -93,9 +119,9 @@ public:
     auto operator=(GlobalSettings&&) noexcept -> GlobalSettings& = delete;
     ~GlobalSettings() = default;
 
-    [[nodiscard]] auto GetCustomSetting(string_view name) const -> const any_t&;
-    [[nodiscard]] auto FindCustomSetting(string_view name) const -> nptr<const any_t>;
-    [[nodiscard]] auto GetCustomSettingsGeneration() const noexcept -> uint64_t { return _customSettingsGeneration; }
+    [[nodiscard]] auto GetCustomSetting(string_view name) const -> any_t;
+    [[nodiscard]] auto FindCustomSetting(string_view name) const -> optional<any_t>;
+    [[nodiscard]] auto GetCustomSettingsGeneration() const noexcept -> uint64_t { return _customSettings.GetGeneration(); }
     [[nodiscard]] auto GetCommandLineArgs() const -> CommandLineArgs;
     [[nodiscard]] auto GetLocalConfigCachePath() const noexcept -> const optional<string>& { return _localConfigCachePath; }
     [[nodiscard]] auto GetPackagedRuntimeName() const noexcept -> const string& { return _packagedRuntimeName; }
@@ -119,8 +145,10 @@ public:
     void ApplyWritableRoot(string_view root);
     void SetLocalConfigCachePath(string path);
     void CopyFrom(const GlobalSettings& other);
+    // These two set the settings up before other threads read them
     void SetSettingValue(string_view name, string_view value);
     void SetCustomSetting(string_view name, any_t value);
+    // These two serve running scripts on any thread
     auto GetRuntimeSetting(const string& name) const -> string;
     void SetRuntimeSetting(const string& name, const string& value);
     void Draw(bool editable);
@@ -143,13 +171,11 @@ private:
     bool _bakingMode {};
     SetupState _setupState {SetupState::Fresh};
     vector<ResourcePackInfo> _declaredResourcePacks {};
-    unordered_map<string, any_t> _customSettings {};
-    uint64_t _customSettingsGeneration {};
+    CustomSettings _customSettings {};
     string _packagedRuntimeName {};
     vector<string> _commandLineArgs {};
     optional<string> _localConfigCachePath {};
     vector<pair<string, string>> _startupOverrides {};
-    any_t _emptySetting {};
 };
 
 auto ReadInternalConfigValue(string_view name) -> string;

@@ -4,6 +4,7 @@
 #include "Common.h"
 
 #include "CacheStorage.h"
+#include "NetSockets.h"
 #include "Test_ClientServerIntegrationHelpers.h"
 
 FO_BEGIN_NAMESPACE
@@ -863,6 +864,69 @@ TEST_CASE("ClientShutdownDisconnectsActiveConnection")
     CHECK_FALSE(static_cast<bool>(client->GetCurPlayer()));
     CHECK(shutdown_disconnected_calls == 1);
     REQUIRE(WaitForServerConnectionCount(server, 0));
+}
+
+// The players of these connections go after the listeners have stopped, and each still owns a socket of its listener
+TEST_CASE("ServerShutdownDestroysPlayersThatStillOwnSocketsOfItsListeners")
+{
+    using namespace TestClientServerIntegration;
+
+    REQUIRE(net_sockets::startup());
+
+    uint16_t port {IntegrationTestPort.fetch_add(1)};
+    auto server_settings {MakeServerTestSettings(port)};
+    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
+
+    std::mutex log_locker {};
+    vector<string> log_lines {};
+    logging::set_callback("server-shutdown-reasons", [&](logging::type, string_view message, nptr<const stack_trace::catched_data>) {
+        std::scoped_lock locker {log_locker};
+        log_lines.emplace_back(message);
+    });
+    auto restore_logger {scope_exit([]() noexcept { logging::set_callback("server-shutdown-reasons", {}); })};
+
+    auto server {TestClientServerIntegration::MakeServerEngine(server_settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {TestClientServerIntegration::WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    array<tcp_socket, 3> clients {};
+
+    for (tcp_socket& client : clients) {
+        REQUIRE(client.connect("127.0.0.1", port));
+    }
+
+    REQUIRE(WaitForServerConnectionCount(server, clients.size()));
+
+    server->Shutdown();
+
+    for (tcp_socket& client : clients) {
+        array<uint8_t, 1024> buf {};
+        int32_t received {};
+
+        do {
+            REQUIRE(client.can_read(std::chrono::seconds {5}));
+            received = client.receive(buf);
+        } while (received > 0);
+
+        CHECK(received == 0);
+    }
+
+    // The listeners close the connections, but not on behalf of the clients
+    auto count_closed {[&log_lines](string_view reason) { return std::ranges::count_if(log_lines, [reason](const string& line) { return line.find("Closed connection from") != string::npos && line.find(reason) != string::npos; }); }};
+
+    std::scoped_lock locker {log_locker};
+    CHECK(count_closed("(server shutdown)") == 3);
+    CHECK(count_closed("(client closed)") == 0);
 }
 
 TEST_CASE("ClientReconnectsAfterDisconnectWithAnUnfinishedFrame")

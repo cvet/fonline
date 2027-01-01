@@ -23,6 +23,10 @@ FO_BEGIN_NAMESPACE
 
 void ServerInitHook(ptr<ServerEngine>);
 
+static auto TakeInnerCustomEntities(ptr<Entity> holder) -> vector<refcount_ptr<CustomEntity>>;
+static void CollectEndingItems(const vector<ptr<Item>>& items, vector<refcount_ptr<Item>>& ending_items);
+static void EnsureItemTreeSynced(const vector<ptr<Item>>& items);
+static auto RequireCritterMapAccess(ptr<Critter> cr) -> refcount_nptr<Map>;
 #if FO_NATIVE_SCRIPTING
 static void InstallNativeScriptHooks(ptr<ServerEngine> server);
 #endif
@@ -57,9 +61,6 @@ static constexpr timespan JOB_STATS_SAMPLE_INTERVAL {std::chrono::seconds {1}};
 static constexpr timespan JOB_STATS_ROLLING_WINDOW {std::chrono::minutes {1}};
 static constexpr timespan PLAYER_LOCK_WAIT_REPORT_TIME {std::chrono::milliseconds {200}};
 
-// An off-thread caller that Locks to pause the main worker still mutates engine state on its own thread, and
-// the engine-wide invariant requires an active SyncContext there
-thread_local optional<SyncContext> ExternalLockSyncCtx {};
 thread_local nptr<ServerEngine> ExternalLockOwner {};
 thread_local bool ExternalLockQuiescenceCallback {};
 
@@ -71,7 +72,11 @@ auto GetServerResources(GlobalSettings& settings) -> FileSystem
 }
 
 ServerEngine::ServerEngine(ptr<GlobalSettings> settings, FileSystem&& resources, optional<ServerSnapshotRestore> restore_snapshot) :
-    BaseEngine(settings, std::move(resources), [&] { RegisterServerMetadata(this, &resources); }),
+    BaseEngine(settings, std::move(resources),
+        [&] {
+            ptr<EngineMetadata> metadata {this};
+            RegisterServerMetadata(metadata, &resources);
+        }),
     EntityMngr(make_ptr(this)),
     MapMngr(make_ptr(this)),
     CrMngr(make_ptr(this)),
@@ -182,6 +187,18 @@ auto ServerEngine::GetCustomEntity(hstring type_name, ident_t id) -> refcount_np
     return entity;
 }
 
+void ServerEngine::DestroyEntity(ptr<Entity> entity)
+{
+    auto server_entity {entity.dyn_cast<ServerEntity>()};
+    FO_VERIFY_AND_THROW(server_entity, "Only an entity of the server can be destroyed here", entity->GetTypeName());
+
+    // A script names the entity, and nothing tells whether it has locked the entity and its holder
+    ValidateEntityAccess(server_entity);
+    ValidateEntityAccess(server_entity->GetParentRaw());
+
+    EntityMngr.DestroyEntity(server_entity);
+}
+
 auto ServerEngine::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
 {
     if (callbacks.empty()) {
@@ -203,34 +220,66 @@ auto ServerEngine::WrapJobWithSync(work_thread::job body) -> work_thread::job
     };
 }
 
+// The main worker drops a job that throws, while without the next run no sync point is served or the game time stands still
+auto ServerEngine::WrapPeriodicJobWithSync(work_thread::job body) -> work_thread::job
+{
+    return WrapJobWithSync([this, body_ = std::move(body)]() FO_DEFERRED -> std::optional<timespan> {
+        try {
+            return body_();
+        }
+        catch (const std::exception& ex) {
+            // A shutdown aborts the waits that are in its way
+            if (!IsShutdownInProgress()) {
+                exceptions::report_and_continue(ex);
+            }
+
+            return WorkerPool::FAILED_RUN_DELAY;
+        }
+    });
+}
+
 void ServerEngine::CountServerStatsJob() noexcept
 {
     _completedServerStatsJobs.fetch_add(1, std::memory_order_relaxed);
 }
 
+// The engine is no ServerEntity: its own lock protects its properties and the entities it holds
+void ServerEngine::ValidateAccess() const
+{
+    if (Settings->Server.SingleThreadedLogic || _ownedLock.IsHeldByCurrentThread()) {
+        return;
+    }
+
+    throw ScriptException("Game data access without the Game lock");
+}
+
 void ServerEngine::LockForPropertyAccess()
 {
-    _entityLock->Acquire(NextSyncTicket());
+    _ownedLock.Acquire(NextSyncTicket());
 }
 
 void ServerEngine::UnlockForPropertyAccess() noexcept
 {
-    _entityLock->Release();
+    _ownedLock.Release();
 }
 
 void ServerEngine::LockForPropertyAccessShared()
 {
-    _entityLock->AcquireShared(NextSyncTicket());
+    _ownedLock.AcquireShared(NextSyncTicket());
 }
 
 void ServerEngine::UnlockForPropertyAccessShared() noexcept
 {
-    _entityLock->ReleaseShared();
+    _ownedLock.ReleaseShared();
 }
 
 void ServerEngine::FlushExactSyncTime()
 {
     FO_VERIFY_AND_THROW(GameTime.IsTimeSynchronized(), "Game time is not synchronized");
+
+    // The handler of the time property uses the mark under the same lock
+    LockForPropertyAccess();
+    auto unlock {scope_exit([this]() noexcept { UnlockForPropertyAccess(); })};
 
     _persistedSyncTimeMark = GameTime.GetSynchronizedTime();
     ptr<const Property> prop {GetPropertySynchronizedTime()};
@@ -261,7 +310,7 @@ auto ServerEngine::InitHealthFileJob() -> std::optional<timespan>
     _healthFileName = fs::make_writable_path(Settings->Common.UserWritablePath, health_file_name);
 
     if (WriteHealthFile("Starting...")) {
-        _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return HealthFileJob(); }));
+        _mainWorker.add_job(WrapPeriodicJobWithSync([this]() FO_DEFERRED { return HealthFileJob(); }));
     }
     else {
         logging::write(logging::type::warning, "Can't write health file '{}'", _healthFileName);
@@ -566,27 +615,130 @@ auto ServerEngine::InitStorageJob() -> std::optional<timespan>
     return std::nullopt;
 }
 
+static auto GetSyncedProperties(nptr<const PropertyRegistrar> registrar) -> vector<ptr<const Property>>
+{
+    FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
+
+    vector<ptr<const Property>> props {};
+
+    for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
+        auto prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(i))};
+        FO_VERIFY_AND_THROW(prop, "Property not found by index");
+
+        if (!prop->IsDisabled() && prop->IsSynced()) {
+            props.emplace_back(prop);
+        }
+    }
+
+    return props;
+}
+
 auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
 {
     FO_TRACE_ZONE(Engine);
 
     logging::write("Setup engine");
 
-    // Properties that saving to database
-    ptr<const Property> sync_time_prop {GetPropertySynchronizedTime()};
-    auto wrap_post_setter {[this](void (ServerEngine::*callback)(ptr<Entity>, ptr<const Property>)) -> PropertyPostSetCallback {
-        return [this, callback](nptr<Entity> entity, ptr<const Property> prop) FO_DEFERRED {
-            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
-            auto entity_ptr {entity};
-            FO_VERIFY_AND_THROW(entity_ptr, "Entity pointer is null");
-            (this->*callback)(entity_ptr, prop);
-        };
-    }};
+    // Every handler is named in place, because the lifetime audit does not see through a member pointer.
+    // Those that run no scripts are registered as quiet ones
 
-    sync_time_prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveSynchronizedTime));
+    // Properties that sending to clients
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(GameProperties::ENTITY_TYPE_NAME))) {
+        prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSendGlobalValue(entity, changed_prop);
+        });
+    }
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(PlayerProperties::ENTITY_TYPE_NAME))) {
+        prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSendPlayerValue(entity, changed_prop);
+        });
+    }
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME))) {
+        prop->AddPostSetter(
+            [this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+                FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+                OnSendItemValue(entity, changed_prop);
+            },
+            true);
+    }
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME))) {
+        prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSendCritterValue(entity, changed_prop);
+        });
+    }
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME))) {
+        prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSendMapValue(entity, changed_prop);
+        });
+    }
+    for (ptr<const Property> prop : GetSyncedProperties(GetPropertyRegistrar(LocationProperties::ENTITY_TYPE_NAME))) {
+        prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSendLocationValue(entity, changed_prop);
+        });
+    }
 
     for (const auto& type_desc : GetEntityTypes() | std::views::values) {
-        const auto& registrar {type_desc.PropRegistrar};
+        if (type_desc.Exported) {
+            continue;
+        }
+
+        for (ptr<const Property> prop : GetSyncedProperties(type_desc.PropRegistrar)) {
+            prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+                FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+                OnSendCustomEntityValue(entity, changed_prop);
+            });
+        }
+    }
+
+    // Properties with custom behaviours
+    auto get_property {[](nptr<const PropertyRegistrar> registrar, int32_t prop_index) -> ptr<const Property> {
+        FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
+        auto prop {registrar->GetPropertyByIndex(prop_index)};
+        FO_VERIFY_AND_THROW(prop, "Property not found by index");
+        return prop;
+    }};
+
+    auto critter_registrar {GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME)};
+    auto item_registrar {GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME)};
+
+    get_property(critter_registrar, Critter::LookDistance_RegIndex)->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+        FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+        OnSetCritterLookDistance(entity, changed_prop);
+    });
+    get_property(item_registrar, Item::Hidden_RegIndex)->AddPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+        FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+        OnSetItemHidden(entity, changed_prop);
+    });
+
+    for (auto prop_index : {Item::NoBlock_RegIndex, Item::ShootThru_RegIndex, Item::IsGag_RegIndex, Item::IsTrigger_RegIndex}) {
+        get_property(item_registrar, prop_index)->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSetItemRecacheHex(entity, changed_prop);
+        });
+    }
+    for (auto prop_index : {Item::PicMap_RegIndex, Item::MultihexLines_RegIndex}) {
+        get_property(item_registrar, prop_index)->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+            FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+            OnSetItemFootprint(entity, changed_prop);
+        });
+    }
+
+    // Properties that saving to database. The newest quiet handler runs first, so these are registered last: no other one
+    // that fails, such as a send, can keep a stored value from being saved
+    ptr<const Property> sync_time_prop {GetPropertySynchronizedTime()};
+
+    sync_time_prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+        FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+        OnSaveSynchronizedTime(entity, changed_prop);
+    });
+
+    for (const auto& type_desc : GetEntityTypes() | std::views::values) {
+        ptr<const PropertyRegistrar> registrar {type_desc.PropRegistrar};
 
         for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
             auto prop {registrar->GetPropertyByIndex(numeric_cast<int32_t>(i))};
@@ -602,68 +754,11 @@ auto ServerEngine::InitMetadataJob() -> std::optional<timespan>
                 continue;
             }
 
-            prop->AddPostSetter(wrap_post_setter(&ServerEngine::OnSaveEntityValue), true);
+            prop->AddQuietPostSetter([this](nptr<Entity> entity, ptr<const Property> changed_prop) FO_DEFERRED {
+                FO_VERIFY_AND_THROW(entity, "Missing entity in property post-setter");
+                OnSaveEntityValue(entity, changed_prop);
+            });
         }
-    }
-
-    // Properties that sending to clients
-    {
-        auto set_send_callbacks {[&wrap_post_setter](nptr<const PropertyRegistrar> registrar, void (ServerEngine::*callback)(ptr<Entity>, ptr<const Property>)) {
-            FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
-            auto registrar_ptr {registrar};
-            FO_VERIFY_AND_THROW(registrar_ptr, "Property registrar pointer is null");
-
-            for (size_t i {1}; i < registrar_ptr->GetPropertiesCount(); i++) {
-                auto prop {registrar_ptr->GetPropertyByIndex(numeric_cast<int32_t>(i))};
-                FO_VERIFY_AND_THROW(prop, "Property not found by index");
-
-                if (prop->IsDisabled()) {
-                    continue;
-                }
-                if (!prop->IsSynced()) {
-                    continue;
-                }
-
-                prop->AddPostSetter(wrap_post_setter(callback), true);
-            }
-        }};
-
-        set_send_callbacks(GetPropertyRegistrar(GameProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendGlobalValue);
-        set_send_callbacks(GetPropertyRegistrar(PlayerProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendPlayerValue);
-        set_send_callbacks(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendItemValue);
-        set_send_callbacks(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendCritterValue);
-        set_send_callbacks(GetPropertyRegistrar(MapProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendMapValue);
-        set_send_callbacks(GetPropertyRegistrar(LocationProperties::ENTITY_TYPE_NAME), &ServerEngine::OnSendLocationValue);
-
-        for (const auto& type_desc : GetEntityTypes() | std::views::values) {
-            if (type_desc.Exported) {
-                continue;
-            }
-
-            set_send_callbacks(type_desc.PropRegistrar, &ServerEngine::OnSendCustomEntityValue);
-        }
-    }
-
-    // Properties with custom behaviours
-    {
-        auto set_post_setter {[](nptr<const PropertyRegistrar> registrar, int32_t prop_index, PropertyPostSetCallback callback) {
-            FO_VERIFY_AND_THROW(registrar, "Missing property registrar");
-            auto registrar_ptr {registrar};
-            FO_VERIFY_AND_THROW(registrar_ptr, "Property registrar pointer is null");
-
-            auto prop {registrar_ptr->GetPropertyByIndex(prop_index)};
-            FO_VERIFY_AND_THROW(prop, "Property not found by index");
-            prop->AddPostSetter(std::move(callback));
-        }};
-
-        set_post_setter(GetPropertyRegistrar(CritterProperties::ENTITY_TYPE_NAME), Critter::LookDistance_RegIndex, wrap_post_setter(&ServerEngine::OnSetCritterLookDistance));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::Hidden_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemHidden));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::NoBlock_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::ShootThru_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsGag_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::IsTrigger_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemRecacheHex));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::PicMap_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
-        set_post_setter(GetPropertyRegistrar(ItemProperties::ENTITY_TYPE_NAME), Item::MultihexLines_RegIndex, wrap_post_setter(&ServerEngine::OnSetItemFootprint));
     }
 
     return std::nullopt;
@@ -756,34 +851,39 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
         // Globals
         auto globals_doc {DbStorage.Get(GameCollectionName, ident_t {1})};
 
-        if (globals_doc.Empty()) {
-            AnyData::Document doc {};
-            doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string("Globals"));
-            DbStorage.Insert(GameCollectionName, ident_t {1}, doc);
-            SetSynchronizedTime(synctime(std::chrono::milliseconds {1}));
-        }
-        else {
-            AnyData::Document updates {};
-            (void)PropertiesSerializer::MigrateDocument(GetProperties()->GetRegistrar(), globals_doc, &updates);
+        {
+            LockForPropertyAccess();
+            auto unlock_globals {scope_exit([this]() noexcept { UnlockForPropertyAccess(); })};
 
-            if (!updates.Empty()) {
-                DbStorage.UpdateFields(GameCollectionName, ident_t {1}, updates);
-            }
-
-            if (!PropertiesSerializer::LoadFromDocument(GetPropertiesForEdit(), globals_doc, Hashes, *this)) {
-                throw ServerInitException("Failed to load globals document");
-            }
-        }
-
-        if (_restoreSnapshot) {
             if (globals_doc.Empty()) {
-                throw ServerInitException("Snapshot restore requires a stored global state");
+                AnyData::Document doc {};
+                doc.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string("Globals"));
+                DbStorage.Insert(GameCollectionName, ident_t {1}, doc);
+                SetSynchronizedTime(synctime(std::chrono::milliseconds {1}));
             }
-            if (GetSynchronizedTime() != _restoreSnapshot->State.SynchronizedTime) {
-                throw ServerInitException("Snapshot synchronized time does not match its database payload", GetSynchronizedTime(), _restoreSnapshot->State.SynchronizedTime);
+            else {
+                AnyData::Document updates {};
+                (void)PropertiesSerializer::MigrateDocument(GetProperties()->GetRegistrar(), globals_doc, &updates);
+
+                if (!updates.Empty()) {
+                    DbStorage.UpdateFields(GameCollectionName, ident_t {1}, updates);
+                }
+
+                if (!PropertiesSerializer::LoadFromDocument(GetPropertiesForEdit(), globals_doc, Hashes, *this)) {
+                    throw ServerInitException("Failed to load globals document");
+                }
             }
-            if (GetLastEntityId() != _restoreSnapshot->State.LastEntityId) {
-                throw ServerInitException("Snapshot entity id boundary does not match its database payload", GetLastEntityId(), _restoreSnapshot->State.LastEntityId);
+
+            if (_restoreSnapshot) {
+                if (globals_doc.Empty()) {
+                    throw ServerInitException("Snapshot restore requires a stored global state");
+                }
+                if (GetSynchronizedTime() != _restoreSnapshot->State.SynchronizedTime) {
+                    throw ServerInitException("Snapshot synchronized time does not match its database payload", GetSynchronizedTime(), _restoreSnapshot->State.SynchronizedTime);
+                }
+                if (GetLastEntityId() != _restoreSnapshot->State.LastEntityId) {
+                    throw ServerInitException("Snapshot entity id boundary does not match its database payload", GetLastEntityId(), _restoreSnapshot->State.LastEntityId);
+                }
             }
         }
 
@@ -797,7 +897,14 @@ auto ServerEngine::InitGameLogicJob() -> std::optional<timespan>
 
         AssertStarterSimulationControl();
         FrameAdvance(false);
-        GameTime.SetSynchronizedTime(GetSynchronizedTime());
+
+        {
+            LockForPropertyAccessShared();
+            auto unlock_globals {scope_exit([this]() noexcept { UnlockForPropertyAccessShared(); })};
+
+            GameTime.SetSynchronizedTime(GetSynchronizedTime());
+        }
+
         SuspendSimulationWork();
         _startupSimulationPause = true;
 
@@ -916,8 +1023,8 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     _stats.JobTimeStamps.clear();
     _stats.JobTimeStamps.emplace_back(stats_begin, completed_jobs);
 
-    _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return SyncPointJob(); }));
-    _mainWorker.add_job(WrapJobWithSync([this]() FO_DEFERRED { return FrameTimeJob(); }));
+    _mainWorker.add_job(WrapPeriodicJobWithSync([this]() FO_DEFERRED { return SyncPointJob(); }));
+    _mainWorker.add_job(WrapPeriodicJobWithSync([this]() FO_DEFERRED { return FrameTimeJob(); }));
 
     AssertStarterSimulationControl();
     _startupSimulationPause = false;
@@ -925,6 +1032,12 @@ auto ServerEngine::InitDoneJob() -> std::optional<timespan>
     if (!_manualSimulationPause && _simulationHolds.empty()) {
         RestoreSimulationWork();
     }
+
+#if FO_ANGELSCRIPT_SCRIPTING
+    if (auto backend {GetBackend<AngelScriptBackend>(ScriptSystemBackend::ANGELSCRIPT_BACKEND_INDEX)}) {
+        backend->DeferGarbageSearch();
+    }
+#endif
 
     _workerPool->Resume();
 
@@ -959,10 +1072,6 @@ auto ServerEngine::TimeEventJob(ptr<Entity> entity, uint32_t event_id) -> std::o
         ctx->SyncEntity(server_entity);
     }
 
-    if (entity->IsDestroyed()) {
-        return std::nullopt;
-    }
-
     return TimeEventMngr.FireAndAdvance(entity, event_id);
 }
 
@@ -977,6 +1086,10 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
     FO_TRACE_ZONE(Engine);
 
     SyncPoint();
+
+#if FO_ANGELSCRIPT_SCRIPTING
+    SearchScriptGarbage();
+#endif
 
     // Sample server stats at the sync tick: online counts, uptime, job throughput and CPU load
     {
@@ -1005,6 +1118,25 @@ auto ServerEngine::SyncPointJob() -> std::optional<timespan>
 
     return std::chrono::milliseconds {Settings->Server.SyncPeriodMs};
 }
+
+#if FO_ANGELSCRIPT_SCRIPTING
+// The search for cyclic garbage reads what every script may change, so no worker runs one meanwhile
+void ServerEngine::SearchScriptGarbage()
+{
+    FO_TRACE_ZONE(Script);
+
+    auto backend {GetBackend<AngelScriptBackend>(ScriptSystemBackend::ANGELSCRIPT_BACKEND_INDEX)};
+
+    if (!backend || !backend->IsGarbageSearchDue()) {
+        return;
+    }
+
+    _workerPool->Pause();
+    auto resume_workers {scope_exit([this]() noexcept { safe_call([this] { _workerPool->Resume(); }); })};
+
+    backend->SearchGarbage();
+}
+#endif
 
 auto ServerEngine::FrameTimeJob() -> std::optional<timespan>
 {
@@ -1040,10 +1172,15 @@ void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
     auto key {WorkerJobKey {.Type = WorkerJobType::NotLoggedInPlayer, .Id = static_cast<size_t>(not_logged_in_player.as_uintptr())}};
     ScopedSyncContext ctx {};
 
-    // The session is listed but uncovered on the network thread, so its own lock is captured before the
-    // connection callback and the worker job can reach it
+    // Nobody covers a new session on the network thread, so its own lock is captured before the list, the
+    // connection callback and the worker job can lead to it
     ctx.GetContext().EnsureFreshEntitySynced(not_logged_in_player);
-    not_logged_in_player->GetConnection()->SetDataArrivedCallback([this, key]() FO_DEFERRED { _workerPool->Wake(key); });
+
+    {
+        scoped_lock locker {_notLoggedInPlayersLocker};
+
+        _notLoggedInPlayers.emplace_back(not_logged_in_player.hold_ref());
+    }
 
     scope_fail rollback_publication {[&]() noexcept {
         safe_call([&] {
@@ -1053,9 +1190,10 @@ void ServerEngine::OnPlayerConnected(ptr<Player> not_logged_in_player)
         });
 
         safe_call([&] { not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ProtocolError); });
-        safe_call([&] { not_logged_in_player->MarkAsDestroyed(); });
+        DestroyPlayer(not_logged_in_player);
     }};
 
+    not_logged_in_player->GetConnection()->SetDataArrivedCallback([this, key]() FO_DEFERRED { _workerPool->Wake(key); });
     _workerPool->Submit(key, [this, not_logged_in_player_ = not_logged_in_player.hold_ref()]() mutable FO_DEFERRED -> std::optional<timespan> { return NotLoggedInPlayerJob(not_logged_in_player_); });
     rollback_publication.release();
 }
@@ -1274,7 +1412,7 @@ auto ServerEngine::IsConnectionAdmissionOpen() const -> bool
     return _connectionAdmissionOpen && _started && !IsShutdownInProgress();
 }
 
-// Zero until the pool is created in InitMetadataJob, so an aborted startup reports no workers rather than faulting
+// Zero until the pool is created in InitGameLogicJob, so an aborted startup reports no workers rather than faulting
 auto ServerEngine::GetWorkerThreadCount() const -> int32_t
 {
     return _workerPool ? _workerPool->GetThreadCount() : 0;
@@ -1302,15 +1440,31 @@ void ServerEngine::Shutdown()
     logging::write("Shutdown stage: starter.Clear");
     _starter.clear();
 
+    // The first recorded reason stays, so the sessions get theirs before the listeners close the connections
+    vector<refcount_ptr<Player>> sessions {EntityMngr.GetPlayers()};
+
+    {
+        scoped_lock locker {_notLoggedInPlayersLocker};
+
+        sessions.insert(sessions.end(), _notLoggedInPlayers.begin(), _notLoggedInPlayers.end());
+    }
+
+    logging::write("Shutdown stage: tell the sessions (count={})", sessions.size());
+
+    for (ptr<Player> session : sessions) {
+        safe_call([&] { session->HoldConnection()->HardDisconnect(DisconnectReason::ServerShutdown); });
+    }
+
+    sessions.clear();
+
     // Network IO joins before the worker pool is torn down, because its callbacks reach the pool and would
     // otherwise dereference freed storage
     logging::write("Shutdown stage: connection servers (count={})", _connectionServers.size());
 
     for (auto& conn_server : _connectionServers) {
-        conn_server->Shutdown();
+        // A listener that fails to close must not keep the world from being saved
+        safe_call([&] { conn_server->Shutdown(); });
     }
-
-    _connectionServers.clear();
 
     // The agent host is network IO as well, and its wakeups reach the pool
 #if FO_HAVE_AGENT_SERVER
@@ -1348,7 +1502,7 @@ void ServerEngine::Shutdown()
             vector<refcount_ptr<ServerEntity>> entities {EntityMngr.GetEntities()};
 
             // The Game lock belongs to no registered entity, so only engine-held custom entities would reach it
-            _entityLock->AbortPendingWaiters();
+            _ownedLock.AbortPendingWaiters();
             size_t aborted_locks {1};
 
             for (const auto& entity : entities) {
@@ -1368,11 +1522,11 @@ void ServerEngine::Shutdown()
     logging::write("Shutdown stage: mainWorker.clear");
     _mainWorker.clear();
 
+    // Script handlers of the stages below still move critters and cancel jobs, so the pool only stops here
     if (_workerPool) {
-        logging::write("Shutdown stage: workerPool.reset");
-        scoped_lock sync_locker {_syncLocker};
-
-        _workerPool.reset();
+        logging::write("Shutdown stage: workerPool.Stop");
+        _workerPool->Stop();
+        _workerPool->Clear();
     }
 
     // Cleared only once both workers are gone, because the notify paths read these functions lock-free; they
@@ -1413,8 +1567,6 @@ void ServerEngine::Shutdown()
 
     logging::write("Shutdown stage: UnsubscribeAllEvents");
     UnsubscribeAllEvents();
-    logging::write("Shutdown stage: ClearAllTimeEvents");
-    ClearAllTimeEvents();
 
     logging::write("Shutdown stage: per-entity unsubscribe (count={})", EntityMngr.GetEntitiesCount());
     vector<refcount_ptr<ServerEntity>> entities {EntityMngr.GetEntities()};
@@ -1423,7 +1575,6 @@ void ServerEngine::Shutdown()
         auto entity {entities[i].as_ptr()};
 
         entity->UnsubscribeAllEvents();
-        entity->ClearAllTimeEvents();
 
         if (auto item {entity.dyn_cast<Item>()}) {
             item->StaticScriptFunc = {};
@@ -1431,13 +1582,41 @@ void ServerEngine::Shutdown()
         }
     }
 
-    logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (late, expected no-op)");
+    logging::write("Shutdown stage: TimeEventMngr.ClearTimeEvents (late, events that the drained jobs and OnFinish left)");
     TimeEventMngr.ClearTimeEvents();
 
+    logging::write("Shutdown stage: disconnect logged-in players (count={})", EntityMngr.GetPlayersCount());
+
+    for (ptr<Player> player : EntityMngr.GetPlayers()) {
+        player->GetConnection()->HardDisconnect(DisconnectReason::ServerShutdown);
+    }
+
+    logging::write("Shutdown stage: disconnect not-logged-in players (count={})", not_logged_in_players.size());
+
+    for (auto& player : not_logged_in_players) {
+        if (!player->IsDestroyed()) {
+            player->GetConnection()->HardDisconnect(DisconnectReason::ServerShutdown);
+        }
+    }
+
     logging::write("Shutdown stage: DestroyAllEntities (count={})", EntityMngr.GetEntitiesCount());
-    EntityMngr.DestroyAllEntities();
+    EntityMngr.DestroyAllEntities(not_logged_in_players);
+
+    {
+        scoped_lock locker {_notLoggedInPlayersLocker};
+
+        _notLoggedInPlayers.clear();
+    }
+
     logging::write("Shutdown stage: ShutdownBackends");
     ShutdownBackends();
+
+    if (_workerPool) {
+        logging::write("Shutdown stage: workerPool.reset");
+        scoped_lock sync_locker {_syncLocker};
+
+        _workerPool.reset();
+    }
 
     // These flushes need a connected database and synchronized time, which exist only after startup reached
     // the running state; a failed start has nothing to persist anyway
@@ -1449,34 +1628,6 @@ void ServerEngine::Shutdown()
 
         logging::write("Shutdown stage: DbStorage.WaitCommitChanges");
         DbStorage.WaitCommitChanges();
-    }
-
-    // LoggedIn players
-    logging::write("Shutdown stage: disconnect logged-in players (count={})", EntityMngr.GetPlayersCount());
-
-    vector<refcount_ptr<Player>> players {EntityMngr.GetPlayers()};
-
-    for (size_t i {0}; i < players.size(); i++) {
-        auto player {players[i].as_ptr()};
-        player->GetConnection()->HardDisconnect(DisconnectReason::ServerShutdown);
-    }
-
-    // NotLoggedIn players
-    logging::write("Shutdown stage: disconnect not-logged-in players");
-
-    for (auto& player : not_logged_in_players) {
-        if (player->IsDestroyed()) {
-            continue;
-        }
-
-        player->GetConnection()->HardDisconnect(DisconnectReason::ServerShutdown);
-        player->MarkAsDestroyed();
-    }
-
-    {
-        scoped_lock locker {_notLoggedInPlayersLocker};
-
-        _notLoggedInPlayers.clear();
     }
 
     // Done
@@ -1502,7 +1653,7 @@ auto ServerEngine::Lock(optional<timespan> max_wait_time) -> bool
 
     // Hoisted above any counter mutation so a re-entrant Lock throws with the counter still balanced instead
     // of deadlocking the main worker on a SyncPoint
-    FO_VERIFY_AND_THROW(!ExternalLockSyncCtx, "External lock sync ctx is already set");
+    FO_VERIFY_AND_THROW(!ThreadSyncScope::IsOpen(), "External lock sync ctx is already set");
 
     if (std::this_thread::get_id() != _mainWorker.get_thread_id()) {
         unique_lock locker {_syncLocker};
@@ -1511,7 +1662,8 @@ auto ServerEngine::Lock(optional<timespan> max_wait_time) -> bool
 
         while (!_syncPointReady) {
             if (max_wait_time.has_value()) {
-                if (_syncWaitSignal.wait_for(locker, max_wait_time.value().value()) == std::cv_status::timeout) {
+                // The time may run out while the main worker stops the pool under the mutex, and then it already waits for the unlock
+                if (_syncWaitSignal.wait_for(locker, max_wait_time.value().value()) == std::cv_status::timeout && !_syncPointReady) {
                     _syncRequest--;
                     return false;
                 }
@@ -1524,8 +1676,7 @@ auto ServerEngine::Lock(optional<timespan> max_wait_time) -> bool
 
     // The external lock owns only the engine sync point and pre-locks no entity, so the holder still needs an
     // active context for its own Sync/Ensure calls
-    ExternalLockSyncCtx.emplace();
-    ExternalLockSyncCtx->Activate();
+    ThreadSyncScope::Open();
     ExternalLockOwner = this;
 
     return true;
@@ -1548,16 +1699,17 @@ void ServerEngine::SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Play
         sync_entities.emplace_back(player.get_no_const());
     }
 
+    // Entities cannot be locked under the Game lock, which an earlier call for the same context has taken
+    ctx.Release();
     ctx.SyncEntities(sync_entities);
+    ctx.LockSingleton(GetEntityLock());
 }
 
 void ServerEngine::Unlock()
 {
-    FO_VERIFY_AND_THROW(ExternalLockSyncCtx, "Missing required external lock sync context");
+    FO_VERIFY_AND_THROW(ThreadSyncScope::IsOpen(), "Missing required external lock sync context");
     FO_VERIFY_AND_THROW(ExternalLockOwner == this, "External lock belongs to another server");
-    ExternalLockSyncCtx->Release();
-    ExternalLockSyncCtx->Deactivate();
-    ExternalLockSyncCtx.reset();
+    ThreadSyncScope::Close();
     ExternalLockOwner = nullptr;
 
     if (std::this_thread::get_id() != _mainWorker.get_thread_id()) {
@@ -1857,12 +2009,12 @@ void ServerEngine::RestoreSnapshotCritterMovements()
     for (const auto& record : _restoreSnapshot->State.CritterMovements) {
         refcount_nptr<Critter> critter {EntityMngr.GetCritter(record.CritterId)};
 
-        if (!critter || critter->IsDestroyed() || critter->GetMapId() != record.MapId || critter->GetIsAttached()) {
+        if (!critter || critter->IsDestroying() || critter->GetMapId() != record.MapId || critter->GetIsAttached()) {
             throw ServerInitException("Snapshot movement owner is absent or changed map", record.CritterId, record.MapId);
         }
         auto map {EntityMngr.GetMap(record.MapId)};
-        if (!map || map->GetSize() != record.MapSize) {
-            throw ServerInitException("Snapshot movement map changed size", record.MapId);
+        if (!map || map->IsDestroying() || map->GetSize() != record.MapSize) {
+            throw ServerInitException("Snapshot movement map is absent or changed size", record.MapId);
         }
 
         // Rebase elapsed progress on this process's monotonic clock
@@ -1894,6 +2046,8 @@ void ServerEngine::RestoreSnapshotTimeEvents(bool entity_owners)
     }
 
     logging::write("Restore {} {} time events", restore_count, entity_owners ? "entity" : "global");
+
+    SyncWholeWorld(*RequireCurrentSyncContext());
 
     for (const auto& record : _restoreSnapshot->State.TimeEvents) {
         if (!owned_as_requested(record)) {
@@ -1975,8 +2129,7 @@ auto ServerEngine::HoldSimulation(string_view reason) -> bool
             return false;
         }
 
-        // The guard runs before the caller releases _quiescenceLocker, but the analysis does not follow it there
-        auto remove_on_error {scope_fail([this, hold]() FO_TSA_NO_ANALYSIS noexcept { _simulationHolds.erase(hold); })};
+        auto remove_on_error {scope_fail([this, hold]() FO_TSA_REQUIRES(_quiescenceLocker) noexcept { _simulationHolds.erase(hold); })};
 
         if (!_simulationPaused) {
             SuspendSimulationWork();
@@ -2176,7 +2329,9 @@ void ServerEngine::DrawGui()
         not_logged_in_players = _notLoggedInPlayers;
     }
 
-    SyncWholeWorld(*RequireCurrentSyncContext(), not_logged_in_players);
+    // The locks of the world are taken and given back here, whatever the thread itself holds
+    ScopedSyncContext world_ctx {};
+    SyncWholeWorld(world_ctx.GetContext(), not_logged_in_players);
 
     constexpr ImGuiTableFlags table_flags {ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_SizingStretchProp};
 
@@ -2429,7 +2584,7 @@ void ServerEngine::DrawGui()
         if (ImGui::TreeNode(label.c_str())) {
             const_span<ptr<Critter>> critters {map->GetCritters()};
             const_span<ptr<Item>> items {map->GetItems()};
-            const_span<ptr<StaticItem>> static_items {map->GetStaticItems()};
+            auto static_items {map->GetStaticItems()};
             auto map_size {map->GetSize()};
 
             if (begin_info_table("##MapSummary")) {
@@ -2615,7 +2770,7 @@ auto ServerEngine::GetHealthInfo() const -> string
     buf += strex("Compatibility version: {}\n", Settings->Network.CompatibilityVersion);
     buf += strex("Metadata version: {}\n", GetMetadataVersion());
     buf += strex("System time: {}\n", nanotime::now());
-    buf += strex("Synchronized time: {}\n", GetSynchronizedTime());
+    buf += strex("Synchronized time: {}\n", GameTime.IsTimeSynchronized() ? GameTime.GetSynchronizedTime() : synctime {});
     buf += strex("Session state: {}\n", ServerSessionStateName(GetSessionState()));
     buf += strex("Server uptime: {}\n", _stats.Uptime);
     buf += strex("Connections: {}\n", _stats.CurOnline);
@@ -2785,28 +2940,25 @@ auto ServerEngine::GetOutboundHashes() const -> const OutboundHashCollector&
 
 auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> net_connection) -> ptr<Player>
 {
-    ptr<Player> not_logged_in_player {[&]() -> ptr<Player> {
-        scoped_lock locker {_notLoggedInPlayersLocker};
+    // A failed admission destroys the player
+    WorldChangeBan::VerifyInactive();
 
-        FO_VERIFY_AND_THROW(_channelIdentity.has_value(), "Connection accepted before the secure channel identity was loaded");
-        auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
-        connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
+    FO_VERIFY_AND_THROW(_channelIdentity.has_value(), "Connection accepted before the secure channel identity was loaded");
+    auto connection {safe_alloc::make_shared<ServerConnection>(Settings, std::move(net_connection), _channelIdentity.value())};
+    connection->SetHashDelivery(GetOutboundHashes().MakeHashDelivery());
 
-        // Until the client tells its language it is delivered texts in the default one
-        if (!_serverTexts.empty()) {
-            connection->SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(FindServerTexts(Settings->Client.Language)));
-        }
+    // Until the client tells its language it is delivered texts in the default one
+    if (!_serverTexts.empty()) {
+        connection->SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(FindServerTexts(Settings->Client.Language)));
+    }
 
-        {
-            scoped_lock state_locker {_rpcStatesLocker};
+    {
+        scoped_lock state_locker {_rpcStatesLocker};
 
-            _rpcStates.emplace_back(connection->GetRuntimeState());
-        }
+        _rpcStates.emplace_back(connection->GetRuntimeState());
+    }
 
-        auto new_player {safe_alloc::make_refcounted<Player>(this, ident_t {}, std::move(connection))};
-        _notLoggedInPlayers.emplace_back(std::move(new_player));
-        return _notLoggedInPlayers.back();
-    }()};
+    auto not_logged_in_player {safe_alloc::make_refcounted<Player>(this, ident_t {}, std::move(connection))};
 
     // Widened so the caller can use the new session without a separate Sync::Lock; it is a creation boundary,
     // hence the trusted fresh capture, and the network thread has no context to widen
@@ -2838,15 +2990,22 @@ void ServerEngine::ProcessNotLoggedInPlayer(ptr<Player> not_logged_in_player, pt
     if (connection->IsHardDisconnected()) {
         ProcessPendingUnresolvedHash(connection);
 
-        auto player_holder {not_logged_in_player.hold_ref()};
+        bool listed {};
 
-        scoped_lock locker {_notLoggedInPlayersLocker};
+        {
+            scoped_lock locker {_notLoggedInPlayersLocker};
 
-        auto it {std::ranges::find(_notLoggedInPlayers, player_holder)};
+            auto it {std::ranges::find(_notLoggedInPlayers, not_logged_in_player.hold_ref())};
+            listed = it != _notLoggedInPlayers.end();
 
-        if (it != _notLoggedInPlayers.end()) {
-            _notLoggedInPlayers.erase(it);
-            not_logged_in_player->MarkAsDestroyed();
+            if (listed) {
+                _notLoggedInPlayers.erase(it);
+            }
+        }
+
+        // A login takes the player out of the list and ends it itself
+        if (listed) {
+            DestroyPlayer(not_logged_in_player);
         }
 
         return;
@@ -2940,10 +3099,10 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         // ids and the address that join it to the connection's `Closed connection` line
         logging::write("Disconnected player {} {} (reason {}, host {}:{})", player->GetName(), player->GetId(), GetDisconnectReasonName(connection->GetDisconnectReason()), connection->GetHost(), connection->GetPort());
 
-        ValidateEntityAccess(player);
+        // The handlers below may wait, and the player of a login that came meanwhile would end with this logout
+        player->MarkAsLoggingOut();
 
         auto cr {player->GetControlledCritter()};
-        ValidateEntityAccess(cr);
 
         // A held direction ends with the session that held it: its renewals and its release can no longer arrive, so a
         // plan left waiting at its lease would wait there for good and the player would find it still under way on return
@@ -2957,10 +3116,7 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         player->OnLogout.Fire();
         FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player is already destroyed during server operation");
 
-        player->DetachCritter();
-        player->ResetViewMap();
-        player->MarkAsDestroyed();
-        EntityMngr.UnregisterPlayer(player);
+        DestroyPlayer(player);
         return;
     }
 
@@ -2993,8 +3149,6 @@ void ServerEngine::ProcessPlayer(ptr<Player> player, ptr<ServerConnection> conne
         if (player->IsDestroyed() || player->IsDestroying()) {
             return;
         }
-
-        ValidateEntityAccess(player);
 
         if (player->GetConnection() != connection || connection->IsHardDisconnected() || connection->IsGracefulDisconnected()) {
             return;
@@ -3066,10 +3220,10 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
         return;
     }
 
-    // The network thread can only latch rejected input: it detects an overflow or a failed secure channel inside
-    // the transport receive lock that a disconnect would take again, so the disconnect belongs to this worker pass
+    // A broken stream is only latched where it is noticed, under the receive lock of the transport or in the middle of the
+    // game logic that sends, so the disconnect belongs to this worker pass
     if (connection->IsInputRejected()) {
-        logging::write("Connection input rejected from host '{}'", connection->GetHost());
+        logging::write("Connection stream broken, host '{}'", connection->GetHost());
         connection->HardDisconnect(DisconnectReason::ProtocolError);
         return;
     }
@@ -3110,28 +3264,32 @@ void ServerEngine::ProcessConnection(ptr<Player> player, ptr<ServerConnection> c
 
 void ServerEngine::HandleOutboundRemoteCall(hstring name, ptr<Entity> caller, const_span<uint8_t> data, RemoteCallAudience audience)
 {
-    nptr<Player> player {};
     auto cr {caller.dyn_cast<Critter>()};
 
     if (audience == RemoteCallAudience::Observers) {
         FO_VERIFY_AND_THROW(cr, "Observer remote call requires a critter caller", name);
+        ValidateEntityAccess(cr);
+        FO_VERIFY_AND_THROW(!cr->IsDestroying(), "Observer remote call requires a critter that is not being destroyed", name, cr->GetId());
+
         cr->Broadcast_RemoteCall(name, data);
         return;
     }
 
+    // Scripts call an owner without its lock, so the player is held here and only its connection is used
+    refcount_nptr<Player> player {};
+
     if (cr) {
-        player = cr->GetPlayer();
+        player = cr->GetPlayerForSend();
     }
     else {
-        player = caller.dyn_cast<Player>();
-        FO_VERIFY_AND_THROW(player, "Missing player instance");
+        auto player_caller {caller.dyn_cast<Player>()};
+        FO_VERIFY_AND_THROW(player_caller, "Missing player instance");
+        player = player_caller.hold_ref();
     }
 
-    if (!player) {
-        return;
+    if (player) {
+        player->Send_RemoteCall(name, data);
     }
-
-    player->Send_RemoteCall(name, data);
 }
 
 // A handler faults on whatever payload a peer chooses to send, and a reported exception ends a headless server for
@@ -3157,6 +3315,8 @@ auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Proper
         throw GenericException("Critter proto not found", pid);
     }
 
+    WorldChangeBan::VerifyInactive();
+
     auto cr {safe_alloc::make_refcounted<Critter>(this, ident_t {}, proto, props)};
 
     EntityMngr.RegisterCritter(cr);
@@ -3168,13 +3328,10 @@ auto ServerEngine::CreateCritter(hstring pid, bool for_player, nptr<const Proper
     MapMngr.AddCritterToMap(cr, nullptr, {}, hdir {}, {});
 
     if (!cr->IsDestroyed()) {
-        ValidateEntityAccess(cr);
         OnOffMapCritterIn.Fire(cr);
     }
     if (!cr->IsDestroyed()) {
         EntityMngr.CallInit(cr, true);
-        MapMngr.ProcessVisibleCritters(cr);
-        MapMngr.ProcessVisibleItems(cr);
     }
 
     if (cr->IsDestroyed()) {
@@ -3192,7 +3349,6 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
 
     logging::write(logging::type::info, "Load critter {}", cr_id);
 
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map || (!map->IsDestroyed() && !map->IsDestroying()), "Cannot restore critter onto destroyed map", cr_id, map->GetId());
 
     auto map_holder {map.try_hold_ref()};
@@ -3203,19 +3359,28 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
         throw GenericException("Critter already in game", cr_id);
     }
 
+    WorldChangeBan::VerifyInactive();
+
     bool is_error {false};
     ident_t stored_map_id {};
     auto cr {EntityMngr.LoadCritter(cr_id, for_player, map ? &stored_map_id : nullptr, is_error)};
-    bool map_destroyed {map && map->IsDestroyed()};
+    bool map_destroyed {map && map->IsDestroying()};
     bool invalid_map {!is_error && !map_destroyed && cr && map && (stored_map_id != target_map_id || !map->GetSize().is_valid_pos(cr->GetHex()))};
 
     if (is_error || map_destroyed || invalid_map) {
         mpos loaded_hex {cr ? cr->GetHex() : mpos {}};
         string_view failure_reason {is_error ? "Critter loading or preload failed" : map_destroyed ? "Preload destroyed the target map" : stored_map_id != target_map_id ? "Stored map differs from target" : "Loaded position is outside target map bounds"};
 
-        if (cr) {
+        // An item that is being destroyed takes its record along, and the next load must not look for it
+        if (cr && !cr->IsDestroying()) {
+            ReleaseEndingItems(cr);
+        }
+
+        // A critter that is already being destroyed ends with its destroyer, and its record with it
+        if (cr && !cr->IsDestroying()) {
             cr->MarkAsDestroying();
             UnloadCritterInnerEntities(cr);
+            FO_STRONG_ASSERT(!cr->GetParentRaw(), "Critter got a holder before its loading ended", cr_id);
             cr->MarkAsDestroyed();
             EntityMngr.UnregisterCritter(cr, false);
         }
@@ -3247,8 +3412,9 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
         EntityMngr.CallInit(cr, false);
     }
 
-    MapMngr.ProcessVisibleCritters(cr);
-    MapMngr.ProcessVisibleItems(cr);
+    if (map && !map->IsDestroyed() && map->GetCritter(cr_id) == cr) {
+        MapMngr.ProcessVisibleEntities(cr);
+    }
 
     if (!cr->IsDestroyed()) {
         OnCritterLoad.Fire(cr);
@@ -3286,7 +3452,10 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
         throw GenericException("Player critter not detached from player before unloading");
     }
 
-    EntityDestructionBan::VerifyInactive();
+    WorldChangeBan::VerifyInactive();
+    SyncContext::VerifyWaitAllowed(cr);
+    cr->EnsureAttachmentSynced();
+    EnsureItemTreeSynced(cr->GetInvItems());
 
     // Leaving the map demotes persistence derived from it, so the unloaded critter takes ownership of its record
     if (cr->IsPersistent() && !cr->IsExplicitlyPersistent()) {
@@ -3297,105 +3466,243 @@ void ServerEngine::UnloadCritter(ptr<Critter> cr)
     OnCritterUnload.Fire(cr);
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
 
+    ReleaseEndingItems(cr);
+    FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+
+    auto saved_ids {GetRestoredIds(cr)};
+
     // From here the teardown clears the position and links of the critter, and its record must keep them
     cr->MarkAsDestroying();
 
-    refcount_nptr<Map> map {};
+    {
+        cr->LockMapTransfers();
+        auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
 
-    if (cr->GetMapId()) {
-        map = require_refcount_ptr(cr->GetParent<Map>());
+        // The handlers may have left the critter on a map that the caller does not cover. What it leaves behind there stays covered
+        ScopedSyncContext map_context {};
+        map_context.SyncHolder(cr);
+
+        // The critter is marked and goes in any case, so a step that fails is reported and the next pass does the rest
+        for (size_t prev_links {std::numeric_limits<size_t>::max()}; cr->GetMapId() || cr->GetRawOffMapGroup() || cr->GetIsAttached() || cr->HasAttachedCritters();) {
+            try {
+                // A pass that fails in a wait gives its own locks up, so every pass takes them anew
+                ScopedSyncContext pass_context {};
+                pass_context.SyncHolder(cr);
+
+                if (cr->GetMapId()) {
+                    auto map {require_refcount_ptr(cr->GetParent<Map>())};
+                    MapMngr.RemoveCritterFromMap(cr, map);
+                }
+                else if (cr->GetRawOffMapGroup()) {
+                    MapMngr.RemoveCritterFromMap(cr, nullptr);
+                }
+
+                if (cr->GetIsAttached()) {
+                    cr->DetachFromCritter();
+                }
+
+                if (cr->HasAttachedCritters()) {
+                    for (ptr<Critter> attached_cr : copy_hold_ref(cr->GetAttachedCritters())) {
+                        ValidateEntityAccess(attached_cr);
+                        attached_cr->DetachFromCritter();
+                    }
+                }
+            }
+            catch (const std::exception& ex) {
+                exceptions::report_and_continue(ex);
+            }
+
+            // A pass that has taken nothing off the critter would be repeated forever
+            size_t links {(cr->GetMapId() ? 1 : 0) + (cr->GetRawOffMapGroup() ? 1 : 0) + (cr->GetIsAttached() ? 1 : 0) + cr->GetAttachedCritters().size()};
+            FO_STRONG_ASSERT(links < prev_links, "Critter unload made no progress", cr->GetId(), links, prev_links);
+            prev_links = links;
+        }
     }
 
-    MapMngr.RemoveCritterFromMap(cr, map);
-    FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+    // What has left the critter during the waits above must not come back with it, while its values are not saved anymore
+    ReleaseEndingItems(cr);
 
-    if (cr->GetIsAttached()) {
-        cr->DetachFromCritter();
-    }
+    if (cr->IsPersistent()) {
+        auto present_ids {GetRestoredIds(cr)};
 
-    if (cr->HasAttachedCritters()) {
-        for (ptr<Critter> attached_cr : copy_hold_ref(cr->GetAttachedCritters())) {
-            attached_cr->DetachFromCritter();
+        for (size_t i {0}; i < present_ids.size(); i++) {
+            const auto& [prop, ids] {present_ids[i]};
+
+            if (ids != saved_ids[i].second) {
+                DbStorage.Update(cr->GetTypeNamePlural(), cr->GetId(), prop->GetName(), PropertiesSerializer::SavePropertyToValue(cr->GetProperties(), prop, Hashes, *this));
+            }
         }
     }
 
     UnloadCritterInnerEntities(cr);
+    FO_STRONG_ASSERT(!cr->GetParentRaw(), "Unloaded critter still has a holder", cr->GetId());
     cr->MarkAsDestroyed();
     EntityMngr.UnregisterCritter(cr, false);
 }
 
-void ServerEngine::UnloadCritterInnerEntities(ptr<Critter> cr)
+// An item that is being destroyed ends with its destroyer, so it leaves a critter that goes to the data base
+void ServerEngine::ReleaseEndingItems(ptr<Critter> cr)
 {
-    function<void(ptr<Entity>)> unload_inner_entities {};
+    vector<refcount_ptr<Item>> ending_items {};
+    CollectEndingItems(cr->GetInvItems(), ending_items);
 
-    unload_inner_entities = [this, &unload_inner_entities](ptr<Entity> holder) {
-        auto inner_entities {holder->GetInnerEntities()};
-        FO_VERIFY_AND_THROW(inner_entities, "Inner entities collection is null");
+    for (ptr<Item> item : ending_items) {
+        safe_call([&] {
+            ValidateEntityAccess(item);
+            ItemMngr.ReleaseEndingItem(item);
+        });
+    }
+}
 
-        for (auto& entities : *inner_entities | std::views::values) {
-            for (auto& entity : entities) {
-                auto entity_ptr {entity.as_ptr()};
+// The lists by which a load finds what the critter holds
+auto ServerEngine::GetRestoredIds(ptr<Critter> cr) const -> vector<pair<ptr<const Property>, vector<ident_t>>>
+{
+    vector<pair<ptr<const Property>, vector<ident_t>>> restored_ids {};
+    restored_ids.emplace_back(cr->GetPropertyItemIds(), cr->GetItemIds());
 
-                if (entity_ptr->HasInnerEntities()) {
-                    unload_inner_entities(entity_ptr);
-                }
-
-                auto custom_entity_ptr {require_refcount_ptr(entity.dyn_cast<CustomEntity>())};
-
-                custom_entity_ptr->MarkAsDestroyed();
-                EntityMngr.UnregisterCustomEntity(custom_entity_ptr, false);
-            }
+    for (const auto& [entry, desc] : GetEntityType(cr->GetTypeName()).HolderEntries) {
+        if (desc.Persistent) {
+            auto prop {GetEntityHolderIdsProp(cr, entry)};
+            restored_ids.emplace_back(prop, cr->GetProperties()->GetValueFast<vector<ident_t>>(prop));
         }
-
-        holder->ClearInnerEntities();
-    };
-
-    if (cr->HasInnerEntities()) {
-        unload_inner_entities(cr);
     }
 
-    function<void(ptr<Item>)> unload_item {};
+    return restored_ids;
+}
 
-    unload_item = [&](ptr<Item> item) {
+// What an ending item holds ends together with it
+static void CollectEndingItems(const vector<ptr<Item>>& items, vector<refcount_ptr<Item>>& ending_items)
+{
+    for (ptr<Item> item : items) {
+        if (item->IsDestroying()) {
+            ending_items.emplace_back(item.hold_ref());
+        }
+        else if (item->HasInnerItems()) {
+            CollectEndingItems(item->GetAllInnerItems(), ending_items);
+        }
+    }
+}
+
+// An item that has left its holder has only its own lock. All of them are taken before the first item leaves, so a lock that
+// cannot be taken leaves the tree as it is
+static void EnsureItemTreeSynced(const vector<ptr<Item>>& items)
+{
+    for (ptr<Item> item : items) {
+        EnsureEntitySynced(item);
+
         if (item->HasInnerItems()) {
-            vector<refcount_ptr<Item>> inner_items {item->TakeAllInnerItems()};
-
-            for (size_t i {0}; i < inner_items.size(); i++) {
-                unload_item(inner_items[i]);
-            }
+            EnsureItemTreeSynced(item->GetAllInnerItems());
         }
+    }
+}
 
-        if (item->HasInnerEntities()) {
-            unload_inner_entities(item);
+void ServerEngine::UnloadCritterInnerEntities(ptr<Critter> cr)
+{
+    // The critter is marked and goes in any case, and another thread holds the lock of such an item only in passing
+    for (bool is_synced {false}; !is_synced;) {
+        try {
+            EnsureItemTreeSynced(cr->GetInvItems());
+            is_synced = true;
         }
+        catch (const EntitySyncRetriesExhaustedException& ex) {
+            exceptions::report_and_continue(ex);
+        }
+    }
 
-        item->MarkAsDestroyed();
-        EntityMngr.UnregisterItem(item, false);
-    };
+    UnloadInnerEntities(cr);
+
+    // All items leave their holders before the first of them ends
+    vector<refcount_ptr<Item>> items {};
 
     for (ptr<Item> item : copy_hold_ref(cr->GetInvItems())) {
         EnsureEntitySynced(item);
-        unload_item(item);
         cr->RemoveItem(item);
+        items.emplace_back(item.hold_ref());
     }
+
+    for (size_t i {0}; i < items.size(); i++) {
+        // What an ending item holds ends together with it
+        if (!items[i]->IsDestroying() && items[i]->HasInnerItems()) {
+            for (auto& inner_item : items[i]->TakeAllInnerItems()) {
+                items.emplace_back(std::move(inner_item));
+            }
+        }
+    }
+
+    for (ptr<Item> item : items) {
+        FO_STRONG_ASSERT(!item->GetParentRaw(), "Unloaded item still has a holder", item->GetId());
+
+        // Its destroyer goes on with an item that has no holder any more
+        if (item->IsDestroying()) {
+            item->SetOwnership(ItemOwnership::Nowhere);
+            continue;
+        }
+
+        UnloadInnerEntities(item);
+        item->MarkAsDestroyed();
+        EntityMngr.UnregisterItem(item, false);
+    }
+}
+
+// The custom entities of a holder leave the memory together with it, their records stay
+void ServerEngine::UnloadInnerEntities(ptr<Entity> holder)
+{
+    // All of them leave their holders before the first one ends
+    vector<refcount_ptr<CustomEntity>> custom_entities {TakeInnerCustomEntities(holder)};
+
+    for (size_t i {0}; i < custom_entities.size(); i++) {
+        for (auto& inner_entity : TakeInnerCustomEntities(custom_entities[i])) {
+            custom_entities.emplace_back(std::move(inner_entity));
+        }
+    }
+
+    for (ptr<CustomEntity> custom_entity : custom_entities) {
+        FO_STRONG_ASSERT(!custom_entity->GetParentRaw(), "Unloaded custom entity still has a holder", custom_entity->GetId());
+        FO_STRONG_ASSERT(!custom_entity->IsDestroying(), "Unloaded custom entity is being destroyed by somebody else", custom_entity->GetId());
+        custom_entity->MarkAsDestroyed();
+        EntityMngr.UnregisterCustomEntity(custom_entity, false);
+    }
+}
+
+static auto TakeInnerCustomEntities(ptr<Entity> holder) -> vector<refcount_ptr<CustomEntity>>
+{
+    vector<refcount_ptr<CustomEntity>> custom_entities {};
+    auto inner_entities {holder->GetInnerEntities()};
+
+    if (!inner_entities) {
+        return custom_entities;
+    }
+
+    for (auto& entities : *inner_entities | std::views::values) {
+        for (auto& entity : entities) {
+            custom_entities.emplace_back(require_refcount_ptr(entity.dyn_cast<CustomEntity>()));
+        }
+    }
+
+    // Without a holder an entity has only the lock that it shares with the former one
+    EnsureEntitiesSynced(custom_entities);
+
+    holder->ClearInnerEntities();
+
+    for (ptr<CustomEntity> custom_entity : custom_entities) {
+        custom_entity->SetParent(nullptr);
+    }
+
+    return custom_entities;
 }
 
 void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player is already destroyed during server operation");
+    FO_VERIFY_AND_THROW(!player->IsDestroying(), "Cannot switch the critter of a player that is destroyed or being destroyed", player->GetId());
     EnsureEntitySynced(player);
-    EnsureEntitySynced(cr);
+    WorldChangeBan::VerifyInactive();
 
-    if (cr && cr->GetMapId()) {
-        auto map {cr->GetParent<Map>()};
-        FO_VERIFY_AND_THROW(map, "Missing map instance");
-        ValidateEntityAccess(map);
-
-        auto loc {map->GetLocation()};
-        FO_VERIFY_AND_THROW(loc, "Missing location instance");
-        ValidateEntityAccess(loc);
+    if (cr) {
+        // Refused before anything changes
+        ignore_unused(RequireCritterMapAccess(cr));
+        EnsureEntitySynced(cr);
     }
 
     auto prev_cr {player->GetControlledCritter()};
@@ -3417,7 +3724,7 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
         return;
     }
 
-    FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+    FO_VERIFY_AND_THROW(!cr->IsDestroying(), "Cannot switch a player to a critter that is destroyed or being destroyed", cr->GetId());
 
     nptr<Critter> target_cr {cr};
 
@@ -3431,6 +3738,9 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
         throw GenericException("Critter already attached to player");
     }
 
+    // A handler of the load may already find the critter, but the load can still refuse and unload it
+    FO_VERIFY_AND_THROW(cr->GetMapId() || cr->GetRawOffMapGroup(), "Critter is still being loaded", cr->GetId());
+
     logging::write(logging::type::info, "Switch player {} to critter {}", player->GetName(), cr->GetName());
 
     player->ResetViewMap();
@@ -3439,7 +3749,6 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
         prev_cr->DetachPlayer();
     }
 
-    SyncContext::RetainEntityPairInCurrentChain(player, cr);
     cr->AttachPlayer(player);
 
     SendCritterInitialInfo(cr, prev_cr);
@@ -3452,23 +3761,18 @@ void ServerEngine::SwitchPlayerCritter(ptr<Player> player, nptr<Critter> cr)
     bool critter_controls_player {controlling_player == selected_player};
     bool critter_still_attached {player_controls_critter && critter_controls_player};
 
-    if (player->IsDestroyed() || cr->IsDestroyed() || !critter_still_attached) {
+    // A player or a critter that has ended has no such link any more
+    if (!critter_still_attached) {
         return;
     }
 
     if (prev_cr) {
-        ValidateEntityAccess(player);
-        ValidateEntityAccess(cr);
-        ValidateEntityAccess(prev_cr);
         OnPlayerCritterSwitched.Fire(player, cr, prev_cr);
 
         if (player->IsDestroyed()) {
             return;
         }
 
-        ValidateEntityAccess(player);
-        ValidateEntityAccess(cr);
-        ValidateEntityAccess(prev_cr);
         player->OnCritterSwitched.Fire(cr, prev_cr);
     }
 }
@@ -3494,12 +3798,29 @@ void ServerEngine::DestroyUnloadedCritter(ident_t cr_id)
 void ServerEngine::ReturnPlayerFromViewMap(ptr<Player> player)
 {
     FO_TRACE_ZONE(Entity);
-    ValidateEntityAccess(player);
     auto cr {player->GetControlledCritter()};
     FO_VERIFY_AND_THROW(cr, "Map view return requires a controlled critter", player->GetId());
-    ValidateEntityAccess(cr);
+    // Refused before anything changes
+    ignore_unused(RequireCritterMapAccess(cr));
     player->ResetViewMap();
     SendCritterInitialInfo(cr, nullptr);
+}
+
+// The player of a critter gets the properties of its map and of the location, and only the caller knows that their locks are taken
+static auto RequireCritterMapAccess(ptr<Critter> cr) -> refcount_nptr<Map>
+{
+    if (!cr->GetParent()) {
+        return nullptr;
+    }
+
+    auto map {require_refcount_ptr(cr->GetParent<Map>())};
+    ValidateEntityAccess(map);
+
+    auto loc {map->GetLocation()};
+    FO_VERIFY_AND_THROW(loc, "Missing location instance");
+    ValidateEntityAccess(loc);
+
+    return map;
 }
 
 void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr)
@@ -3510,14 +3831,10 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
     auto prev_cr_holder {prev_cr.try_hold_ref()};
     ignore_unused(cr_holder);
     ignore_unused(prev_cr_holder);
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(prev_cr);
 
-    refcount_nptr<Map> map {};
+    EnsureEntitySynced(cr);
 
-    if (cr->GetMapId()) {
-        map = require_refcount_ptr(cr->GetParent<Map>());
-    }
+    auto map {RequireCritterMapAccess(cr)};
 
     ident_t map_id {};
 
@@ -3532,17 +3849,10 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
     }
 
     FO_VERIFY_AND_THROW((cr->GetMapId() != ident_t {}) == static_cast<bool>(map), "Critter map id and parent map presence disagree before sending initial info", cr->GetId(), cr->GetMapId(), map_id, prev_cr_id);
-    ValidateEntityAccess(map);
 
     cr->Send_TimeSync();
 
-    bool same_map {[&]() {
-        if (!prev_cr) {
-            return false;
-        }
-
-        return prev_cr->GetMapId() == cr->GetMapId();
-    }()};
+    bool same_map {prev_cr && prev_cr->GetParent() == cr->GetParent()};
 
     if (same_map) {
         // Remove entities diff
@@ -3566,7 +3876,6 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
         if (map) {
             auto loc {map->GetLocation()};
             FO_VERIFY_AND_THROW(loc, "Missing location instance");
-            ValidateEntityAccess(loc);
         }
 
         cr->Send_LoadMap(map);
@@ -3576,7 +3885,7 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
 
     if (map) {
         // Send current critters
-        for (auto visible_cr : cr->GetCritters(CritterSeeType::WhoISee, CritterFindType::Any)) {
+        for (auto visible_cr : cr->GetCrittersOnMap(CritterSeeType::WhoISee, CritterFindType::Any)) {
             if (same_map) {
                 if (prev_cr->IsSeeCritter(visible_cr->GetId())) {
                     continue;
@@ -3594,32 +3903,21 @@ void ServerEngine::SendCritterInitialInfo(ptr<Critter> cr, nptr<Critter> prev_cr
                 }
             }
 
-            if (auto item {EntityMngr.GetItem(item_id)}) {
+            if (auto item {map->GetItem(item_id)}) {
                 cr->Send_AddItemOnMap(item);
             }
         }
     }
 
-    ValidateEntityAccess(cr);
     OnCritterSendInitialInfo.Fire(cr);
 
-    if (cr->IsDestroyed()) {
-        return;
-    }
-
     if (map) {
-        if (map->IsDestroyed() || cr->GetMapId() != map->GetId()) {
-            return;
-        }
-
-        auto map_cr {map->GetCritter(cr->GetId())};
-        nptr<Critter> expected_cr {cr};
-        if (!(map_cr == expected_cr)) {
+        if (map->IsDestroyed() || map->GetCritter(cr->GetId()) != cr) {
             return;
         }
     }
     else {
-        if (cr->GetMapId()) {
+        if (cr->GetParent()) {
             return;
         }
     }
@@ -3860,7 +4158,6 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
     }
 
     auto player {not_logged_in_player};
-    bool registered_player {false};
     bool inserted_player_record {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
@@ -3875,17 +4172,10 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
 
         safe_call([&] { player->SetLoggedIn(false); });
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
-
-        if (registered_player) {
-            safe_call([&] { player->DetachCritter(); });
-            safe_call([&] { player->ResetViewMap(); });
-            safe_call([&] { player->MarkAsDestroyed(); });
-            safe_call([&] { EntityMngr.UnregisterPlayer(player); });
-        }
+        DestroyPlayer(player);
     }};
 
     EntityMngr.RegisterPlayer(player, ident_t {});
-    registered_player = true;
 
     // The name keeps the record non-empty when no persistent property differs from its default
     auto player_doc {PropertiesSerializer::SaveToDocument(player->GetProperties(), nullptr, Hashes, *this)};
@@ -3896,22 +4186,16 @@ auto ServerEngine::LoginPlayerToNewRecord(ptr<Player> not_logged_in_player) -> p
     player->SetLoggedIn(true);
     player->Send_LoginSuccess();
 
-    ValidateEntityAccess(player);
-
     EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
     FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player was destroyed during its login");
 
     if (login_result == Entity::EventResult::StopChain) {
-        auto connection {player->GetConnection()};
+        auto connection {player->HoldConnection()};
         player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
         DbStorage.Delete(PlayersCollectionName, player->GetId());
         inserted_player_record = false;
         player->SetLoggedIn(false);
-        player->DetachCritter();
-        player->ResetViewMap();
-        player->MarkAsDestroyed();
-        EntityMngr.UnregisterPlayer(player);
-        registered_player = false;
+        DestroyPlayer(player);
         connection->GracefulDisconnect();
         disconnect_on_error.release();
         throw GenericException("New player login rejected by OnPlayerLogin");
@@ -3941,7 +4225,6 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
 
     refcount_nptr<Player> player_ref {};
     nptr<Player> player {};
-    bool registered_player {false};
     bool reconnect_swapped {false};
     bool destroy_not_logged_in_after_login {false};
 
@@ -3957,19 +4240,13 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
 
         safe_call([&] { not_logged_in_player->SetLoggedIn(false); });
         safe_call([&] { not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
-
-        if (registered_player) {
-            safe_call([&] { not_logged_in_player->DetachCritter(); });
-            safe_call([&] { not_logged_in_player->ResetViewMap(); });
-            safe_call([&] { not_logged_in_player->MarkAsDestroyed(); });
-            safe_call([&] { EntityMngr.UnregisterPlayer(not_logged_in_player); });
-        }
-        else {
-            safe_call([&] { not_logged_in_player->MarkAsDestroyed(); });
-        }
+        DestroyPlayer(not_logged_in_player);
     }};
 
+    // The guard above works with the player, so it gets to know the player only under the player's lock
     player_ref = EntityMngr.GetPlayer(player_id);
+    ValidateEntityAccess(player_ref);
+    EnsureEntitySynced(player_ref);
     player = player_ref;
 
     if (!player) {
@@ -3999,26 +4276,19 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         }
 
         EntityMngr.RegisterPlayer(player, player_id);
-        registered_player = true;
 
         player->SetLoggedIn(true);
         player->Send_LoginSuccess();
 
-        ValidateEntityAccess(player);
-
         // The stored record restores into the same player object
         EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
-        FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed during its login");
+        FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed(), "Player was destroyed during its login");
 
         if (login_result == Entity::EventResult::StopChain) {
-            auto connection {player->GetConnection()};
+            auto connection {player->HoldConnection()};
             player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
             player->SetLoggedIn(false);
-            player->DetachCritter();
-            player->ResetViewMap();
-            player->MarkAsDestroyed();
-            EntityMngr.UnregisterPlayer(player);
-            registered_player = false;
+            DestroyPlayer(player);
             connection->GracefulDisconnect();
             disconnect_on_error.release();
             throw GenericException("Existing player login rejected by OnPlayerLogin");
@@ -4027,10 +4297,12 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
     else {
         // The caller's cover is kept whole: login and initial-info delivery may need the controlled critter,
         // map, and location beyond both player entities
-        ValidateEntityAccess(player);
-        ValidateEntityAccess(not_logged_in_player);
 
-        FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Existing player was destroyed before reconnect");
+        // The logout of the player ends with its destruction, so the login has to be repeated after it
+        if (player->IsDestroying() || player->IsLoggingOut()) {
+            throw GenericException("Existing player is logging out and cannot reconnect", player_id);
+        }
+
         FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed(), "NotLoggedIn player was destroyed before reconnect");
 
         // Kick previous
@@ -4039,18 +4311,15 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ReplacedByReconnect);
         player->Send_LoginSuccess();
 
-        ValidateEntityAccess(player);
-        ValidateEntityAccess(not_logged_in_player);
-
         EventResult login_result {OnPlayerLogin.Fire(player, not_logged_in_player)};
         FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed during its reconnect");
 
         if (login_result == Entity::EventResult::StopChain) {
-            auto connection {player->GetConnection()};
+            auto connection {player->HoldConnection()};
             player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
             player->SetLoggedIn(false);
             not_logged_in_player->SetLoggedIn(false);
-            not_logged_in_player->MarkAsDestroyed();
+            DestroyPlayer(not_logged_in_player);
             connection->GracefulDisconnect();
             disconnect_on_error.release();
             throw GenericException("Player reconnect rejected by OnPlayerLogin");
@@ -4059,6 +4328,7 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
         auto cr {player->GetControlledCritter()};
 
         if (cr) {
+            ignore_unused(RequireCritterMapAccess(cr));
             SendCritterInitialInfo(cr, nullptr);
             FO_VERIFY_AND_THROW(!player->IsDestroyed() && !not_logged_in_player->IsDestroyed(), "Player was destroyed while its critter was being sent");
         }
@@ -4071,7 +4341,8 @@ auto ServerEngine::LoginPlayerToExistentRecord(ptr<Player> not_logged_in_player,
     if (destroy_not_logged_in_after_login) {
         // Keep the displaced player alive until scheduling succeeds so scope_fail can still swap
         // the connection back if OnPlayerLoggedIn throws
-        not_logged_in_player->MarkAsDestroyed();
+        DestroyPlayer(not_logged_in_player);
+        FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player was destroyed together with the login that it replaced");
     }
 
     disconnect_on_error.release();
@@ -4095,7 +4366,6 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
     }
 
     ptr<Player> player {not_logged_in_player};
-    bool registered_player {false};
 
     scope_fail disconnect_on_error {[&]() noexcept {
         // A nested login that destroyed the player has already disconnected and unregistered it
@@ -4105,33 +4375,22 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
 
         safe_call([&] { player->SetLoggedIn(false); });
         safe_call([&] { player->GetConnection()->HardDisconnect(DisconnectReason::LoginFailed); });
-
-        if (registered_player) {
-            safe_call([&] { player->DetachCritter(); });
-            safe_call([&] { player->MarkAsDestroyed(); });
-            safe_call([&] { EntityMngr.UnregisterPlayer(player); });
-        }
+        DestroyPlayer(player);
     }};
 
     EntityMngr.RegisterPlayer(player, ident_t {}, false);
-    registered_player = true;
 
     player->SetLoggedIn(true);
     player->Send_LoginSuccess();
-
-    ValidateEntityAccess(player);
 
     EventResult login_result {OnPlayerLogin.Fire(player, nullptr)};
     FO_VERIFY_AND_THROW(!player->IsDestroyed(), "Player was destroyed during its login");
 
     if (login_result == Entity::EventResult::StopChain) {
-        auto connection {player->GetConnection()};
+        auto connection {player->HoldConnection()};
         player->Send_InfoMessage(EngineInfoMessage::NetLoginScriptFail);
         player->SetLoggedIn(false);
-        player->DetachCritter();
-        player->MarkAsDestroyed();
-        EntityMngr.UnregisterPlayer(player);
-        registered_player = false;
+        DestroyPlayer(player);
         connection->GracefulDisconnect();
         disconnect_on_error.release();
         throw GenericException("Temporary player login rejected by OnPlayerLogin");
@@ -4142,12 +4401,38 @@ auto ServerEngine::LoginPlayerToTempSession(ptr<Player> not_logged_in_player) ->
     return player;
 }
 
+// The only way for a player to end while the server runs, whether the player has logged in or not
+void ServerEngine::DestroyPlayer(ptr<Player> player) noexcept
+{
+    FO_TRACE_ZONE(Entity);
+
+    auto player_holder {player.hold_ref()};
+    ignore_unused(player_holder);
+
+    // Redundant calls
+    if (player->IsDestroying() || player->IsDestroyed()) {
+        return;
+    }
+
+    player->MarkAsDestroying();
+
+    // A detachment that fails is reported here; a link that is still there stops the server in MarkAsDestroyed
+    safe_call([&] { player->DetachCritter(); });
+    player->ResetViewMap();
+    safe_call([&] { UnloadInnerEntities(player); });
+    player->MarkAsDestroyed();
+
+    // A player gets an id when it is registered
+    if (player->GetId()) {
+        safe_call([&] { EntityMngr.UnregisterPlayer(player); });
+    }
+}
+
 void ServerEngine::RequirePlayerPreLogin(ptr<Player> not_logged_in_player)
 {
-    ValidateEntityAccess(not_logged_in_player);
     FO_VERIFY_AND_THROW(!not_logged_in_player->IsDestroyed() && !not_logged_in_player->IsDestroying(), "Cannot admit a destroyed player");
     // A refused login destroys the player
-    EntityDestructionBan::VerifyInactive();
+    WorldChangeBan::VerifyInactive();
 
     auto player_holder {not_logged_in_player.hold_ref()};
     ignore_unused(player_holder);
@@ -4156,24 +4441,26 @@ void ServerEngine::RequirePlayerPreLogin(ptr<Player> not_logged_in_player)
     FO_VERIFY_AND_THROW(!connection->IsHardDisconnected() && !connection->IsGracefulDisconnected(), "Cannot admit a disconnected player");
     EventResult pre_login_result {OnPlayerPreLogin.Fire(not_logged_in_player)};
 
-    if (not_logged_in_player->IsDestroyed()) {
-        scoped_lock locker {_notLoggedInPlayersLocker};
+    if (not_logged_in_player->IsDestroying()) {
+        // Whoever ends the player does not know the list, and the job of the player stops as soon as it has ended
+        {
+            scoped_lock locker {_notLoggedInPlayersLocker};
 
-        auto it {std::ranges::find(_notLoggedInPlayers, player_holder)};
+            auto it {std::ranges::find(_notLoggedInPlayers, player_holder)};
 
-        if (it != _notLoggedInPlayers.end()) {
-            _notLoggedInPlayers.erase(it);
+            if (it != _notLoggedInPlayers.end()) {
+                _notLoggedInPlayers.erase(it);
+            }
         }
 
-        throw GenericException("Player destroyed during pre-login");
-    }
+        if (not_logged_in_player->IsDestroyed()) {
+            throw GenericException("Player destroyed during pre-login");
+        }
 
-    if (not_logged_in_player->IsDestroying()) {
         not_logged_in_player->GetConnection()->HardDisconnect(DisconnectReason::ScriptRequest);
         throw GenericException("Player is being destroyed during pre-login");
     }
 
-    ValidateEntityAccess(not_logged_in_player);
     FO_VERIFY_AND_THROW(!not_logged_in_player->GetLoggedIn(), "Player logged in during pre-login");
     connection = not_logged_in_player->GetConnection();
 
@@ -4193,7 +4480,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
 {
     FO_TRACE_ZONE(Map);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     auto map_id {in_buf->Read<ident_t>()};
@@ -4290,9 +4577,6 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
     uint64_t policy_moving_revision {cr->GetMovingRevision()};
     int32_t corrected_speed {speed};
-
-    ValidateEntityAccess(player);
-    ValidateEntityAccess(cr);
 
     EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, corrected_speed)};
 
@@ -4470,7 +4754,7 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
 {
     FO_TRACE_ZONE(Map);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     auto map_id {in_buf->Read<ident_t>()};
@@ -4500,10 +4784,6 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
     nptr<Critter> expected_cr {cr};
     auto expected_controller {player->GetControlledCritter().try_hold_ref()};
 
-    if (player->IsDestroyed() || map->IsDestroyed() || cr->IsDestroyed() || cr->GetMapId() != map_id) {
-        return;
-    }
-
     if (!CheckPlayerMovementAuthority(authority) || !cr->IsPlayerMovementOwner(player)) {
         return;
     }
@@ -4518,9 +4798,6 @@ void ServerEngine::Process_MoveLease(ptr<Player> player)
     // as for a fresh order. A renewal cannot carry a passenger past a driver-role change or a reentrant transfer
     if (expected_controller != expected_cr) {
         int32_t corrected_speed {moving->GetSpeed()};
-
-        ValidateEntityAccess(player);
-        ValidateEntityAccess(cr);
 
         EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, corrected_speed)};
 
@@ -4576,7 +4853,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
 {
     FO_TRACE_ZONE(Map);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     auto map_id {in_buf->Read<ident_t>()};
@@ -4652,9 +4929,6 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     uint64_t policy_moving_revision {cr->GetMovingRevision()};
     int32_t zero_speed {0};
 
-    ValidateEntityAccess(player);
-    ValidateEntityAccess(cr);
-
     EventResult move_result {OnPlayerMoveCritter.Fire(player, cr, zero_speed)};
 
     if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != policy_moving_revision) {
@@ -4717,7 +4991,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 {
     FO_TRACE_ZONE(Map);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     auto map_id {in_buf->Read<ident_t>()};
@@ -4753,16 +5027,12 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
 
     ctx->SyncEntities(sync_entities);
 
-    if (player->IsDestroyed() || map->IsDestroyed() || !cr) {
+    if (!cr) {
         return;
     }
 
     nptr<Critter> expected_cr {cr};
     auto expected_controller {player->GetControlledCritter().try_hold_ref()};
-
-    if (cr->IsDestroyed() || map->GetCritter(cr_id) != expected_cr) {
-        return;
-    }
 
     if (!CheckPlayerMovementAuthority(*authority) || !cr->IsPlayerMovementOwner(player)) {
         return;
@@ -4789,7 +5059,7 @@ void ServerEngine::Process_MoveFinished(ptr<Player> player)
         return;
     }
 
-    auto moving {cr->GetMoving()};
+    auto moving {cr->GetMoving().try_hold_ref()};
     FO_VERIFY_AND_THROW(moving, "Missing active movement state");
 
     // The initiator never receives its own CritterMove and has no movement id to echo, so a report names its plan by
@@ -4869,7 +5139,7 @@ void ServerEngine::Process_Dir(ptr<Player> player)
 {
     FO_TRACE_ZONE(Map);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     auto map_id {in_buf->Read<ident_t>()};
@@ -4924,9 +5194,6 @@ void ServerEngine::Process_Dir(ptr<Player> player)
     uint64_t policy_moving_revision {cr->GetMovingRevision()};
     mdir checked_dir {dir};
 
-    ValidateEntityAccess(player);
-    ValidateEntityAccess(cr);
-
     EventResult dir_result {OnPlayerDirCritter.Fire(player, cr, checked_dir)};
 
     if (!IsPlayerMovementAuthorityCurrent(*authority) || cr->GetMovingRevision() != policy_moving_revision) {
@@ -4946,7 +5213,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
 {
     FO_TRACE_ZONE(Entity);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     refcount_nptr<Critter> controlled_cr {player->GetControlledCritter().try_hold_ref()};
@@ -5087,13 +5354,9 @@ void ServerEngine::Process_Property(ptr<Player> player)
     }
 
     auto log_stale_update {[&]() { logging::write(logging::type::info, "Process_Property: stale entity update ignored, player '{}', type {}, property '{}' ({}), cr_id {}, item_id {}", player->GetName(), type, prop->GetName(), property_index, cr_id, item_id); }};
-    auto is_unavailable {[](const auto& target) noexcept -> bool { return !target || target->IsDestroying() || target->IsDestroyed(); }};
-    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying() || player->IsDestroyed(); }};
+    auto is_unavailable {[](nptr<const ServerEntity> target) noexcept -> bool { return !target || target->IsDestroying(); }};
+    auto player_is_unavailable {[&]() noexcept -> bool { return player->IsDestroying(); }};
     auto ctx {RequireCurrentSyncContext()};
-    auto sync_with_player {[&](auto&... targets) {
-        small_vector<ptr<ServerEntity>, 4> sync_entities {player, targets.as_ptr()...};
-        ctx->SyncEntities(sync_entities);
-    }};
 
     switch (type) {
     case NetProperty::Game:
@@ -5111,7 +5374,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_cr);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr()});
 
         bool chosen {type == NetProperty::Chosen};
 
@@ -5123,7 +5386,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         target_map = target_cr->GetParent<Map>();
 
         if (target_map) {
-            sync_with_player(target_cr, target_map);
+            ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_map.as_ptr()});
 
             if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get()) || target_cr->GetParent<Map>() != target_map) {
                 log_stale_update();
@@ -5139,7 +5402,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_item);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_item.as_ptr()});
 
         if (player_is_unavailable() || is_unavailable(target_item) || target_item->GetId() != item_id) {
             log_stale_update();
@@ -5153,7 +5416,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_item, target_map);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_item.as_ptr(), target_map.as_ptr()});
 
         if (player_is_unavailable() || is_unavailable(target_item) || is_unavailable(target_map) || target_item->GetId() != item_id || target_item->GetHidden() || target_item->GetOwnership() != ItemOwnership::MapHex || target_item->GetMapId() != target_map->GetId() || target_item->GetParent<Map>() != target_map || target_map->GetItem(item_id) != target_item.get()) {
             log_stale_update();
@@ -5169,7 +5432,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_cr, target_item);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_item.as_ptr()});
 
         bool chosen {type == NetProperty::ChosenItem};
 
@@ -5181,7 +5444,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         target_map = target_cr->GetParent<Map>();
 
         if (target_map) {
-            sync_with_player(target_cr, target_item, target_map);
+            ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_item.as_ptr(), target_map.as_ptr()});
         }
 
         if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_item) || (target_map && is_unavailable(target_map)) || target_item->GetId() != item_id || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get()) || target_item->GetHidden() || target_item->GetOwnership() != ItemOwnership::CritterInventory || target_item->GetCritterId() != target_cr->GetId() || target_item->GetParent<Critter>() != target_cr || target_cr->GetInvItem(item_id) != target_item.get() || (target_map && target_cr->GetParent<Map>() != target_map)) {
@@ -5198,13 +5461,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_cr);
-
-        if (player_is_unavailable() || is_unavailable(target_cr) || player->GetControlledCritter() != target_cr.get()) {
-            log_stale_update();
-            return;
-        }
-
+        // Whoever holds a player holds its critter as well
         target_map = target_cr->GetParent<Map>();
 
         if (!target_map) {
@@ -5212,7 +5469,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_cr, target_map);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_map.as_ptr()});
 
         if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || player->GetControlledCritter() != target_cr.get() || target_cr->GetParent<Map>() != target_map) {
             log_stale_update();
@@ -5231,7 +5488,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
-        sync_with_player(target_cr, target_map, target_location);
+        ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_map.as_ptr(), target_location.as_ptr()});
 
         if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || is_unavailable(target_location) || player->GetControlledCritter() != target_cr.get() || target_cr->GetParent<Map>() != target_map || target_map->GetLocation() != target_location.get() || target_map->GetParent<Location>() != target_location) {
             log_stale_update();
@@ -5255,12 +5512,13 @@ void ServerEngine::Process_Property(ptr<Player> player)
     }
 
     {
-        player->SetIgnoreSendEntityProperty(entity, prop);
-        auto revert_send_ignore {scope_exit([player]() mutable noexcept { player->SetIgnoreSendEntityProperty(nullptr, nullptr); })};
-
         // Server entities are covered by the SyncContext above; this separate lock protects singleton-backed entities
         entity->LockForPropertyAccess();
         auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
+
+        // Reset before the unlock, or the player would miss a change that another thread makes right after it
+        player->SetIgnoreSendEntityProperty(entity, prop);
+        auto revert_send_ignore {scope_exit([player]() mutable noexcept { player->SetIgnoreSendEntityProperty(nullptr, nullptr); })};
 
         entity->SetValueFromData(prop, prop_data);
     }
@@ -5306,10 +5564,16 @@ void ServerEngine::OnSaveEntityValue(ptr<Entity> entity, ptr<const Property> pro
     DbStorage.Update(collection_name, entry_id, prop->GetName(), value);
 
     if (prop->IsHistorical()) {
-        auto history_id_num {GetHistoryRecordsId().underlying_value() + 1};
-        ident_t history_id {ident_t {history_id_num}};
+        ident_t history_id {};
 
-        SetHistoryRecordsId(history_id);
+        {
+            // Entities of any thread share the counter
+            LockForPropertyAccess();
+            auto unlock {scope_exit([this]() noexcept { UnlockForPropertyAccess(); })};
+
+            history_id = ident_t {GetHistoryRecordsId().underlying_value() + 1};
+            SetHistoryRecordsId(history_id);
+        }
 
         synctime time {GameTime.GetSynchronizedTime()};
 
@@ -5331,6 +5595,10 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
     FO_VERIFY_AND_THROW(entity == this, "Synchronized time post-setter received an entity different from the server engine", string_view {prop->GetName()}, entity->GetTypeName(), entity->GetId());
     FO_VERIFY_AND_THROW(prop == GetPropertySynchronizedTime(), "Synchronized time post-setter received a different property", string_view {prop->GetName()}, GetPropertySynchronizedTime()->GetName());
 
+    // The writer of the property holds this lock already, and it is recursive
+    LockForPropertyAccess();
+    auto unlock {scope_exit([this]() noexcept { UnlockForPropertyAccess(); })};
+
     if (!GameTime.IsTimeSynchronized()) {
         // Init / external pin path: persist the exact property value
         auto value {PropertiesSerializer::SavePropertyToValue(entity->GetProperties(), prop, Hashes, *this)};
@@ -5351,11 +5619,10 @@ void ServerEngine::OnSaveSynchronizedTime(ptr<Entity> entity, ptr<const Property
 
 void ServerEngine::OnSendGlobalValue(ptr<Entity> entity, ptr<const Property> prop)
 {
-    ignore_unused(entity);
-
+    // The thread that sets a global property holds the Game lock
     if (prop->IsPublicSync()) {
         for (ptr<Player> player : copy_hold_ref(EntityMngr.GetPlayers())) {
-            player->Send_Property(NetProperty::Game, prop, this);
+            player->Send_Property(NetProperty::Game, prop, entity);
         }
     }
 }
@@ -5387,6 +5654,8 @@ void ServerEngine::OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop)
     FO_VERIFY_AND_THROW(item, "Missing item instance");
 
     if (!item->GetStatic() && item->GetId()) {
+        // A setter may be called anywhere, so the lock of the holder is known only at run time. It is asked for only where the
+        // holder is used, because the one who writes a property of an item may hold just the item
         switch (item->GetOwnership()) {
         case ItemOwnership::Nowhere: {
         } break;
@@ -5394,24 +5663,24 @@ void ServerEngine::OnSendItemValue(ptr<Entity> entity, ptr<const Property> prop)
             if (prop->IsPublicSync() || prop->IsOwnerSync()) {
                 auto cr_ptr {require_refcount_ptr(item->GetParent<Critter>())};
 
+                // Telling the owner needs no lock of the critter: the player is pinned, and only its connection is used
                 if (item->CanSendItem(false)) {
-                    cr_ptr->Send_Property(NetProperty::ChosenItem, prop, item);
+                    if (auto player {cr_ptr->GetPlayerForSend()}) {
+                        player->Send_Property(NetProperty::ChosenItem, prop, item);
+                    }
                 }
 
-                if (prop->IsPublicSync()) {
-                    if (item->CanSendItem(true)) {
-                        cr_ptr->Broadcast_Property(NetProperty::CritterItem, prop, item);
-                    }
+                if (prop->IsPublicSync() && item->CanSendItem(true)) {
+                    ValidateEntityAccess(cr_ptr);
+                    cr_ptr->Broadcast_Property(NetProperty::CritterItem, prop, item);
                 }
             }
         } break;
         case ItemOwnership::MapHex: {
-            if (prop->IsPublicSync()) {
+            if (prop->IsPublicSync() && item->CanSendItem(true)) {
                 auto map {require_refcount_ptr(item->GetParent<Map>())};
-
-                if (item->CanSendItem(true)) {
-                    map->SendItemProperty(prop, item);
-                }
+                ValidateEntityAccess(map);
+                map->SendItemProperty(prop, item);
             }
         } break;
         case ItemOwnership::ItemContainer: {
@@ -5459,11 +5728,14 @@ void ServerEngine::OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Proper
     auto cr {entity.dyn_cast<Critter>()};
     FO_VERIFY_AND_THROW(cr, "Missing critter instance");
 
-    MapMngr.ProcessVisibleCritters(cr);
+    ValidateEntityAccess(cr->GetParentRaw());
 
     ptr<const Property> look_distance_prop {cr->GetPropertyLookDistance()};
     if (prop == look_distance_prop) {
-        MapMngr.ProcessVisibleItems(cr);
+        MapMngr.ProcessVisibleEntities(cr);
+    }
+    else {
+        MapMngr.ProcessVisibleCritters(cr);
     }
 }
 
@@ -5476,19 +5748,27 @@ void ServerEngine::OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop)
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
         auto map {require_refcount_ptr(item->GetParent<Map>())};
+        ValidateEntityAccess(map);
         map->ChangeViewItem(item);
     }
     else if (item->GetOwnership() == ItemOwnership::CritterInventory) {
         auto cr {require_refcount_ptr(item->GetParent<Critter>())};
 
-        if (item->GetHidden()) {
-            cr->Send_ChosenRemoveItem(item);
-        }
-        else {
-            cr->Send_ChosenAddItem(item);
+        // As in OnSendItemValue, the owner is told without the lock of the critter
+        if (auto player {cr->GetPlayerForSend()}) {
+            if (item->GetHidden()) {
+                player->Send_ChosenRemoveItem(item);
+            }
+            else {
+                player->Send_ChosenAddItem(item);
+            }
         }
 
-        cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
+        // Nobody else knows what lies in a private slot, so only a public one is refreshed for the others
+        if (item->IsInPublicSlot()) {
+            ValidateEntityAccess(cr);
+            cr->SendAndBroadcast_MoveItem(item, item->GetCritterSlot());
+        }
     }
 }
 
@@ -5502,6 +5782,7 @@ void ServerEngine::OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> p
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
         auto map {require_refcount_ptr(item->GetParent<Map>())};
+        ValidateEntityAccess(map);
         map->RecacheHexFlags(item->GetHex());
 
         // The item contributes flags at every registered footprint cell, not
@@ -5524,6 +5805,7 @@ void ServerEngine::OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> pr
 
     if (item->GetOwnership() == ItemOwnership::MapHex) {
         auto map {require_refcount_ptr(item->GetParent<Map>())};
+        ValidateEntityAccess(map);
 
         // Map teardown removes its items together with their footprint, so there is nothing to register again
         if (!map->IsDestroying()) {
@@ -5592,20 +5874,32 @@ auto ServerEngine::CheckPlayerMovementAuthority(PlayerMovementAuthority& authori
 void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, const function<bool()>& validate_authority)
 {
     FO_VERIFY_AND_THROW(cr->IsMoving(), "Critter is not moving");
-    auto moving {cr->GetMoving()};
+
+    // The reactions of a step may start other movements, and with the second of them the critter lets go of this plan
+    auto moving {cr->GetMoving().try_hold_ref()};
     FO_VERIFY_AND_THROW(moving, "Missing active movement state");
     moving->ValidateRuntimeState();
 
-    // Step callbacks may stop, replace or relocate this plan; a plan that is still ours but went stale stops here
-    auto continue_moving {[this, cr, &map, expected_revision = cr->GetMovingRevision()](mpos expected_hex, bool authorized) -> bool {
-        bool owned {!cr->IsDestroyed() && !cr->IsDestroying() && IsEntityAccessValid(cr) && cr->GetMovingRevision() == expected_revision};
+    // Set while the critter has already moved in this pass and its riders have not
+    bool riders_behind {};
 
-        if (owned && authorized && !map->IsDestroyed() && !map->IsDestroying() && IsEntityAccessValid(map) && cr->GetHex() == expected_hex && map->GetCritter(cr->GetId()) == cr) {
+    // Step callbacks may stop, replace or relocate this plan; a plan that is still ours but went stale stops here
+    auto continue_moving {[this, &cr, &map, &riders_behind, expected_revision = cr->GetMovingRevision()](mpos expected_hex, bool authorized) -> bool {
+        auto is_alive {[&cr] { return !cr->IsDestroyed() && !cr->IsDestroying() && IsEntityAccessValid(cr); }};
+        auto is_in_place {[&cr, &map, expected_hex] { return !map->IsDestroyed() && !map->IsDestroying() && IsEntityAccessValid(map) && cr->GetHex() == expected_hex && map->GetCritter(cr->GetId()) == cr; }};
+        bool owned {is_alive() && cr->GetMovingRevision() == expected_revision};
+
+        if (owned && authorized && is_in_place()) {
             return true;
         }
 
         if (owned) {
             StopCritterMoving(cr, MovingState::Stopped);
+        }
+
+        // The critter keeps the hex of a committed step even if the movement ends there, so its riders follow it
+        if (riders_behind && is_alive() && is_in_place() && cr->HasAttachedCritters()) {
+            cr->MoveAttachedCritters();
         }
 
         return false;
@@ -5622,8 +5916,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
     size_t max_hex_updates {moving->GetSteps().size() + 1};
 
     for (size_t i {0}; i < max_hex_updates; i++) {
-        // A step moves the critter out of the hex field and back in; neither side may be half-destroyed, or the add
-        // throws after the remove and leaves a critter on the map but outside its field, which destruction cannot finish
+        // A teardown of the critter or of its map takes the critter off the map itself, so its movement ends when either has started
         if (cr->IsDestroying() || map->IsDestroying()) {
             return;
         }
@@ -5643,6 +5936,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
 
             if (PathFinding::CheckHexWithMultihex(target_hex, dir, multihex, map->GetSize(), check_hex) != HexBlockResult::Blocked) {
                 map->MoveCritterOnField(cr, target_hex);
+                riders_behind = true;
 
                 // The game reviews the committed step once more before its triggers and visibility run
                 bool step_authorized {!validate_authority || validate_authority()};
@@ -5661,13 +5955,7 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
                     return;
                 }
 
-                MapMngr.ProcessVisibleCritters(cr);
-
-                if (!continue_moving(target_hex, true)) {
-                    return;
-                }
-
-                MapMngr.ProcessVisibleItems(cr);
+                MapMngr.ProcessVisibleEntities(cr);
 
                 if (!continue_moving(target_hex, true)) {
                     return;
@@ -5679,20 +5967,13 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
                 return;
             }
 
-            ValidateEntityAccess(cr);
             OnCritterMoved.Fire(cr, old_hex);
 
             if (!continue_moving(target_hex, true)) {
                 return;
             }
 
-            MapMngr.ProcessVisibleCritters(cr);
-
-            if (!continue_moving(target_hex, true)) {
-                return;
-            }
-
-            MapMngr.ProcessVisibleItems(cr);
+            MapMngr.ProcessVisibleEntities(cr);
 
             if (!continue_moving(target_hex, true)) {
                 return;
@@ -5707,12 +5988,23 @@ void ServerEngine::ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, co
         }
 
         if (moved || cr->GetHexOffset() != progress.HexOffset) {
+            riders_behind = true;
             cr->SetHexOffset(progress.HexOffset);
+
+            if (!continue_moving(cr_hex, true)) {
+                return;
+            }
         }
 
         if (!cr->GetControlledByPlayer()) {
             cr->SetDir(progress.Dir);
+
+            if (!continue_moving(cr_hex, true)) {
+                return;
+            }
         }
+
+        riders_behind = false;
 
         if (cr->HasAttachedCritters()) {
             cr->MoveAttachedCritters();
@@ -5796,6 +6088,15 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
         client_hex_index = numeric_cast<size_t>(std::distance(path_hexes.begin(), client_hex_it));
     }
 
+    // The critter keeps the steps it has already taken here, so its riders follow them even if the rest is refused
+    auto refuse {[&cr, &map]() -> bool {
+        if (!cr->IsDestroyed() && !cr->IsDestroying() && !map->IsDestroyed() && !map->IsDestroying() && IsEntityAccessValid(cr) && IsEntityAccessValid(map) && map->GetCritter(cr->GetId()) == cr && cr->HasAttachedCritters()) {
+            cr->MoveAttachedCritters();
+        }
+
+        return false;
+    }};
+
     if (use_movement_path) {
         auto current_hex_it {std::find(path_hexes.begin(), path_hexes.end(), cr->GetHex())};
 
@@ -5808,20 +6109,20 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
             if (current_hex_index < client_hex_index) {
                 for (size_t i {current_hex_index + 1}; i <= client_hex_index; i++) {
                     if (!MoveCritterToStopHex(cr, map, path_hexes[i], validate_authority)) {
-                        return false;
+                        return refuse();
                     }
                     if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
-                        return false;
+                        return refuse();
                     }
                 }
             }
             else {
                 for (size_t i {current_hex_index}; i > client_hex_index; i--) {
                     if (!MoveCritterToStopHex(cr, map, path_hexes[i - 1], validate_authority)) {
-                        return false;
+                        return refuse();
                     }
                     if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
-                        return false;
+                        return refuse();
                     }
                 }
             }
@@ -5829,7 +6130,7 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
     }
 
     if (cr->GetHex() != client_hex && !MoveCritterAlongStopCorrectionPath(request_name, player, cr, map, client_hex, max_stop_correction_hex_distance, validate_authority)) {
-        return false;
+        return refuse();
     }
 
     int16_t clamped_ox {numeric_cast<int16_t>(std::clamp(client_hex_offset.x, numeric_cast<int16_t>(-GameSettings::MAP_HEX_WIDTH / 2), numeric_cast<int16_t>(GameSettings::MAP_HEX_WIDTH / 2)))};
@@ -5839,26 +6140,23 @@ auto ServerEngine::ReconcileCritterStopPosition(string_view request_name, ptr<Pl
 
     mdir checked_dir {client_dir};
 
-    ValidateEntityAccess(player);
-    ValidateEntityAccess(cr);
-
     EventResult dir_result {OnPlayerDirCritter.Fire(player, cr, checked_dir)};
 
     if (player->IsDestroyed()) {
-        return false;
+        return refuse();
     }
     if (player->GetConnection()->IsHardDisconnected() || player->GetConnection()->IsGracefulDisconnected()) {
-        return false;
+        return refuse();
     }
 
     nptr<Critter> expected_cr {cr};
 
-    if (cr->IsDestroyed() || map->IsDestroyed() || cr->GetMovingRevision() != expected_moving_revision || !validate_authority()) {
-        return false;
+    if (cr->IsDestroyed() || cr->GetMovingRevision() != expected_moving_revision || !validate_authority()) {
+        return refuse();
     }
     // The authority event runs scripts too
-    if (player->IsDestroyed() || cr->IsDestroyed() || map->IsDestroyed()) {
-        return false;
+    if (cr->IsDestroyed() || map->IsDestroyed()) {
+        return refuse();
     }
     if (cr->GetMapId() != map->GetId()) {
         return false;
@@ -5959,32 +6257,19 @@ auto ServerEngine::MoveCritterToStopHex(ptr<Critter> cr, ptr<Map> map, mpos targ
         return false;
     }
 
-    MapMngr.ProcessVisibleCritters(cr);
+    MapMngr.ProcessVisibleEntities(cr);
 
     if (!validate_moved_critter()) {
         return false;
     }
 
-    MapMngr.ProcessVisibleItems(cr);
-
-    if (!validate_moved_critter()) {
-        return false;
-    }
-
-    ValidateEntityAccess(cr);
     OnCritterMoved.Fire(cr, old_hex);
 
     if (!validate_moved_critter()) {
         return false;
     }
 
-    MapMngr.ProcessVisibleCritters(cr);
-
-    if (!validate_moved_critter()) {
-        return false;
-    }
-
-    MapMngr.ProcessVisibleItems(cr);
+    MapMngr.ProcessVisibleEntities(cr);
 
     return validate_moved_critter();
 }
@@ -6002,7 +6287,6 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
     uint64_t attachment_revision {0};
 
     if (initiator_holder) {
-        ValidateEntityAccess(initiator_holder);
         initiating_actor = initiator_holder->GetControlledCritter().try_hold_ref();
         FO_VERIFY_AND_THROW(initiating_actor, "Movement initiator has no controlled actor");
         control_revision = initiator_holder->GetMovementControlRevision();
@@ -6018,10 +6302,8 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
     bool was_moving {cr->IsMoving()};
     auto movement_key {WorkerJobKey {.Type = WorkerJobType::CritterMovement, .Id = static_cast<size_t>(cr->GetId().underlying_value())}};
 
-    if (was_moving) {
-        _workerPool->Cancel(movement_key);
-    }
-
+    // A job of an earlier movement may still be queued, even for a critter that has been unloaded and loaded again
+    _workerPool->Cancel(movement_key);
     cr->StopMoving(MovingState::Stopped);
 
     // A plan object is created for one start, so holding it identifies this start without predicting its revision
@@ -6051,21 +6333,18 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
         cr->MarkMovingStartedByPlayer(initiator, plan_seq, plan_distance_shift);
     }
 
-    auto moving_context {cr->GetMoving()};
-    FO_VERIFY_AND_THROW(moving_context, "Missing active movement state");
-
-    moving_context->ValidateRuntimeState();
-    cr->SetMovingSpeed(moving_context->GetSpeed());
+    requested_moving->ValidateRuntimeState();
+    cr->SetMovingSpeed(requested_moving->GetSpeed());
     FO_VERIFY_AND_THROW(validate_start(), "Movement owner or target changed while preparing movement");
 
     if (Settings->Network.MoveSyncTrace) {
-        mpos start_hex {moving_context->GetStartHex()};
-        mpos end_hex {moving_context->GetEndHex()};
+        mpos start_hex {requested_moving->GetStartHex()};
+        mpos end_hex {requested_moving->GetEndHex()};
         string_view initiator_name {initiator ? initiator->GetName() : string_view {"none"}};
-        ipos16 start_off {moving_context->GetStartHexOffset()};
-        ipos16 end_off {moving_context->GetEndHexOffset()};
+        ipos16 start_off {requested_moving->GetStartHexOffset()};
+        ipos16 end_off {requested_moving->GetEndHexOffset()};
 
-        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(moving_context->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(moving_context->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(moving_context->GetLeaseTime().to_ms<float64_t>()), moving_context->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
+        TraceMoveSync("move_start", strex("cr={} revision={} start={},{} end={},{} start_off={},{} end_off={},{} whole_ms={} offset_ms={} lease_ms={} speed={} was_moving={} initiator={}", cr->GetId(), cr->GetMovingRevision(), start_hex.x, start_hex.y, end_hex.x, end_hex.y, start_off.x, start_off.y, end_off.x, end_off.y, iround<int32_t>(requested_moving->GetWholeTime().to_ms<float64_t>()), iround<int32_t>(requested_moving->GetRuntimeElapsedTime(GameTime.GetFrameTime()).to_ms<float64_t>()), iround<int32_t>(requested_moving->GetLeaseTime().to_ms<float64_t>()), requested_moving->GetSpeed(), was_moving ? 1 : 0, initiator_name).strv());
     }
 
     _workerPool->Submit(movement_key, [this, cr_ = cr.hold_ref()]() mutable FO_DEFERRED -> std::optional<timespan> { return CritterMovingJob(cr_); });
@@ -6073,7 +6352,6 @@ void ServerEngine::StartCritterMoving(ptr<Critter> cr, refcount_ptr<MovingContex
 
     cr->SendAndBroadcast(initiator, [cr](ptr<Player> p) { p->Send_Moving(cr); });
 
-    ValidateEntityAccess(cr);
     OnCritterStartMoving.Fire(cr, was_moving);
 }
 
@@ -6098,7 +6376,9 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
     else {
         ctx->SyncEntity(cr);
 
-        if (cr->IsDestroyed()) {
+        // The job may start in the middle of a transfer, which leaves the critter without a map for a moment. Whoever starts a
+        // movement on the new map submits a job of its own
+        if (cr->IsDestroyed() || cr->GetParentRaw()) {
             return std::nullopt;
         }
     }
@@ -6120,16 +6400,19 @@ auto ServerEngine::CritterMovingJob(ptr<Critter> cr) -> std::optional<timespan>
         uint64_t moving_revision {cr->GetMovingRevision()};
         player = EntityMngr.GetPlayer(owner_id);
 
-        if (player) {
-            small_vector<ptr<ServerEntity>, 3> entities {player, map, cr};
-            ctx->SyncEntities(entities);
-
-            if (cr->IsDestroyed() || map->IsDestroyed() || cr->GetMapId() != map->GetId() || !cr->IsMoving() || cr->GetMovingRevision() != moving_revision) {
-                return std::nullopt;
-            }
+        if (!player) {
+            StopCritterMoving(cr);
+            return std::nullopt;
         }
 
-        if (!player || player->IsDestroyed()) {
+        small_vector<ptr<ServerEntity>, 3> entities {player, map, cr};
+        ctx->SyncEntities(entities);
+
+        if (cr->IsDestroyed() || map->IsDestroyed() || cr->GetMapId() != map->GetId() || !cr->IsMoving() || cr->GetMovingRevision() != moving_revision) {
+            return std::nullopt;
+        }
+
+        if (player->IsDestroyed()) {
             StopCritterMoving(cr);
             return std::nullopt;
         }
@@ -6191,12 +6474,17 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, Moving
 
     // The server hex is authoritative, so an offset that outruns it is dropped instead of moving the critter. A stop
     // reached without the map covered, such as a player disconnecting, leaves the offset as it is
-    if (cr->GetMapId()) {
+    if (!cr->IsMoving() && cr->GetMapId()) {
         auto map {cr->GetParent<Map>()};
 
         if (map && IsEntityAccessValid(map, false) && !map->IsHexOffsetSettled(cr->GetHex(), cr->GetHexOffset())) {
             cr->SetHexOffset({});
         }
+    }
+
+    // Whoever started another movement in a reaction to the stop has told everybody about it already
+    if (cr->IsMoving()) {
+        return;
     }
 
     if (notice == MovingStopNotice::Everyone) {
@@ -6206,7 +6494,6 @@ void ServerEngine::StopCritterMoving(ptr<Critter> cr, MovingState reason, Moving
         cr->SendAndBroadcast(cr->GetPlayer(), [cr](ptr<Player> p) { p->Send_Moving(cr); });
     }
 
-    ValidateEntityAccess(cr);
     OnCritterStopMoving.Fire(cr);
 }
 
@@ -6221,7 +6508,8 @@ void ServerEngine::ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed)
         return;
     }
 
-    auto moving_context {cr->GetMoving()};
+    // A reaction to the new speed may start other movements, and with the second of them the critter lets go of this plan
+    auto moving_context {cr->GetMoving().try_hold_ref()};
     FO_VERIFY_AND_THROW(moving_context, "Missing active movement state");
 
     if (moving_context->GetSpeed() == speed) {
@@ -6234,12 +6522,18 @@ void ServerEngine::ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed)
     }
 
     nanotime cur_time {GameTime.GetFrameTime()};
+    uint64_t moving_revision {cr->GetMovingRevision()};
     uint16_t old_speed {moving_context->GetSpeed()};
     timespan old_elapsed {moving_context->GetElapsedTime()};
     timespan old_runtime {moving_context->GetRuntimeElapsedTime(cur_time)};
 
     moving_context->ChangeSpeed(speed, cur_time);
     cr->SetMovingSpeed(speed);
+
+    // Whoever stopped or replaced the movement in a reaction to its speed has told everybody about that already
+    if (cr->GetMovingRevision() != moving_revision) {
+        return;
+    }
 
     // ChangeSpeed rebases the plan on the last stored progress, so the gap between that and the live runtime is
     // progress the change discards; the clients rebase on theirs one delivery later
@@ -6251,7 +6545,6 @@ void ServerEngine::ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed)
 
     cr->SendAndBroadcast(nullptr, [cr](ptr<Player> p) { p->Send_MovingSpeed(cr); });
 
-    ValidateEntityAccess(cr);
     OnCritterStartMoving.Fire(cr, true);
 }
 
@@ -6259,7 +6552,7 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
 {
     FO_TRACE_ZONE(Script);
 
-    auto connection {player->GetConnection()};
+    auto connection {player->HoldConnection()};
     ServerConnection::InBufAccessor in_buf {connection};
 
     hstring remote_call_name {in_buf->Read<hstring>(Hashes)};
@@ -6306,6 +6599,11 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
     auto ctx {RequireCurrentSyncContext()};
     ctx->SyncEntity(player);
 
+    // Another thread may have disconnected the player while this one waited for the lock
+    if (player->IsDestroyed()) {
+        return;
+    }
+
     HandleInboundRemoteCall(remote_call_name, player, remote_call_data, std::move(call.Completion));
 }
 
@@ -6314,7 +6612,7 @@ auto ServerEngine::CanRestoreSnapshotEntity(ptr<const ServerEntity> entity) cons
     refcount_nptr<const ServerEntity> current {entity.hold_ref()};
 
     while (current) {
-        if (!current->IsPersistent() || current->IsDestroyed() || current->IsDestroying()) {
+        if (current->IsDestroying() || !current->IsPersistent()) {
             return false;
         }
         if (current.dyn_cast<const Location>()) {

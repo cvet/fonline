@@ -127,6 +127,22 @@ namespace
         return client_channel;
     }
 
+    // Gets new data right after it has answered that there is none, and nobody else dispatches the connection
+    static auto MakeLateSender(NetworkServerConnection& connection) -> NetworkServerConnection::AsyncSendCallback
+    {
+        return [&connection, call_count = 0]() mutable -> vector<uint8_t> {
+            switch (call_count++) {
+            case 0:
+                connection.Dispatch();
+                return {};
+            case 1:
+                return {1, 2, 3};
+            default:
+                return {};
+            }
+        };
+    }
+
     // A port another process or an outgoing socket happens to hold is skipped instead of failing the test
     static auto StartAsioServerOnFreePort(GlobalSettings& settings, uint16_t& port, const copyable_function<void(shared_ptr<NetworkServerConnection>)>& callback) -> unique_ptr<NetworkServer>
     {
@@ -784,7 +800,7 @@ TEST_CASE("ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers")
         auto server {NetworkServer::StartInterthreadServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_conn = std::move(conn); })};
         auto cleanup {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
 
-        auto client_send {FindInterthreadListener(port).value()([](const_span<uint8_t>) { })};
+        auto client_send {FindInterthreadListener(port).value()({.Receive = [](const_span<uint8_t>) { }})};
         REQUIRE(accepted_conn);
         REQUIRE(client_send);
         CHECK_FALSE(accepted_conn->NeedsPingWatchdog());
@@ -911,14 +927,14 @@ TEST_CASE("NetworkServerInterthreadBuffersDispatchesAndShutsDown")
     REQUIRE(HasInterthreadListener(port));
     CHECK_THROWS(NetworkServer::StartInterthreadServer(&settings, [](shared_ptr<NetworkServerConnection>) { }));
 
-    auto client_send {FindInterthreadListener(port).value()([&](const_span<uint8_t> buf) {
+    auto client_send {FindInterthreadListener(port).value()({.Receive = [&](const_span<uint8_t> buf) {
         if (buf.empty()) {
             client_disconnect_count++;
         }
         else {
             sent_data.assign(buf.begin(), buf.end());
         }
-    })};
+    }})};
 
     REQUIRE(accepted_conn);
     REQUIRE(client_send);
@@ -954,7 +970,7 @@ TEST_CASE("NetworkServerInterthreadCopiedListenerRejectsAfterShutdown")
 
     size_t accepted_count {0};
     size_t client_disconnect_count {0};
-    function<InterthreadDataCallback(InterthreadDataCallback)> copied_listener {};
+    InterthreadListener copied_listener {};
     {
         auto server {NetworkServer::StartInterthreadServer(&settings, [&](shared_ptr<NetworkServerConnection>) { accepted_count++; })};
         auto cleanup {scope_exit([&server, port]() noexcept {
@@ -968,15 +984,67 @@ TEST_CASE("NetworkServerInterthreadCopiedListenerRejectsAfterShutdown")
     }
     REQUIRE(copied_listener);
 
-    auto client_send {copied_listener([&](const_span<uint8_t> buf) {
+    auto client_send {copied_listener({.Receive = [&](const_span<uint8_t> buf) {
         if (buf.empty()) {
             client_disconnect_count++;
         }
-    })};
+    }})};
 
     CHECK(client_send);
     CHECK(accepted_count == 0);
     CHECK(client_disconnect_count == 1);
+}
+
+// Batches are sealed in the order they are taken, so several dispatching threads must also hand them over in that order
+TEST_CASE("NetworkServerInterthreadKeepsTheOrderOfBatchesOfSeveralThreads")
+{
+    static constexpr int32_t WRITER_COUNT {4};
+    static constexpr int32_t DISPATCHES_PER_THREAD {5000};
+
+    auto settings {MakeServerNetworkSettings()};
+    auto port {TestServerPort.fetch_add(1)};
+    BakerTests::OverrideSetting(settings.Network.ServerPort, port);
+
+    shared_ptr<NetworkServerConnection> connection {};
+    auto server {NetworkServer::StartInterthreadServer(&settings, [&](shared_ptr<NetworkServerConnection> conn) { connection = std::move(conn); })};
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    mutex received_locker {};
+    vector<uint8_t> received {};
+    auto client_send {FindInterthreadListener(port).value()({.Receive = [&](const_span<uint8_t> buf) {
+        scoped_lock locker {received_locker};
+        received.insert(received.end(), buf.begin(), buf.end());
+    }})};
+    REQUIRE(connection);
+
+    uint8_t next_value {};
+    connection->SetAsyncCallbacks([&next_value]() -> vector<uint8_t> { return {next_value++}; }, [](const_span<uint8_t>) {}, []() {});
+
+    vector<std::thread> writers {};
+
+    for (int32_t writer {0}; writer != WRITER_COUNT; ++writer) {
+        writers.emplace_back([&connection] {
+            for (int32_t i {0}; i != DISPATCHES_PER_THREAD; ++i) {
+                connection->Dispatch();
+            }
+        });
+    }
+    for (auto& writer : writers) {
+        writer.join();
+    }
+
+    scoped_lock locker {received_locker};
+    REQUIRE(received.size() == numeric_cast<size_t>(WRITER_COUNT * DISPATCHES_PER_THREAD));
+
+    size_t swapped_count {};
+
+    for (size_t i {0}; i != received.size(); ++i) {
+        if (received[i] != static_cast<uint8_t>(i)) {
+            swapped_count++;
+        }
+    }
+
+    CHECK(swapped_count == 0);
 }
 
 #if FO_HAVE_ASIO
@@ -1156,6 +1224,32 @@ TEST_CASE("NetworkServerAsioWritesDispatchedBatchBeforeItsClose")
 
     CHECK(received_bytes == 0);
     CHECK(received == payload);
+}
+
+TEST_CASE("NetworkServerAsioSendsDataThatComesWhileTheSenderIsAsked")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_connection_promise {};
+    auto accepted_connection_future {accepted_connection_promise.get_future()};
+
+    uint16_t port {};
+    unique_ptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, [&](shared_ptr<NetworkServerConnection> conn) { accepted_connection_promise.set_value(std::move(conn)); })};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    tcp_socket client {};
+    REQUIRE(client.connect("127.0.0.1", port));
+    REQUIRE(accepted_connection_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    shared_ptr<NetworkServerConnection> connection {accepted_connection_future.get()};
+    connection->SetAsyncCallbacks(MakeLateSender(*connection), [](const_span<uint8_t>) { }, []() { });
+    connection->Dispatch();
+
+    array<uint8_t, 16> buf {};
+    REQUIRE(client.can_read(std::chrono::seconds {5}));
+    REQUIRE(client.receive(buf) == 3);
+    CHECK((buf[0] == 1 && buf[1] == 2 && buf[2] == 3));
 }
 
 TEST_CASE("NetworkServerAsioReportsDeliveryWhileThePeerTakesABatch")
@@ -1381,6 +1475,47 @@ static auto TryBindWithoutReuse(uint16_t port) -> std::error_code
     }
 
     return error;
+}
+
+// The owner of a stopped server keeps it for the sockets that still belong to its io context
+TEST_CASE("NetworkServerFreesItsPortAtShutdownAndNotOnlyWhenItIsDestroyed")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    unique_nptr<NetworkServer> server {};
+    uint16_t port {};
+
+    SECTION("TCP")
+    {
+        server = StartAsioServerOnFreePort(settings, port, [](shared_ptr<NetworkServerConnection>) { });
+    }
+
+    SECTION("WebSockets")
+    {
+        BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+
+        for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+            port = TestServerPort.fetch_add(1);
+            BakerTests::OverrideSetting(settings.Network.WebSocketPort, static_cast<int32_t>(port));
+
+            try {
+                server = NetworkServer::StartWebSocketsServer(&settings, [](shared_ptr<NetworkServerConnection>) { });
+            }
+            catch (const NetworkServerException& ex) {
+                UNSCOPED_INFO(ex.what());
+            }
+        }
+    }
+
+    REQUIRE(server);
+    CHECK(TryBindWithoutReuse(port));
+
+    server->Shutdown();
+
+    std::error_code bind_error {TryBindWithoutReuse(port)};
+    INFO(net_sockets::error_text(bind_error));
+    CHECK_FALSE(bind_error);
 }
 
 static auto TryListen(asio::ip::tcp::acceptor& acceptor, uint16_t port, bool reuse_addr) -> bool
@@ -2201,6 +2336,79 @@ TEST_CASE("NetworkServerWebSocketsDeliversEveryDispatchedBatchInOrder")
     }
 
     CHECK((received == expected));
+}
+
+// The thread works with the fields of the server, so a server that nobody has shut down waits for it all the same
+TEST_CASE("NetworkServerThatNobodyShutsDownWaitsForItsThread")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    std::promise<void> entered_promise {};
+    auto entered {entered_promise.get_future()};
+    uint16_t port {};
+    std::atomic_bool is_port_open {};
+
+    // The server goes while its thread is still in here, and its port has to live as long. The context of asio may wait for
+    // the call by itself, but only after the port is closed
+    auto accept {[&](shared_ptr<NetworkServerConnection>) {
+        entered_promise.set_value();
+        std::this_thread::sleep_for(std::chrono::milliseconds {200});
+        tcp_socket probe {};
+        is_port_open = probe.connect("127.0.0.1", port);
+    }};
+
+    SECTION("TCP")
+    {
+        unique_nptr<NetworkServer> server {StartAsioServerOnFreePort(settings, port, accept)};
+
+        tcp_socket client {};
+        REQUIRE(client.connect("127.0.0.1", port));
+        REQUIRE(entered.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+        server.reset();
+        CHECK(is_port_open);
+    }
+
+    SECTION("WebSockets")
+    {
+        BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+        unique_nptr<NetworkServer> server {StartWebSocketsServerOnFreePort(settings, accept)};
+        port = numeric_cast<uint16_t>(settings.Network.WebSocketPort);
+
+        RawWebClient client {settings};
+        client.Send(WEB_UPGRADE_REQUEST);
+        REQUIRE(entered.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+        server.reset();
+        CHECK(is_port_open);
+    }
+}
+
+TEST_CASE("NetworkServerWebSocketsSendsDataThatComesWhileTheSenderIsAsked")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto settings {MakeServerNetworkSettings()};
+    BakerTests::OverrideSetting(settings.Network.SecuredWebSockets, false);
+
+    std::promise<shared_ptr<NetworkServerConnection>> accepted_promise {};
+    auto accepted_future {accepted_promise.get_future()};
+    auto server {StartWebSocketsServerOnFreePort(settings, [&](shared_ptr<NetworkServerConnection> conn) { accepted_promise.set_value(std::move(conn)); })};
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    RawWebClient client {settings};
+    client.Send(WEB_UPGRADE_REQUEST);
+    REQUIRE(client.ReceiveHeaders().starts_with("HTTP/1.1 101"));
+    REQUIRE(accepted_future.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    shared_ptr<NetworkServerConnection> connection {accepted_future.get()};
+    connection->SetAsyncCallbacks(MakeLateSender(*connection), [](const_span<uint8_t>) { }, []() { });
+    connection->Dispatch();
+
+    optional<WebFrame> frame {client.ReceiveFrame()};
+    REQUIRE(frame);
+    CHECK((frame->Payload == string_view("\x01\x02\x03")));
 }
 
 // Replies to pings share the output of a peer that does not read, so only the latest ping may wait for its reply

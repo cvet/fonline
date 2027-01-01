@@ -86,6 +86,11 @@ void ClientEntity::DestroySelf()
     MarkAsDestroyed();
 }
 
+void ClientEntity::ReleaseTimeEvents() noexcept
+{
+    _engine->TimeEventMngr.CancelAllForEntity(this);
+}
+
 void CustomEntityView::OnDestroySelf()
 {
 }

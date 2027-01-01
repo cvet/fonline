@@ -238,7 +238,7 @@ Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
 Engine/BuildTools/validate.sh linux-newest-clang
 ```
 
-The `entity-lifetime` job runs the validator of the same name: it configures the Linux server with AngelScript and native scripting, generates the code, builds nothing else, and proves with libclang that server code checks its entities again after every script launch ([entity lifetime and cover](../coding-contracts/entity-lifetime.md)). The Managed backend is left out, because its runtime headers are not available there; a project that enables Managed scripting audits those files in its own CI. The job runs for `all` and can be selected manually with `job: entity-lifetime`. To repeat it on an Ubuntu host:
+The `entity-lifetime` job runs the validator of the same name: it configures the Linux server with AngelScript and native scripting, generates the code, builds nothing else, and proves with libclang that server code uses entities only under their locks and while they live ([entity lifetime and cover](../coding-contracts/entity-lifetime.md)). With `--self-check` it also shows that the proof misses the locks and checks when they are taken away. It reads the sources of the validation project too, because the engine calls hooks that only a project defines. The Managed backend is left out, because its runtime headers are not available there; a project that enables Managed scripting audits those files in its own CI. The job runs for `all` and can be selected manually with `job: entity-lifetime`. To repeat it on an Ubuntu host:
 
 ```bash
 Engine/BuildTools/prepare-workspace.sh linux-packages

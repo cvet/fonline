@@ -17,7 +17,8 @@ def entity_types(monkeypatch: pytest.MonkeyPatch) -> set[str]:
     monkeypatch.setattr(codegen, "game_entities_info", {
         "Critter": codegen.EntityInfo("Critter", "CritterView", False, False, False, False, False, True, []),
     })
-    return {"void", "Game", "Critter", "CritterFindType"}
+    monkeypatch.setattr(codegen, "entity_relatives", {"StaticItem"})
+    return {"void", "Game", "Critter", "StaticItem", "CritterFindType"}
 
 
 def parse_return(return_type: str, entity_types: set[str]) -> tuple:
@@ -28,9 +29,10 @@ def parse_return(return_type: str, entity_types: set[str]) -> tuple:
     )
 
 
-def test_owning_entity_vector_preserves_script_surface(entity_types: set[str]) -> None:
-    borrowed = parse_return("vector<ptr<Critter>>", entity_types)
-    owned = parse_return("vector<refcount_ptr<Critter>>", entity_types)
+@pytest.mark.parametrize("entity_type", ["Critter", "StaticItem"])
+def test_owning_entity_vector_preserves_script_surface(entity_type: str, entity_types: set[str]) -> None:
+    borrowed = parse_return(f"vector<ptr<{entity_type}>>", entity_types)
+    owned = parse_return(f"vector<refcount_ptr<{entity_type}>>", entity_types)
     assert owned[:7] == borrowed[:7]
     assert owned[8:] == borrowed[8:]
     assert borrowed[7] == "ptr"

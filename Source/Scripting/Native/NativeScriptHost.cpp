@@ -11,6 +11,7 @@
 #include "NativeScriptPropertyCodec.h"
 #include "RemoteCall.h"
 #include "ResourceDefaults.h"
+#include "WorldChangeBan.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -23,8 +24,9 @@ static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> 
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>;
 static auto FromRefObjectHandle(FONativeRefObject handle) noexcept -> nptr<void>;
 static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>;
+static auto RequireLivingEntity(FONativeEntity handle) -> ptr<Entity>;
 static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>;
-static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<ScriptFuncDesc>;
+static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<const ScriptFuncDesc>;
 static auto ToText(FONativeBuffer buffer) -> string_view;
 static void CheckSink(const FONativeSink* sink);
 static void WriteSink(FONativeSink* sink, const_span<uint8_t> bytes);
@@ -78,7 +80,6 @@ static auto HostSetHook(void* host, int32_t hook_id, FONativeHookCallback callba
 // calls it makes run on one thread, and a hook may read entities of no other engine
 static thread_local nptr<const FONativeHookArgs> CurrentHookArgs {};
 static void VerifyNotInHook(string_view operation);
-static void ValidateReadAccess(ptr<Entity> entity);
 
 // Every library callback runs as a script entry: the server gives it a nested synchronization context, and the run
 // is measured against NativeScript.OverrunReportTime the way the other backends measure theirs
@@ -130,6 +131,8 @@ NativeScriptCallback::NativeScriptCallback(FONativeCallback func, nptr<void> con
 NativeScriptCallback::~NativeScriptCallback()
 {
     if (_release != nullptr) {
+        // The last owner may let go in the middle of a change of the world, where the library must not change it too
+        WorldChangeBan change_ban {};
         _release(_context.get());
     }
 }
@@ -166,6 +169,8 @@ NativeScriptHook::NativeScriptHook(int32_t hook_id, FONativeHookCallback func, n
 NativeScriptHook::~NativeScriptHook()
 {
     if (_release != nullptr) {
+        // The last owner may let go in the middle of a change of the world, where the library must not change it too
+        WorldChangeBan change_ban {};
         _release(_context.get());
     }
 }
@@ -379,7 +384,7 @@ auto NativeScriptHost::GetProtos(int32_t entity_type_id) const -> vector<uint8_t
     return EncodeAdoptedEntities(entities);
 }
 
-auto NativeScriptHost::GetInnerEntities(ptr<Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>
+auto NativeScriptHost::GetInnerEntities(ptr<const Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>
 {
     const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
     holder->ValidateAccess();
@@ -398,7 +403,7 @@ auto NativeScriptHost::GetInnerEntities(ptr<Entity> holder, int32_t holder_entry
     return EncodeAdoptedEntities(entities);
 }
 
-auto NativeScriptHost::GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>
+auto NativeScriptHost::GetInnerEntity(ptr<const Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>
 {
     const NativeScriptManifestHolderEntry& entry {ResolveHolderEntry(holder, holder_entry_id)};
     holder->ValidateAccess();
@@ -406,11 +411,11 @@ auto NativeScriptHost::GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_i
     ident_t entity_id {std::bit_cast<int64_t>(id)};
 
     if (auto inner {holder->GetInnerEntities(entry.Entry)}; inner) {
-        for (auto& entity : *inner) {
+        for (const auto& entity : *inner) {
             if (entity->GetId() == entity_id) {
                 FO_VERIFY_AND_THROW(!entity->IsDestroyed(), "Native script inner entity is destroyed", entry.Owner, entry.Name);
                 entity->AddRef();
-                return entity.get();
+                return entity.get_no_const();
             }
         }
     }
@@ -443,7 +448,7 @@ auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> v
     entity->LockForPropertyAccessShared();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
 
-    ValidateReadAccess(entity);
+    entity->ValidateAccess();
     PropertyRawData raw_data {ReadPropertyRawData(entity, entry.Prop)};
     const_span<uint8_t> raw_bytes {raw_data.GetPtrAs<uint8_t>().get(), raw_data.GetSize()};
     return EncodePropertyValue(entry.Prop, raw_bytes, _meta->Hashes, *_meta);
@@ -458,6 +463,10 @@ void NativeScriptHost::SetProperty(ptr<Entity> entity, int32_t property_id, cons
 
     // Conversion runs before the lock: setters may re-enter scripts and must see consistent state
     vector<uint8_t> raw_bytes {DecodePropertyValue(entry.Prop, value, _meta->Hashes, *_meta)};
+
+    // A reaction may make the library give its last reference back, while the unlock still needs the entity
+    auto entity_holder {entity.hold_ref()};
+    ignore_unused(entity_holder);
 
     entity->LockForPropertyAccess();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
@@ -476,7 +485,7 @@ void NativeScriptHost::GetPlainProperty(ptr<Entity> entity, int32_t property_id,
     entity->LockForPropertyAccessShared();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
 
-    ValidateReadAccess(entity);
+    entity->ValidateAccess();
     ReadPlainValue(entity, prop, data);
 }
 
@@ -485,7 +494,7 @@ void NativeScriptHost::GetPlainProperties(ptr<Entity> entity, const_span<int32_t
     entity->LockForPropertyAccessShared();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
 
-    ValidateReadAccess(entity);
+    entity->ValidateAccess();
     size_t offset {};
 
     for (int32_t property_id : property_ids) {
@@ -508,6 +517,10 @@ void NativeScriptHost::SetPlainProperty(ptr<Entity> entity, int32_t property_id,
     FO_VERIFY_AND_THROW(entry.Writable, "Native script property is read-only", entry.Owner, entry.Name);
 
     VerifyNativeScriptPlainHashes(data, entry.Prop->GetBaseType(), _meta->Hashes);
+
+    // A reaction may make the library give its last reference back, while the unlock still needs the entity
+    auto entity_holder {entity.hold_ref()};
+    ignore_unused(entity_holder);
 
     entity->LockForPropertyAccess();
     auto unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
@@ -577,7 +590,14 @@ auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_sp
     FO_VERIFY_AND_THROW(!entry.OnRefType, "Native script method belongs to a RefType", entry.Owner, entry.Method->Name);
     FO_VERIFY_AND_THROW(self, "Native script method target is null", entry.Owner, entry.Method->Name);
 
-    self->ValidateAccess();
+    // A method of the engine takes the Game lock itself where it needs it
+    if (!self->IsGlobal()) {
+        self->ValidateAccess();
+    }
+
+    // The library may give its last reference back during the call, while the method still uses the entity
+    auto self_holder {self.hold_ref()};
+    ignore_unused(self_holder);
 
     nptr<Entity> self_slot {self};
     return InvokeMethod(entry, make_ptr(self_slot.get_pp()).void_cast(), args);
@@ -719,6 +739,10 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
         return stop_chain ? Entity::EventResult::StopChain : Entity::EventResult::ContinueChain;
     };
 
+    if (!entity->IsGlobal()) {
+        entity->ValidateAccess();
+    }
+
     entity->SubscribeEvent(event->Name, std::move(callback_data));
     return numeric_cast<uint64_t>(subscription);
 }
@@ -739,8 +763,6 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
     const EntityEventDesc& event {*entry.Event};
     FO_VERIFY_AND_THROW(event.Args.size() + 1 <= MAX_CALL_ARGS, "Native script event has too many arguments", entry.Owner, event.Name);
 
-    entity->ValidateAccess();
-
     NativeScriptValueStorage storage {_meta, &_scriptFuncs};
     data_reader reader {args};
     nptr<Entity> owner_slot {entity};
@@ -759,6 +781,15 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
     FuncCallData call {.Accessor = GetNativeScriptDataAccessor()};
     call.ArgsData = const_span<ptr<void>> {args_data.data(), args_data.size()};
 
+    // Handlers of an entity rely on the lock of the caller, and those of the engine take what they need themselves
+    if (!entity->IsGlobal()) {
+        entity->ValidateAccess();
+    }
+
+    // A handler may make the library give its last reference back, while the other handlers still need the entity
+    auto entity_holder {entity.hold_ref()};
+    ignore_unused(entity_holder);
+
     NativeScriptFiredEvent fired {};
     fired.Stopped = entity->FireEvent(event.Name, call) == Entity::EventResult::StopChain;
 
@@ -775,7 +806,7 @@ auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_spa
     return fired;
 }
 
-auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>
+auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<const ScriptFuncDesc>
 {
     VerifyNotInHook("CreateScriptFunc");
 
@@ -784,6 +815,12 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     ComplexTypeDesc callback_type {ResolveCallbackSignature(signature)};
     const vector<ComplexTypeDesc>& callback_args {*callback_type.CallbackArgs};
     nptr<ScriptSystem> script_sys {register_globally ? nptr<ScriptSystem> {GetScriptSystem()} : nptr<ScriptSystem> {}};
+
+    // Every thread looks functions up without a lock once the modules are initialized
+    if (script_sys && script_sys->IsGlobalVarsFrozen()) {
+        throw NativeScriptHostException("Native script function is registered globally after the script modules initialized", name);
+    }
+
     hstring func_name {_meta->Hashes.to_hashed_string(name)};
     ptr<EngineMetadata> meta {_meta};
     nptr<BaseEngine> engine {_engine};
@@ -826,7 +863,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
         }
     };
 
-    ptr<ScriptFuncDesc> desc {_scriptFuncs.Add(std::move(func))};
+    ptr<const ScriptFuncDesc> desc {_scriptFuncs.Add(std::move(func))};
 
     if (script_sys) {
         _scriptFuncs.Pin(desc);
@@ -836,7 +873,7 @@ auto NativeScriptHost::CreateScriptFunc(string_view name, string_view signature,
     return desc;
 }
 
-auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>
+auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -> nptr<const ScriptFuncDesc>
 {
     ComplexTypeDesc callback_type {ResolveCallbackSignature(signature)};
     const vector<ComplexTypeDesc>& callback_args {*callback_type.CallbackArgs};
@@ -851,7 +888,7 @@ auto NativeScriptHost::FindScriptFunc(string_view name, string_view signature) -
     return GetScriptSystem()->FindFunc(func_name, args, callback_args.front());
 }
 
-auto NativeScriptHost::CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>
+auto NativeScriptHost::CallScriptFunc(ptr<const ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>
 {
     VerifyNotInHook("CallScriptFunc");
 
@@ -892,7 +929,7 @@ void NativeScriptHost::ReleaseScriptFunc(ptr<const ScriptFuncDesc> func)
     _scriptFuncs.Release(func);
 }
 
-void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
+void NativeScriptHost::AddInitFunc(ptr<const ScriptFuncDesc> func, int32_t priority)
 {
     if (!_libraryInitializing) {
         throw NativeScriptHostException("Native script init function is added after the library initialized", func->Name);
@@ -902,7 +939,7 @@ void NativeScriptHost::AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority)
     }
 
     // The engine runs its initializers later, so it keeps a share of the function the library may release meanwhile
-    GetScriptSystem()->AddInitFunc(ScriptFunc<void> {unique_del_nptr<ScriptFuncDesc> {_scriptFuncs.Share(func)}}, priority);
+    GetScriptSystem()->AddInitFunc(ScriptFunc<void> {unique_del_nptr<const ScriptFuncDesc> {_scriptFuncs.Share(func)}}, priority);
 }
 
 void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args, int32_t audience)
@@ -917,6 +954,7 @@ void NativeScriptHost::SendRemoteCall(int32_t remote_call_id, nptr<Entity> calle
 
     if (HasValueRefTypeArgs(*entry.Call)) {
         vector<uint8_t> data {LibraryToRemoteArgs(*entry.Call, args, _meta)};
+
         GetEngine()->SendRemoteCall(entry.Call->Name, caller.as_ptr(), data, engine_audience);
     }
     else {
@@ -929,6 +967,12 @@ void NativeScriptHost::BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeS
     VerifyNotInHook("BindRemoteCall");
 
     const NativeScriptManifestRemoteCall& entry {ResolveRemoteCall(remote_call_id, true)};
+
+    // Every thread looks handlers up without a lock once the modules are initialized
+    if (GetScriptSystem()->IsGlobalVarsFrozen()) {
+        throw NativeScriptHostException("Native script remote call handler is bound after the script modules initialized", entry.Name);
+    }
+
     ptr<BaseEngine> engine {GetEngine()};
     ptr<const RemoteCallDesc> call {entry.Call};
     ptr<EngineMetadata> meta {_meta};
@@ -992,6 +1036,13 @@ void NativeScriptHost::LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> c
 
     // The handler may keep reading the payload, so it gets its own copy rather than the library buffer
     vector<uint8_t> data {HasValueRefTypeArgs(*entry.Call) ? LibraryToRemoteArgs(*entry.Call, args, _meta) : vector<uint8_t> {args.begin(), args.end()}};
+
+    ValidateEntityAccess(caller);
+
+    // The handler may make the library give its last reference back, while a report of its failure still names the caller
+    auto caller_holder {caller.try_hold_ref()};
+    ignore_unused(caller_holder);
+
     GetEngine()->HandleInboundRemoteCall(entry.Call->Name, caller, data);
 }
 
@@ -1209,15 +1260,23 @@ static auto RequireEntity(FONativeEntity handle) -> ptr<Entity>
     return entity.as_ptr();
 }
 
+// A library may keep a handle for as long as it wants, also when the game has destroyed the entity
+static auto RequireLivingEntity(FONativeEntity handle) -> ptr<Entity>
+{
+    ptr<Entity> entity {RequireEntity(handle)};
+    FO_VERIFY_AND_THROW(!entity->IsDestroyed(), "Native script entity is destroyed", entity->GetTypeName(), entity->GetId());
+    return entity;
+}
+
 static auto ToBytes(FONativeBuffer buffer) -> const_span<uint8_t>
 {
     FO_VERIFY_AND_THROW(buffer.Data != nullptr || buffer.Size == 0, "Native script buffer has no data");
     return {buffer.Data, numeric_cast<size_t>(buffer.Size)};
 }
 
-static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<ScriptFuncDesc>
+static auto ToScriptFunc(FONativeScriptFunc func) -> ptr<const ScriptFuncDesc>
 {
-    nptr<ScriptFuncDesc> desc {reinterpret_cast<ScriptFuncDesc*>(func)};
+    nptr<const ScriptFuncDesc> desc {reinterpret_cast<const ScriptFuncDesc*>(func)};
     FO_VERIFY_AND_THROW(desc, "Native script function handle is null");
     return desc.as_ptr();
 }
@@ -1370,7 +1429,7 @@ static auto HostGetInnerEntities(void* host, FONativeEntity holder, int32_t hold
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         CheckSink(entities);
-        WriteSink(entities, self->GetInnerEntities(RequireEntity(holder), holder_entry_id));
+        WriteSink(entities, self->GetInnerEntities(RequireLivingEntity(holder), holder_entry_id));
     });
 }
 
@@ -1378,7 +1437,7 @@ static auto HostGetInnerEntity(void* host, FONativeEntity holder, int32_t holder
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(entity != nullptr, "Native script inner entity output is null");
-        *entity = ToEntityHandle(self->GetInnerEntity(RequireEntity(holder), holder_entry_id, id));
+        *entity = ToEntityHandle(self->GetInnerEntity(RequireLivingEntity(holder), holder_entry_id, id));
     });
 }
 
@@ -1386,7 +1445,7 @@ static auto HostCreateInnerEntity(void* host, FONativeEntity holder, int32_t hol
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(entity != nullptr, "Native script inner entity output is null");
-        *entity = ToEntityHandle(self->CreateInnerEntity(RequireEntity(holder), holder_entry_id, proto_id));
+        *entity = ToEntityHandle(self->CreateInnerEntity(RequireLivingEntity(holder), holder_entry_id, proto_id));
     });
 }
 
@@ -1395,21 +1454,21 @@ static auto HostGetProperty(void* host, FONativeEntity entity, int32_t property_
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         CheckSink(result);
 
-        vector<uint8_t> value {self->GetProperty(RequireEntity(entity), property_id)};
+        vector<uint8_t> value {self->GetProperty(RequireLivingEntity(entity), property_id)};
         WriteSink(result, value);
     });
 }
 
 static auto HostSetProperty(void* host, FONativeEntity entity, int32_t property_id, FONativeBuffer value) noexcept -> int32_t
 {
-    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SetProperty(RequireEntity(entity), property_id, ToBytes(value)); });
+    return GuardHostCall(host, [&](ptr<NativeScriptHost> self) { self->SetProperty(RequireLivingEntity(entity), property_id, ToBytes(value)); });
 }
 
 static auto HostGetPlainProperty(void* host, FONativeEntity entity, int32_t property_id, void* data, uint64_t size) noexcept -> int32_t
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(data != nullptr, "Native script plain property output is null");
-        self->GetPlainProperty(RequireEntity(entity), property_id, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
+        self->GetPlainProperty(RequireLivingEntity(entity), property_id, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
     });
 }
 
@@ -1418,7 +1477,7 @@ static auto HostGetPlainProperties(void* host, FONativeEntity entity, const int3
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(property_ids != nullptr && count > 0, "Native script plain properties list is empty");
         FO_VERIFY_AND_THROW(data != nullptr, "Native script plain properties output is null");
-        self->GetPlainProperties(RequireEntity(entity), {property_ids, numeric_cast<size_t>(count)}, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
+        self->GetPlainProperties(RequireLivingEntity(entity), {property_ids, numeric_cast<size_t>(count)}, {static_cast<uint8_t*>(data), numeric_cast<size_t>(size)});
     });
 }
 
@@ -1426,7 +1485,7 @@ static auto HostSetPlainProperty(void* host, FONativeEntity entity, int32_t prop
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(data != nullptr, "Native script plain property value is null");
-        self->SetPlainProperty(RequireEntity(entity), property_id, {static_cast<const uint8_t*>(data), numeric_cast<size_t>(size)});
+        self->SetPlainProperty(RequireLivingEntity(entity), property_id, {static_cast<const uint8_t*>(data), numeric_cast<size_t>(size)});
     });
 }
 
@@ -1504,7 +1563,7 @@ static auto HostSubscribeEvent(void* host, FONativeEntity entity, int32_t event_
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         auto record {self->MakeCallback(callback, context, release)};
         FO_VERIFY_AND_THROW(subscription != nullptr, "Native script subscription output is null");
-        *subscription = self->SubscribeEvent(RequireEntity(entity), event_id, priority, has_result != 0, std::move(record));
+        *subscription = self->SubscribeEvent(RequireLivingEntity(entity), event_id, priority, has_result != 0, std::move(record));
     });
 }
 
@@ -1519,7 +1578,7 @@ static auto HostFireEvent(void* host, FONativeEntity entity, int32_t event_id, F
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         CheckSink(mutable_args);
 
-        NativeScriptFiredEvent fired {self->FireEvent(RequireEntity(entity), event_id, ToBytes(args))};
+        NativeScriptFiredEvent fired {self->FireEvent(RequireLivingEntity(entity), event_id, ToBytes(args))};
         WriteSink(mutable_args, fired.MutableArgs);
 
         if (stopped != nullptr) {
@@ -1533,7 +1592,7 @@ static auto HostCreateScriptFunc(void* host, FONativeBuffer name, FONativeBuffer
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         auto record {self->MakeCallback(callback, context, release)};
         FO_VERIFY_AND_THROW(func != nullptr, "Native script function output is null");
-        ptr<ScriptFuncDesc> desc {self->CreateScriptFunc(ToText(name), ToText(signature), register_globally != 0, std::move(record))};
+        ptr<const ScriptFuncDesc> desc {self->CreateScriptFunc(ToText(name), ToText(signature), register_globally != 0, std::move(record))};
         *func = reinterpret_cast<FONativeScriptFunc>(desc.as_uintptr());
     });
 }
@@ -1542,7 +1601,7 @@ static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer s
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
         FO_VERIFY_AND_THROW(func != nullptr, "Native script function output is null");
-        nptr<ScriptFuncDesc> desc {self->FindScriptFunc(ToText(name), ToText(signature))};
+        nptr<const ScriptFuncDesc> desc {self->FindScriptFunc(ToText(name), ToText(signature))};
         *func = reinterpret_cast<FONativeScriptFunc>(desc.as_uintptr());
     });
 }
@@ -1550,7 +1609,7 @@ static auto HostFindScriptFunc(void* host, FONativeBuffer name, FONativeBuffer s
 static auto HostCallScriptFunc(void* host, FONativeScriptFunc func, FONativeBuffer args, FONativeSink* result) noexcept -> int32_t
 {
     return GuardHostCall(host, [&](ptr<NativeScriptHost> self) {
-        ptr<ScriptFuncDesc> desc {ToScriptFunc(func)};
+        ptr<const ScriptFuncDesc> desc {ToScriptFunc(func)};
         CheckSink(result);
 
         vector<uint8_t> output {self->CallScriptFunc(desc, ToBytes(args))};
@@ -1615,21 +1674,6 @@ static void VerifyNotInHook(string_view operation)
     if (CurrentHookArgs) {
         throw NativeScriptHostException("Native script hook may only read engine state", operation);
     }
-}
-
-// The engine covers the entities it lends to a hook for the whole call, and a hook can release no cover, so a read of
-// one skips the access check, which otherwise walks the parent chain of the entity on every read
-static void ValidateReadAccess(ptr<Entity> entity)
-{
-    if (CurrentHookArgs) {
-        FONativeEntity handle {ToEntityHandle(entity)};
-
-        if (std::ranges::find(CurrentHookArgs->Entities, handle) != std::end(CurrentHookArgs->Entities)) {
-            return;
-        }
-    }
-
-    entity->ValidateAccess();
 }
 
 static void RunNativeScriptEntry(nptr<BaseEngine> engine, string_view entry_kind, string_view entry_name, const function<void()>& body)

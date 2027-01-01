@@ -3,8 +3,9 @@
 
 #include "Properties.h"
 
-#include "EntityDestructionBan.h"
+#include "Entity.h"
 #include "PropertiesSerializer.h"
+#include "WorldChangeBan.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -275,13 +276,13 @@ void Property::ClampRawDataToValueRange(span<uint8_t> raw_data) const noexcept
 
 auto Property::CallGetter(nptr<Entity> entity) const -> PropertyRawData
 {
-    EntityDestructionBan destruction_ban {};
-    return _getter(entity, this);
+    WorldChangeBan change_ban {};
+    return _getters.GetNewest()(entity, this);
 }
 
 void Property::SetGetter(PropertyGetCallback getter) const
 {
-    _getter = std::move(getter);
+    _getters.Add(std::move(getter));
 }
 
 void Property::SetMigratorName(string_view name) const
@@ -294,9 +295,9 @@ void Property::SetMigratorName(string_view name) const
 
 void Property::SetMigrator(PropertyMigratorCallback migrator) const
 {
-    FO_VERIFY_AND_THROW(!_migratorName.empty() && !_migrator && migrator, "Property migrator binding is missing or duplicated", GetName());
+    FO_VERIFY_AND_THROW(!_migratorName.empty() && _migrators.empty() && migrator, "Property migrator binding is missing or duplicated", GetName());
 
-    _migrator = std::move(migrator);
+    _migrators.Add(std::move(migrator));
 }
 
 void Property::AddSetter(PropertySetCallback setter) const
@@ -304,7 +305,7 @@ void Property::AddSetter(PropertySetCallback setter) const
     // The engine commits its own properties together with derived state, so scripts react after the store
     FO_VERIFY_AND_THROW(!_isCoreProperty, "Engine property accepts post-setters only", GetName());
 
-    _setters.emplace(_setters.begin(), std::move(setter));
+    _setters.Add(std::move(setter));
 }
 
 void Property::AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction) const
@@ -312,7 +313,12 @@ void Property::AddPostSetter(PropertyPostSetCallback setter, bool ignore_restric
     // The engine writes such a property in the middle of its own change, where an outside reaction could not run safely
     FO_VERIFY_AND_THROW(!_isNoPostSetter || ignore_restriction, "Property does not accept post-setters", GetName());
 
-    _postSetters.emplace(_postSetters.begin(), std::move(setter));
+    _postSetters.Add(std::move(setter));
+}
+
+void Property::AddQuietPostSetter(PropertyPostSetCallback setter) const
+{
+    _quietPostSetters.Add({.Callback = std::move(setter)});
 }
 
 Properties::Properties(ptr<const PropertyRegistrar> registrar, nptr<const Properties> base) noexcept :
@@ -1088,86 +1094,80 @@ auto Properties::StoreData(bool with_protected) const -> StoredData
 {
     FO_TRACE_ZONE(Entity);
 
-    auto& cache_ptr {_storeDataCaches[with_protected ? 1 : 0]};
+    auto& cache_slot {_storeDataCaches[with_protected ? 1 : 0]};
 
-    if (!cache_ptr.has_value()) {
-        cache_ptr = StoreDataCache {};
+    if (!cache_slot.has_value()) {
+        cache_slot = StoreDataCache {};
     }
 
-    ptr<std::remove_reference_t<decltype(*cache_ptr)>> cache {&*cache_ptr};
+    ptr<StoreDataCache> cache {&*cache_slot};
 
-    if (cache->Revision == _storeDataRevision) {
-        return {.Data = &cache->Data, .Sizes = &cache->Sizes};
+    if (cache->Revision != _storeDataRevision) {
+        RefreshStoreDataCache(*cache, with_protected);
     }
 
-    cache->Data.clear();
-    cache->Sizes.clear();
-    cache->PropertyIndices.clear();
+    // Pointers into the data are never cached, because the next change of the data may leave them dangling
+    StoredData data {.Data = {}, .Sizes = &cache->Sizes};
+    data.Data.reserve(cache->Sizes.size());
+    data.Data.push_back(_baseProps ? &SEPARATE_PROPS_STORE_TYPE : &FULL_DATA_STORE_TYPE);
 
-    cache->Data.push_back(_baseProps ? &SEPARATE_PROPS_STORE_TYPE : &FULL_DATA_STORE_TYPE);
-    cache->Sizes.push_back(sizeof(uint8_t));
+    if (!_baseProps) {
+        data.Data.push_back(_podData.get());
+    }
+
+    if (!cache->PropertyIndices.empty()) {
+        auto property_indices {make_ptr(cache->PropertyIndices.data())};
+        data.Data.push_back(property_indices.reinterpret_as<uint8_t>().get());
+
+        for (auto index : cache->PropertyIndices) {
+            data.Data.push_back(GetRawData(_registrar->GetPropertyByIndexUnsafe(index)).data());
+        }
+    }
+
+    return data;
+}
+
+void Properties::RefreshStoreDataCache(StoreDataCache& cache, bool with_protected) const
+{
+    cache.Sizes.clear();
+    cache.PropertyIndices.clear();
 
     if (_baseProps) {
         for (const auto& entry : _overlayEntries) {
-            auto prop {_registrar->GetPropertyByIndexUnsafe(entry.PropRegIndex)};
-
-            if (!IsOverlayPropertyIncluded(prop, with_protected)) {
-                continue;
+            if (IsOverlayPropertyIncluded(_registrar->GetPropertyByIndexUnsafe(entry.PropRegIndex), with_protected)) {
+                cache.PropertyIndices.push_back(entry.PropRegIndex);
             }
-
-            auto raw_data {GetRawData(prop)};
-
-            cache->PropertyIndices.push_back(entry.PropRegIndex);
-            cache->Data.push_back(raw_data.data());
-            cache->Sizes.push_back(numeric_cast<uint32_t>(raw_data.size()));
-        }
-
-        if (!cache->PropertyIndices.empty()) {
-            auto property_indices {make_ptr(cache->PropertyIndices.data())};
-            cache->Data.insert(cache->Data.begin() + 1, property_indices.reinterpret_as<uint8_t>().get());
-            cache->Sizes.insert(cache->Sizes.begin() + 1, numeric_cast<uint32_t>(cache->PropertyIndices.size() * sizeof(uint16_t)));
         }
     }
     else {
-        cache->PropertyIndices = with_protected ? _registrar->_publicProtectedComplexDataProps : _registrar->_publicComplexDataProps;
+        const auto& complex_props {with_protected ? _registrar->_publicProtectedComplexDataProps : _registrar->_publicComplexDataProps};
 
-        auto preserve_size {2u + (!cache->PropertyIndices.empty() ? 1u + cache->PropertyIndices.size() : 0)};
-        cache->Data.reserve(preserve_size);
-        cache->Sizes.reserve(preserve_size);
-
-        // Store plain properties data
-        cache->Data.push_back(_podData.get());
-        cache->Sizes.push_back(numeric_cast<uint32_t>(_registrar->_publicPodDataSpace.size()) + (with_protected ? numeric_cast<uint32_t>(_registrar->_protectedPodDataSpace.size()) : 0));
-
-        // Filter complex data to send
-        for (size_t i {0}; i < cache->PropertyIndices.size();) {
-            auto prop {_registrar->GetPropertyByIndexUnsafe(cache->PropertyIndices[i])};
+        // A complex property without data is left out
+        for (auto index : complex_props) {
+            auto prop {_registrar->GetPropertyByIndexUnsafe(index)};
             FO_VERIFY_AND_THROW(prop->_complexDataIndex.has_value(), "Registered complex property has no complex-data slot while preparing stored data", _registrar->GetTypeName(), prop->GetName(), prop->GetRegIndex());
 
-            if (!_complexData[*prop->_complexDataIndex].first) {
-                cache->PropertyIndices.erase(cache->PropertyIndices.begin() + numeric_cast<int32_t>(i));
-            }
-            else {
-                i++;
-            }
-        }
-
-        // Store complex properties data
-        if (!cache->PropertyIndices.empty()) {
-            auto property_indices {make_ptr(cache->PropertyIndices.data())};
-            cache->Data.push_back(property_indices.reinterpret_as<uint8_t>().get());
-            cache->Sizes.push_back(numeric_cast<uint32_t>(cache->PropertyIndices.size() * sizeof(uint16_t)));
-
-            for (auto index : cache->PropertyIndices) {
-                auto prop {_registrar->GetPropertyByIndexUnsafe(index)};
-                cache->Data.push_back(_complexData[*prop->_complexDataIndex].first.get());
-                cache->Sizes.push_back(numeric_cast<uint32_t>(_complexData[*prop->_complexDataIndex].second));
+            if (_complexData[*prop->_complexDataIndex].first) {
+                cache.PropertyIndices.push_back(index);
             }
         }
     }
 
-    cache->Revision = _storeDataRevision;
-    return {.Data = &cache->Data, .Sizes = &cache->Sizes};
+    cache.Sizes.push_back(sizeof(uint8_t));
+
+    if (!_baseProps) {
+        cache.Sizes.push_back(numeric_cast<uint32_t>(_registrar->_publicPodDataSpace.size()) + (with_protected ? numeric_cast<uint32_t>(_registrar->_protectedPodDataSpace.size()) : 0));
+    }
+
+    if (!cache.PropertyIndices.empty()) {
+        cache.Sizes.push_back(numeric_cast<uint32_t>(cache.PropertyIndices.size() * sizeof(uint16_t)));
+
+        for (auto index : cache.PropertyIndices) {
+            cache.Sizes.push_back(numeric_cast<uint32_t>(GetRawDataSize(_registrar->GetPropertyByIndexUnsafe(index))));
+        }
+    }
+
+    cache.Revision = _storeDataRevision;
 }
 
 void Properties::VerifyRestoredPropertyData(ptr<const Property> prop, size_t data_size) const
@@ -1807,20 +1807,6 @@ void Properties::SetRawData(ptr<const Property> prop, span<const uint8_t> raw_da
 
 void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors)
 {
-    auto run_callback {[report_callback_errors](auto&& callback) {
-        if (!report_callback_errors) {
-            callback();
-            return;
-        }
-
-        try {
-            callback();
-        }
-        catch (const std::exception& ex) {
-            exceptions::report_and_continue(ex);
-        }
-    }};
-
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
@@ -1828,15 +1814,11 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
         FO_VERIFY_AND_THROW(!prop->_setters.empty(), "Virtual property has no setter while applying raw property data", prop->GetName(), prop_data.GetSize());
 
-        for (const auto& setter : prop->_setters) {
-            run_callback([&] { setter(_entity, prop, prop_data); });
-        }
+        RunVirtualSetters(prop, prop_data, report_callback_errors);
     }
     else {
         if (!prop->_setters.empty() && _entity) {
-            for (const auto& setter : prop->_setters) {
-                run_callback([&] { setter(_entity, prop, prop_data); });
-            }
+            RunSetters(prop, prop_data, report_callback_errors);
 
             // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
             ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
@@ -1845,9 +1827,121 @@ void Properties::SetValueFromData(ptr<const Property> prop, PropertyRawData& pro
         SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
         if (_entity) {
-            for (const auto& setter : prop->_postSetters) {
-                run_callback([&] { setter(_entity, prop); });
+            RunPostSetters(prop, report_callback_errors);
+        }
+    }
+}
+
+void Properties::RunSetters(ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors)
+{
+    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
+
+    if (prop->_setters.empty()) {
+        return;
+    }
+
+    // The value is stored after the scripts, which may have moved the entity by then
+    _entity->RetainAccess();
+
+    // These properties are a part of the entity, which a setter may destroy and free
+    auto entity {_entity.as_ptr().hold_ref()};
+
+    for (const auto& setter : prop->_setters) {
+        CallSetter(setter, entity, prop, prop_data, report_errors);
+
+        // The value has no place left, which the writer has to learn
+        if (entity->IsDestroyed()) {
+            throw PropertiesException("Property setter destroyed the entity before the value was stored", prop->GetName(), entity->GetTypeName(), entity->GetId());
+        }
+    }
+}
+
+void Properties::RunVirtualSetters(ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors)
+{
+    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
+
+    // Every setter sees the entity, though an earlier one may have moved it
+    _entity->RetainAccess();
+
+    // These properties are a part of the entity, which a setter may destroy and free
+    auto entity {_entity.as_ptr().hold_ref()};
+
+    for (const auto& setter : prop->_setters) {
+        CallSetter(setter, entity, prop, prop_data, report_errors);
+
+        // A virtual property stores nothing, so an entity that has been destroyed only misses the setters that are left
+        if (entity->IsDestroyed()) {
+            break;
+        }
+    }
+}
+
+void Properties::CallSetter(const PropertySetCallback& setter, ptr<Entity> entity, ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors)
+{
+    try {
+        setter(entity, prop, prop_data);
+    }
+    catch (const std::exception& ex) {
+        if (!report_errors) {
+            throw;
+        }
+
+        exceptions::report_and_continue(ex);
+    }
+}
+
+void Properties::RunPostSetters(ptr<const Property> prop, bool report_errors)
+{
+    FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
+
+    for (const auto& setter : prop->_quietPostSetters) {
+        try {
+            setter.Callback(_entity, prop);
+        }
+        catch (const std::exception& ex) {
+            if (!report_errors) {
+                throw;
             }
+
+            exceptions::report_and_continue(ex);
+        }
+    }
+
+    if (prop->_postSetters.empty()) {
+        return;
+    }
+
+    // Every reaction sees the entity, though an earlier one may have moved it
+    try {
+        _entity->RetainAccess();
+    }
+    catch (const std::exception& ex) {
+        if (!report_errors) {
+            throw;
+        }
+
+        exceptions::report_and_continue(ex);
+        return;
+    }
+
+    // These properties are a part of the entity, which a reaction may destroy and free
+    auto entity {_entity.as_ptr().hold_ref()};
+
+    for (const auto& setter : prop->_postSetters) {
+        // The value is stored already, so an entity that has been destroyed only misses the reactions that are left
+        if (entity->IsDestroyed()) {
+            break;
+        }
+
+        try {
+            setter(entity, prop);
+        }
+        catch (const std::exception& ex) {
+            if (!report_errors) {
+                throw;
+            }
+
+            exceptions::report_and_continue(ex);
         }
     }
 }
@@ -2228,6 +2322,9 @@ void Properties::SetValueAsAny(int32_t property_index, const any_t& value)
 
 void Properties::SetValueAsIntProps(int32_t property_index, int32_t value)
 {
+    // Fills a set that belongs to no entity yet, so nothing may be destroyed in between
+    WorldChangeBan change_ban {};
+
     auto prop {_registrar->GetPropertyByIndex(property_index)};
 
     if (!prop) {
@@ -2355,35 +2452,30 @@ void Properties::SetValue(ptr<const Property> prop, PropertyRawData& prop_data)
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
-    if (prop->IsVirtual() && prop->_setters.empty()) {
-        throw PropertiesException("Setter not set");
+    if (prop->IsVirtual()) {
+        if (prop->_setters.empty()) {
+            throw PropertiesException("Setter not set");
+        }
+
+        RunVirtualSetters(prop, prop_data);
+        return;
     }
 
-    if (!prop->IsVirtual()) {
-        if (IsRawDataEqual(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()})) {
-            return;
-        }
+    if (IsRawDataEqual(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()})) {
+        return;
     }
 
     if (!prop->_setters.empty()) {
-        for (auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
-        }
+        RunSetters(prop, prop_data);
+
+        // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
+        ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
     }
 
-    if (!prop->IsVirtual()) {
-        if (!prop->_setters.empty()) {
-            // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
-            ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
-        }
+    SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
-        SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
-
-        if (!prop->_postSetters.empty()) {
-            for (auto& setter : prop->_postSetters) {
-                setter(_entity, prop);
-            }
-        }
+    if (_entity) {
+        RunPostSetters(prop);
     }
 }
 

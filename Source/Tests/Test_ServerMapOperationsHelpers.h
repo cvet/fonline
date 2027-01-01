@@ -4984,7 +4984,7 @@ namespace MapOpsTest
     }
 
     // A 16x16 map to load into other maps: critter 11 at 6 7, blocking static item 31 at 2 3, hidden static item 32 at
-    // 15 15 and dynamic item 33 at 4 5
+    // 15 15, dynamic item 33 at 4 5 that reaches over to 9 5, and item 34 inside of it
     inline auto MakeContentMapBlob(const vector<uint8_t>& metadata_blob, const vector<uint8_t>& critter_blob, const vector<uint8_t>& server_item_blob, const vector<uint8_t>& client_item_blob, const vector<uint8_t>& server_static_item_blob, const vector<uint8_t>& client_static_item_blob, const vector<uint8_t>& server_map_blob, const vector<uint8_t>& client_map_blob) -> vector<uint8_t>
     {
         BakerTests::TestRig rig {};
@@ -5028,8 +5028,13 @@ namespace MapOpsTest
             "Hex = 15 15\n"
             "[$Name/Item]\n"
             "$Id = 33\n"
+            "$Proto = TestMeshItem\n"
+            "Hex = 4 5\n"
+            "[$Name/Item]\n"
+            "$Id = 34\n"
             "$Proto = TestItem\n"
-            "Hex = 4 5\n");
+            "Ownership = ItemContainer\n"
+            "ContainerId = 33\n");
 
         MapBaker baker {rig.MakeContext("Maps")};
         baker.BakeFiles(rig.GetAllSourceFiles(), "ContentMap.fomap-bin-server");
@@ -5155,7 +5160,10 @@ namespace MapOpsTest
         critter_protos.emplace_back("TestMultihexCritter", [multihex_property](ProtoCritter& proto) { proto.GetPropertiesForEdit()->SetValue<int32_t>(multihex_property, 2); });
         auto critter_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, critter_protos)};
         auto static_critter_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, "TestStaticCritter")};
-        auto item_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem")};
+        vector<pair<string, function<void(ProtoItem&)>>> item_protos {};
+        item_protos.emplace_back("TestItem", nullptr);
+        item_protos.emplace_back("TestMeshItem", [](ProtoItem& proto) { proto.SetMultihexMesh({{9, 5}}); });
+        auto item_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(proto_engine, item_type, item_protos)};
         auto item2_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem2")};
         vector<pair<string, function<void(ProtoItem&)>>> multihex_items {};
         multihex_items.emplace_back("TestMultihexItem", [](ProtoItem& proto) {
@@ -5184,7 +5192,7 @@ namespace MapOpsTest
         auto content_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "ContentMap", msize {16, 16})};
         auto trigger_map_proto_blob {MakeMapProtoBlob(proto_engine, map_type, "TriggerMap", msize {100, 100})};
         auto trigger_map_client_proto_blob {MakeMapProtoBlob(client_proto_engine, client_map_type, "TriggerMap", msize {100, 100})};
-        auto item_client_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(client_proto_engine, client_item_type, "TestItem")};
+        auto item_client_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoItem>(client_proto_engine, client_item_type, item_protos)};
         auto trigger_fomap_blob {MakeTriggerMapBlob(metadata_blob, static_item_blob, static_item_client_blob, trigger_map_proto_blob, trigger_map_client_proto_blob)};
         vector<uint8_t> trigger_bench_proto_blob {};
         vector<uint8_t> trigger_bench_fomap_blob {};

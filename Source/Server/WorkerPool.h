@@ -55,8 +55,9 @@ public:
     };
 
     static constexpr JobKey ANONYMOUS_JOB {};
+    static constexpr timespan FAILED_RUN_DELAY {std::chrono::milliseconds {100}};
 
-    FO_LTA_RUNS_SCRIPTS explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
+    explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
     WorkerPool(const WorkerPool&) = delete;
     WorkerPool(WorkerPool&&) noexcept = delete;
     auto operator=(const WorkerPool&) = delete;
@@ -77,11 +78,15 @@ public:
     void ReleaseHeldJobTypes();
     void Submit(Job job);
     void Submit(timespan delay, Job job);
+    // A keyed job stands for a lasting activity, which only its own answer, Cancel or Clear ends: a run that throws is
+    // reported and repeated after FAILED_RUN_DELAY
     void Submit(JobKey key, Job job);
     void Submit(JobKey key, timespan delay, Job job);
     auto Wake(JobKey key) -> bool;
     auto Cancel(JobKey key) -> bool;
     void Clear();
+    // Joins the workers for good. A later Submit throws, everything else goes on working
+    void Stop() noexcept;
     void WaitIdle() const;
     auto WaitIdle(timespan timeout) const -> bool;
 
@@ -108,7 +113,6 @@ private:
 
     void EnqueueJob(nanotime fire_time, JobKey key, Job job) noexcept FO_TSA_REQUIRES(_mutex);
     FO_LTA_RUNS_SCRIPTS void WorkerEntry(int32_t worker_index) noexcept;
-    void StopWorkers() noexcept;
 
     string _name {};
     ptr<const std::atomic<bool>> _shutdownFlag;

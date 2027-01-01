@@ -35,8 +35,11 @@ enum class AngelScriptContextSetupReason : uint8_t
 
 struct AngelScriptContextExtendedData
 {
+    // The calls around this one, all of them on the stack of the thread that runs it. A suspended call goes on under any
+    // thread, so the suspension cuts both links and keeps the text of the outer script stack for the traces
     nptr<AngelScript::asIScriptContext> Root {};
     nptr<AngelScript::asIScriptContext> Parent {};
+    vector<stack_trace::frame> OuterScriptFrames {};
     int32_t ExceptionCount {};
     shared_ptr<DebuggerStepState> StepState {};
     std::exception_ptr Exception {};
@@ -61,6 +64,10 @@ auto GetAngelScriptContextData(ptr<const AngelScript::asIScriptContext> ctx) -> 
 auto GetAngelScriptContextData(nptr<AngelScript::asIScriptContext> ctx) -> nptr<AngelScriptContextExtendedData>;
 auto GetAngelScriptContextData(nptr<const AngelScript::asIScriptContext> ctx) -> nptr<const AngelScriptContextExtendedData>;
 
+// Executes a prepared call that a container or the library makes in the middle of other work, and reports its failure,
+// because nobody hands that on. The call around it keeps an exception of its own that a script has not read yet
+FO_LTA_RUNS_SCRIPTS auto ExecuteNestedScriptCall(ptr<AngelScript::asIScriptContext> ctx) -> int32_t;
+
 class AngelScriptContextManager final
 {
 public:
@@ -80,7 +87,7 @@ public:
     auto operator=(const AngelScriptContextManager&) noexcept -> AngelScriptContextManager& = delete;
     AngelScriptContextManager(AngelScriptContextManager&&) noexcept = delete;
     auto operator=(AngelScriptContextManager&&) noexcept -> AngelScriptContextManager& = delete;
-    ~AngelScriptContextManager() FO_TSA_NO_ANALYSIS; // Single-threaded teardown drains both context pools without the lock
+    ~AngelScriptContextManager();
 
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
 
@@ -91,7 +98,7 @@ public:
     void SetContextSetupCallback(FO_LTA_NO_SCRIPTS function<void(ptr<AngelScript::asIScriptContext>, AngelScriptContextSetupReason)> context_setup_callback);
     FO_LTA_RUNS_SCRIPTS auto RunContext(ptr<AngelScript::asIScriptContext> ctx, bool can_suspend, bool execution_reserved = false) -> bool;
     FO_LTA_RUNS_SCRIPTS void SuspendScriptContext(ptr<AngelScript::asIScriptContext> ctx, nanotime time);
-    FO_LTA_RUNS_SCRIPTS void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx);
+    FO_LTA_RUNS_SCRIPTS void ResumeSpecificContext(ptr<AngelScript::asIScriptContext> ctx, uint64_t expected_generation);
 
     void SetDelayedScheduler(FO_LTA_NO_SCRIPTS DelayedScheduler scheduler) { _delayedScheduler = std::move(scheduler); }
 

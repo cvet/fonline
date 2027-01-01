@@ -43,6 +43,34 @@ MovingContext::MovingContext(msize map_size, uint16_t speed, vector<mdir> steps,
     _wholeTime = std::max(whole_time, MIN_MOVEMENT_DURATION);
 }
 
+MovingContext::MovingContext(const MovingContext& other) :
+    refcounted(),
+    _mapSize {other._mapSize},
+    _speed {other._speed},
+    _steps {other._steps},
+    _controlSteps {other._controlSteps},
+    _startTime {other._startTime},
+    _offsetTime {other._offsetTime},
+    _startHex {other._startHex},
+    _endHex {other._endHex},
+    _wholeTime {other._wholeTime},
+    _wholeDist {other._wholeDist},
+    _elapsedTime {other._elapsedTime},
+    _leaseTime {other._leaseTime},
+    _completed {other._completed},
+    _completeReason {other._completeReason},
+    _startHexOffset {other._startHexOffset},
+    _endHexOffset {other._endHexOffset},
+    _preBlockHex {other._preBlockHex},
+    _blockHex {other._blockHex}
+{
+}
+
+auto MovingContext::MakeSnapshot() const -> refcount_ptr<MovingContext>
+{
+    return safe_alloc::make_refcounted<MovingContext>(*this);
+}
+
 void MovingContext::RecalculateMetrics()
 {
     auto metrics {EvaluateMetrics()};

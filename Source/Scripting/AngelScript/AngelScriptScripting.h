@@ -14,8 +14,8 @@ FO_BEGIN_NAMESPACE
 
 struct AngelScriptSettings;
 
-void InitAngelScriptScripting(ptr<EngineMetadata> meta, const AngelScriptSettings& settings, const FileSystem& resources);
-auto CompileAngelScript(ptr<EngineMetadata> meta, const AngelScriptSettings& settings, const vector<File>& files, FO_LTA_NO_SCRIPTS function<void(string_view)> message_callback) -> vector<uint8_t>;
+FO_LTA_RUNS_SCRIPTS void InitAngelScriptScripting(ptr<EngineMetadata> meta, const AngelScriptSettings& settings, const FileSystem& resources);
+FO_LTA_RUNS_SCRIPTS auto CompileAngelScript(ptr<EngineMetadata> meta, const AngelScriptSettings& settings, const vector<File>& files, FO_LTA_NO_SCRIPTS function<void(string_view)> message_callback) -> vector<uint8_t>;
 
 FO_END_NAMESPACE
 

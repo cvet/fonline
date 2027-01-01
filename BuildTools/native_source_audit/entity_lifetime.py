@@ -1,8 +1,22 @@
-"""Compile-time proof that server code does not use an entity a script may have destroyed.
+"""Compile-time proof that server code uses an entity only in a state that allows it.
 
 The audit parses every native file that handles server entities with libclang (``entity_lifetime_ast.py``, one process
-per file), derives who can run scripts, and follows each function path by path (``entity_lifetime_flow.py``).  A file it
-cannot parse fails the audit: an unread file would look like a clean one.
+per file), derives who can run scripts, and follows each function path by path.  It proves four things in turn: that the
+lock of an entity is held whenever its data are used (``entity_lifetime_locks.py``), that the entity is not destroyed then
+(``entity_lifetime_flow.py``), that nothing new is given to one that is being destroyed
+(``entity_lifetime_destruction.py``), and that nobody goes on along a reference into the data of an entity after they may
+have changed (``entity_lifetime_views.py``).
+
+These proofs rely on others.  The lock of an entity covers what its lists name, so ``entity_lifetime_holders.py`` compares
+the lists with the holders that the locks go by.  An entity can only be asked whether it has ended while it is in memory,
+which ``entity_lifetime_memory.py`` checks for whatever names it for long.  Scripts that the engine runs in the middle of
+its own work change nothing (``entity_lifetime_bans.py``), and a callback that promises to run none keeps its word
+(``entity_lifetime_promises.py``).
+
+What no proof follows is named: ``entity_lifetime_trust.py`` lists the references that the code counts by hand and the calls
+that the proofs rely on.  A file that cannot be parsed fails the audit: an unread file would look like a clean one.  So does
+code inside a file that no proof can follow, which ``entity_lifetime_unfollowed.py`` reports.  Whether the proofs would
+miss the code that they rely on tells ``entity_lifetime_self_check.py``.
 """
 
 from __future__ import annotations
@@ -21,16 +35,26 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Callable, Collection, Iterable, Mapping, Sequence
 
 from native_source_audit.clang_support import MINIMUM_CLANG_MAJOR, ToolMissing
 from native_source_audit.common import PROJECT_KEY_PREFIX, AuditContext, Finding, normalize_code
+from native_source_audit.entity_lifetime_bans import ban_findings
+from native_source_audit.entity_lifetime_callbacks import callback_mark_findings, settle_callbacks
 from native_source_audit.entity_lifetime_cover import cover_findings
-from native_source_audit.entity_lifetime_flow import Flow, Program, Use, walk
+from native_source_audit.entity_lifetime_destruction import DestructionProof, destruction_findings
+from native_source_audit.entity_lifetime_flow import FUNCTION_OBJECTS, Flow, Program, Use
+from native_source_audit.entity_lifetime_holders import holder_findings
+from native_source_audit.entity_lifetime_lock_findings import lock_findings
+from native_source_audit.entity_lifetime_locks import LockProof
+from native_source_audit.entity_lifetime_memory import is_outside, memory_findings
+from native_source_audit.entity_lifetime_promises import QUIET_CALLBACK, promise_findings
+from native_source_audit.entity_lifetime_trust import trust_findings
+from native_source_audit.entity_lifetime_unfollowed import unfollowed_findings
+from native_source_audit.entity_lifetime_views import view_findings
 
 
 NAME = "entity-lifetime"
-SELF_CHECK_NAME = "entity-lifetime-self-check"
 SUPPRESSION_MARKER = "FO_LTA_SUPPRESS:"
 MARK = "FO_LTA_RUNS_SCRIPTS"
 ANALYSIS_DEFINE = "FO_LTA_ENABLED"
@@ -39,13 +63,13 @@ CONFIGURATION = "RelWithDebInfo"
 UNCHECKED_ENTITY = "UncheckedEntityAfterScripts"
 MISSING_MARK = "MissingRunsScriptsMark"
 REDUNDANT_MARK = "RedundantRunsScriptsMark"
-QUIET_CALLBACK = "ScriptsInNoScriptsCallback"
 INVALID_SUPPRESSION = "InvalidLifetimeSuppression"
 UNUSED_SUPPRESSION = "UnusedLifetimeSuppression"
-UNNOTICED_REMOVAL = "UnnoticedCheckRemoval"
+STRAY_LAMBDA = "LambdaOutsideFunction"
 
 WORKER = Path(__file__).resolve().parent / "entity_lifetime_ast.py"
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
+SERVES_ENTITY_CODE = re.compile(rf"\bFO_LTA_ENTITY_STORAGE\b|\b(?:{'|'.join(sorted(FUNCTION_OBJECTS))})\s*<")
 MSBUILD = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
 MINIMUM_REASON = 8
 PROGRESS_STEP = 10
@@ -68,6 +92,7 @@ class Analysis:
     partial: bool
     findings: list[Finding] = field(default_factory=list)
     suppressed: list[Finding] = field(default_factory=list)
+    destruction: DestructionProof | None = None
 
 
 # Tooling
@@ -218,14 +243,27 @@ def select_units(context: AuditContext) -> list[Path]:
             if key.count("/") > 2 or path.name.startswith(("Server", "Common")):
                 result.append(path)
         elif key.startswith("Source/Common/"):
-            if key.count("/") == 2 and "Entity.h" in _reach(includes, path.name):
+            if key.count("/") == 2 and ("Entity.h" in _reach(includes, path.name) or _serves_entity_code(path)):
                 result.append(path)
-        elif not key.startswith("Source/Tests/") and "ServerEntity.h" in _reach(includes, path.name):
+        elif not key.startswith("Source/Tests/") and ("ServerEntity.h" in _reach(includes, path.name) or (key.startswith(PROJECT_KEY_PREFIX) and _knows_entities(_reach(includes, path.name)))):
             result.append(path)
         elif not key.startswith(("Source/", PROJECT_KEY_PREFIX)):
             raise RuntimeError(f"Unknown location of a native source: {key}")
 
     return result
+
+
+def _knows_entities(headers: Collection[str]) -> bool:
+    """Whether a file of the project can get entities of the server although it knows none of their classes."""
+
+    return "Entity.h" in headers and "ClientEntity.h" not in headers
+
+
+def _serves_entity_code(path: Path) -> bool:
+    """Whether a file that knows nothing of entities keeps their data in a class or decides when the callbacks of its callers run."""
+
+    header = path.with_suffix(".h")
+    return header.is_file() and SERVES_ENTITY_CODE.search(header.read_text(encoding="utf-8-sig")) is not None
 
 
 def without_unbuilt_units(context: AuditContext, units: Sequence[Path], commands: dict[str, CompileCommand]) -> tuple[list[Path], list[str]]:
@@ -365,32 +403,53 @@ def build_analysis(responses: dict[str, dict], *, partial: bool) -> Analysis:
         program.add(path, responses[path])
 
     program.finish()
+
+    # Only the bodies of the callees tell which callbacks run at once, so a run over some files has to believe the marks
+    if not partial:
+        settle_callbacks(program)
+
     program.compute_effects()
-    program.derive()
-    return Analysis(program, sorted(responses), [], [], partial)
+    program.find_record_fields()
+    program.derive(LockProof(program), partial=partial)
+    analysis = Analysis(program, sorted(responses), [], [], partial)
+
+    if not partial:
+        analysis.destruction = DestructionProof(program)
+
+    return analysis
 
 
 def check(analysis: Analysis, read_lines: Callable[[str], list[str]]) -> None:
     """Fill ``analysis.findings`` with every rule and apply the suppressions written in the sources."""
 
     program = analysis.program
+    uses = entity_findings(program)
     findings = [
-        *mark_findings(program, analysis.partial, analysis.unbuilt), *callback_findings(program), *entity_findings(program),
-        *cover_findings(program, analysis.partial),
+        *mark_findings(program, analysis.partial, analysis.unbuilt), *promise_findings(program), *callback_mark_findings(program),
+        *stray_findings(program), *uses, *cover_findings(program, analysis.partial), *memory_findings(program),
+        *trust_findings(program, read_lines), *unfollowed_findings(program, analysis.partial),
     ]
-    analysis.findings, analysis.suppressed = apply_suppressions(findings, sorted({item["path"] for item in program.functions.values()}), read_lines)
+
+    # Locks are taken and states are asked in one file and needed in another, so only the whole program can prove them
+    if analysis.destruction is not None:
+        findings.extend((*lock_findings(program), *holder_findings(program), *ban_findings(program), *destruction_findings(analysis.destruction), *view_findings(program)))
+
+    # Instances of a template repeat what is said about its source
+    paths = {item["path"] for item in program.functions.values()} | {item.path for item in findings}
+    findings, analysis.suppressed = apply_suppressions(list(dict.fromkeys(findings)), sorted(paths), read_lines)
+    analysis.findings = first_uses(findings, uses)
     analysis.findings = [
         item if item.code else replace(item, code=_source_line(read_lines(item.path), item.line)) for item in analysis.findings
     ]
 
 
 def required_marks(program: Program) -> dict[str, list[dict]]:
-    """Header declarations that must carry the mark: overrides take it from the declaration they override."""
+    """Header declarations that must carry the mark: overrides take it from the declaration they override, and code outside the proofs has none."""
 
     return {
         usr: declarations
         for usr in program.effects
-        if not program.bases.get(usr) and (declarations := program.header_declarations(usr))
+        if not program.bases.get(usr) and (declarations := [item for item in program.header_declarations(usr) if not is_outside(item["path"])])
     }
 
 
@@ -430,71 +489,51 @@ def mark_findings(program: Program, partial: bool, unbuilt: Sequence[str] = ()) 
     return findings
 
 
-def callback_findings(program: Program) -> list[Finding]:
-    """A callback declared ``FO_LTA_NO_SCRIPTS`` must get code that cannot run scripts."""
+def stray_findings(program: Program) -> list[Finding]:
+    """The analysis starts at functions, so nobody would read a lambda that initializes a field or a global variable."""
 
-    findings = []
-
-    for function in program.functions.values():
-        unit = program.units[function["unit"]]
-        trees = [function["body"], *(unit.lambdas[key]["body"] for key, owner in unit.owners.items() if owner is function)]
-
-        for node in (item for tree in trees for item in walk(tree)):
-            for line, target, value in _quiet_assignments(program, node, function["line"]):
-                reason = program.loud_callback(unit, value)
-
-                if reason:
-                    message = f"{target} is FO_LTA_NO_SCRIPTS, but the callback given to it can run scripts ({reason})"
-                    findings.append(Finding(function["path"], line, "error", QUIET_CALLBACK, message))
-
-    return sorted(set(findings), key=lambda item: (item.path, item.line, item.message))
+    message = "a lambda outside a function is not analyzed; create it in a function or a constructor"
+    return [Finding(path, line, "error", STRAY_LAMBDA, message) for path, line in sorted(program.stray_lambdas)]
 
 
-def _quiet_assignments(program: Program, node: tuple, line: int) -> list[tuple[int, str, tuple]]:
-    if node[0] == "assign" and isinstance(node[1], tuple) and node[1][0] == "member" and node[1][3]:
-        return [(line, node[1][1], node[2])]
-    if node[0] != "call":
-        return []
-    if node[2] == "operator=" and isinstance(node[4], tuple) and node[4][0] == "member" and node[4][3] and node[5]:
-        return [(node[6], node[4][1], node[5][0])]
+def entity_findings(program: Program) -> dict[Finding, tuple]:
+    """Every use of an entity that may be destroyed, with the function, the entity and the launch that one question would do for."""
 
-    marks = program.parameter_marks(node[1], "no_scripts")
-    return [(node[6], f"argument {index + 1} of {node[2]}", node[5][index]) for index in sorted(marks) if index < len(node[5]) and node[5][index] is not None]
-
-
-def entity_findings(program: Program) -> list[Finding]:
-    findings = []
+    findings = {}
 
     for function in program.functions.values():
-        first: dict[tuple[str, int], Use] = {}
-
-        for use in function_uses(program, function):
-            key = (use.root, use.launch.line)
-
-            if key not in first or use.line < first[key].line:
-                first[key] = use
-
-        for use in first.values():
-            findings.append(Finding(function["path"], use.line, "error", UNCHECKED_ENTITY, describe_use(program, function, use)))
+        for use in sorted((use for flow in function_flows(program, function) for use in flow.uses), key=lambda item: item.line):
+            finding = Finding(function["path"], use.line, "error", UNCHECKED_ENTITY, describe_use(program, function, use))
+            findings.setdefault(finding, (function["usr"], use.root, use.launch.line))
 
     return findings
 
 
-def function_uses(program: Program, function: dict) -> list[Use]:
-    """Uses in a function and in the lambdas it stores for later, which start with nothing known about their captures."""
+def first_uses(findings: list[Finding], uses: Mapping[Finding, tuple]) -> list[Finding]:
+    """Findings without the later uses of an entity whose first one is among them: one question makes all of them right."""
+
+    first: dict[tuple, Finding] = {}
+
+    for finding in findings:
+        if finding in uses:
+            known = first.setdefault(uses[finding], finding)
+            first[uses[finding]] = finding if finding.line < known.line else known
+
+    return [finding for finding in findings if finding not in uses or first[uses[finding]] is finding]
+
+
+def function_flows(program: Program, function: dict) -> list[Flow]:
+    """The passes over a function and over the lambdas it stores for later, which start with nothing known about their captures."""
 
     unit = program.units[function["unit"]]
-    flow = Flow(program, function).run()
-    uses = list(flow.uses)
-    visited = flow.visited_lambdas
+    flows = [program.flow(function).run()]
+    visited = flows[0].visited_lambdas
 
-    for key, owner in unit.owners.items():
-        if owner is function and key not in visited:
-            deferred = Flow(program, function).run_deferred(key)
-            uses.extend(deferred.uses)
-            visited |= deferred.visited_lambdas | {key}
+    for key in unit.later(function, visited):
+        flows.append(program.flow(function).run_deferred(key))
+        visited |= flows[-1].visited_lambdas | {key}
 
-    return uses
+    return flows
 
 
 def describe_use(program: Program, function: dict, use: Use) -> str:
@@ -505,37 +544,45 @@ def describe_use(program: Program, function: dict, use: Use) -> str:
     elif "." in use.root:
         entity = f"{entity}.{use.root.rsplit('.', maxsplit=1)[-1]}"
 
+    if use.launch.is_place:
+        return f"{function['name']}: {entity} comes from {use.launch.name}, which may lead to a destroyed entity, and is used by {use.what} without a check"
     if use.launch.line == 0:
         origin = use.launch.name
     else:
         path = program.launch_path(use.launch.usr) if use.launch.usr else ""
         origin = f"{path if path and path != use.launch.name else use.launch.name} at line {use.launch.line}"
 
-    return f"{function['name']}: {entity} may be destroyed by scripts ({origin}) and is used by {use.what} without a check"
+    return f"{function['name']}: {entity} may be destroyed meanwhile ({origin}) and is used by {use.what} without a check"
 
 
 # Suppressions
 
 def apply_suppressions(findings: list[Finding], paths: Iterable[str], read_lines: Callable[[str], list[str]]) -> tuple[list[Finding], list[Finding]]:
-    """Drop findings with a written reason on their line or the line above; a reason nobody needs is a finding too."""
+    """Drop findings with a written reason after their code, or on a line of its own before it; a reason nobody needs is a finding too."""
 
     remaining: list[Finding] = []
     suppressed: list[Finding] = []
     reasons: dict[str, dict[int, str]] = defaultdict(dict)
+    places: dict[str, dict[int, int]] = defaultdict(dict)  # Lines of code with the lines of their reasons
     used: set[tuple[str, int]] = set()
+    refused: dict[tuple[str, int], str] = {}  # Reasons for findings that nobody can suppress, with the rule
 
     for path in paths:
-        for index, line in enumerate(read_lines(path), start=1):
+        lines = read_lines(path)
+
+        for index, line in enumerate(lines, start=1):
             position = line.find(SUPPRESSION_MARKER)
 
             if position >= 0:
                 reasons[path][index] = line[position + len(SUPPRESSION_MARKER):].strip()
+                places[path][index if line[:position].strip(" \t/") else _next_code(lines, index)] = index
 
     for finding in findings:
-        line = next((item for item in (finding.line, finding.line - 1) if item in reasons[finding.path]), None)
+        line = places[finding.path].get(finding.line)
 
         if line is None or finding.rule not in (UNCHECKED_ENTITY, QUIET_CALLBACK):
             remaining.append(finding)
+            refused.setdefault((finding.path, line or 0), finding.rule)
             continue
 
         used.add((finding.path, line))
@@ -546,9 +593,17 @@ def apply_suppressions(findings: list[Finding], paths: Iterable[str], read_lines
             if len(reason) < MINIMUM_REASON:
                 remaining.append(Finding(path, line, "error", INVALID_SUPPRESSION, f"{SUPPRESSION_MARKER} needs a reason of at least {MINIMUM_REASON} characters"))
             elif (path, line) not in used:
-                remaining.append(Finding(path, line, "error", UNUSED_SUPPRESSION, f"{SUPPRESSION_MARKER} covers no finding; remove it"))
+                rule = refused.get((path, line))
+                problem = f"has no effect on {rule}; change the code instead and" if rule else "covers no finding;"
+                remaining.append(Finding(path, line, "error", UNUSED_SUPPRESSION, f"{SUPPRESSION_MARKER} {problem} remove it"))
 
     return remaining, suppressed
+
+
+def _next_code(lines: list[str], index: int) -> int:
+    """The number of the first line after another one that is neither empty nor a comment."""
+
+    return next((number for number, line in enumerate(lines[index:], start=index + 1) if line.strip() and not line.strip().startswith("//")), index)
 
 
 def _source_line(lines: list[str], line: int) -> str:
@@ -605,79 +660,3 @@ def apply_marks(analysis: Analysis, resolve: Callable[[str], Path]) -> tuple[int
         path.write_bytes(b"\n".join(lines))
 
     return added, removed
-
-
-# Self-check
-
-def self_check(program: Program, read_lines: Callable[[str], list[str]]) -> tuple[int, list[Finding]]:
-    """Remove the checks after script launches one at a time and report the ones nobody would miss."""
-
-    total = 0
-    findings = []
-
-    for function in program.functions.values():
-        launches = [node[6] for node in program.immediate_calls(program.units[function["unit"]], function["body"]) if program.is_launch(program.units[function["unit"]], node)]
-        checks = [item for item in _checks(function["body"], ()) if any(line <= item[1] for line in launches)]
-
-        if not checks:
-            continue
-
-        known = {(use.root, use.launch.line) for use in function_uses(program, function)}
-        seen: dict[str, int] = defaultdict(int)
-
-        for path, line in checks:
-            total += 1
-            text = _source_line(read_lines(function["path"]), line)
-            seen[text] += 1
-            mutant = {**function, "body": _without(function["body"], path)}
-
-            if {(use.root, use.launch.line) for use in Flow(program, mutant).run().uses} <= known:
-                ordinal = f" #{seen[text]}" if seen[text] > 1 else ""
-                message = f"{function['name']}: removing this check changes nothing for the analyzer; remove the check or record why it stays"
-                findings.append(Finding(function["path"], line, "error", UNNOTICED_REMOVAL, message, f"{function['name']}{ordinal}: {text}"))
-
-    return total, findings
-
-
-def _checks(node, path: tuple) -> list[tuple[tuple, int]]:
-    """Paths of ``if (...IsDestroyed...) leave;`` statements that are not strong assertions."""
-
-    result = []
-
-    if isinstance(node, tuple) and node:
-        if node[0] == "if" and node[3] is None and _leaves(node[2]):
-            names = {item[2] for item in walk(node[1]) if item[0] == "call"}
-
-            if names & {"IsDestroyed", "IsDestroying"}:
-                result.append((path, node[4]))
-
-        for index, child in enumerate(node):
-            if isinstance(child, (tuple, list)):
-                result.extend(_checks(child, (*path, index)))
-    elif isinstance(node, list):
-        for index, child in enumerate(node):
-            result.extend(_checks(child, (*path, index)))
-
-    return result
-
-
-def _leaves(node) -> bool:
-    if any(item[0] == "call" and item[2] == "report_and_exit" for item in walk(node)):
-        return False
-
-    while isinstance(node, tuple) and node[0] == "seq" and node[1]:
-        node = node[1][-1]
-
-    if not isinstance(node, tuple):
-        return False
-
-    return node[0] in ("ret", "continue", "break") or (node[0] == "expr" and isinstance(node[1], tuple) and node[1][0] == "throw")
-
-
-def _without(node, path: tuple):
-    if not path:
-        return ("seq", [])
-
-    copy = list(node)
-    copy[path[0]] = _without(node[path[0]], path[1:])
-    return tuple(copy) if isinstance(node, tuple) else copy

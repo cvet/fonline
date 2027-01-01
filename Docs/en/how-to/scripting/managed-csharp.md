@@ -206,7 +206,7 @@ Both reject synchronous callbacks. Unit scaling uses checked arithmetic.
 
 The server cover contract is backend-neutral: script callers must cover every existing entity the native call graph can read or mutate. An `await` ends the old cover; re-resolve or revalidate retained entities and reacquire cover before reuse.
 
-The native bridge validates a managed entity receiver before invoking an exported instance method or firing an event through either ABI; event subscription validates its target too. An uncovered receiver therefore reports a script-boundary cover fault instead of reaching a `noexcept` property accessor that would terminate the process. This validation does not acquire cover: callers still need to satisfy the declared requirements.
+The native bridge validates a managed entity receiver before invoking an exported instance method or firing an event through either ABI; event subscription validates its target too. An uncovered receiver therefore reports a fault at the script boundary, because the native body behind it relies on the cover and checks nothing. This validation does not acquire cover: callers still need to satisfy the declared requirements.
 
 `Game.IsEntityLocked` accepts retained destroyed handles through the bridge, preserving raced `Sync.IsUnavailable` without acquiring cover. Ordinary native calls reject destroyed scalar entities.
 
@@ -244,7 +244,9 @@ The bridge converts supported primitives, enums, strings, `hstring`, value types
 
 Managed `FOnline.any` is a value type holding the Engine's textual `any_t`, not `object` or `string`. Conversion into it is implicit for supported primitives, strings, enums, and generated value structs; conversion out is explicit and rejects invalid or out-of-range data. Empty text reads as zero/false/empty text, numeric enum reads validate the underlying range, and lowercase float suffixes are accepted for numeric reads. `ToEnum<T>()` accepts a qualified member, bare member, or numeric value. Equality compares the stored text; `IsEmpty` tests empty text. Use the explicit operators, not `System.Convert`/`IConvertible`. Collections use `List<any>` and `Dictionary<K, any>`, and generated `GetAsAny`/`SetAsAny` bridge properties. The managed ABI and baked assemblies must move together when this representation changes.
 
-Managed script property writes, including unboxed, fixed-list, and converting paths, use `Properties::SetValue`: validation/clamping happens first, unchanged stored bytes stop the write, and only a changed value runs setters and post-setters (persistence and client sync). `SetValueFromData` is for applying received network data, never a script assignment.
+Every write of a property by a managed script goes through the same steps. The bridge converts the value and then, on the server, checks that the thread covers the entity. The Engine validates and clamps the value and stops here when it equals the stored one. A changed value runs the transforming setters and is stored. Then the Engine saves and sends it as the flags of the property ask, and the post-set reactions of scripts run; [property transformation versus post-set reactions](lifecycle-and-concurrency.md#property-transformation-versus-post-set-reactions) describes their order. A virtual property has no stored value, so every write runs its setters. `SetValueFromData` is for applying received network data, never a script assignment.
+
+Converting a value or describing an exception may run script code, for example a collection class or `ToString`. On the server this code [cannot change the world](lifecycle-and-concurrency.md#property-callbacks-that-cannot-change-the-world): it cannot create, move or destroy entities or wait for their locks.
 
 Typed getter/setter callbacks map `ItemProperty.Weapon_UseMode` to `Weapon.UseMode`, preserving flat underscores, enum values and stored IDs. Do not replace underscores in `ToString()` to derive names.
 

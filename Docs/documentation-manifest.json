@@ -12143,7 +12143,7 @@
         "BuildTools/native_source_audit/entity_lifetime_flow.py",
         "BuildTools/native_source_audit/entity_lifetime_cover.py",
         "Source/Common/Common.h",
-        "Source/Common/EntityDestructionBan.h",
+        "Source/Common/WorldChangeBan.h",
         "Source/Common/ScriptSystem.h",
         "Source/Server",
         "Source/Scripting"

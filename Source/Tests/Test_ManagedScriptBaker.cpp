@@ -680,27 +680,50 @@ TEST_CASE("Managed scripting releases adopted persistent GC handles during backe
     REQUIRE(domain != nullptr);
     MonoString* value {mono_string_new(domain, "persistent-handle-lifecycle")};
     REQUIRE(value != nullptr);
-    uint32_t gc_handle {mono_gchandle_new(reinterpret_cast<MonoObject*>(value), false)};
-    REQUIRE(gc_handle != 0);
-    REQUIRE(mono_gchandle_get_target(gc_handle) == reinterpret_cast<MonoObject*>(value));
 
-    bool handle_adopted {false};
+    // Handlers are bound by scripts of several workers at once, and none of their handles may be lost
+    static constexpr size_t THREAD_COUNT {4};
+    static constexpr size_t HANDLES_PER_THREAD {2000};
+    vector<uint32_t> gc_handles {};
+
+    for (size_t i {0}; i != THREAD_COUNT * HANDLES_PER_THREAD; ++i) {
+        gc_handles.emplace_back(mono_gchandle_new(reinterpret_cast<MonoObject*>(value), false));
+        REQUIRE(gc_handles.back() != 0);
+    }
+
+    REQUIRE(mono_gchandle_get_target(gc_handles.front()) == reinterpret_cast<MonoObject*>(value));
+
+    bool handles_adopted {false};
     bool backend_shutdown {false};
     auto cleanup {scope_exit([&]() noexcept {
-        if (!handle_adopted) {
-            mono_gchandle_free(gc_handle);
+        if (!handles_adopted) {
+            for (uint32_t gc_handle : gc_handles) {
+                mono_gchandle_free(gc_handle);
+            }
         }
         if (!backend_shutdown) {
             metadata.ShutdownBackends();
         }
     })};
 
-    backend->AdoptPersistentGcHandle(gc_handle);
-    handle_adopted = true;
+    vector<std::thread> threads {};
+
+    for (size_t thread_index {0}; thread_index != THREAD_COUNT; ++thread_index) {
+        threads.emplace_back([&backend, &gc_handles, thread_index] {
+            for (size_t i {0}; i != HANDLES_PER_THREAD; ++i) {
+                backend->AdoptPersistentGcHandle(gc_handles[thread_index * HANDLES_PER_THREAD + i]);
+            }
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    handles_adopted = true;
     metadata.ShutdownBackends();
     backend_shutdown = true;
 
-    CHECK(mono_gchandle_get_target(gc_handle) == nullptr);
+    CHECK(std::ranges::all_of(gc_handles, [](uint32_t gc_handle) { return mono_gchandle_get_target(gc_handle) == nullptr; }));
 #endif
 }
 

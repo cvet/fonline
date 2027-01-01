@@ -38,6 +38,7 @@ public:
     [[nodiscard]] auto GetAllInnerItems() -> vector<ptr<Item>>;
     [[nodiscard]] auto GetAllInnerItems() const -> vector<ptr<const Item>>;
     [[nodiscard]] auto CanSendItem(bool as_public) const noexcept -> bool;
+    [[nodiscard]] auto IsInPublicSlot() const noexcept -> bool;
     [[nodiscard]] auto HasMultihexEntries() const noexcept -> bool;
     [[nodiscard]] auto GetMultihexEntries() const noexcept -> nptr<const vector<mpos>>;
     [[nodiscard]] auto GetFootprintHexes() const -> vector<mpos>;
@@ -46,16 +47,16 @@ public:
 
     void ValidateCanContain(ptr<const Item> item);
     auto TakeAllInnerItems() -> vector<refcount_ptr<Item>>;
-    FO_LTA_PROVIDES_COVER auto AddItemToContainer(FO_LTA_REQUIRES_COVER ptr<Item> item, const any_t& stack_id) -> ptr<Item>;
+    FO_LTA_BEFORE_DESTRUCTION FO_LTA_PROVIDES_COVER auto AddItemToContainer(FO_LTA_REQUIRES_COVER ptr<Item> item, const any_t& stack_id) -> ptr<Item>;
     void RemoveItemFromContainer(ptr<Item> item);
-    void SetItemToContainer(ptr<Item> item);
+    FO_LTA_BEFORE_DESTRUCTION void SetItemToContainer(FO_LTA_BEFORE_DESTRUCTION ptr<Item> item);
     void SetMultihexEntries(vector<mpos> entries);
     void ClearAllAssociations() noexcept;
 
     // Runs while this item is being finished
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnFinish);
-    // Runs when a critter crosses this static item's trigger footprint; `isIn` distinguishes entry from exit
+    // Runs when a critter crosses this item's trigger footprint; `isIn` distinguishes entry from exit
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterWalk, ptr<Critter> /*critter*/, bool /*isIn*/, mdir /*dir*/);
 
@@ -63,15 +64,28 @@ public:
     ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> TriggerScriptFunc {};
 
 private:
-    ptr<const ProtoItem> _protoItem;
-    optional<vector<refcount_ptr<Item>>> _innerItems {};
+    [[nodiscard]] auto IsSlotSet(const vector<bool>& slots) const noexcept -> bool;
+
+    const ptr<const ProtoItem> _protoItem;
+    FO_LTA_PROVIDES_COVER optional<vector<refcount_ptr<Item>>> _innerItems {};
     optional<vector<mpos>> _multihexEntries {};
-    EntityLock _ownedLock {};
+    EntityLock _ownedLock {this};
 };
 
-class StaticItem final : public Item
+// One object stands for the item on every copy of its map, so it never changes after the map is loaded
+class FO_LTA_NEVER_DESTROYED StaticItem final : public Item
 {
+public:
     using Item::Item;
+
+    void LockForPropertyAccess() override;
+    void LockForPropertyAccessShared() override { }
+    void UnlockForPropertyAccessShared() noexcept override { }
 };
+
+// Scripts know only writable handles. The item behind one stays as it is: StaticItem::LockForPropertyAccess, EnsureEntitySynced
+// and EntityManager::MakePersistent refuse every change that a script asks for
+auto MakeMutableScriptHandle(ptr<const StaticItem> item) noexcept -> ptr<StaticItem>;
+auto MakeMutableScriptHandle(nptr<const StaticItem> item) noexcept -> nptr<StaticItem>;
 
 FO_END_NAMESPACE

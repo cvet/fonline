@@ -13,7 +13,8 @@ TEST_CASE("EngineOwnedIdListsRefusePostSetters", "[entity][scripting]")
 {
     MAKE_LEM_SERVER();
 
-    array<pair<string_view, string_view>, 8> lists {{
+    array<pair<string_view, string_view>, 9> lists {{
+        {"Game", "LastEntityId"},
         {"Location", "MapIds"},
         {"Location", "CoverageLocItemsIds"},
         {"Map", "CritterIds"},
@@ -912,7 +913,7 @@ TEST_CASE("TimeEventCancellationContinuesAfterDispatcherFailure")
     REQUIRE_NOTHROW(server->TimeEventMngr.CancelAllForEntity(cr));
     CHECK(cancel_calls == event_count);
     CHECK(cancellation_exception_reports == event_count);
-    CHECK_FALSE(cr->HasTimeEvents());
+    CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
 
     server->TimeEventMngr.ClearDispatcherHooks();
     clear_dispatcher_hooks.release();
@@ -949,7 +950,7 @@ TEST_CASE("TimeEventManagerQueryModifyAndStop")
     CHECK(first_id != 0);
     CHECK(second_id != 0);
     CHECK(first_id != second_id);
-    CHECK(cr->HasTimeEvents());
+    CHECK(server->TimeEventMngr.HasTimeEvents(cr));
 
     // A zero delay is clamped up to the minimum repeat time rather than firing in the past
     uint32_t immediate_id {start_event({}, {})};
@@ -969,13 +970,12 @@ TEST_CASE("TimeEventManagerQueryModifyAndStop")
     server->TimeEventMngr.ModifyTimeEvent(cr, unknown_func_name, 0, std::nullopt, vector<any_t> {new_data});
 
     {
-        auto time_events {cr->GetTimeEvents()};
-        REQUIRE(time_events);
-        REQUIRE(time_events->size() == 3);
+        auto time_events {server->TimeEventMngr.GetTimeEvents(cr)};
+        REQUIRE(time_events.size() == 3);
 
         bool second_seen {false};
 
-        for (const auto& te : *time_events) {
+        for (const auto& te : time_events) {
             if (te->Id == second_id) {
                 second_seen = true;
                 CHECK(te->RepeatDuration == timespan {std::chrono::seconds {30}});
@@ -992,10 +992,10 @@ TEST_CASE("TimeEventManagerQueryModifyAndStop")
     // Modifying by function name with a zero repeat leaves the fire time alone and only swaps data
     server->TimeEventMngr.ModifyTimeEvent(cr, timer_func_name, 0, std::nullopt, vector<any_t> {new_data});
     {
-        auto time_events {cr->GetTimeEvents()};
-        REQUIRE(time_events);
+        auto time_events {server->TimeEventMngr.GetTimeEvents(cr)};
+        REQUIRE(!time_events.empty());
 
-        for (const auto& te : *time_events) {
+        for (const auto& te : time_events) {
             CHECK(te->Data.size() == 1);
         }
     }
@@ -1011,7 +1011,7 @@ TEST_CASE("TimeEventManagerQueryModifyAndStop")
 
     server->TimeEventMngr.StopTimeEvent(cr, timer_func_name, 0);
     CHECK(server->TimeEventMngr.CountTimeEvent(cr, timer_func_name, 0) == 0);
-    CHECK_FALSE(cr->HasTimeEvents());
+    CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
 
     server->CrMngr.DestroyCritter(cr);
 
@@ -1178,10 +1178,10 @@ TEST_CASE("TimeEventManagerCollectsReadyEventsAndNotifiesDispatcher")
 
     // Backdate one event instead of waiting on the frame clock, so readiness is deterministic
     {
-        auto time_events {cr->GetTimeEvents()};
-        REQUIRE(time_events);
+        auto time_events {server->TimeEventMngr.GetTimeEvents(cr)};
+        REQUIRE(!time_events.empty());
 
-        for (auto& te : *time_events) {
+        for (auto& te : time_events) {
             if (te->Id == ready_id) {
                 te->FireTime = nanotime {};
             }
@@ -1211,7 +1211,7 @@ TEST_CASE("TimeEventManagerCollectsReadyEventsAndNotifiesDispatcher")
 
     // Clearing drops every pending event across all polled entities
     server->TimeEventMngr.ClearTimeEvents();
-    CHECK_FALSE(cr->HasTimeEvents());
+    CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
 
     optional<timespan> time_until_next_after_clear {};
     CHECK(server->TimeEventMngr.CollectReadyTimeEvents(time_until_next_after_clear).empty());
@@ -1257,7 +1257,7 @@ TEST_CASE("DestroyingEntityRejectsNewTimeEvents")
     CHECK(finish_called);
     CHECK(timer_func_resolved);
     CHECK(rejection.find("Cannot start a time event for an entity that is being destroyed") != string::npos);
-    CHECK_FALSE(cr->HasTimeEvents());
+    CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
 }
 
 FO_END_NAMESPACE

@@ -110,11 +110,9 @@ static auto MakeUdpTransportOptions(const ServerNetworkSettings& settings) -> Ud
 }
 
 NetworkServerConnection_UdpSockets::NetworkServerConnection_UdpSockets(ptr<ServerNetworkSettings> settings, string host, uint16_t port, uint32_t session_id) :
-    NetworkServerConnection(settings),
+    NetworkServerConnection(settings, {.Host = std::move(host), .Port = port}),
     _channel(MakeUdpTransportOptions(*settings))
 {
-    _host = std::move(host);
-    _port = port;
     _channel.SetSessionId(session_id);
 }
 
@@ -165,14 +163,14 @@ void NetworkServerConnection_UdpSockets::TickSend(udp_socket& socket, nanotime n
         return;
     }
 
-    if (_sendRequested) {
+    // The request ends before the data is taken, so a dispatch that comes meanwhile brings the next tick back here
+    if (_sendRequested.exchange(false)) {
+        auto retry_guard {scope_fail([this]() noexcept { _sendRequested = true; })};
         auto buf {SendCallback()};
 
         if (!buf.empty()) {
             _pendingOutput.insert(_pendingOutput.end(), buf.begin(), buf.end());
         }
-
-        _sendRequested = false;
     }
 
     if (!_pendingOutput.empty() || _channel.NeedSend(now)) {
@@ -235,6 +233,14 @@ NetworkServer_UdpSockets::NetworkServer_UdpSockets(ptr<ServerNetworkSettings> se
 
 NetworkServer_UdpSockets::~NetworkServer_UdpSockets()
 {
+    // The thread works with the fields of the server, so a server that nobody has shut down stops it here
+    safe_call([this] {
+        if (_runThread.joinable()) {
+            _stopped = true;
+            _runThread.join();
+        }
+    });
+
     crypto::wipe(_cookieSecret);
 }
 

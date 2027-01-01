@@ -128,8 +128,8 @@ TEST_CASE("NetworkClientInterthreadSendReceiveAndDisconnect")
     vector<uint8_t> server_received {};
     size_t client_disconnect_count {0};
 
-    REQUIRE(AddInterthreadListener(port, [&](InterthreadDataCallback client_receive) -> InterthreadDataCallback {
-        server_send_to_client = std::move(client_receive);
+    REQUIRE(AddInterthreadListener(port, [&](InterthreadClientEnd client) -> InterthreadDataCallback {
+        server_send_to_client = std::move(client.Receive);
 
         return [&](const_span<uint8_t> buf) {
             if (buf.empty()) {
@@ -186,8 +186,8 @@ TEST_CASE("NetworkClientInterthreadHandlesServerDisconnect")
 
     InterthreadDataCallback server_send_to_client {};
 
-    REQUIRE(AddInterthreadListener(port, [&](InterthreadDataCallback client_receive) -> InterthreadDataCallback {
-        server_send_to_client = std::move(client_receive);
+    REQUIRE(AddInterthreadListener(port, [&](InterthreadClientEnd client) -> InterthreadDataCallback {
+        server_send_to_client = std::move(client.Receive);
 
         return [](const_span<uint8_t>) { };
     }));
@@ -340,7 +340,7 @@ TEST_CASE("ClientConnectionRequiredInterthreadUsesAvailableListener")
 
     size_t accept_count {0};
 
-    REQUIRE(AddInterthreadListener(port, [&](InterthreadDataCallback) -> InterthreadDataCallback {
+    REQUIRE(AddInterthreadListener(port, [&](InterthreadClientEnd) -> InterthreadDataCallback {
         accept_count++;
 
         return [](const_span<uint8_t>) { };
@@ -438,8 +438,8 @@ TEST_CASE("ClientConnectionDisconnectsOnMalformedCompressedInput")
     InterthreadDataCallback server_send_to_client {};
     size_t client_disconnect_count {0};
 
-    REQUIRE(AddInterthreadListener(port, [&](InterthreadDataCallback client_receive) -> InterthreadDataCallback {
-        server_send_to_client = std::move(client_receive);
+    REQUIRE(AddInterthreadListener(port, [&](InterthreadClientEnd client) -> InterthreadDataCallback {
+        server_send_to_client = std::move(client.Receive);
 
         return [&](const_span<uint8_t> buf) {
             if (buf.empty()) {
@@ -747,6 +747,67 @@ TEST_CASE("NetworkServerUdpRequiresAValidCookieBeforeAdmission")
     CHECK(accepted_connections.load() == 1);
 }
 
+// The thread works with the sessions of the server, so a server that nobody has shut down waits for it all the same
+TEST_CASE("NetworkServerUdpThatNobodyShutsDownWaitsForItsThread")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto server_settings {MakeClientNetworkSettings()};
+    std::promise<void> entered_promise {};
+    auto entered {entered_promise.get_future()};
+    std::atomic_bool left {};
+    uint16_t port {0};
+    string startup_error {};
+    unique_nptr<NetworkServer> server {};
+
+    // The server goes while its thread is still in here
+    auto accept {[&](shared_ptr<NetworkServerConnection>) {
+        entered_promise.set_value();
+        std::this_thread::sleep_for(std::chrono::milliseconds {200});
+        left = true;
+    }};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestClientPort.fetch_add(1);
+        BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
+
+        try {
+            server = NetworkServer::StartUdpSocketsServer(&server_settings, accept);
+        }
+        catch (const std::exception& ex) {
+            startup_error = ex.what();
+        }
+    }
+
+    CAPTURE(startup_error);
+    REQUIRE(server);
+
+    udp_socket client_socket {};
+    REQUIRE(client_socket.bind("127.0.0.1", 0, false));
+
+    constexpr uint32_t client_salt {0xDEADBEEFU};
+    auto initial_connect {MakeUdpConnectPacket(client_salt)};
+    REQUIRE(client_socket.send_to("127.0.0.1", port, initial_connect) == numeric_cast<int32_t>(initial_connect.size()));
+    REQUIRE(client_socket.can_read(std::chrono::seconds {2}));
+
+    array<uint8_t, 256> packet_buffer {};
+    string host {};
+    uint16_t source_port {0};
+    int32_t received {client_socket.receive_from(packet_buffer, host, source_port)};
+    REQUIRE(received > 0);
+
+    UdpPacketInfo challenge {};
+    REQUIRE(TryParseUdpPacket(make_const_span(packet_buffer.data(), numeric_cast<size_t>(received)), challenge));
+    REQUIRE(challenge.Type == UdpPacketType::Challenge);
+
+    auto validated_connect {MakeUdpConnectPacket(client_salt, challenge.Payload)};
+    REQUIRE(client_socket.send_to("127.0.0.1", port, validated_connect) == numeric_cast<int32_t>(validated_connect.size()));
+    REQUIRE(entered.wait_for(std::chrono::seconds {5}) == std::future_status::ready);
+
+    server.reset();
+    CHECK(left);
+}
+
 TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")
 {
     REQUIRE(net_sockets::startup());
@@ -815,6 +876,70 @@ TEST_CASE("NetworkClientUdpSocketsTalksToARealServer")
 
     conn->Disconnect();
     CHECK_FALSE(conn->IsConnected());
+}
+
+// The sender gets new data right after it has answered that there is none, and nobody dispatches the connection again
+TEST_CASE("NetworkServerUdpSendsDataThatComesWhileTheSenderIsAsked")
+{
+    REQUIRE(net_sockets::startup());
+
+    auto server_settings {MakeClientNetworkSettings()};
+    auto client_settings {MakeClientNetworkSettings()};
+    std::atomic_int asked_count {};
+    uint16_t port {0};
+    unique_nptr<NetworkServer> server {};
+
+    for (int32_t attempt {0}; attempt != 64 && !server; ++attempt) {
+        port = TestClientPort.fetch_add(1);
+        BakerTests::OverrideSetting(server_settings.Network.ServerPort, port);
+
+        try {
+            server = NetworkServer::StartUdpSocketsServer(&server_settings, [&asked_count](shared_ptr<NetworkServerConnection> conn) {
+                ptr<NetworkServerConnection> connection {conn.get()};
+
+                conn->SetAsyncCallbacks(
+                    [&asked_count, connection]() mutable -> vector<uint8_t> {
+                        switch (asked_count.fetch_add(1)) {
+                        case 0:
+                            connection->Dispatch();
+                            return {};
+                        case 1:
+                            return {1, 2, 3};
+                        default:
+                            return {};
+                        }
+                    },
+                    [](const_span<uint8_t>) {}, []() {});
+            });
+        }
+        catch (const NetworkServerException& ex) {
+            UNSCOPED_INFO(ex.what());
+        }
+    }
+
+    REQUIRE(server);
+
+    auto shutdown_server {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+
+    BakerTests::OverrideSetting(client_settings.ClientNetwork.ServerHost, string {"127.0.0.1"});
+    BakerTests::OverrideSetting(client_settings.Network.ServerPort, port);
+
+    auto conn {NetworkClientConnection::CreateUdpSocketsConnection(&client_settings)};
+    vector<uint8_t> received {};
+
+    for (int32_t i {0}; i < 800 && received.empty(); i++) {
+        if (conn->CheckStatus(false)) {
+            const_span<uint8_t> data {conn->ReceiveData()};
+            received.assign(data.begin(), data.end());
+        }
+        else {
+            std::this_thread::sleep_for(std::chrono::milliseconds {10});
+        }
+    }
+
+    CHECK(received == vector<uint8_t>({1, 2, 3}));
+
+    conn->Disconnect();
 }
 
 FO_END_NAMESPACE

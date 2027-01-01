@@ -35,10 +35,10 @@ public:
     static auto Create(ptr<AngelScript::asITypeInfo> ti, int32_t length, ptr<void> def_val) -> refcount_ptr<ScriptArray>;
     static auto Create(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list) -> refcount_ptr<ScriptArray>;
 
+    ScriptArray(const ScriptArray&) = delete;
     ScriptArray(ScriptArray&&) noexcept = delete;
+    auto operator=(const ScriptArray&) -> ScriptArray& = delete;
     auto operator=(ScriptArray&&) noexcept -> ScriptArray& = delete;
-
-    auto operator=(const ScriptArray& other) -> ScriptArray&;
 
     [[nodiscard]] auto GetArrayObjectType() -> ptr<AngelScript::asITypeInfo>;
     [[nodiscard]] auto GetArrayObjectType() const -> ptr<const AngelScript::asITypeInfo>;
@@ -77,6 +77,8 @@ public:
     void AddRef() const;
     void Release() const;
 
+    // Runs script code, because classes of scripts copy their objects themselves
+    void CopyFrom(const ScriptArray& other);
     void Reserve(int32_t max_elements);
     void Resize(int32_t num_elements);
     void SetValue(int32_t index, ptr<void> value);
@@ -107,7 +109,6 @@ private:
     explicit ScriptArray(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list);
     explicit ScriptArray(int32_t length, ptr<AngelScript::asITypeInfo> ti);
     explicit ScriptArray(int32_t length, ptr<void> def_val, ptr<AngelScript::asITypeInfo> ti);
-    explicit ScriptArray(const ScriptArray& other);
     ~ScriptArray();
 
     auto GetArrayItemPointer(int32_t index) -> ptr<void>;

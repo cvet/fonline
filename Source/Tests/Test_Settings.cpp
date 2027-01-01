@@ -2414,6 +2414,69 @@ TEST_CASE("GameSettingsApply")
     }
 }
 
+// Scripts of a multi-threaded server write settings while its other jobs read them
+TEST_CASE("RuntimeSettingsMayChangeWhileOtherThreadsReadThem")
+{
+    static constexpr int32_t READER_COUNT {4};
+    static constexpr int32_t CHANGE_COUNT {20000};
+    static constexpr int32_t ADDED_COUNT {2000};
+
+    GlobalSettings settings {false};
+    settings.SetRuntimeSetting("Race.Value", string(64, 'a'));
+    REQUIRE(settings.GetCustomSettingsGeneration() == 1);
+
+    std::atomic_bool stopped {};
+    std::atomic<size_t> torn_count {};
+    std::atomic<size_t> read_count {};
+    vector<std::thread> readers {};
+
+    for (int32_t reader {0}; reader != READER_COUNT; ++reader) {
+        readers.emplace_back([&] {
+            uint64_t last_generation {};
+
+            while (!stopped) {
+                uint64_t generation {settings.GetCustomSettingsGeneration()};
+                string value {settings.GetRuntimeSetting("Race.Value")};
+                optional<any_t> found {settings.FindCustomSetting("Race.Value")};
+
+                // Every written value repeats one letter
+                bool is_whole {value.size() >= 64 && std::ranges::all_of(value, [&value](char ch) { return ch == value.front(); })};
+                bool is_found_whole {found && found->size() >= 64 && std::ranges::all_of(*found, [&found](char ch) { return ch == found->front(); })};
+
+                if (!is_whole || !is_found_whole || generation < last_generation) {
+                    ++torn_count;
+                }
+
+                last_generation = generation;
+                ++read_count;
+            }
+        });
+    }
+
+    // New names move the entries of the map, new values move the text of an entry
+    for (int32_t i {0}; i != CHANGE_COUNT; ++i) {
+        settings.SetRuntimeSetting("Race.Value", string(numeric_cast<size_t>(64 + i % 64), numeric_cast<char>('a' + i % 26)));
+
+        if (i < ADDED_COUNT) {
+            settings.SetRuntimeSetting(strex("Race.Added{}", i).str(), "1");
+        }
+    }
+
+    while (read_count < READER_COUNT) {
+        std::this_thread::yield();
+    }
+
+    stopped = true;
+
+    for (auto& reader : readers) {
+        reader.join();
+    }
+
+    CHECK(torn_count == 0);
+    CHECK(settings.GetCustomSettingsGeneration() == 1 + CHANGE_COUNT + ADDED_COUNT);
+    CHECK(settings.CollectSettingTexts().count("Race.Added0") == 1);
+}
+
 TEST_CASE("CommandLineSettingsReplay")
 {
     SECTION("OwnedOperationsSurviveSourceBuffersAndReplay")

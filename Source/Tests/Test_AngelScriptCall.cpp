@@ -307,6 +307,131 @@ namespace CallTest
         values[3] = 9;
         return values;
     }
+
+    // The component handle points at the probe itself and has to keep it as the parameter does
+    [[Async]]
+    void HoldProbeComponent(CallReturnProbe probe)
+    {
+        CallReturnProbeMarkerComponent marker = probe.Marker;
+        Yield(1);
+        marker.Step = marker.Step + 5;
+
+        if (probe.Marker.Step != 5) {
+            throw("Component handle lost its object");
+        }
+    }
+
+    void FailOnce()
+    {
+        throw("Failure without a suspension");
+    }
+
+    [[Async]]
+    void ResumeAndFail()
+    {
+        Yield(1);
+        throw("Failure after a suspension");
+    }
+
+    void StartResumeAndFail()
+    {
+        Invoke("CallTest::ResumeAndFail");
+    }
+
+    int ResumeUnderCaller()
+    {
+        int before = GetContextExceptionCount();
+        Invoke("CallTest::ResumeAndFail");
+        Invoke("CallTestProbe::Reach");
+        return GetContextExceptionCount() - before;
+    }
+
+    [[Async]]
+    void ResumedCaller()
+    {
+        Yield(1);
+        Invoke("CallTest::FailOnce");
+        Invoke("CallTest::ResumeAndFail");
+    }
+
+    void StartResumedCaller()
+    {
+        Invoke("CallTest::ResumedCaller");
+    }
+
+    // Every link is made by the resumed link before it
+    [[Async]]
+    void ChainLink(int left)
+    {
+        Yield(1);
+
+        if (left == 0) {
+            throw("Failure at the end of a chain");
+        }
+
+        Invoke("CallTest::ChainLink", left - 1);
+    }
+
+    // A call with a result asks for a resume here and cannot wait for it
+    [[Async]]
+    int YieldWithResult()
+    {
+        Invoke("CallTestProbe::Reach");
+        Yield(1);
+        return 1;
+    }
+
+    [[Async]]
+    void SuspendOnce()
+    {
+        Invoke("CallTestProbe::Reach");
+        Yield(1);
+    }
+
+    class YieldingKey
+    {
+        [[Async]]
+        int opCmp(const YieldingKey? other) const
+        {
+            Yield(0);
+            return 0;
+        }
+    }
+
+    int SortYieldingKeys()
+    {
+        YieldingKey first = YieldingKey();
+        YieldingKey second = YieldingKey();
+        YieldingKey?[] keys = {first, second};
+        keys.sortAsc();
+        return keys.length();
+    }
+
+    int CountExceptionsOfCall()
+    {
+        return GetContextExceptionCount();
+    }
+
+    int CountNestedFailure()
+    {
+        Invoke("CallTest::FailOnce");
+        return GetContextExceptionCount();
+    }
+
+    class FailingOwner
+    {
+        ~FailingOwner()
+        {
+            Invoke("CallTest::FailOnce");
+            Invoke("CallTestProbe::Reach");
+        }
+    }
+
+    void FailWithOwner()
+    {
+        FailingOwner owner = FailingOwner();
+        throw("Failure that leaves an object behind");
+    }
 }
 )"},
                 },
@@ -322,7 +447,7 @@ namespace CallTest
         static auto MakeResources() -> FileSystem
         {
             auto metadata_blob {BakerTests::MakeMetadataBlob({
-                {"RefType", {{"CallReturnProbe", "Value", "int32", "0"}}},
+                {"RefType", {{"CallReturnProbe", "Value", "int32", "0", "Marker", "bool", "1", "Component", "Marker.Step", "int32", "0"}}},
             })};
 
             auto compiler_resources_source {safe_alloc::make_unique<BakerTests::MemoryDataSource>("CallTestCompilerResources")};
@@ -362,6 +487,122 @@ namespace CallTest
         static auto MakeServerEngine(GlobalSettings& settings) -> refcount_ptr<ServerEngine>
         {
             return safe_alloc::make_refcounted<ServerEngine>(&settings, MakeResources());
+        }
+
+        // Keeps the resumes of suspended calls until the test runs them, on its own thread or on another one
+        class ResumeQueue final
+        {
+        public:
+            explicit ResumeQueue(ptr<ServerEngine> server) :
+                _contextManager {GetScriptBackend(ptr<BaseEngine>(server))->GetContextMngr()}
+            {
+                _contextManager->SetDelayedScheduler([this](timespan, function<void()> body) {
+                    scoped_lock locker {_locker};
+
+                    _resumes.emplace_back(std::move(body));
+                });
+            }
+            ResumeQueue(const ResumeQueue&) = delete;
+            ResumeQueue(ResumeQueue&&) noexcept = delete;
+            auto operator=(const ResumeQueue&) = delete;
+            auto operator=(ResumeQueue&&) noexcept = delete;
+            ~ResumeQueue() { _contextManager->SetDelayedScheduler({}); }
+
+            [[nodiscard]] auto GetCount() const -> size_t
+            {
+                scoped_lock locker {_locker};
+
+                return _resumes.size();
+            }
+
+            void ResumeNext() { TakeNext()(); }
+            void ResumeNextOnOtherThread() { run_thread("ScriptCallResume", TakeNext()).join(); }
+
+        private:
+            auto TakeNext() -> function<void()>
+            {
+                scoped_lock locker {_locker};
+                FO_VERIFY_AND_THROW(!_resumes.empty(), "No suspended call waits for a resume");
+
+                auto resume {std::move(_resumes.front())};
+                _resumes.erase(_resumes.begin());
+                return resume;
+            }
+
+            ptr<AngelScriptContextManager> _contextManager;
+            mutable mutex _locker {};
+            vector<function<void()>> _resumes FO_TSA_GUARDED_BY(_locker) {};
+        };
+
+        // Collects the exceptions that any thread reports, each with the text of its trace
+        class FailureLog final
+        {
+        public:
+            FailureLog() :
+                _prevCallback {exceptions::get_callback()}
+            {
+                exceptions::set_callback([this](string_view message, const stack_trace::catched_data& st, bool) {
+                    string trace {stack_trace::format(st)};
+                    scoped_lock locker {_locker};
+
+                    _reports.emplace_back(string {message}, std::move(trace));
+                });
+            }
+            FailureLog(const FailureLog&) = delete;
+            FailureLog(FailureLog&&) noexcept = delete;
+            auto operator=(const FailureLog&) = delete;
+            auto operator=(FailureLog&&) noexcept = delete;
+            ~FailureLog() { exceptions::set_callback(std::move(_prevCallback)); }
+
+            // The trace of the last report with this text in its message, nothing without such a report
+            [[nodiscard]] auto GetTrace(string_view message_part) const -> string
+            {
+                scoped_lock locker {_locker};
+
+                for (const auto& [message, trace] : _reports | std::views::reverse) {
+                    if (message.find(message_part) != string::npos) {
+                        return trace;
+                    }
+                }
+
+                return {};
+            }
+
+        private:
+            exceptions::callback _prevCallback;
+            mutable mutex _locker {};
+            vector<pair<string, string>> _reports FO_TSA_GUARDED_BY(_locker) {};
+        };
+
+        // Whether the trace lists these script functions in this order, the innermost one first
+        static auto HasScriptFrames(string_view trace, std::initializer_list<string_view> names) -> bool
+        {
+            size_t pos {0};
+
+            for (string_view name : names) {
+                string frame_text {strex(" {}(", name).str()};
+                pos = trace.find(frame_text, pos);
+
+                if (pos == string_view::npos) {
+                    return false;
+                }
+
+                pos += frame_text.length();
+            }
+
+            return true;
+        }
+
+        static auto CountScriptFrames(string_view trace) -> size_t
+        {
+            constexpr string_view FRAME_MARK {"- [Script] "};
+            size_t count {0};
+
+            for (size_t pos {trace.find(FRAME_MARK)}; pos != string_view::npos; pos = trace.find(FRAME_MARK, pos + FRAME_MARK.length())) {
+                count++;
+            }
+
+            return count;
         }
     }
 }
@@ -460,7 +701,7 @@ TEST_CASE("AngelScriptCallShapes")
     {
         auto candidates {server->FindFuncCandidates(fn("CallTest::MakeManagedReturnProbe"))};
         REQUIRE(candidates.size() == 1);
-        ptr<ScriptFuncDesc> func_desc {candidates.front()};
+        ptr<const ScriptFuncDesc> func_desc {candidates.front()};
         REQUIRE(func_desc->Call);
 
         ManagedCallDataAccessor accessor {};
@@ -554,10 +795,9 @@ TEST_CASE("AngelScriptTimeEventWaitsForContextCompletion", "[scripting][time-eve
     REQUIRE(start);
     REQUIRE(start.Call());
     uint32_t id {start.GetResult()};
-    auto events {server->GetTimeEvents()};
-    REQUIRE(events);
-    REQUIRE(events->size() == 1);
-    auto event {events->front()};
+    auto events {server->TimeEventMngr.GetTimeEvents(server)};
+    REQUIRE(events.size() == 1);
+    auto event {events.front()};
     event->FireTime = server->GameTime.GetFrameTime();
     CHECK_FALSE(server->TimeEventMngr.FireAndAdvance(server, id).has_value());
     REQUIRE(resume);
@@ -604,6 +844,355 @@ TEST_CASE("AngelScriptTimeEventWaitsForContextCompletion", "[scripting][time-eve
     }
 
     CHECK(scheduled_contexts == 1);
+}
+
+TEST_CASE("AngelScriptResumedCallIsDetachedFromItsCallers", "[scripting]")
+{
+    function<void()> on_probe {};
+    ScriptFuncDesc probe {};
+    auto settings {CallTestRig::MakeSettings()};
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+
+    probe.Name = fn("CallTestProbe::Reach");
+    probe.Call = [&on_probe](FuncCallData&) { on_probe(); };
+    server->AddGlobalScriptFunc(&probe);
+
+    CallTestRig::ResumeQueue resumes {server};
+    CallTestRig::FailureLog failures {};
+
+    SECTION("CallerHasEnded")
+    {
+        auto start {server->FindFunc<void>(fn("CallTest::StartResumeAndFail"))};
+        REQUIRE(start);
+        REQUIRE(start.Call());
+        REQUIRE(resumes.GetCount() == 1);
+        resumes.ResumeNextOnOtherThread();
+
+        string trace {failures.GetTrace("Failure after a suspension")};
+        INFO(trace);
+        CHECK(CallTestRig::HasScriptFrames(trace, {"ResumeAndFail", "StartResumeAndFail"}));
+    }
+
+    SECTION("CallerStillRuns")
+    {
+        on_probe = [&resumes] { resumes.ResumeNextOnOtherThread(); };
+
+        auto run {server->FindFunc<int32_t>(fn("CallTest::ResumeUnderCaller"))};
+        REQUIRE(run);
+        REQUIRE(run.Call());
+
+        string trace {failures.GetTrace("Failure after a suspension")};
+        INFO(trace);
+        CHECK(CallTestRig::HasScriptFrames(trace, {"ResumeAndFail", "ResumeUnderCaller"}));
+
+        // The other thread counts the failure for the resumed call alone and leaves the running caller as it is
+        CHECK(run.GetResult() == 0);
+    }
+
+    SECTION("CallerWasResumedItself")
+    {
+        auto start {server->FindFunc<void>(fn("CallTest::StartResumedCaller"))};
+        REQUIRE(start);
+        REQUIRE(start.Call());
+        REQUIRE(resumes.GetCount() == 1);
+        resumes.ResumeNextOnOtherThread();
+
+        string direct_trace {failures.GetTrace("Failure without a suspension")};
+        INFO(direct_trace);
+        CHECK(CallTestRig::HasScriptFrames(direct_trace, {"FailOnce", "ResumedCaller", "StartResumedCaller"}));
+
+        REQUIRE(resumes.GetCount() == 1);
+        resumes.ResumeNextOnOtherThread();
+
+        string resumed_trace {failures.GetTrace("Failure after a suspension")};
+        INFO(resumed_trace);
+        CHECK(CallTestRig::HasScriptFrames(resumed_trace, {"ResumeAndFail", "ResumedCaller", "StartResumedCaller"}));
+    }
+
+    SECTION("ChainOfResumedCalls")
+    {
+        constexpr int32_t CHAIN_LENGTH {100};
+
+        auto start {server->FindFunc<void, int32_t>(fn("CallTest::ChainLink"))};
+        REQUIRE(start);
+        REQUIRE(start.Call(CHAIN_LENGTH));
+
+        for (int32_t i {0}; i <= CHAIN_LENGTH; i++) {
+            REQUIRE(resumes.GetCount() == 1);
+            resumes.ResumeNext();
+        }
+
+        CHECK(resumes.GetCount() == 0);
+
+        // The text of the callers goes along the chain without growing with it
+        string trace {failures.GetTrace("Failure at the end of a chain")};
+        size_t frame_count {CallTestRig::CountScriptFrames(trace)};
+        INFO(trace);
+        CHECK(frame_count > 1);
+        CHECK(frame_count < numeric_cast<size_t>(CHAIN_LENGTH));
+    }
+}
+
+TEST_CASE("AngelScriptReusedContextStartsClean", "[scripting]")
+{
+    function<void()> on_probe {};
+    ScriptFuncDesc probe {};
+    auto settings {CallTestRig::MakeSettings()};
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
+
+    probe.Name = fn("CallTestProbe::Reach");
+    probe.Call = [&on_probe](FuncCallData&) { on_probe(); };
+    server->AddGlobalScriptFunc(&probe);
+
+    CallTestRig::ResumeQueue resumes {server};
+    CallTestRig::FailureLog failures {};
+
+    SECTION("ResumeOfCallThatCouldNotYield")
+    {
+        vector<nptr<AngelScript::asIScriptContext>> contexts {};
+        on_probe = [&contexts] { contexts.emplace_back(AngelScript::asGetActiveContext()); };
+
+        auto refused {server->FindFunc<int32_t>(fn("CallTest::YieldWithResult"))};
+        REQUIRE(refused);
+        CHECK_FALSE(refused.Call());
+        CHECK_FALSE(failures.GetTrace("Can't yield current routine").empty());
+        REQUIRE(resumes.GetCount() == 1);
+
+        int32_t completions {0};
+        bool completed_successfully {false};
+        auto completion {[&](bool success) {
+            completions++;
+            completed_successfully = success;
+        }};
+
+        auto suspend {server->FindFunc<void>(fn("CallTest::SuspendOnce"))};
+        REQUIRE(suspend);
+        REQUIRE(suspend.CallWithCompletion(completion));
+        REQUIRE(contexts.size() == 2);
+        REQUIRE(contexts.front() == contexts.back());
+        REQUIRE(resumes.GetCount() == 2);
+
+        // The first resume belongs to the call that has ended, not to the one that got its context
+        resumes.ResumeNext();
+        CHECK(completions == 0);
+
+        resumes.ResumeNext();
+        CHECK(completions == 1);
+        CHECK(completed_successfully);
+    }
+
+    // The library goes on right after a comparison, so there is nobody to wait for the end of it
+    SECTION("YieldInsideAComparison")
+    {
+        auto sort {server->FindFunc<int32_t>(fn("CallTest::SortYieldingKeys"))};
+        REQUIRE(sort);
+        REQUIRE(sort.Call());
+        CHECK(sort.GetResult() == 2);
+        CHECK(resumes.GetCount() == 0);
+        CHECK_FALSE(failures.GetTrace("Can't yield in a comparison or a destructor").empty());
+    }
+
+    SECTION("RefusalOfTheScheduler")
+    {
+        auto context_mngr {GetScriptBackend(ptr<BaseEngine>(server.get()))->GetContextMngr()};
+        size_t suspended_contexts {context_mngr->GetDiagnostics().SuspendedContexts};
+        size_t busy_contexts {context_mngr->GetDiagnostics().BusyContexts};
+        context_mngr->SetDelayedScheduler([](timespan, function<void()>) { throw GenericException("Deliberate refusal of a scheduler"); });
+        on_probe = [] { };
+
+        auto suspend {server->FindFunc<void>(fn("CallTest::SuspendOnce"))};
+        REQUIRE(suspend);
+        CHECK_FALSE(suspend.Call());
+        CHECK_FALSE(failures.GetTrace("Deliberate refusal of a scheduler").empty());
+
+        // The call has failed and does not wait for a resume that nobody makes
+        CHECK(context_mngr->GetDiagnostics().SuspendedContexts == suspended_contexts);
+        CHECK(context_mngr->GetDiagnostics().BusyContexts == busy_contexts);
+    }
+
+    SECTION("ExceptionCount")
+    {
+        auto fail {server->FindFunc<void>(fn("CallTest::FailOnce"))};
+        REQUIRE(fail);
+        CHECK_FALSE(fail.Call());
+
+        auto count {server->FindFunc<int32_t>(fn("CallTest::CountExceptionsOfCall"))};
+        REQUIRE(count);
+        REQUIRE(count.Call());
+        CHECK(count.GetResult() == 0);
+
+        auto count_nested {server->FindFunc<int32_t>(fn("CallTest::CountNestedFailure"))};
+        REQUIRE(count_nested);
+        REQUIRE(count_nested.Call());
+        CHECK(count_nested.GetResult() == 1);
+    }
+}
+
+TEST_CASE("AngelScriptLibraryContextCanMakeCalls", "[scripting]")
+{
+    bool with_debugger {GENERATE(false, true)};
+    CAPTURE(with_debugger);
+
+    int32_t probe_calls {0};
+    ScriptFuncDesc probe {};
+    auto settings {CallTestRig::MakeSettings()};
+    BakerTests::OverrideSetting(settings.AngelScript.DebuggerEnabled, with_debugger);
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    probe.Name = server->Hashes.to_hashed_string("CallTestProbe::Reach");
+    probe.Call = [&probe_calls](FuncCallData&) { probe_calls++; };
+    server->AddGlobalScriptFunc(&probe);
+
+    nptr<AngelScript::asIScriptEngine> as_engine {};
+
+    {
+        auto context_mngr {GetScriptBackend(ptr<BaseEngine>(server.get()))->GetContextMngr()};
+        REQUIRE(context_mngr);
+        auto ctx {context_mngr->RequestContext()};
+        as_engine = ctx->GetEngine();
+        context_mngr->ReturnContext(ctx, context_mngr->GetContextGeneration(ctx));
+    }
+
+    REQUIRE(as_engine);
+    nptr<AngelScript::asIScriptModule> script_module {as_engine->GetModuleByIndex(0)};
+    REQUIRE(script_module);
+    nptr<AngelScript::asITypeInfo> owner_type {script_module->GetTypeInfoByDecl("CallTest::FailingOwner")};
+    REQUIRE(owner_type);
+    nptr<void> owner {as_engine->CreateScriptObject(owner_type.get())};
+    REQUIRE(owner);
+
+    CallTestRig::FailureLog failures {};
+
+    // No call is around the destructor, so the library runs it in a context of its own that has no data of the engine
+    as_engine->ReleaseScriptObject(owner.get(), owner_type.get());
+
+    string trace {failures.GetTrace("Failure without a suspension")};
+    INFO(trace);
+    CHECK(CallTestRig::HasScriptFrames(trace, {"FailOnce"}));
+    CHECK(probe_calls == 1);
+
+    // Neither the exception count nor the debugger may ask that context for the data it does not have
+    string refusal {failures.GetTrace("extended")};
+    INFO(refusal);
+    CHECK(refusal.empty());
+
+    nptr<AngelScript::asIScriptContext> left_active {AngelScript::asGetActiveContext()};
+    CHECK_FALSE(left_active);
+}
+
+// A failed call leaves its objects to the cleanup of its context, and their destructors may call scripts again
+TEST_CASE("AngelScriptFailedCallMayLeaveObjectsThatCallScripts", "[scripting]")
+{
+    int32_t probe_calls {0};
+    ScriptFuncDesc probe {};
+    auto settings {CallTestRig::MakeSettings()};
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    probe.Name = server->Hashes.to_hashed_string("CallTestProbe::Reach");
+    probe.Call = [&probe_calls](FuncCallData&) { probe_calls++; };
+    server->AddGlobalScriptFunc(&probe);
+
+    auto fail_with_owner {server->FindFunc<void>(server->Hashes.to_hashed_string("CallTest::FailWithOwner"))};
+    auto count_exceptions {server->FindFunc<int32_t>(server->Hashes.to_hashed_string("CallTest::CountExceptionsOfCall"))};
+    REQUIRE(fail_with_owner);
+    REQUIRE(count_exceptions);
+
+    CallTestRig::FailureLog failures {};
+
+    CHECK_FALSE(fail_with_owner.Call());
+    CHECK_FALSE(failures.GetTrace("Failure that leaves an object behind").empty());
+    CHECK_FALSE(failures.GetTrace("Failure without a suspension").empty());
+    CHECK(probe_calls == 1);
+
+    // The context of the failed call is back in the pool and serves the next one
+    REQUIRE(count_exceptions.Call());
+    CHECK(count_exceptions.GetResult() == 0);
+}
+
+TEST_CASE("AngelScriptRefTypeComponentHandleKeepsItsObject", "[scripting]")
+{
+    auto settings {CallTestRig::MakeSettings()};
+    auto server {CallTestRig::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {CallTestRig::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    CallTestRig::ResumeQueue resumes {server};
+
+    auto call_script {[&server](string_view func_name, FuncCallData& call) {
+        auto candidates {server->FindFuncCandidates(server->Hashes.to_hashed_string(func_name))};
+        REQUIRE(candidates.size() == 1);
+        candidates.front()->Call(call);
+    }};
+
+    ManagedCallDataAccessor accessor {};
+    refcount_nptr<DynamicRefTypeInstance> probe {};
+
+    {
+        DynamicRefTypeInstance* return_handle {nullptr};
+        FuncCallData call {.Accessor = &accessor, .RetData = make_nptr(&return_handle).void_cast()};
+        call_script("CallTest::MakeManagedReturnProbe", call);
+
+        nptr<DynamicRefTypeInstance> returned {return_handle};
+        REQUIRE(returned);
+        probe = refcount_nptr<DynamicRefTypeInstance>::from_addref(returned.get_no_const());
+    }
+
+    REQUIRE(probe->get_refcount() == 1);
+
+    int32_t completions {0};
+    bool completed_successfully {false};
+
+    {
+        array<ptr<void>, 1> args {make_ptr(probe.get_pp()).void_cast()};
+        FuncCallData call {.Accessor = &accessor, .ArgsData = const_span<ptr<void>> {args.data(), args.size()}};
+
+        call.Completion = [&](bool success) {
+            completions++;
+            completed_successfully = success;
+        };
+
+        call_script("CallTest::HoldProbeComponent", call);
+    }
+
+    REQUIRE(resumes.GetCount() == 1);
+    CHECK(completions == 0);
+
+    // The suspended call holds the object twice, by its parameter and by the component handle
+    REQUIRE(probe->get_refcount() == 3);
+
+    resumes.ResumeNextOnOtherThread();
+    CHECK(completions == 1);
+    CHECK(completed_successfully);
+    CHECK(probe->get_refcount() == 1);
 }
 
 TEST_CASE("AngelScriptTypeIdsAreLazilyAssignedAcrossThreads")
@@ -685,7 +1274,7 @@ TEST_CASE("AngelScriptTypeIdsAreLazilyAssignedAcrossThreads")
 
 TEST_CASE("ScriptFuncCleansStoredReturnHandle")
 {
-    ScriptFunc<nptr<void>> empty_func {unique_del_nptr<ScriptFuncDesc> {}};
+    ScriptFunc<nptr<void>> empty_func {unique_del_nptr<const ScriptFuncDesc> {}};
     CHECK_FALSE(empty_func);
 
     int32_t release_count {0};

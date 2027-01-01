@@ -460,7 +460,7 @@ auto tcp_socket::peek_socket_error() const noexcept -> int32_t
     return error;
 }
 
-auto tcp_socket::send(const_span<uint8_t> data) noexcept -> int32_t
+auto tcp_socket::send(const_span<uint8_t> data) const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Network);
 
@@ -471,7 +471,7 @@ auto tcp_socket::send(const_span<uint8_t> data) noexcept -> int32_t
     return numeric_cast<int32_t>(::send(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0));
 }
 
-auto tcp_socket::receive(span<uint8_t> data) noexcept -> int32_t
+auto tcp_socket::receive(span<uint8_t> data) const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Network);
 
@@ -691,7 +691,7 @@ auto udp_socket::set_broadcast(bool enabled) noexcept -> bool
 #endif
 }
 
-auto udp_socket::send_to(string_view host, uint16_t port, const_span<uint8_t> data) noexcept -> int32_t
+auto udp_socket::send_to(string_view host, uint16_t port, const_span<uint8_t> data) const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Network);
 
@@ -715,7 +715,7 @@ auto udp_socket::send_to(string_view host, uint16_t port, const_span<uint8_t> da
     return numeric_cast<int32_t>(::sendto(*_sock, make_ptr(data.data()).reinterpret_as<const char>().get(), numeric_cast<socket_buf_len_t>(data.size()), 0, addr_ptr.get(), sizeof(addr)));
 }
 
-auto udp_socket::receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) noexcept -> int32_t
+auto udp_socket::receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) const noexcept -> int32_t
 {
     FO_TRACE_ZONE(Network);
 

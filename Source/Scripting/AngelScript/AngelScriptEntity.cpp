@@ -101,8 +101,13 @@ static auto Entity_GetSelfForEvent(Entity* entity) -> Entity*
     return entity;
 }
 
-static auto Entity_GetValueAsInt(const Entity* entity, int32_t prop_index) -> int32_t
+static auto Entity_GetValueAsInt(Entity* entity, int32_t prop_index) -> int32_t
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccessShared(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -123,6 +128,15 @@ static auto Entity_GetValueAsInt(const Entity* entity, int32_t prop_index) -> in
 
 static void Entity_SetValueAsInt(Entity* entity, int32_t prop_index, int32_t value)
 {
+    CheckScriptEntityNonNull(entity);
+
+    // A reaction may drop the script's last handle, while the unlock still needs the entity
+    auto entity_holder {refcount_ptr<Entity>::from_addref(entity)};
+    ignore_unused(entity_holder);
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -144,8 +158,13 @@ static void Entity_SetValueAsInt(Entity* entity, int32_t prop_index, int32_t val
     entity->SetValueAsInt(prop, value);
 }
 
-static auto Entity_GetValueAsAny(const Entity* entity, int32_t prop_index) -> any_t
+static auto Entity_GetValueAsAny(Entity* entity, int32_t prop_index) -> any_t
 {
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccessShared(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -166,6 +185,15 @@ static auto Entity_GetValueAsAny(const Entity* entity, int32_t prop_index) -> an
 
 static void Entity_SetValueAsAny(Entity* entity, int32_t prop_index, any_t value)
 {
+    CheckScriptEntityNonNull(entity);
+
+    // A reaction may drop the script's last handle, while the unlock still needs the entity
+    auto entity_holder {refcount_ptr<Entity>::from_addref(entity)};
+    ignore_unused(entity_holder);
+
+    entity->LockForPropertyAccess();
+    auto auto_unlock {scope_exit([entity]() noexcept { entity->UnlockForPropertyAccess(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
 
     auto prop {entity->GetProperties()->GetRegistrar()->GetPropertyByIndex(prop_index)};
@@ -190,6 +218,11 @@ static void Entity_SetValueAsAny(Entity* entity, int32_t prop_index, any_t value
 static void Entity_GetComponent(AngelScript::asIScriptGeneric* gen)
 {
     auto entity {GetGenericObjectAs<Entity>(gen)};
+    CheckScriptEntityNonNull(entity);
+
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
+
     CheckScriptEntityAccessAndNonDestroyed(entity);
     auto prop {GetGenericAuxiliaryAs<const Property>(gen)};
     auto props {entity->GetProperties()};
@@ -205,12 +238,16 @@ static void Entity_GetComponent(AngelScript::asIScriptGeneric* gen)
 static void Entity_HasComponent(AngelScript::asIScriptGeneric* gen)
 {
     auto entity {GetGenericObjectAs<Entity>(gen)};
-    // May call on unsynced entity
-    CheckScriptEntityNonDestroyed(entity);
-    auto prop {GetGenericAuxiliaryAs<const Property>(gen)};
-    auto props {entity->GetProperties()};
+    CheckScriptEntityNonNull(entity);
 
-    new (gen->GetAddressOfReturnLocation()) bool(props->GetValue<bool>(prop));
+    entity->LockForPropertyAccessShared();
+    auto auto_unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccessShared(); })};
+
+    // The marker is a property of the entity itself, which a map or a script may set apart from the prototype
+    CheckScriptEntityAccessAndNonDestroyed(entity);
+    auto prop {GetGenericAuxiliaryAs<const Property>(gen)};
+
+    new (gen->GetAddressOfReturnLocation()) bool(entity->GetProperties()->GetValue<bool>(prop));
 }
 
 static void Entity_GetPropertyValue(AngelScript::asIScriptGeneric* gen)
@@ -248,6 +285,10 @@ static void Entity_SetPropertyValue(AngelScript::asIScriptGeneric* gen)
 {
     auto entity {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityNonNull(entity);
+
+    // A reaction may drop the script's last handle, while the unlock still needs the entity
+    auto entity_holder {entity.hold_ref()};
+    ignore_unused(entity_holder);
 
     entity->LockForPropertyAccess();
     auto auto_unlock {scope_exit([entity]() mutable noexcept { entity->UnlockForPropertyAccess(); })};
@@ -408,14 +449,8 @@ static void Game_GetEntity(AngelScript::asIScriptGeneric* gen)
     hstring entity_hname {backend->GetMetadata()->Hashes.to_hashed_string(*entity_name)};
     auto entity_mngr {backend->GetEntityMngr()};
 
-    auto custom_entity {entity_mngr->GetCustomEntity(entity_hname, *id)};
-
-    if (custom_entity) {
-        ReturnGenericEntity(gen, custom_entity);
-    }
-    else {
-        ReturnGenericEntity(gen, nullptr);
-    }
+    // Nothing may cover the entity here, so the handle takes over the reference of the lookup and the count never drops in between
+    ReturnGenericOwnedEntity(gen, entity_mngr->GetCustomEntity(entity_hname, *id));
 }
 
 static void Game_DestroyOne(AngelScript::asIScriptGeneric* gen)
@@ -425,7 +460,7 @@ static void Game_DestroyOne(AngelScript::asIScriptGeneric* gen)
     auto entity_mngr {backend->GetEntityMngr()};
     auto entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(GetGenericAddressArg(gen, 0))};
 
-    if (entity) {
+    if (entity && !entity->IsDestroyed()) {
         entity_mngr->DestroyEntity(entity);
     }
 }
@@ -441,7 +476,8 @@ static void Game_DestroyAll(AngelScript::asIScriptGeneric* gen)
     for (int32_t i {0}; i < entities->GetSize(); i++) {
         auto entity {entities->AtAs<Entity>(i)};
 
-        if (entity) {
+        // The end of an earlier one may have taken it along
+        if (entity && !entity->IsDestroyed()) {
             entity_mngr->DestroyEntity(entity);
         }
     }
@@ -464,9 +500,9 @@ static void CustomEntity_Add(AngelScript::asIScriptGeneric* gen)
 static void CustomEntity_HasAny(AngelScript::asIScriptGeneric* gen)
 {
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
-    auto holder {GetGenericObjectAs<Entity>(gen)};
+    auto holder {GetGenericObjectAs<const Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
-    nptr<const vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
+    auto entities {holder->GetInnerEntities(*entry)};
 
     new (gen->GetAddressOfReturnLocation()) bool(!!entities);
 }
@@ -474,10 +510,10 @@ static void CustomEntity_HasAny(AngelScript::asIScriptGeneric* gen)
 static void CustomEntity_GetOne(AngelScript::asIScriptGeneric* gen)
 {
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
-    auto holder {GetGenericObjectAs<Entity>(gen)};
+    auto holder {GetGenericObjectAs<const Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
     ident_t id {*GetGenericAddressArgAs<const ident_t>(gen, 0)};
-    nptr<vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
+    auto entities {holder->GetInnerEntities(*entry)};
 
     if (entities && !entities->empty()) {
         size_t entity_index {entities->size()};
@@ -493,7 +529,7 @@ static void CustomEntity_GetOne(AngelScript::asIScriptGeneric* gen)
         }
 
         if (entity_index != entities->size()) {
-            ReturnGenericEntity(gen, (*entities)[entity_index]);
+            ReturnGenericEntity(gen, (*entities)[entity_index].get_no_const());
         }
         else {
             ReturnGenericEntity(gen, nullptr);
@@ -507,9 +543,9 @@ static void CustomEntity_GetOne(AngelScript::asIScriptGeneric* gen)
 static void CustomEntity_GetAll(AngelScript::asIScriptGeneric* gen)
 {
     auto entry {GetGenericAuxiliaryAs<const hstring>(gen)};
-    auto holder {GetGenericObjectAs<Entity>(gen)};
+    auto holder {GetGenericObjectAs<const Entity>(gen)};
     CheckScriptEntityAccessAndNonDestroyed(holder);
-    nptr<vector<refcount_ptr<Entity>>> entities {holder->GetInnerEntities(*entry)};
+    auto entities {holder->GetInnerEntities(*entry)};
     ptr<AngelScript::asIScriptEngine> as_engine {gen->GetEngine()};
     auto meta {GetEngineMetadata(as_engine)};
     const auto& holder_type {meta->GetEntityType(holder->GetTypeName())};
@@ -520,8 +556,7 @@ static void CustomEntity_GetAll(AngelScript::asIScriptGeneric* gen)
         result_entities.reserve(entities->size());
 
         for (size_t i {0}; i < entities->size(); i++) {
-            auto entity {(*entities)[i].as_ptr()};
-            CheckScriptEntityNonNull(entity);
+            ptr<Entity> entity {(*entities)[i].get_no_const()};
             CheckScriptEntityAccessAndNonDestroyed(entity);
             result_entities.emplace_back(entity);
         }
@@ -574,6 +609,11 @@ static void Game_SetPropertyGetter(AngelScript::asIScriptGeneric* gen)
 
     if (!func) {
         throw ScriptException("Invalid function object", prop->GetName());
+    }
+
+    // Only the function stays with the property, and the garbage collector would take the delegate with its object away
+    if (func->GetFuncType() == AngelScript::asFUNC_DELEGATE) {
+        throw ScriptException("Delegate cannot be a property getter", prop->GetName(), func->GetName());
     }
 
     if (!prop->IsVirtual()) {
@@ -668,6 +708,11 @@ static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
         throw ScriptException("Invalid function object", prop->GetName());
     }
 
+    // Only the function stays with the property, and the garbage collector would take the delegate with its object away
+    if (func->GetFuncType() == AngelScript::asFUNC_DELEGATE) {
+        throw ScriptException("Delegate cannot be a property setter", prop->GetName(), func->GetName());
+    }
+
     if (func->GetParamCount() != 1 && func->GetParamCount() != 2 && func->GetParamCount() != 3) {
         throw ScriptException("Invalid setter function", prop->GetName(), func->GetName());
     }
@@ -743,6 +788,7 @@ static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
             PropertyRawData value_ref_space {};
             ptr<void> construct_addr {value_ref_space.Alloc(CalcConstructAddrSpace(prop))};
             ConvertPropsToScriptObject(prop, prop_data, construct_addr, as_engine);
+            auto free_value {scope_exit([prop, construct_addr]() noexcept { safe_call([&] { FreeConstructAddrSpace(prop, construct_addr); }); })};
             FO_AS_VERIFY(ctx->SetArgAddress(has_proto_enum ? 2 : 1, construct_addr.get()));
 
             bool run_ok {context_mngr->RunContext(ctx, false)};
@@ -750,7 +796,6 @@ static void Game_AddPropertySetter(AngelScript::asIScriptGeneric* gen)
 
             prop_data = ConvertScriptToPropsObject(prop, construct_addr);
             prop_data.StoreIfPassed();
-            FreeConstructAddrSpace(prop, construct_addr);
         });
     }
     else {
@@ -820,7 +865,7 @@ static void Game_GetPropertyInfo(AngelScript::asIScriptGeneric* gen)
 static void Entity_MethodCall(AngelScript::asIScriptGeneric* gen)
 {
     auto entity {GetGenericObjectAs<Entity>(gen)};
-    CheckScriptEntityAccessAndNonDestroyed(entity);
+    CheckScriptEntityReceiver(entity);
     auto method {GetGenericAuxiliaryAs<const MethodDesc>(gen)};
     FO_VERIFY_AND_THROW(method->Call, "Method call binding is null");
 
@@ -878,7 +923,7 @@ static void EntityEvent_Subscribe(AngelScript::asIScriptGeneric* gen)
 {
     auto event {GetGenericAuxiliaryAs<const EntityEventDesc>(gen)};
     auto entity {GetGenericObjectAs<Entity>(gen)};
-    CheckScriptEntityAccessAndNonDestroyed(entity);
+    CheckScriptEntityReceiver(entity);
     auto func {NativeDataProvider::ReadTypedHandleSlot<AngelScript::asIScriptFunction>(GetGenericAddressArg(gen, 0))};
     ValidateCallbackFunc(func);
 
@@ -945,10 +990,10 @@ static void EntityEvent_Fire(AngelScript::asIScriptGeneric* gen)
     auto event {GetGenericAuxiliaryAs<const EntityEventDesc>(gen)};
     auto entity {GetGenericObjectAs<Entity>(gen)};
 
-    // May call on unsynced entity
     // May call on destroyed entity
     if (!entity->IsDestroyed() && entity->HasEventCallbacks(event->Name)) {
         ScriptGenericCall(gen, !entity->IsGlobal(), event->Args, [&](FuncCallData& call) {
+            CheckScriptEntityReceiver(entity);
             auto result {entity->FireEvent(event->Name, call)};
             new (gen->GetAddressOfReturnLocation()) Entity::EventResult(result);
         });
@@ -1041,10 +1086,32 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
         return backend->InternUserString(name);
     }};
 
-    auto register_base_entity {[&](const char* name) {
+    auto register_counted_type {[&](const char* name) {
         FO_AS_VERIFY(as_engine->RegisterObjectType(name, 0, AngelScript::asOBJ_REF));
         FO_AS_VERIFY(as_engine->RegisterObjectBehaviour(name, AngelScript::asBEHAVE_ADDREF, "void f()", FO_SCRIPT_FUNC_THIS(Entity_AddRef), FO_SCRIPT_FUNC_THIS_CONV));
         FO_AS_VERIFY(as_engine->RegisterObjectBehaviour(name, AngelScript::asBEHAVE_RELEASE, "void f()", FO_SCRIPT_FUNC_THIS(Entity_Release), FO_SCRIPT_FUNC_THIS_CONV));
+    }};
+
+    // A component or event handle points at its entity, so it keeps the entity alive like a handle of the entity does.
+    // Only the ones of Game are uncounted, as GameSingleton is: the engine outlives every script
+    auto register_entity_part_type {[&](const string& name, bool of_global_entity) -> string_view {
+        if (of_global_entity) {
+            FO_AS_VERIFY(as_engine->RegisterObjectType(name.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
+            return "@";
+        }
+
+        register_counted_type(name.c_str());
+        return "@+";
+    }};
+
+    auto register_component {[&](const string& class_name, const string& component_type, string_view component_name, ptr<const Property> prop, bool of_global_entity) {
+        string_view handle_str {register_entity_part_type(component_type, of_global_entity)};
+        FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("{}{} get_{}() const", component_type, handle_str, component_name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+        FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("bool get_Has{}() const", component_name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+    }};
+
+    auto register_base_entity {[&](const char* name) {
+        register_counted_type(name);
         FO_AS_VERIFY(as_engine->RegisterObjectMethod(name, "bool get_IsDestroyed() const", FO_SCRIPT_FUNC_THIS(Entity_IsDestroyed), FO_SCRIPT_FUNC_THIS_CONV));
         FO_AS_VERIFY(as_engine->RegisterObjectMethod(name, "bool get_IsDestroying() const", FO_SCRIPT_FUNC_THIS(Entity_IsDestroying), FO_SCRIPT_FUNC_THIS_CONV));
         FO_AS_VERIFY(as_engine->RegisterObjectMethod(name, "string get_Name() const", FO_SCRIPT_FUNC_THIS(Entity_Name), FO_SCRIPT_FUNC_THIS_CONV));
@@ -1154,7 +1221,7 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(name, "ident get_Id() const", FO_SCRIPT_FUNC_THIS(Entity_Id), FO_SCRIPT_FUNC_THIS_CONV));
 
             if (backend->HasEntityMngr() && !desc.Exported) {
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod("GameSingleton", strex("{}@+ Get{}(ident id)", name, name).c_str(), FO_SCRIPT_GENERIC(Game_GetEntity), FO_SCRIPT_GENERIC_CONV, make_nptr(const_name(name).get()).void_cast()));
+                FO_AS_VERIFY(as_engine->RegisterObjectMethod("GameSingleton", strex("{}@ Get{}(ident id)", name, name).c_str(), FO_SCRIPT_GENERIC(Game_GetEntity), FO_SCRIPT_GENERIC_CONV, make_nptr(const_name(name).get()).void_cast()));
                 FO_AS_VERIFY(as_engine->RegisterObjectMethod("GameSingleton", strex("void Destroy({}@+ {})", name, name, strex(name).lower()).c_str(), FO_SCRIPT_GENERIC(Game_DestroyOne), FO_SCRIPT_GENERIC_CONV, make_nptr(const_name(name).get()).void_cast()));
                 FO_AS_VERIFY(as_engine->RegisterObjectMethod("GameSingleton", strex("void Destroy(array<{}@>@+ {}s)", name, name, strex(name).lower()).c_str(), FO_SCRIPT_GENERIC(Game_DestroyAll), FO_SCRIPT_GENERIC_CONV, make_nptr(const_name(name).get()).void_cast()));
             }
@@ -1201,29 +1268,16 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
         string static_class_name {strex("Static{}", class_name).str()};
 
         for (const auto& [name, prop] : registrar->GetComponents()) {
-            {
-                string component_type {strex("{}{}Component", type_name_str, name).str()};
-                FO_AS_VERIFY(as_engine->RegisterObjectType(component_type.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("{}@ get_{}() const", component_type, name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("bool get_Has{}() const", name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-            }
+            register_component(class_name, strex("{}{}Component", type_name_str, name).str(), name, prop, type_desc.IsGlobal);
+
             if (type_desc.HasAbstract) {
-                string component_type {strex("Abstract{}{}Component", type_name_str, name).str()};
-                FO_AS_VERIFY(as_engine->RegisterObjectType(component_type.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(abstract_class_name.c_str(), strex("{}@ get_{}() const", component_type, name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(abstract_class_name.c_str(), strex("bool get_Has{}() const", name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+                register_component(abstract_class_name, strex("Abstract{}{}Component", type_name_str, name).str(), name, prop, type_desc.IsGlobal);
             }
             if (type_desc.HasProtos) {
-                string component_type {strex("Proto{}{}Component", type_name_str, name).str()};
-                FO_AS_VERIFY(as_engine->RegisterObjectType(component_type.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(proto_class_name.c_str(), strex("{}@ get_{}() const", component_type, name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(proto_class_name.c_str(), strex("bool get_Has{}() const", name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+                register_component(proto_class_name, strex("Proto{}{}Component", type_name_str, name).str(), name, prop, type_desc.IsGlobal);
             }
             if (type_desc.HasStatics) {
-                string component_type {strex("Static{}{}Component", type_name_str, name).str()};
-                FO_AS_VERIFY(as_engine->RegisterObjectType(component_type.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(static_class_name.c_str(), strex("{}@ get_{}() const", component_type, name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-                FO_AS_VERIFY(as_engine->RegisterObjectMethod(static_class_name.c_str(), strex("bool get_Has{}() const", name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+                register_component(static_class_name, strex("Static{}{}Component", type_name_str, name).str(), name, prop, type_desc.IsGlobal);
             }
         }
 
@@ -1274,10 +1328,7 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
         string type_name_storage {type_name_str};
 
         for (const auto& [name, prop] : registrar->GetComponents()) {
-            string component_type {strex("{}{}Component", type_name_str, name).str()};
-            FO_AS_VERIFY(as_engine->RegisterObjectType(component_type.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
-            FO_AS_VERIFY(as_engine->RegisterObjectMethod(type_name_storage.c_str(), strex("{}@ get_{}() const", component_type, name).c_str(), FO_SCRIPT_GENERIC(Entity_GetComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
-            FO_AS_VERIFY(as_engine->RegisterObjectMethod(type_name_storage.c_str(), strex("bool get_Has{}() const", name).c_str(), FO_SCRIPT_GENERIC(Entity_HasComponent), FO_SCRIPT_GENERIC_CONV, make_nptr(prop.get()).void_cast()));
+            register_component(type_name_storage, strex("{}{}Component", type_name_str, name).str(), name, prop, type_desc.IsGlobal);
         }
 
         for (size_t i {1}; i < registrar->GetPropertiesCount(); i++) {
@@ -1363,13 +1414,13 @@ void RegisterAngelScriptEntity(ptr<AngelScript::asIScriptEngine> as_engine)
 
             FO_AS_VERIFY(as_engine->RegisterFuncdef(event_funcdef_void_decl.c_str()));
             FO_AS_VERIFY(as_engine->RegisterFuncdef(event_funcdef_result_decl.c_str()));
-            FO_AS_VERIFY(as_engine->RegisterObjectType(event_type_name.c_str(), 0, AngelScript::asOBJ_REF | AngelScript::asOBJ_NOCOUNT));
+            string_view event_handle_str {register_entity_part_type(event_type_name, type_desc.IsGlobal)};
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), strex("void Subscribe({}@+ func, EventPriority priority = EventPriority::Normal)", event_funcdef_void).c_str(), FO_SCRIPT_GENERIC(EntityEvent_Subscribe), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), strex("void Subscribe({}@+ func, EventPriority priority = EventPriority::Normal)", event_funcdef_result).c_str(), FO_SCRIPT_GENERIC(EntityEvent_Subscribe), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), strex("void Unsubscribe({}@+ func)", event_funcdef_void).c_str(), FO_SCRIPT_GENERIC(EntityEvent_Unsubscribe), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), strex("void Unsubscribe({}@+ func)", event_funcdef_result).c_str(), FO_SCRIPT_GENERIC(EntityEvent_Unsubscribe), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));
             FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), "void UnsubscribeAll()", FO_SCRIPT_GENERIC(EntityEvent_UnsubscribeAll), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));
-            FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("{}@ get_{}()", event_type_name, event.Name).c_str(), FO_SCRIPT_FUNC_THIS(Entity_GetSelfForEvent), FO_SCRIPT_FUNC_THIS_CONV));
+            FO_AS_VERIFY(as_engine->RegisterObjectMethod(class_name.c_str(), strex("{}{} get_{}()", event_type_name, event_handle_str, event.Name).c_str(), FO_SCRIPT_FUNC_THIS(Entity_GetSelfForEvent), FO_SCRIPT_FUNC_THIS_CONV));
 
             if (!event.Exported) {
                 FO_AS_VERIFY(as_engine->RegisterObjectMethod(event_type_name.c_str(), strex("EventResult Fire({})", event_args_decl).c_str(), FO_SCRIPT_GENERIC(EntityEvent_Fire), FO_SCRIPT_GENERIC_CONV, make_nptr(&event).void_cast()));

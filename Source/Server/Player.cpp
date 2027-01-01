@@ -21,15 +21,12 @@ Player::Player(ptr<ServerEngine> engine, ident_t id, shared_ptr<ServerConnection
     _connection {std::move(connection)},
     _movementControlRevision {engine->NextRevision()}
 {
-    FO_VALIDATE_ENTITY(NONE);
     FO_STRONG_ASSERT(_connection, "Player must have a connection");
     SetEntityLock(&_ownedLock);
 }
 
 Player::~Player()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     FO_VERIFY_AND_CONTINUE(!_controlledCr.load(std::memory_order_relaxed), "Player still controls a critter during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(!_viewMap, "Player still has view map context during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(!_viewMapTarget, "Player still has view map target during destruction", GetId());
@@ -39,14 +36,7 @@ Player::~Player()
 
 void Player::ClearAllAssociations() noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-
-    {
-        scoped_lock locker {_controlledCrLinkLocker};
-
-        _controlledCr.store(nullptr, std::memory_order_release);
-    }
-
+    // The critter cuts the link between the two, on both sides at once
     _viewMap.reset();
     _viewMapTarget = nullptr;
     _sendIgnoreEntity.store(nullptr, std::memory_order_release);
@@ -55,90 +45,84 @@ void Player::ClearAllAssociations() noexcept
 
 auto Player::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
-    return _name;
+    hstring name {_name.load(std::memory_order_acquire)};
+
+    return name ? name.as_str() : string_view {"(NotLoggedIn)"};
 }
 
 auto Player::GetControlledCritter() noexcept -> nptr<Critter>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _controlledCr.load(std::memory_order_acquire);
 }
 
 auto Player::GetControlledCritter() const noexcept -> nptr<const Critter>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _controlledCr.load(std::memory_order_acquire);
 }
 
 ptr<ServerConnection> Player::GetConnection() noexcept FO_TSA_NO_ANALYSIS
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _connection;
 }
 
 ptr<const ServerConnection> Player::GetConnection() const noexcept FO_TSA_NO_ANALYSIS
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _connection;
 }
 
 auto Player::HoldConnection() -> shared_ptr<ServerConnection>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     scoped_lock conn_lock {_connectionLock};
     return _connection;
 }
 
 auto Player::GetViewMap() const noexcept -> nptr<const ViewMapContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _viewMap ? make_nptr(&*_viewMap) : nullptr;
 }
 
 auto Player::GetViewMapTarget() const noexcept -> nptr<const Map>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _viewMapTarget;
 }
 
 auto Player::GetViewMapTarget() noexcept -> nptr<Map>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _viewMapTarget;
 }
 
 void Player::SetName(string_view name)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    string new_name {name};
+    hstring new_name {_engine->Hashes.to_hashed_string(name)};
 
     // A player with a database record restores its name from the record at the next login, so the record changes first
     // and a failed write leaves both names as they were
     if (IsPersistent() && GetId()) {
-        _engine->DbStorage.Update(_engine->PlayersCollectionName, GetId(), PropertiesSerializer::NAME_DOCUMENT_KEY, AnyData::Value {new_name});
+        _engine->DbStorage.Update(_engine->PlayersCollectionName, GetId(), PropertiesSerializer::NAME_DOCUMENT_KEY, AnyData::Value {string {name}});
     }
 
-    _name = std::move(new_name);
+    _name.store(new_name, std::memory_order_release);
 }
 
-void Player::SetControlledCritter(nptr<Critter> cr)
+void Player::SetControlledCritter(ptr<Critter> cr) noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     scoped_lock locker {_controlledCrLinkLocker};
 
     _movementControlRevision = _engine->NextRevision();
     _controlledCr.store(cr.get(), std::memory_order_release);
 }
 
+void Player::ResetControlledCritter() noexcept
+{
+    scoped_lock locker {_controlledCrLinkLocker};
+
+    _movementControlRevision = _engine->NextRevision();
+    _controlledCr.store(nullptr, std::memory_order_release);
+}
+
 auto Player::GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
-    // The link is non-owning, so the pin is what keeps the critter alive for the caller; SetControlledCritter
+    // The link is non-owning, so the pin is what keeps the critter alive for the caller; ResetControlledCritter
     // clears it under the same lock before the critter can reach destruction
     scoped_lock locker {_controlledCrLinkLocker};
 
@@ -147,8 +131,6 @@ auto Player::GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity>
 
 auto Player::GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock locker {_controlledCrLinkLocker};
 
     return nptr<const ServerEntity>(_controlledCr.load(std::memory_order_acquire)).try_hold_ref();
@@ -156,8 +138,6 @@ auto Player::GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEn
 
 void Player::DetachCritter()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     if (auto controlled_cr {_controlledCr.load(std::memory_order_acquire)}) {
         controlled_cr->DetachPlayer();
     }
@@ -166,13 +146,12 @@ void Player::DetachCritter()
 // FO_TSA_NO_ANALYSIS: TSA cannot express the deliberate cross-object connection swap
 void Player::SwapConnection(ptr<Player> other) noexcept FO_TSA_NO_ANALYSIS
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(other);
     FO_STRONG_ASSERT(other != this, "Player connection swap target is the same player");
 
-    // Exclude lock-free sends while swapping this player's connection.
-    // The not-yet-visible reconnect player cannot be a send target and needs no guard
+    // A sender needs no lock of either player, so both connections are kept from it. Whoever swaps covers both players, so
+    // no other thread takes the two mutexes in the opposite order
     scoped_lock conn_lock {_connectionLock};
+    scoped_lock other_conn_lock {other->_connectionLock};
 
     _movementControlRevision = _engine->NextRevision();
     other->_movementControlRevision = _engine->NextRevision();
@@ -182,17 +161,14 @@ void Player::SwapConnection(ptr<Player> other) noexcept FO_TSA_NO_ANALYSIS
 
 void Player::SetIgnoreSendEntityProperty(nptr<const Entity> entity, nptr<const Property> prop) noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     _sendIgnoreEntity.store(entity.get(), std::memory_order_release);
     _sendIgnoreProperty.store(prop.get(), std::memory_order_release);
 }
 
 void Player::SetViewMap(ptr<Map> map, mpos hex, int32_t radius, nptr<Entity> context)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     auto controlled_cr {GetControlledCritter()};
     FO_VERIFY_AND_THROW(!controlled_cr || (radius > 0 && !controlled_cr->GetMapId()), "Map view requires a detached or off-map critter");
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Cannot view an unavailable map", map->GetId());
 
     FO_VERIFY_AND_THROW(radius >= 0 && radius <= std::numeric_limits<int16_t>::max() && map->GetSize().is_valid_pos(hex), "Invalid map view area", hex, radius);
@@ -213,8 +189,8 @@ void Player::SetViewMap(ptr<Map> map, mpos hex, int32_t radius, nptr<Entity> con
             _viewMapTarget->RemoveSpectatorPlayer(this);
         }
 
-        _viewMapTarget = map;
-        _viewMapTarget->AddSpectatorPlayer(this);
+        _viewMapTarget = map.hold_ref();
+        map->AddSpectatorPlayer(this);
     }
 
     _viewMap.emplace(ViewMapContext {.MapId = map->GetId(), .Hex = hex, .Radius = radius});
@@ -223,25 +199,19 @@ void Player::SetViewMap(ptr<Map> map, mpos hex, int32_t radius, nptr<Entity> con
 
 bool Player::IsAreaView() const noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _viewMapRadius.load(std::memory_order_acquire) > 0;
 }
 
 void Player::RefreshViewMapVisibility(ptr<Map> map)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     FO_VERIFY_AND_THROW(_viewMap.has_value() && static_cast<bool>(_viewMapTarget), "Map view visibility refresh requires an active view", GetId());
     FO_VERIFY_AND_THROW(_viewMapTarget == map && _viewMap->MapId == map->GetId(), "Map view visibility refresh targets another map", GetId(), map->GetId());
 
-    ValidateEntityAccess(map);
     map->RefreshSpectatorVisibility(this);
 }
 
 void Player::ResetViewMap() noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (_viewMapTarget) {
         _viewMapTarget->RemoveSpectatorPlayer(this);
         _viewMapTarget = nullptr;
@@ -251,31 +221,19 @@ void Player::ResetViewMap() noexcept
     _viewMapRadius.store(0, std::memory_order_release);
 }
 
-// The Game lock ranks above the connection: a Game property write sends to players while it holds the Game lock, so
-// the global values are encoded here, before the connection is taken, and written into the message as ready bytes
-auto Player::CaptureGlobalVars(OutboundRefs& refs) -> NetOutBuffer
-{
-    NetOutBuffer global_vars {numeric_cast<size_t>(_engine->Settings->Network.NetBufferSize)};
-
-    _engine->LockForPropertyAccess();
-    auto unlock_global_vars {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
-
-    auto global_vars_data {_engine->StoreData(false)};
-    global_vars.WritePropsData(*global_vars_data.Data, *global_vars_data.Sizes);
-    _engine->GetOutboundHashes().CollectEntityRefs(*_engine->GetProperties(), false, refs);
-
-    return global_vars;
-}
-
 void Player::Send_LoginSuccess()
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
+    // The Game lock ranks above the connection, because a Game property write sends to players under it. It is held until
+    // the message is written, so a global value that changes meanwhile is sent after the message and not before it
+    _engine->LockForPropertyAccess();
+    auto unlock_globals {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
 
+    auto global_data {_engine->StoreData(false)};
     auto player_data {StoreData(true)};
     OutboundRefs refs {};
-    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
+    _engine->GetOutboundHashes().CollectEntityRefs(*_engine->GetProperties(), false, refs);
     _engine->GetOutboundHashes().CollectEntityRefs(*GetProperties(), true, refs);
 
     scoped_lock conn_lock {_connectionLock};
@@ -287,17 +245,14 @@ void Player::Send_LoginSuccess()
 
     NoteOutboundRefs(*out_buf, refs);
     out_buf->Write(GetId());
-    out_buf->Push(global_vars.GetData());
-    out_buf->WritePropsData(*player_data.Data, *player_data.Sizes);
+    out_buf->WritePropsData(global_data.Data, *global_data.Sizes);
+    out_buf->WritePropsData(player_data.Data, *player_data.Sizes);
     SendInnerEntities(*out_buf, _engine, false);
 }
 
 void Player::Send_AddCritter(ptr<const Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
 
     auto controlled_cr {GetControlledCritter()};
     nptr<const Critter> cr_lookup {cr};
@@ -309,16 +264,11 @@ void Player::Send_AddCritter(ptr<const Critter> cr)
 
 void Player::Send_AddObservedCritter(ptr<const Critter> cr, CritterVisibilityMode mode)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
     SendCritter(cr, false, mode, !IsAreaView());
 }
 
 void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilityMode vis_mode, bool send_movement)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     auto cr_data {cr->StoreData(is_chosen)};
     OutboundRefs cr_refs {};
     _engine->GetOutboundHashes().CollectEntityRefs(*cr->GetProperties(), is_chosen, cr_refs);
@@ -345,7 +295,7 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
     out_buf->Write(cr->GetDir());
     out_buf->Write(cr->GetControlledByPlayer());
     out_buf->Write(is_chosen);
-    out_buf->WritePropsData(*cr_data.Data, *cr_data.Sizes);
+    out_buf->WritePropsData(cr_data.Data, *cr_data.Sizes);
 
     SendInnerEntities(*out_buf, cr, is_chosen);
 
@@ -378,9 +328,6 @@ void Player::SendCritter(ptr<const Critter> cr, bool is_chosen, CritterVisibilit
 
 void Player::Send_RemoveCritter(ptr<const Critter> cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoveCritter};
@@ -390,9 +337,6 @@ void Player::Send_RemoveCritter(ptr<const Critter> cr)
 
 void Player::Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilityMode mode)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterVisibilityMode};
@@ -405,9 +349,6 @@ void Player::Send_LoadMap(nptr<const Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(map);
-
     nptr<const Location> loc {};
     hstring pid_map {};
     hstring pid_loc {};
@@ -419,7 +360,6 @@ void Player::Send_LoadMap(nptr<const Map> map)
         loc = map->GetLocation();
         FO_VERIFY_AND_THROW(loc, "Map has no owning location");
 
-        FO_VALIDATE_ENTITY_ACCESS_VALUE(loc);
         pid_map = map->GetProtoId();
         pid_loc = loc->GetProtoId();
         loc_id = loc->GetId();
@@ -447,23 +387,20 @@ void Player::Send_LoadMap(nptr<const Map> map)
             auto loc_data {loc->StoreData(false)};
             NoteEntityRefs(*out_buf, map, false);
             NoteEntityRefs(*out_buf, loc, false);
-            out_buf->WritePropsData(*map_data.Data, *map_data.Sizes);
-            out_buf->WritePropsData(*loc_data.Data, *loc_data.Sizes);
+            out_buf->WritePropsData(map_data.Data, *map_data.Sizes);
+            out_buf->WritePropsData(loc_data.Data, *loc_data.Sizes);
             SendInnerEntities(*out_buf, loc, false);
             SendInnerEntities(*out_buf, map, false);
         }
     }
 
-    // The accessor can throw while finalizing or dispatching; publish the context only after it completes
+    // The accessor can throw while finalizing; publish the context only after it completes
     _sentMapId = map_id;
 }
 
 void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const Entity> entity)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(entity);
-
-    if (entity == _sendIgnoreEntity.load(std::memory_order_acquire) && prop == _sendIgnoreProperty.load(std::memory_order_acquire)) {
+    if (entity.get() == _sendIgnoreEntity.load(std::memory_order_acquire) && prop == _sendIgnoreProperty.load(std::memory_order_acquire)) {
         return;
     }
 
@@ -520,9 +457,6 @@ void Player::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const
 
 void Player::Send_Moving(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     // Identity alone tells a correction of the recipient's own critter from an observer update, as every recipient
     // send does, so no recipient state is read
     if (_engine->Settings->Network.MoveSyncTrace) {
@@ -560,10 +494,14 @@ void Player::Send_Moving(ptr<const Critter> from_cr)
 
 void Player::Send_MovingSpeed(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (IsAreaView()) {
+        return;
+    }
+
+    // A handler of the start may have ended the movement already, and the stop has been sent then
+    auto moving {from_cr->GetMoving()};
+
+    if (!moving) {
         return;
     }
 
@@ -572,17 +510,11 @@ void Player::Send_MovingSpeed(ptr<const Critter> from_cr)
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterMoveSpeed};
 
     out_buf->Write(from_cr->GetId());
-
-    auto moving {from_cr->GetMoving()};
-    FO_VERIFY_AND_THROW(moving, "Critter has no active movement state");
     out_buf->Write(moving->GetSpeed());
 }
 
 void Player::Send_MovingLease(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (IsAreaView()) {
         return;
     }
@@ -605,9 +537,6 @@ void Player::Send_MovingLease(ptr<const Critter> from_cr)
 
 void Player::Send_Dir(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::CritterDir};
@@ -619,9 +548,6 @@ void Player::Send_Dir(ptr<const Critter> from_cr)
 void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_item, CritterItemSlot prev_slot)
 {
     FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
 
     auto controlled_cr {GetControlledCritter()};
     nptr<const Critter> source_cr {from_cr};
@@ -669,9 +595,6 @@ void Player::Send_MoveItem(ptr<const Critter> from_cr, nptr<const Item> moved_it
 
 void Player::Send_AddItemOnMap(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::AddItemOnMap};
@@ -683,9 +606,6 @@ void Player::Send_AddItemOnMap(ptr<const Item> item)
 
 void Player::Send_RemoveItemFromMap(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoveItemFromMap};
@@ -695,9 +615,6 @@ void Player::Send_RemoveItemFromMap(ptr<const Item> item)
 
 void Player::Send_ChosenAddItem(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::ChosenAddItem};
@@ -707,9 +624,6 @@ void Player::Send_ChosenAddItem(ptr<const Item> item)
 
 void Player::Send_ChosenRemoveItem(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::ChosenRemoveItem};
@@ -719,9 +633,6 @@ void Player::Send_ChosenRemoveItem(ptr<const Item> item)
 
 void Player::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     if (_engine->Settings->Network.MoveSyncTrace) {
         bool is_own_critter {_controlledCr.load(std::memory_order_acquire) == cr.get()};
 
@@ -738,8 +649,6 @@ void Player::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 
 void Player::Send_TimeSync()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::TimeSync};
@@ -749,8 +658,6 @@ void Player::Send_TimeSync()
 
 void Player::Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::InfoMessage};
@@ -761,8 +668,6 @@ void Player::Send_InfoMessage(EngineInfoMessage info_message, string_view extra_
 
 void Player::Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     auto remote_calls {_engine->GetOutboundRemoteCalls()};
     auto remote_call_it {remote_calls->find(rpc_name)};
     FO_VERIFY_AND_THROW(remote_call_it != remote_calls->end(), "Outbound remote call is not declared", rpc_name);
@@ -781,8 +686,6 @@ void Player::Send_RemoteCall(hstring rpc_name, const_span<uint8_t> rpc_data)
 
 void Player::Send_Ping(bool answer)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::Ping};
@@ -793,8 +696,6 @@ void Player::Send_Ping(bool answer)
 
 void Player::Send_HandshakeAnswer(bool compatibility_outdated, bool updater_outdated, bool metadata_outdated, string_view metadata_version)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::HandshakeAnswer};
@@ -809,10 +710,13 @@ void Player::Send_InitData(const_span<uint8_t> update_desc)
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(NONE);
+    // Held until the message is written for the same reason as in Send_LoginSuccess
+    _engine->LockForPropertyAccess();
+    auto unlock_globals {scope_exit([this]() noexcept { _engine->UnlockForPropertyAccess(); })};
 
+    auto global_data {_engine->StoreData(false)};
     OutboundRefs refs {};
-    NetOutBuffer global_vars {CaptureGlobalVars(refs)};
+    _engine->GetOutboundHashes().CollectEntityRefs(*_engine->GetProperties(), false, refs);
 
     scoped_lock conn_lock {_connectionLock};
 
@@ -822,14 +726,12 @@ void Player::Send_InitData(const_span<uint8_t> update_desc)
 
     out_buf->Write(numeric_cast<uint32_t>(update_desc.size()));
     out_buf->Push(update_desc);
-    out_buf->Push(global_vars.GetData());
+    out_buf->WritePropsData(global_data.Data, *global_data.Sizes);
     out_buf->Write(_engine->GameTime.GetSynchronizedTime());
 }
 
 auto Player::Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_portion_size) -> bool
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     return _connection->QueueUpdateFileData(update_data, max_portion_size);
@@ -837,7 +739,6 @@ auto Player::Send_UpdateFileData(const_span<uint8_t> update_data, size_t max_por
 
 void Player::Send_ViewMap()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(_viewMap, "Player has no visible map");
     auto view_map {make_ptr(&*_viewMap)};
 
@@ -851,8 +752,6 @@ void Player::Send_ViewMap()
 
 void Player::Send_PlaceToGameComplete()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor {_connection, NetMessage::PlaceToGameComplete};
@@ -861,8 +760,6 @@ void Player::Send_PlaceToGameComplete()
 void Player::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param)
 {
     FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(NONE);
 
     scoped_lock conn_lock {_connectionLock};
 
@@ -878,9 +775,6 @@ void Player::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool 
 
 void Player::Send_Attachments(ptr<const Critter> from_cr, nptr<const Critter> global_recipient)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     scoped_lock conn_lock {_connectionLock};
 
     if (global_recipient && (!_sentMapId.has_value() || _sentMapId.value() != ident_t {} || GetControlledCritter() != global_recipient)) {
@@ -904,9 +798,6 @@ void Player::Send_Attachments(ptr<const Critter> from_cr, nptr<const Critter> gl
 
 void Player::Send_AddCustomEntity(ptr<CustomEntity> entity, bool owned)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(entity);
-
     auto data {entity->StoreData(owned)};
     OutboundRefs refs {};
     _engine->GetOutboundHashes().CollectEntityRefs(*entity->GetProperties(), owned, refs);
@@ -929,13 +820,11 @@ void Player::Send_AddCustomEntity(ptr<CustomEntity> entity, bool owned)
         out_buf->Write(hstring());
     }
 
-    out_buf->WritePropsData(*data.Data, *data.Sizes);
+    out_buf->WritePropsData(data.Data, *data.Sizes);
 }
 
 void Player::Send_RemoveCustomEntity(ident_t id)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     scoped_lock conn_lock {_connectionLock};
 
     ServerConnection::OutBufAccessor out_buf {_connection, NetMessage::RemoveCustomEntity};
@@ -954,9 +843,6 @@ void Player::NoteEntityRefs(NetOutBuffer& out_buf, ptr<const Entity> entity, boo
 
 void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, bool with_slot, bool with_inner_entities)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     out_buf.Write(item->GetId());
     out_buf.Write(item->GetProtoId());
 
@@ -966,7 +852,7 @@ void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, b
 
     auto item_data {item->StoreData(owned)};
     NoteEntityRefs(out_buf, item, owned);
-    out_buf.WritePropsData(*item_data.Data, *item_data.Sizes);
+    out_buf.WritePropsData(item_data.Data, *item_data.Sizes);
 
     if (with_inner_entities) {
         SendInnerEntities(out_buf, item, false);
@@ -978,9 +864,6 @@ void Player::SendItem(NetOutBuffer& out_buf, ptr<const Item> item, bool owned, b
 
 void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, bool owned)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(holder);
-
     if (!holder->HasInnerEntities()) {
         out_buf.Write(numeric_cast<uint16_t>(0));
         return;
@@ -1028,7 +911,7 @@ void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, 
                 out_buf.Write(hstring());
             }
 
-            out_buf.WritePropsData(*data.Data, *data.Sizes);
+            out_buf.WritePropsData(data.Data, *data.Sizes);
 
             SendInnerEntities(out_buf, entity, owned);
         }
@@ -1037,9 +920,6 @@ void Player::SendInnerEntities(NetOutBuffer& out_buf, ptr<const Entity> holder, 
 
 void Player::SendCritterMoving(NetOutBuffer& out_buf, ptr<const Critter> cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     FO_VERIFY_AND_THROW(cr->IsMoving(), "Critter is not moving");
 
     auto moving {cr->GetMoving()};

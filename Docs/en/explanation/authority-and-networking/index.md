@@ -96,7 +96,7 @@ Important constant: `NETMSG_SIGNATURE = 0x011E9422`, the marker at the start of 
 - frame messages with `StartMsg()`/`EndMsg()`; `AbortMsg()` discards only the unfinished tail. A failed header write aborts the new frame without changing earlier frames; a rejected second start leaves the active frame intact.
 - reset the output with `ResetBuf()`, clearing the bytes and cancelling an unfinished frame.
 
-`ServerConnection::WriteMsg()` owns one message under the output lock. Serialization or finalization failure aborts it before unlocking; completed queued messages survive, and the next message can be written. Dispatch remains after unlocking.
+`ServerConnection::WriteMsg()` owns one message under the output lock. Serialization or finalization failure aborts it before unlocking; completed queued messages survive, and the next message can be written. Dispatch remains after unlocking. A failure behind the queue does not reach the code that sends either: when a batch cannot be compressed or sealed, or the transport refuses the dispatch, the failure is reported and the connection is latched as broken. No later batch leaves, because the client could not read it, and the job that owns the connection disconnects with `ProtocolError`.
 
 `NetInBuffer` responsibilities:
 
@@ -236,6 +236,8 @@ The client runtime should depend on the abstract connection interface where poss
 - `GetHost()` / `GetPort()`;
 - `IsDisconnected()`.
 
+The settings, the address of the peer and the time of creation are fixed when the connection is created, so any thread may read them. A transport of your own passes the address to the base constructor `NetworkServerConnection(settings, {.Host = host, .Port = port})`; without it the host is empty and the port is zero.
+
 The send callback returns outgoing bytes **by value**, and each transport owns the buffer handed to its socket. A borrowed sender buffer can be refilled by another dispatch or freed during disconnect while an I/O thread is still compressing or sending it. `Disconnect()` clears the callback under the same lock used for invocation, so teardown waits for any in-flight pull and later transport ticks cannot reach a disappearing sender.
 
 `RequestDisconnect()` marks the connection disconnected and requests transport
@@ -256,6 +258,18 @@ against concurrent accepts, snapshots and disconnects all still-live connections
 transport-specific listener/io-context shutdown and thread join. A connection accepted concurrently with
 shutdown is either included in that snapshot or rejected and disconnected by `TrackConnection()`; it cannot
 escape between the accept callback and io-thread teardown. Repeated `Shutdown()` calls are no-ops.
+
+The listener releases its port in `Shutdown()`. The `NetworkServer` object itself stays with its io context until the
+engine is destroyed, because a TCP connection that is still held somewhere owns a socket of that context. Whoever starts
+a `NetworkServer` outside the engine keeps it at least as long as its connections.
+
+`ServerConnection` is the session layer above the transport: buffers, secure channel, activity times and update-file
+transfer. It guards all this state itself, so a thread that keeps a reference to the connection
+(`Player::HoldConnection()`) may use it without the entity lock of the player. When a player logs in again while the old
+session still exists, `Player::SwapConnection()` exchanges the connections of the old and the new `Player`, and other
+threads may be sending at that moment. The `Player::Send_*` methods therefore use the connection only under the
+connection lock of the player, which they take themselves. This is why a script needs no entity lock for
+[`ClientCall` and `PlayerClientCall`](../../reference/scripting/remote-calls.md).
 
 The server runtime bounds admission and lifetime before login:
 
@@ -375,15 +389,17 @@ Every close records its cause in `DisconnectReason`, and `HardDisconnect(reason)
 | `InactivityTimeout` | no inbound message before `InactivityDisconnectTime` |
 | `PingTimeout` | the previous ping was not answered |
 | `LoginTimeout` | the absolute handshake deadline or progress-based pre-login deadline expired |
-| `ProtocolError` | malformed/unexpected data or failed connection publication |
+| `ProtocolError` | malformed/unexpected data, output that could not be built or handed to the transport, or failed connection publication |
 | `UpdaterError` | invalid update-file request |
-| `ServerShutdown` | orderly server stop |
+| `ServerShutdown` | orderly server stop, also for sessions before login |
 | `ScriptRequest` | `Player.HardDisconnect()` from script |
 | `LoginFailed` | login rolled back after a server-side failure |
 | `ReplacedByReconnect` | a new login for the same account replaced this session |
 | `RpcRuntimeLimit` | an unfinished inbound RPC, ready input queue or pending-handler count reached its configured limit |
 
 The first recorded reason wins, preventing the transport's later generic `ClientClosed` callback from overwriting the specific cause. The reason appears in the closed-connection log and is available to `OnPlayerLogout` handlers through `Player.GetDisconnectReason()`. `ServerConnectionRecordsWhyItWasDisconnected` pins this contract.
+
+The end of a session wins over a new login of the same player. Once the server has begun to log a player out or to destroy it, a login to that player throws `Existing player is logging out and cannot reconnect`, and the new connection closes with `LoginFailed`. The client has to connect and log in again after the logout is complete.
 
 `ServerConnectionHandshakeTimeoutIsAbsolute`, `ServerDisconnectsPreLoginConnectionAfterLoginTimeout`, and `ServerEngineConnectionAcceptPredicates` cover the admission deadlines and population boundaries, while
 `NetworkServerInterthreadCopiedListenerRejectsAfterShutdown`, `ServerConnectionPingsEveryTransportButWatchdogsOnlyRemotePeers`, and the transport shutdown tests cover accepted connection ownership, concurrent accept rejection, and the interthread watchdog exemption.
@@ -449,9 +465,10 @@ connection wrapper's lifetime must be disciplined:
   dispatched before a disconnect reaches the socket before the close, and `Shutdown()` queues the stop of the
   I/O loop behind the closes of its connections.
 - **The wrapper must not extend the underlying connection's lifetime past its owning io_context.** The
-  backend connection has Asio timers and pending operations bound to the endpoint's io_context. The
+  WebSockets backend connection has Asio timers and pending operations bound to the endpoint's io_context. Its
   wrapper therefore holds the connection **weak** and locks per use. A retained strong owner could destroy
-  the backend after that context is gone, causing use-after-free during shutdown.
+  the backend after that context is gone, causing use-after-free during shutdown. The Asio wrapper owns its
+  socket, so its `NetworkServer` has to outlive it.
 
 ### Output pacing and listener recovery
 
@@ -460,8 +477,10 @@ after the previous batch is written, so a peer that stops reading also stops the
 copying more data for it, and sealed chunks leave in the order they were produced. Untaken data stays in the
 output buffer of `ServerConnection`, where the output limit of the updater counts it.
 
-- **A dispatch during a write is remembered.** The WebSockets transport takes the data appended meanwhile once the
-  write completes, without waiting for another dispatch. The backend reports the completion through
+- **A dispatch during a write is remembered.** Both transports take the data appended meanwhile once the write
+  completes, without waiting for another dispatch. `NetworkServerConnection` keeps this state for them:
+  `StartOutput()` admits one writer at a time, `TakeOutput()` returns the next batch and stops the output when there
+  is none or when it fails, and `StopOutput()` stops it when a later step fails. The WebSockets backend reports a completed write through
   `set_output_drained_handler()`, a local addition to the vendored websocketpp.
 - **Ping replies do not accumulate.** While a write is pending, only the latest ping waits for its reply, which
   RFC 6455 section 5.5.3 allows. An idle connection answers at once.

@@ -1413,7 +1413,7 @@ namespace ClientServerIntegrationClient
             vector<crypto::key_bytes> server_keys {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")};
             _channel.emplace(server_keys);
 
-            _send = FindInterthreadListener(port).value()([state = _state](const_span<uint8_t> data) mutable {
+            _send = FindInterthreadListener(port).value()({.Receive = [state = _state](const_span<uint8_t> data) mutable {
                 scoped_lock locker {state->Locker};
 
                 if (data.empty()) {
@@ -1422,7 +1422,7 @@ namespace ClientServerIntegrationClient
                 else {
                     state->Received.insert(state->Received.end(), data.begin(), data.end());
                 }
-            });
+            }});
 
             vector<uint8_t> offer {};
             _channel->TakeHandshakeOutput(offer);

@@ -18,22 +18,33 @@ FO_SCRIPT_API void Server_Critter_SetupScript(ptr<Critter> self, ScriptFunc<void
         throw ScriptException("Init function must not be a delegate");
     }
 
+    // The init script may take the critter away from the holder that covers it
+    EnsureEntitySynced(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc.GetName().first, true)) {
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the critter
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_SetupScriptEx(ptr<Critter> self, hstring initFunc)
 {
+    EnsureEntitySynced(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc, true)) {
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the critter
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
 }
 
 // Return whether this critter is currently moving
@@ -43,12 +54,13 @@ FO_SCRIPT_API bool Server_Critter_IsMoving(ptr<Critter> self)
     return self->IsMoving();
 }
 
-// Return the current movement context or the last retained context when movement has stopped
-///@ ExportMethod
+// Return a snapshot of the current movement context or of the last retained one when movement has stopped
+///@ ExportMethod PassOwnership
 FO_SCRIPT_API nptr<MovingContext> Server_Critter_GetMovingContext(ptr<Critter> self)
 {
     auto moving {self->GetMovingContext()};
-    return moving;
+
+    return moving ? moving->MakeSnapshot().release_ownership() : nullptr;
 }
 
 // Return the revision of this critter's movement state, which changes whenever a movement plan starts or stops
@@ -79,6 +91,8 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Player> Server_Critter_GetPlayer(ptr<Cr
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_ReleaseExplicitPersistence(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Map> map)
 {
+    ValidateEntityAccess(map);
+
     self->GetEngine()->EntityMngr.ReleaseCritterExplicitPersistence(self, map);
 }
 
@@ -106,7 +120,7 @@ FO_SCRIPT_API void Server_Critter_SendOffMapGroupInfo(ptr<Critter> self)
         throw ScriptException("Critter is on a map");
     }
 
-    vector<ptr<Critter>> group {self->GetOffMapGroup()};
+    auto group {self->GetOffMapGroup()};
 
     // Validate the complete group before the first send so an uncovered member cannot leave the client with a
     // half-delivered group
@@ -197,6 +211,11 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIR
     ValidateEntityAccess(map);
     ValidateEntityAccess(self->GetParentRaw());
 
+    // The destination is refused here, before the transfer changes anything
+    if (map != self->GetParentRaw()) {
+        ValidateEntityAccess(map->GetLocation());
+    }
+
     if (!map->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid target hex arg", hex, map->GetSize());
     }
@@ -214,6 +233,11 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIR
 
     ValidateEntityAccess(map);
     ValidateEntityAccess(self->GetParentRaw());
+
+    // The destination is refused here, before the transfer changes anything
+    if (map != self->GetParentRaw()) {
+        ValidateEntityAccess(map->GetLocation());
+    }
 
     if (!map->GetSize().is_valid_pos(hex)) {
         throw ScriptException("Invalid target hex arg", hex, map->GetSize());
@@ -301,8 +325,6 @@ FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, FO_LT
         return;
     }
 
-    ValidateEntityAccess(self->GetParentRaw());
-
     map_mngr.RegroupOffMap(self, groupCr->GetId());
 }
 
@@ -310,8 +332,9 @@ FO_SCRIPT_API void Server_Critter_TransferToOffMapGroup(ptr<Critter> self, FO_LT
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_RefreshView(ptr<Critter> self)
 {
-    self->GetEngine()->MapMngr.ProcessVisibleCritters(self);
-    self->GetEngine()->MapMngr.ProcessVisibleItems(self);
+    ValidateEntityAccess(self->GetParentRaw());
+
+    self->GetEngine()->MapMngr.ProcessVisibleEntities(self);
 }
 
 // Change this critter's direction and broadcast it when the direction differs
@@ -328,23 +351,23 @@ FO_SCRIPT_API void Server_Critter_SetDir(ptr<Critter> self, mdir dir)
 }
 
 // Return a critter visible to this critter by id and visibility type
-///@ ExportMethod
+///@ ExportMethod PassOwnership
 FO_SCRIPT_API nptr<Critter> Server_Critter_GetCritter(ptr<Critter> self, ident_t id, CritterSeeType seeType)
 {
     auto cr {self->GetCritter(id, seeType)};
-    return cr;
+    return cr ? cr.take_not_null().release_ownership() : nullptr;
 }
 
 // Return critters visible to this critter, sorted by distance when it is on a map
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetCritters(ptr<Critter> self, CritterSeeType seeType, CritterFindType findType)
+FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Critter_GetCritters(ptr<Critter> self, CritterSeeType seeType, CritterFindType findType)
 {
-    if (self->GetMapId()) {
+    if (self->GetParent()) {
         auto map {self->GetParent<Map>()};
         FO_VERIFY_AND_THROW(map, "Missing map instance");
         ValidateEntityAccess(map);
 
-        vector<ptr<Critter>> critters {self->GetCritters(seeType, findType)};
+        vector<ptr<Critter>> critters {self->GetCrittersOnMap(seeType, findType)};
 
         std::ranges::stable_sort(critters, [hex = self->GetHex()](ptr<const Critter> cr1, ptr<const Critter> cr2) {
             int32_t dist1 {GeometryHelper::GetDistance(hex, cr1->GetHex()) - cr1->GetMultihex()};
@@ -352,7 +375,7 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetCritters(ptr<Critter> self,
             return dist1 < dist2;
         });
 
-        return critters;
+        return vec_transform(critters, [](ptr<Critter> cr) { return cr.hold_ref(); });
     }
 
     return self->GetCritters(seeType, findType);
@@ -360,13 +383,11 @@ FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetCritters(ptr<Critter> self,
 
 // Return whether this critter sees the critter, true for itself
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, ptr<Critter> cr)
 {
     if (self == cr) {
         return true;
     }
-
-    ValidateEntityAccess(cr);
 
     return self->IsSeeCritter(cr->GetId());
 }
@@ -386,23 +407,19 @@ FO_SCRIPT_API bool Server_Critter_IsSeenBy(ptr<Critter> self, FO_LTA_REQUIRES_CO
 
 // Return this critter's visibility mode for the critter, full for itself
 ///@ ExportMethod
-FO_SCRIPT_API CritterVisibilityMode Server_Critter_GetVisibilityMode(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
+FO_SCRIPT_API CritterVisibilityMode Server_Critter_GetVisibilityMode(ptr<Critter> self, ptr<Critter> cr)
 {
     if (self == cr) {
         return CritterVisibilityMode::Full;
     }
-
-    ValidateEntityAccess(cr);
 
     return self->GetVisibleCritterMode(cr->GetId());
 }
 
 // Return whether this critter's visible-item cache contains the item
 ///@ ExportMethod
-FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, FO_LTA_REQUIRES_COVER ptr<Item> item)
+FO_SCRIPT_API bool Server_Critter_IsSee(ptr<Critter> self, ptr<Item> item)
 {
-    ValidateEntityAccess(item);
-
     return self->CheckVisibleItem(item->GetId());
 }
 
@@ -431,6 +448,8 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter
         throw ScriptException("Invalid proto", pid);
     }
 
+    EnsureEntitySynced(self);
+
     return AddCreatedItemToCritter(self, self->GetEngine()->ItemMngr.CreateItem(pid, nullptr));
 }
 
@@ -441,6 +460,8 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Critter_AddItem(ptr<Critter
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add an item to a critter that is being destroyed", self->GetId());
     }
+
+    EnsureEntitySynced(self);
 
     return AddCreatedItemToCritter(self, self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr));
 }
@@ -586,9 +607,6 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
         item->SetCritterSlot(slot);
 
         self->SendAndBroadcast_MoveItem(item, from_slot);
-
-        ValidateEntityAccess(self);
-        ValidateEntityAccess(item);
         self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);
     }
     else {
@@ -607,19 +625,17 @@ FO_SCRIPT_API void Server_Critter_ChangeItemSlot(ptr<Critter> self, ident_t item
             refcount_ptr item_swap_holder {item_swap.hold_ref()};
             ignore_unused(item_swap_holder);
 
-            ValidateEntityAccess(self);
-            ValidateEntityAccess(item_swap);
             self->GetEngine()->OnCritterItemMoved.Fire(self, item_swap, slot);
         }
 
-        // ValidateEntityAccess and event dispatch tolerate destroyed entity arguments
-        ValidateEntityAccess(self);
-        ValidateEntityAccess(item);
+        // Event dispatch tolerates destroyed arguments, so only the cover is asked for
+        self->ValidateAccess();
+        item->ValidateAccess();
         self->GetEngine()->OnCritterItemMoved.Fire(self, item, from_slot);
     }
 }
 
-// Send the listed non-null items to this critter's player with ownership and inner-entity flags
+// Send the listed live items to this critter's player with ownership and inner-entity flags
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_SendItems(ptr<Critter> self, FO_LTA_REQUIRES_COVER readonly_vector<nptr<Item>> items, bool owned = false, bool withInnerEntities = false, any_t contextParam = any_t {})
 {
@@ -627,9 +643,8 @@ FO_SCRIPT_API void Server_Critter_SendItems(ptr<Critter> self, FO_LTA_REQUIRES_C
     send_items.reserve(items.size());
 
     for (nptr<const Item> item : items) {
-        ValidateEntityAccess(item);
-
-        if (item) {
+        if (item && !item->IsDestroyed()) {
+            ValidateEntityAccess(item);
             send_items.emplace_back(item);
         }
     }
@@ -654,31 +669,29 @@ FO_SCRIPT_API void Server_Critter_Disconnect(ptr<Critter> self)
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_MakeControllable(ptr<Critter> self, bool controllable)
 {
-    if (controllable) {
-        if (self->GetControlledByPlayer()) {
-            return;
-        }
-    }
-    else {
-        if (!self->GetControlledByPlayer()) {
-            return;
-        }
-
-        if (self->GetPlayer()) {
-            self->DetachPlayer();
-        }
+    if (controllable == self->GetControlledByPlayer()) {
+        return;
     }
 
-    if (self->GetMapId()) {
+    // Refused before the player is taken away
+    if (self->GetParent()) {
         auto map {self->GetParent<Map>()};
         FO_VERIFY_AND_THROW(map, "Missing map instance");
         ValidateEntityAccess(map);
     }
 
     if (controllable) {
+        if (self->IsDestroying()) {
+            throw ScriptException("Cannot prepare a critter that is being destroyed for a player", self->GetId());
+        }
+
         self->MarkIsForPlayer();
     }
     else {
+        if (self->GetPlayer()) {
+            self->DetachPlayer();
+        }
+
         self->UnmarkIsForPlayer();
     }
 }
@@ -699,6 +712,7 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
     auto engine {self->GetEngine()};
     auto map {self->GetParent<Map>()};
     ValidateEntityAccess(map);
+    EnsureEntitySynced(self);
 
     if (!map) {
         throw ScriptException("Critter is not on map");
@@ -727,7 +741,7 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
 
     if (gag_callback_func) {
         gag_callback = [gag_cb = safe_alloc::make_shared<ScriptFunc<bool, ptr<Critter>, ptr<Item>>>(std::move(gag_callback_func)), self](ptr<const Item> gag) mutable {
-            EntityDestructionBan destruction_ban {};
+            WorldChangeBan change_ban {};
             return gag_cb->Call(self, make_ptr(const_cast<Item*>(std::addressof(*gag)))) && gag_cb->GetResult();
         };
     }
@@ -771,13 +785,31 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
         return failed_moving;
     }
 
+    if (self->IsDestroying()) {
+        throw ScriptException("Cannot move a critter that is being destroyed", self->GetId());
+    }
+
     // A route in progress is replaced by StartCritterMoving itself, so its observers get one CritterMove and no stop
     auto moving {safe_alloc::make_refcounted<MovingContext>(map->GetSize(), numeric_cast<uint16_t>(speed), find_path.Steps, find_path.ControlSteps, engine->GameTime.GetFrameTime(), timespan::zero, self->GetHex(), self->GetHexOffset(), find_path.EndHexOffset)};
+
+    // This is the answer when a reaction to the start has destroyed the critter or has started others after it
+    auto stopped_moving {moving->MakeSnapshot()};
+    stopped_moving->Complete(MovingState::Stopped);
+
     engine->StartCritterMoving(self, moving, nullptr);
-    return moving;
+
+    if (!self->IsDestroyed()) {
+        auto last_moving {self->GetMovingContext()};
+
+        if (last_moving == moving.get()) {
+            return last_moving->MakeSnapshot();
+        }
+    }
+
+    return stopped_moving;
 }
 
-// Start path movement to a hex and return the new movement context
+// Start path movement to a hex and return a snapshot of the new movement context
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
@@ -786,7 +818,7 @@ FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpo
     return moving.release_ownership();
 }
 
-// Start path movement with an end hex offset and return the new movement context
+// Start path movement with an end hex offset and return a snapshot of the new movement context
 ///@ ExportMethod PassOwnership
 FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
@@ -872,6 +904,9 @@ FO_SCRIPT_API void Server_Critter_AttachToCritter(ptr<Critter> self, FO_LTA_REQU
         throw ScriptException("Can't attach with attachments");
     }
 
+    auto map {self->GetParent<Map>()};
+    ValidateEntityAccess(map);
+
     if (self->GetIsAttached()) {
         if (self->GetAttachMaster() == cr->GetId()) {
             return;
@@ -884,7 +919,8 @@ FO_SCRIPT_API void Server_Critter_AttachToCritter(ptr<Critter> self, FO_LTA_REQU
     self->AttachToCritter(cr);
     self->GetEngine()->MapMngr.ProcessVisibleCritters(self);
 
-    if (!cr->IsDestroyed()) {
+    // Off a map there is no hex to bring the riders to
+    if (map && !map->IsDestroyed() && map->GetCritter(cr->GetId()) == cr) {
         cr->MoveAttachedCritters();
     }
 }
@@ -897,6 +933,8 @@ FO_SCRIPT_API void Server_Critter_DetachFromCritter(ptr<Critter> self)
         return;
     }
 
+    ValidateEntityAccess(self->GetParentRaw());
+
     self->DetachFromCritter();
     self->GetEngine()->MapMngr.ProcessVisibleCritters(self);
 }
@@ -905,7 +943,10 @@ FO_SCRIPT_API void Server_Critter_DetachFromCritter(ptr<Critter> self)
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_DetachAllCritters(ptr<Critter> self)
 {
+    ValidateEntityAccess(self->GetParentRaw());
+
     for (auto cr : copy_hold_ref(self->GetAttachedCritters())) {
+        ValidateEntityAccess(cr);
         cr->DetachFromCritter();
     }
 
@@ -914,10 +955,10 @@ FO_SCRIPT_API void Server_Critter_DetachAllCritters(ptr<Critter> self)
 
 // Return critters attached to this critter
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<Critter>> Server_Critter_GetAttachedCritters(ptr<Critter> self)
+FO_SCRIPT_API vector<refcount_ptr<Critter>> Server_Critter_GetAttachedCritters(ptr<Critter> self)
 {
-    span<ptr<Critter>> attached_critters {self->GetAttachedCritters()};
-    return vector<ptr<Critter>>(attached_critters.begin(), attached_critters.end());
+    auto attached_critters {self->GetAttachedCritters()};
+    return vector<refcount_ptr<Critter>>(attached_critters.begin(), attached_critters.end());
 }
 
 // Return the offline duration of this critter's player link
@@ -931,9 +972,9 @@ FO_SCRIPT_API timespan Server_Critter_GetPlayerOfflineTime(ptr<Critter> self)
 ///@ ExportMethod
 FO_SCRIPT_API void Server_Critter_RefreshVisibility(ptr<Critter> self)
 {
-    MapManager& map_mngr {self->GetEngine()->MapMngr};
-    map_mngr.ProcessVisibleCritters(self);
-    map_mngr.ProcessVisibleItems(self);
+    ValidateEntityAccess(self->GetParentRaw());
+
+    self->GetEngine()->MapMngr.ProcessVisibleEntities(self);
 }
 
 // Move this off-map critter into a new group of its own unless it is already alone

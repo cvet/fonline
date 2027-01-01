@@ -967,6 +967,149 @@ FO_SCRIPT_API void Server_Game_Bad(ptr<ServerEngine> server, ptr<ServerEntity> e
         assert diagnostics[0].sink == expected_sink
 
 
+NESTED_WAITS = {
+    "CritterManager::DestroyCritter": ("CritterManager.cpp", "nested.SyncHolder(entity);"),
+    "MapManager::DestroyMapInternal": ("MapManager.cpp", "nested.Sync(entity);"),
+    "ServerEngine::UnloadCritter": ("Server.cpp", "nested.SyncHolder(entity);"),
+}
+
+
+def analyze_nested_wait(name: str, wait: str, file: str) -> list[audit.Diagnostic]:
+    owner, _, method = name.partition("::")
+
+    return analyze_files(
+        {
+            f"Engine/Source/Server/{file}": f"""
+void {name}(ptr<ServerEntity> entity)
+{{
+    FO_TRACE_ZONE(Threading);
+
+    ScopedSyncContext nested {{}};
+    {wait}
+}}
+""",
+            "Engine/Source/Scripting/ServerGlobalScriptMethods.cpp": f"""
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_Destroy(ptr<ServerEngine> server, ptr<{owner}> manager, ptr<ServerEntity> entity)
+{{
+    manager->{method}(entity);
+}}
+""",
+        }
+    )
+
+
+@pytest.mark.parametrize("name", NESTED_WAITS)
+def test_reviewed_nested_wait_allows_only_its_own_call(name: str) -> None:
+    file, wait = NESTED_WAITS[name]
+    assert analyze_nested_wait(name, wait, file) == []
+
+    others = {
+        "ScopedSyncContext::Sync": "nested.Sync(entity);",
+        "ScopedSyncContext::SyncHolder": "nested.SyncHolder(entity);",
+        "SyncContext::SyncEntity": "nested.GetContext().SyncEntity(entity);",
+        "SyncContext::YieldLocks": "nested.GetContext().YieldLocks();",
+    }
+
+    for sink, other in others.items():
+        if other != wait:
+            diagnostics = analyze_nested_wait(name, other, file)
+            assert [diagnostic.sink for diagnostic in diagnostics] == [sink]
+
+
+@pytest.mark.parametrize("name", NESTED_WAITS)
+def test_nested_wait_in_another_function_or_file_is_reported(name: str) -> None:
+    file, wait = NESTED_WAITS[name]
+    sink = "ScopedSyncContext::SyncHolder" if "SyncHolder" in wait else "ScopedSyncContext::Sync"
+
+    for other_name, other_file in ((f"{name}Compat", file), (name, "ItemManager.cpp")):
+        diagnostics = analyze_nested_wait(other_name, wait, other_file)
+        assert [diagnostic.sink for diagnostic in diagnostics] == [sink]
+
+
+COVER_KEEPERS = {
+    "SyncContext::MarkNewAncestorsInCurrentChain": "SyncContext::MarkNewAncestorsInCurrentChain(entity);",
+    "SyncContext::RetainEntityPairInCurrentChain": "SyncContext::RetainEntityPairInCurrentChain(entity, entity);",
+}
+
+
+@pytest.mark.parametrize("name", COVER_KEEPERS)
+def test_call_that_keeps_the_cover_complete_is_an_exact_terminal(name: str) -> None:
+    def analyze_keeper(relative: str) -> list[audit.Diagnostic]:
+        parameters = "ptr<ServerEntity> first, ptr<ServerEntity> second" if "Pair" in name else "ptr<ServerEntity> entity"
+        sources = {
+            relative: f"""
+void {name}({parameters}) noexcept
+{{
+    FO_TRACE_ZONE(Threading);
+
+    lock->TryRegisterDescendantHold();
+}}
+""",
+            "Engine/Source/Server/ServerEntity.cpp": f"""
+void ServerEntity::SetParent(ptr<ServerEntity> entity)
+{{
+    FO_TRACE_ZONE(Entity);
+
+    ptr<EntityLock> lock {{entity->GetEntityLock()}};
+    {COVER_KEEPERS[name]}
+}}
+""",
+            "Engine/Source/Scripting/ServerGlobalScriptMethods.cpp": """
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_Move(ptr<ServerEngine> server, ptr<ServerEntity> entity)
+{
+    entity->SetParent(entity);
+}
+""",
+        }
+
+        return analyze_files({path: text.replace("    lock->", "    ptr<EntityLock> lock {entity->GetEntityLock()};\n    lock->") for path, text in sources.items()})
+
+    assert analyze_keeper("Engine/Source/Server/EntitySync.cpp") == []
+    assert [diagnostic.sink for diagnostic in analyze_keeper("Engine/Source/Server/Shadow.cpp")] == ["EntityLock::TryRegisterDescendantHold"]
+
+
+def test_calls_that_keep_the_cover_complete_must_stay_nonblocking() -> None:
+    def analyze_body(name: str, body: str) -> list[audit.Diagnostic]:
+        return analyze_files({"Engine/Source/Server/EntitySync.cpp": f"""
+void {name}(ptr<ServerEntity> entity) noexcept
+{{
+    FO_TRACE_ZONE(Threading);
+
+    {body}
+}}
+"""})
+
+    marks = "SyncContext::MarkAncestors"
+    keeper = "SyncContext::MarkNewAncestorsInCurrentChain"
+
+    for name in (marks, keeper):
+        assert analyze_body(name, "lock->TryRegisterDescendantHold();") == []
+
+        for call in ("RegisterDescendantHold", "SyncEntity", "SyncHolder", "WidenEntities", "Release"):
+            assert [diagnostic.sink for diagnostic in analyze_body(name, f"lock->{call}(entity);")] == [call]
+
+    # Another thread that tries the lock of a covered entity gives it back at once, which only this function waits for
+    assert analyze_body(marks, "BackoffBeforeSyncRetry(0);") == []
+    assert [diagnostic.sink for diagnostic in analyze_body(keeper, "BackoffBeforeSyncRetry(0);")] == ["BackoffBeforeSyncRetry"]
+
+
+def test_scope_of_an_outside_thread_is_a_forbidden_sink() -> None:
+    for call in ("Open", "Close"):
+        diagnostics = analyze(
+            f"""
+///@ ExportMethod
+FO_SCRIPT_API void Server_Game_Bad(ptr<ServerEngine> server)
+{{
+    ThreadSyncScope::{call}();
+}}
+"""
+        )
+
+        assert [diagnostic.sink for diagnostic in diagnostics] == [f"ThreadSyncScope::{call}"]
+
+
 def test_shadow_scoped_context_caller_in_wrong_file_is_not_allowed() -> None:
     diagnostics = analyze(
         """
@@ -2148,6 +2291,8 @@ def test_engine_rule_identities_exist_in_the_engine_sources() -> None:
         | audit.TRUSTED_FRESH_CAPTURE_CALLER_IDENTITIES
         | audit.PROPERTY_LOCK_METHOD_TERMINAL_IDENTITIES
         | audit.SCOPED_SYNC_CONTEXT_ALLOWED_CALLER_IDENTITIES
+        | audit.NESTED_WAIT_IDENTITIES.keys()
+        | audit.COVER_KEEPING_TERMINAL_IDENTITIES
         | audit.ENGINE_INDEPENDENT_TOP_LEVEL_JOB_SCHEDULER_IDENTITIES
         | {audit.SPECTATOR_REFRESH_SCHEDULER_IDENTITY}
         | audit.NONBLOCKING_TERMINAL_IDENTITIES
@@ -2218,4 +2363,4 @@ def test_real_custom_entity_binds_final_lock_before_publication() -> None:
     assert "GetParentRaw" in register.body
     assert "GetEntityLock" in register.body
     assert "IsLockedByCurrentThread" in register.body
-    assert "ValidateEntityAccess" in register.body
+    assert "IsDestroyed" in register.body

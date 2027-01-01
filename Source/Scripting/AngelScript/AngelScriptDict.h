@@ -33,7 +33,7 @@ public:
     {
     public:
         explicit ScriptDictComparator(ptr<ScriptDict> owner);
-        FO_LTA_RUNS_SCRIPTS auto operator()(ptr<void> a, ptr<void> b) const -> bool;
+        auto operator()(ptr<void> a, ptr<void> b) const -> bool;
 
     private:
         ptr<ScriptDict> _owner;
@@ -42,10 +42,10 @@ public:
     static auto Create(ptr<AngelScript::asITypeInfo> ti) -> refcount_ptr<ScriptDict>;
     static auto Create(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list) -> refcount_ptr<ScriptDict>;
 
+    ScriptDict(const ScriptDict&) = delete;
     ScriptDict(ScriptDict&&) noexcept = delete;
+    auto operator=(const ScriptDict&) -> ScriptDict& = delete;
     auto operator=(ScriptDict&&) noexcept -> ScriptDict& = delete;
-
-    auto operator=(const ScriptDict& other) -> ScriptDict&;
 
     [[nodiscard]] auto GetDictObjectType() -> ptr<AngelScript::asITypeInfo> { return _typeInfo; }
     [[nodiscard]] auto GetDictObjectType() const -> ptr<const AngelScript::asITypeInfo> { return _typeInfo; }
@@ -132,7 +132,7 @@ public:
         return ValueAs<T>(GetValue(numeric_cast<int32_t>(index)).get());
     }
 
-    FO_LTA_RUNS_SCRIPTS auto operator==(const ScriptDict& other) const -> bool;
+    auto operator==(const ScriptDict& other) const -> bool;
 
     void AddRef() const;
     void Release() const;
@@ -146,10 +146,12 @@ public:
     auto GetValues() const -> refcount_ptr<ScriptArray>;
     auto Exists(ptr<void> key) const -> bool;
 
+    // Runs script code, because classes of scripts copy and compare their objects themselves
+    void CopyFrom(const ScriptDict& other);
     void Set(ptr<void> key, ptr<void> value);
     void SetIfNotExist(ptr<void> key, ptr<void> value);
     auto Remove(ptr<void> key) -> bool;
-    FO_LTA_RUNS_SCRIPTS auto RemoveValues(ptr<void> value) -> int32_t;
+    auto RemoveValues(ptr<void> value) -> int32_t;
     void Clear();
 
     void SetFlag() const;
@@ -159,7 +161,6 @@ public:
 private:
     explicit ScriptDict(ptr<AngelScript::asITypeInfo> ti);
     explicit ScriptDict(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list);
-    explicit ScriptDict(const ScriptDict& other);
     ~ScriptDict();
 
     auto PrecacheSubTypeData(int32_t type_id, nptr<AngelScript::asITypeInfo> ti) const -> nptr<ScriptDictTypeData>;

@@ -83,6 +83,96 @@ using PropertySetCallback = function<void(nptr<Entity>, ptr<const Property>, Pro
 using PropertyPostSetCallback = function<void(nptr<Entity>, ptr<const Property>)>;
 using PropertyMigratorCallback = function<optional<AnyData::Value>(const AnyData::Value&, const AnyData::Document&)>;
 
+struct QuietPropertyPostSetter
+{
+    FO_LTA_NO_SCRIPTS PropertyPostSetCallback Callback {};
+};
+
+// Callbacks that threads run without a lock while another one adds more. The newest comes first, and a callback stays
+// in place as long as the list itself
+template<typename T>
+class PropertyCallbackList final
+{
+    struct Link
+    {
+        T Callback {};
+        unique_nptr<Link> Next {};
+    };
+
+public:
+    class Iterator final
+    {
+    public:
+        explicit Iterator(nptr<const Link> link) noexcept :
+            _link {link}
+        {
+        }
+
+        [[nodiscard]] auto operator*() const noexcept -> const T& { return _link->Callback; }
+        [[nodiscard]] auto operator==(const Iterator& other) const noexcept -> bool { return _link == other._link; }
+
+        auto operator++() noexcept -> Iterator&
+        {
+            _link = _link->Next.get();
+            return *this;
+        }
+
+    private:
+        nptr<const Link> _link;
+    };
+
+    PropertyCallbackList() = default;
+    PropertyCallbackList(const PropertyCallbackList&) = delete;
+    PropertyCallbackList(PropertyCallbackList&&) noexcept = delete;
+    auto operator=(const PropertyCallbackList&) = delete;
+    auto operator=(PropertyCallbackList&&) noexcept = delete;
+    ~PropertyCallbackList() = default;
+
+    [[nodiscard]] auto begin() const noexcept -> Iterator { return Iterator {_newest.load(std::memory_order_acquire)}; }
+    [[nodiscard]] auto end() const noexcept -> Iterator { return Iterator {nullptr}; }
+    [[nodiscard]] auto empty() const noexcept -> bool { return _newest.load(std::memory_order_acquire) == nullptr; }
+    [[nodiscard]] auto size() const noexcept -> size_t
+    {
+        size_t count {0};
+
+        for (auto it {begin()}; it != end(); ++it) {
+            count++;
+        }
+
+        return count;
+    }
+
+    [[nodiscard]] auto GetNewest() const noexcept -> const T&
+    {
+        nptr<const Link> link {_newest.load(std::memory_order_acquire)};
+
+        if (!link) {
+            return _none;
+        }
+
+        return link->Callback;
+    }
+
+    void Add(T callback) FO_TSA_EXCLUDES(_locker)
+    {
+        auto link {safe_alloc::make_unique<Link>()};
+        link->Callback = std::move(callback);
+
+        scoped_lock locker {_locker};
+
+        link->Next = std::move(_links);
+        _links = std::move(link);
+        _newest.store(_links.get(), std::memory_order_release);
+    }
+
+private:
+    static inline const T _none {};
+
+    mutex _locker {};
+    unique_nptr<Link> _links FO_TSA_GUARDED_BY(_locker) {};
+    std::atomic<const Link*> _newest {};
+};
+
 class Property final
 {
     friend class PropertyRegistrar;
@@ -91,9 +181,9 @@ class Property final
 
 public:
     Property(const Property&) = delete;
-    Property(Property&&) noexcept = default;
+    Property(Property&&) noexcept = delete;
     auto operator=(const Property&) -> Property& = delete;
-    auto operator=(Property&&) noexcept -> Property& = default;
+    auto operator=(Property&&) noexcept -> Property& = delete;
     ~Property() = default;
 
     [[nodiscard]] auto GetRegistrar() const noexcept -> ptr<const PropertyRegistrar> { return _registrar; }
@@ -103,7 +193,7 @@ public:
     [[nodiscard]] auto GetRegIndex() const noexcept -> uint16_t { return _regIndex; }
     [[nodiscard]] auto GetBaseScriptFuncType() const noexcept -> string_view { return _scriptFuncType; }
     [[nodiscard]] auto GetMigratorName() const noexcept -> string_view { return _migratorName; }
-    [[nodiscard]] auto GetMigrator() const noexcept -> const PropertyMigratorCallback& { return _migrator; }
+    [[nodiscard]] auto GetMigrator() const noexcept -> const PropertyMigratorCallback& { return _migrators.GetNewest(); }
 
     [[nodiscard]] auto GetBaseType() const noexcept -> const BaseTypeDesc& { return _baseType; }
     [[nodiscard]] auto GetBaseTypeName() const noexcept -> string_view { return _baseType.Name; }
@@ -182,9 +272,9 @@ public:
     [[nodiscard]] auto GetMinValueAsFloat() const noexcept -> float64_t { return _minValueFloat; }
     [[nodiscard]] auto GetMaxValueAsFloat() const noexcept -> float64_t { return _maxValueFloat; }
 
-    [[nodiscard]] auto GetGetter() const noexcept -> ptr<const PropertyGetCallback> { return &_getter; }
-    [[nodiscard]] auto GetSetters() const noexcept -> ptr<const vector<PropertySetCallback>> { return &_setters; }
-    [[nodiscard]] auto GetPostSetters() const noexcept -> ptr<const vector<PropertyPostSetCallback>> { return &_postSetters; }
+    [[nodiscard]] auto GetGetter() const noexcept -> ptr<const PropertyGetCallback> { return &_getters.GetNewest(); }
+    [[nodiscard]] auto GetSetters() const noexcept -> ptr<const PropertyCallbackList<PropertySetCallback>> { return &_setters; }
+    [[nodiscard]] auto GetPostSetters() const noexcept -> ptr<const PropertyCallbackList<PropertyPostSetCallback>> { return &_postSetters; }
 
     void ClampRawDataToValueRange(span<uint8_t> raw_data) const noexcept;
 
@@ -193,6 +283,8 @@ public:
     void SetGetter(PropertyGetCallback getter) const;
     void AddSetter(PropertySetCallback setter) const;
     void AddPostSetter(PropertyPostSetCallback setter, bool ignore_restriction = false) const;
+    // An engine reaction that runs no scripts, so it goes ahead of every reaction that may run them
+    void AddQuietPostSetter(FO_LTA_NO_SCRIPTS PropertyPostSetCallback setter) const;
     void SetMigratorName(string_view name) const;
     void SetMigrator(PropertyMigratorCallback migrator) const;
 
@@ -201,11 +293,13 @@ private:
 
     ptr<const PropertyRegistrar> _registrar;
 
-    mutable PropertyGetCallback _getter {};
-    mutable vector<PropertySetCallback> _setters {};
-    mutable vector<PropertyPostSetCallback> _postSetters {};
+    // Every engine thread uses the same property, and scripts may add a callback at any time
+    mutable PropertyCallbackList<PropertyGetCallback> _getters {};
+    mutable PropertyCallbackList<PropertySetCallback> _setters {};
+    mutable PropertyCallbackList<PropertyPostSetCallback> _postSetters {};
+    mutable PropertyCallbackList<QuietPropertyPostSetter> _quietPostSetters {};
+    mutable PropertyCallbackList<PropertyMigratorCallback> _migrators {};
     mutable string _migratorName {};
-    mutable PropertyMigratorCallback _migrator {};
 
     string _propName {};
     string _propNameWithoutComponent {};
@@ -266,7 +360,7 @@ private:
     float64_t _maxValueFloat {};
 };
 
-class Properties final
+class FO_LTA_ENTITY_STORAGE Properties final
 {
     friend class PropertyRegistrar;
     friend class Property;
@@ -274,15 +368,15 @@ class Properties final
 public:
     struct StoreDataCache
     {
-        vector<nptr<const uint8_t>> Data {};
         vector<uint32_t> Sizes {};
         vector<uint16_t> PropertyIndices {};
         uint32_t Revision {};
     };
 
+    // Leads into the properties it was taken from, so it has to be used up before anything may change them
     struct StoredData
     {
-        ptr<const vector<nptr<const uint8_t>>> Data;
+        vector<nptr<const uint8_t>> Data {};
         ptr<const vector<uint32_t>> Sizes;
     };
 
@@ -363,11 +457,11 @@ public:
     void CopyRawData(ptr<const Property> prop, PropertyRawData& prop_data) const noexcept;
     void VerifyRestoredPropertyData(ptr<const Property> prop, size_t data_size) const;
     void SetRawData(ptr<const Property> prop, span<const uint8_t> raw_data) noexcept;
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
-    void SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value);
-    void SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& value);
-    void SetValueAsInt(int32_t property_index, int32_t value);
-    void SetValueAsAny(int32_t property_index, const any_t& value);
+    FO_LTA_RUNS_SCRIPTS void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
+    FO_LTA_RUNS_SCRIPTS void SetPlainDataValueAsInt(ptr<const Property> prop, int32_t value);
+    FO_LTA_RUNS_SCRIPTS void SetPlainDataValueAsAny(ptr<const Property> prop, const any_t& value);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsInt(int32_t property_index, int32_t value);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsAny(int32_t property_index, const any_t& value);
     void SetValueAsIntProps(int32_t property_index, int32_t value);
     void SetValueAsAnyProps(int32_t property_index, const any_t& value);
     auto ResolveHash(hstring::hash_t h) const -> hstring;
@@ -387,32 +481,39 @@ public:
     void RemoveOverlayEntry(ptr<const Property> prop) noexcept;
     void ResetOverlayData() noexcept;
 
+    // With `report_callback_errors` a reaction that fails is reported and the writer goes on, as the handler of an event does
     template<typename T>
         requires(std::is_arithmetic_v<T> || std::is_enum_v<T> || some_property_plain_type<T> || some_strong_type<T>)
-    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value, bool report_callback_errors = false);
     template<typename T>
         requires(std::same_as<T, hstring>)
-    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, T new_value, bool report_callback_errors = false);
     template<typename T>
         requires(std::same_as<T, string> || std::same_as<T, any_t>)
-    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const T& new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const T& new_value, bool report_callback_errors = false);
     template<typename T>
-    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const vector<T>& new_value);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, const vector<T>& new_value, bool report_callback_errors = false);
     template<typename T, typename U>
     void SetValue(ptr<const Property> prop, const map<T, U>& new_value) = delete;
 
-    void SetValue(ptr<const Property> prop, PropertyRawData& prop_data);
+    FO_LTA_RUNS_SCRIPTS void SetValue(ptr<const Property> prop, PropertyRawData& prop_data);
 
 private:
     auto ShouldUseOverlayEntryIndex(size_t entry_count) const noexcept -> bool;
     void ReleaseOverlayEntryIndex() noexcept;
+    void RefreshStoreDataCache(StoreDataCache& cache, bool with_protected) const;
+    // Returns only with an entity that still has a place for the value
+    FO_LTA_RUNS_SCRIPTS void RunSetters(ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors = false);
+    FO_LTA_RUNS_SCRIPTS void RunVirtualSetters(ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors = false);
+    FO_LTA_RUNS_SCRIPTS void RunPostSetters(ptr<const Property> prop, bool report_errors = false);
+    FO_LTA_RUNS_SCRIPTS static void CallSetter(const PropertySetCallback& setter, ptr<Entity> entity, ptr<const Property> prop, PropertyRawData& prop_data, bool report_errors);
     auto MakeOverlayPackOrder() const noexcept -> vector<size_t>;
     auto IsRawDataEqual(ptr<const Property> prop, span<const uint8_t> raw_data) const noexcept -> bool;
     static void ValidateFiniteRawData(ptr<const Property> prop, span<const uint8_t> raw_data);
     static void ValidateAndClampRawData(ptr<const Property> prop, span<uint8_t> raw_data);
 
-    ptr<const PropertyRegistrar> _registrar;
-    nptr<const Properties> _baseProps {};
+    const ptr<const PropertyRegistrar> _registrar;
+    const nptr<const Properties> _baseProps {};
 
     unique_arr_ptr<uint8_t> _podData {};
     unique_arr_ptr<pair<unique_arr_ptr<uint8_t>, size_t>> _complexData {};
@@ -426,7 +527,7 @@ private:
 
     uint32_t _storeDataRevision {1};
     mutable optional<StoreDataCache> _storeDataCaches[2] {};
-    mutable nptr<Entity> _entity {};
+    FO_LTA_ANY_THREAD FO_LTA_PROVIDES_COVER mutable nptr<Entity> _entity {};
 };
 
 class PropertyRegistrar final
@@ -515,7 +616,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
     if (prop->IsVirtual()) {
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
-        if (prop->_getter) {
+        if (!prop->_getters.empty()) {
             PropertyRawData prop_data {prop->CallGetter(_entity)};
             return prop_data.GetAs<T>();
         }
@@ -542,7 +643,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
     if (prop->IsVirtual()) {
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
-        if (prop->_getter) {
+        if (!prop->_getters.empty()) {
             PropertyRawData prop_data {prop->CallGetter(_entity)};
             auto hash {prop_data.GetAs<hstring::hash_t>()};
             return ResolveHash(hash);
@@ -568,7 +669,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
     if (prop->IsVirtual()) {
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
-        if (prop->_getter) {
+        if (!prop->_getters.empty()) {
             PropertyRawData prop_data {prop->CallGetter(_entity)};
             return string(prop_data.GetPtrAs<char>().get(), prop_data.GetSize());
         }
@@ -598,7 +699,7 @@ auto Properties::GetValue(ptr<const Property> prop) const -> T
     if (prop->IsVirtual()) {
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
 
-        if (prop->_getter) {
+        if (!prop->_getters.empty()) {
             prop_data = prop->CallGetter(_entity);
         }
     }
@@ -782,7 +883,7 @@ auto Properties::GetValueFast(ptr<const Property> prop) const noexcept -> T
 
 template<typename T>
     requires(std::is_arithmetic_v<T> || std::is_enum_v<T> || some_property_plain_type<T> || some_strong_type<T>)
-void Properties::SetValue(ptr<const Property> prop, T new_value)
+void Properties::SetValue(ptr<const Property> prop, T new_value, bool report_callback_errors)
 {
     static_assert(alignof(T) <= MAX_SERIALIZED_ALIGNMENT, "Property value type is over-aligned for the MAX_SERIALIZED_ALIGNMENT raw-data layout contract");
 
@@ -801,9 +902,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
         PropertyRawData prop_data {};
         prop_data.SetAs<T>(new_value);
 
-        for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
-        }
+        RunVirtualSetters(prop, prop_data, report_callback_errors);
     }
     else {
         auto raw_data {GetRawData(prop)};
@@ -825,9 +924,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
                 PropertyRawData prop_data {};
                 prop_data.SetAs<T>(new_value);
 
-                for (const auto& setter : prop->_setters) {
-                    setter(_entity, prop, prop_data);
-                }
+                RunSetters(prop, prop_data, report_callback_errors);
 
                 ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
                 SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
@@ -837,9 +934,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
             }
 
             if (_entity) {
-                for (const auto& setter : prop->_postSetters) {
-                    setter(_entity, prop);
-                }
+                RunPostSetters(prop, report_callback_errors);
             }
         }
     }
@@ -847,7 +942,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
 
 template<typename T>
     requires(std::same_as<T, hstring>)
-void Properties::SetValue(ptr<const Property> prop, T new_value)
+void Properties::SetValue(ptr<const Property> prop, T new_value, bool report_callback_errors)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     FO_VERIFY_AND_THROW(prop->GetBaseSize() == sizeof(hstring::hash_t), "Hash property base size does not match assigned hash storage size", prop->GetName(), prop->GetBaseSize(), sizeof(hstring::hash_t));
@@ -862,9 +957,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
         PropertyRawData prop_data {};
         prop_data.SetAs<hstring::hash_t>(new_value.as_hash());
 
-        for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
-        }
+        RunVirtualSetters(prop, prop_data, report_callback_errors);
     }
     else {
         auto new_value_hash {new_value.as_hash()};
@@ -878,9 +971,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
                 PropertyRawData prop_data {};
                 prop_data.SetAs<hstring::hash_t>(new_value_hash);
 
-                for (const auto& setter : prop->_setters) {
-                    setter(_entity, prop, prop_data);
-                }
+                RunSetters(prop, prop_data, report_callback_errors);
 
                 SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
             }
@@ -890,9 +981,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
             }
 
             if (_entity) {
-                for (const auto& setter : prop->_postSetters) {
-                    setter(_entity, prop);
-                }
+                RunPostSetters(prop, report_callback_errors);
             }
         }
     }
@@ -900,7 +989,7 @@ void Properties::SetValue(ptr<const Property> prop, T new_value)
 
 template<typename T>
     requires(std::same_as<T, string> || std::same_as<T, any_t>)
-void Properties::SetValue(ptr<const Property> prop, const T& new_value)
+void Properties::SetValue(ptr<const Property> prop, const T& new_value, bool report_callback_errors)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     FO_VERIFY_AND_THROW(prop->IsString(), "Property base type is not string");
@@ -913,9 +1002,7 @@ void Properties::SetValue(ptr<const Property> prop, const T& new_value)
         PropertyRawData prop_data {};
         prop_data.Pass(new_value.c_str(), new_value.length());
 
-        for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
-        }
+        RunVirtualSetters(prop, prop_data, report_callback_errors);
     }
     else {
         FO_VERIFY_AND_THROW(prop->_complexDataIndex.has_value(), "Complex property has no complex data index");
@@ -924,9 +1011,7 @@ void Properties::SetValue(ptr<const Property> prop, const T& new_value)
             PropertyRawData prop_data {};
             prop_data.Pass(new_value.c_str(), new_value.length());
 
-            for (const auto& setter : prop->_setters) {
-                setter(_entity, prop, prop_data);
-            }
+            RunSetters(prop, prop_data, report_callback_errors);
 
             SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
         }
@@ -935,15 +1020,13 @@ void Properties::SetValue(ptr<const Property> prop, const T& new_value)
         }
 
         if (_entity) {
-            for (const auto& setter : prop->_postSetters) {
-                setter(_entity, prop);
-            }
+            RunPostSetters(prop, report_callback_errors);
         }
     }
 }
 
 template<typename T>
-void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value)
+void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value, bool report_callback_errors)
 {
     FO_VERIFY_AND_THROW(!prop->IsDisabled(), "Property is disabled");
     FO_VERIFY_AND_THROW(prop->IsArray(), "Property is not an array");
@@ -1013,17 +1096,13 @@ void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value)
         FO_VERIFY_AND_THROW(_entity, "Missing entity instance");
         FO_VERIFY_AND_THROW(!prop->_setters.empty(), "Virtual array property has no setter while assigning an array value", prop->GetName(), new_value.size());
 
-        for (const auto& setter : prop->_setters) {
-            setter(_entity, prop, prop_data);
-        }
+        RunVirtualSetters(prop, prop_data, report_callback_errors);
     }
     else {
         FO_VERIFY_AND_THROW(prop->_complexDataIndex.has_value(), "Complex property has no complex data index");
 
         if (!prop->_setters.empty() && _entity) {
-            for (const auto& setter : prop->_setters) {
-                setter(_entity, prop, prop_data);
-            }
+            RunSetters(prop, prop_data, report_callback_errors);
 
             // Setters can rewrite the raw payload, so the mutated data must be validated and clamped again
             ValidateAndClampRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
@@ -1032,9 +1111,7 @@ void Properties::SetValue(ptr<const Property> prop, const vector<T>& new_value)
         SetRawData(prop, {prop_data.GetPtrAs<uint8_t>().get(), prop_data.GetSize()});
 
         if (_entity) {
-            for (const auto& setter : prop->_postSetters) {
-                setter(_entity, prop);
-            }
+            RunPostSetters(prop, report_callback_errors);
         }
     }
 }

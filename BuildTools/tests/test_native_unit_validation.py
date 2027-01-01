@@ -62,6 +62,8 @@ def test_entity_lifetime_validation_generates_code_and_audits_without_compiling(
 ) -> None:
     built: list[object] = []
     commands: list[list[str]] = []
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source" / "Extension.cpp").touch()
     monkeypatch.setattr(buildtools, "prepare_validation_project", lambda _env: tmp_path / "source")
     monkeypatch.setattr(buildtools, "run_platform_configure_build", lambda *_args, **kwargs: built.append(kwargs["build_target_name"]))
     monkeypatch.setattr(buildtools, "run", lambda command, **_kwargs: commands.append(list(command)))
@@ -76,7 +78,10 @@ def test_entity_lifetime_validation_generates_code_and_audits_without_compiling(
     assert len(commands) == 1
     assert commands[0][2:4] == ["entity-lifetime", "--self-check"]
     assert "--require-tooling" in commands[0]
-    assert commands[0][commands[0].index("--root") + 1] == env["FO_ENGINE_ROOT"]
+    assert commands[0][commands[0].index("--root") + 1] == str(tmp_path)
+    assert commands[0][commands[0].index("--engine-root") + 1] == env["FO_ENGINE_ROOT"]
+    # The project defines hooks that the engine calls
+    assert [part for part in commands[0] if part.startswith("--scope")] == [f"--scope={tmp_path / 'engine' / 'Source'}", f"--scope={tmp_path / 'source' / 'Extension.cpp'}"]
 
 
 def test_configure_builds_only_the_named_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

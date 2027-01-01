@@ -12,8 +12,6 @@ ServerEntity::ServerEntity(ptr<ServerEngine> engine, ident_t id, ptr<const Prope
     _engine {engine},
     _id {id}
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     // The engine is borrowed, not owned: it owns the property registrars, protos, hashes and managers this
     // entity reads, so no entity may outlive it. This count is what proves that in ~ServerEngine
     _engine->_liveEntityCount.fetch_add(1, std::memory_order_relaxed);
@@ -21,11 +19,8 @@ ServerEntity::ServerEntity(ptr<ServerEngine> engine, ident_t id, ptr<const Prope
 
 ServerEntity::~ServerEntity()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
-    // Release any leftover parent ref. Destroy sites are expected to call SetParent(nullptr)
-    // explicitly before MarkAsDestroyed (so the containment cycle breaks before refcount drop),
-    // but if something slipped through, this destructor still releases cleanly
+    // An entity leaves its holder before it is marked as destroyed, and that breaks the cycle of references;
+    // a link that is still here is released all the same
     nptr<ServerEntity> parent {};
 
     {
@@ -35,6 +30,7 @@ ServerEntity::~ServerEntity()
     }
 
     if (parent) {
+        parent->_heldEntities.fetch_sub(1, std::memory_order_acq_rel);
         parent->Release();
     }
 
@@ -43,114 +39,119 @@ ServerEntity::~ServerEntity()
 
 void ServerEntity::SetInitCalled() noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     _initCalled = true;
 }
 
 void ServerEntity::SetEntityLock(nptr<EntityLock> lock) noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
+    nptr<ServerEntity> owner {lock ? lock->GetOwner() : nullptr};
+
     _entityLock = lock;
+    _entityLockOwner = owner != this ? owner.try_hold_ref() : nullptr;
 }
 
 auto ServerEntity::GetId() const noexcept -> ident_t
 {
-    FO_VALIDATE_ENTITY(NONE);
-    return _id;
+    return _id.load(std::memory_order_relaxed);
 }
 
 auto ServerEntity::GetEngine() const noexcept -> ptr<const ServerEngine>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _engine;
 }
 
 auto ServerEntity::GetEngine() noexcept -> ptr<ServerEngine>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _engine;
 }
 
 auto ServerEntity::IsInitCalled() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _initCalled;
 }
 
 auto ServerEntity::IsPersistent() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _isPersistent;
 }
 
 auto ServerEntity::GetEntityLock() const noexcept -> nptr<EntityLock>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _entityLock;
 }
 
 auto ServerEntity::GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return nullptr;
 }
 
 auto ServerEntity::GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return nullptr;
 }
 
 void ServerEntity::SetId(ident_t id) noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-    _id = id;
+    // A login gives a listed player its id while other threads may read the old one
+    _id.store(id, std::memory_order_relaxed);
 }
 
 void ServerEntity::SetPersistent(bool persistent) noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     _isPersistent = persistent;
 }
 
 auto ServerEntity::IsExplicitlyPersistent() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     auto& props {const_cast<Properties&>(*GetProperties())};
     return EntityProperties(props).GetExplicitlyPersistent();
 }
 
 void ServerEntity::SetExplicitlyPersistent(bool explicitly_persistent)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     EntityProperties(*GetPropertiesForEdit()).SetExplicitlyPersistent(explicitly_persistent);
+}
+
+void ServerEntity::ReleaseTimeEvents() noexcept
+{
+    _engine->TimeEventMngr.CancelAllForEntity(this);
+}
+
+// Whoever gets an entity from its holder, from what it holds or from its widen partner takes it for a living one
+void ServerEntity::VerifyDetached() const noexcept
+{
+    FO_STRONG_ASSERT(!_parent.load(std::memory_order_acquire), "Destroyed entity still has a holder", GetName(), GetId());
+    FO_STRONG_ASSERT(_heldEntities.load(std::memory_order_acquire) == 0, "Destroyed entity still holds others", GetName(), GetId(), _heldEntities.load(std::memory_order_acquire));
+    FO_STRONG_ASSERT(!GetSyncWidenEntity(), "Destroyed entity is still linked to its widen partner", GetName(), GetId());
 }
 
 void ServerEntity::ValidateAccess() const
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (!IsEntityAccessValid(this)) {
         throw ScriptException("Entity access without sync", GetName());
     }
 }
 
+void ServerEntity::RetainAccess()
+{
+    // Before registration there is no lock, and only the creating thread knows the entity
+    if (_entityLock) {
+        EnsureEntitySynced(this);
+    }
+}
+
 auto ServerEntity::GetParent() -> refcount_nptr<ServerEntity>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return GetParentRaw();
 }
 
 auto ServerEntity::GetParent() const -> refcount_nptr<const ServerEntity>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return GetParentRaw();
 }
 
 auto ServerEntity::GetParentRaw() const noexcept -> refcount_nptr<ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     // Load and pin under one hold: SetParent replaces the pointer under the same lock and only then drops the
     // link's ref, so a parent reachable here still carries that ref and TryAddRef cannot resurrect a dead object
     scoped_lock locker {_parentLinkLocker};
@@ -158,11 +159,12 @@ auto ServerEntity::GetParentRaw() const noexcept -> refcount_nptr<ServerEntity>
     return nptr<ServerEntity>(_parent.load(std::memory_order_acquire)).try_hold_ref();
 }
 
-void ServerEntity::SetParent(nptr<ServerEntity> parent) noexcept
+void ServerEntity::SetParent(nptr<ServerEntity> parent)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (_parent.load(std::memory_order_relaxed) != nullptr) {
+        // The lists of the old holder still name an entity that nobody has taken out of them
+        FO_VERIFY_AND_THROW(!parent, "Entity gets a new holder before it has left the old one", GetName(), GetId());
+
         auto ctx {SyncContext::GetCurrentOnThisThread()};
         auto lock {GetEntityLock()};
         // Reparenting needs the entity's own lock directly, because ancestor coverage is a read-path right only;
@@ -171,7 +173,13 @@ void ServerEntity::SetParent(nptr<ServerEntity> parent) noexcept
     }
 
     if (parent) {
+        // Every walk over the holders ends only because nobody gets into a chain that leads back to it
+        for (auto holder {parent.try_hold_ref()}; holder; holder = holder->GetParentRaw()) {
+            FO_VERIFY_AND_THROW(holder != this, "Entity gets a holder that it holds itself", GetName(), GetId(), parent->GetId());
+        }
+
         parent->AddRef();
+        parent->_heldEntities.fetch_add(1, std::memory_order_relaxed);
     }
 
     // The replacement is published under the link lock and the old ref dropped after it, so no reader can be
@@ -185,14 +193,17 @@ void ServerEntity::SetParent(nptr<ServerEntity> parent) noexcept
     }
 
     if (old) {
+        old->_heldEntities.fetch_sub(1, std::memory_order_acq_rel);
         old->Release();
+    }
+
+    if (parent) {
+        SyncContext::MarkNewAncestorsInCurrentChain(this);
     }
 }
 
 auto ServerEntity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (callbacks.empty()) {
         return EventResult::ContinueChain;
     }
@@ -205,13 +216,11 @@ auto ServerEntity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCal
 
 auto CustomEntity::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _propsRef->GetRegistrar()->GetTypeName();
 }
 
 auto CustomEntityWithProto::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _proto->GetName();
 }
 

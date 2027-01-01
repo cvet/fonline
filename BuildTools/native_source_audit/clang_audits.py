@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from native_source_audit import clang_support as clang
-from native_source_audit import entity_lifetime, explicit_local_types, local_variables, raw_pointer_ast
+from native_source_audit import entity_lifetime, entity_lifetime_self_check, explicit_local_types, local_variables, raw_pointer_ast
 from native_source_audit.common import (EXIT_OK, EXIT_USAGE, AuditContext, Finding, finish_audit, normalize_code,
                                         relative_or_absolute)
 
@@ -109,11 +109,13 @@ def run_entity_lifetime(args: argparse.Namespace, context: AuditContext, name: s
     if not args.self_check:
         return exit_code
 
-    total, findings = entity_lifetime.self_check(analysis.program, read_lines)
-    print(f'{name}: checks after script launches: {total}, removal unnoticed: {len(findings)}')
-    args.audit = entity_lifetime.SELF_CHECK_NAME
+    total, findings = entity_lifetime_self_check.self_check(analysis, read_lines)
+    print(f'{name}: locks and questions removed one at a time: {total}, unnoticed: {len(findings)}')
+    args.audit = entity_lifetime_self_check.NAME
     args.report, args.emit_baseline = (path and path.with_stem(f'{path.stem}-self-check') for path in (args.report, args.emit_baseline))
-    self_check_code, _remaining = finish_audit(args, context, f'{name} self-check', len(analysis.units), findings, fail_on)
+    self_check_code, _remaining = finish_audit(
+        args, context, f'{name} self-check', len(analysis.units), findings, fail_on, knows_stale=not analysis.partial,
+    )
     return max(exit_code, self_check_code)
 
 

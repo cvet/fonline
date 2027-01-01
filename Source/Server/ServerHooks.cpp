@@ -3,7 +3,7 @@
 
 #include "ServerHooks.h"
 
-#include "EntityDestructionBan.h"
+#include "WorldChangeBan.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -13,7 +13,7 @@ auto ServerHooks::CheckCritterVisibility(ptr<const Map> map, ptr<const Critter> 
         return CritterVisibilityMode::Full;
     }
 
-    EntityDestructionBan destruction_ban {};
+    WorldChangeBan change_ban {};
     return _critterVisibility(map, observer, target);
 }
 
@@ -23,7 +23,7 @@ auto ServerHooks::CheckItemVisibility(ptr<const Map> map, ptr<const Critter> obs
         return true;
     }
 
-    EntityDestructionBan destruction_ban {};
+    WorldChangeBan change_ban {};
     return _itemVisibility(map, observer, item);
 }
 
@@ -33,7 +33,7 @@ auto ServerHooks::CheckViewMapCritterVisibility(ptr<const Map> map, nptr<const E
         return CritterVisibilityMode::Full;
     }
 
-    EntityDestructionBan destruction_ban {};
+    WorldChangeBan change_ban {};
     return _viewMapCritterVisibility(map, context, hex, target);
 }
 
@@ -43,7 +43,7 @@ auto ServerHooks::CheckViewMapItemVisibility(ptr<const Map> map, nptr<const Enti
         return true;
     }
 
-    EntityDestructionBan destruction_ban {};
+    WorldChangeBan change_ban {};
     return _viewMapItemVisibility(map, context, hex, item);
 }
 

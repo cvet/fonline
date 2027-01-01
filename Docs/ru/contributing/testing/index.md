@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/testing/
 ---
 
 # Тестирование
-<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"2eff9ec90b21dfee2e83f8f6af588ee4ce4c8aac960f291e2e2a5c6cad025267"} -->
+<!-- docs-translation: {"document_id":"testing","locale":"ru","source_path":"Docs/en/contributing/testing/index.md","source_sha256":"7a350acd4dafc1d804bfbd87e8f6f940f05486e1496d0d80b87a2a412f6660d0"} -->
 > Документация принадлежит движку. Страница описывает тестовое приложение движка, сгенерированные цели тестов и покрытия, а также группы наборов `Source/Tests/Test_*.cpp` по областям ответственности. Полный список файлов тестов содержит сгенерированная [опись исходников](https://fonline.ru/Docs/generated/source-inventory.json).
 
 ## Назначение
@@ -138,7 +138,7 @@ Engine/BuildTools/prepare-workspace.sh linux-packages newest-clang-packages
 Engine/BuildTools/validate.sh linux-newest-clang
 ```
 
-Задача `entity-lifetime` запускает одноимённый валидатор: он настраивает сервер Linux с AngelScript и нативными скриптами, генерирует код, больше ничего не собирает и через libclang доказывает, что код сервера заново проверяет сущности после каждого запуска скриптов ([время жизни и покрытие сущностей](../coding-contracts/entity-lifetime.md)). Файлы Managed-бэкенда не проверяются: заголовков его среды выполнения там нет, поэтому проект, который включает Managed-скрипты, проверяет их в своём CI. Задача выполняется при `all`, и её можно выбрать вручную через `job: entity-lifetime`. Чтобы повторить её на машине с Ubuntu:
+Задача `entity-lifetime` запускает одноимённый валидатор: он настраивает сервер Linux с AngelScript и нативными скриптами, генерирует код, больше ничего не собирает и через libclang доказывает, что код сервера обращается к сущностям только под их блокировками и пока они живы ([время жизни и покрытие сущностей](../coding-contracts/entity-lifetime.md)). С `--self-check` она ещё и показывает, что доказательство замечает пропажу блокировок и проверок. Исходники проверочного проекта она тоже читает: движок вызывает хуки, которые определяет только проект. Файлы Managed-бэкенда не проверяются: заголовков его среды выполнения там нет, поэтому проект, который включает Managed-скрипты, проверяет их в своём CI. Задача выполняется при `all`, и её можно выбрать вручную через `job: entity-lifetime`. Чтобы повторить её на машине с Ubuntu:
 
 ```bash
 Engine/BuildTools/prepare-workspace.sh linux-packages

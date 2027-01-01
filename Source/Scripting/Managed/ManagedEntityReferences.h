@@ -26,8 +26,9 @@ public:
     [[nodiscard]] auto GetHeldEntitiesCount() const -> int32_t;
     [[nodiscard]] auto IsDrained() const noexcept -> bool { return _drained.load(std::memory_order_acquire); }
 
-    void Acquire(ptr<const Entity> entity) noexcept;
-    void Release(ptr<const Entity> entity) noexcept;
+    // A script may keep the wrapper of an entity longer than the entity lives
+    void Acquire(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity) noexcept;
+    void Release(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity) noexcept;
     auto Drain() noexcept -> int64_t;
 
 private:
@@ -37,10 +38,10 @@ private:
     struct Shard
     {
         mutable mutex Locker {};
-        unordered_set<ptr<const Entity>> Entities FO_TSA_GUARDED_BY(Locker) {};
+        unordered_set<refcount_ptr<const Entity>> Entities FO_TSA_GUARDED_BY(Locker) {};
     };
 
-    auto GetShard(ptr<const Entity> entity) noexcept -> Shard&;
+    auto GetShard(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity) noexcept -> Shard&;
 
     array<Shard, SHARD_COUNT> _shards {};
     std::atomic_bool _drained {};

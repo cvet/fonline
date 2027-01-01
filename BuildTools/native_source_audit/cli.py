@@ -83,8 +83,8 @@ def make_parser() -> argparse.ArgumentParser:
 
     lifetime_parser = commands.add_parser(
         entity_lifetime.NAME,
-        help='Prove that server code does not use entities that scripts may have destroyed (libclang).',
-        description='Parse the sources that handle server entities with libclang and report entities used after a call that can run scripts without a new IsDestroyed() check.',
+        help='Prove that server code uses entities only under their locks and while they live (libclang).',
+        description='Parse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.',
     )
     add_common_arguments(lifetime_parser)
     lifetime_parser.add_argument('--compilation-database', type=Path, help='Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).')
@@ -92,7 +92,7 @@ def make_parser() -> argparse.ArgumentParser:
     lifetime_parser.add_argument('--require-tooling', action='store_true', help='Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.')
     lifetime_parser.add_argument('--mode', choices=('check', 'report', 'apply'), default='check',
                                  help='check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.')
-    lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the existing destruction checks one at a time and report the ones whose removal goes unnoticed; its --report and --emit-baseline files get the suffix -self-check.')
+    lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check.')
     lifetime_parser.add_argument('--unit-pattern', help='Only read files whose display path matches this regex; the declared marks stand in for the other files.')
     lifetime_parser.add_argument('--jobs', type=int, default=4, help='Files parsed in parallel, up to 700 MB each (default: 4).')
     lifetime_parser.add_argument('--timeout', type=int, default=900, help='Seconds allowed per file (default: 900).')

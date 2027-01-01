@@ -39,7 +39,7 @@ public:
     NativeScriptCallback(NativeScriptCallback&&) noexcept = delete;
     auto operator=(const NativeScriptCallback&) = delete;
     auto operator=(NativeScriptCallback&&) noexcept = delete;
-    FO_LTA_RUNS_SCRIPTS ~NativeScriptCallback();
+    ~NativeScriptCallback();
 
     // Throws with the library message when the callback reports a failure
     FO_LTA_RUNS_SCRIPTS auto Invoke(const_span<uint8_t> args) -> vector<uint8_t>;
@@ -61,7 +61,7 @@ public:
     NativeScriptHook(NativeScriptHook&&) noexcept = delete;
     auto operator=(const NativeScriptHook&) = delete;
     auto operator=(NativeScriptHook&&) noexcept = delete;
-    FO_LTA_RUNS_SCRIPTS ~NativeScriptHook();
+    ~NativeScriptHook();
 
     [[nodiscard]] auto GetId() const noexcept -> int32_t { return _hookId; }
 
@@ -107,28 +107,28 @@ public:
     auto ResolveHash(uint64_t hash) const -> string;
 
     auto AcquireGlobalEntity() -> ptr<Entity>;
-    auto GetEntityInfo(ptr<const Entity> entity) const -> FONativeEntityInfo;
-    auto GetEntityName(ptr<const Entity> entity) const -> string;
+    auto GetEntityInfo(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity) const -> FONativeEntityInfo;
+    auto GetEntityName(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity) const -> string;
 
     // Returned entities carry the reference the library adopts, encoded arrays one per entity
     auto GetProto(int32_t entity_type_id, uint64_t proto_id) const -> nptr<const Entity>;
     auto GetProtos(int32_t entity_type_id) const -> vector<uint8_t>;
-    auto GetInnerEntities(ptr<Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>;
-    auto GetInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>;
+    auto GetInnerEntities(ptr<const Entity> holder, int32_t holder_entry_id) const -> vector<uint8_t>;
+    auto GetInnerEntity(ptr<const Entity> holder, int32_t holder_entry_id, uint64_t id) const -> nptr<Entity>;
     auto CreateInnerEntity(ptr<Entity> holder, int32_t holder_entry_id, uint64_t proto_id) -> ptr<Entity>;
 
     auto GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>;
-    void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
+    FO_LTA_RUNS_SCRIPTS void SetProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> value);
     void GetPlainProperty(ptr<Entity> entity, int32_t property_id, span<uint8_t> data);
     void GetPlainProperties(ptr<Entity> entity, const_span<int32_t> property_ids, span<uint8_t> data);
-    void SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data);
+    FO_LTA_RUNS_SCRIPTS void SetPlainProperty(ptr<Entity> entity, int32_t property_id, const_span<uint8_t> data);
 
     // The engine keeps property callbacks without synchronization, so they join only while the library initializes
-    FO_LTA_RUNS_SCRIPTS void SetPropertyGetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
-    FO_LTA_RUNS_SCRIPTS void AddPropertySetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
-    FO_LTA_RUNS_SCRIPTS void AddPropertyPostSetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+    void SetPropertyGetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+    void AddPropertySetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
+    void AddPropertyPostSetter(int32_t property_id, shared_ptr<NativeScriptCallback> callback);
 
-    FO_LTA_RUNS_SCRIPTS auto CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
+    FO_LTA_RUNS_SCRIPTS auto CallMethod(int32_t method_id, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>;
 
     // A created object carries the reference the library adopts, as encoded objects in results do
     FO_LTA_RUNS_SCRIPTS void AddRefObjectRef(int32_t ref_type_id, ptr<void> object);
@@ -136,22 +136,22 @@ public:
     FO_LTA_RUNS_SCRIPTS auto CreateRefObject(int32_t ref_type_id) -> ptr<void>;
     FO_LTA_RUNS_SCRIPTS auto CallRefObjectMethod(int32_t method_id, nptr<void> self, const_span<uint8_t> args) -> vector<uint8_t>;
 
-    FO_LTA_RUNS_SCRIPTS auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
-    void UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, uint64_t subscription);
+    auto SubscribeEvent(ptr<Entity> entity, int32_t event_id, int32_t priority, bool has_result, shared_ptr<NativeScriptCallback> callback) -> uint64_t;
+    void UnsubscribeEvent(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity, int32_t event_id, uint64_t subscription);
     FO_LTA_RUNS_SCRIPTS auto FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent;
 
-    FO_LTA_RUNS_SCRIPTS auto CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<ScriptFuncDesc>;
-    auto FindScriptFunc(string_view name, string_view signature) -> nptr<ScriptFuncDesc>;
-    FO_LTA_RUNS_SCRIPTS auto CallScriptFunc(ptr<ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>;
+    auto CreateScriptFunc(string_view name, string_view signature, bool register_globally, shared_ptr<NativeScriptCallback> callback) -> ptr<const ScriptFuncDesc>;
+    auto FindScriptFunc(string_view name, string_view signature) -> nptr<const ScriptFuncDesc>;
+    FO_LTA_RUNS_SCRIPTS auto CallScriptFunc(ptr<const ScriptFuncDesc> func, const_span<uint8_t> args) -> vector<uint8_t>;
     void ReleaseScriptFunc(ptr<const ScriptFuncDesc> func);
 
     // Module initializers join the engine ones only while the library initializes, before the engine runs them
     void SetLibraryInitializing(bool initializing) noexcept { _libraryInitializing = initializing; }
-    void AddInitFunc(ptr<ScriptFuncDesc> func, int32_t priority);
+    void AddInitFunc(ptr<const ScriptFuncDesc> func, int32_t priority);
 
-    void SendRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args, int32_t audience);
-    FO_LTA_RUNS_SCRIPTS void BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback);
-    FO_LTA_RUNS_SCRIPTS void LoopbackRemoteCall(int32_t remote_call_id, nptr<Entity> caller, const_span<uint8_t> args);
+    void SendRemoteCall(int32_t remote_call_id, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> caller, const_span<uint8_t> args, int32_t audience);
+    void BindRemoteCall(int32_t remote_call_id, shared_ptr<NativeScriptCallback> callback);
+    FO_LTA_RUNS_SCRIPTS void LoopbackRemoteCall(int32_t remote_call_id, FO_LTA_ACCEPTS_DESTROYED nptr<Entity> caller, const_span<uint8_t> args);
 
     // A remote call a module declares takes its handler from the library; a peer sends the first call, so a call
     // left without one is refused once the library has initialized instead of failing on arrival
@@ -177,7 +177,7 @@ private:
     auto ResolveMethod(int32_t method_id) const -> const NativeScriptManifestMethod&;
     auto ResolveRefType(int32_t ref_type_id) const -> const NativeScriptManifestRefType&;
     FO_LTA_RUNS_SCRIPTS auto InvokeMethod(const NativeScriptManifestMethod& entry, ptr<void> self_slot, const_span<uint8_t> args) -> vector<uint8_t>;
-    auto ResolveEvent(ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
+    auto ResolveEvent(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity, int32_t event_id) const -> const NativeScriptManifestEvent&;
     auto ResolveSetting(int32_t setting_id) const -> const NativeScriptManifestSetting&;
     auto ResolveRemoteCall(int32_t remote_call_id, bool inbound) const -> const NativeScriptManifestRemoteCall&;
     auto ResolveCallbackSignature(string_view signature) const -> ComplexTypeDesc;

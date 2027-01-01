@@ -47,8 +47,8 @@ public:
     [[nodiscard]] auto set_nodelay(bool enabled) noexcept -> bool;
     [[nodiscard]] auto set_nonblocking(bool enabled) noexcept -> bool; // send/receive then return -1 with last_recv_was_would_block() instead of waiting
     [[nodiscard]] auto peek_socket_error() const noexcept -> int32_t; // SO_ERROR via getsockopt; 0 if no pending error, -1 if call itself failed
-    [[nodiscard]] auto send(const_span<uint8_t> data) noexcept -> int32_t;
-    [[nodiscard]] auto receive(span<uint8_t> data) noexcept -> int32_t;
+    [[nodiscard]] auto send(const_span<uint8_t> data) const noexcept -> int32_t;
+    [[nodiscard]] auto receive(span<uint8_t> data) const noexcept -> int32_t;
     void close() noexcept;
 
 private:
@@ -96,8 +96,8 @@ public:
     [[nodiscard]] auto can_read(timespan timeout = {}) const noexcept -> bool;
     [[nodiscard]] auto can_write(timespan timeout = {}) const noexcept -> bool;
     [[nodiscard]] auto set_broadcast(bool enabled) noexcept -> bool;
-    [[nodiscard]] auto send_to(string_view host, uint16_t port, const_span<uint8_t> data) noexcept -> int32_t;
-    [[nodiscard]] auto receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) noexcept -> int32_t;
+    [[nodiscard]] auto send_to(string_view host, uint16_t port, const_span<uint8_t> data) const noexcept -> int32_t;
+    [[nodiscard]] auto receive_from(span<uint8_t> data, string& out_host, uint16_t& out_port) const noexcept -> int32_t;
     void close() noexcept;
 
 private:

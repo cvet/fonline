@@ -111,7 +111,7 @@ public:
         ~RecoveryLogHandle() noexcept;
 
         [[nodiscard]] auto GetPath() const noexcept -> string_view { return _path; }
-        [[nodiscard]] auto GetLinesCount() const noexcept -> size_t { return _content.size(); }
+        [[nodiscard]] auto GetLinesCount() const noexcept -> size_t { return _linesCount; }
         [[nodiscard]] auto GetTextSize() const noexcept -> size_t { return _textSize; }
         [[nodiscard]] auto GetContent() const noexcept -> const_span<string> { return _content; }
 
@@ -123,8 +123,10 @@ public:
 
         string _path;
         FdType _fd {-1};
-        size_t _textSize {};
         vector<string> _content {};
+        // Copies for the database page, which reads them while other threads write the log
+        std::atomic<size_t> _linesCount {};
+        std::atomic<size_t> _textSize {};
     };
 
     explicit DataBaseImpl(ptr<DataBaseSettings> db_settings, FO_LTA_NO_SCRIPTS DataBasePanicCallback panic_callback);

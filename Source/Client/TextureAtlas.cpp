@@ -483,21 +483,21 @@ auto TextureAtlasManager::CreateAtlas(AtlasType atlas_type, isize32 request_size
 
     switch (atlas_type) {
     case AtlasType::IfaceSprites:
-        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, 4096);
-        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, 4096);
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH.load(), 4096);
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT.load(), 4096);
         break;
     case AtlasType::MapSprites:
-        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, 2048);
-        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, 8192);
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH.load(), 2048);
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT.load(), 8192);
         break;
     case AtlasType::MeshTextures:
         // Parts of one character draw together only from one page
-        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(4096, request_size.width));
-        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(4096, request_size.height));
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH.load(), std::max(4096, request_size.width));
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT.load(), std::max(4096, request_size.height));
         break;
     case AtlasType::ParticleTextures:
-        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH, std::max(1024, request_size.width));
-        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT, std::max(2048, request_size.height));
+        result_size.width = std::min(AppRender::MAX_ATLAS_WIDTH.load(), std::max(1024, request_size.width));
+        result_size.height = std::min(AppRender::MAX_ATLAS_HEIGHT.load(), std::max(2048, request_size.height));
         break;
     case AtlasType::OneImage:
         result_size = request_size;

@@ -20,7 +20,10 @@ FO_SCRIPT_API void Server_Location_SetupScript(ptr<Location> self, ScriptFunc<vo
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the location
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
@@ -31,7 +34,10 @@ FO_SCRIPT_API void Server_Location_SetupScriptEx(ptr<Location> self, hstring ini
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the location
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
 }
 
 // Create a child map from a prototype id and attach it to a location

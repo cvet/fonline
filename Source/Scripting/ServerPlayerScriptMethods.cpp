@@ -104,10 +104,12 @@ FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, FO_LTA_R
 }
 
 // Return the map this player currently spectates
-///@ ExportMethod
+///@ ExportMethod PassOwnership
 FO_SCRIPT_API nptr<Map> Server_Player_GetViewMapTarget(ptr<Player> self)
 {
-    return self->GetViewMapTarget();
+    auto map {self->GetViewMapTarget().try_hold_ref()};
+
+    return map ? map.take_not_null().release_ownership() : nullptr;
 }
 
 // Load the map for a player without a controlled critter and open a full map view
@@ -164,6 +166,11 @@ FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, FO_LTA_REQUIRES_C
 FO_SCRIPT_API void Server_Player_RefreshViewMapVisibility(ptr<Player> self, FO_LTA_REQUIRES_COVER ptr<Map> map)
 {
     ValidateEntityAccess(map);
+
+    if (map->IsDestroying()) {
+        throw ScriptException("Cannot refresh the view of a map that is being destroyed", self->GetId(), map->GetId());
+    }
+
     self->RefreshViewMapVisibility(map);
 }
 
@@ -177,7 +184,6 @@ FO_SCRIPT_API void Server_Player_ReturnFromViewMap(ptr<Player> self)
         throw ScriptException("Map view return requires a controlled critter", self->GetId());
     }
 
-    ValidateEntityAccess(cr);
     self->GetEngine()->ReturnPlayerFromViewMap(self);
 }
 

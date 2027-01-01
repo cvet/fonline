@@ -19,6 +19,22 @@ public:
     [[nodiscard]] auto GetBackendIndex() const noexcept -> int32_t override { return 0; }
 };
 
+// Reads a list argument right from a list of counted handles, as the script backends do
+class EntityListArgAccessor final : public DataAccessor
+{
+public:
+    [[nodiscard]] auto GetBackendIndex() const noexcept -> int32_t override { return 0; }
+    [[nodiscard]] auto GetArraySize(ptr<void> data) const -> size_t override { return data.reinterpret_as<vector<refcount_ptr<Entity>>>()->size(); }
+    [[nodiscard]] auto GetArrayElement(ptr<void> data, size_t index) const -> ptr<void> override { return make_ptr((*data.reinterpret_as<vector<refcount_ptr<Entity>>>())[index].get_pp()).void_cast(); }
+};
+
+// Stands for a method whose scripts empty the very list that it was called with
+static int32_t CountReferencesAfterScriptEmptiesList(ptr<vector<refcount_ptr<Entity>>> script_list, readonly_vector<nptr<Critter>> critters)
+{
+    script_list->clear();
+    return critters.front()->GetRefCount();
+}
+
 class EntityResultAccessor final : public DataAccessor
 {
 public:
@@ -414,7 +430,12 @@ static void CheckServerSimulationOwnership(Server& server)
             CHECK(server.IsConnectionAdmissionOpen());
             CHECK(server.GameTime.GetSynchronizedTime() == held_time);
             CHECK(server.GameTime.GetFrameDeltaTime() == timespan::zero);
-            CHECK(server.GetFrameDeltaTime() == timespan::zero);
+            {
+                server.LockForPropertyAccessShared();
+                auto unlock {scope_exit([&server]() noexcept { server.UnlockForPropertyAccessShared(); })};
+
+                CHECK(server.GetFrameDeltaTime() == timespan::zero);
+            }
             server.ResumeSimulation();
         }
 
@@ -719,10 +740,9 @@ TEST_CASE("ServerEngineSnapshotEligibilityRejectsRuntimeOnlyState")
             REQUIRE(callback);
             uint32_t id {server->TimeEventMngr.StartTimeEvent(server.get(), std::move(callback), timespan {std::chrono::hours {1}}, {}, {})};
 
-            auto events {server->GetTimeEvents()};
-            REQUIRE(events);
-            auto it {std::ranges::find_if(*events, [id](const auto& candidate) { return candidate->Id == id; })};
-            REQUIRE(it != events->end());
+            auto events {server->TimeEventMngr.GetTimeEvents(server)};
+            auto it {std::ranges::find_if(events, [id](const auto& candidate) { return candidate->Id == id; })};
+            REQUIRE(it != events.end());
             auto event {*it};
 
             event->Execution = safe_alloc::make_shared<TimeEventExecution>();
@@ -1491,6 +1511,45 @@ TEST_CASE("ServerEngineDelayedCallbackAndSharedPropertyLock")
 
     CHECK(callback_ran.load(std::memory_order_acquire));
     CHECK(server->GetCompletedServerJobsCount() > completed_jobs);
+}
+
+// The time may run out at the very moment when the main worker has stopped the pool for the caller and waits for its unlock
+TEST_CASE("ServerEngineOutlivesLocksThatRunOutOfTime", "[server][sync]")
+{
+    auto settings {MakeServerTestSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerEngineTests::MakeServerTestResources())};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {ServerEngineTests::WaitForServerStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    for (int32_t i {0}; i < 50; i++) {
+        // This job keeps the main worker busy with stopping the pool longer than the caller waits
+        server->ScheduleDelayedCallback(timespan::zero, [] { std::this_thread::sleep_for(std::chrono::milliseconds {4}); });
+
+        if (server->Lock(timespan {std::chrono::milliseconds {1}})) {
+            server->Unlock();
+        }
+
+        // Another lock would wake a main worker that waits for good, so only a job can tell whether the pool runs
+        auto has_run {safe_alloc::make_shared<std::atomic_bool>()};
+        server->ScheduleDelayedCallback(timespan::zero, [has_run]() mutable { has_run->store(true); });
+        nanotime deadline {nanotime::now() + timespan {std::chrono::seconds {30}}};
+
+        while (!has_run->load() && nanotime::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds {1});
+        }
+
+        bool is_running {has_run->load()};
+
+        // The shutdown needs the main worker back also when the test has failed
+        if (!is_running && server->Lock(timespan {std::chrono::seconds {30}})) {
+            server->Unlock();
+        }
+
+        INFO(i);
+        REQUIRE(is_running);
+    }
 }
 
 TEST_CASE("ServerEngineWritesHealthFile")
@@ -2953,6 +3012,7 @@ TEST_CASE("ServerEngineSyncContextReparentStress")
                 try {
                     auto& cr {critters[numeric_cast<size_t>(i)]};
                     ctx.SyncEntity(cr);
+                    cr->SetParent(nullptr);
                     cr->SetParent(targets[(step + numeric_cast<uint64_t>(i)) % 4U]);
                     reparents.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -3811,6 +3871,40 @@ TEST_CASE("ServerCritterRegistryScanCover")
     }
 }
 
+TEST_CASE("ServerEntityListArgumentKeepsItsElementsForTheCall")
+{
+    auto settings {MakeServerTestSettings()};
+    BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
+    auto server {MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    string startup_error {WaitForServerStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+    auto ctx {server->RequireCurrentSyncContext()};
+    auto observer {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestRat"), false).hold_ref()};
+    ctx->SyncEntity(observer);
+    server->CrMngr.DestroyCritter(observer);
+    ctx->Release();
+    REQUIRE(observer->GetRefCount() == 1);
+
+    // Nobody but the list of the script holds an ended critter. The observer shows it without reading freed memory
+    vector<refcount_ptr<Entity>> script_list {};
+    script_list.emplace_back(observer);
+    ptr<vector<refcount_ptr<Entity>>> script_list_arg {&script_list};
+    array<ptr<void>, 2> arguments {make_ptr(&script_list_arg).void_cast(), make_ptr(&script_list).void_cast()};
+    int32_t references {};
+    EntityListArgAccessor accessor {};
+    FuncCallData call {.Accessor = &accessor, .ArgsData = arguments, .RetData = make_ptr(&references).void_cast()};
+
+    NativeDataCaller::NativeCall<&CountReferencesAfterScriptEmptiesList>(call);
+
+    CHECK(script_list.empty());
+    CHECK(references == 2);
+    CHECK(observer->GetRefCount() == 1);
+}
+
 TEST_CASE("ServerCritterRegistryResultRetainsOwnersThroughMarshalling")
 {
     auto settings {MakeServerTestSettings()};
@@ -4191,7 +4285,7 @@ TEST_CASE("CritterTransferKeepsSourceWhenDestinationPreparationFails")
 
     REQUIRE_NOTHROW(server->MapMngr.TransferOffMap(cr, {}));
     CHECK(cr->GetMapId() == ident_t {});
-    CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+    CHECK(cr->GetOffMapGroup() == vector<refcount_ptr<Critter>> {cr});
 }
 
 TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
@@ -4292,19 +4386,19 @@ TEST_CASE("CritterRegroupKeepsGroupWhenExitChangesLeader")
 
     if (leader_exit == LeaderExit::Destroyed) {
         CHECK(leader->IsDestroyed());
-        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<refcount_ptr<Critter>> {cr});
         CHECK(kept_ids == source_ids);
         CHECK(kept_revision == source_revision);
     }
     else if (leader_exit == LeaderExit::MovedOntoMap) {
         CHECK(leader->GetMapId() == leader_map->GetId());
-        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr});
+        CHECK(cr->GetOffMapGroup() == vector<refcount_ptr<Critter>> {cr});
         CHECK(kept_ids == source_ids);
         CHECK(kept_revision == source_revision);
     }
     else {
         CHECK(leader->GetRawOffMapGroup() == source_group);
-        CHECK(cr->GetOffMapGroup() == vector<ptr<Critter>> {cr, leader});
+        CHECK(cr->GetOffMapGroup() == vector<refcount_ptr<Critter>> {cr, leader});
         CHECK(kept_ids == vector<ident_t> {cr->GetId(), leader->GetId()});
         CHECK(kept_revision != source_revision);
     }
@@ -4545,6 +4639,10 @@ TEST_CASE("ServerEntityIdReserveWaitsForGameLockOutsideRegistry")
     CHECK_FALSE(finished_under_game_lock);
     CHECK(creator_finished.load(std::memory_order_acquire));
     CHECK(created_id != ident_t {});
+
+    server->LockForPropertyAccessShared();
+    auto unlock_shared {scope_exit([&server]() noexcept { server->UnlockForPropertyAccessShared(); })};
+
     CHECK(server->GetLastEntityId().underlying_value() >= created_id.underlying_value());
 }
 

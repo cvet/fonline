@@ -49,9 +49,8 @@ struct IgnoredErrorMessagesData
 };
 FO_GLOBAL_DATA(IgnoredErrorMessagesData, IgnoredErrorMessages);
 
-int32_t AppRender::MAX_ATLAS_WIDTH {};
-int32_t AppRender::MAX_ATLAS_HEIGHT {};
-int32_t AppRender::MAX_BONES {};
+std::atomic<int32_t> AppRender::MAX_ATLAS_WIDTH {};
+std::atomic<int32_t> AppRender::MAX_ATLAS_HEIGHT {};
 
 static constexpr float32_t GAMEPAD_STICK_DEADZONE {0.2f};
 static constexpr float32_t GAMEPAD_TRIGGER_DEADZONE {0.15f};

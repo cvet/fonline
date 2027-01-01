@@ -81,7 +81,7 @@ TEST_CASE("TextureAtlasManagerKeepsMeshAndParticleTexturesOnSeparatePages")
 
     RenderTargetManager targets {GetApp()->MainWindow.GetRender(), [] { }};
     TextureAtlasManager manager {&settings, &targets};
-    isize32 mesh_page_size {std::min(AppRender::MAX_ATLAS_WIDTH, 4096), std::min(AppRender::MAX_ATLAS_HEIGHT, 4096)};
+    isize32 mesh_page_size {std::min(AppRender::MAX_ATLAS_WIDTH.load(), 4096), std::min(AppRender::MAX_ATLAS_HEIGHT.load(), 4096)};
 
     // A quarter of the mesh page with its padding, so four of them fill the page exactly
     isize32 quarter {mesh_page_size.width / 2 - ATLAS_SPRITES_PADDING * 2, mesh_page_size.height / 2 - ATLAS_SPRITES_PADDING * 2};

@@ -28,17 +28,17 @@ WorkerPool::WorkerPool(string_view name, int32_t thread_count, ptr<const std::at
     catch (...) {
         // Workers already started reference *this through their lambda, and an unwinding constructor never runs
         // ~WorkerPool, so they are stopped and joined here before the storage goes away
-        StopWorkers();
+        Stop();
         throw;
     }
 }
 
 WorkerPool::~WorkerPool()
 {
-    StopWorkers();
+    Stop();
 }
 
-void WorkerPool::StopWorkers() noexcept
+void WorkerPool::Stop() noexcept
 {
     FO_TRACE_ZONE(Threading);
 
@@ -219,12 +219,16 @@ auto WorkerPool::Cancel(JobKey key) -> bool
 
 void WorkerPool::Clear()
 {
+    // What the jobs hold may reach the pool while it goes, so it goes after the lock
+    vector<ScheduledJob> jobs {};
+    unordered_map<JobKey, ScheduledJob> pending_rerun {};
+
     scoped_lock locker {_mutex};
 
-    _jobs.clear();
+    jobs.swap(_jobs);
+    pending_rerun.swap(_pendingRerun);
     _anonymousScheduledJobs = 0;
     _queuedKeys.clear();
-    _pendingRerun.clear();
     _wakeRequests.clear();
 
     // Any in-flight run should drop its self-reschedule. We can't know its key from here, so mark
@@ -648,6 +652,10 @@ void WorkerPool::WorkerEntry(int32_t worker_index) noexcept
                 catch (const std::exception& ex) {
                     if (!_shutdownFlag->load(std::memory_order_acquire)) {
                         exceptions::report_and_continue(ex);
+
+                        if (job.Key != ANONYMOUS_JOB) {
+                            next_delay = FAILED_RUN_DELAY;
+                        }
                     }
                 }
                 catch (...) {

@@ -1983,7 +1983,7 @@ TEST_CASE("TimeEventRestartFromRecordedName")
     SECTION("AnUnrepresentableCallbackRepeatRemovesItsRecord")
     {
         (void)server->TimeEventMngr.RestartTimeEvent(server, no_args, 0, 43, timespan {std::chrono::seconds {60}}, {}, {});
-        auto event {server->GetTimeEvents()->front()};
+        auto event {server->TimeEventMngr.GetTimeEvents(server).front()};
         auto context {safe_alloc::make_refcounted<TimeEventContext>(uint32_t {43}, timespan {}, vector<any_t> {})};
         context->Repeat(timespan {std::numeric_limits<int64_t>::max()});
         event->Execution = safe_alloc::make_shared<TimeEventExecution>();
@@ -2000,7 +2000,7 @@ TEST_CASE("TimeEventRestartFromRecordedName")
     {
         bool completed {GENERATE(false, true)};
         (void)server->TimeEventMngr.RestartTimeEvent(server, no_args, 0, 43, timespan {std::chrono::seconds {60}}, {}, {});
-        auto event {server->GetTimeEvents()->front()};
+        auto event {server->TimeEventMngr.GetTimeEvents(server).front()};
         event->Execution = safe_alloc::make_shared<TimeEventExecution>();
         event->Execution->Context = safe_alloc::make_refcounted<TimeEventContext>(uint32_t {43}, timespan {}, vector<any_t> {});
         event->Execution->Completed = completed;

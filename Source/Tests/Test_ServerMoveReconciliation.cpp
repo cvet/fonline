@@ -59,11 +59,9 @@ namespace
         // Plays the client half of the secure channel: the offer waits until a ServerConnection takes it over, and
         // its answer, read back in DispatchImpl, opens the channel the reports are sealed into
         explicit MoveReconciliationConnection(ptr<ServerNetworkSettings> settings) :
-            NetworkServerConnection(settings),
+            NetworkServerConnection(settings, {.Host = "Test"}),
             _clientChannel {vector<crypto::key_bytes> {ParseSecureChannelKey(BakerTests::TEST_CHANNEL_PUBLIC_KEY, "Test")}}
         {
-            _host = "Test";
-
             vector<uint8_t> offer {};
             _clientChannel.TakeHandshakeOutput(offer);
             ReceiveCallback(offer);
@@ -949,11 +947,20 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
 
         auto request_move {[&mover](mpos hex, int32_t speed) { return refcount_ptr<MovingContext>::from_adopted_ref(Server_Critter_MoveToHex(mover, hex, 0, speed, {}).get()); }};
 
+        // A script gets a copy of its movement, so the end of a route shows on the movement that the critter itself had
+        auto start_route {[&]() -> refcount_ptr<MovingContext> {
+            auto started {request_move(far_hex, 1)};
+            CHECK_FALSE(started->IsCompleted());
+
+            auto moving {mover->GetMoving()};
+            REQUIRE(moving);
+            return moving.as_ptr().hold_ref();
+        }};
+
         // The server keeps the critter where it is, so the observer must be told to stop playing the route it last
         // received; left alone, its client walks the critter to the end of that route and leaves it there
         auto refuse_mid_route {[&](mpos hex, int32_t speed, MovingState refusal) {
-            auto route {request_move(far_hex, 1)};
-            REQUIRE(mover->IsMoving());
+            auto route {start_route()};
 
             test_connection->Dispatch();
             test_connection->ClearReceivedCritterMessages();
@@ -974,8 +981,7 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         refuse_mid_route(far_hex, 0, MovingState::CantMove);
 
         // A request that finds a route replaces the one in progress with a single CritterMove, not a stop and a start
-        auto route {request_move(far_hex, 1)};
-        REQUIRE(mover->IsMoving());
+        auto route {start_route()};
 
         test_connection->Dispatch();
         test_connection->ClearReceivedCritterMessages();
@@ -994,6 +1000,73 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         observer->UnmarkIsForPlayer();
         server->CrMngr.DestroyCritter(mover);
         server->CrMngr.DestroyCritter(observer);
+        server->MapMngr.DestroyLocation(loc);
+    }
+
+    SECTION("MoveRequestAnswersForItsOwnPlan")
+    {
+        auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+
+        auto cr {server->CreateCritter(fn("TestCritter"), false).hold_ref()};
+        mpos far_hex {40, 20};
+        mpos other_hex {20, 40};
+        server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt);
+
+        auto ctx {server->RequireCurrentSyncContext()};
+        small_vector<ptr<ServerEntity>, 3> sync_entities {cr, map, loc};
+        ctx->SyncEntities(sync_entities);
+
+        auto request_move {[&cr](mpos hex) { return refcount_ptr<MovingContext>::from_adopted_ref(Server_Critter_MoveToHex(cr, hex, 0, 1, {}).get()); }};
+
+        function<void()> reaction {};
+        Entity::EventCallbackData start_moving {};
+        start_moving.SubscriptionPtr = reinterpret_cast<uintptr_t>(&reaction);
+        start_moving.Callback = [&reaction](FuncCallData&) {
+            // A reaction that starts the critter again gets no reaction of its own
+            if (auto action {std::exchange(reaction, {})}) {
+                action();
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        server->OnCritterStartMoving.Subscribe(std::move(start_moving));
+        auto unsubscribe {scope_exit([&]() noexcept { server->OnCritterStartMoving.Unsubscribe(reinterpret_cast<uintptr_t>(&reaction)); })};
+
+        auto undisturbed {request_move(far_hex)};
+        CHECK_FALSE(undisturbed->IsCompleted());
+        CHECK(undisturbed->GetEndHex() == far_hex);
+        CHECK(cr->IsMoving());
+
+        reaction = [&] { server->StopCritterMoving(cr); };
+        auto stopped {request_move(far_hex)};
+        CHECK(stopped->GetCompleteReason() == MovingState::Stopped);
+        CHECK_FALSE(cr->IsMoving());
+
+        // The answer tells that the asked route has ended and says nothing about the one that has replaced it
+        reaction = [&] { CHECK_FALSE(request_move(other_hex)->IsCompleted()); };
+        auto replaced {request_move(far_hex)};
+        CHECK(replaced->GetCompleteReason() == MovingState::Stopped);
+        CHECK(replaced->GetEndHex() == far_hex);
+        REQUIRE(cr->IsMoving());
+        CHECK(cr->GetMoving()->GetEndHex() == other_hex);
+
+        // The present plan is a stranger's when the critter has been stopped after another start
+        reaction = [&] {
+            (void)request_move(other_hex);
+            server->StopCritterMoving(cr);
+        };
+        auto superseded {request_move(far_hex)};
+        CHECK(superseded->GetCompleteReason() == MovingState::Stopped);
+        CHECK(superseded->GetEndHex() == far_hex);
+        CHECK_FALSE(cr->IsMoving());
+
+        reaction = [&] { server->CrMngr.DestroyCritter(cr); };
+        auto ended {request_move(far_hex)};
+        CHECK(ended->GetCompleteReason() == MovingState::Stopped);
+        CHECK(cr->IsDestroyed());
+
         server->MapMngr.DestroyLocation(loc);
     }
 
@@ -1600,6 +1673,27 @@ TEST_CASE("ServerMovementAuthority")
 
             CHECK(vehicle->GetDir() == mdir {180});
         }
+    }
+
+    SECTION("RidersFollowAStopThatIsRefusedHalfway")
+    {
+        subscribe_authority();
+        SendCritterMove(net, server, map->GetId(), vehicle->GetId(), uint16_t {300}, start, vector<mdir>(12, mdir {hdir::East}), nanotime::now().milliseconds(), 7, 600.0f);
+        REQUIRE(wait([&] { return vehicle->IsMoving() && GeometryHelper::GetDistance(vehicle->GetHex(), start) >= 3 && vehicle->GetMoving()->IsHeldByLease(); }));
+
+        mpos held {vehicle->GetHex()};
+        REQUIRE(actor->GetHex() == held);
+
+        // The request itself is admitted, while the step back that it leads to is refused after it has been made
+        mutate_target = [&] { grant = false; };
+        SendStopCritterMove(net, server, map->GetId(), vehicle->GetId(), start, ipos16 {}, mdir {});
+
+        CHECK(wait([&] { return !vehicle->IsMoving(); }));
+        CHECK_FALSE(grant);
+        CHECK(GeometryHelper::GetDistance(vehicle->GetHex(), held) == 1);
+        CHECK(actor->GetIsAttached());
+        CHECK(actor->GetHex() == vehicle->GetHex());
+        CHECK(passenger_actor->GetHex() == vehicle->GetHex());
     }
 
     SECTION("MissingMovementTargetsKeepTheConnectionUsable")
@@ -3176,7 +3270,6 @@ TEST_CASE("ServerMovementTransportClock")
         CHECK(server->GameTime.IsPaused());
         CHECK_FALSE(server->IsConnectionAdmissionOpen());
 
-        auto ctx {server->RequireCurrentSyncContext()};
         auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
         auto test_connection {safe_alloc::make_shared<MoveReconciliationConnection>(server->Settings)};
         auto player {CreateLoggedPlayer(server, test_connection, "MovementTransportClock")};
@@ -3189,9 +3282,6 @@ TEST_CASE("ServerMovementTransportClock")
         server->MapMngr.TransferToMap(cr, map, start_hex, mdir {}, std::nullopt);
         server->SwitchPlayerCritter(player, cr);
         REQUIRE(player->GetControlledCritter() == cr.get());
-
-        small_vector<ptr<ServerEntity>, 4> sync_entities {player, cr, map, loc};
-        ctx->SyncEntities(sync_entities);
 
         vector<mdir> move_steps {vector<mdir>(12, mdir {hdir::East})};
         vector<uint16_t> control_steps {12};
@@ -3424,7 +3514,6 @@ TEST_CASE("ServerStopSettlesHexOffset")
     bool quiesced {server->RunInQuiescence(timespan {std::chrono::seconds {10}}, [&](const ServerQuiescenceState&) {
         callback_invoked = true;
 
-        auto ctx {server->RequireCurrentSyncContext()};
         auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
         auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
         auto map {loc->GetMapByIndex(0)};
@@ -3433,9 +3522,6 @@ TEST_CASE("ServerStopSettlesHexOffset")
         auto cr {server->CreateCritter(fn("TestCritter"), true)};
         mpos start_hex {20, 20};
         server->MapMngr.TransferToMap(cr, map, start_hex, mdir {}, std::nullopt);
-
-        small_vector<ptr<ServerEntity>, 3> sync_entities {cr, map, loc};
-        ctx->SyncEntities(sync_entities);
 
         auto stop_with_offset {[&](ipos16 hex_offset) {
             cr->SetHexOffset(hex_offset);

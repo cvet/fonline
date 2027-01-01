@@ -4022,14 +4022,15 @@ TEST_CASE("ScriptBuiltinsArrayOperations")
         int_arr->SetValue(0, &first_int_value);
         int_arr->SetValue(1, &second_int_value);
         {
-            auto copied_int_arr {safe_alloc::make_refcounted<ScriptArray>(*int_arr)};
+            auto copied_int_arr {ScriptArray::Create(int_type.get())};
+            copied_int_arr->CopyFrom(*int_arr);
             CHECK(copied_int_arr->GetSize() == int_arr->GetSize());
             CHECK(*copied_int_arr->AtAs<int32_t>(0) == first_int_value);
             CHECK(*copied_int_arr->AtAs<int32_t>(1) == second_int_value);
             CHECK(*copied_int_arr == *int_arr);
         }
 
-        CHECK_THROWS_AS((*int_arr = *uint_arr), ScriptException);
+        CHECK_THROWS_AS(int_arr->CopyFrom(*uint_arr), ScriptException);
         CHECK_FALSE(*int_arr == *uint_arr);
         {
             auto smaller_int_arr {ScriptArray::Create(int_type.get(), 1)};
@@ -4048,7 +4049,8 @@ TEST_CASE("ScriptBuiltinsArrayOperations")
         dummy_ref_arr->SetValue(0, &first_dummy_ref_handle);
         CHECK(first_dummy_ref.RefCount == 1);
         {
-            auto copied_dummy_ref_arr {safe_alloc::make_refcounted<ScriptArray>(*dummy_ref_arr)};
+            auto copied_dummy_ref_arr {ScriptArray::Create(dummy_ref_arr->GetArrayObjectType())};
+            copied_dummy_ref_arr->CopyFrom(*dummy_ref_arr);
             CHECK(copied_dummy_ref_arr->GetSize() == dummy_ref_arr->GetSize());
             CHECK(first_dummy_ref.RefCount == 2);
             CHECK(copied_dummy_ref_arr->FindByRef(&first_dummy_ref_handle) == 0);
@@ -4071,7 +4073,8 @@ TEST_CASE("ScriptBuiltinsArrayOperations")
         {
             auto defaulted_gc_handle_arr {ScriptArray::Create(gc_node_handle_type.get(), 1, &gc_node_handle)};
 
-            auto copied_gc_handle_arr {safe_alloc::make_refcounted<ScriptArray>(*defaulted_gc_handle_arr)};
+            auto copied_gc_handle_arr {ScriptArray::Create(gc_node_handle_type.get())};
+            copied_gc_handle_arr->CopyFrom(*defaulted_gc_handle_arr);
             CHECK(copied_gc_handle_arr->GetSize() == defaulted_gc_handle_arr->GetSize());
             CHECK(copied_gc_handle_arr->FindByRef(&gc_node_handle) == 0);
         }
@@ -4419,7 +4422,8 @@ TEST_CASE("ScriptBuiltinsDictOperations")
         CHECK(*values->AtAs<int32_t>(0) == replacement_value);
         CHECK(*values->AtAs<int32_t>(1) == second_value);
 
-        auto copy {safe_alloc::make_refcounted<ScriptDict>(*dict)};
+        auto copy {ScriptDict::Create(dict->GetDictObjectType())};
+        copy->CopyFrom(*dict);
         CHECK(copy->GetSize() == 2);
         CHECK(*copy == *dict);
         CHECK(*dict == *dict);
@@ -4431,11 +4435,11 @@ TEST_CASE("ScriptBuiltinsDictOperations")
 
         auto other_type_dict {ScriptDict::Create(string_key_dict_type.get())};
         CHECK_FALSE(*dict == *other_type_dict);
-        CHECK_THROWS_AS(*copy = *other_type_dict, ScriptException);
+        CHECK_THROWS_AS(copy->CopyFrom(*other_type_dict), ScriptException);
 
-        *copy = *dict;
+        copy->CopyFrom(*dict);
         CHECK(*copy == *dict);
-        *copy = *copy;
+        copy->CopyFrom(*copy);
         CHECK(*copy == *dict);
 
         dict->EnumReferences(as_engine.get());

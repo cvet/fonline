@@ -759,6 +759,8 @@ asCScriptEngine::asCScriptEngine()
 	requestCtxFunc   = 0;
 	returnCtxFunc    = 0;
 	ctxCallbackParam = 0;
+	ExecuteScriptDestructor = 0; // (FOnline Patch)
+	SearchGarbageApart = false; // (FOnline Patch)
 
 	// We must set the namespace in the built-in types explicitly as
 	// this wasn't done by the default constructor. If we do not do

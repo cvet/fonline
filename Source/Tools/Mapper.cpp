@@ -1661,9 +1661,23 @@ auto MapperEngine::ApplyEntityPropertyText(ptr<Entity> entity, ptr<const Propert
             changed = true;
         }
 
+        auto prev_data {target->GetProperties()->GetRawData(prop)};
+        vector<uint8_t> prev_value {vector<uint8_t>(prev_data.begin(), prev_data.end())};
         PropertyRawData prop_data {};
         candidate.CopyRawData(prop, prop_data);
-        target->SetValueFromData(prop, prop_data);
+
+        try {
+            target->SetValueFromData(prop, prop_data);
+        }
+        catch (const std::exception& ex) {
+            // A refused value ends the edit. A handler that fails behind the store leaves it, and one that deletes its entity
+            // ends only the write to this one
+            if (!target->IsDestroyed() && std::ranges::equal(target->GetProperties()->GetRawData(prop), prev_value)) {
+                throw;
+            }
+
+            AddMess(ex.what());
+        }
 
         if (target->IsDestroyed()) {
             continue;
@@ -4274,7 +4288,7 @@ void MapperEngine::SetSelectionContour(ptr<ClientEntity> entity, ucolor color) c
     auto prop {entity->GetProperties()->GetRegistrar()->FindProperty("Contour")};
 
     if (prop) {
-        entity->GetPropertiesForEdit()->SetValue<ucolor>(prop, color);
+        entity->GetPropertiesForEdit()->SetValue<ucolor>(prop, color, true);
     }
 }
 

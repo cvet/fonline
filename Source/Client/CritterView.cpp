@@ -120,7 +120,7 @@ void CritterView::DeleteInvItemDeferred(ptr<ItemView> item)
     auto item_ref_holder {item.hold_ref()};
     vec_remove_unique_value(_invItems, item_ref_holder);
 
-    // Destruction is queued first so a throwing property callback below cannot strand the detached item
+    // The queued destruction takes the item over first, so nothing below can lose it
     _engine->DeferTeardown([item_ref_holder = std::move(item_ref_holder)]() mutable FO_DEFERRED { item_ref_holder->DestroySelf(); });
 
     // Until the queued destruction runs, script callers still holding the item see it as detached, not destroyed

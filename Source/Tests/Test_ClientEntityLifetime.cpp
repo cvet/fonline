@@ -774,7 +774,7 @@ TEST_CASE("ClientShutdownCompletesDeferredTeardown")
     CHECK(item->IsDestroyed());
 }
 
-TEST_CASE("ClientAuthoritativeInventorySlotMovePreservesCommittedPeerOnCallbackFailure")
+TEST_CASE("ClientAuthoritativeInventorySlotMoveFinishesWhenACallbackFails")
 {
     auto settings {MakeClientLifetimeSettings()};
     BakerTests::OverrideSetting(settings.Critter.CritterSlotMultiItem, vector<bool> {true, false});
@@ -798,13 +798,13 @@ TEST_CASE("ClientAuthoritativeInventorySlotMovePreservesCommittedPeerOnCallbackF
         }
     });
 
-    CHECK_THROWS_AS(critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT), ScriptException);
+    CHECK_NOTHROW(critter->ApplyAuthoritativeItemSlotMove(moved->GetId(), CritterItemSlot::Inventory, LIFETIME_MAIN_SLOT));
     CHECK(callback_count == 1);
     CHECK_FALSE(critter->IsDestroyed());
     CHECK(critter->GetInvItem(displaced->GetId()) == displaced);
     CHECK(critter->GetInvItem(moved->GetId()) == moved);
     CHECK(displaced->GetCritterSlot() == CritterItemSlot::Inventory);
-    CHECK(moved->GetCritterSlot() == CritterItemSlot::Inventory);
+    CHECK(moved->GetCritterSlot() == LIFETIME_MAIN_SLOT);
 }
 
 TEST_CASE("ClientEntityFinalReleasePreservesSuccessorRegistration")
@@ -1488,7 +1488,7 @@ TEST_CASE("ClientItemPrototypeFootprintRecachesOnBlockingChange")
         auto stored_data {source.StoreData(false)};
 
         NetOutBuffer out {8};
-        out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+        out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
         NetInBuffer in {8};
         in.AddData(out.GetData());
@@ -1634,7 +1634,7 @@ TEST_CASE("ClientMapGeometryFootprint")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());
@@ -1760,7 +1760,7 @@ TEST_CASE("ClientGameDistanceToFootprint")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());
@@ -1965,7 +1965,7 @@ TEST_CASE("ClientRefreshesFootprintOnPicMap")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());

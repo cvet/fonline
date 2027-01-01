@@ -3,8 +3,8 @@
 
 #include "PropertiesSerializer.h"
 
-#include "EntityDestructionBan.h"
 #include "EntityProtos.h"
+#include "WorldChangeBan.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -94,7 +94,7 @@ auto PropertiesSerializer::MigrateDocument(ptr<const PropertyRegistrar> registra
 
         if (!prop->GetMigratorName().empty()) {
             FO_VERIFY_AND_THROW(prop->GetMigrator(), "Property migrator is not bound", registrar->GetTypeName(), prop->GetName(), prop->GetMigratorName());
-            EntityDestructionBan destruction_ban {};
+            WorldChangeBan change_ban {};
             replacement = prop->GetMigrator()(value, doc);
         }
 

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 ---
 
 # Аудит правил нативного кода в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"67a25f9ff000068fe4dee6a14b13030651e34d26272df2c8be55e22f8cb5c2d6"} -->
+<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"5092c67399130f57a03bfdf4e5d696dd6f028edfaa1c94ef2a87a85ca4c64041"} -->
 `BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей, локальных переменных и времени жизни серверных сущностей. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
 
 ## Проверенные исходные пути
@@ -24,19 +24,44 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 - `BuildTools/native_source_audit/entity_lifetime.py`
 - `BuildTools/native_source_audit/entity_lifetime_ast.py`
 - `BuildTools/native_source_audit/entity_lifetime_flow.py`
+- `BuildTools/native_source_audit/entity_lifetime_locks.py`
+- `BuildTools/native_source_audit/entity_lifetime_lock_findings.py`
+- `BuildTools/native_source_audit/entity_lifetime_destruction.py`
+- `BuildTools/native_source_audit/entity_lifetime_holders.py`
+- `BuildTools/native_source_audit/entity_lifetime_bans.py`
+- `BuildTools/native_source_audit/entity_lifetime_callbacks.py`
+- `BuildTools/native_source_audit/entity_lifetime_memory.py`
 - `BuildTools/native_source_audit/entity_lifetime_cover.py`
+- `BuildTools/native_source_audit/entity_lifetime_views.py`
+- `BuildTools/native_source_audit/entity_lifetime_promises.py`
+- `BuildTools/native_source_audit/entity_lifetime_stirring.py`
+- `BuildTools/native_source_audit/entity_lifetime_unfollowed.py`
+- `BuildTools/native_source_audit/entity_lifetime_trust.py`
+- `BuildTools/native_source_audit/entity_lifetime_self_check.py`
 - `BuildTools/native_source_audit/clang_support.py`
 - `BuildTools/native_source_audit/clang_audits.py`
 - `BuildTools/native_source_audit/queries/redundant_local_const.query.in`
 - `BuildTools/native_source_audit/queries/explicit_local_types.query.in`
 - `BuildTools/audit_baselines/allocator.tsv`
 - `BuildTools/audit_baselines/smart-pointer.tsv`
+- `BuildTools/audit_baselines/entity-lifetime.tsv`
 - `BuildTools/audit_baselines/entity-lifetime-self-check.tsv`
 - `BuildTools/HelperCliInterface.json`
 - `BuildTools/tests/test_native_source_audit.py`
 - `BuildTools/tests/test_native_source_audit_smart_pointer.py`
 - `BuildTools/tests/test_native_source_audit_clang.py`
 - `BuildTools/tests/test_native_source_audit_entity_lifetime.py`
+- `BuildTools/tests/test_native_source_audit_entity_locks.py`
+- `BuildTools/tests/test_native_source_audit_entity_destruction.py`
+- `BuildTools/tests/test_native_source_audit_entity_holders.py`
+- `BuildTools/tests/test_native_source_audit_entity_bans.py`
+- `BuildTools/tests/test_native_source_audit_entity_callbacks.py`
+- `BuildTools/tests/test_native_source_audit_entity_memory.py`
+- `BuildTools/tests/test_native_source_audit_entity_views.py`
+- `BuildTools/tests/test_native_source_audit_entity_mutexes.py`
+- `BuildTools/tests/test_native_source_audit_entity_shapes.py`
+- `BuildTools/tests/test_native_source_audit_entity_trust.py`
+- `BuildTools/tests/test_native_source_audit_entity_self_check.py`
 - `Source/Common/Common.h`
 - `Source/Essentials/Containers.h`
 - `Source/Essentials/MemorySystem.h`
@@ -58,7 +83,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 | `smart-pointer-ast` | То же правило сырых указателей по AST: сырые указатели в переменных, полях, параметрах и возвращаемых значениях на добавленных строках | `clang-query` из Clang 20+, `compile_commands.json` |
 | `local-variables` | [Избыточный локальный `const`](../../contributing/coding-contracts/local-variables.md#избыточный-локальный-const) и [использование после перемещения](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения) | `clang-query` и `clang-tidy` из Clang 20+, `compile_commands.json` |
 | `explicit-local-types` | [Явные простые локальные типы](../../contributing/coding-contracts/local-variables.md#явные-простые-локальные-типы) вместо `auto` | `clang-query` из Clang 20+, `compile_commands.json` |
-| `entity-lifetime` | Код сервера заново проверяет сущность после вызова, запускающего скрипты, а отметки покрытия у экспортов соответствуют их коду ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | libclang 20+ и пакет Python `clang`, `compile_commands.json` или проекты Visual Studio |
+| `entity-lifetime` | Код сервера обращается к данным сущности только под блокировкой, которая её покрывает, не использует уничтоженные сущности, не даёт ничего нового тем, которые уничтожаются, и не идёт по ссылке в данные сущности, которые могли измениться. Во всех классах сервера проверяются ещё и данные с `FO_TSA_GUARDED_BY`, статические переменные и функции обратного вызова, которые захватили `this` без указателя со счётчиком ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | libclang 20+ и пакет Python `clang`, `compile_commands.json` или проекты Visual Studio |
 
 Раскладка классов, размещение `[[nodiscard]]`, инициализация фигурными скобками и группировка пустыми строками этими аудитами не проверяются и остаются правилами ревью. Текстовые аудиты проверяют устойчивые синтаксические маркеры и не заменяют компиляцию.
 
@@ -104,9 +129,11 @@ python3 Engine/BuildTools/native_source_audit.py smart-pointer-ast --scope Sourc
 
 ### Аудит времени жизни сущностей
 
-`entity-lifetime` разбирает каждый нативный файл, который работает с серверными сущностями, поэтому ему нужен весь сервер:
-передавайте исходники движка вместе с расширениями проекта. Нужны генерация кода и заголовки управляемой среды
-выполнения (`CodeGeneration`, `SetupManagedRuntime`), собирать приложения не нужно.
+`entity-lifetime` доказывает, что нативный код сервера соблюдает
+[правила для сущностей](../../contributing/coding-contracts/entity-lifetime.md): сами методы сущностей во время работы ничего
+не проверяют. Доказательству нужны все вызывающие, поэтому аудит разбирает каждый нативный файл, который работает с
+серверными сущностями: передавайте исходники движка вместе с расширениями проекта. Нужны генерация кода и заголовки
+управляемой среды выполнения (`CodeGeneration`, `SetupManagedRuntime`), собирать приложения не нужно.
 
 ```bash
 python3 -m pip install "clang==21.1.7"
@@ -120,12 +147,51 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 - Настраивайте эту сборку с `FO_UNITY_BUILD=OFF`. Объединённая сборка перечисляет объединённые файлы вместо настоящих, и
   аудит падает, не найдя исходники.
 - `--mode apply` расставляет и убирает `FO_LTA_RUNS_SCRIPTS`. Запускайте его на всём сервере, а не на его части.
-- `--self-check` ещё и убирает существующие проверки уничтожения по одной и сообщает о каждой, чьё исчезновение осталось
-  незамеченным. Такая проверка либо ничего не защищает, либо показывает, что аудит ослеп. Строка в
-  `entity-lifetime-self-check.tsv` объясняет, почему проверка остаётся.
-- Файл, который не удалось разобрать, — это провал аудита: непрочитанный файл выглядел бы чистым.
-- Почти всё время уходит на разбор, до 700 МБ на задание: около полутора минут на весь сервер на рабочей станции в восемь
-  заданий.
+- `--self-check` ещё и убирает по одному все вызовы, которые берут или проверяют блокировку сущности, и все проверки вида
+  «если сущность закончилась, выйти» после скриптов и ожиданий. Он сообщает о каждом, чьё исчезновение не заметило ни одно
+  доказательство: ни в самой функции, ни в тех, кто её вызывает (`UnnoticedLockRemoval`, `UnnoticedCheckRemoval`). Такая строка
+  либо ничего не защищает, либо показывает, что аудит ослеп. Удалите её или запишите в `entity-lifetime-self-check.tsv`, почему
+  она остаётся. Если условие спрашивает о нескольких сущностях, вопросы убираются отдельно по каждой. Функций из таблицы
+  `PROMISES` это не касается. Прогон по части файлов (`--unit-pattern`) смотрит только вопросы и не считает строки устаревшими.
+- Файл, который не удалось разобрать, — это провал аудита, как и код, слишком глубокий для анализа: непрочитанный файл
+  выглядел бы чистым.
+- Разбор занимает до 700 МБ на задание, доказательства — до 2 ГБ в одном процессе. Проверка всего сервера занимает около десяти минут
+  на рабочей станции в восемь заданий.
+
+Что означают его находки:
+
+| Находка | Что она означает |
+|---|---|
+| `UnprovenEntityLock` | Код обращается к данным сущности или вызывает операцию, которой нужна её блокировка, а доказательства, что блокировка взята, нет. То же относится к данным с `FO_TSA_GUARDED_BY` и их мьютексу. Это возможная гонка данных |
+| `UncheckedEntityAfterScripts` | Сущность используется после того, как её могли уничтожить скрипты |
+| `EntityDuringDestruction` | Сущность может получить что-то новое, когда её уничтожение уже началось |
+| `StaleEntityView` | Код идёт дальше по ссылке, итератору или циклу в данные сущности, которые с тех пор могли измениться |
+| `HolderListMismatch` | Список и держатель сущности в какой-то момент расходятся, поэтому блокировка может не покрывать то, что названо в списке |
+| `UnheldEntityReference` | Поле ведёт к сущности, или функция обратного вызова, которая выполнится позже, ведёт к своему объекту без указателя со счётчиком |
+| `WorldChangeWithoutBanCheck` | Скрипт может изменить мир посреди нативной работы |
+| `RedundantEntityAccessCheck` | Код спрашивает во время работы о блокировке, наличие которой доказано, а что сущность жива, там и так известно |
+| `MissingRequiresCoverMark`, `RedundantRequiresCoverMark`, `UnprovenProvidesCoverMark` | Отметка покрытия расходится с кодом функции |
+| `RedundantOwnershipTag` | У экспорта в скрипты, который возвращает список, стоит тег `PassOwnership`. Там он ничего не делает: список держит указатели со счётчиком |
+| `MissingRunsScriptsMark`, `RedundantRunsScriptsMark` | Отметки `FO_LTA_RUNS_SCRIPTS` не хватает, или она лишняя; исправляет `--mode apply` |
+| `ScriptsInNoScriptsCallback` | Обратный вызов, который обещал не запускать скрипты, запускает их |
+| `MisleadingDeferredMark` | Обратный вызов выполняется сразу, хотя `FO_DEFERRED` говорит «позже», или наоборот |
+| `LambdaOutsideFunction` | Лямбда не принадлежит ни одной функции, поэтому о ней ничего нельзя сказать |
+| `UnfollowedEntityCode` | Аудит не может прочитать этот код и ничего о нём не доказывает. [Запишите его в другой форме](../../contributing/coding-contracts/entity-lifetime.md#пишите-код-который-аудит-может-прочитать) |
+| `HandCountedEntity` | Ссылку на сущность считают вручную. Возьмите указатель со счётчиком или прочитайте это место и добавьте строку с причиной |
+| `UnreviewedTrustedCode` | Функция, на которую опираются доказательства, изменилась с тех пор, как её читали, или её больше нет |
+| `InvalidLifetimeSuppression`, `UnusedLifetimeSuppression` | У подавления нет причины, оно не разрешено для этого правила или ничего не подавляет |
+
+Находка называет место, сущность и вызов, из-за которого состояние потеряно. Исправляйте код там же: возьмите блокировку,
+спросите сущность после скриптов, прочитайте данные заново или измените порядок действий. Находка о списке, держателе или
+невзятой блокировке может стоять в вызывающей функции — в первой, где состояние уже нельзя выяснить; ищите ошибку и в том, что
+она вызывает. Подавление принимают только `UncheckedEntityAfterScripts` и `ScriptsInNoScriptsCallback`: это комментарий
+`FO_LTA_SUPPRESS: <причина>` на той же строке или прямо над ней.
+
+Две находки просят не исправления, а читателя. Строка `HandCountedEntity` в `entity-lifetime.tsv` и строка таблицы `PROMISES` в
+`entity_lifetime_trust.py` содержат отметку, которая сделана из текста функции. После изменения перечитайте функцию: причина
+или обещание всё ещё верны? Если да, впишите в строку новую отметку: у `UnreviewedTrustedCode` она стоит в сообщении, а у
+`HandCountedEntity` — в строке, которую выводит `--emit-baseline`. Если нет, исправьте код. Никогда не копируйте новую
+отметку, не прочитав функцию.
 
 Полезные параметры, общие для всех аудитов:
 

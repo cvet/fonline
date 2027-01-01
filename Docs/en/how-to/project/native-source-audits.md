@@ -24,19 +24,44 @@ permalink: /Docs/en/how-to/project/native-source-audits.html
 - `BuildTools/native_source_audit/entity_lifetime.py`
 - `BuildTools/native_source_audit/entity_lifetime_ast.py`
 - `BuildTools/native_source_audit/entity_lifetime_flow.py`
+- `BuildTools/native_source_audit/entity_lifetime_locks.py`
+- `BuildTools/native_source_audit/entity_lifetime_lock_findings.py`
+- `BuildTools/native_source_audit/entity_lifetime_destruction.py`
+- `BuildTools/native_source_audit/entity_lifetime_holders.py`
+- `BuildTools/native_source_audit/entity_lifetime_bans.py`
+- `BuildTools/native_source_audit/entity_lifetime_callbacks.py`
+- `BuildTools/native_source_audit/entity_lifetime_memory.py`
 - `BuildTools/native_source_audit/entity_lifetime_cover.py`
+- `BuildTools/native_source_audit/entity_lifetime_views.py`
+- `BuildTools/native_source_audit/entity_lifetime_promises.py`
+- `BuildTools/native_source_audit/entity_lifetime_stirring.py`
+- `BuildTools/native_source_audit/entity_lifetime_unfollowed.py`
+- `BuildTools/native_source_audit/entity_lifetime_trust.py`
+- `BuildTools/native_source_audit/entity_lifetime_self_check.py`
 - `BuildTools/native_source_audit/clang_support.py`
 - `BuildTools/native_source_audit/clang_audits.py`
 - `BuildTools/native_source_audit/queries/redundant_local_const.query.in`
 - `BuildTools/native_source_audit/queries/explicit_local_types.query.in`
 - `BuildTools/audit_baselines/allocator.tsv`
 - `BuildTools/audit_baselines/smart-pointer.tsv`
+- `BuildTools/audit_baselines/entity-lifetime.tsv`
 - `BuildTools/audit_baselines/entity-lifetime-self-check.tsv`
 - `BuildTools/HelperCliInterface.json`
 - `BuildTools/tests/test_native_source_audit.py`
 - `BuildTools/tests/test_native_source_audit_smart_pointer.py`
 - `BuildTools/tests/test_native_source_audit_clang.py`
 - `BuildTools/tests/test_native_source_audit_entity_lifetime.py`
+- `BuildTools/tests/test_native_source_audit_entity_locks.py`
+- `BuildTools/tests/test_native_source_audit_entity_destruction.py`
+- `BuildTools/tests/test_native_source_audit_entity_holders.py`
+- `BuildTools/tests/test_native_source_audit_entity_bans.py`
+- `BuildTools/tests/test_native_source_audit_entity_callbacks.py`
+- `BuildTools/tests/test_native_source_audit_entity_memory.py`
+- `BuildTools/tests/test_native_source_audit_entity_views.py`
+- `BuildTools/tests/test_native_source_audit_entity_mutexes.py`
+- `BuildTools/tests/test_native_source_audit_entity_shapes.py`
+- `BuildTools/tests/test_native_source_audit_entity_trust.py`
+- `BuildTools/tests/test_native_source_audit_entity_self_check.py`
 - `Source/Common/Common.h`
 - `Source/Essentials/Containers.h`
 - `Source/Essentials/MemorySystem.h`
@@ -58,7 +83,7 @@ permalink: /Docs/en/how-to/project/native-source-audits.html
 | `smart-pointer-ast` | The same raw-pointer rule from the AST: raw pointer variables, fields, parameters and returns on newly added lines | Clang 20+ `clang-query`, `compile_commands.json` |
 | `local-variables` | [Redundant local `const`](../../contributing/coding-contracts/local-variables.md#redundant-local-const) and [use after move](../../contributing/coding-contracts/local-variables.md#use-after-move) | Clang 20+ `clang-query` and `clang-tidy`, `compile_commands.json` |
 | `explicit-local-types` | [Explicit simple local types](../../contributing/coding-contracts/local-variables.md#explicit-simple-local-types) instead of `auto` | Clang 20+ `clang-query`, `compile_commands.json` |
-| `entity-lifetime` | Server code checks an entity again after a call that runs scripts, and the cover marks of script exports match their code ([entity lifetime and cover](../../contributing/coding-contracts/entity-lifetime.md)) | libclang 20+ with the Python package `clang`, `compile_commands.json` or Visual Studio projects |
+| `entity-lifetime` | Server code uses the data of an entity only under a lock that covers it, uses no entity that has ended, gives nothing new to one that is being destroyed, and follows no reference into entity data that may have changed. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this` ([entity lifetime and cover](../../contributing/coding-contracts/entity-lifetime.md)) | libclang 20+ with the Python package `clang`, `compile_commands.json` or Visual Studio projects |
 
 Class layout, `[[nodiscard]]` placement, braced initialization and blank-line grouping are not checked by these audits; they remain review rules. The text audits check stable syntax markers and do not replace compilation.
 
@@ -104,7 +129,9 @@ Without `clang-query`/`clang-tidy` (found through `--clang-query`, `--clang-tidy
 
 ### Entity lifetime audit
 
-`entity-lifetime` parses every native file that handles server entities, so it needs the whole server: pass the Engine
+`entity-lifetime` proves that native server code keeps to the
+[rules for entities](../../contributing/coding-contracts/entity-lifetime.md): entity methods themselves check nothing at run
+time. A proof needs every caller, so the audit parses every native file that handles server entities: pass the Engine
 sources together with the project extensions. It needs code generation and the managed runtime headers
 (`CodeGeneration`, `SetupManagedRuntime`), but no built application.
 
@@ -120,12 +147,51 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 - Configure that build with `FO_UNITY_BUILD=OFF`. A unity build lists the combined files instead of the real ones, and the
   audit fails because it cannot find the sources.
 - `--mode apply` writes and removes `FO_LTA_RUNS_SCRIPTS`. Run it over the whole server, not over a part of it.
-- `--self-check` also removes the existing destruction checks one at a time and reports each one whose removal goes
-  unnoticed. Such a check either protects nothing or shows that the audit became blind. A row in
-  `entity-lifetime-self-check.tsv` says why the check stays.
-- A file that cannot be parsed fails the audit. An unread file would look like a clean one.
-- Parsing takes up to 700 MB per job and most of the time: about a minute and a half for the server on a workstation with
-  eight jobs.
+- `--self-check` also removes, one at a time, every call that takes or checks the lock of an entity and every check of the
+  kind "if the entity has ended, leave" behind scripts or a wait. It reports each one whose removal no proof notices, neither
+  in the function itself nor in whoever calls it (`UnnoticedLockRemoval`, `UnnoticedCheckRemoval`). Such a line either protects
+  nothing or shows that the audit became blind. Remove it, or say in a row of `entity-lifetime-self-check.tsv` why it stays.
+  A condition about several entities loses the questions about one of them at a time. Functions in the table `PROMISES` are
+  left out. A run over some files (`--unit-pattern`) looks only at the questions and never calls a row out of date.
+- A file that cannot be parsed fails the audit, and so does code that is too deep for the analysis. An unread file would
+  look like a clean one.
+- Parsing takes up to 700 MB per job, the proofs up to 2 GB in one process. The whole server takes about ten minutes on a
+  workstation with eight jobs.
+
+What its findings mean:
+
+| Finding | Meaning |
+|---|---|
+| `UnprovenEntityLock` | Data of an entity are used, or an operation that needs its lock is called, and no lock is proved to be held. The same goes for data with `FO_TSA_GUARDED_BY` and their mutex. This is a possible data race |
+| `UncheckedEntityAfterScripts` | An entity is used after scripts could have ended it |
+| `EntityDuringDestruction` | An entity may get something new after its destruction has begun |
+| `StaleEntityView` | The code goes on along a reference, an iterator or a loop into the data of an entity that may have changed since |
+| `HolderListMismatch` | A list and the holder of an entity disagree at some moment, so a lock may not cover what the list names |
+| `UnheldEntityReference` | A field names an entity, or a callback that runs later names its object, without a counted reference |
+| `WorldChangeWithoutBanCheck` | A script can change the world in the middle of native work |
+| `RedundantEntityAccessCheck` | The code asks at run time for a lock that is proved to be held, and the entity is known to live there |
+| `MissingRequiresCoverMark`, `RedundantRequiresCoverMark`, `UnprovenProvidesCoverMark` | A cover mark says something else than the code of the function |
+| `RedundantOwnershipTag` | A script export that returns a list has the tag `PassOwnership`, which does nothing there: a list holds counted handles |
+| `MissingRunsScriptsMark`, `RedundantRunsScriptsMark` | `FO_LTA_RUNS_SCRIPTS` is missing or needless; `--mode apply` corrects it |
+| `ScriptsInNoScriptsCallback` | A callback that promises to run no scripts runs one |
+| `MisleadingDeferredMark` | A callback runs at once although `FO_DEFERRED` says later, or the other way round |
+| `LambdaOutsideFunction` | A lambda belongs to no function, so nothing can be said about it |
+| `UnfollowedEntityCode` | The audit cannot read this code, so it proves nothing here. [Write it in another form](../../contributing/coding-contracts/entity-lifetime.md#write-code-that-the-audit-can-follow) |
+| `HandCountedEntity` | A reference of an entity is counted by hand. Use a counted handle, or read the place and add a row with the reason |
+| `UnreviewedTrustedCode` | A function that the proofs rely on has changed since somebody read it, or it is gone |
+| `InvalidLifetimeSuppression`, `UnusedLifetimeSuppression` | A suppression has no reason, is not allowed for its rule or suppresses nothing |
+
+The finding names the place, the entity and the call that lost the state. Correct the code there: take the lock, ask the
+entity after the scripts, read the data again, or change the order. A finding about a list, a holder or a missing lock may
+stand in a caller, the first one that cannot settle the state; look for the mistake in what it calls, too. Only
+`UncheckedEntityAfterScripts` and `ScriptsInNoScriptsCallback` accept a suppression, a comment `FO_LTA_SUPPRESS: <reason>`
+on the line or right above it.
+
+Two findings ask for a reader instead of a correction. The code of a row for `HandCountedEntity` in `entity-lifetime.tsv` and a
+row of the table `PROMISES` in `entity_lifetime_trust.py` both hold a mark that is made from the text of the function. After a
+change read the function again: does the reason, or the promise, still hold? If it does, write the new mark into the row: the
+message of `UnreviewedTrustedCode` names it, and for `HandCountedEntity` it stands in the row that `--emit-baseline` writes.
+If it does not, correct the code. Never copy the new mark without reading.
 
 Useful options common to every audit:
 

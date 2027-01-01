@@ -17,7 +17,7 @@ FO_BEGIN_NAMESPACE
 // Force change of compatability version
 ///@ MigrationRule Version 0 0 102
 
-extern bool IsTestingInProgress;
+extern std::atomic_bool IsTestingInProgress;
 
 #define FO_DEFERRED // Lambda annotation
 
@@ -30,45 +30,34 @@ extern bool IsTestingInProgress;
 #if FO_LTA_ENABLED
 #define FO_LTA_RUNS_SCRIPTS [[clang::annotate("fo::runs_scripts")]] // Function: reaches scripts; `--mode apply` writes it
 #define FO_LTA_NO_SCRIPTS [[clang::annotate("fo::no_scripts")]] // Function object: runs no script able to destroy entities
-#define FO_LTA_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter: the function checks it itself
+#define FO_LTA_ACCEPTS_DESTROYED [[clang::annotate("fo::accepts_destroyed")]] // Parameter, or method for its entity: the function checks it itself
+#define FO_LTA_BEFORE_DESTRUCTION [[clang::annotate("fo::before_destruction")]] // Method: gives its entity something new, so its destruction must not have begun
 #define FO_LTA_OWNS_DESTRUCTION [[clang::annotate("fo::owns_destruction")]] // Parameter: the function finishes its destruction
-#define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: lives for the whole session
+#define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]] // Entity class: its destruction never begins, only its memory has to be held
+#define FO_LTA_LOCKS_ITSELF [[clang::annotate("fo::locks_itself")]] // Entity class: its own lock is taken around each use of its data
+#define FO_LTA_ENTITY_STORAGE [[clang::annotate("fo::entity_storage")]] // Class or field of an entity: only its lock protects it; with a mutex, a change takes both
+#define FO_LTA_ANY_THREAD [[clang::annotate("fo::any_thread")]] // Field: never changes once others see the entity; a callback takes the locks it needs
+#define FO_LTA_FIXED_HOLDER [[clang::annotate("fo::fixed_holder")]] // Entity class: never moves to another holder
+#define FO_LTA_WORLD_LOCKED [[clang::annotate("fo::world_locked")]] // Function or callback parameter: runs with every entity locked
 #define FO_LTA_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
 #define FO_LTA_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
+#define FO_LTA_HOLDER_COVER __attribute__((annotate("fo::holder_cover"))) // Function or field: covered by the holder of its entity
 #else
 #define FO_LTA_RUNS_SCRIPTS
 #define FO_LTA_NO_SCRIPTS
 #define FO_LTA_ACCEPTS_DESTROYED
+#define FO_LTA_BEFORE_DESTRUCTION
 #define FO_LTA_OWNS_DESTRUCTION
 #define FO_LTA_NEVER_DESTROYED
+#define FO_LTA_LOCKS_ITSELF
+#define FO_LTA_ENTITY_STORAGE
+#define FO_LTA_ANY_THREAD
+#define FO_LTA_FIXED_HOLDER
+#define FO_LTA_WORLD_LOCKED
 #define FO_LTA_REQUIRES_COVER
 #define FO_LTA_PROVIDES_COVER
+#define FO_LTA_HOLDER_COVER
 #endif
-
-// Every entity method declares its call-time preconditions with FO_VALIDATE_ENTITY(<flags>); the FO_VE_CHECK_*
-// macros below name each flag and what it does on violation
-class Entity;
-inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity);
-
-#define FO_VE_CHECK_LOCKED ValidateEntityAccess(this);
-#define FO_VE_CHECK_NOT_DESTROYING FO_VERIFY_AND_THROW(!this->IsDestroying(), "Entity method called while the entity is being destroyed", this->GetName());
-#define FO_VE_CHECK_NOT_DESTROYED FO_STRONG_ASSERT(!this->IsDestroyed(), "Entity method called on an already destroyed entity", this->GetName());
-#define FO_VE_CHECK_NONE
-#define FO_VE_DISPATCH(flag) FO_CONCAT(FO_VE_CHECK_, flag)
-
-// Bounded variadic dispatch (1..3 flags); the FO_VE_EXPAND wrapper keeps it correct on the MSVC preprocessor
-#define FO_VE_EXPAND(x) x
-#define FO_VE_NARGS(...) FO_VE_EXPAND(FO_VE_NARGS_IMPL(__VA_ARGS__, 3, 2, 1))
-#define FO_VE_NARGS_IMPL(_1, _2, _3, N, ...) N
-#define FO_VE_FOREACH_1(m, a) m(a)
-#define FO_VE_FOREACH_2(m, a, b) m(a) m(b)
-#define FO_VE_FOREACH_3(m, a, b, c) m(a) m(b) m(c)
-#define FO_VE_FOREACH(m, ...) FO_VE_EXPAND(FO_CONCAT(FO_VE_FOREACH_, FO_VE_NARGS(__VA_ARGS__))(m, __VA_ARGS__))
-
-#define FO_VALIDATE_ENTITY(...) FO_VE_FOREACH(FO_VE_DISPATCH, __VA_ARGS__)
-
-// Explicit-entity access check (validates a passed-in entity argument rather than `this`)
-#define FO_VALIDATE_ENTITY_ACCESS_VALUE(entity) ValidateEntityAccess(entity)
 
 // Strong signed 64-bit identity token whose zero value is false and whose ordering compares the stored value
 // value: Signed 64-bit identity payload; zero represents an empty identity
@@ -969,7 +958,14 @@ private:
 
 // Interthread communication between server and client
 using InterthreadDataCallback = function<void(span<const uint8_t>)>;
-using InterthreadListener = copyable_function<InterthreadDataCallback(InterthreadDataCallback)>;
+
+// What a client leaves with a listener. The server calls it while it holds locks, so it only takes the bytes
+struct InterthreadClientEnd
+{
+    FO_LTA_NO_SCRIPTS InterthreadDataCallback Receive {};
+};
+
+using InterthreadListener = copyable_function<InterthreadDataCallback(InterthreadClientEnd)>;
 
 // One table for the process, keyed by virtual port, so an embedded client finds the server running beside it.
 // Listeners are handed out by copy and called outside the table's lock

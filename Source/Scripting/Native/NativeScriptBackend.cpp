@@ -5,6 +5,8 @@
 
 #if FO_NATIVE_SCRIPTING
 
+#include "WorldChangeBan.h"
+
 FO_BEGIN_NAMESPACE
 
 NativeScriptBackend::NativeScriptBackend(ptr<EngineMetadata> meta, nptr<GlobalSettings> settings, NativeScriptManifest manifest) :
@@ -16,6 +18,7 @@ NativeScriptBackend::~NativeScriptBackend()
 {
     // Captured references go back to the host here; engine-held callback records outlive it and refuse to run
     if (_moduleInfo && _instance) {
+        WorldChangeBan change_ban {};
         _moduleInfo->Shutdown(_instance.get());
     }
 }
