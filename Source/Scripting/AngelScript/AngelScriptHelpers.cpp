@@ -90,13 +90,14 @@ void CheckScriptEntityNonNull(nptr<const Entity> entity)
 void CheckScriptEntityNonDestroyed(nptr<const Entity> entity)
 {
     if (entity) {
+        // FO_LTA_KEEP: Tells a script about its mistake; the callers need only what a destroyed entity still has
         if (entity->IsDestroyed()) {
             throw ScriptException("Access to destroyed entity");
         }
     }
 }
 
-void CheckScriptEntityAccessAndNonDestroyed(nptr<const Entity> entity)
+FO_LTA_TRUSTED(ReceiverIsHeld, "321d3609") void CheckScriptEntityAccessAndNonDestroyed(nptr<const Entity> entity)
 {
     if (entity) {
         entity->ValidateAccess();
@@ -108,7 +109,7 @@ void CheckScriptEntityAccessAndNonDestroyed(nptr<const Entity> entity)
 }
 
 // Methods and events of the engine take the Game lock themselves where they need it
-void CheckScriptEntityReceiver(nptr<const Entity> entity)
+FO_LTA_TRUSTED(ReceiverIsHeld, "281b502f") void CheckScriptEntityReceiver(nptr<const Entity> entity)
 {
     if (entity && entity->IsGlobal()) {
         CheckScriptEntityNonDestroyed(entity);
@@ -1884,7 +1885,7 @@ void ReturnGenericEntity(ptr<AngelScript::asIScriptGeneric> gen, nptr<Entity> en
 
 void ReturnGenericOwnedEntity(ptr<AngelScript::asIScriptGeneric> gen, refcount_nptr<Entity>&& entity) noexcept
 {
-    new (gen->GetAddressOfReturnLocation()) Entity*(entity.release_ownership());
+    new (gen->GetAddressOfReturnLocation()) Entity*(HandOverEntityRef(std::move(entity)).get());
 }
 
 void ReturnGenericScriptArray(ptr<AngelScript::asIScriptGeneric> gen, ptr<ScriptArray> arr) noexcept

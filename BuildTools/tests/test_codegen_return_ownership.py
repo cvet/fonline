@@ -47,8 +47,21 @@ def test_owning_vector_takes_static_relatives_but_no_prototypes(entity_types: se
     assert owned[:7] == borrowed[:7]
     assert owned[7] == "refcount_ptr"
 
-    with pytest.raises(AssertionError, match="Owning handles are supported only in returned entity vectors"):
+    with pytest.raises(AssertionError, match="Owning handles are supported only in returned vectors of entities and counted ref types"):
         parse_return("vector<refcount_ptr<ProtoItem>>", valid_types)
+
+
+def test_owning_vector_takes_only_counted_ref_types(entity_types: set[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(codegen, "ref_types", {"Artifact", "PlainRecord"})
+    monkeypatch.setattr(codegen, "refcounted_ref_types", {"Artifact"})
+    valid_types = entity_types | {"Artifact", "PlainRecord"}
+    borrowed = parse_return("vector<ptr<Artifact>>", valid_types)
+    owned = parse_return("vector<refcount_ptr<Artifact>>", valid_types)
+    assert owned[:7] == borrowed[:7]
+    assert owned[7] == "refcount_ptr"
+
+    with pytest.raises(AssertionError, match="Owning handles are supported only in returned vectors of entities and counted ref types"):
+        parse_return("vector<refcount_ptr<PlainRecord>>", valid_types)
 
 
 @pytest.mark.parametrize("native_type", ["vector<Critter*>", "vector<ptr<Critter>>", "vector<refcount_ptr<Critter>>"])
@@ -58,13 +71,13 @@ def test_owning_return_keeps_exact_native_signature(native_type: str) -> None:
 
 @pytest.mark.parametrize("return_type", ["refcount_ptr<Critter>", "readonly_vector<refcount_ptr<Critter>>", "vector<refcount_ptr<Critter>>&"])
 def test_owning_return_is_limited_to_owned_vectors(return_type: str, entity_types: set[str]) -> None:
-    with pytest.raises(AssertionError, match="Owning handles are supported only in returned entity vectors"):
+    with pytest.raises(AssertionError, match="Owning handles are supported only in returned vectors of entities and counted ref types"):
         parse_return(return_type, entity_types)
 
 
 @pytest.mark.parametrize("argument", ["readonly_vector<refcount_ptr<Critter>> values", "vector<refcount_ptr<Critter>>& values"])
 def test_owning_handles_are_not_accepted_as_script_inputs(argument: str, entity_types: set[str]) -> None:
-    with pytest.raises(AssertionError, match="Owning handles are supported only in returned entity vectors"):
+    with pytest.raises(AssertionError, match="Owning handles are supported only in returned vectors of entities and counted ref types"):
         codegen.parse_method_args(argument, entity_types)
 
 

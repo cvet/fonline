@@ -924,7 +924,7 @@ TEST_CASE("ServerShutdownDestroysPlayersThatStillOwnSocketsOfItsListeners")
 
     uint16_t port {IntegrationTestPort.fetch_add(1)};
     auto server_settings {MakeServerTestSettings(port)};
-    BakerTests::OverrideSetting(server_settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableInterthreadTransport, true);
     BakerTests::OverrideSetting(server_settings.ServerNetwork.DisableNetworking, false);
 
     std::mutex log_locker {};

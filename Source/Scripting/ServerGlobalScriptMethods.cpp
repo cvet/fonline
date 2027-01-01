@@ -20,6 +20,7 @@ FO_BEGIN_NAMESPACE
 template<typename T>
 static auto DropDestroyingEntity(FO_LTA_ACCEPTS_DESTROYED refcount_nptr<T> entity) -> refcount_nptr<T>
 {
+    // FO_LTA_KEEP: Scripts get no entity whose end has begun, because whatever adds to it or moves it would refuse
     if (entity && entity->IsDestroying()) {
         return refcount_nptr<T> {};
     }
@@ -29,10 +30,9 @@ static auto DropDestroyingEntity(FO_LTA_ACCEPTS_DESTROYED refcount_nptr<T> entit
 
 // Returns immutable metadata for the current content update catalog
 ///@ ExportMethod
-FO_SCRIPT_API vector<ptr<ContentUpdateArtifact>> Server_Game_GetContentUpdateCatalog(ptr<ServerEngine> server)
+FO_SCRIPT_API vector<refcount_ptr<ContentUpdateArtifact>> Server_Game_GetContentUpdateCatalog(ptr<ServerEngine> server)
 {
-    const auto artifacts = server->GetContentUpdateCatalog();
-    return MakeScriptHandleVector<ContentUpdateArtifact>(artifacts);
+    return server->GetContentUpdateCatalog();
 }
 
 // Adds or refreshes an external source for a content update artifact
@@ -160,6 +160,8 @@ FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Critter> Server_Game_LoadCritter(ptr<Ser
 FO_SCRIPT_API void Server_Game_UnloadCritter(ptr<ServerEngine> server, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     ValidateEntityAccess(cr);
+    // FO_LTA_KEEP: A script covers the holder too. Otherwise the call would wait for its lock itself, and others could change
+    // what the script has just checked
     ValidateEntityAccess(cr->GetParentRaw());
 
     server->UnloadCritter(cr);
@@ -652,6 +654,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
 
     for (nptr<Item> item : items) {
         if (item && !item->IsDestroyed()) {
+            // FO_LTA_KEEP: The loop below asks again, but the whole list is refused before its first item moves
             ValidateEntityAccess(item);
             ValidateEntityAccess(item->GetParentRaw());
         }
@@ -662,6 +665,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
             continue;
         }
 
+        // FO_LTA_KEEP: Skips an item that events of the items before it have destroyed; the check below would throw
         if (item->IsDestroyed()) {
             continue;
         }
@@ -686,6 +690,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
 
     for (auto item : items) {
         if (item && !item->IsDestroyed()) {
+            // FO_LTA_KEEP: The loop below asks again, but the whole list is refused before its first item moves
             ValidateEntityAccess(item);
             ValidateEntityAccess(item->GetParentRaw());
         }
@@ -700,6 +705,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
             continue;
         }
 
+        // FO_LTA_KEEP: Skips an item that events of the items before it have destroyed; the check below would throw
         if (item->IsDestroyed()) {
             continue;
         }
@@ -724,6 +730,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
 
     for (auto item : items) {
         if (item && !item->IsDestroyed()) {
+            // FO_LTA_KEEP: The loop below asks again, but the whole list is refused before its first item moves
             ValidateEntityAccess(item);
             ValidateEntityAccess(item->GetParentRaw());
         }
@@ -734,6 +741,7 @@ FO_SCRIPT_API void Server_Game_MoveItems(ptr<ServerEngine> server, FO_LTA_REQUIR
             continue;
         }
 
+        // FO_LTA_KEEP: Skips an item that events of the items before it have destroyed; the check below would throw
         if (item->IsDestroyed()) {
             continue;
         }
@@ -812,6 +820,8 @@ FO_SCRIPT_API void Server_Game_DestroyCritter(ptr<ServerEngine> server, FO_LTA_R
         ValidateEntityAccess(cr);
 
         if (!cr->GetControlledByPlayer()) {
+            // FO_LTA_KEEP: A script covers the holder too. Otherwise the call would wait for its lock itself, and others could
+            // change what the script has just checked
             ValidateEntityAccess(cr->GetParentRaw());
 
             server->CrMngr.DestroyCritter(cr);
@@ -829,6 +839,8 @@ FO_SCRIPT_API void Server_Game_DestroyCritters(ptr<ServerEngine> server, FO_LTA_
             ValidateEntityAccess(cr);
 
             if (!cr->GetControlledByPlayer()) {
+                // FO_LTA_KEEP: A script covers the holder too. Otherwise the call would wait for its lock itself, and others
+                // could change what the script has just checked
                 ValidateEntityAccess(cr->GetParentRaw());
 
                 server->CrMngr.DestroyCritter(cr);
@@ -1958,12 +1970,14 @@ FO_SCRIPT_API bool Server_Game_TrySyncEntity(ptr<ServerEngine> server, ident_t e
 {
     refcount_nptr<ServerEntity> entity {server->EntityMngr.GetEntity(entity_id)};
 
+    // FO_LTA_KEEP: Nobody waits for the lock of an entity whose end has begun; the last line asks for what ends meanwhile
     if (!entity || entity->IsDestroyed() || entity->IsDestroying()) {
         return false;
     }
 
     auto ctx {server->RequireCurrentSyncContext()};
     array<ptr<ServerEntity>, 1> entities {entity};
+    // FO_LTA_KEEP: The lock is for the script that calls this function
     ctx->SyncEntities(entities);
 
     return !entity->IsDestroyed() && !entity->IsDestroying();
@@ -2035,7 +2049,7 @@ FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_Sync(ptr<ServerEngine> server,
             throw ScriptException("Entity in array arg is null");
         }
 
-        // A null argument is still a caller error, but an entity destroyed since the caller checked it
+        // FO_LTA_KEEP: A null argument is still a caller error, but an entity destroyed since the caller checked it
         // is the race described above and is simply dropped
         if (entity->IsDestroyed()) {
             continue;
@@ -2060,7 +2074,7 @@ FO_SCRIPT_API FO_COVER_PRIMITIVE void Server_Game_SyncWiden(ptr<ServerEngine> se
             throw ScriptException("Entity in array arg is null");
         }
 
-        // Dropped for the same race Game.Sync drops it for: destroyed after the caller checked it
+        // FO_LTA_KEEP: Dropped for the same race Game.Sync drops it for: destroyed after the caller checked it
         if (entity->IsDestroyed()) {
             continue;
         }

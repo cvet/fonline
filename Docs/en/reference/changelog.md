@@ -14,9 +14,11 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
-- The `entity-lifetime` audit proves at build time that native server code uses an entity only under a lock that covers it and only while the entity is not destroyed, and that an entity whose destruction has begun gets nothing new. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this`. It follows every path through the server and the native code of the project. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. The rules and the marks (`FO_LTA_RUNS_SCRIPTS`, `FO_LTA_PROVIDES_COVER`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
+- The `entity-lifetime` audit proves at build time that native server code uses an entity only under a lock that covers it and only while the entity is not destroyed, and that an entity whose destruction has begun gets nothing new. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this`. It follows every path through the server and the native code of the project. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. It has no baseline file: comments and marks in the code say what it has to accept. The rules and the marks (`FO_LTA_RUNS_SCRIPTS`, `FO_LTA_PROVIDES_COVER`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
 - The same audit derives `FO_LTA_REQUIRES_COVER` and `FO_LTA_PROVIDES_COVER` of the server script exports from the code. 79 parameters now carry the first mark instead of three, for example both critters of `Game.GetDistance` and the entity of every `Game.Destroy*` function. The generated accessors of entity holder entries declare that the records they return are covered.
 - The managed cover analyzer keeps the cover of a collection through `Where`, `First`, `OrderBy`, `ToList` and similar operators, through `Find` and `FindAll` of `List<T>`, and through collection literals. It no longer reports an entity that is set to `null` beside the `await` that lost its cover.
+
+- `atomic_refcount_nptr<T>` is a counted pointer that threads share: any thread can take a reference of its own from it, and the last one frees the object. `ServerEntity` and `Critter` use it for the links to the holder and to the player.
 
 ### Changed
 
@@ -129,6 +131,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Command-line logs and the agent settings tool always mask `ServerNetwork.UpdateManifestSigningKey`, even when a project replaces `Common.SecretSettingTokens`.
 - A client that loses the server connection while it downloads from a mirror or over UDP keeps the transfer, reconnects and finishes the update. An error right after such a transfer ends the update as failed instead of closing the client.
 - The update screen lines about mirrors, the fast channel and the update list can be translated with new keys of the `Updater` collection.
+- An exported method can return `vector<refcount_ptr<T>>` of a native type with `ExportRefType ... RefCounted` too, so the objects stay alive until the script has its array.
 
 ### Migration
 

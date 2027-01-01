@@ -11,7 +11,7 @@ FO_DECLARE_EXCEPTION(WorldChangeBanException);
 
 // Scripts that run below an active ban on this call stack can neither change which entities exist and who holds them nor
 // give locks away, so native code may keep using its entities after a property write or a predicate without new checks
-class WorldChangeBan final
+class FO_LTA_TRUSTED(BanStopsChanges, "e4d457b9") WorldChangeBan final
 {
 public:
     WorldChangeBan() noexcept;

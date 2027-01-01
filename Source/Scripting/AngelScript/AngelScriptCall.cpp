@@ -410,6 +410,7 @@ void ScriptFuncCall(ptr<AngelScript::asIScriptFunction> func, FuncCallData& call
 
             // Scripts take the Game lock with each access that needs it
             if (!entity->IsGlobal()) {
+                // FO_LTA_KEEP: The arguments may come from a script of another language, and no proof reads scripts
                 ValidateEntityAccess(entity);
             }
         }

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 ---
 
 # Аудит правил нативного кода в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"5092c67399130f57a03bfdf4e5d696dd6f028edfaa1c94ef2a87a85ca4c64041"} -->
+<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"214a34c0f76ea3f9f3b7bfde66f20923f9e4faffd21884a9bde319a0a30f4a3d"} -->
 `BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей, локальных переменных и времени жизни серверных сущностей. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
 
 ## Проверенные исходные пути
@@ -44,8 +44,6 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 - `BuildTools/native_source_audit/queries/explicit_local_types.query.in`
 - `BuildTools/audit_baselines/allocator.tsv`
 - `BuildTools/audit_baselines/smart-pointer.tsv`
-- `BuildTools/audit_baselines/entity-lifetime.tsv`
-- `BuildTools/audit_baselines/entity-lifetime-self-check.tsv`
 - `BuildTools/HelperCliInterface.json`
 - `BuildTools/tests/test_native_source_audit.py`
 - `BuildTools/tests/test_native_source_audit_smart_pointer.py`
@@ -150,9 +148,11 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 - `--self-check` ещё и убирает по одному все вызовы, которые берут или проверяют блокировку сущности, и все проверки вида
   «если сущность закончилась, выйти» после скриптов и ожиданий. Он сообщает о каждом, чьё исчезновение не заметило ни одно
   доказательство: ни в самой функции, ни в тех, кто её вызывает (`UnnoticedLockRemoval`, `UnnoticedCheckRemoval`). Такая строка
-  либо ничего не защищает, либо показывает, что аудит ослеп. Удалите её или запишите в `entity-lifetime-self-check.tsv`, почему
-  она остаётся. Если условие спрашивает о нескольких сущностях, вопросы убираются отдельно по каждой. Функций из таблицы
-  `PROMISES` это не касается. Прогон по части файлов (`--unit-pattern`) смотрит только вопросы и не считает строки устаревшими.
+  либо ничего не защищает, либо показывает, что аудит ослеп. Удалите её или напишите перед ней в комментарии
+  `FO_LTA_KEEP: <причина>`, почему она остаётся. Если условие спрашивает о нескольких сущностях, вопросы убираются отдельно по
+  каждой. Функций с `FO_LTA_TRUSTED` это не касается, как и блокировок, которые метод для скриптов берёт для самого скрипта
+  (`FO_COVER_PRIMITIVE`, `FO_SINGLETON_LOCK`). Прогон по части файлов (`--unit-pattern`) смотрит только вопросы и не считает
+  комментарии лишними.
 - Файл, который не удалось разобрать, — это провал аудита, как и код, слишком глубокий для анализа: непрочитанный файл
   выглядел бы чистым.
 - Разбор занимает до 700 МБ на задание, доказательства — до 2 ГБ в одном процессе. Проверка всего сервера занимает около десяти минут
@@ -187,11 +187,10 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 она вызывает. Подавление принимают только `UncheckedEntityAfterScripts` и `ScriptsInNoScriptsCallback`: это комментарий
 `FO_LTA_SUPPRESS: <причина>` на той же строке или прямо над ней.
 
-Две находки просят не исправления, а читателя. Строка `HandCountedEntity` в `entity-lifetime.tsv` и строка таблицы `PROMISES` в
-`entity_lifetime_trust.py` содержат отметку, которая сделана из текста функции. После изменения перечитайте функцию: причина
-или обещание всё ещё верны? Если да, впишите в строку новую отметку: у `UnreviewedTrustedCode` она стоит в сообщении, а у
-`HandCountedEntity` — в строке, которую выводит `--emit-baseline`. Если нет, исправьте код. Никогда не копируйте новую
-отметку, не прочитав функцию.
+Одна находка просит не исправления, а читателя. Отметка `FO_LTA_TRUSTED(assumption, "print")` содержит отпечаток, который
+вычислен из текста её функции или класса. После изменения перечитайте этот код: он всё ещё обеспечивает то, что стоит за
+именем допущения? Если да, впишите в отметку новый отпечаток: он стоит в сообщении `UnreviewedTrustedCode`. Если нет,
+исправьте код. Никогда не копируйте новый отпечаток, не прочитав код.
 
 Полезные параметры, общие для всех аудитов:
 
@@ -271,7 +270,7 @@ SourceExt/Json/	StdContainerType	*	Translation layer whose whole job is building
 python3 Engine/BuildTools/native_source_audit.py allocator --config Tools/NativeAudits/native-audits.json --emit-baseline Workspace/allocator-candidates.tsv
 ```
 
-Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения), и `FO_LTA_SUPPRESS: <reason>`, описанный во [времени жизни сущностей](../../contributing/coding-contracts/entity-lifetime.md#проверенное-исключение-записывайте-в-коде).
+Переносите в baseline проекта только проверенные строки и заполняйте колонку причины. Предпочитайте точные строки `code`; `*` и строки каталогов используйте для целого слоя трансляции, назначение которого — сама граница. Аудиты Clang принимают также маркеры в исходнике `FO_REDUNDANT_CONST_SUPPRESS: <reason>` и `FO_USE_AFTER_MOVE_SUPPRESS: <reason>`, описанные в [локальных переменных](../../contributing/coding-contracts/local-variables.md#использование-после-перемещения), а также `FO_LTA_SUPPRESS: <reason>` и `FO_LTA_KEEP: <reason>`, описанные во [времени жизни сущностей](../../contributing/coding-contracts/entity-lifetime.md#проверенное-исключение-записывайте-в-коде). У аудита `entity-lifetime` baseline нет вовсе: его исключения записаны только в коде.
 
 ## Подключение к локальной задаче и CI
 

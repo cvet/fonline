@@ -15124,7 +15124,6 @@
         "BuildTools/native_source_audit/queries/explicit_local_types.query.in",
         "BuildTools/audit_baselines/allocator.tsv",
         "BuildTools/audit_baselines/smart-pointer.tsv",
-        "BuildTools/audit_baselines/entity-lifetime-self-check.tsv",
         "BuildTools/HelperCliInterface.json",
         "BuildTools/tests/test_native_source_audit.py",
         "BuildTools/tests/test_native_source_audit_smart_pointer.py",

@@ -31,6 +31,15 @@ template<typename T> struct refcount_nptr
     T* operator->() const;
 };
 template<typename T> refcount_nptr<T> try_hold_ref(T* pointer);
+template<typename T> struct atomic_refcount_nptr
+{
+    atomic_refcount_nptr();
+    atomic_refcount_nptr(const atomic_refcount_nptr&) = delete;
+    T* load() const;
+    refcount_nptr<T> try_hold_ref() const;
+    template<typename V> void store(V value);
+    template<typename V> refcount_nptr<T> exchange(V value);
+};
 template<typename T> struct atomic
 {
     T load() const;
@@ -284,12 +293,27 @@ public:
 '''
 
 
-def link_case(name: str, code: str, expected: str) -> tuple[str, str, str]:
+# The same link without a mutex: this atomic counts the guest itself and gives every thread a reference of its own
+COUNTING_HOST = r'''
+class @Guest : public ServerEntity { public: void Tell() const { _told.load(); } atomic<int> _told {}; };
+class @Host : public ServerEntity
+{
+public:
+    @Guest* GetGuest() const { return _guestOf@.load(); }
+    refcount_nptr<@Guest> TakeGuest() const { return _guestOf@.try_hold_ref(); }
+    void TellGuest() const { if (@Guest* guest {_guestOf@.load()}) { guest->Tell(); } }
+    void Part() { _guestOf@.store(nullptr); }
+    FO_LTA_PROVIDES_COVER atomic_refcount_nptr<@Guest> _guestOf@ {};
+};
+'''
+
+
+def link_case(name: str, code: str, expected: str, host: str = HOST) -> tuple[str, str, str]:
     """A case with classes of its own: classes of one name are one class to the audit, whatever file they are in."""
 
     prefix = name.title().replace("_", "")
     later = "void Job(FO_LTA_ACCEPTS_DESTROYED ptr<@Host> host) { Post([host]() FO_DEFERRED { " + code + " }); }"
-    return name, (HOST + (later if "Job(" not in code else code)).replace("@", prefix), expected
+    return name, (host + (later if "Job(" not in code else code)).replace("@", prefix), expected
 
 
 FIND = "nptr<Critter> cr {server->FindCritter(1)}; if (!cr) { return; }"
@@ -369,6 +393,15 @@ LOCK_CASES = [
     link_case("link_of_receiver", "FO_SCRIPT_API void Job(ptr<@Host> self) { self->TellGuest(); self->Part(); }", ""),
     link_case("link_after_scripts", "FO_SCRIPT_API void Job(ptr<@Host> self) { @Guest* guest {self->GetGuest()}; Scripts(); if (guest) { guest->Tell(); } }", "Scripts at line"),
     link_case("link_held_over_scripts", "FO_SCRIPT_API void Job(ptr<@Host> self) { refcount_nptr<@Guest> guest {self->GetGuest()}; Scripts(); if (guest) { guest->Tell(); } }", ""),
+    # One that counts its guest may be taken from any thread, and everything else about it stays the same
+    link_case("counting_link_compared", "if (!host->GetGuest()) { return; }", "", COUNTING_HOST),
+    link_case("counting_link_taken", "if (refcount_nptr<@Guest> guest {host->TakeGuest()}) { guest->Tell(); }", "", COUNTING_HOST),
+    link_case("counting_link_used", "host->TellGuest();", "captured by a callback", COUNTING_HOST),
+    link_case("counting_link_used_from_getter", "if (@Guest* guest {host->GetGuest()}) { guest->Tell(); }", "captured by a callback", COUNTING_HOST),
+    link_case("counting_link_cut", "host->Part();", "captured by a callback", COUNTING_HOST),
+    link_case("counting_link_exchanged", "if (refcount_nptr<@Guest> guest {host->_guestOf@.exchange(nullptr)}) { guest->Tell(); }", "captured by a callback", COUNTING_HOST),
+    link_case("counting_link_of_receiver", "FO_SCRIPT_API void Job(ptr<@Host> self) { self->TellGuest(); self->Part(); }", "", COUNTING_HOST),
+    link_case("counting_link_cut_then_used", "FO_SCRIPT_API void Job(ptr<@Host> self) { refcount_nptr<@Guest> guest {self->TakeGuest()}; self->Part(); if (guest) { guest->SetValue(1); } }", "Part at line", COUNTING_HOST),
     # Cover that comes through a link ends together with it, whatever keeps the entity in memory
     link_case("link_cut_then_used", "FO_SCRIPT_API void Job(ptr<@Host> self) { @Guest* guest {self->GetGuest()}; self->Part(); if (guest) { guest->SetValue(1); } }", "Part at line"),
     link_case("link_cut_then_used_counted", "FO_SCRIPT_API void Job(ptr<@Host> self) { refcount_nptr<@Guest> guest {self->TakeGuest()}; self->Part(); if (guest) { guest->SetValue(1); } }", "Part at line"),

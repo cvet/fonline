@@ -44,7 +44,7 @@ static constexpr uint8_t AS_BYTECODE_ENDIAN_TAG {std::endian::native == std::end
 static constexpr AngelScript::asPWORD AS_PREPROCESSOR_LNT_USER_DATA {5};
 
 // A destructor of a script class runs wherever the last reference goes, also in the middle of the work of the engine
-static auto ExecuteScriptDestructor(AngelScript::asIScriptContext* raw_ctx) -> int32_t
+FO_LTA_TRUSTED(ScriptDestructorIsQuiet, "6448022b") static auto ExecuteScriptDestructor(AngelScript::asIScriptContext* raw_ctx) -> int32_t
 {
     WorldChangeBan change_ban {};
 

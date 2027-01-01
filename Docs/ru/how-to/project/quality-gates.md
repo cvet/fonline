@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 ---
 
 # Поддержание здоровья игрового проекта: форматирование, анализ и проверки
-<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"cc9b2547baf2e7c96d1721cb8cc987bda8a0ba0933373d021d0d7642daa409fa"} -->
+<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"e1878607d0539993b7fc8cc8537ad08cca13a6ce5a88f6bc8d0432d56b496475"} -->
 Руководство разделяет то, что встраивающий игровой проект получает от движка без
 какой-либо работы, и то, что проект должен добавить сам. Оно описывает
 дисциплину, благодаря которой эти проверки остаются осмысленными: предупреждения
@@ -179,7 +179,7 @@ endif()
 | Выделение памяти | Аудит `allocator` из `native_source_audit.py` ([аудит нативного кода](native-source-audits.md)) | Области, исключения для vendored-кода, baseline проекта |
 | Локальные переменные | Правила, маркеры `FO_REDUNDANT_CONST_SUPPRESS` и `FO_USE_AFTER_MOVE_SUPPRESS` и аудиты `local-variables` и `explicit-local-types` ([аудит нативного кода](native-source-audits.md)) | Compile database, собранная после генерации кода и урезанная до одной команды на единицу трансляции; `clang-query` и `clang-tidy` 20+ на хосте; `--require-tooling` в линии Clang |
 | Политика указателей | Правила, тесты обёрток и аудиты `smart-pointer` и `smart-pointer-ast` с точными строками baseline ([аудит нативного кода](native-source-audits.md)) | Baseline проекта с причиной в каждой строке; ABI-шаблоны и nullable-фабрики проекта в конфигурации |
-| Время жизни сущностей | Правило, отметки в `Common.h` и аудит `entity-lifetime` с baseline самопроверки ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | Одна линия Clang без объединённой сборки, которая проверяет исходники движка вместе с расширениями проекта; отметки на объявлениях проекта |
+| Время жизни сущностей | Правило, отметки в `Common.h` и аудит `entity-lifetime` с самопроверкой ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | Одна линия Clang без объединённой сборки, которая проверяет исходники движка вместе с расширениями проекта; отметки на объявлениях проекта |
 | Безопасность исключений | Словарь классификации, правила вывода и `native_safety_audit.py exception-safety` с baseline движка ([аудит безопасности нативного кода](native-safety-audits.md)) | Baseline проекта для его нативных областей, заново выводимый при каждом изменении |
 | Раскладка исходников и комментарии | `check_native_source_layout.py --root <dir> --source-dir <dir>`; `--comments` с baseline комментариев по счётчикам | Запуск над `SourceExt` |
 | Гигиена модулей AngelScript | `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Конфигурация, включаемые правила и пороги вроде `file-size`, правила только для проекта в отдельном скрипте |

@@ -144,7 +144,7 @@ public:
     [[nodiscard]] auto IsUpdateDelivering(nanotime time) const noexcept -> bool;
     [[nodiscard]] auto GetRoundTrip() const noexcept -> timespan;
     [[nodiscard]] auto GetUpdateFileTransferIndex() const noexcept -> optional<size_t>;
-    [[nodiscard]] auto GetContentUpdateFeedbackSessionId() const noexcept -> uint64_t { return _contentUpdateSourceReportReplayGuard.GetSessionId(); }
+    [[nodiscard]] auto GetContentUpdateFeedbackSessionId() const noexcept -> uint64_t;
     [[nodiscard]] auto IsHashKnownByPeer(hstring::hash_t hash) -> bool;
 
     auto BeginRemoteCall(hstring name, ident_t caller_id) -> InboundCall;
@@ -253,7 +253,7 @@ private:
     LinkDelayEstimator _uplinkDelay FO_TSA_GUARDED_BY(_activityLocker);
     LinkSilenceTracker _uplinkSilence FO_TSA_GUARDED_BY(_activityLocker);
     UpdateFileTransferState _updateFileTransfer FO_TSA_GUARDED_BY(_activityLocker) {};
-    ContentUpdateSourceReportReplayGuard _contentUpdateSourceReportReplayGuard {};
+    ContentUpdateSourceReportReplayGuard _contentUpdateSourceReportReplayGuard FO_TSA_GUARDED_BY(_activityLocker) {};
     FO_LTA_NO_SCRIPTS DataArrivedCallback _dataArrivedCallback FO_TSA_GUARDED_BY(_inBufLocker) {};
     std::atomic_bool _gracefulDisconnected {};
     std::atomic<bool> _inputRejected {};

@@ -76,6 +76,8 @@ def dispatch(args: argparse.Namespace, context: AuditContext, name: str) -> int:
 def run_entity_lifetime(args: argparse.Namespace, context: AuditContext, name: str) -> int:
     if args.self_check and args.mode == 'apply':
         raise RuntimeError('--self-check cannot be combined with --mode apply')
+    if context.baselines:
+        raise RuntimeError('the configuration names a baseline, but this audit has no exceptions outside the code')
 
     configured = args.compilation_database if args.compilation_database is not None else context.config.get('compilation_database')
 
@@ -97,8 +99,6 @@ def run_entity_lifetime(args: argparse.Namespace, context: AuditContext, name: s
     def read_lines(display: str) -> list[str]:
         return (context.root / display).read_text(encoding='utf-8-sig', errors='replace').splitlines()
 
-    # A baseline row about a file this run did not read is neither used nor stale
-    context.excludes.extend(analysis.unread)
     entity_lifetime.check(analysis, read_lines)
 
     for finding in analysis.suppressed:
@@ -111,11 +111,8 @@ def run_entity_lifetime(args: argparse.Namespace, context: AuditContext, name: s
 
     total, findings = entity_lifetime_self_check.self_check(analysis, read_lines)
     print(f'{name}: locks and questions removed one at a time: {total}, unnoticed: {len(findings)}')
-    args.audit = entity_lifetime_self_check.NAME
-    args.report, args.emit_baseline = (path and path.with_stem(f'{path.stem}-self-check') for path in (args.report, args.emit_baseline))
-    self_check_code, _remaining = finish_audit(
-        args, context, f'{name} self-check', len(analysis.units), findings, fail_on, knows_stale=not analysis.partial,
-    )
+    args.report = args.report and args.report.with_stem(f'{args.report.stem}-self-check')
+    self_check_code, _remaining = finish_audit(args, context, f'{name} self-check', len(analysis.units), findings, fail_on)
     return max(exit_code, self_check_code)
 
 

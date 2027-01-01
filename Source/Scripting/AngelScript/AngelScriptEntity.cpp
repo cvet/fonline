@@ -22,14 +22,14 @@ static void Entity_AddRef(const Entity* self)
 {
     // May call on unsynced entity
     // May call on destroyed entity
-    self->AddRef();
+    (void)HandOverEntityRef(make_ptr(self).hold_ref());
 }
 
 static void Entity_Release(const Entity* self)
 {
     // May call on unsynced entity
     // May call on destroyed entity
-    self->Release();
+    (void)TakeOverEntityRef(make_nptr(self));
 }
 
 static auto Entity_IsDestroyed(const Entity* self) -> bool
@@ -862,7 +862,7 @@ static void Game_GetPropertyInfo(AngelScript::asIScriptGeneric* gen)
     *is_synced = prop->IsSynced();
 }
 
-static void Entity_MethodCall(AngelScript::asIScriptGeneric* gen)
+FO_LTA_TRUSTED(ReceiverIsHeld, "0d039fab") static void Entity_MethodCall(AngelScript::asIScriptGeneric* gen)
 {
     auto entity {GetGenericObjectAs<Entity>(gen)};
     CheckScriptEntityReceiver(entity);
@@ -919,7 +919,7 @@ static void ValidateCallbackFunc(nptr<AngelScript::asIScriptFunction> func)
     }
 }
 
-static void EntityEvent_Subscribe(AngelScript::asIScriptGeneric* gen)
+FO_LTA_TRUSTED(ReceiverIsHeld, "2d338ae6") static void EntityEvent_Subscribe(AngelScript::asIScriptGeneric* gen)
 {
     auto event {GetGenericAuxiliaryAs<const EntityEventDesc>(gen)};
     auto entity {GetGenericObjectAs<Entity>(gen)};
@@ -984,7 +984,7 @@ static void EntityEvent_UnsubscribeAll(AngelScript::asIScriptGeneric* gen)
     entity->UnsubscribeAllEvent(event->Name, GetScriptBackend(gen->GetEngine()).as_uintptr());
 }
 
-static void EntityEvent_Fire(AngelScript::asIScriptGeneric* gen)
+FO_LTA_TRUSTED(ReceiverIsHeld, "20687c7a") static void EntityEvent_Fire(AngelScript::asIScriptGeneric* gen)
 {
     FO_TRACE_ZONE(Script);
 

@@ -213,6 +213,7 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIR
 
     // The destination is refused here, before the transfer changes anything
     if (map != self->GetParentRaw()) {
+        // FO_LTA_KEEP: The transfer asks again, but by then the critter has stopped and its riders are off
         ValidateEntityAccess(map->GetLocation());
     }
 
@@ -236,6 +237,7 @@ FO_SCRIPT_API void Server_Critter_TransferToMap(ptr<Critter> self, FO_LTA_REQUIR
 
     // The destination is refused here, before the transfer changes anything
     if (map != self->GetParentRaw()) {
+        // FO_LTA_KEEP: The transfer asks again, but by then the critter has stopped and its riders are off
         ValidateEntityAccess(map->GetLocation());
     }
 
@@ -898,6 +900,7 @@ FO_SCRIPT_API void Server_Critter_LeaveOffMapGroup(ptr<Critter> self)
     }
 
     for (ptr<Critter> member : members) {
+        // FO_LTA_KEEP: The engine needs no lock of the others here, but a script without them is refused before anything changes
         ValidateEntityAccess(member);
     }
 

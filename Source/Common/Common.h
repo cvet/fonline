@@ -42,6 +42,7 @@ extern std::atomic_bool IsTestingInProgress;
 #define FO_LTA_REQUIRES_COVER [[clang::annotate("fo::requires_cover")]] // Parameter: the caller holds the entity's lock
 #define FO_LTA_PROVIDES_COVER __attribute__((annotate("fo::provides_cover"))) // Function, also after `extern`: its results are covered
 #define FO_LTA_HOLDER_COVER __attribute__((annotate("fo::holder_cover"))) // Function or field: covered by the holder of its entity
+#define FO_LTA_TRUSTED(assumption, text_print) [[clang::annotate("fo::trusted:" #assumption ":" text_print)]] // Function or class: the proofs take its text at its word
 #else
 #define FO_LTA_RUNS_SCRIPTS
 #define FO_LTA_NO_SCRIPTS
@@ -57,6 +58,7 @@ extern std::atomic_bool IsTestingInProgress;
 #define FO_LTA_REQUIRES_COVER
 #define FO_LTA_PROVIDES_COVER
 #define FO_LTA_HOLDER_COVER
+#define FO_LTA_TRUSTED(assumption, text_print)
 #endif
 
 // Strong signed 64-bit identity token whose zero value is false and whose ordering compares the stored value
@@ -620,15 +622,20 @@ inline auto operator==(const ComplexTypeDesc& left, const ComplexTypeDesc& right
 }
 
 // More synchronization-cover markers for script exports: like FO_LTA_REQUIRES_COVER and FO_LTA_PROVIDES_COVER above, they
-// reach codegen and never the compiler
+// reach codegen and, outside the lifetime audit, never the compiler
 #define FO_RETURNS_PARENT
 #define FO_RETURNS_ANCESTOR
 
 // The raw synchronization surface, marked where it is exported: naming these in the analyzer would let a
 // rename here disarm a rule with nothing left to notice it
-#define FO_COVER_PRIMITIVE
 #define FO_COVER_PROBE
+#if FO_LTA_ENABLED
+#define FO_COVER_PRIMITIVE __attribute__((annotate("fo::locks_for_scripts"))) // The proofs do not miss a lock that serves the calling script
+#define FO_SINGLETON_LOCK __attribute__((annotate("fo::locks_for_scripts")))
+#else
+#define FO_COVER_PRIMITIVE
 #define FO_SINGLETON_LOCK
+#endif
 
 struct ArgDesc
 {

@@ -948,7 +948,7 @@ TEST_CASE("ManagedScriptWritesNoPropertyOfADestroyedEntity", "[managed][scriptin
 {
     ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), DESTROYED_OWNER_SCRIPT};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -1055,7 +1055,7 @@ TEST_CASE("ManagedCallsReportFailuresWithoutAReadableText", "[managed][scripting
 {
     ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SILENT_EXCEPTION_SCRIPT};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -1118,7 +1118,7 @@ TEST_CASE("ManagedVirtualListIsReadOnce", "[managed][scripting][property]")
 {
     ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};
@@ -1163,7 +1163,7 @@ TEST_CASE("ManagedPropertyListMayChangeItsLengthWhileItIsRead", "[managed][scrip
 {
     ManagedRuntimeTestResources assemblies {MakeRuntimeCallbackMetadata(), SHIFTING_LIST_SCRIPT};
     auto settings {ServerEngineTests::MakeServerTestSettings()};
-    BakerTests::OverrideSetting(settings.Network.DisableInterthreadCommunication, true);
+    BakerTests::OverrideSetting(settings.ServerNetwork.DisableInterthreadTransport, true);
     auto resources {ServerEngineTests::MakeServerTestResources(ServerEngineTests::ServerTestScriptMode::Default, assemblies.GetServerMetadata())};
     assemblies.AddTo(resources);
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, std::move(resources))};

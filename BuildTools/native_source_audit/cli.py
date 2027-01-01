@@ -17,8 +17,8 @@ PROGRAM = 'native_source_audit.py'
 DESCRIPTION = (
     'Audit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root '
     '(default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails '
-    'on remaining findings or on stale baseline rows. Exit codes: 0 passed or skipped, 1 findings or stale '
-    'baseline rows, 2 invalid invocation, configuration, baseline or tool failure.'
+    'on remaining findings or on stale baseline rows; entity-lifetime has no baseline. Exit codes: 0 passed or skipped, '
+    '1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.'
 )
 
 
@@ -86,13 +86,13 @@ def make_parser() -> argparse.ArgumentParser:
         help='Prove that server code uses entities only under their locks and while they live (libclang).',
         description='Parse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.',
     )
-    add_common_arguments(lifetime_parser)
+    add_common_arguments(lifetime_parser, has_baseline=False)
     lifetime_parser.add_argument('--compilation-database', type=Path, help='Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).')
     lifetime_parser.add_argument('--libclang', help='libclang shared library (default: FO_LIBCLANG, then the installed LLVM).')
     lifetime_parser.add_argument('--require-tooling', action='store_true', help='Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.')
     lifetime_parser.add_argument('--mode', choices=('check', 'report', 'apply'), default='check',
                                  help='check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.')
-    lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check.')
+    lifetime_parser.add_argument('--self-check', action='store_true', help='Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report file gets the suffix -self-check.')
     lifetime_parser.add_argument('--unit-pattern', help='Only read files whose display path matches this regex; the declared marks stand in for the other files.')
     lifetime_parser.add_argument('--jobs', type=int, default=4, help='Files parsed in parallel, up to 700 MB each (default: 4).')
     lifetime_parser.add_argument('--timeout', type=int, default=900, help='Seconds allowed per file (default: 900).')
@@ -100,17 +100,23 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def add_common_arguments(parser: argparse.ArgumentParser) -> None:
+def add_common_arguments(parser: argparse.ArgumentParser, *, has_baseline: bool = True) -> None:
     parser.add_argument('--root', type=Path, help='Root that scopes, excludes, reports and project baselines are relative to (default: current directory).')
     parser.add_argument('--scope', action='append', default=[], help='File or directory to audit, relative to --root; repeatable (default: config scopes, else the Engine Source directory).')
     parser.add_argument('--exclude', action='append', default=[], help='fnmatch pattern of root-relative paths to skip; a pattern ending in / skips a subtree; repeatable.')
     parser.add_argument('--config', type=Path, help='JSON configuration with scopes, exclude patterns, baselines and audit options; relative to --root.')
-    parser.add_argument('--baseline', action='append', type=Path, default=[], help='Additional project baseline TSV with root-relative paths; repeatable.')
-    parser.add_argument('--no-engine-baseline', action='store_true', help='Do not apply BuildTools/audit_baselines/<audit>.tsv from the Engine.')
-    parser.add_argument('--report', type=Path, help='Write remaining findings and stale baseline rows as TSV.')
-    parser.add_argument('--emit-baseline', type=Path, help='Write candidate baseline rows (empty reason column) for the remaining findings.')
+
+    if has_baseline:
+        parser.add_argument('--baseline', action='append', type=Path, default=[], help='Additional project baseline TSV with root-relative paths; repeatable.')
+        parser.add_argument('--no-engine-baseline', action='store_true', help='Do not apply BuildTools/audit_baselines/<audit>.tsv from the Engine.')
+
+    parser.add_argument('--report', type=Path, help='Write remaining findings and stale baseline rows as TSV.' if has_baseline else 'Write findings as TSV.')
+
+    if has_baseline:
+        parser.add_argument('--emit-baseline', type=Path, help='Write candidate baseline rows (empty reason column) for the remaining findings.')
+
     parser.add_argument('--max-printed', type=int, default=50, help='Maximum findings printed to stdout; 0 prints all (default: 50).')
-    parser.add_argument('--engine-root', type=Path, help='Engine checkout whose Source rules and BuildTools/audit_baselines apply (default: the Engine containing this tool).')
+    parser.add_argument('--engine-root', type=Path, help=f"Engine checkout whose Source rules{' and BuildTools/audit_baselines' if has_baseline else ''} apply (default: the Engine containing this tool).")
 
 
 def add_text_arguments(parser: argparse.ArgumentParser) -> None:
@@ -139,9 +145,9 @@ def run(argv: list[str] | None = None) -> int:
             root=args.root,
             scopes=args.scope,
             excludes=args.exclude,
-            baselines=args.baseline,
+            baselines=getattr(args, 'baseline', []),
             config_path=args.config,
-            use_engine_baseline=not args.no_engine_baseline,
+            use_engine_baseline=not getattr(args, 'no_engine_baseline', True),
             engine_root=args.engine_root,
         )
 

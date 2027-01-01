@@ -752,6 +752,7 @@ def parse_meta_files() -> None:
     check_errors()
 
 ref_types: set[str] = set()
+refcounted_ref_types: set[str] = set()
 engine_enums: set[str] = set()
 custom_types: set[str] = set()
 custom_types_native_map: dict[str, str] = {}
@@ -875,6 +876,7 @@ def reset_metadata_parse_state() -> None:
     global codegen_tag_sources
     global tag_metas
     global ref_types
+    global refcounted_ref_types
     global engine_enums
     global custom_types
     global custom_types_native_map
@@ -889,6 +891,7 @@ def reset_metadata_parse_state() -> None:
     codegen_tag_sources = create_codegen_tag_source_store()
     tag_metas = create_tag_meta_store()
     ref_types = set()
+    refcounted_ref_types = set()
     engine_enums = set()
     custom_types = set()
     custom_types_native_map = {}
@@ -1126,7 +1129,7 @@ def parse_method_args(args_text: str, valid_types: set[str], skip_first_arg: boo
         separator = arg.rfind(' ')
         assert separator != -1, 'Invalid argument declaration: ' + arg
         raw_type_text = arg[:separator].rstrip()
-        assert 'refcount_ptr<' not in raw_type_text, 'Owning handles are supported only in returned entity vectors: ' + raw_type_text
+        assert 'refcount_ptr<' not in raw_type_text, 'Owning handles are supported only in returned vectors of entities and counted ref types: ' + raw_type_text
         type_text, wrapper, wrapper_nullable = strip_pointer_wrapper(raw_type_text)
         arg_type = engine_type_to_meta_type(type_text, valid_types, allow_raw_handle_pointer=wrapper)
         if is_validated_pointer_meta_type(arg_type):
@@ -1162,13 +1165,13 @@ def parse_export_method_signature(tag_context: str, valid_types: set[str], game_
     if 'refcount_ptr<' in raw_ret_type_text:
         owning_prefix = 'vector<refcount_ptr<'
         assert raw_ret_type_text.startswith(owning_prefix) and raw_ret_type_text.endswith('>>'), \
-            'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
+            'Owning handles are supported only in returned vectors of entities and counted ref types: ' + raw_ret_type_text
         owned_type = raw_ret_type_text[len(owning_prefix):-2]
         owned_meta_type = engine_type_to_meta_type(owned_type + '*', valid_types, allow_raw_handle_pointer=True)
         # Prototypes live as long as the engine, but the content of a map takes its static relatives away with it
         static_relative = owned_meta_type.startswith('Static') and owned_meta_type in entity_relatives
-        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type == 'Entity' or static_relative), \
-            'Owning handles are supported only in returned entity vectors: ' + raw_ret_type_text
+        assert owned_meta_type != 'Game' and (owned_meta_type in game_entities or owned_meta_type == 'Entity' or static_relative or owned_meta_type in refcounted_ref_types), \
+            'Owning handles are supported only in returned vectors of entities and counted ref types: ' + raw_ret_type_text
     ret_type_text, ret_wrapper, ret_wrapper_nullable = strip_pointer_wrapper(raw_ret_type_text)
     ret = engine_type_to_meta_type(ret_type_text, valid_types, allow_raw_handle_pointer=ret_wrapper)
     if is_validated_pointer_meta_type(ret):
@@ -1790,6 +1793,9 @@ def parse_ref_type_tags(valid_types: set[str]) -> None:
 
             valid_types.add(ref_type_name)
             ref_types.add(ref_type_name)
+
+            if 'RefCounted' in export_flags:
+                refcounted_ref_types.add(ref_type_name)
 
         except Exception as ex:
             show_error('Invalid tag ExportRefType', abs_path + ' (' + str(line_index + 1) + ')', get_context_preview(tag_context), ex)

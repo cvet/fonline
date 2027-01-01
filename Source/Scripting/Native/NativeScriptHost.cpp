@@ -19,7 +19,7 @@ FO_BEGIN_NAMESPACE
 static constexpr size_t VALUE_BUFFER_RESERVE {0};
 
 // Handles at the C boundary are the addresses of engine objects this process handed to the library
-static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity;
+static auto ToEntityHandle(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity) noexcept -> FONativeEntity;
 static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> vector<uint8_t>;
 static auto FromEntityHandle(FONativeEntity handle) noexcept -> nptr<Entity>;
 static auto FromRefObjectHandle(FONativeRefObject handle) noexcept -> nptr<void>;
@@ -311,9 +311,7 @@ auto NativeScriptHost::ResolveHash(uint64_t hash) const -> string
 
 auto NativeScriptHost::AcquireGlobalEntity() -> ptr<Entity>
 {
-    ptr<BaseEngine> engine {GetEngine()};
-    engine->AddRef();
-    return engine;
+    return HandOverEntityRef(GetEngine().hold_ref());
 }
 
 auto NativeScriptHost::GetEntityInfo(ptr<const Entity> entity) const -> FONativeEntityInfo
@@ -353,11 +351,7 @@ auto NativeScriptHost::GetProto(int32_t entity_type_id, uint64_t proto_id) const
 
     nptr<const ProtoEntity> proto {_meta->GetProtoEntity(entry.Desc->PropRegistrar->GetTypeName(), pid)};
 
-    if (proto) {
-        proto->AddRef();
-    }
-
-    return proto;
+    return HandOverEntityRef(proto.try_hold_ref());
 }
 
 auto NativeScriptHost::GetProtos(int32_t entity_type_id) const -> vector<uint8_t>
@@ -414,8 +408,7 @@ auto NativeScriptHost::GetInnerEntity(ptr<const Entity> holder, int32_t holder_e
         for (const auto& entity : *inner) {
             if (entity->GetId() == entity_id) {
                 FO_VERIFY_AND_THROW(!entity->IsDestroyed(), "Native script inner entity is destroyed", entry.Owner, entry.Name);
-                entity->AddRef();
-                return entity.get_no_const();
+                return HandOverEntityRef(entity);
             }
         }
     }
@@ -437,8 +430,7 @@ auto NativeScriptHost::CreateInnerEntity(ptr<Entity> holder, int32_t holder_entr
     nptr<Entity> entity {entity_mngr->CreateCustomInnerEntity(holder, entry.Entry, pid)};
     FO_VERIFY_AND_THROW(entity, "Native script inner entity creation failed", entry.Owner, entry.Name);
 
-    entity->AddRef();
-    return entity.as_ptr();
+    return HandOverEntityRef(entity.as_ptr().hold_ref());
 }
 
 auto NativeScriptHost::GetProperty(ptr<Entity> entity, int32_t property_id) -> vector<uint8_t>
@@ -584,7 +576,7 @@ void NativeScriptHost::AddPropertyPostSetter(int32_t property_id, shared_ptr<Nat
     });
 }
 
-auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>
+FO_LTA_TRUSTED(ReceiverIsHeld, "3bdb1c41") auto NativeScriptHost::CallMethod(int32_t method_id, nptr<Entity> self, const_span<uint8_t> args) -> vector<uint8_t>
 {
     const NativeScriptManifestMethod& entry {ResolveMethod(method_id)};
     FO_VERIFY_AND_THROW(!entry.OnRefType, "Native script method belongs to a RefType", entry.Owner, entry.Method->Name);
@@ -747,6 +739,8 @@ auto NativeScriptHost::SubscribeEvent(ptr<Entity> entity, int32_t event_id, int3
     };
 
     if (!entity->IsGlobal()) {
+        // FO_LTA_KEEP: The handlers have a mutex of their own, but until the new one is there nobody may end the entity,
+        // or it would stay on an ended one
         entity->ValidateAccess();
     }
 
@@ -762,7 +756,7 @@ void NativeScriptHost::UnsubscribeEvent(ptr<Entity> entity, int32_t event_id, ui
     entity->UnsubscribeEvent(entry.Event->Name, numeric_cast<uintptr_t>(subscription), make_ptr(this).as_uintptr());
 }
 
-auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
+FO_LTA_TRUSTED(ReceiverIsHeld, "c47e3f4d") auto NativeScriptHost::FireEvent(ptr<Entity> entity, int32_t event_id, const_span<uint8_t> args) -> NativeScriptFiredEvent
 {
     VerifyNotInHook("FireEvent");
 
@@ -1250,7 +1244,7 @@ static auto ToEntityHandle(nptr<const Entity> entity) noexcept -> FONativeEntity
     return reinterpret_cast<FONativeEntity>(entity.as_uintptr());
 }
 
-// Reserves the whole encoding first, so nothing throws once the references are added
+// Reserves the whole encoding first, so nothing throws once the references are handed over
 static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> vector<uint8_t>
 {
     vector<uint8_t> result {};
@@ -1258,8 +1252,7 @@ static auto EncodeAdoptedEntities(const vector<ptr<const Entity>>& entities) -> 
     writer.write<int32_t>(numeric_cast<int32_t>(entities.size()));
 
     for (ptr<const Entity> entity : entities) {
-        entity->AddRef();
-        writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
+        writer.write<uint64_t>(numeric_cast<uint64_t>(HandOverEntityRef(entity.hold_ref()).as_uintptr()));
     }
 
     return result;
@@ -1400,18 +1393,14 @@ static void HostAddEntityRef(void* host, FONativeEntity entity) noexcept
 {
     ignore_unused(host);
 
-    if (nptr<Entity> target {FromEntityHandle(entity)}; target) {
-        target->AddRef();
-    }
+    (void)HandOverEntityRef(FromEntityHandle(entity).try_hold_ref());
 }
 
 static void HostReleaseEntityRef(void* host, FONativeEntity entity) noexcept
 {
     ignore_unused(host);
 
-    if (nptr<Entity> target {FromEntityHandle(entity)}; target) {
-        target->Release();
-    }
+    (void)TakeOverEntityRef(FromEntityHandle(entity));
 }
 
 static auto HostGetEntityInfo(void* host, FONativeEntity entity, FONativeEntityInfo* info) noexcept -> int32_t

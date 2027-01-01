@@ -281,10 +281,22 @@ deletes copy and move, and the field is `const` or has `FO_LTA_ANY_THREAD`. A ha
 none of this.
 
 A player and its critter name each other through a **link**, an atomic pointer. Any thread may compare it without a lock, for
-example to find out whether a critter has a player. The link of the critter counts its reference by hand, but whoever holds
+example to find out whether a critter has a player. The link of the critter keeps the player in memory, but whoever holds
 the lock may cut the link and drop that reference between the read of the pointer and the use. So a use of the player needs
 the lock of the critter, and so does a change of the link. Code without that lock takes a counted reference with
 `Critter::GetPlayerForSend()`.
+
+No code counts the references of an entity by hand: every `AddRef()`, `Release()`, `from_adopted_ref()`, `get_pp()` and
+`release_ownership()` of one is a finding (`HandCountedEntity`). Counted handles do it, and two places have a tool of their
+own:
+
+- A link that keeps its entity in memory is an `atomic_refcount_nptr<T>`. It counts the entity itself, and `try_hold_ref()`
+  gives any thread a reference of its own. `load()` only looks at the pointer.
+- A script language counts its references itself. Its backend gives each of them away with `HandOverEntityRef(handle)` and
+  takes it back with `TakeOverEntityRef(pointer)`. Only the files in `Source/Scripting/<Backend>/` may call these two
+  (`ReferenceHandedOutsideBackend`).
+
+An export with the tag `PassOwnership` needs neither: it returns `release_ownership()` directly.
 
 ### A callback that leads to its object
 
@@ -442,6 +454,7 @@ the lock audit reads it too.
 | `FO_LTA_BEFORE_DESTRUCTION` | method, parameter | It gives the entity something new, so the destruction of the entity must not have begun |
 | `FO_LTA_OWNS_DESTRUCTION` | parameter | The function finishes a destruction that has already started |
 | `FO_LTA_NEVER_DESTROYED` | entity class | A destruction of the object never begins, so nobody has to ask; only its memory has to be held. This is true of the engine, of prototypes and of static items |
+| `FO_LTA_TRUSTED(assumption, print)` | function, class | The proofs take what it does at its word. The first argument names what they rely on, the second tells whether the text has changed since somebody last read it. See [what the proof takes on trust](#what-the-proof-takes-on-trust) |
 
 After a change run `--mode apply` for `FO_LTA_RUNS_SCRIPTS` and place the other marks by hand, after reading the code that
 they describe. The audit compares a mark with the code wherever the code shows the truth. For example, a list with
@@ -545,12 +558,17 @@ eight characters and a marker without a finding both fail. Only a use after scri
 with `FO_LTA_NO_SCRIPTS` accept a reason. A lock, a list and a mark have to be corrected instead, and a marker above such a
 finding is a finding too.
 
-The code counts a few references by hand: where a link is an atomic pointer, and where a script language takes a handle over.
-No proof follows them, so every `AddRef()`, `Release()`, `from_adopted_ref()`, `get_pp()` and `release_ownership()` of an
-entity stands in `BuildTools/audit_baselines/entity-lifetime.tsv` with the reason why the counter stays right. The row also
-has a mark made from the text of its function: whoever changes the function reads its references again and writes the new
-mark. An export with the tag `PassOwnership` needs no row when it returns `release_ownership()` directly. Everywhere else use
-counted handles.
+The [self-check](../../how-to/project/native-source-audits.md#entity-lifetime-audit) removes locks and checks one at a time
+and reports each one that no proof needs. Some of them stay all the same, for example a refusal that has to come before the
+first change. Say why in front of the statement; one comment covers statements in a row:
+
+```cpp
+// FO_LTA_KEEP: <why this stays although no proof needs it>
+ValidateEntityAccess(member);
+```
+
+A script method with `FO_COVER_PRIMITIVE` or `FO_SINGLETON_LOCK` needs no such comment, because what it locks is for the
+script. These comments and the marks are the only way to make an exception: the audit has no baseline.
 
 ## What the proof takes on trust
 
@@ -563,10 +581,12 @@ Tests or checks at run time answer for these:
   arguments.
 - Some functions arrange something for all others. `RunScriptContext` gives each script call a scope of its own for locks,
   `SyncWholeWorld` locks every entity and the Game lock, `MarkAsDestroyed` checks that an entity has left all others, and
-  `Entity::Release` frees an entity once, when its last counted reference has gone. The
-  table `PROMISES` in `BuildTools/native_source_audit/entity_lifetime_trust.py` says what each of them arranges and keeps a
-  mark made from its text. A change of such a function fails the audit (`UnreviewedTrustedCode`) until somebody has read it
-  again and has written the new mark into its row.
+  `Entity::Release` frees an entity once, when its last counted reference has gone. Each of them
+  carries `FO_LTA_TRUSTED(assumption, "print")` at its definition. The table `ASSUMPTIONS` in
+  `BuildTools/native_source_audit/entity_lifetime_trust.py` says what each name stands for, and the print is made from the
+  text of the function, or from the header and the source file of a class. A change of that text fails the audit
+  (`UnreviewedTrustedCode`) until somebody has read it again and has written the new print into the mark. An assumption that
+  no code carries is a finding as well (`AssumptionWithoutCode`).
 - A list names an entity once, and an entity on several hexes leaves the same hexes that it got into. Asserts check the
   hexes.
 - A player and a critter that are linked name each other.
@@ -577,6 +597,8 @@ Tests or checks at run time answer for these:
 
 Nobody checks these, so keep them in mind in a review:
 
+- Whether a script language gives back, once each, the references that its backend has handed over with
+  `HandOverEntityRef()`.
 - A forgotten `FO_LTA_BEFORE_DESTRUCTION`. By itself the audit sees only that an entity gets a holder, a neighbour or a link.
 - A local `ptr` that outlives the last counted reference to its entity or static item.
 - A way into an object after its local handle has ended with a block or has got another object, and a way that a method, an

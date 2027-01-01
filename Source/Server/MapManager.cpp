@@ -160,8 +160,11 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<cons
                 auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_id, item_proto, item_props_ptr, map_proto->GetProtoId())};
                 item->SetEntityLock(nullptr);
 
+                ItemOwnership ownership {item->GetOwnership()};
+                bool is_static {item->GetStatic()};
+
                 // Checks
-                if (item->GetOwnership() == ItemOwnership::MapHex) {
+                if (ownership == ItemOwnership::MapHex) {
                     if (auto hex {item->GetHex()}; !map_size.is_valid_pos(hex)) {
                         throw MapManagerException("Invalid item position on map", map_proto->GetName(), item->GetName(), hex);
                     }
@@ -171,12 +174,12 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<cons
                 }
 
                 // Sort
-                if (item->GetStatic()) {
-                    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
+                if (is_static) {
+                    FO_VERIFY_AND_THROW(ownership == ItemOwnership::MapHex, "Item is not placed on map hex");
                     static_map.AddStaticItem(item_id, item);
                 }
                 else {
-                    FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex || item->GetOwnership() == ItemOwnership::CritterInventory || item->GetOwnership() == ItemOwnership::ItemContainer, "Map item load produced item with unsupported ownership");
+                    FO_VERIFY_AND_THROW(ownership == ItemOwnership::MapHex || ownership == ItemOwnership::CritterInventory || ownership == ItemOwnership::ItemContainer, "Map item load produced item with unsupported ownership");
                     static_map.AddDynamicItemBillet(item);
                 }
             }
@@ -568,6 +571,7 @@ auto MapManager::SelectMapItems(ptr<Map> map) -> ItemPlacements
     // Handlers read the choice stored on the location, so its cover is their need and not every caller's
     auto location {map->GetLocation()};
     FO_VERIFY_AND_THROW(location, "Map generation requires a location", map->GetId());
+    // FO_LTA_KEEP: A caller without this lock is refused before the first handler runs, not in the middle of one
     ValidateEntityAccess(location);
 
     // The choice comes back as plain pointers, so map content and runtime copies that scripts give up meanwhile
@@ -1078,6 +1082,7 @@ void MapManager::DestroyLocation(ptr<Location> loc)
     for (ptr<Map> map : loc->GetMaps()) {
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is already being destroyed");
+        // FO_LTA_KEEP: The last loop asks again, but a lock that cannot be taken refuses the call while nothing has changed
         EnsureEntitySynced(map);
         VerifyPlayerCrittersCanLeave(map);
     }
@@ -1146,6 +1151,7 @@ void MapManager::DestroyMap(ptr<Map> map)
     // The map leaves its location at the end, so a location that the caller has not locked is refused before anything begins
     auto map_loc {map->GetLocation()};
     FO_VERIFY_AND_THROW(map_loc, "Missing location instance", map->GetId());
+    // FO_LTA_KEEP: The proofs ask every caller that they know for this lock; any other one is refused here
     EnsureEntitySynced(map_loc);
 
     VerifyPlayerCrittersCanLeave(map);
@@ -1445,9 +1451,11 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
     auto former_members {cr->GetOffMapGroup()};
 
     for (ptr<Critter> member : former_members) {
+        // FO_LTA_KEEP: The messages need none of these locks, but the client must not see half of a group leave
         ValidateEntityAccess(member);
     }
     for (ptr<Critter> member : target_group->GetMembers()) {
+        // FO_LTA_KEEP: The last loop asks for the same locks, but by then half of the move is done
         ValidateEntityAccess(member);
     }
 
@@ -1609,6 +1617,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
             ProcessVisibleEntities(cr);
 
+            // FO_LTA_KEEP: The last event must not give handlers a critter that is gone; only AngelScript would skip them
             if (cr->IsDestroyed()) {
                 return;
             }
@@ -1691,12 +1700,14 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
         ProcessVisibleEntities(cr);
 
+        // FO_LTA_KEEP: The next event must not give handlers a critter that is gone; only AngelScript would skip them
         if (cr->IsDestroyed()) {
             return;
         }
 
         _engine->OnCritterSendInitialInfo.Fire(cr);
 
+        // FO_LTA_KEEP: The last event must not give handlers a critter that is gone; only AngelScript would skip them
         if (cr->IsDestroyed()) {
             return;
         }
@@ -1813,6 +1824,7 @@ auto MapManager::FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared
 
     // Members of an off-map group have no common lock, so the caller takes the locks of all of them
     for (ptr<Critter> member : group->GetMembers()) {
+        // FO_LTA_KEEP: Whoever uses the data of a member asks again, but the group is refused before anything changes
         ValidateEntityAccess(member);
     }
 
@@ -2008,6 +2020,8 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
     if (cr == target) {
         return;
     }
+    // FO_LTA_KEEP: A map may still list a critter whose end has begun. Nobody starts to see it, and it starts to see nobody;
+    // what it sees and who sees it is cleared when it leaves the map
     if (map->IsDestroying() || map->IsDestroyed() || cr->IsDestroying() || cr->IsDestroyed() || target->IsDestroying() || target->IsDestroyed()) {
         return;
     }
@@ -2131,6 +2145,7 @@ void MapManager::ProcessVisibleItems(ptr<Critter> cr)
     ignore_unused(cr_holder);
 
     for (ptr<Item> item : copy_hold_ref(map->GetItems())) {
+        // FO_LTA_KEEP: A map may still list a critter whose end has begun, but it starts to see no new item
         if (cr->IsDestroying() || cr->IsDestroyed() || map->IsDestroying() || map->IsDestroyed()) {
             return;
         }

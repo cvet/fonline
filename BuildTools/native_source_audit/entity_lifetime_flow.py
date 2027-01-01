@@ -561,6 +561,8 @@ class Program:
         self.links: dict[str, tuple[str, ...]] = {}  # Fields that are links, with the lineage of the entity they name
         self.engine_classes: set[str] = set()  # Classes whose values may be the engine
         self.homes: dict[str, set[tuple[str, ...]]] = defaultdict(set)  # Classes with the objects that have theirs, each by the names of its class and bases, or empty where it never ends
+        self.trusted_classes: set[tuple[str, int, str, str, str]] = set()  # Those whose header and source arrange something for the proofs, with the assumption and the print
+        self.static_lists: set[str] = set()  # Classes of the lists with static items that an object or a lasting variable keeps, by their Clang names
         self.loose_classes: set[str] = set()  # Those with an object that is copied and moved together with a variable, a field, a list or a lambda
         self.passing: set[tuple[str, int, str]] = set()  # Calls of methods, by place and method, on objects that no lock protects and that end nevertheless
         self.insides: dict[tuple[str, str], frozenset[str]] = {}  # Fields with data of entities, by name and key, and the types of all that they have inside
@@ -600,6 +602,8 @@ class Program:
         self.engine_classes |= response["engine_classes"]
         self.passing |= response["passing"]
         self.loose_classes |= response["loose_classes"]
+        self.trusted_classes |= response["trusted_classes"]
+        self.static_lists |= response["static_lists"]
 
         for name, homes in response["homes"].items():
             self.homes[name] |= homes
@@ -1085,6 +1089,11 @@ class Program:
         """Whether no handle takes over or gives back a reference that a function counts."""
 
         return self.callees.get(usr, {}).get("counts", False) or self.gives_reference(usr)
+
+    def hands_over(self, usr: str) -> bool:
+        """Whether a function gives a counted reference to a script language or takes one back."""
+
+        return self.callees.get(usr, {}).get("hands_over", False)
 
     def is_template(self, usr: str) -> bool:
         return any(item["template"] for item in self.declarations.get(usr, {}).values())

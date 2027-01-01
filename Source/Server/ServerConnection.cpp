@@ -414,6 +414,8 @@ auto ServerConnection::ConsumeContentUpdateSourceReportToken(const ContentUpdate
 {
     FO_TRACE_ZONE(Core);
 
+    scoped_lock locker {_activityLocker};
+
     return _contentUpdateSourceReportReplayGuard.Consume(token);
 }
 
@@ -421,7 +423,16 @@ void ServerConnection::SetContentUpdateFeedbackSessionId(uint64_t session_id)
 {
     FO_TRACE_ZONE(Core);
 
+    scoped_lock locker {_activityLocker};
+
     _contentUpdateSourceReportReplayGuard.Begin(session_id);
+}
+
+auto ServerConnection::GetContentUpdateFeedbackSessionId() const noexcept -> uint64_t
+{
+    scoped_lock locker {_activityLocker};
+
+    return _contentUpdateSourceReportReplayGuard.GetSessionId();
 }
 
 auto ServerConnection::IsHardDisconnected() const noexcept -> bool

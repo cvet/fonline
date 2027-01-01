@@ -2714,7 +2714,7 @@ TEST_CASE("CritterStepEndsWhenAHandlerStartsOtherMovements", "[server][sync][mov
 
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
-    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));
@@ -2775,7 +2775,7 @@ TEST_CASE("RiderFollowsWhenAReactionEndsTheStep", "[server][sync][movement]")
 
     GlobalSettings settings {MakeServerEntityLifetimeSettings()};
     BakerTests::OverrideSetting(settings.Server.SingleThreadedLogic, false);
-    BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+    BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, MakeServerEntityLifetimeResources(true))};
     auto shutdown_guard {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
     REQUIRE(WaitForServerEntityLifetimeStartup(server));

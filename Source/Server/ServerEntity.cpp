@@ -21,17 +21,8 @@ ServerEntity::~ServerEntity()
 {
     // An entity leaves its holder before it is marked as destroyed, and that breaks the cycle of references;
     // a link that is still here is released all the same
-    nptr<ServerEntity> parent {};
-
-    {
-        scoped_lock locker {_parentLinkLocker};
-
-        parent = nptr<ServerEntity> {_parent.exchange(nullptr, std::memory_order_acq_rel)};
-    }
-
-    if (parent) {
+    if (auto parent {_parent.exchange(nullptr)}) {
         parent->_heldEntities.fetch_sub(1, std::memory_order_acq_rel);
-        parent->Release();
     }
 
     _engine->_liveEntityCount.fetch_sub(1, std::memory_order_acq_rel);
@@ -118,21 +109,21 @@ void ServerEntity::ReleaseTimeEvents() noexcept
 }
 
 // Whoever gets an entity from its holder, from what it holds or from its widen partner takes it for a living one
-void ServerEntity::VerifyDetached() const noexcept
+FO_LTA_TRUSTED(EndedIsDetached, "3e3321be") void ServerEntity::VerifyDetached() const noexcept
 {
-    FO_STRONG_ASSERT(!_parent.load(std::memory_order_acquire), "Destroyed entity still has a holder", GetName(), GetId());
+    FO_STRONG_ASSERT(!_parent.load(), "Destroyed entity still has a holder", GetName(), GetId());
     FO_STRONG_ASSERT(_heldEntities.load(std::memory_order_acquire) == 0, "Destroyed entity still holds others", GetName(), GetId(), _heldEntities.load(std::memory_order_acquire));
     FO_STRONG_ASSERT(!GetSyncWidenEntity(), "Destroyed entity is still linked to its widen partner", GetName(), GetId());
 }
 
-void ServerEntity::ValidateAccess() const
+FO_LTA_TRUSTED(AccessIsChecked, "297d76fd") void ServerEntity::ValidateAccess() const
 {
     if (!IsEntityAccessValid(this)) {
         throw ScriptException("Entity access without sync", GetName());
     }
 }
 
-void ServerEntity::RetainAccess()
+FO_LTA_TRUSTED(RetainTakesOwnLock, "f075f5f6") void ServerEntity::RetainAccess()
 {
     // Before registration there is no lock, and only the creating thread knows the entity
     if (_entityLock) {
@@ -152,16 +143,12 @@ auto ServerEntity::GetParent() const -> refcount_nptr<const ServerEntity>
 
 auto ServerEntity::GetParentRaw() const noexcept -> refcount_nptr<ServerEntity>
 {
-    // Load and pin under one hold: SetParent replaces the pointer under the same lock and only then drops the
-    // link's ref, so a parent reachable here still carries that ref and TryAddRef cannot resurrect a dead object
-    scoped_lock locker {_parentLinkLocker};
-
-    return nptr<ServerEntity>(_parent.load(std::memory_order_acquire)).try_hold_ref();
+    return _parent.try_hold_ref();
 }
 
-void ServerEntity::SetParent(nptr<ServerEntity> parent)
+FO_LTA_TRUSTED(HolderIsFreeToEnter, "de6bdd63") void ServerEntity::SetParent(nptr<ServerEntity> parent)
 {
-    if (_parent.load(std::memory_order_relaxed) != nullptr) {
+    if (_parent.load() != nullptr) {
         // The lists of the old holder still name an entity that nobody has taken out of them
         FO_VERIFY_AND_THROW(!parent, "Entity gets a new holder before it has left the old one", GetName(), GetId());
 
@@ -178,23 +165,11 @@ void ServerEntity::SetParent(nptr<ServerEntity> parent)
             FO_VERIFY_AND_THROW(holder != this, "Entity gets a holder that it holds itself", GetName(), GetId(), parent->GetId());
         }
 
-        parent->AddRef();
         parent->_heldEntities.fetch_add(1, std::memory_order_relaxed);
     }
 
-    // The replacement is published under the link lock and the old ref dropped after it, so no reader can be
-    // holding the old pointer without having already pinned it
-    nptr<ServerEntity> old {};
-
-    {
-        scoped_lock locker {_parentLinkLocker};
-
-        old = nptr<ServerEntity> {_parent.exchange(parent.get(), std::memory_order_acq_rel)};
-    }
-
-    if (old) {
+    if (auto old {_parent.exchange(parent.try_hold_ref())}) {
         old->_heldEntities.fetch_sub(1, std::memory_order_acq_rel);
-        old->Release();
     }
 
     if (parent) {

@@ -463,15 +463,19 @@ ContentUpdateFileStorage::ContentUpdateFileStorage(string disk_path, shared_ptr<
 
     FO_VERIFY_AND_THROW(_snapshotOwner, "Missing content update disk snapshot owner", _diskPath, file_id);
     const string snapshot_path = _snapshotOwner->MakeFilePath(file_id);
-    auto cleanup_snapshot = scope_exit([this, &snapshot_path]() noexcept {
-        _file.close();
+    auto cleanup_snapshot = scope_exit([&snapshot_path]() noexcept {
         const bool snapshot_removed = fs::remove_file(snapshot_path);
         ignore_unused(snapshot_removed);
     });
     CopyContentUpdateSnapshot(_diskPath, snapshot_path);
-    _file = fs::open_ifstream(snapshot_path);
-    FO_VERIFY_AND_THROW(_file, "Can't open content update disk snapshot", _diskPath);
-    _size = numeric_cast<uint64_t>(fs::stream_get_size(_file));
+
+    // Declared after the cleanup, so a failure closes the file before the snapshot is removed
+    auto file = fs::open_ifstream(snapshot_path);
+    FO_VERIFY_AND_THROW(file, "Can't open content update disk snapshot", _diskPath);
+    _size = numeric_cast<uint64_t>(fs::stream_get_size(file));
+
+    scoped_lock locker {_fileLocker};
+    _file = std::move(file);
     cleanup_snapshot.release();
 }
 
@@ -479,6 +483,7 @@ ContentUpdateFileStorage::~ContentUpdateFileStorage()
 {
     FO_TRACE_ZONE(Core);
 
+    scoped_lock locker {_fileLocker};
     _file.close();
 }
 

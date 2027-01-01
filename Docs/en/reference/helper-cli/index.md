@@ -21,7 +21,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 | Since | Not declared |
 | Support policy | Helper command lines are revision-pinned implementation interfaces; automation must pin an engine revision. |
 | Source manifest | [BuildTools/HelperCliInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/HelperCliInterface.json) |
-| Contract digest | <code>ea3538a1786718a82e7f2ee2d0f0809fd50dbef02ee2b7a50029d9e00299f44d</code> |
+| Contract digest | <code>d43dfa939b549c474f951ab93a8f8e90f2951992f54e6d9904aa76b101fdb6c2</code> |
 
 ## Inventory
 
@@ -58,7 +58,7 @@ This reference is generated from the `argparse.ArgumentParser` objects used by e
 
 ## Coverage
 
-The model contains 28 helpers, 36 subcommands, 175 global arguments, and 209 subcommand arguments.
+The model contains 28 helpers, 36 subcommands, 175 global arguments, and 206 subcommand arguments.
 
 Included:
 

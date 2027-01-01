@@ -12,7 +12,9 @@ from test_native_source_audit_entity_locks import LOCKS_HEADER, find_by_case
 
 
 # A mark counts only together with a body that keeps its promise
-HEADER = LOCKS_HEADER + "inline nptr<Map> Critter::GetMap() const { return GetParent().dyn_cast<Map>(); }\n"
+LINK = "    FO_LTA_HOLDER_COVER atomic<nptr<ServerEntity>> _parent {};\n"
+COUNTED_LINK = "    FO_LTA_HOLDER_COVER refcount_nptr<ServerEntity> HoldParent() const { return _parent.try_hold_ref(); }\n    FO_LTA_HOLDER_COVER atomic_refcount_nptr<ServerEntity> _parent {};\n"
+HEADER = LOCKS_HEADER.replace(LINK, COUNTED_LINK) + "inline nptr<Map> Critter::GetMap() const { return GetParent().dyn_cast<Map>(); }\n"
 LIBRARY = ("template<typename List, typename Value> bool vec_safe_remove_unique_value(List& list, Value value) { return !list.empty(); }\n"
            "template<typename T> struct map_iterator { T* operator->() const; };\n"
            "template<typename Key, typename Value> struct map { map_iterator<pair<Key, Value>> begin() const; pair<map_iterator<pair<Key, Value>>, bool> try_emplace(Key key); "
@@ -248,6 +250,9 @@ CASES = [
     ("destroyed_without_typed_holder", "class Bag : public Critter { public: FO_LTA_HOLDER_COVER nptr<Map> GetYard() const { return GetParent().dyn_cast<Map>(); } };\nvoid Job(ptr<Bag> cr) { if (cr->GetYard()) { return; } cr->MarkAsDestroyed(); }", "cr is destroyed, but may still have a holder"),
     ("destroyed_with_empty_field", "class Bag : public Critter { public: FO_LTA_HOLDER_COVER nptr<Map> GetYard() const { return _yard; } FO_LTA_HOLDER_COVER nptr<Map> _yard {}; };\nvoid Job(ptr<Bag> cr) { if (cr->GetYard()) { return; } cr->MarkAsDestroyed(); }", "cr is destroyed, but may still have a holder"),
     ("destroyed_after_own_question", "class Bag : public Critter { public: FO_LTA_HOLDER_COVER nptr<ServerEntity> GetOwner() const { return GetParent(); } };\nvoid Job(ptr<Bag> cr) { if (cr->GetOwner()) { return; } cr->MarkAsDestroyed(); }", ""),
+    ("destroyed_after_question_by_counted_link", bag(PUT, TAKE) + "void Job(ptr<Item> item) { if (item->HoldParent()) { return; } item->MarkAsDestroyed(); }", ""),
+    ("destroyed_after_question_about_another_link", bag(PUT, TAKE, "FO_LTA_HOLDER_COVER refcount_nptr<ServerEntity> HoldOther(ptr<Item> item) const { return item->_parent.try_hold_ref(); }")
+     + "void Job(ptr<Bag> bag, ptr<Item> item) { if (bag->HoldOther(item)) { return; } bag->MarkAsDestroyed(); }", "Bag::HoldOther is FO_LTA_HOLDER_COVER, or overrides such a function, but returns something that is not known to be the holder"),
     ("destroyed_after_question_with_lambda", "class Bag : public Critter { public: FO_LTA_HOLDER_COVER nptr<ServerEntity> GetOwner() const { auto is_alone {[&]() { return _friends.empty(); }}; is_alone(); return GetParent(); } };\nvoid Job(ptr<Bag> cr) { if (cr->GetOwner()) { return; } cr->MarkAsDestroyed(); }", ""),
     ("destroyed_after_question_to_manager", bag(PUT, TAKE) + "class Room { public: FO_LTA_HOLDER_COVER nptr<ServerEntity> GetOwner(ptr<Item> item) const { return item->GetParent(); } };\nvoid Job(Room& room, ptr<Item> item) { if (room.GetOwner(item)) { return; } item->MarkAsDestroyed(); }", ""),
     # Changes that nobody follows

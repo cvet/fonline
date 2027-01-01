@@ -472,7 +472,7 @@ private:
 
     auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult override;
 
-    void Process_Handshake(ptr<Player> player);
+    FO_LTA_RUNS_SCRIPTS void Process_Handshake(ptr<Player> player);
     void Process_Ping(ptr<Player> player);
     void Process_UnresolvedHash(ptr<ServerConnection> connection);
     void Process_SendLanguage(ptr<ServerConnection> connection);
@@ -506,7 +506,7 @@ private:
     // Makes every step due by then, or a single one of them. Returns whether the critter has gone on and steps may be left
     FO_LTA_RUNS_SCRIPTS auto ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, bool single_step, const function<bool()>& validate_authority) -> bool;
     // Tells whether the critter stands now: a reaction to the stop may have started another movement
-    FO_LTA_RUNS_SCRIPTS auto EndCritterMoving(ptr<Critter> cr, MovingState reason, MovingStopNotice notice) -> bool;
+    auto EndCritterMoving(ptr<Critter> cr, MovingState reason, MovingStopNotice notice) -> bool;
     FO_LTA_RUNS_SCRIPTS void RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr);
     FO_LTA_RUNS_SCRIPTS void RefuseUnauthorizedOrder(PlayerMovementAuthority& authority);
     FO_LTA_RUNS_SCRIPTS auto TurnCritterByPlayer(string_view request_name, PlayerMovementAuthority& authority, mdir dir) -> bool;

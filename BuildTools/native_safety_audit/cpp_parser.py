@@ -23,6 +23,8 @@ DEFINE_RE = re.compile(r'^\s*#\s*define\s+(\w+)')
 UPPER_MACRO_LINE_RE = re.compile(r'^[A-Z_][A-Z0-9_]*\s*(?:\(.*\))?\s*;?$')
 # __declspec(...) before a name is an attribute, not the function parameter list
 DECLSPEC_RE = re.compile(r'__declspec\s*\([^()]*\)')
+# The mark carries a print of the text, so a key with it would change with every edit of the body
+TRUSTED_MARK_RE = re.compile(r'\bFO_LTA_TRUSTED\s*\([^()]*\)')
 
 
 @dataclasses.dataclass
@@ -206,13 +208,17 @@ def normalize_ws(text: str) -> str:
     return ' '.join(text.split())
 
 
+def normalize_signature(text: str) -> str:
+    return normalize_ws(TRUSTED_MARK_RE.sub(' ', text))
+
+
 def hash_body(hash_mask: str, open_off: int, close_off: int) -> str:
     body = ZONE_STATEMENT_RE.sub(' ', hash_mask[open_off:close_off + 1])
     return hashlib.sha1(normalize_ws(body).encode('utf-8')).hexdigest()[:16]
 
 
 def is_terminator_line(raw: str, code: str) -> bool:
-    stripped_code = code.strip()
+    stripped_code = TRUSTED_MARK_RE.sub('', code).strip()
     stripped_raw = raw.strip()
     if stripped_raw == '':
         return True
@@ -259,7 +265,7 @@ def collect_signature(lines: list[str], code_lines: list[str], hash_lines: list[
             parts.append(hash_lines[idx][:brace_col])
         else:
             parts.append(hash_lines[idx])
-    return sig_indices, normalize_ws(' '.join(parts))
+    return sig_indices, normalize_signature(' '.join(parts))
 
 
 def extract_name(signature_code: str) -> str:
@@ -337,7 +343,7 @@ def parse_file(rel_path: str, text: str) -> ParsedFile:
         sig_code_parts = []
         for idx in sig_indices:
             sig_code_parts.append(code_lines[idx][:brace_col] if idx == brace_line else code_lines[idx])
-        sig_code = normalize_ws(' '.join(sig_code_parts))
+        sig_code = normalize_signature(' '.join(sig_code_parts))
         name = extract_name(sig_code)
         if not name or name.startswith('[') or name in CPP_KEYWORDS:
             return
@@ -447,7 +453,7 @@ def definition_at(rel_path: str, lines: list[str], code_mask: str, hash_mask: st
         # A one-line definition carries its whole signature before the brace; walking up would join it with a
         # previous one-liner that ends with a brace rather than a terminator
         sig_indices = [brace_line]
-        signature = normalize_ws(hash_lines[brace_line][:brace_col])
+        signature = normalize_signature(hash_lines[brace_line][:brace_col])
     else:
         sig_indices, signature = collect_signature(lines, code_lines, hash_lines, pp, brace_line, brace_col)
         entry = definition_from_signature(rel_path, code_mask, hash_mask, code_lines, offsets, brace_off, sig_indices, signature)
@@ -464,8 +470,8 @@ def definition_from_signature(rel_path: str, code_mask: str, hash_mask: str, cod
         return None
     brace_line = offset_to_line(offsets, brace_off)
     brace_col = brace_off - offsets[brace_line]
-    sig_code = normalize_ws(' '.join(code_lines[idx][:brace_col] if idx == brace_line else code_lines[idx]
-                                     for idx in sig_indices))
+    sig_code = normalize_signature(' '.join(code_lines[idx][:brace_col] if idx == brace_line else code_lines[idx]
+                                            for idx in sig_indices))
     # The __declspec(naked) parentheses are not a parameter list; the baseline key still carries the attribute
     sig_code = DECLSPEC_RE.sub('', sig_code).strip()
     name = extract_name(sig_code)

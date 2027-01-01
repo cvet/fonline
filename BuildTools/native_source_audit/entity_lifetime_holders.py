@@ -1267,12 +1267,14 @@ class Body(Flow):
     def _is_holder_of(self, entity: str | None, node) -> bool:
         """Whether a value is what ``SetParent`` has given to an entity."""
 
-        if not isinstance(node, tuple) or node[0] != "call":
-            return False
-        if node[2] == "load":
-            return node[4][:2] == ("member", HOLDER_LINK)
+        link = node[4] if isinstance(node, tuple) and node[0] == "call" and node[2] == "load" else node
 
-        return self._is_holder(node) and self.proof.returns_holder(node[1]) and self._held_of(node) == entity
+        if not isinstance(link, tuple):
+            return False
+        if link[:2] == ("member", HOLDER_LINK):
+            return self._entity(link[2]) == entity
+
+        return node[0] == "call" and self._is_holder(node) and self.proof.returns_holder(node[1]) and self._held_of(node) == entity
 
     def _loop_body(self, body, state: State | None) -> tuple[State | None, list]:
         self._depth += 1

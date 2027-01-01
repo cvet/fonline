@@ -102,6 +102,7 @@ ENTITIES = r'''
 #define FO_LTA_NEVER_DESTROYED [[clang::annotate("fo::never_destroyed")]]
 #define FO_LTA_BEFORE_DESTRUCTION [[clang::annotate("fo::before_destruction")]]
 #define FO_LTA_ENTITY_STORAGE [[clang::annotate("fo::entity_storage")]]
+#define FO_LTA_TRUSTED(assumption, print) [[clang::annotate("fo::trusted:" #assumption ":" print)]]
 #else
 #error The audit must define FO_LTA_ENABLED
 #endif
@@ -717,13 +718,24 @@ def test_partial_run_trusts_marks(tooling, tmp_path) -> None:
     assert [row["rule"] for row in rows] == ["UncheckedEntityAfterScripts"]
 
 
-def test_baseline_rows_of_unread_files_are_not_stale(tooling, tmp_path) -> None:
-    write_tree(tmp_path, {"Server/First.cpp": '#include "ServerEntity.h"\n', "Server/Second.cpp": '#include "ServerEntity.h"\n'})
-    baseline = tmp_path / "Engine/BuildTools/audit_baselines/entity-lifetime-self-check.tsv"
-    baseline.parent.mkdir(parents=True)
-    baseline.write_text("path\trule\tcode\treason\nSource/Server/Second.cpp\tUnnoticedCheckRemoval\tRun: check\tkept on purpose\n", encoding="utf-8")
-    assert run_audit(tmp_path, "--self-check", "--unit-pattern", "First")[0] == 0
-    assert run_audit(tmp_path, "--self-check")[0] == 1
+def test_no_list_keeps_exceptions(tooling, tmp_path, capsys) -> None:
+    source = '#include "ServerEntity.h"\nstatic void Run(ptr<Critter> cr) { Scripts(); cr->Move(); }\n'
+    write_tree(tmp_path, {"Server/Use.cpp": source})
+    row = "path\trule\tcode\treason\nSource/Server/Use.cpp\tUncheckedEntityAfterScripts\t*\tnobody ends it\n"
+
+    for name in ("entity-lifetime", "entity-lifetime-self-check"):
+        baseline = tmp_path / f"Engine/BuildTools/audit_baselines/{name}.tsv"
+        baseline.parent.mkdir(parents=True, exist_ok=True)
+        baseline.write_text(row, encoding="utf-8")
+
+    assert [item["rule"] for item in run_audit(tmp_path)[1]] == ["UncheckedEntityAfterScripts"]
+
+    with pytest.raises(SystemExit):
+        run_audit(tmp_path, "--baseline", "own.tsv")
+
+    (tmp_path / "audits.json").write_text(json.dumps({"schema_version": 1, "baselines": {"entity-lifetime": ["own.tsv"]}}), encoding="utf-8")
+    assert run_audit(tmp_path, "--config", "audits.json")[0] == 2
+    assert "this audit has no exceptions outside the code" in capsys.readouterr().err
 
 
 def test_ordinary_findings_fail_a_self_check_run(tooling, tmp_path) -> None:

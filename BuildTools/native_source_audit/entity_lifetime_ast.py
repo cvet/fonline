@@ -45,6 +45,8 @@ from typing import Iterator, NamedTuple
 
 
 ANNOTATION_PREFIX = "fo::"
+TRUSTED_PREFIX = "trusted:"  # An assumption of the proofs and a print of the text that arranges it follow
+HANDED_OVER = "HandedReferencesComeBack"  # The assumption about the functions that give a counted reference to a script language and take it back
 TRUSTED = ("Server/EntitySync.",)  # The implementation of the locks itself
 OUTSIDE = ("Source/Client/", "Source/Tools/", "Source/Tests/", "Scripting/Client", "Scripting/Mapper")  # Code that runs in one thread, so the proofs do not follow it
 SMART_POINTERS = {"ptr", "nptr", "refcount_ptr", "refcount_nptr", "propagate_const"}
@@ -129,7 +131,11 @@ ANY_FIELD = "*"  # A field of a record that its braces do not name
 LAST_NAME = re.compile(rb"([A-Za-z_]\w*)\s*(?:<[^()]*>)?\s*$")
 # Types that are safe to use from any thread by themselves
 MUTEXES = {"mutex", "shared_mutex", "recursive_mutex", "atomic_mutex"}
-SYNCHRONIZED_TYPES = MUTEXES | {"atomic", "EntityLock"}
+COUNTED_LINK = "atomic_refcount_nptr"  # An atomic that holds a counted reference and gives another one to any thread
+# Static items have no holder and no end, so the lists that name them and their maps are all that tells which ones there are
+STATICS = re.compile(r"@S@Static(?:Item\w*|Map\b)")
+ATOMICS = {"atomic", COUNTED_LINK}
+SYNCHRONIZED_TYPES = MUTEXES | ATOMICS | {"EntityLock"}
 ONCE_FOR_ALL = {"once_flag", "condition_variable", "condition_variable_any"}  # Threads meet at these by design
 COPY, MOVE, ASSIGN_COPY, ASSIGN_MOVE = "copy", "move", "assign copy", "assign move"
 MOTIONS = frozenset({COPY, MOVE, ASSIGN_COPY, ASSIGN_MOVE})  # The ways in which an object may go to another place, or get the parts of another one
@@ -354,6 +360,8 @@ class Extractor:
         self.unheld_fields: set[tuple[str, int, str, bool, bool]] = set()
         self.links: dict[str, tuple[str, ...]] = {}  # Fields that are links, with the class of the entity they name and all that it derives from
         self.homes: dict[str, set[tuple[str, ...]]] = {}  # Classes of the project with the objects that have theirs, each by the names of its class and bases
+        self.trusted_classes: set[tuple[str, int, str, str, str]] = set()  # Those whose header and source arrange something for the proofs, with the assumption and the print
+        self.static_lists: set[str] = set()  # Classes of the lists with static items that an object or a lasting variable keeps, by their Clang names
         self.loose_classes: set[str] = set()  # Those with an object that is copied and moved together with a variable, a field, a list or a lambda, or that no tree would show to be copied
         self.passing: set[tuple[str, int, str]] = set()  # Calls of methods, by place and method, on objects that no lock protects and that end nevertheless
         self.engine_classes: set[str] = set()  # Engines and the entity classes they derive from: a value of any other class is no engine
@@ -1012,7 +1020,7 @@ class Extractor:
 
     @staticmethod
     def is_linked(field) -> bool:
-        return field.type.get_canonical().get_declaration().spelling == "atomic"
+        return field.type.get_canonical().get_declaration().spelling in ATOMICS
 
     def annotations(self, cursor) -> set[str]:
         return {
@@ -1020,6 +1028,13 @@ class Extractor:
             for child in cursor.get_children()
             if child.kind == self.kinds.ANNOTATE_ATTR and child.spelling.startswith(ANNOTATION_PREFIX)
         }
+
+    @staticmethod
+    def trust_in(marks: set[str]) -> tuple[str, str] | None:
+        """The assumption that the marks of a function or a class say it arranges, with the print of its text."""
+
+        found = next((item for item in sorted(marks) if item.startswith(TRUSTED_PREFIX)), None)
+        return tuple(found.removeprefix(TRUSTED_PREFIX).partition(":")[::2]) if found is not None else None
 
     def text(self, function, body) -> str:
         start = function.extent.start if function.extent.start.file is not None else function.location
@@ -1662,7 +1677,7 @@ class Extractor:
                 continue
             if known == "any":
                 found.add((HIDDEN, need))
-            if not is_fixed and known not in ("atomic", "array"):
+            if not is_fixed and known not in (*ATOMICS, "array"):
                 # What nobody but a handle leads to is as safe as the handle, unless a template does not tell what that is
                 found.add((f"{PLAIN_DATA}{name or self.plain_name(item)}", INSIDE if need == ALONE and item.kind != kinds.UNEXPOSED else need))
 
@@ -1672,7 +1687,7 @@ class Extractor:
             if name and self.lent_object(item) is not None and (self.is_of_entity(target) or self.type_kind(target) in ("entity", "list")):
                 found.add((LENT, need))
             if target == item:
-                pending.extend((part, need, is_fixed or known == "atomic") for part in (self.arguments_of(item) if known not in FUNCTION_OBJECTS else ()))
+                pending.extend((part, need, is_fixed or known in ATOMICS) for part in (self.arguments_of(item) if known not in FUNCTION_OBJECTS else ()))
             elif target.get_canonical().kind == kinds.VOID and not target.get_canonical().is_const_qualified():
                 found.add((f"{PLAIN_DATA}{name}" if name else HIDDEN, max(need, SHARED)))
             elif target.get_canonical().kind not in (kinds.FUNCTIONPROTO, kinds.FUNCTIONNOPROTO):
@@ -1699,7 +1714,7 @@ class Extractor:
     def has_own_rule(self, declaration) -> bool:
         """Whether an object needs no lock of its owner: it is an entity, data of one, an engine, one of the whole session or a lock itself."""
 
-        return self.is_followed(declaration) or self.is_storage_class(declaration) or declaration.spelling in SYNCHRONIZED_TYPES - {"atomic"}
+        return self.is_followed(declaration) or self.is_storage_class(declaration) or declaration.spelling in SYNCHRONIZED_TYPES - ATOMICS
 
     def has_mutex(self, declaration) -> bool:
         """Whether a class is made for several threads: it has a mutex, itself or in a base."""
@@ -1722,8 +1737,8 @@ class Extractor:
             is_reference = item.kind in (kinds.LVALUEREFERENCE, kinds.RVALUEREFERENCE)
 
             # An atomic protects its own value and nothing that this leads to
-            is_const = is_const or known == "atomic" or item.is_const_qualified() or outer.get_canonical().is_const_qualified()
-            is_apart = known in SYNCHRONIZED_TYPES - {"atomic"} | ONCE_FOR_ALL or self.is_storage_class(declaration) or ((is_const or is_behind) and self.is_followed(declaration))
+            is_const = is_const or known in ATOMICS or item.is_const_qualified() or outer.get_canonical().is_const_qualified()
+            is_apart = known in SYNCHRONIZED_TYPES - ATOMICS | ONCE_FOR_ALL or self.is_storage_class(declaration) or ((is_const or is_behind) and self.is_followed(declaration))
             step = (item.spelling, is_const, is_behind, name)
 
             if is_apart or step in seen or (is_const and is_behind and not is_shared) or item.kind in (kinds.FUNCTIONPROTO, kinds.FUNCTIONNOPROTO):
@@ -4720,7 +4735,7 @@ class Extractor:
         entry = {
             "name": name, "parent": parent, "path": display, "owner": owner, "line": cursor.location.line, "runs_scripts": False,
             "accepts": set(), "no_scripts": set(), "owns": set(), "covers": set(), "world": set(), "provides_cover": False, "holder_cover": False,
-            "world_locked": False, "pack": None,
+            "world_locked": False, "pack": None, "hands_over": False,
             "template": template.get_usr() if template is not None else "",
             "reads": self.read_only(cursor), "writes": self.writable(cursor),
             "nullable": parent in NULLABLE if cursor.kind == self.kinds.CONSTRUCTOR else self.can_be_null(cursor.result_type),
@@ -4767,6 +4782,7 @@ class Extractor:
                 continue
 
             marks = self.annotations(source)
+            entry["hands_over"] |= (self.trust_in(marks) or ("", ""))[0] == HANDED_OVER
             entry["runs_scripts"] |= "runs_scripts" in marks
             entry["provides_cover"] |= "provides_cover" in marks
             entry["holder_cover"] |= "holder_cover" in marks
@@ -5449,6 +5465,9 @@ class Extractor:
                 self.judge_bases(child)
                 self.class_key(child)
 
+                if child.is_definition() and (trust := self.trust_in(self.annotations(child))) is not None:
+                    self.trusted_classes.add((self.place(child)[0], child.location.line, child.spelling, *trust))
+
                 for base in self.bases_of(child):
                     self.remember_home(base, child)
 
@@ -5532,7 +5551,7 @@ class Extractor:
         key = f"{usr}@init"
         self.functions[key] = {
             "usr": key, "name": f"the initial value of {name}", "parent": owner.spelling if owner is not None else "", "path": self.place(cursor)[0], "line": line, "end": line, "params": [],
-            "pattern": "", "open": is_template and self._open_calls > before, "implicit": True, "speaks": False, "export": False, "owns_this": cursor.kind == kinds.FIELD_DECL,
+            "trusted": None, "pattern": "", "open": is_template and self._open_calls > before, "implicit": True, "speaks": False, "export": False, "locks_for_scripts": False, "owns_this": cursor.kind == kinds.FIELD_DECL,
             "body": ("seq", [("expr", ("assign", target, value) if target is not None else value, line)]), "accepts": set(), "no_scripts": set(), "owns": set(), "covers": set(), "world": set(),
             "world_locked": False, "accepts_this": False, "before_destruction": False, "mutexes": frozenset(), "asserted": frozenset(), "guard_this": False, "holder_cover": False, "gives_access": False, "types": [], "outputs": set(), "keeps": False, "view": NO_TYPES, "outlet": NO_TYPES, "reach": {}, "lends_result": "", "lends_outputs": [], "gives_reference": False, "idle_tag": False, "returns_place": False,
             **self.facts_of_owner(owner if cursor.kind == kinds.FIELD_DECL else None),
@@ -5585,6 +5604,28 @@ class Extractor:
         elif not self.is_template(cursor):
             self.judge_field(cursor)
             self.remember_home(cursor.type, self.owner_of(cursor))
+
+        if cursor.kind == self.kinds.FIELD_DECL or self.outlives_calls(cursor):
+            self.remember_static_lists(cursor.type)
+
+    def remember_static_lists(self, value_type) -> None:
+        """A list with static items may be a part of the world only where something that outlives a call has a list of this very type."""
+
+        pending, seen = [value_type], set()
+
+        while pending:
+            item = self.behind(pending.pop()).get_canonical()
+            declaration = item.get_declaration()
+
+            if item.spelling in seen or item.get_num_template_arguments() <= 0:
+                continue
+
+            # What an event or a callback only gets in a call is not what its object has
+            seen.add(item.spelling)
+            pending.extend(part for _field, part in self.kept_fields(item))
+
+            if declaration.spelling in CONTAINERS and STATICS.search(declaration.get_usr()):
+                self.static_lists.add(declaration.get_usr())
 
     def remember_outer_variable(self, cursor) -> None:
         """A mark may name a mutex that is no field of a class."""
@@ -5701,7 +5742,7 @@ class Extractor:
         if self.is_alias(canonical) or not self.keeps_entities(canonical, by_name=False):
             return False
 
-        while canonical.get_declaration().spelling in SMART_POINTERS | {"atomic", "optional"} and canonical.get_num_template_arguments() > 0:
+        while canonical.get_declaration().spelling in SMART_POINTERS | ATOMICS | {"optional"} and canonical.get_num_template_arguments() > 0:
             canonical = canonical.get_template_argument_type(0).get_canonical()
             canonical = canonical.get_pointee().get_canonical() if self.is_alias(canonical) else canonical
 
@@ -5826,7 +5867,7 @@ class Extractor:
             self.declarations.setdefault(usr, []).append({
                 "accepts_this": "accepts_destroyed" in marks, "accepts": promises["accepts"], "world": promises["world"],
                 "name": qualified, "class": self.key_of(parent_cursor) if parent else "", "path": display, "line": line, "column": column, "definition": cursor.is_definition(),
-                "runs_scripts": "runs_scripts" in marks, "provides_cover": "provides_cover" in marks, "template": template,
+                "runs_scripts": "runs_scripts" in marks, "provides_cover": "provides_cover" in marks, "template": template, "trusted": self.trust_in(marks),
                 "pure": cursor.is_pure_virtual_method(),
                 "copies": not cursor.is_deleted_method() and (name == "operator=" or cursor.is_copy_constructor() or cursor.is_move_constructor()),  # Whether it gives an object the parts of another one
                 "before_destruction": {slot for slot, item in (("this", cursor), *enumerate(parameters)) if "before_destruction" in self.annotations(item)},
@@ -5884,8 +5925,9 @@ class Extractor:
 
         self.functions[usr] = {
             "usr": usr, "name": qualified, "parent": parent, "path": display, "line": line, "end": cursor.extent.end.line, "params": named,
+            "trusted": self.trust_in({*marks, *(self.annotations(original) if original is not None else ())}),
             "pattern": pattern, "open": template and not pattern, "implicit": False, "speaks": template and not pattern and self.runs_unseen(cursor),
-            "export": export,
+            "export": export, "locks_for_scripts": "locks_for_scripts" in declared,
             "owns_this": cursor.kind in (self.kinds.CONSTRUCTOR, self.kinds.DESTRUCTOR),
             "body": ("seq", [*initializers, statement]) if initializers else statement,
             "accepts": contract["accepts"], "no_scripts": contract["no_scripts"], "owns": contract["owns"], "covers": contract["covers"], "world": contract["world"],
@@ -6036,7 +6078,7 @@ def extract(request: dict) -> dict:
         "references": extractor.references, "iterators": extractor.iterators, "loose_variables": extractor.loose_variables,
         "unread": extractor.unread, "outside": extractor.outside, "heirs": extractor.heirs, "opaque_fields": extractor.opaque_fields, "clear_fields": extractor.clear_fields,
         "open_ways": extractor.open_ways, "open_classes": extractor.open_classes, "views": extractor.views, "view_fields": extractor.view_fields,
-        "contents": extractor.contents, "outlets": extractor.outlets, "targets": extractor.targets, "renames": extractor.renames,
+        "trusted_classes": extractor.trusted_classes, "static_lists": extractor.static_lists, "contents": extractor.contents, "outlets": extractor.outlets, "targets": extractor.targets, "renames": extractor.renames,
         "lasting": extractor.lasting, "kept_lists": extractor.kept_lists, "insides": extractor.insides, "passing": extractor.passing, "loose_classes": extractor.loose_classes,
     }
 

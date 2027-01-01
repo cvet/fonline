@@ -2711,9 +2711,9 @@
       ],
       "invocation_owner": "Engine validation CI, embedding-project native audit wrappers and direct developer use",
       "description": "Audit native C++ scopes for allocator, smart-pointer, local-variable and entity-lifetime contract violations with Engine-owned and project baselines.",
-      "parser_description": "Audit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root (default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails on remaining findings or on stale baseline rows. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.",
+      "parser_description": "Audit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root (default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails on remaining findings or on stale baseline rows; entity-lifetime has no baseline. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.",
       "usage": "usage: native_source_audit.py [-h] AUDIT ...",
-      "help_output": "usage: native_source_audit.py [-h] AUDIT ...\n\nAudit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root (default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails on remaining findings or\non stale baseline rows. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.\n\npositional arguments:\n  AUDIT\n    allocator           Report standard containers, allocating std:: helpers and C allocation outside the memory system.\n    smart-pointer       Check the ptr/nptr/unique/refcount smart-pointer vocabulary and raw-pointer boundaries.\n    smart-pointer-ast   Find raw pointer declarations on lines added since a git revision with clang-query.\n    local-variables     Find redundant top-level const locals (clang-query) and use-after-move (clang-tidy).\n    explicit-local-types\n                        Find auto locals whose deduced type is a simple explicit type (clang-query).\n    entity-lifetime     Prove that server code uses entities only under their locks and while they live (libclang).\n\noptions:\n  -h, --help            show this help message and exit\n",
+      "help_output": "usage: native_source_audit.py [-h] AUDIT ...\n\nAudit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root (default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails on remaining findings or\non stale baseline rows; entity-lifetime has no baseline. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.\n\npositional arguments:\n  AUDIT\n    allocator           Report standard containers, allocating std:: helpers and C allocation outside the memory system.\n    smart-pointer       Check the ptr/nptr/unique/refcount smart-pointer vocabulary and raw-pointer boundaries.\n    smart-pointer-ast   Find raw pointer declarations on lines added since a git revision with clang-query.\n    local-variables     Find redundant top-level const locals (clang-query) and use-after-move (clang-tidy).\n    explicit-local-types\n                        Find auto locals whose deduced type is a simple explicit type (clang-query).\n    entity-lifetime     Prove that server code uses entities only under their locks and while they live (libclang).\n\noptions:\n  -h, --help            show this help message and exit\n",
       "global_arguments": [],
       "commands": [
         {
@@ -4263,8 +4263,8 @@
           "name": "entity-lifetime",
           "summary": "Prove that server code uses entities only under their locks and while they live (libclang).",
           "description": "Parse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.",
-          "usage": "usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--baseline BASELINE] [--no-engine-baseline] [--report REPORT] [--emit-baseline EMIT_BASELINE]\n                                              [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE] [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check]\n                                              [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]",
-          "help_output": "usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--baseline BASELINE] [--no-engine-baseline] [--report REPORT] [--emit-baseline EMIT_BASELINE]\n                                              [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE] [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check]\n                                              [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]\n\nParse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           Root that scopes, excludes, reports and project baselines are relative to (default: current directory).\n  --scope SCOPE         File or directory to audit, relative to --root; repeatable (default: config scopes, else the Engine Source directory).\n  --exclude EXCLUDE     fnmatch pattern of root-relative paths to skip; a pattern ending in / skips a subtree; repeatable.\n  --config CONFIG       JSON configuration with scopes, exclude patterns, baselines and audit options; relative to --root.\n  --baseline BASELINE   Additional project baseline TSV with root-relative paths; repeatable.\n  --no-engine-baseline  Do not apply BuildTools/audit_baselines/<audit>.tsv from the Engine.\n  --report REPORT       Write remaining findings and stale baseline rows as TSV.\n  --emit-baseline EMIT_BASELINE\n                        Write candidate baseline rows (empty reason column) for the remaining findings.\n  --max-printed MAX_PRINTED\n                        Maximum findings printed to stdout; 0 prints all (default: 50).\n  --engine-root ENGINE_ROOT\n                        Engine checkout whose Source rules and BuildTools/audit_baselines apply (default: the Engine containing this tool).\n  --compilation-database COMPILATION_DATABASE\n                        Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).\n  --libclang LIBCLANG   libclang shared library (default: FO_LIBCLANG, then the installed LLVM).\n  --require-tooling     Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.\n  --mode {check,report,apply}\n                        check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.\n  --self-check          Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check.\n  --unit-pattern UNIT_PATTERN\n                        Only read files whose display path matches this regex; the declared marks stand in for the other files.\n  --jobs JOBS           Files parsed in parallel, up to 700 MB each (default: 4).\n  --timeout TIMEOUT     Seconds allowed per file (default: 900).\n",
+          "usage": "usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--report REPORT] [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE]\n                                              [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check] [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]",
+          "help_output": "usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--report REPORT] [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE]\n                                              [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check] [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]\n\nParse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           Root that scopes, excludes, reports and project baselines are relative to (default: current directory).\n  --scope SCOPE         File or directory to audit, relative to --root; repeatable (default: config scopes, else the Engine Source directory).\n  --exclude EXCLUDE     fnmatch pattern of root-relative paths to skip; a pattern ending in / skips a subtree; repeatable.\n  --config CONFIG       JSON configuration with scopes, exclude patterns, baselines and audit options; relative to --root.\n  --report REPORT       Write findings as TSV.\n  --max-printed MAX_PRINTED\n                        Maximum findings printed to stdout; 0 prints all (default: 50).\n  --engine-root ENGINE_ROOT\n                        Engine checkout whose Source rules apply (default: the Engine containing this tool).\n  --compilation-database COMPILATION_DATABASE\n                        Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).\n  --libclang LIBCLANG   libclang shared library (default: FO_LIBCLANG, then the installed LLVM).\n  --require-tooling     Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.\n  --mode {check,report,apply}\n                        check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.\n  --self-check          Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report file gets the suffix -self-check.\n  --unit-pattern UNIT_PATTERN\n                        Only read files whose display path matches this regex; the declared marks stand in for the other files.\n  --jobs JOBS           Files parsed in parallel, up to 700 MB each (default: 4).\n  --timeout TIMEOUT     Seconds allowed per file (default: 900).\n",
           "arguments": [
             {
               "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.root",
@@ -4331,38 +4331,6 @@
               "description": "JSON configuration with scopes, exclude patterns, baselines and audit options; relative to --root."
             },
             {
-              "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.baseline",
-              "destination": "baseline",
-              "kind": "option",
-              "action": "append",
-              "option_strings": [
-                "--baseline"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": [],
-              "type": "Path",
-              "description": "Additional project baseline TSV with root-relative paths; repeatable."
-            },
-            {
-              "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.no_engine_baseline",
-              "destination": "no_engine_baseline",
-              "kind": "option",
-              "action": "store_true",
-              "option_strings": [
-                "--no-engine-baseline"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 0,
-              "choices": null,
-              "default": false,
-              "type": null,
-              "description": "Do not apply BuildTools/audit_baselines/<audit>.tsv from the Engine."
-            },
-            {
               "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.report",
               "destination": "report",
               "kind": "option",
@@ -4376,23 +4344,7 @@
               "choices": null,
               "default": null,
               "type": "Path",
-              "description": "Write remaining findings and stale baseline rows as TSV."
-            },
-            {
-              "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.emit_baseline",
-              "destination": "emit_baseline",
-              "kind": "option",
-              "action": "store",
-              "option_strings": [
-                "--emit-baseline"
-              ],
-              "metavar": null,
-              "required": false,
-              "nargs": 1,
-              "choices": null,
-              "default": null,
-              "type": "Path",
-              "description": "Write candidate baseline rows (empty reason column) for the remaining findings."
+              "description": "Write findings as TSV."
             },
             {
               "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.max_printed",
@@ -4424,7 +4376,7 @@
               "choices": null,
               "default": null,
               "type": "Path",
-              "description": "Engine checkout whose Source rules and BuildTools/audit_baselines apply (default: the Engine containing this tool)."
+              "description": "Engine checkout whose Source rules apply (default: the Engine containing this tool)."
             },
             {
               "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.compilation_database",
@@ -4508,7 +4460,7 @@
               "choices": null,
               "default": false,
               "type": null,
-              "description": "Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check."
+              "description": "Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report file gets the suffix -self-check."
             },
             {
               "id": "helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern",
@@ -7147,7 +7099,7 @@
     "helper_count": 28,
     "command_count": 36,
     "global_argument_count": 175,
-    "command_argument_count": 209
+    "command_argument_count": 206
   },
-  "contract_digest": "ea3538a1786718a82e7f2ee2d0f0809fd50dbef02ee2b7a50029d9e00299f44d"
+  "contract_digest": "d43dfa939b549c474f951ab93a8f8e90f2951992f54e6d9904aa76b101fdb6c2"
 }

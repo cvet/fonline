@@ -179,42 +179,83 @@ struct FuncCallData
 
 namespace NativeDataProvider
 {
+    // Shows one argument of a call, whose list belongs to whoever waits for the call
     class ArrayDataProxy
     {
     public:
         // Mutable array
         template<typename T>
             requires(vector_collection<T>)
-        explicit ArrayDataProxy(T& cont)
+        explicit ArrayDataProxy(T& cont) noexcept :
+            _cont {make_ptr(&cont).void_cast()},
+            _size {&SizeOf<T>},
+            _get {&GetFrom<T>},
+            _clear {&ClearAll<T>},
+            _add {&AddTo<T>}
         {
-            _sizeCallback = [&]() { return cont.size(); };
-            _getCallback = [&](size_t index) -> ptr<void> { return make_ptr(&cont[index]).void_cast(); };
-            _clearCallback = [&]() FO_DEFERRED { cont.clear(); };
-            _addCallback = [&](ptr<void> value) FO_DEFERRED { cont.emplace_back(*cast_from_void<typename T::value_type*>(value.get())); };
         }
 
         // Const array
         template<typename T>
             requires(vector_collection<T>)
-        explicit ArrayDataProxy(const T& cont)
+        explicit ArrayDataProxy(const T& cont) noexcept :
+            _cont {make_ptr(&cont).void_cast()},
+            _size {&SizeOf<T>},
+            _get {&GetFrom<const T>}
         {
-            _sizeCallback = [&]() { return cont.size(); };
-            _getCallback = [&](size_t index) -> ptr<void> { return make_ptr(&cont[index]).void_cast(); };
-            _clearCallback = [&]() FO_DEFERRED { throw InvalidCallException(FO_LINE_STR); };
-            _addCallback = [&](ptr<void> /*value*/) FO_DEFERRED { throw InvalidCallException(FO_LINE_STR); };
         }
 
-        [[nodiscard]] auto Size() const noexcept -> size_t { return _sizeCallback(); }
-        [[nodiscard]] auto Get(size_t index) const noexcept -> ptr<void> { return _getCallback(index); }
+        [[nodiscard]] auto Size() const noexcept -> size_t { return _size(_cont); }
+        [[nodiscard]] auto Get(size_t index) const noexcept -> ptr<void> { return _get(_cont, index); }
 
-        void Add(ptr<void> value) { _addCallback(value); }
-        void Clear() { _clearCallback(); }
+        void Add(ptr<void> value)
+        {
+            if (_add == nullptr) {
+                throw InvalidCallException(FO_LINE_STR);
+            }
+
+            _add(_cont, value);
+        }
+
+        void Clear()
+        {
+            if (_clear == nullptr) {
+                throw InvalidCallException(FO_LINE_STR);
+            }
+
+            _clear(_cont);
+        }
 
     private:
-        FO_LTA_NO_SCRIPTS function<size_t()> _sizeCallback {};
-        FO_LTA_NO_SCRIPTS function<ptr<void>(size_t)> _getCallback {};
-        FO_LTA_NO_SCRIPTS function<void()> _clearCallback {};
-        FO_LTA_NO_SCRIPTS function<void(ptr<void>)> _addCallback {};
+        template<typename T>
+        static auto SizeOf(ptr<void> cont) noexcept -> size_t
+        {
+            return cast_from_void<const T*>(cont.get())->size();
+        }
+
+        template<typename T>
+        static auto GetFrom(ptr<void> cont, size_t index) noexcept -> ptr<void>
+        {
+            return make_ptr(&(*cast_from_void<T*>(cont.get()))[index]).void_cast();
+        }
+
+        template<typename T>
+        static void ClearAll(ptr<void> cont)
+        {
+            cast_from_void<T*>(cont.get())->clear();
+        }
+
+        template<typename T>
+        static void AddTo(ptr<void> cont, ptr<void> value)
+        {
+            cast_from_void<T*>(cont.get())->emplace_back(*cast_from_void<typename T::value_type*>(value.get()));
+        }
+
+        ptr<void> _cont;
+        FO_LTA_NO_SCRIPTS size_t (*_size)(ptr<void>) noexcept;
+        FO_LTA_NO_SCRIPTS ptr<void> (*_get)(ptr<void>, size_t) noexcept;
+        FO_LTA_NO_SCRIPTS void (*_clear)(ptr<void>) {};
+        FO_LTA_NO_SCRIPTS void (*_add)(ptr<void>, ptr<void>) {};
     };
 
     class DictDataProxy
@@ -720,7 +761,7 @@ namespace NativeDataCaller
     // AllowDestroyedEntityArgs exists for the synchronization primitives, which answer "is this entity still
     // reachable": rejecting the argument would make their recoverable-false contract impossible to honour
     template<typename T, typename U, bool AllowDestroyedEntityArgs = false>
-    FO_LTA_RUNS_SCRIPTS auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
+    FO_LTA_RUNS_SCRIPTS FO_LTA_TRUSTED(ScriptsGiveLiving, "c2dc3459") auto ConvertArg(ptr<void> data, const DataAccessor& accessor, U& temp) -> T
     {
         using raw_t = std::remove_cvref_t<T>;
 
@@ -900,10 +941,11 @@ namespace NativeDataCaller
 
                 for (auto& e : v) {
                     if constexpr (specialization_of<typename raw_t::value_type, refcount_ptr>) {
-                        static_assert(std::is_base_of_v<Entity, typename raw_t::value_type::element_type>, "Owning script result vectors require entity elements");
+                        using elem_t = typename raw_t::value_type::element_type;
+                        using slot_t = std::conditional_t<std::is_base_of_v<Entity, elem_t>, Entity, elem_t>;
 
-                        // The native vector retains every owner while the backend copies a borrowed entity slot
-                        nptr<Entity> element {e.get()};
+                        // The native vector retains every owner while the backend copies a borrowed slot
+                        nptr<slot_t> element {e.get()};
                         accessor.AddArrayElement(data, make_ptr(&element).void_cast());
                     }
                     else {

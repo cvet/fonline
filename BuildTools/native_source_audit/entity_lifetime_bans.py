@@ -16,12 +16,11 @@ of their own, where no ban is alive.
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict, deque
 from typing import Iterable, Iterator, NamedTuple
 
 from native_source_audit.common import Finding
-from native_source_audit.entity_lifetime_ast import BAN_CLASS, BORROWING_HANDLES, CONTAINERS, KEEPING_HANDLES, UNRESOLVED
+from native_source_audit.entity_lifetime_ast import BAN_CLASS, BORROWING_HANDLES, CONTAINERS, KEEPING_HANDLES, STATICS, UNRESOLVED
 from native_source_audit.entity_lifetime_flow import (
     ALGORITHM, FACTORIES, FUNCTION_OBJECTS, LOOKERS, OBJECTS, PASS_THROUGH, RUN_AT_ONCE, SCOPE_GUARDS, Program, describe, unwrap, walk,
 )
@@ -33,10 +32,9 @@ QUESTION = "VerifyInactive"
 ENDS_OR_MOVES = {"SetParent", "MarkAsDestroying", "MarkAsUnloading", "MarkAsDestroyed", "AddAttachedCritter", "RemoveAttachedCritter"}
 ENTITY_CLASSES = {"Entity", "ServerEntity", "Critter", UNRESOLVED}
 LINK = "link"  # Source of a field that joins a player and a critter
-# Static items have no holder and no end, so the lists that name them and their maps are all that tells which ones there are
-STATICS = re.compile(r"@S@Static(?:Item\w*|Map\b)")
 STATIC_MAP = "StaticMap"  # Its own functions are judged where somebody calls them: a map that nobody else knows yet may be filled
 STATIC_PLACES = CONTAINERS | KEEPING_HANDLES | BORROWING_HANDLES | {STATIC_MAP}
+CASTS = {"cast_from_void"}  # They only tell what an address leads to, so whoever writes through the result answers for that
 STARTERS = {("work_thread", "add_job"), ("WorkerPool", "Submit"), ("fo", "run_thread"), ("Application", "RunMainLoop")}
 # Who has to ask before a change: the function itself, nobody below a ban of its own, or one of its callbacks by the key of the lambda
 ITSELF, NOBODY, STARTED = "itself", "nobody", "started"
@@ -376,18 +374,21 @@ class _Body:
             if isinstance(field, tuple) and field and field[0] == "member" and field[7] == LINK:
                 self._found(Change(field[6], "", field[1]), asked)
             elif node[0] == "call" and self._names_statics(node, place) and self._is_shared(place) and not self._answers_itself(node, place):
-                self._found(Change(node[6], "", describe(place)), asked)
+                is_named = isinstance(field, tuple) and field and field[0] in ("var", "member")
+                self._found(Change(node[6], "", describe(place) if is_named else "a list of static items"), asked)
 
     def _names_statics(self, call: tuple, place) -> bool:
         """Whether a call changes a static map, or a list or a handle that leads to static items."""
 
-        _kind, usr, _name, parent, target = call[:5]
+        _kind, usr, name, parent, target = call[:5]
 
         # A literal is no place, and an object has functions of its own for its changes
-        if self.function["parent"] == STATIC_MAP or place is None or (place[0] == "member" and place[4] in OBJECTS):
+        if self.function["parent"] == STATIC_MAP or name in CASTS or place is None or (place[0] == "member" and place[4] in OBJECTS):
             return False
         if place is target:
-            return parent in STATIC_PLACES and STATICS.search(usr.partition("@F@")[0]) is not None
+            owner = usr.partition("@F@")[0]
+            # No object has a list of another type, so that one belongs to whoever runs now
+            return parent in STATIC_PLACES and STATICS.search(owner) is not None and (parent not in CONTAINERS or owner in self.program.static_lists)
 
         return STATICS.search(usr) is not None
 
