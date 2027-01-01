@@ -91,10 +91,9 @@ FOFRM uses `ConfigFile`. Names are case-sensitive: `Source`, `Fps`, `Offset`,
 `Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `GeometryBox`.
 Root is direction 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Use exact one-space names and indexes,
-not degrees; named zero/old Dir forms fail. Object sprites use `GeometryBox` with
+not degrees; a named zero fails. Object sprites use `GeometryBox` with
 `[DirAngle N]` sections instead, see [object geometry](#object-geometry-and-angles).
-Names fail before Source/frames; legacy refusals use
-`FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`.
+Any other section or key name fails before Source/frames; there is no fallback.
 
 Write `Key = Value`; continue with space-backslash, last line without it.
 
@@ -107,8 +106,7 @@ Source = Actor$r=3.art
 Source inherits a relative binary or FOFRM collection, including every direction,
 placement, timing and movement. Root transforms default every direction; named
 sections override existing directions. Offset adds to the inherited sequence
-anchor. Source excludes Frame/Frames; obsolete Alias is rejected with
-`FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, "2026-12-31")`.
+anchor. Source excludes Frame/Frames.
 
 ### Minimal static image
 

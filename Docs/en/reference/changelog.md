@@ -68,7 +68,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.314-dev` to `2027.1.0-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
+For `2027.1.0-dev` to `2027.1.1-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
 
 1. **Settings.** Follow the [settings guide](../how-to/migration/engine-settings.md): save the baked profiles, replace the names, convert the values, bake and compare. Keep the old start arguments of a server for a rollback. Five changes are not visible in the table of names. A partial project config needs lines for `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs`, for example `10000` and `1000`. `Common.SecretSettingTokens` lost the default `dbstorage`, because `DataBase.Storage` is always hidden. JSON storage keeps the indent 4 and Mongo storage the character `:`; a project that used another character rewrites its stored keys first. Agent hosts of embedded clients listen on `Agent.Port + N`. Native code uses `FrameBalancer(enabled, frame_rate_cap)` with `SetFrameRateCap`, `BakingContextOptions::DryRun` and `GameTimer(ptr<CommonSettings>)`.
 
@@ -109,6 +109,24 @@ internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, 
 8. **Unused parts.** A journal of property changes is a property setter that writes records: stop the old build cleanly, add `History:Int` to `DataBase.CustomCollections` and declare `Game.HistoryRecordsId` to continue the numbers. Fullscreen video is a `VideoPlayback` drawn over the whole screen, with the queue and the music in the project. Replace sprite patterns with `MapSpriteHolder` sprites refreshed on `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` with `Game.GetCritters(CritterFindType.NonPlayers)` filtered by prototype, and `cr.RefreshView()` on the server with `cr.RefreshVisibility()`. Delete unknown property flags that the bake reports.
 
 9. **Correction to step 6 of `2026.1.305-dev`.** Declare the kept key as `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. The printed line has no sync mode, so the bake stops with `Mutable common property has no explicit sync mode`.
+
+## 2027.1.0-dev - 2027-01-01
+
+### Removed
+
+- Compatibility that was dated to the end of 2026 is gone, as its markers require:
+  - `PreChannelClient`: the server no longer answers a client from before the secure channel with an "updater outdated" message. Its plaintext stream is rejected without an answer, like any other malformed input.
+  - `FofrmLegacyDescriptor`, `FofrmLegacyMotionKeys` and `FofrmWholeCollectionSource`: old FOFRM names still fail the bake, now with the general message about unsupported sections and keys instead of a hint about the replacement.
+  - `RetiredBakingDirectorySettings`: `Baking.ResourcesDir`, `Baking.CacheResources`, `Baking.PlatformBinaries`, `Baking.ClientResources` and `Baking.ServerResources` are no longer refused. They become ordinary custom settings without an effect.
+  - `RetiredDatabaseOptions`: `FO_DISABLE_MONGO` and `FO_DISABLE_SQLITE` have no message of their own. `SetOption` and `SetOptionValues` refuse them as undeclared options, and a cache entry or environment variable with such a name is ignored.
+- The `test_model_description_schema4` marker. The test of the baked model description now writes an unknown schema number, so it needs no date.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.314-dev`. It concerns projects that still carry the old names above and players with a client from before the secure channel.
+- **Steps.** Replace the directory settings with `Common.ResourcesPath`, `Common.CachePath` and `Common.PlatformBinariesPath`, and select databases with `FO_DATABASE_MONGO` and `FO_DATABASE_SQLITE`. Write FOFRM files with the current names. Give players with a very old client the full client package.
+- **Rollback.** Restore the removed refusals with a new reviewed date.
+- **Acceptance.** `BuildTools/temporary_compat.py` reports no error, and the tests tagged for FOFRM, settings and the secure channel pass.
 
 ## 2026.1.314-dev - 2026-12-31
 

@@ -693,8 +693,7 @@
             "SECTION(\"BakesFofrmFrameOffsetsAsDrawPlacement\")",
             "SECTION(\"BakesFofrmFrameOffsetsPerReferenceBeforeFlattening\")",
             "SECTION(\"PreservesFofrmFrameOffsetsThroughMeshCropping\")",
-            "SECTION(\"RejectsInvalidFofrmFrameOffsets\")",
-            "SECTION(\"RejectsIndexedFofrmFrameDeltasBeforeAlias\")"
+            "SECTION(\"RejectsInvalidFofrmFrameOffsets\")"
           ]
         }
       ]
@@ -758,7 +757,7 @@
           "path": "Source/Tests/Test_ImageBaker.cpp",
           "anchors": [
             "SECTION(\"BakesFofrmFrameSizesBeforeFlattening\")",
-            "SECTION(\"RejectsResizeListsWithoutReferencesAndLegacyAlias\")"
+            "SECTION(\"RejectsResizeListsWithoutReferences\")"
           ]
         }
       ]
@@ -810,7 +809,7 @@
       "syntax": "Source = Relative$Options.ext",
       "default": "absent; Frame/Frames composition",
       "stability": "experimental",
-      "requirement": "Root Source forwards the complete binary or FOFRM collection, preserving directions, sequence/frame offsets, movement and timing. Source and Frame/Frames are mutually exclusive. Root transforms default all existing directions; named sections may override transforms without repeating references. Authored Offset adds to the inherited sequence anchor. Explicit root Fps replaces inherited timing. Alias is rejected with a dated refusal.",
+      "requirement": "Root Source forwards the complete binary or FOFRM collection, preserving directions, sequence/frame offsets, movement and timing. Source and Frame/Frames are mutually exclusive. Root transforms default all existing directions; named sections may override transforms without repeating references. Authored Offset adds to the inherited sequence anchor. Explicit root Fps replaces inherited timing.",
       "rationale": "Whole-collection inheritance and selected Main-sequence composition have explicit, separate placement and timing rules.",
       "source": [
         {
@@ -824,8 +823,7 @@
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
-            "FOFRM Source and Frame/Frames are mutually exclusive",
-            "FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, \"2026-12-31\")"
+            "FOFRM Source and Frame/Frames are mutually exclusive"
           ]
         }
       ]
@@ -1215,15 +1213,9 @@
           "anchors": [
             "TEST_CASE(\"FofrmMovement\")"
           ]
-        },
-        {
-          "path": "Source/Tools/ImageRecipe.cpp",
-          "anchors": [
-            "FO_TEMPORARY_COMPAT(FofrmLegacyMotionKeys, \"2026-12-31\");"
-          ]
         }
       ],
-      "requirement": "Explicit signed int16 pair replaces Motion on every expanded frame; absence preserves imported motion. Independent of Offset/FrameOffsets and bitmap transforms. Legacy Move/FrameMoves keys are refused before Source resolution with FofrmLegacyMotionKeys temporary compatibility marker.",
+      "requirement": "Explicit signed int16 pair replaces Motion on every expanded frame; absence preserves imported motion. Independent of Offset/FrameOffsets and bitmap transforms.",
       "rationale": "Transform order and source-reference cardinality are explicit."
     },
     {
@@ -2236,7 +2228,7 @@
       "id": "image-format.validation.fofrm-names",
       "name": "Canonical FOFRM names",
       "stability": "experimental",
-      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections or canonical DirAngle sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Alias is refused with a dated migration marker. Old Dir forms, named zero, Count, old frame/delta keys and unknown names fail; there is no fallback.",
+      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections or canonical DirAngle sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Named zero and any other section or key name fail; there is no fallback.",
       "rationale": "Unmigrated names and misspellings must fail baking instead of silently applying defaults or bypassing checks through Source.",
       "source": [
         {
@@ -2249,18 +2241,13 @@
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
             "FOFRM key requires a supported PascalCase name",
-            "Legacy FOFRM section; migrate direction zero to the unnamed section and use HexDir/SquareDir indexes",
-            "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed",
-            "FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, \"2026-12-31\");"
+            "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed"
           ]
         },
         {
           "path": "Source/Tests/Test_ImageBaker.cpp",
           "anchors": [
-            "SECTION(\"RejectsNonPascalCaseFofrmKeys\")",
-            "SECTION(\"RejectsNonPascalCaseFofrmSectionsBeforeAlias\")",
-            "SECTION(\"RejectsNonPascalCaseFofrmKeysBeforeAlias\")",
-            "SECTION(\"RejectsFofrmDegreeSectionsBeforeAlias\")",
+            "SECTION(\"RejectsUnknownFofrmKeysInCanonicalDirectionBeforeAlias\")",
             "SECTION(\"RejectsFofrmNamedZeroAndInvalidDirectionIndexesBeforeAlias\")"
           ]
         }
@@ -2282,5 +2269,5 @@
       "internal": 8
     }
   },
-  "contract_digest": "a9419aff65123952629af348ab9942f0848bd235955d4857c67772964b2a6916"
+  "contract_digest": "50c9768081c59ebd8368c665a4bb16132e7f80169fabf803e79100c34edb291d"
 }

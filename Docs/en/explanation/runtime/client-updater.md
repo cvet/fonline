@@ -315,7 +315,7 @@ The runtime stages a new module as `<live>-staging` next to the live module, whe
 
 Versioned by `FO_UPDATER_VERSION = 5` ([Common/Common.h](../../../../Source/Common/Common.h)). Bump it when
 the wire format changes or an older updater/host lifecycle is unsafe to continue. This generation
-requires the secure channel before any updater message; a pre-channel client cannot self-update. It receives one frozen plaintext handshake answer with `updater_outdated` before disconnecting, so it tells the player to install the latest full client instead of reporting the server offline. No other updater traffic bypasses the secure channel.
+requires the secure channel before any updater message; a pre-channel client cannot self-update. The server rejects its plaintext stream without an answer, so the player has to install the latest full client. No updater traffic bypasses the secure channel.
 Gameplay compatibility (`Settings.CompatibilityVersion`) is separate. It is a digest of the parsed codegen declarations (`FO_COMPATIBILITY_VERSION`), so it changes when those declarations change, not with every build.
 
 ### Handshake

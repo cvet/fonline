@@ -5,7 +5,7 @@ locale: ru
 document_id: client-updater
 permalink: /Docs/ru/explanation/runtime/client-updater.html
 ---
-<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"43325582b314e86420ebce2d95e9bd892a4ca8c538aaec4d5691cdaababb9f89"} -->
+<!-- docs-translation: {"document_id":"client-updater","locale":"ru","source_path":"Docs/en/explanation/runtime/client-updater.md","source_sha256":"f90a45d9670ae3365fb36f8d49f60b33ce2c2f9fe2f0d2c16477043afaefa041"} -->
 # Разделение клиентской среды выполнения и обновление
 
 > Документация движка по переиспользуемому ABI между клиентским host и runtime,
@@ -358,7 +358,7 @@ stripped client сообщает module offsets, которые
 [Common.h](../../../../Source/Common/Common.h). Поколение меняется при изменении
 wire format или когда lifecycle старого updater/host больше нельзя безопасно
 продолжать. Эта генерация требует защищённый канал до любого сообщения updater;
-клиент без канала не может обновить себя через него. Он получает единственный открытый ответ рукопожатия старого формата с `updater_outdated` и сообщает игроку о необходимости установить актуальный полный клиент, а не о недоступности сервера. Другой трафик updater не обходит защищённый канал. Игровая
+клиент без канала не может обновить себя через него. Сервер отвергает его открытый поток без ответа, поэтому игроку нужно установить актуальный полный клиент. Трафик updater не обходит защищённый канал. Игровая
 `Settings.CompatibilityVersion` независима. Это дайджест разобранных объявлений codegen (`FO_COMPATIBILITY_VERSION`), поэтому она меняется при изменении этих объявлений, а не с каждой сборкой.
 
 ### Handshake

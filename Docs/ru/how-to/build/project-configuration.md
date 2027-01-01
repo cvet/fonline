@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/project-configuration.html
 ---
 
 # Конфигурация игрового проекта
-<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"dbc8cd805a7f746e9e7aac884e31405441664ec8f19630eabca5407a09882f0e"} -->
+<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"47a6e29e48a60cb77495a0f7437880d4642987b470aa6978e352c0f47802e57d"} -->
 Руководство показывает, как embedding project должен создавать `.fomain`,
 resource packs и именованные sub-configs. Точная runtime model описана в
 [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md), а
@@ -325,8 +325,6 @@ SetOptionValues(
 | `FO_AUDIO_ACM` | Baker; декодер Interplay ACM, встроенный кодировщик Ogg Vorbis |
 
 Memory обязательна в Server; для Baker обязательны PNG/TGA/FOFRM и libpng, а для аудио — WAV/Ogg и Vorbis/Ogg. Embedded/APK сохраняют minizip при внешнем ZIP OFF. Stock client читает baked sprites и Vorbis-аудио без импортёров исходников и драйверов БД.
-
-Старые `FO_DISABLE_MONGO`/`FO_DISABLE_SQLITE` завершаются ошибкой; удалите их из кеша/окружения и выберите положительные опции.
 
 `SetOptionValues` и `SetOption` отвергают имя `FO_`, которое не является объявленной опцией, поэтому опечатка в имени компонента останавливает configure на стадии Init, а не оставляет компонент выключенным:
 

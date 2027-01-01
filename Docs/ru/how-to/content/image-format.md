@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"4b434d261d7d298ca4957712d0475f06918368e0a3e71cc6c57725565e6a8948"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"1d92a2e9ae9f7358f05751318238df161486814dd5c7224675cc86ee40cecc16"} -->
 
 # Форматы изображений и спрайтов
 
@@ -97,10 +97,9 @@ FOFRM использует `ConfigFile`. Имена регистрозависи
 `Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `GeometryBox`.
 Корень — направление 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Используйте точные имена с одним пробелом и индексы,
-а не градусы; именованный ноль и старые Dir запрещены. Спрайты объектов вместо этого
+а не градусы; именованный ноль запрещён. Спрайты объектов вместо этого
 используют `GeometryBox` с секциями `[DirAngle N]`, см. [геометрию объекта](#геометрия-объекта-и-углы).
-Имена проверяются до Source/кадров. Диагностика старых имён отмечена
-`FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`; fallback нет.
+Любое другое имя секции или ключа отвергается до Source/кадров; fallback нет.
 
 Авторская запись: `Key = Value`. Пробел и `\` продолжают логическую строку;
 в Frames пишите по одной ссылке на физическую строку, последнюю без `\`.
@@ -115,8 +114,7 @@ Source наследует относительный бинарный источ
 направления, смещения, тайминг и движение. Корневые преобразования действуют
 на все направления; именованные разделы переопределяют существующие направления.
 Offset прибавляется к смещению исходной последовательности. Source исключает
-Frame/Frames; старый Alias отвергается с маркером
-`FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, "2026-12-31")`.
+Frame/Frames.
 
 ### Минимальное статическое изображение
 

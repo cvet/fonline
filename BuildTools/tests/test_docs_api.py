@@ -581,7 +581,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(fade["contract"]["selector"], fade_id)
         self.assertEqual(fade["signature"], "void Item.CompleteFade()")
         top_screen_pos = next(symbol for symbol in experimental_symbols if symbol["id"] == top_screen_pos_id)
-        self.assertEqual(top_screen_pos["since"], "2027.1.0-dev")
+        self.assertEqual(top_screen_pos["since"], "2027.1.1-dev")
         self.assertEqual(top_screen_pos["signature"], "bool Critter.GetTopScreenPos(ipos& pos)")
         preview = next(symbol for symbol in experimental_symbols if symbol["id"] == preview_id)
         self.assertEqual(preview["since"], "2026.1.246-dev")

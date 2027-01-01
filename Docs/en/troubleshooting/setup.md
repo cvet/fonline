@@ -411,12 +411,6 @@ python3 check_options.py CMakeLists.txt CMakePresets.json
 
 The output is a review list, not a verdict. Variables that are not options, such as `FO_SERVER_LIBS` or `FO_ENGINE_ROOT`, are listed too; every other name is a typo or a retired option.
 
-Two retired inputs fail even outside these commands. If the `FO_DISABLE_MONGO` or `FO_DISABLE_SQLITE` variable is defined (cache, environment or a `SetOption`/`SetOptionValues` call), configure stops with the text below, after which you choose `FO_DATABASE_MONGO` or `FO_DATABASE_SQLITE` through `SetOptionValues` and clear the stale cache entry:
-
-```text
-FO_DISABLE_MONGO was removed. Select positive FO_DATABASE_MONGO/FO_DATABASE_SQLITE options with SetOptionValues; clear the retired cache entry
-```
-
 ### A required option is missing
 
 ```text

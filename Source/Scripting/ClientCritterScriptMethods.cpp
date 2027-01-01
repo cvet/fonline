@@ -271,7 +271,7 @@ FO_SCRIPT_API vector<ptr<ItemView>> Client_Critter_GetItems(ptr<CritterView> sel
     return items;
 }
 
-///@ ApiContract script.method.client.Critter.GetTopScreenPos experimental Since=2027.1.0-dev
+///@ ApiContract script.method.client.Critter.GetTopScreenPos experimental Since=2027.1.1-dev
 // Writes the screen position of the middle of the view rectangle's top edge and returns true, or false when no valid map sprite is available; throws when the critter is off-map
 ///@ ExportMethod
 FO_SCRIPT_API bool Client_Critter_GetTopScreenPos(ptr<CritterView> self, ipos32& pos)
