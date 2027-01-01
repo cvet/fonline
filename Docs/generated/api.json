@@ -10,8 +10,8 @@
       "selector": "scope:native-codegen",
       "stability": "experimental",
       "since": "2022.1.0.wip",
-      "symbol_count": 2558,
-      "inventory_sha256": "3337a7803e9d215592acf35985785cc5626235f4c36ba4af9e0e799e503004a8",
+      "symbol_count": 2559,
+      "inventory_sha256": "dc0e549c192adeec64eec83d58af49b390a77cfcdc10b5887ad404e18ec9c244",
       "examples": [],
       "source": {
         "path": "Source/Common/Common.h",
@@ -68,13 +68,13 @@
     "api_contract_scope_selector": "scope:native-codegen"
   },
   "summary": {
-    "symbol_count": 2558,
+    "symbol_count": 2559,
     "symbols_by_kind": {
       "entity": 7,
       "enum": 59,
       "enum-value": 698,
       "event": 112,
-      "method": 1094,
+      "method": 1095,
       "migration-rule": 23,
       "property": 118,
       "ref-field": 22,
@@ -85,17 +85,17 @@
       "value-type": 23
     },
     "symbols_by_stability": {
-      "experimental": 2557,
+      "experimental": 2558,
       "internal": 1
     },
     "explicit_contract_declaration_count": 22,
-    "explicit_contract_symbol_count": 2558,
+    "explicit_contract_symbol_count": 2559,
     "default_contract_symbol_count": 0,
     "explicit_contracts_by_stability": {
-      "experimental": 2557,
+      "experimental": 2558,
       "internal": 1
     },
-    "described_symbol_count": 2558,
+    "described_symbol_count": 2559,
     "missing_description_count": 0,
     "symbols_without_source_count": 14,
     "metadata_source_file_count": 43,
@@ -72657,7 +72657,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 793
+        "line": 802
       },
       "contract": {
         "explicit": true,
@@ -72704,7 +72704,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 782
+        "line": 791
       },
       "contract": {
         "explicit": true,
@@ -72751,14 +72751,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 775
+        "line": 784
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.server.Critter.ClearMoveDestinationReservation",
         "source": {
           "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-          "line": 773
+          "line": 782
         },
         "notes": ""
       },
@@ -72790,7 +72790,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 854
+        "line": 863
       },
       "contract": {
         "explicit": true,
@@ -72829,7 +72829,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 840
+        "line": 849
       },
       "contract": {
         "explicit": true,
@@ -72907,7 +72907,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 868
+        "line": 877
       },
       "contract": {
         "explicit": true,
@@ -73504,7 +73504,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 752
+        "line": 761
       },
       "contract": {
         "explicit": true,
@@ -73897,7 +73897,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 885
+        "line": 894
       },
       "contract": {
         "explicit": true,
@@ -74069,6 +74069,97 @@
         },
         {
           "name": "gagCallabck",
+          "type": "callback(bool,Critter,Item)",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        }
+      ]
+    },
+    {
+      "id": "script.method.server.Critter.MoveToHex#79813a521f715ca9",
+      "family_id": "script.method.server.Critter.MoveToHex",
+      "kind": "method",
+      "name": "MoveToHex",
+      "runtime_sides": [
+        "server"
+      ],
+      "receiver": "Critter",
+      "signature": "MovingContext Critter.MoveToHex(mpos hex, int32 cut, ipos16 endHexOffset, int32 maxPathLength, int32 speed, mpos[] excludedHexes, callback(bool,Critter,Item) gagCallback)",
+      "description": "Exclusions apply to this route alone, including the straightening of its segments",
+      "flags": [
+        "PassOwnership"
+      ],
+      "stability": "experimental",
+      "since": "2022.1.0.wip",
+      "deprecated": null,
+      "examples": [],
+      "source": {
+        "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
+        "line": 752
+      },
+      "contract": {
+        "explicit": true,
+        "selector": "scope:native-codegen",
+        "source": {
+          "path": "Source/Common/Common.h",
+          "line": 15
+        },
+        "notes": ""
+      },
+      "declared_target": "server",
+      "receivers": [
+        "Critter"
+      ],
+      "return": {
+        "type": "MovingContext",
+        "nullable": false
+      },
+      "arguments": [
+        {
+          "name": "hex",
+          "type": "mpos",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "cut",
+          "type": "int32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "endHexOffset",
+          "type": "ipos16",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "maxPathLength",
+          "type": "int32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "speed",
+          "type": "int32",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "excludedHexes",
+          "type": "mpos[]",
+          "nullable": false,
+          "by_reference": false,
+          "default": null
+        },
+        {
+          "name": "gagCallback",
           "type": "callback(bool,Critter,Item)",
           "nullable": false,
           "by_reference": false,
@@ -74255,7 +74346,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 876
+        "line": 885
       },
       "contract": {
         "explicit": true,
@@ -74341,14 +74432,14 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 767
+        "line": 776
       },
       "contract": {
         "explicit": true,
         "selector": "script.method.server.Critter.ReserveMoveDestination",
         "source": {
           "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-          "line": 765
+          "line": 774
         },
         "notes": ""
       },
@@ -74636,7 +74727,7 @@
       "examples": [],
       "source": {
         "path": "Source/Scripting/ServerCritterScriptMethods.cpp",
-        "line": 759
+        "line": 768
       },
       "contract": {
         "explicit": true,

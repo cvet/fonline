@@ -7426,6 +7426,10 @@
           "source_sha256": "f84eb0287f67ea64a1fb9bab4897cbfb8fe78c0fc0034149ac39602c2e48fc2f",
           "translation": "Запускает движение по пути к гексу и возвращает копию нового контекста движения"
         },
+        "/symbols/@id=script.method.server.Critter.MoveToHex%2379813a521f715ca9/description": {
+          "source_sha256": "84ae86558689727b4b1677621d7b0aa20d2794032e02e4cc1530b4f7f3700770",
+          "translation": "Исключённые гексы учитываются только на этом маршруте, в том числе при спрямлении его участков"
+        },
         "/symbols/@id=script.method.server.Critter.MoveToHex%23877a3be2a55ba41a/description": {
           "source_sha256": "78df491c4ab86de006fe8a8e447e82838a11b33cf3c5419431265d28a8056235",
           "translation": "Запускает движение по пути со смещением конечного гекса и возвращает копию нового контекста движения"

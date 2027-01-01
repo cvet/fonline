@@ -621,7 +621,7 @@ FO_SCRIPT_API bool Server_Critter_IsOnline(ptr<Critter> self)
     return !!self->GetPlayer();
 }
 
-static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 end_hex_offset, int32_t max_path_length, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gag_callback_func) -> refcount_ptr<MovingContext>
+static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 end_hex_offset, int32_t max_path_length, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gag_callback_func, const_span<mpos> excluded_hexes = {}) -> refcount_ptr<MovingContext>
 {
     auto engine {self->GetEngine()};
     auto map {self->GetParent<Map>()};
@@ -660,7 +660,7 @@ static auto StartCritterMoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos
         };
     }
 
-    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, GeometryHelper::ClampHexOffset(hex, ipos32(end_hex_offset)), std::move(gag_callback), max_path_length)};
+    auto find_path {engine->MapMngr.FindPath(map, self, self->GetHex(), hex, self->GetMultihex(), cut, GeometryHelper::ClampHexOffset(hex, ipos32(end_hex_offset)), std::move(gag_callback), max_path_length, excluded_hexes)};
 
     if (find_path.Result != FindPathOutput::ResultType::Ok) {
         auto state {MovingState::GenericError};
@@ -744,6 +744,15 @@ FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpo
 FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t maxPathLength, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck)
 {
     auto moving {StartCritterMoveToHex(self, hex, cut, endHexOffset, maxPathLength, speed, std::move(gagCallabck))};
+
+    return moving.release_ownership();
+}
+
+// Exclusions apply to this route alone, including the straightening of its segments
+///@ ExportMethod PassOwnership
+FO_SCRIPT_API ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t maxPathLength, int32_t speed, readonly_vector<mpos> excludedHexes, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback)
+{
+    auto moving {StartCritterMoveToHex(self, hex, cut, endHexOffset, maxPathLength, speed, std::move(gagCallback), excludedHexes)};
 
     return moving.release_ownership();
 }

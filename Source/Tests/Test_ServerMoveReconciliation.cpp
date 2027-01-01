@@ -16,6 +16,7 @@ FO_BEGIN_NAMESPACE
 
 // Move requests go through the export scripts call, because that is where a refused request decides what observers hear
 ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, int32_t speed, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallabck);
+ptr<MovingContext> Server_Critter_MoveToHex(ptr<Critter> self, mpos hex, int32_t cut, ipos16 endHexOffset, int32_t maxPathLength, int32_t speed, readonly_vector<mpos> excludedHexes, ScriptFunc<bool, ptr<Critter>, ptr<Item>> gagCallback);
 FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpos hex, int32_t radius, nptr<ServerEntity> context);
 FO_SCRIPT_API void Server_Player_ReturnFromViewMap(ptr<Player> self);
 FO_SCRIPT_API void Server_Critter_SendOffMapGroupInfo(ptr<Critter> self);
@@ -1293,6 +1294,50 @@ TEST_CASE("ServerCritterMovePositionReconciliation")
         server->SwitchPlayerCritter(player, nullptr);
         cr->UnmarkIsForPlayer();
         server->CrMngr.DestroyCritter(cr);
+        server->MapMngr.DestroyLocation(loc);
+    }
+
+    SECTION("MoveExclusionsBelongToOneRoute")
+    {
+        auto loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        REQUIRE(static_cast<bool>(map));
+
+        auto mover {server->CreateCritter(fn("TestCritter"), false)};
+        mpos start {24, 20};
+        mpos goal {24, 32};
+        mpos middle {24, 26};
+        server->MapMngr.TransferToMap(mover, map, start, mdir {}, std::nullopt);
+
+        auto ctx {server->RequireCurrentSyncContext()};
+        small_vector<ptr<ServerEntity>, 3> sync_entities {mover, map, loc};
+        ctx->SyncEntities(sync_entities);
+
+        auto request {[&](int32_t cut, readonly_vector<mpos> excluded) {
+            return refcount_ptr<MovingContext>::from_adopted_ref(Server_Critter_MoveToHex(mover, goal, cut, {}, 0, 1, excluded, {}).get());
+        }};
+
+        auto around {request(0, {middle, middle})};
+        REQUIRE_FALSE(around->IsCompleted());
+        CHECK(around->GetEndHex() == goal);
+        CHECK_FALSE(vec_exists(around->EvaluatePathHexes(start), middle));
+
+        auto near_goal {request(1, {goal})};
+        REQUIRE_FALSE(near_goal->IsCompleted());
+        CHECK(GeometryHelper::GetDistance(near_goal->GetEndHex(), goal) == 1);
+
+        auto blocked {request(0, {goal})};
+        REQUIRE(blocked->IsCompleted());
+        CHECK(blocked->GetCompleteReason() == MovingState::Deadlock);
+        CHECK_FALSE(mover->IsMoving());
+        CHECK(map->IsHexMovable(goal));
+
+        auto direct {request(0, {})};
+        REQUIRE_FALSE(direct->IsCompleted());
+        CHECK(vec_exists(direct->EvaluatePathHexes(start), middle));
+
+        server->StopCritterMoving(mover);
+        server->CrMngr.DestroyCritter(mover);
         server->MapMngr.DestroyLocation(loc);
     }
 

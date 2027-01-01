@@ -497,7 +497,18 @@ class DocumentationApiModelTests(unittest.TestCase):
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
         self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 22)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2558)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2559)
+        restricted_move = next(
+            symbol for symbol in model["symbols"]
+            if symbol["id"] == "script.method.server.Critter.MoveToHex#79813a521f715ca9"
+        )
+        self.assertEqual(restricted_move["runtime_sides"], ["server"])
+        self.assertEqual(
+            restricted_move["signature"],
+            "MovingContext Critter.MoveToHex(mpos hex, int32 cut, ipos16 endHexOffset, int32 maxPathLength, "
+            "int32 speed, mpos[] excludedHexes, callback(bool,Critter,Item) gagCallback)",
+        )
+        self.assertIn("PassOwnership", restricted_move["flags"])
         direct_hold = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.client.Critter.HoldDirectMove"
@@ -529,7 +540,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2557, "internal": 1},
+            {"experimental": 2558, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]

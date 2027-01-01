@@ -16,6 +16,19 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Added
 
+- Server scripts can pass a list of hexes to exclude from a single `Critter.MoveToHex` request. Path search and segment straightening both respect the list.
+
+### Migration
+
+- **Scope.** This overload extends the server script API from `2027.1.3-dev`. Existing calls keep their behavior. The list is local to the search and changes no map data, saved state or network message.
+- **Steps.** Regenerate the script bindings, rebuild the server and bake scripts together. To use the overload, pass `excludedHexes` after `speed` and before `gagCallback` in the form that takes `maxPathLength`.
+- **Rollback.** Remove calls to the new overload before restoring the previous Engine, bindings and bake together.
+- **Acceptance.** Run `ServerCritterMovePositionReconciliation`. A path goes around an excluded hex, can stop next to an excluded destination when the cut permits it and fails when the destination itself is required. A later unrestricted request takes the direct path.
+
+## 2027.1.3-dev - 2027-01-02
+
+### Added
+
 - The `entity-lifetime` audit proves at build time that native server code uses an entity only under a lock that covers it and only while the entity is not destroyed, and that an entity whose destruction has begun gets nothing new. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this`. It follows every path through the server and the native code of the project. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. It has no baseline file: comments and marks in the code say what it has to accept. The rules and the marks (`FO_LTA_RUNS_SCRIPTS`, `FO_LTA_PROVIDES_COVER`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
 - The same audit derives `FO_LTA_REQUIRES_COVER` and `FO_LTA_PROVIDES_COVER` of the server script exports from the code. 79 parameters now carry the first mark instead of three, for example both critters of `Game.GetDistance` and the entity of every `Game.Destroy*` function. The generated accessors of entity holder entries declare that the records they return are covered.
 - The managed cover analyzer keeps the cover of a collection through `Where`, `First`, `OrderBy`, `ToList` and similar operators, through `Find` and `FindAll` of `List<T>`, and through collection literals. It no longer reports an entity that is set to `null` beside the `await` that lost its cover.

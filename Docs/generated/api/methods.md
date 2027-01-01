@@ -2371,6 +2371,9 @@ Continue with the [canonical reference](../../en/reference/script-api/methods.md
 <a id="symbol-script-method-server-critter-movetohex-59785332969dbd15-a14f3e1e0b"></a>
 - [`symbol-script-method-server-critter-movetohex-59785332969dbd15-a14f3e1e0b`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-movetohex-59785332969dbd15-a14f3e1e0b)
 
+<a id="symbol-script-method-server-critter-movetohex-79813a521f715ca9-d4bb8fde2d"></a>
+- [`symbol-script-method-server-critter-movetohex-79813a521f715ca9-d4bb8fde2d`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-movetohex-79813a521f715ca9-d4bb8fde2d)
+
 <a id="symbol-script-method-server-critter-movetohex-877a3be2a55ba41a-db78ca56ec"></a>
 - [`symbol-script-method-server-critter-movetohex-877a3be2a55ba41a-db78ca56ec`](../../en/reference/script-api/methods.md#symbol-script-method-server-critter-movetohex-877a3be2a55ba41a-db78ca56ec)
 

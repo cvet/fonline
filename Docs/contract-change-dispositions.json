@@ -255,6 +255,18 @@
     },
     {
       "domain": "api",
+      "change_id": "api-change.model-scope.9880dc8f75b18147",
+      "baseline_contract_sha256": "32ff870a73e45f05c4852d108d5c834a71f6b9a78948a1b2912799f50a34df59",
+      "current_contract_sha256": "7e3280416c893b1a35d64d0315ee17ec0adda6a6d5f8c47b8117eacc0514c5b5",
+      "classification": "breaking",
+      "rationale": "One server Critter.MoveToHex overload extends the native-codegen inventory from 2558 to 2559 symbols. Excluding hexes during the search keeps the route off those hexes even when straightened. The map stays available to other movers.",
+      "migration": "Regenerate the API model and script bindings, then rebuild and bake together. Scripts that need a restricted route pass excludedHexes between speed and gagCallback in the overload with maxPathLength.",
+      "release_note": "Docs/en/reference/changelog.md and Docs/ru/reference/changelog.md describe the route exclusion list and its use in 2027.1.4-dev.",
+      "compatibility": "Strict API inventory consumers must adopt the new count and digest. All previous overloads and IDs remain. The server keeps exclusions local to one request. The network protocol and saved data formats are unchanged.",
+      "owner": "native-api"
+    },
+    {
+      "domain": "api",
       "change_id": "api-change.model-scope.a5b62d24aeeb5e29",
       "baseline_contract_sha256": "315e1d5e969d4e87938a9fe11cf5095081823dd4514f9eb4744260113b911618",
       "current_contract_sha256": "fe69768fc06e5ca8187a55832b50b0409e0030545b4cf97ffce839383f6c090b",

@@ -1286,7 +1286,7 @@ auto MapManager::TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, 
     return output;
 }
 
-auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset, function<bool(ptr<const Item>)> gag_callback, int32_t max_length) const -> FindPathOutput
+auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset, function<bool(ptr<const Item>)> gag_callback, int32_t max_length, const_span<mpos> excluded_hexes) const -> FindPathOutput
 {
     FO_VERIFY_AND_THROW(max_length >= 0, "Path search length limit must not be negative", max_length);
 
@@ -1319,7 +1319,21 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
     settings.Multihex = multihex;
     settings.FreeMovement = _engine->Settings->Movement.FreeMovement;
 
+    unordered_set<mpos> excluded {};
+
+    if (!excluded_hexes.empty()) {
+        excluded.reserve(excluded_hexes.size());
+
+        for (mpos hex : excluded_hexes) {
+            excluded.emplace(hex);
+        }
+    }
+
     settings.CheckHex = [&](mpos hex) -> HexBlockResult {
+        if (!excluded.empty() && excluded.contains(hex)) {
+            return HexBlockResult::Blocked;
+        }
+
         if (!map->IsHexMovable(hex)) {
             if (map->CheckGagItem(hex, gag_callback)) {
                 return HexBlockResult::DeferGag;
