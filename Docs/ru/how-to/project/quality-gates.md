@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 ---
 
 # Поддержание здоровья игрового проекта: форматирование, анализ и проверки
-<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"cc9b2547baf2e7c96d1721cb8cc987bda8a0ba0933373d021d0d7642daa409fa"} -->
+<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"e1878607d0539993b7fc8cc8537ad08cca13a6ce5a88f6bc8d0432d56b496475"} -->
 Руководство разделяет то, что встраивающий игровой проект получает от движка без
 какой-либо работы, и то, что проект должен добавить сам. Оно описывает
 дисциплину, благодаря которой эти проверки остаются осмысленными: предупреждения

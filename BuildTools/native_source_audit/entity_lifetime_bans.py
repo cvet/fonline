@@ -34,6 +34,7 @@ ENTITY_CLASSES = {"Entity", "ServerEntity", "Critter", UNRESOLVED}
 LINK = "link"  # Source of a field that joins a player and a critter
 STATIC_MAP = "StaticMap"  # Its own functions are judged where somebody calls them: a map that nobody else knows yet may be filled
 STATIC_PLACES = CONTAINERS | KEEPING_HANDLES | BORROWING_HANDLES | {STATIC_MAP}
+CASTS = {"cast_from_void"}  # They only tell what an address leads to, so whoever writes through the result answers for that
 STARTERS = {("work_thread", "add_job"), ("WorkerPool", "Submit"), ("fo", "run_thread"), ("Application", "RunMainLoop")}
 # Who has to ask before a change: the function itself, nobody below a ban of its own, or one of its callbacks by the key of the lambda
 ITSELF, NOBODY, STARTED = "itself", "nobody", "started"
@@ -379,10 +380,10 @@ class _Body:
     def _names_statics(self, call: tuple, place) -> bool:
         """Whether a call changes a static map, or a list or a handle that leads to static items."""
 
-        _kind, usr, _name, parent, target = call[:5]
+        _kind, usr, name, parent, target = call[:5]
 
         # A literal is no place, and an object has functions of its own for its changes
-        if self.function["parent"] == STATIC_MAP or place is None or (place[0] == "member" and place[4] in OBJECTS):
+        if self.function["parent"] == STATIC_MAP or name in CASTS or place is None or (place[0] == "member" and place[4] in OBJECTS):
             return False
         if place is target:
             owner = usr.partition("@F@")[0]

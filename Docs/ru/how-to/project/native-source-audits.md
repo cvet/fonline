@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/native-source-audits.html
 ---
 
 # Аудит правил нативного кода в игровом проекте
-<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"5092c67399130f57a03bfdf4e5d696dd6f028edfaa1c94ef2a87a85ca4c64041"} -->
+<!-- docs-translation: {"document_id":"project-native-source-audits","locale":"ru","source_path":"Docs/en/how-to/project/native-source-audits.md","source_sha256":"214a34c0f76ea3f9f3b7bfde66f20923f9e4faffd21884a9bde319a0a30f4a3d"} -->
 `BuildTools/native_source_audit.py` проверяет нативные исходники C++ на соответствие контрактам кода движка для выделения памяти, умных указателей, локальных переменных и времени жизни серверных сущностей. Движок запускает его на собственном `Source/` с baseline, которым владеет движок; игровой проект запускает ту же команду на своих каталогах нативных расширений со своими областями проверки и своим baseline и держит у себя только тонкую обёртку. На странице описаны команды, форматы конфигурации и baseline, а также расширение аудитов в проекте без их копирования.
 
 ## Проверенные исходные пути

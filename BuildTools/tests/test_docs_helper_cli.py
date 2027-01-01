@@ -118,7 +118,7 @@ class DocumentationHelperCliTests(unittest.TestCase):
             "helper_count": 28,
             "command_count": 36,
             "global_argument_count": 175,
-            "command_argument_count": 209,
+            "command_argument_count": 206,
         })
         self.assertEqual(model["helpers"][0]["id"], "helper-cli.codegen")
         self.assertEqual(model["helpers"][-1]["id"], "helper-cli.mechanics-recipes")

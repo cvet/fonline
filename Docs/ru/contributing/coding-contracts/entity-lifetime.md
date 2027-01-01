@@ -7,7 +7,7 @@ permalink: /Docs/ru/contributing/coding-contracts/entity-lifetime.html
 ---
 
 # Время жизни и покрытие сущностей
-<!-- docs-translation: {"document_id":"entity-lifetime","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/entity-lifetime.md","source_sha256":"727d341fe93b3e76869ab9569eb2994579570ce9ee4fc1a40ce8dadeb053c12c"} -->
+<!-- docs-translation: {"document_id":"entity-lifetime","locale":"ru","source_path":"Docs/en/contributing/coding-contracts/entity-lifetime.md","source_sha256":"8504b47376d0838e6f5ab057888f792ed8bdae4c717a828a2fe3ecb50e8d7436"} -->
 Серверный код может пользоваться сущностью, только пока его поток держит блокировку, которая её покрывает, и только пока
 сущность жива. Скрипт способен отнять и то и другое: его обработчик может уничтожить любую покрытую им сущность, а пока
 поток ждёт блокировок, другие потоки могут переместить сущности. Аудит `entity-lifetime` по исходному тексту доказывает, что

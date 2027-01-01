@@ -5,7 +5,7 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"7a0901c5f43982b199f3755c852546b4c5bb990bcebf53a597b1da54a572ddd5"} -->
+<!-- docs-translation: {"document_id":"generated-helper-cli-commands","locale":"ru","source_path":"Docs/en/reference/helper-cli/commands.md","source_sha256":"60f4c5f46562a552dddef163e137cfa79bcebba189b6405c46e06738c855a93e"} -->
 
 # Команды вспомогательных CLI
 
@@ -1210,7 +1210,7 @@ options:
 usage: native_source_audit.py [-h] AUDIT ...
 
 Audit native C++ sources against the Engine coding contracts. Each audit scans --scope paths below --root (default: the Engine Source directory), applies the Engine-owned baseline plus project baselines, and fails on remaining findings or
-on stale baseline rows. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.
+on stale baseline rows; entity-lifetime has no baseline. Exit codes: 0 passed or skipped, 1 findings or stale baseline rows, 2 invalid invocation, configuration, baseline or tool failure.
 
 positional arguments:
   AUDIT
@@ -1609,9 +1609,8 @@ options:
 Stable ID: `helper-cli.native-source-audit.command.entity-lifetime`
 
 ```text
-usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--baseline BASELINE] [--no-engine-baseline] [--report REPORT] [--emit-baseline EMIT_BASELINE]
-                                              [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE] [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check]
-                                              [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]
+usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--report REPORT] [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE]
+                                              [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check] [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]
 ```
 
 | Стабильный ID | Аргумент | Вид | Обязателен | Значения | Варианты | По умолчанию | Описание |
@@ -1620,17 +1619,14 @@ usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE]
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-scope-f3d0846136"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.scope</code> | <code>--scope</code> | <code>option</code> | нет | <code>1</code> | - | - | Проверяемый файл или каталог относительно --root; можно повторять (по умолчанию области из конфигурации, иначе каталог Source движка). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-exclude-c300b63ce9"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.exclude</code> | <code>--exclude</code> | <code>option</code> | нет | <code>1</code> | - | - | Шаблон fnmatch для пропускаемых путей относительно корня; шаблон, оканчивающийся на /, пропускает поддерево; можно повторять. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.config</code> | <code>--config</code> | <code>option</code> | нет | <code>1</code> | - | - | JSON-конфигурация с областями проверки, шаблонами исключений, baseline и параметрами аудита; путь задаётся относительно --root. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.baseline</code> | <code>--baseline</code> | <code>option</code> | нет | <code>1</code> | - | - | Дополнительный проектный baseline TSV с путями относительно корня; можно повторять. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.no_engine_baseline</code> | <code>--no-engine-baseline</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Не применять BuildTools/audit_baselines/&lt;audit&gt;.tsv из Engine. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.report</code> | <code>--report</code> | <code>option</code> | нет | <code>1</code> | - | - | Записать оставшиеся находки и устаревшие строки baseline в TSV. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.emit_baseline</code> | <code>--emit-baseline</code> | <code>option</code> | нет | <code>1</code> | - | - | Записать строки-кандидаты baseline (с пустым столбцом причины) для оставшихся находок. |
+| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.report</code> | <code>--report</code> | <code>option</code> | нет | <code>1</code> | - | - | Записать находки в TSV. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.max_printed</code> | <code>--max-printed</code> | <code>option</code> | нет | <code>1</code> | - | <code>50</code> | Максимальное число находок, выводимых в stdout; 0 выводит все (по умолчанию 50). |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-engine-root-d3b2eb15d3"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.engine_root</code> | <code>--engine-root</code> | <code>option</code> | нет | <code>1</code> | - | - | Checkout Engine, чьи правила Source и BuildTools/audit_baselines применяются (по умолчанию Engine, содержащий этот инструмент). |
+| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-engine-root-d3b2eb15d3"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.engine_root</code> | <code>--engine-root</code> | <code>option</code> | нет | <code>1</code> | - | - | Checkout Engine, чьи правила Source применяются (по умолчанию Engine, содержащий этот инструмент). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-compilation-database-27cc015076"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.compilation_database</code> | <code>--compilation-database</code> | <code>option</code> | нет | <code>1</code> | - | - | Каталог с compile_commands.json или проектами Visual Studio (по умолчанию compilation_database из конфигурации). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-libclang-95585155f1"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.libclang</code> | <code>--libclang</code> | <code>option</code> | нет | <code>1</code> | - | - | Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-require-tooling-2916b6e257"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling</code> | <code>--require-tooling</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-mode-3280508f25"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.mode</code> | <code>--mode</code> | <code>option</code> | нет | <code>1</code> | <code>check</code>, <code>report</code>, <code>apply</code> | <code>check</code> | check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS. |
-| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.self_check</code> | <code>--self-check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файлы --report и --emit-baseline получают суффикс -self-check. |
+| <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-self-check-dc6c395589"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.self_check</code> | <code>--self-check</code> | <code>option</code> | нет | <code>0</code> | - | <code>false</code> | Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файл --report получает суффикс -self-check. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-unit-pattern-920513d8c8"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern</code> | <code>--unit-pattern</code> | <code>option</code> | нет | <code>1</code> | - | - | Читать только файлы, чей отображаемый путь соответствует этому регулярному выражению; остальные файлы заменяют объявленные отметки. |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-jobs-13095ee28d"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.jobs</code> | <code>--jobs</code> | <code>option</code> | нет | <code>1</code> | - | <code>4</code> | Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4). |
 | <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-timeout-b7c5e37053"></a><code>helper-cli.native-source-audit.command.entity-lifetime.argument.timeout</code> | <code>--timeout</code> | <code>option</code> | нет | <code>1</code> | - | <code>900</code> | Число секунд на один файл (по умолчанию 900). |
@@ -1638,9 +1634,8 @@ usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE]
 #### Точный вывод `--help`
 
 ```text
-usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--baseline BASELINE] [--no-engine-baseline] [--report REPORT] [--emit-baseline EMIT_BASELINE]
-                                              [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE] [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check]
-                                              [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]
+usage: native_source_audit.py entity-lifetime [-h] [--root ROOT] [--scope SCOPE] [--exclude EXCLUDE] [--config CONFIG] [--report REPORT] [--max-printed MAX_PRINTED] [--engine-root ENGINE_ROOT] [--compilation-database COMPILATION_DATABASE]
+                                              [--libclang LIBCLANG] [--require-tooling] [--mode {check,report,apply}] [--self-check] [--unit-pattern UNIT_PATTERN] [--jobs JOBS] [--timeout TIMEOUT]
 
 Parse the sources that handle server entities with libclang and report every place where no lock is proved for the data of an entity, or where scripts may have ended it.
 
@@ -1650,22 +1645,18 @@ options:
   --scope SCOPE         File or directory to audit, relative to --root; repeatable (default: config scopes, else the Engine Source directory).
   --exclude EXCLUDE     fnmatch pattern of root-relative paths to skip; a pattern ending in / skips a subtree; repeatable.
   --config CONFIG       JSON configuration with scopes, exclude patterns, baselines and audit options; relative to --root.
-  --baseline BASELINE   Additional project baseline TSV with root-relative paths; repeatable.
-  --no-engine-baseline  Do not apply BuildTools/audit_baselines/<audit>.tsv from the Engine.
-  --report REPORT       Write remaining findings and stale baseline rows as TSV.
-  --emit-baseline EMIT_BASELINE
-                        Write candidate baseline rows (empty reason column) for the remaining findings.
+  --report REPORT       Write findings as TSV.
   --max-printed MAX_PRINTED
                         Maximum findings printed to stdout; 0 prints all (default: 50).
   --engine-root ENGINE_ROOT
-                        Engine checkout whose Source rules and BuildTools/audit_baselines apply (default: the Engine containing this tool).
+                        Engine checkout whose Source rules apply (default: the Engine containing this tool).
   --compilation-database COMPILATION_DATABASE
                         Directory with compile_commands.json or Visual Studio projects (default: config compilation_database).
   --libclang LIBCLANG   libclang shared library (default: FO_LIBCLANG, then the installed LLVM).
   --require-tooling     Fail with exit code 2 instead of skipping when libclang, its Python bindings or the compile commands are missing.
   --mode {check,report,apply}
                         check fails on findings; report never fails; apply writes and removes FO_LTA_RUNS_SCRIPTS.
-  --self-check          Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report and --emit-baseline files get the suffix -self-check.
+  --self-check          Also remove the locks of entities and the checks for ended ones, one at a time, and report those that no proof misses; its --report file gets the suffix -self-check.
   --unit-pattern UNIT_PATTERN
                         Only read files whose display path matches this regex; the declared marks stand in for the other files.
   --jobs JOBS           Files parsed in parallel, up to 700 MB each (default: 4).

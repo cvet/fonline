@@ -14828,6 +14828,10 @@
           "source_sha256": "d06dbd4645532a528023df58be4e152883423543263aea5a5c5bdeb3bb04582e",
           "translation": "Каталог с compile_commands.json или проектами Visual Studio (по умолчанию compilation_database из конфигурации)."
         },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.engine_root/description": {
+          "source_sha256": "e9171b146419e2a45e6fa6d0a38447a457e2115db97edc515a3def466cd1d6d9",
+          "translation": "Checkout Engine, чьи правила Source применяются (по умолчанию Engine, содержащий этот инструмент)."
+        },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.jobs/description": {
           "source_sha256": "05755c28576ad867333da79643fcc33c8c20f952e5d135b82db5ffce8db98f57",
           "translation": "Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4)."
@@ -14840,13 +14844,17 @@
           "source_sha256": "6447ab0937f842d3243c6cb9b01ea218dda2c117991a4a4f6858ceb27874d7e9",
           "translation": "check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS."
         },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.report/description": {
+          "source_sha256": "8503cfa7377c60c8cd7429e718882a49785687a6ad86b1dedd4a217a4cdc2583",
+          "translation": "Записать находки в TSV."
+        },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling/description": {
           "source_sha256": "c99379dd3d8f49ac365a60568ddc63bc60983b14b44cf241a31fa00b4629fc68",
           "translation": "Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции."
         },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.self_check/description": {
-          "source_sha256": "88aa75b70eef1c79fb23f7a4a4e560bb86779fc33b0f1862d43750b7d653999a",
-          "translation": "Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файлы --report и --emit-baseline получают суффикс -self-check."
+          "source_sha256": "4a70b51acb672e4fa902b9339736a86689e8258ee89f3ddeb8503cd51fee902c",
+          "translation": "Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файл --report получает суффикс -self-check."
         },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.timeout/description": {
           "source_sha256": "0ae97d4e13ae611279d0eddd0a5c65cc34b9858e407aa35c33d55bc8400e34fc",

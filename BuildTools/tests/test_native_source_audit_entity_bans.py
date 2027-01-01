@@ -86,6 +86,7 @@ void TakeUnread(ptr<Item> item);
 
 ASK = "WorldChangeBan::VerifyInactive();"
 PUT = "Bag::Put -> ServerEntity::SetParent"
+CAST = "template<typename T> T cast_from_void(void* value) { return static_cast<T>(value); }\ninline function<void(void*)> Bridge {};\n"
 MOVED = "ptr<Bag> self, ptr<Item> item"
 HANDLER = "[bag](ptr<Item> item) FO_DEFERRED { bag->Put(item); }"
 JOB = "[bag, item]() FO_DEFERRED { bag->Put(item); }"
@@ -141,6 +142,8 @@ CASES = [
      "FO_SCRIPT_API void Job(ptr<Land> self) { Filler filler {self->_shown}; }", "_shown"),
     ("static_list_by_address", "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<ptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
     ("static_list_that_no_object_has", "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<const StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", ""),
+    ("static_list_by_cast", CAST + "static void Native(void* list) { cast_from_void<vector<ptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
+    ("static_list_that_no_object_has_by_cast", CAST + "static void Native(void* list) { cast_from_void<vector<nptr<const StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", ""),
     ("static_list_of_a_template", "template<typename T> class Shelf { public: vector<nptr<T>> _rows {}; };\nclass Yard : public ServerEntity { public: Shelf<StaticItem> _shelf {}; };\n"
      "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
     ("static_list_of_a_program", "static vector<nptr<StaticItem>> All {};\ninline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),

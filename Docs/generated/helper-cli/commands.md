@@ -1076,17 +1076,8 @@ Continue with the [canonical reference](../../en/reference/helper-cli/commands.m
 <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea"></a>
 - [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-config-9f104fd1ea)
 
-<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3"></a>
-- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-baseline-6ead733ec3)
-
-<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a"></a>
-- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-no-engine-baseline-008682be4a)
-
 <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d"></a>
 - [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-report-3f76578d8d)
-
-<a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809"></a>
-- [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-emit-baseline-fe98f05809)
 
 <a id="entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69"></a>
 - [`entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69`](../../en/reference/helper-cli/commands.md#entry-helper-cli-native-source-audit-command-entity-lifetime-argument-max-printed-1aabdcce69)
