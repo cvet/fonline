@@ -475,7 +475,8 @@ private:
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
     auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority);
+    // Makes every step due by then, or a single one of them. Returns whether the critter has gone on and steps may be left
+    auto ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, bool single_step, const function<bool()>& validate_authority) -> bool;
     void RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr);
     void RefuseUnauthorizedOrder(PlayerMovementAuthority& authority);
     auto TurnCritterByPlayer(string_view request_name, PlayerMovementAuthority& authority, mdir dir) -> bool;

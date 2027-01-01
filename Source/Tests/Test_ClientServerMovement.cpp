@@ -153,7 +153,7 @@ public:
         _serverSettings {MakeWalkServerSettings(_port)},
         _walkerSettings {MakeWalkClientSettings(_port, link_lag)},
         _watcherSettings {MakeWalkClientSettings(_port, link_lag)},
-        _server {MakeServerEngine(_serverSettings, [this](ServerHooks& hooks) { hooks.SetViewMapCritterVisibility("MovementSession", [this](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return _mapViewsShowCritters.load() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; }); })},
+        _server {MakeServerEngine(_serverSettings, [this](ServerHooks& hooks) { SetSightHooks(hooks); })},
         _walker {TestClientServerIntegration::MakeClientEngine(_walkerSettings)},
         _watcher {TestClientServerIntegration::MakeClientEngine(_watcherSettings)}
     {
@@ -303,6 +303,8 @@ public:
     void RefuseNextMove() { _refusedMoves.fetch_add(1); }
     // Whether a player who only looks at a map sees the critters there. A view already open asks when it is refreshed
     void ShowCrittersOnMapViews(bool shown) { _mapViewsShowCritters.store(shown); }
+    // How far everybody sees critters and items. It counts from the next look on
+    void LimitSight(int32_t range) { _sightRange.store(range); }
 
     // From here on every step back against the direction counts as a setback
     void FollowWay(hdir dir)
@@ -440,6 +442,15 @@ public:
     }
 
 private:
+    void SetSightHooks(ServerHooks& hooks)
+    {
+        hooks.SetCritterVisibility("MovementSession", [this](ptr<const Map>, ptr<const Critter> observer, ptr<const Critter> target) { return IsInSight(observer, target->GetHex()) ? CritterVisibilityMode::Full : CritterVisibilityMode::None; });
+        hooks.SetItemVisibility("MovementSession", [this](ptr<const Map>, ptr<const Critter> observer, ptr<const Item> item) { return IsInSight(observer, item->GetHex()); });
+        hooks.SetViewMapCritterVisibility("MovementSession", [this](ptr<const Map>, nptr<const Entity>, mpos, ptr<const Critter>) { return _mapViewsShowCritters.load() ? CritterVisibilityMode::Full : CritterVisibilityMode::None; });
+    }
+
+    auto IsInSight(ptr<const Critter> observer, mpos hex) const -> bool { return GeometryHelper::GetDistance(observer->GetHex(), hex) <= _sightRange.load(); }
+
     auto GetWalkerView() -> ptr<CritterHexView>
     {
         auto view {FindMapCritter(_walker, _walkerId)};
@@ -602,6 +613,7 @@ private:
     GlobalSettings _walkerSettings;
     GlobalSettings _watcherSettings;
     std::atomic_bool _mapViewsShowCritters {true};
+    std::atomic_int32_t _sightRange {std::numeric_limits<int32_t>::max()};
     refcount_ptr<ServerEngine> _server;
     refcount_ptr<ClientEngine> _walker;
     refcount_ptr<ClientEngine> _watcher;
@@ -1297,6 +1309,52 @@ TEST_CASE("WatcherSeesTheWalkInAnyOrderOfMessages", "[network][movement]")
         CHECK(session.GetWalkerHex() == clicked_hex);
     }
 
+    SECTION("MovedOutOfSightOnTheMap")
+    {
+        constexpr mpos far_hex {45, 35};
+        constexpr mpos middle_hex {35, 35};
+        constexpr int32_t sight_range {22};
+        ident_t bystander_id {};
+        ident_t item_by_walker_id {};
+        ident_t item_in_middle_id {};
+        session.LimitSight(sight_range);
+        session.RunOnServer([&](ptr<ServerEngine> server, ptr<Critter> walker, ptr<Critter>) {
+            auto map {server->EntityMngr.GetMap(walker->GetMapId())};
+            FO_VERIFY_AND_THROW(map, "The walker stands on no map");
+            auto bystander {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+            server->MapMngr.TransferToMap(bystander, map, middle_hex, mdir {}, std::nullopt);
+            bystander_id = bystander->GetId();
+            hstring item_pid {server->Hashes.to_hashed_string("UnitTestSharedItem")};
+            item_by_walker_id = server->ItemMngr.CreateItemOnHex(map, WALKER_START_HEX, mdir {}, item_pid, nullptr)->GetId();
+            item_in_middle_id = server->ItemMngr.CreateItemOnHex(map, middle_hex, mdir {}, item_pid, nullptr)->GetId();
+        });
+
+        auto has_critter {[&](ident_t cr_id) -> bool { return !!FindMapCritter(session.GetWatcherClient(), cr_id); }};
+        auto has_item {[&](ident_t item_id) -> bool {
+            auto map {session.GetWatcherClient()->GetCurMap()};
+            return map && map->GetItem(item_id);
+        }};
+        auto move_watcher {[&](mpos hex) { session.RunOnServer([hex](ptr<ServerEngine> server, ptr<Critter>, ptr<Critter> watcher) { server->MapMngr.TransferToMap(watcher, server->EntityMngr.GetMap(watcher->GetMapId()), hex, mdir {}, std::nullopt); }); }};
+        REQUIRE(session.PumpUntil([&]() { return session.IsWatcherSeeing() && has_critter(bystander_id) && has_item(item_by_walker_id) && has_item(item_in_middle_id); }));
+
+        mpos clicked_hex {ShiftHex(WALKER_START_HEX, hdir::West, 12)};
+        session.Click(clicked_hex);
+        session.PumpFor(std::chrono::milliseconds {200});
+        move_watcher(far_hex);
+
+        // Only what the new place does not show is gone
+        CHECK(session.PumpUntil([&]() { return !session.IsWatcherSeeing() && !has_item(item_by_walker_id); }));
+        CHECK(has_critter(bystander_id));
+        CHECK(has_item(item_in_middle_id));
+
+        move_watcher(WATCHER_START_HEX);
+        REQUIRE(session.PumpUntil([&]() { return session.IsWatcherSeeing() && has_item(item_by_walker_id); }));
+        CHECK(has_critter(bystander_id));
+        CHECK(has_item(item_in_middle_id));
+        session.RequireSameRestingPlace();
+        CHECK(session.GetWalkerHex() == clicked_hex);
+    }
+
     SECTION("ARiderStaysOnTheWalker")
     {
         ident_t rider_id {};
@@ -1669,6 +1727,88 @@ TEST_CASE("RouteAPlayerSeesGoesAheadOfOlderWork", "[network][movement]")
         // What nobody sees leaves the older work its turn
         CHECK(work_before_step.load() >= work_count - 1);
     }
+
+    session.Finish();
+}
+
+// A critter behind its plan by the whole way makes it up while other work waits for its turn
+TEST_CASE("OverdueRouteNobodySeesTakesTurnsWithOtherWork", "[network][movement]")
+{
+    constexpr int32_t way_steps {20};
+    bool seen {GENERATE(false, true)};
+    CAPTURE(seen);
+
+    // Written by the server's worker, so they outlive the session
+    std::atomic_int32_t route_steps {0};
+    std::atomic_int32_t finished_work {0};
+    vector<int32_t> steps_before_work(numeric_cast<size_t>(way_steps));
+    function<void()> work {};
+    ident_t npc_id {};
+
+    MovementSession session {0};
+    session.Start();
+
+    session.RunOnServer([&](ptr<ServerEngine> server, ptr<Critter>, ptr<Critter> watcher) {
+        auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("UnitTestSharedLocation"), vector<hstring> {server->Hashes.to_hashed_string("UnitTestSharedMap")})};
+        auto map {loc->GetMapByIndex(0)};
+        auto npc {server->CreateCritter(server->Hashes.to_hashed_string("UnitTestSharedCritter"), false)};
+        npc_id = npc->GetId();
+        server->MapMngr.TransferToMap(npc, map, WALKER_START_HEX, mdir {}, std::nullopt);
+
+        if (seen) {
+            server->MapMngr.TransferToMap(watcher, map, WATCHER_START_HEX, mdir {}, std::nullopt);
+        }
+
+        Entity::EventCallbackData moved {};
+        moved.Callback = [&route_steps, npc_id](FuncCallData& call) {
+            nptr<Entity> entity {*cast_from_void<Entity**>(call.ArgsData[0])};
+
+            if (entity.dyn_cast<Critter>()->GetId() == npc_id) {
+                route_steps.fetch_add(1);
+            }
+
+            return Entity::EventResult::ContinueChain;
+        };
+        moved.SubscriptionPtr = reinterpret_cast<uintptr_t>(&route_steps);
+        server->OnCritterMoved.Subscribe(std::move(moved));
+
+        // Every piece of work calls for the next one, which takes its place behind the route then
+        work = [&, server]() mutable {
+            int32_t work_index {finished_work.load()};
+            steps_before_work[numeric_cast<size_t>(work_index)] = route_steps.load();
+
+            if (work_index + 1 < way_steps) {
+                server->ScheduleDelayedCallback(timespan::zero, [&work] { work(); });
+            }
+
+            finished_work.store(work_index + 1);
+        };
+
+        server->StartCritterMoving(npc, WALK_SPEED, vector<mdir>(numeric_cast<size_t>(way_steps), mdir {hdir::West}), vector<uint16_t> {numeric_cast<uint16_t>(way_steps)}, ipos16 {}, nullptr, std::chrono::minutes {1});
+        FO_VERIFY_AND_THROW(npc->HasMovementObservers() == seen, "The route begins with the wrong watchers");
+        server->ScheduleDelayedCallback(timespan::zero, [&work] { work(); });
+    });
+
+    REQUIRE(session.PumpUntil([&]() { return finished_work.load() == way_steps && route_steps.load() == way_steps; }));
+
+    vector<int32_t> expected_steps(numeric_cast<size_t>(way_steps), way_steps);
+
+    if (!seen) {
+        std::iota(expected_steps.begin(), expected_steps.end(), 1);
+    }
+
+    CHECK(steps_before_work == expected_steps);
+
+    mpos last_hex {};
+    bool still_moving {};
+    session.RunOnServer([&](ptr<ServerEngine> server, ptr<Critter>, ptr<Critter>) {
+        auto npc {server->EntityMngr.GetCritter(npc_id)};
+        FO_VERIFY_AND_THROW(npc, "The critter of the route is gone");
+        last_hex = npc->GetHex();
+        still_moving = npc->IsMoving();
+    });
+    CHECK(last_hex == ShiftHex(WALKER_START_HEX, hdir::West, numeric_cast<size_t>(way_steps)));
+    CHECK_FALSE(still_moving);
 
     session.Finish();
 }
