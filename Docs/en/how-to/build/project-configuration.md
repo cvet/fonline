@@ -263,8 +263,6 @@ SetOptionValues(
 
 Server requires Memory; Baker requires PNG/TGA/FOFRM and libpng, plus WAV/Ogg and Vorbis/Ogg for audio. Embedded/APK keep minizip with external ZIP OFF. Clients read baked sprites and Vorbis audio without source importers/database drivers.
 
-Retired `FO_DISABLE_MONGO`/`FO_DISABLE_SQLITE` inputs fail; clear their cache/environment and choose positive options.
-
 `SetOptionValues` and `SetOption` refuse an `FO_` name that is not a declared option, so a misspelled component stops configure in the Init stage instead of leaving the component OFF:
 
 ```text

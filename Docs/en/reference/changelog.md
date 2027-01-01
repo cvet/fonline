@@ -12,7 +12,25 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-31
+## Current - 2027-01-01
+
+### Removed
+
+- Compatibility that was dated to the end of 2026 is gone, as its markers require:
+  - `PreChannelClient`: the server no longer answers a client from before the secure channel with an "updater outdated" message. Its plaintext stream is rejected without an answer, like any other malformed input.
+  - `FofrmLegacyDescriptor`, `FofrmLegacyMotionKeys` and `FofrmWholeCollectionSource`: old FOFRM names still fail the bake, now with the general message about unsupported sections and keys instead of a hint about the replacement.
+  - `RetiredBakingDirectorySettings`: `Baking.ResourcesDir`, `Baking.CacheResources`, `Baking.PlatformBinaries`, `Baking.ClientResources` and `Baking.ServerResources` are no longer refused. They become ordinary custom settings without an effect.
+  - `RetiredDatabaseOptions`: `FO_DISABLE_MONGO` and `FO_DISABLE_SQLITE` have no message of their own. `SetOption` and `SetOptionValues` refuse them as undeclared options, and a cache entry or environment variable with such a name is ignored.
+- The `test_model_description_schema4` marker. The test of the baked model description now writes an unknown schema number, so it needs no date.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.314-dev`. It concerns projects that still carry the old names above and players with a client from before the secure channel.
+- **Steps.** Replace the directory settings with `Common.ResourcesPath`, `Common.CachePath` and `Common.PlatformBinariesPath`, and select databases with `FO_DATABASE_MONGO` and `FO_DATABASE_SQLITE`. Write FOFRM files with the current names. Give players with a very old client the full client package.
+- **Rollback.** Restore the removed refusals with a new reviewed date.
+- **Acceptance.** `BuildTools/temporary_compat.py` reports no error, and the tests tagged for FOFRM, settings and the secure channel pass.
+
+## 2026.1.314-dev - 2026-12-31
 
 ### Changed
 

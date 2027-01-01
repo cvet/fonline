@@ -7,7 +7,7 @@ permalink: /Docs/ru/troubleshooting/setup.html
 ---
 
 # Устранение неполадок настройки проекта
-<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"ebc8a057c62a37ac36e2765145f7b2990debc9c384f5640b50831423f3c4e3e3"} -->
+<!-- docs-translation: {"document_id":"setup-troubleshooting","locale":"ru","source_path":"Docs/en/troubleshooting/setup.md","source_sha256":"360a9b20ad87a57f317a3c7ad4bcd1a9825cc9a2847bb94786319bf16f6a5a8d"} -->
 Эта страница сопоставляет сбои, с которыми новый игровой проект сталкивается
 между чистой машиной и первой зелёной сборкой, с их причинами и способами
 исправления. Каждая запись приводит сообщение дословно в том виде, в каком его
@@ -424,12 +424,6 @@ python3 check_options.py CMakeLists.txt CMakePresets.json
 ```
 
 Вывод — список для проверки, а не вердикт. В него попадают и переменные, не являющиеся опциями, например `FO_SERVER_LIBS` или `FO_ENGINE_ROOT`; любое другое имя — опечатка или снятая опция.
-
-Два снятых входа отвергаются и вне этих команд. Если определена переменная `FO_DISABLE_MONGO` или `FO_DISABLE_SQLITE` (в кэше, окружении или вызовом `SetOption`/`SetOptionValues`), configure останавливается с текстом ниже; после этого выберите `FO_DATABASE_MONGO` или `FO_DATABASE_SQLITE` через `SetOptionValues` и очистите устаревшую запись кэша:
-
-```text
-FO_DISABLE_MONGO was removed. Select positive FO_DATABASE_MONGO/FO_DATABASE_SQLITE options with SetOptionValues; clear the retired cache entry
-```
 
 ### Отсутствует обязательная опция
 

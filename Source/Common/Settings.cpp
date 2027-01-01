@@ -889,17 +889,6 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
 
     switch (const_hash(setting_name.c_str())) {
 #include "Settings.inc"
-        FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31");
-    case const_hash("Baking.ResourcesDir"):
-    case const_hash("Baking.CacheResources"):
-    case const_hash("Baking.PlatformBinaries"):
-    case const_hash("Baking.ClientResources"):
-    case const_hash("Baking.ServerResources"):
-        if (setting_name == "Baking.ResourcesDir" || setting_name == "Baking.CacheResources" || setting_name == "Baking.PlatformBinaries" || setting_name == "Baking.ClientResources" || setting_name == "Baking.ServerResources") {
-            throw SettingsException("Directory settings belong to Common.ResourcesPath, Common.CachePath and Common.PlatformBinariesPath", setting_name);
-        }
-
-        [[fallthrough]];
     case const_hash("Render.ModelDirectDraw"):
         FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31");
 
