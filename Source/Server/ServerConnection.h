@@ -243,10 +243,6 @@ private:
     mutex _channelLocker {};
     SecureChannel _channel FO_TSA_GUARDED_BY(_channelLocker);
     vector<uint8_t> _channelPlaintext FO_TSA_GUARDED_BY(_inBufLocker) {};
-    FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
-    bool _inputStarted FO_TSA_GUARDED_BY(_inBufLocker) {};
-    bool _preChannelClient FO_TSA_GUARDED_BY(_inBufLocker) {};
-    std::atomic_bool _preChannelRefusalPending {};
     // A leaf lock: whoever holds the connection may ask, also without the lock of its player
     mutable mutex _activityLocker {};
     ActivityState _activity FO_TSA_GUARDED_BY(_activityLocker) {};

@@ -107,7 +107,7 @@ class ImageFormatDocumentationTests(unittest.TestCase):
             self.assertIn(claim, resampling["requirement"])
         self.assertIn("Root transforms", fields["image-format.field.source"]["requirement"])
         guide = (ENGINE_ROOT / "Docs/en/how-to/content/image-format.md").read_text(encoding="utf-8")
-        for claim in ("Size = 64 48", "FrameSizes =", "1..65535", "Alias"):
+        for claim in ("Size = 64 48", "FrameSizes =", "1..65535"):
             self.assertIn(claim, guide)
 
     def test_runtime_contract_distinguishes_bake_load_atlas_and_cache(self) -> None:

@@ -8,7 +8,7 @@ permalink: /Docs/ru/explanation/maps-and-movement.html
 
 # Карты, движение и геометрия
 <!-- docs-translation: {"document_id":"maps-movement-geometry","locale":"ru","source_path":"Docs/en/explanation/maps-and-movement.md","source_sha256":"d3e95d54f6f346821a2bef541d2be5bc6987a14ecfd0b99f496d65b71dfc7c6c"} -->
-Владельцы геометрии/движения Engine: `Source/Common/Geometry.*`, `LineTracer.*`, `Movement.*`, `PathFinding.*`, `MapLoader.*`, map bakers и тесты.
+Дверь может выглядеть открытой, по-прежнему преграждать путь и снова изменить состояние, пока к ней идёт существо. Чтобы разобраться в причине, проверьте три этапа.
 
 1. [Файл карты](../how-to/content/map-format.md) задаёт размещение предмета. [Занимаемая область](#направление-и-футпринт-предмета) определяет, в каких ячейках сервер и клиент учитывают предмет.
 2. [Флаги блокировки](#модель-блокировки) описывают свойства ячеек. [Поиск пути](#поиск-пути) выбирает маршрут по текущим флагам с учётом размера существа и цели.

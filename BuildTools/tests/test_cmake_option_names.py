@@ -100,23 +100,6 @@ def test_retired_name_fails_with_its_replacement(tmp_path: Path, name: str, guid
     assert 'Start project generation' not in output
 
 
-@pytest.mark.parametrize(('name', 'project_lines', 'args', 'env'), [
-    ('FO_DISABLE_MONGO', 'SetOption(FO_DISABLE_MONGO ON)', (), None),
-    ('FO_DISABLE_SQLITE', 'SetOptionValues(FO_DISABLE_SQLITE ON)', (), None),
-    ('FO_DISABLE_SQLITE', '', ('-DFO_DISABLE_SQLITE=ON',), None),
-    ('FO_DISABLE_MONGO', '', (), {'FO_DISABLE_MONGO': 'ON'}),
-])
-def test_retired_database_options_keep_their_refusal(
-    tmp_path: Path, name: str, project_lines: str, args: tuple[str, ...], env: dict[str, str] | None,
-) -> None:
-    code, output = configure(tmp_path, project_lines, args=args, env=env)
-
-    assert code != 0, output
-    assert (f'{name} was removed. Select positive FO_DATABASE_MONGO/FO_DATABASE_SQLITE options with SetOptionValues; '
-            'clear the retired cache entry') in output
-    assert 'is not a declared option' not in output
-
-
 def test_messages_keep_semicolons_and_concatenate_arguments(tmp_path: Path) -> None:
     code, output = configure(tmp_path, '', after='''StatusMessage("status a; b" " c")
 AbortMessage("abort a; b" " c")''')

@@ -5,7 +5,7 @@ locale: ru
 document_id: configuration-data-sources
 permalink: /Docs/ru/reference/settings/configuration-and-data-sources.html
 ---
-<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"10c3a311b7fa87df99395e03362fc811147786df753f943fff0d3f404a72096f"} -->
+<!-- docs-translation: {"document_id":"configuration-data-sources","locale":"ru","source_path":"Docs/en/reference/settings/configuration-and-data-sources.md","source_sha256":"a5e94a3fe5018a5953495c3210e0bb089a2a3dabc652a4cb91aba15a0cbe6d06"} -->
 # Конфигурация и источники данных
 
 > Документация движка. Эта страница описывает переиспользуемые механизмы разбора конфигурации, runtime settings, смонтированные источники данных, поиск файлов и хранение кэша. Конкретные значения конфигурации и правила размещения контента принадлежат встраивающему проекту.
@@ -458,4 +458,4 @@ Config baker пишет два профиля для каждой роли и su
 
 Встроенные игровые клиенты при interthread-соединении используют общую клиентскую раздачу, включая её managed runtime pack. Их handshake запрашивает общее описание обновлений; обычные сетевые игровые клиенты и все updater-соединения сохраняют платформенное описание. В обоих случаях хеши ресурсов проверяются относительно выбранного описания.
 
-Адресный отказ для прежних `Baking.ResourcesDir`, `Baking.CacheResources`, `Baking.PlatformBinaries`, `Baking.ClientResources` и `Baking.ServerResources` отмечен `FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31")` в реализации и проверках отказа. Так же отвергается `Render.ModelDirectDraw`, с маркером `FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31")`. Маркер задаёт срок удаления своей диагностики и не добавляет runtime-работы или aliases старых имён.
+Снятая настройка `Render.ModelDirectDraw` отвергается с маркером `FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31")` в реализации и проверке отказа. Маркер задаёт срок удаления этой диагностики и не добавляет runtime-работы или aliases старых имён. У настроек каталогов остались только текущие имена: `Common.ResourcesPath`, `Common.CachePath` и `Common.PlatformBinariesPath`. Прежние имена `Baking.*` стали обычными пользовательскими настройками и ни на что не влияют.

@@ -60,24 +60,10 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
     recipe.References.emplace(string {}, vector<string> {});
     const ConfigFile& fofrm {recipe.Values};
 
-    auto is_indexed_key {[](string_view key, string_view prefix) {
-        if (!key.starts_with(prefix)) {
-            return false;
-        }
-
-        string_view index {key.substr(prefix.size())};
-        return !index.empty() && std::all_of(index.begin(), index.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
-    }};
-
     string_view direction_prefix {FO_GEOMETRY == 1 ? "HexDir" : "SquareDir"};
     bool has_direction_sections {};
 
     for (const auto& [section, entries] : fofrm.GetOrderedSections()) {
-        if (section.starts_with("Dir_") || section.starts_with("dir_") || section.starts_with("DIR_") || section.starts_with("Dir ")) {
-            FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-            throw ImageBakerException("Legacy FOFRM section; migrate direction zero to the unnamed section and use HexDir/SquareDir indexes", fname, section);
-        }
-
         bool valid_section {section.empty()};
 
         for (int32_t dir {1}; !valid_section && dir < GameSettings::MAP_DIR_COUNT; dir++) {
@@ -98,11 +84,6 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
         for (const auto& [key, value] : *entries) {
             ignore_unused(value);
 
-            if (key == "Alias") {
-                FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, "2026-12-31");
-                throw ImageBakerException("FOFRM Alias was replaced by Source", fname, section);
-            }
-
             if (key == "Fps" && !section.empty()) {
                 throw ImageBakerException("FOFRM Fps is allowed only in the unnamed section", fname, section);
             }
@@ -113,16 +94,6 @@ auto ParseImageRecipe(string_view fname, string_view text) -> ImageRecipe
 
             if (key == "Effect" && !section.empty()) {
                 throw ImageBakerException("FOFRM Effect is allowed only in the unnamed section", fname, section);
-            }
-
-            if (key == "Count" || key == "OffsetX" || key == "OffsetY" || key == "Frm" || key == "fps" || key == "count" || key == "offs_x" || key == "offs_y" || key == "effect" || key == "frm" || key == "alias" || key == "offsetX" || key == "offsetY" || is_indexed_key(key, "Frm_") || is_indexed_key(key, "frm_") || is_indexed_key(key, "next_x_") || is_indexed_key(key, "next_y_") || is_indexed_key(key, "nextX_") || is_indexed_key(key, "nextY_") || is_indexed_key(key, "NextX_") || is_indexed_key(key, "NextY_")) {
-                FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31");
-                throw ImageBakerException("Legacy FOFRM key; migrate to Frame, Frames, Offset and FrameOffsets", fname, section, key);
-            }
-
-            if (key == "Move" || key == "FrameMoves") {
-                FO_TEMPORARY_COMPAT(FofrmLegacyMotionKeys, "2026-12-31");
-                throw ImageBakerException("FOFRM Move/FrameMoves were replaced by Motion/FrameMotions", fname, section, key);
             }
 
             if (key != "GeometryBox" && key != "Duration" && key != "FrameDurations" && key != "Resample" && key != "PixelUsage" && key != "ColorSpace" && key != "Flip" && key != "FrameFlips" && key != "Rotate" && key != "FrameRotations" && key != "Canvas" && key != "FrameCanvases" && key != "CanvasOffset" && key != "FrameCanvasOffsets" && key != "Motion" && key != "FrameMotions" && key != "InputDir" && key != "FrameInputDirs" && key != "FrameIndices" && key != "Crop" && key != "FrameCrops" && key != "Grid" && key != "Source" && key != "Effect" && key != "Fps" && key != "Offset" && key != "FrameOffsets" && key != "Size" && key != "FrameSizes" && key != "Frame" && key != "Frames") {

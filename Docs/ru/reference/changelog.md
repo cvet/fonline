@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"16a85c894d7db97b41e873b0740b18a06d91ce9ee57a1304a75f3651739d9a77"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"9460decb4b50a652abf527db35c24ec936ee4d12155ed5f2a4e75859071dc85b"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -121,7 +121,25 @@ permalink: /Docs/ru/reference/changelog.html
 - Замените в нативном коде проекта `FO_REQUIRES_COVER` на `FO_LTA_REQUIRES_COVER`, а `FO_PROVIDES_COVER` на `FO_LTA_PROVIDES_COVER`. Старых имён больше нет, поэтому код с ними не соберётся.
 - Анализ серверных скриптов C# сообщает о большем числе вызовов с кодами `FOSYNC002` и `FOSYNC009`. Захватите сущность перед вызовом или объявите `[RequiresCover]` у вспомогательного метода, который её получает. Сообщения касаются только параметров с `FO_LTA_REQUIRES_COVER`, которые движок и раньше проверял при выполнении, поэтому поведение работающих вызовов не меняется.
 
-## Current - 2026-12-31
+## Current - 2027-01-01
+
+### Удалено
+
+- Удалена временная совместимость со сроком до конца 2026 года, как того требуют её маркеры:
+  - `PreChannelClient`: сервер больше не отвечает клиенту, выпущенному до защищённого канала, сообщением об устаревшем updater. Его открытый поток отвергается без ответа, как любые некорректные данные.
+  - `FofrmLegacyDescriptor`, `FofrmLegacyMotionKeys` и `FofrmWholeCollectionSource`: старые имена FOFRM по-прежнему останавливают выпечку, но с общим сообщением о неподдерживаемых секциях и ключах, без подсказки о замене.
+  - `RetiredBakingDirectorySettings`: `Baking.ResourcesDir`, `Baking.CacheResources`, `Baking.PlatformBinaries`, `Baking.ClientResources` и `Baking.ServerResources` больше не отвергаются. Они становятся обычными пользовательскими настройками и ни на что не влияют.
+  - `RetiredDatabaseOptions`: у `FO_DISABLE_MONGO` и `FO_DISABLE_SQLITE` больше нет своего сообщения. `SetOption` и `SetOptionValues` отвергают их как необъявленные опции, а запись кэша или переменная окружения с таким именем не учитывается.
+- Удалён маркер `test_model_description_schema4`. Тест запечённого описания модели теперь пишет неизвестный номер схемы, и срок ему не нужен.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.314-dev`. Оно касается проектов, где остались перечисленные старые имена, и игроков с клиентом, выпущенным до защищённого канала.
+- **Шаги.** Замените настройки каталогов на `Common.ResourcesPath`, `Common.CachePath` и `Common.PlatformBinariesPath`, базы данных выбирайте через `FO_DATABASE_MONGO` и `FO_DATABASE_SQLITE`. Файлы FOFRM записывайте с текущими именами. Игрокам с очень старым клиентом дайте полный пакет клиента.
+- **Откат.** Верните удалённые отказы с новой проверенной датой.
+- **Приёмка.** `BuildTools/temporary_compat.py` не сообщает об ошибках, тесты FOFRM, настроек и защищённого канала проходят.
+
+## 2026.1.314-dev - 2026-12-31
 
 ### Изменено
 
