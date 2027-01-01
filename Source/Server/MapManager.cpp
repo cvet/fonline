@@ -1567,6 +1567,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             cr->MarkPlacedByGame();
             cr->Send_Teleport(cr, start_hex);
             cr->Broadcast_Teleport(start_hex);
+            RemoveOutOfSight(map, cr);
             cr->ClearVisibleEnitites();
             cr->Send_Moving(cr);
 
@@ -2005,21 +2006,7 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
     ValidateEntityAccess(cr);
     ValidateEntityAccess(target);
 
-    auto vis_mode {IsCritterSeeCritter(map, cr, target)};
-
-    if (vis_mode == CritterVisibilityMode::None && target->HasAttachedCritters()) {
-        for (auto& attached_cr : target->GetAttachedCritters()) {
-            FO_VERIFY_AND_THROW(attached_cr->GetMapId() == map->GetId(), "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), attached_cr->GetMapId(), map->GetId());
-
-            auto attached_mode {IsCritterSeeCritter(map, cr, attached_cr)};
-
-            if (attached_mode != CritterVisibilityMode::None) {
-                vis_mode = attached_mode;
-                break;
-            }
-        }
-    }
-
+    auto vis_mode {GetCritterLook(map, cr, target)};
     bool is_see {vis_mode != CritterVisibilityMode::None};
 
     if (is_see) {
@@ -2054,6 +2041,64 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             cr->OnCritterDisappeared.Fire(target);
         }
     }
+}
+
+// The client keeps everything it was told of until it loads another map, so what the new place does not show
+// is taken away here. What stays in sight is announced anew later
+void MapManager::RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr)
+{
+    ValidateEntityAccess(map);
+    ValidateEntityAccess(cr);
+
+    if (!cr->HasPlayer()) {
+        return;
+    }
+
+    for (ptr<Critter> target : copy_hold_ref(cr->GetCritters(CritterSeeType::WhoISee, CritterFindType::Any))) {
+        if (!target->IsDestroying() && GetCritterLook(map, cr, target) != CritterVisibilityMode::None) {
+            continue;
+        }
+
+        if (target->RemoveVisibleCritter(cr)) {
+            cr->Send_RemoveCritter(target);
+        }
+    }
+
+    vector<ident_t> item_ids {cr->GetVisibleItems().begin(), cr->GetVisibleItems().end()};
+
+    for (ident_t item_id : item_ids) {
+        auto item {map->GetItem(item_id)};
+
+        if (!item || cr->CanSeeItemOnMap(item)) {
+            continue;
+        }
+
+        if (cr->RemoveVisibleItem(item_id)) {
+            cr->Send_RemoveItemFromMap(item);
+        }
+    }
+}
+
+// A critter that carries others is seen as long as one of them is
+auto MapManager::GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode
+{
+    auto vis_mode {IsCritterSeeCritter(map, cr, target)};
+
+    if (vis_mode != CritterVisibilityMode::None || !target->HasAttachedCritters()) {
+        return vis_mode;
+    }
+
+    for (auto& attached_cr : target->GetAttachedCritters()) {
+        FO_VERIFY_AND_THROW(attached_cr->GetMapId() == map->GetId(), "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), attached_cr->GetMapId(), map->GetId());
+
+        auto attached_mode {IsCritterSeeCritter(map, cr, attached_cr)};
+
+        if (attached_mode != CritterVisibilityMode::None) {
+            return attached_mode;
+        }
+    }
+
+    return CritterVisibilityMode::None;
 }
 
 auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode
