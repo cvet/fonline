@@ -12,7 +12,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
-## Current - 2026-12-31
+## Current - 2027-01-01
 
 ### Added
 
@@ -68,7 +68,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-For `2026.1.313-dev` to `2026.1.314-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
+For `2026.1.314-dev` to `2027.1.0-dev` on all platforms, search native extensions, scripts, configuration, prototypes, maps and model descriptions for the removed names above. Rebuild all roles even when the searches are empty.
 
 1. **Settings.** Follow the [settings guide](../how-to/migration/engine-settings.md): save the baked profiles, replace the names, convert the values, bake and compare. Keep the old start arguments of a server for a rollback. Five changes are not visible in the table of names. A partial project config needs lines for `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs`, for example `10000` and `1000`. `Common.SecretSettingTokens` lost the default `dbstorage`, because `DataBase.Storage` is always hidden. JSON storage keeps the indent 4 and Mongo storage the character `:`; a project that used another character rewrites its stored keys first. Agent hosts of embedded clients listen on `Agent.Port + N`. Native code uses `FrameBalancer(enabled, frame_rate_cap)` with `SetFrameRateCap`, `BakingContextOptions::DryRun` and `GameTimer(ptr<CommonSettings>)`.
 
@@ -109,6 +109,20 @@ internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, 
 8. **Unused parts.** A journal of property changes is a property setter that writes records: stop the old build cleanly, add `History:Int` to `DataBase.CustomCollections` and declare `Game.HistoryRecordsId` to continue the numbers. Fullscreen video is a `VideoPlayback` drawn over the whole screen, with the queue and the music in the project. Replace sprite patterns with `MapSpriteHolder` sprites refreshed on `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` with `Game.GetCritters(CritterFindType.NonPlayers)` filtered by prototype, and `cr.RefreshView()` on the server with `cr.RefreshVisibility()`. Delete unknown property flags that the bake reports.
 
 9. **Correction to step 6 of `2026.1.305-dev`.** Declare the kept key as `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. The printed line has no sync mode, so the bake stops with `Mutable common property has no explicit sync mode`.
+
+## 2026.1.314-dev - 2026-12-31
+
+### Changed
+
+- The slow-link updater tests no longer fail on a slow disk. They count server timeouts up to the client frame that finishes the pack. That frame checks the pack and moves it into place without answering pings, and on a busy Windows machine it took longer than the short timeout of the test.
+- The movement tests hold on a busy machine. They wait for the walk in the game time of the player, not only in real time, and compare the drawn places with each other instead of requiring the server to keep the same pace.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.313-dev` and concerns only the Engine's own unit tests.
+- **Steps.** None.
+- **Rollback.** Count timeouts up to the `promoted downloaded file` log line again.
+- **Acceptance.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` and the tests tagged `[movement]` pass.
 
 ## 2026.1.313-dev - 2026-12-31
 

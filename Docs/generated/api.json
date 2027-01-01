@@ -34262,7 +34262,7 @@
       "description": "Writes the screen position of the middle of the view rectangle's top edge and returns true, or false when no valid map sprite is available; throws when the critter is off-map",
       "flags": [],
       "stability": "experimental",
-      "since": "2026.1.314-dev",
+      "since": "2027.1.0-dev",
       "deprecated": null,
       "examples": [],
       "source": {

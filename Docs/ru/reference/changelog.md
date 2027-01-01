@@ -7,12 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"ab1e58718c2b99064226b58ebd0c7926664838d115a7869bb1e2f90f0c58b72d"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"1bf817f5cf149de2bcc17aade032c2653fd2ecdcee385add3a3242b4a7748c58"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-31
+## Current - 2027-01-01
 
 ### Добавлено
 
@@ -68,7 +68,7 @@ permalink: /Docs/ru/reference/changelog.html
 
 ### Миграция
 
-При переходе с `2026.1.313-dev` на `2026.1.314-dev` на всех платформах ищите удалённые имена в нативных расширениях, скриптах, конфигурации, прототипах, картах и описаниях моделей. Даже при отсутствии совпадений пересоберите все роли.
+При переходе с `2026.1.314-dev` на `2027.1.0-dev` на всех платформах ищите удалённые имена в нативных расширениях, скриптах, конфигурации, прототипах, картах и описаниях моделей. Даже при отсутствии совпадений пересоберите все роли.
 
 1. **Настройки.** Следуйте [руководству по настройкам](../how-to/migration/engine-settings.md): сохраните запечённые профили, замените имена, переведите значения, запеките и сравните. Прежние аргументы запуска сервера сохраните на случай отката. Пять перемен в таблице имён не видны. Частичному конфигу проекта нужны строки `ServerNetwork.PingPeriodMs` и `Server.FrameTimePeriodUs`, например `10000` и `1000`. Из умолчания `Common.SecretSettingTokens` ушло слово `dbstorage`: `DataBase.Storage` скрывается всегда. Хранилище JSON всегда пишет отступ 4, а хранилище Mongo — символ `:`; проект с другим символом сначала переписывает сохранённые ключи. Агентские хосты встроенных клиентов слушают порт `Agent.Port + N`. Нативный код использует `FrameBalancer(enabled, frame_rate_cap)` с `SetFrameRateCap`, `BakingContextOptions::DryRun` и `GameTimer(ptr<CommonSettings>)`.
 
@@ -109,6 +109,20 @@ internal static void OnDrivenBone([RequiresCover] Critter cr, hstring boneName, 
 8. **Неиспользуемое.** Журнал изменений свойства — это сеттер, который пишет записи: чисто остановите старую сборку, добавьте `History:Int` в `DataBase.CustomCollections` и объявите `Game.HistoryRecordsId`, чтобы продолжить нумерацию. Видео на весь экран — это `VideoPlayback`, нарисованный на весь экран, а очередь и музыку ведёт проект. Узоры спрайтов замените спрайтами `MapSpriteHolder`, которые обновляются на `Game.OnRenderMap_Rebuild`, `Game.GetAllNpc()` — списком `Game.GetCritters(CritterFindType.NonPlayers)` с отбором по прототипу, а `cr.RefreshView()` на сервере — вызовом `cr.RefreshVisibility()`. Неизвестные флаги свойств, на которые укажет запекание, удалите.
 
 9. **Исправление к шагу 6 версии `2026.1.305-dev`.** Сохраняемый ключ объявляйте так: `///@ Property Item Common any ContainerStack Mutable NoSync Persistent`. В напечатанной строке нет режима синхронизации, и запекание останавливается с ошибкой `Mutable common property has no explicit sync mode`.
+
+## 2026.1.314-dev - 2026-12-31
+
+### Изменено
+
+- Тесты обновления по медленной связи больше не падают из-за медленного диска. Они считают таймауты сервера до того кадра клиента, который завершает пак. В этом кадре клиент проверяет пак и ставит его на место, не отвечая на ping, и на загруженной машине с Windows это заняло больше короткого срока теста.
+- Тесты движения устойчивы на загруженной машине. Они ждут пройденный путь по игровому времени игрока, а не только по реальному, и сравнивают нарисованные положения между собой, а не требуют от сервера идти в том же темпе.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.313-dev` и касается только собственных модульных тестов движка.
+- **Шаги.** Не требуются.
+- **Откат.** Снова считайте таймауты до строки журнала `promoted downloaded file`.
+- **Приёмка.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` и тесты с тегом `[movement]` проходят.
 
 ## 2026.1.313-dev - 2026-12-31
 
