@@ -7,12 +7,12 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"c7e90e0fc2fee7eba747dd33ead5af19fab868ec3b2cb725de530e860f8350b3"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"fb7d3266e11f2f9685e9ff7a32721bedb84079fa8a57c64e16d30a130a4abea2"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
 
-## Current - 2026-12-31
+## Current - 2027-01-01
 
 ### Добавлено
 
@@ -25,6 +25,20 @@ permalink: /Docs/ru/reference/changelog.html
 ### Миграция
 
 - Для интеграции updater пересоберите все нативные роли и расширения, регенерируйте скриптовые привязки и выполните согласованный bake ресурсов. Протокол updater 6, формат манифеста 6 и `MigrationRule Version 0 0 107` требуют одновременного обновления клиента и сервера. Production-развёртывания с `Network.UpdateManifestSignatureRequired` должны настроить доверенные открытые ключи и серверный ключ подписи до раздачи обновлений. Миграция сохранённых данных сущностей не требуется.
+
+## 2026.1.314-dev - 2026-12-31
+
+### Изменено
+
+- Тесты обновления по медленной связи больше не падают из-за медленного диска. Они считают таймауты сервера до того кадра клиента, который завершает пак. В этом кадре клиент проверяет пак и ставит его на место, не отвечая на ping, и на загруженной машине с Windows это заняло больше короткого срока теста.
+- Тесты движения устойчивы на загруженной машине. Они ждут пройденный путь по игровому времени игрока, а не только по реальному, и сравнивают нарисованные положения между собой, а не требуют от сервера идти в том же темпе.
+
+### Миграция
+
+- **Область.** Изменение следует за `2026.1.313-dev` и касается только собственных модульных тестов движка.
+- **Шаги.** Не требуются.
+- **Откат.** Снова считайте таймауты до строки журнала `promoted downloaded file`.
+- **Приёмка.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` и тесты с тегом `[movement]` проходят.
 
 ## 2026.1.313-dev - 2026-12-31
 
