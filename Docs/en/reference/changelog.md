@@ -33,9 +33,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- From `2026.1.313-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
+- From `2026.1.314-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
 - Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
 - Projects that followed the `db-cas` branch delete `ManagedScript.CompilerFeatures` and set `ManagedScript.DataSectionStringLength` in the sub-config that compiles their tests.
+
+## 2026.1.314-dev - 2026-12-31
+
+### Changed
+
+- The slow-link updater tests no longer fail on a slow disk. They count server timeouts up to the client frame that finishes the pack. That frame checks the pack and moves it into place without answering pings, and on a busy Windows machine it took longer than the short timeout of the test.
+- The movement tests hold on a busy machine. They wait for the walk in the game time of the player, not only in real time, and compare the drawn places with each other instead of requiring the server to keep the same pace.
+
+### Migration
+
+- **Scope.** The change follows `2026.1.313-dev` and concerns only the Engine's own unit tests.
+- **Steps.** None.
+- **Rollback.** Count timeouts up to the `promoted downloaded file` log line again.
+- **Acceptance.** `ClientUpdaterKeepsASlowUdpDownloadAliveAcrossPingIntervals`, `ServerKeepsAnUpdaterConnectionThatStillTakesASlowResponse` and the tests tagged `[movement]` pass.
 
 ## 2026.1.313-dev - 2026-12-31
 
