@@ -281,7 +281,7 @@ def test_parser_program_and_subcommands() -> None:
     subcommands = next(action for action in parser._actions if action.dest == 'audit')
 
     assert parser.prog == 'native_source_audit.py'
-    assert list(subcommands.choices) == ['allocator', 'smart-pointer', 'smart-pointer-ast', 'local-variables', 'explicit-local-types']
+    assert list(subcommands.choices) == ['allocator', 'smart-pointer', 'smart-pointer-ast', 'local-variables', 'explicit-local-types', 'entity-lifetime']
 
 
 # Engine-owned baselines and Engine HEAD

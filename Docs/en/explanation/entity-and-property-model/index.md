@@ -93,11 +93,11 @@ Do not bypass `Properties` when changing entity state. Property callbacks, overl
 - `SetName()` writes through `Properties::SetValue()`;
 - `IsNonEmptyName()` checks whether raw property data exists.
 
-These generated accessors are `noexcept`; their internal access validation is a fatal tripwire, not a recoverable synchronization boundary. Access to the owning entity must already have been proven before a property is read or written. If the check fires, fix the caller that skipped synchronization rather than weakening the accessor.
+These accessors check neither the lock nor the life of the entity. Those that read are `noexcept`. `SetName()` runs the post-setters of the property, and what they throw is reported and does not reach the caller. On the server the caller must cover the entity, and the [`entity-lifetime` audit](../../contributing/coding-contracts/entity-lifetime.md) proves at build time that native code does so and does not go on with an entity that scripts may have destroyed. The audit does not see script code, so the script bridges check at run time: a script that accesses a property of an uncovered or destroyed entity gets an exception.
 
-Proving access to one entity does not automatically prove access to another entity returned from it. In particular, `ServerEntity::GetParent()` validates the child but returns a parent that may be intentionally uncovered, and holding a child's lock does not cover its ancestor. Code may return that handle, but it must validate the parent before reading the parent's properties.
+A lock covers an entity and what it holds, but not the holder of the entity. `ServerEntity::GetParent()` checks nothing and returns a holder that may be uncovered. Code may pass that handle on. Before it uses the data of the holder, it must check the cover with `ValidateEntityAccess()`, or with `EnsureEntitySynced()` when the cover has to survive a script call.
 
-The item ownership resolvers are the reference pattern: paths that continue the ownership walk prove each critter/container parent before reading `GetMapId()`, `GetHex()`, or `Ownership`; paths that merely return `Item.GetMap()` do not add a validation that would reject ordinary map-owned items. Treat an accessor tripwire as evidence of the missing proof at the caller.
+The item ownership resolvers in `ServerItemScriptMethods.cpp` are the reference pattern. `Item.GetMap()`, `Item.GetMapPosition()` and `Item.GetCritter()` check every holder on the way up, including the one they return, and throw when one of them is not covered.
 
 `Source/Common/EntityProperties.h` defines the generated property wrapper classes:
 
@@ -118,7 +118,7 @@ The generated wrapper classes are thin over `Properties`; the real storage, type
 
 Server-side AngelScript property getters copy non-virtual raw property data through `Properties::CopyRawData()` before converting it to script values. `Properties` has no lock of its own: the cover of the owning entity serializes every read and write of its storage, including bulk restore and borrowed raw-data spans. Property setter and post-setter callbacks run under the same cover.
 
-Engine properties (`CoreProperty`) accept post-setters only: the engine stores them together with derived engine state, so `Property::AddSetter` rejects them and every script reaction observes the committed state. Project-declared properties keep value-transforming setters.
+Engine properties (`CoreProperty`) accept post-setters only: the engine stores them together with derived engine state, so `Property::AddSetter` rejects them and every script post-setter observes the committed state. Project-declared properties keep value-transforming setters.
 
 A synchronized property must be `Mutable` or an engine property. An engine property synchronized without `Mutable`, such as `Map.RemovedStaticItemIds`, is written only by native engine code: scripts read it, and its sync and persistence follow the declared flags. A client-modifiable property must be `Mutable`.
 
@@ -138,9 +138,20 @@ Property raw data storage is naturally aligned: the storage blob and `PropertyRa
 
 An unchanged script property assignment is a no-op. `Properties::SetValue` validates/clamps, compares stored bytes, then returns before setters, post-setters, persistence, or client sync if equal. Every scripting backend and `SetAsInt`/`SetAsAny` use this path; reassigning cannot force a callback or resend. `SetValueFromData` instead applies a received network value unconditionally. Virtual properties have no stored value to compare. Native typed writes of string/`any_t` and vectors also do not make this equality comparison; raw payload comparison is bytewise, while native floating-point typed writes use `is_float_equal`.
 
-Post-setters run from the newest registration to the oldest.
+Post-setters run in two groups, each from the newest registration to the oldest:
 
-`Properties::SetValueFromData` takes a `report_callback_errors` flag. It is `false` by default: an exception from a setter or post-setter reaches the caller and the callbacks after it do not run. With `true` the exception is reported, the value is stored and the remaining callbacks run. The client passes `true` for a property received from the server, because the message has been read whole and the server owns the value: a faulty script handler costs its own reaction, not the connection or the other handlers. Data that does not fit the property is refused with an exception either way, and the client then closes the connection.
+1. Engine post-setters that run no scripts, registered with `Property::AddQuietPostSetter`. On the server the first of them saves the value of a `Persistent` property. Another one sends a synchronized value to clients, except for `Item` properties.
+2. Post-setters that may run scripts, registered with `Property::AddPostSetter`, among them every script post-setter. On the server the last of them sends the synchronized value of an `Item` property.
+
+So when a script post-setter runs on the server, the value is already saved and, except for `Item` properties, already sent. A script that has to correct the value of a project property does it in a transforming setter, which gets the value by reference before it is stored. A script that has to hide an entity does it before it writes the public property. On the client every post-setter is in the second group, and those of the engine run before those of the scripts.
+
+A setter or a post-setter of a property that a script or a client writes may destroy the entity. A transforming setter that does this ends the write with the exception `Property setter destroyed the entity before the value was stored`: nothing is stored, and no later setter or post-setter runs. A virtual property stores nothing, so its write ends there without an error. A post-setter that destroys the entity is the last one of that write: the value stays stored, and the writer gets no error. A write from native code runs its setters and post-setters under `WorldChangeBan`, so they [cannot destroy, create or move entities](../../how-to/scripting/lifecycle-and-concurrency.md#property-callbacks-that-cannot-change-the-world).
+
+A server script may write most properties of an item while it covers only the item. A public property and `Hidden` need more, because the server tells other players about the change: the cover of the critter when the project shows the item to them, and the cover of the map when the item lies on it. Without this cover the write can throw after the value has been stored and saved.
+
+`Properties::SetValueFromData` and the typed `Properties::SetValue` take a `report_callback_errors` flag. It is `false` by default: an exception from a setter or post-setter reaches the caller and the callbacks after it do not run. With `true` the exception is reported, the value is stored and the remaining callbacks run. The client passes `true` for a property received from the server, because the message has been read whole and the server owns the value: a faulty script handler costs its own reaction, not the connection or the other handlers. Data that does not fit the property is refused with an exception either way, and the client then closes the connection.
+
+The generated setters of engine properties, such as `SetMapId()`, pass `true` as well: the engine writes them in the middle of its own operation, and a failed reaction must not leave this operation half done. The save and the send of a value are post-setters too, so the caller does not learn about their failure either. Code that must not go on without the save opens a `WorldChangeBan` and calls `Properties::SetValue()` itself, as the engine does for `LastEntityId`.
 
 Components group qualified properties on the same owner, including Critter and Location. See [property components](../../how-to/content/prototype-format.md#property-components) for marker semantics, managed presence checks, inheritance and stored-name migrations.
 
@@ -165,7 +176,7 @@ In `Source/Common/Properties.h`, the registrar owns the metadata and layout for 
 Additional storage and callback rules apply.
 
 - `NoDataBase` excludes a `Persistent` property from the server database while preserving its use in text and maps. With `FO_PERSISTENT_CRITTER_POSITION=OFF` (default `ON`), codegen applies this flag to the `CritterPosition` group of critter properties — `Hex`, `HexOffset`, `Elevation` and `Dir`.
-- `NoPostSetter` refuses post-set callbacks: `Property::AddPostSetter` throws `Property does not accept post-setters`, so scripts of every backend cannot subscribe to such a property. The engine adds its own callbacks, such as saving and synchronization, by passing `ignore_restriction`. The flag marks the ID lists that the engine writes in the middle of its own changes: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry.
+- `NoPostSetter` refuses post-set callbacks: `Property::AddPostSetter` throws `Property does not accept post-setters`, so scripts of every backend cannot subscribe to such a property. The engine still adds its own callbacks, such as saving and synchronization, through `Property::AddQuietPostSetter` or by passing `ignore_restriction`. The flag marks the ID lists that the engine writes in the middle of its own changes: `Location.MapIds`, `Map.CritterIds`, `Map.ItemIds`, `Map.RemovedStaticItemIds`, `Critter.ItemIds`, `Item.InnerItemIds` and the `<Entry>Ids` list of a custom holder entry. It also marks `Game.LastEntityId`, whose save has to succeed before an ID of the new range is handed out.
 - `Min` and `Max` declare the inclusive clamp range for a numeric scalar or plain numeric array.
 
 ### Renamed and removed fields
@@ -197,6 +208,8 @@ Complex property raw data also keeps its interior aligned. The layout contract l
 - `ProtoItem`, `ProtoCritter`, `ProtoMap`, `ProtoLocation` — typed prototype entities with their generated property wrappers.
 - `ProtoCustomEntity` — custom prototype entity path.
 
+Every thread reads prototypes without a lock, so nothing changes them after they are loaded. A script that writes a property of a prototype gets an exception. The same holds for a server `StaticItem`: one object stands for the item on every copy of its map.
+
 `Source/Common/ProtoManager.*` owns prototype lookup and loading:
 
 - `GetProtoItem()`, `GetProtoCritter()`, `GetProtoMap()`, `GetProtoLocation()`;
@@ -216,16 +229,19 @@ Entities can hold other entities under named entries. Holder metadata lives in `
 
 `Persistent` entries store children of persistent holders or Game; other entries stay temporary. Validate children and membership through unload/load. Critter children restore before `OnCritterPreLoad`; game callbacks restore or finish state.
 
+On the server an entity leaves its old holder before it gets a new one: `ServerEntity::SetParent()` throws while the entity still has another holder.
+
+Players receive the entities in a `PublicSync` entry of `Game` only when they log in. Later additions, changes and removals are not sent to players who are already online.
+
 The common persistent fields `CustomHolderId` and `CustomHolderEntry` let custom entities record holder relationships. Custom types register all three common fields at the same indices as exported types, so `MakePersistent()` records explicit persistence on a custom entity like on any other entity. `EntityManagerApi` provides custom-entity creation, lookup, and destruction hooks:
 
 - `CreateCustomInnerEntity()`
-- `CreateCustomEntity()`
 - `GetCustomEntity()`
 - `DestroyEntity()`
 
-A custom entity is published into the global registry only after its holder linkage is complete. Both publication paths — `EntityManager::CreateCustomInnerEntity()` and the inner-entity load path — bind the parent link, the nearest holder's `EntityLock` (or the engine's lock for engine-held entries), and `CustomHolderEntry` / `CustomHolderId` **before** calling `RegisterCustomEntity()`, which validates exactly that linkage and requires the holder lock to be held by the current thread. Registering first and linking afterwards would make the entity globally reachable while it still carries no lock.
+A custom entity is published into the global registry only after its holder linkage is complete. Both publication paths — `EntityManager::CreateCustomInnerEntity()` and the inner-entity load path — bind the parent link, the nearest holder's `EntityLock` (or the engine's lock for engine-held entries), and `CustomHolderEntry` / `CustomHolderId` **before** calling `RegisterCustomEntity()`, which validates exactly that linkage and requires the holder lock to be held by the current thread. Registering first and linking afterwards would make the entity globally reachable while it still carries no lock. A custom entity never gets a lock of its own: it uses the lock of its holder and keeps the entity that this lock belongs to in memory.
 
-That holder lock comes from whoever drives the publication. A runtime `CreateCustomInnerEntity()` runs under the caller's prepared cover (for an engine-held entry, the script's `Game.Lock()`), and the world loader captures each fresh location/map/critter/item before descending into its inner entities. The engine singleton is the one holder that pre-exists the load, so `EntityManager::LoadEntities()` takes the engine's singleton lock itself around the engine-held inner-entity pass and releases it before restoring locations.
+That holder lock comes from whoever drives the publication. A runtime `CreateCustomInnerEntity()` runs under the caller's prepared cover. For an engine-held entry it takes the Game lock itself, but a script still needs `Game.Lock()`, because the script bridge checks the holder first. The world loader captures each fresh location/map/critter/item before descending into its inner entities. The engine singleton is the one holder that pre-exists the load, so `EntityManager::LoadEntities()` takes the engine's singleton lock itself around the engine-held inner-entity pass and releases it before restoring locations.
 
 When changing holder behavior, inspect server/client entity managers and persistence paths in addition to `Entity.*`.
 
@@ -272,7 +288,8 @@ membership and database records.
 Precondition validation precedes the flag write. The ordinary property setter
 and post-setter callbacks remain active. After that callback boundary, the method
 revalidates lifetime, cover, exact map membership and independent descendant
-intent before demotion. A callback may destroy or relocate the entity; a later
+intent before demotion. A callback can neither destroy nor relocate the entity, because
+the write comes from native code, but it can change properties; a later
 exception signals that release did not complete nominally and leaves the valid
 state produced by that callback. This is the existing lifecycle `Basic`
 guarantee, not rollback. Only precondition rejection promises unchanged state.

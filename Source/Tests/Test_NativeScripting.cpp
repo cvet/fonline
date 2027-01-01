@@ -572,6 +572,71 @@ namespace NativeScriptingTests
         NativeApi::Detail::ShutdownInstance(instance);
     }
 
+    // An entity no manager owns, which tells whether its property lock was still taken when its memory was given back
+    class MementoEntity final : public Entity
+    {
+    public:
+        MementoEntity(ptr<const PropertyRegistrar> registrar, ptr<optional<bool>> freed_under_lock) noexcept :
+            Entity(registrar, nullptr, nullptr),
+            _freedUnderLock {freed_under_lock}
+        {
+        }
+        MementoEntity(const MementoEntity&) = delete;
+        MementoEntity(MementoEntity&&) noexcept = delete;
+        auto operator=(const MementoEntity&) = delete;
+        auto operator=(MementoEntity&&) noexcept = delete;
+        ~MementoEntity() override { *_freedUnderLock = _locks != 0; }
+
+        [[nodiscard]] auto GetName() const noexcept -> string_view override { return "NativeTestMemento"; }
+
+        void LockForPropertyAccess() override { _locks++; }
+        void UnlockForPropertyAccess() noexcept override { _locks--; }
+
+        void End() noexcept
+        {
+            MarkAsDestroying();
+            MarkAsDestroyed();
+        }
+
+    private:
+        ptr<optional<bool>> _freedUnderLock;
+        int32_t _locks {};
+    };
+
+    // What NativeTestMakeMementos makes its entity from, and what the entity tells at its end
+    struct MementoListProbe
+    {
+        nptr<const PropertyRegistrar> Registrar {};
+        optional<bool> FreedUnderLock {};
+    };
+
+    inline auto GetMementoListProbe() -> MementoListProbe&
+    {
+        static MementoListProbe probe {};
+        return probe;
+    }
+
+    // The game method NativeTestMakeMementos returns a list that is the only holder of its entity
+    static void MakeMementoList(FuncCallData& call)
+    {
+        MementoListProbe& probe {GetMementoListProbe()};
+        auto memento {safe_alloc::make_refcounted<MementoEntity>(probe.Registrar.as_ptr(), &probe.FreedUnderLock)};
+        nptr<Entity> element {memento};
+        call.Accessor->AddArrayElement(call.RetData.as_ptr(), make_ptr(&element).void_cast());
+    }
+
+    class MementoListTestEngine final : public BaseEngine
+    {
+    public:
+        MementoListTestEngine(ptr<GlobalSettings> settings, const FileSystem& resources) :
+            BaseEngine(settings, FileSystem {}, [this, &resources] {
+                RegisterServerStubMetadata(this, &resources);
+                RegisterEntityMethod("Game", MethodDesc {.Name = "NativeTestMakeMementos", .Ret = ResolveComplexType("NativeTestMemento[]"), .Call = MakeMementoList});
+            })
+        {
+        }
+    };
+
     // Library state without modules for tests that call the host table directly; shut down with the scope
     class DirectLibrary final
     {
@@ -1426,6 +1491,144 @@ TEST_CASE("NativeScriptPropertyCallbacks", "[native][scripting]")
     }
 }
 
+TEST_CASE("NativeScriptDestroyedEntityProperties", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::RemoteCallTestEngine engine {&settings, resources};
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    nptr<const NativeScriptManifestProperty> value {NativeScriptingTests::FindManifestProperty(manifest, "NativeTestMemento", "NativeTestValue")};
+    REQUIRE(value);
+    REQUIRE(value->PlainSize == sizeof(int32_t));
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    function<void()> on_set {[] { }};
+    function<void()> on_stored {[] { }};
+    int32_t later_set_calls {};
+    int32_t stored_calls {};
+
+    // Each section chooses what the library does in its reactions. A later registration runs first
+    host.SetLibraryInitializing(true);
+    NativeScriptingTests::DirectLibrary library {api, [&](NativeApi::Detail::ContextBase& context) {
+                                                     NativeApi::Detail::InstanceState* instance {context.GetInstance()};
+
+                                                     NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, value->Id, [&](const NativeApi::Entity& owner, int32_t& new_value) {
+                                                         ignore_unused(owner, new_value);
+                                                         later_set_calls++;
+                                                     });
+                                                     NativeApi::Detail::BindPropertySetter<NativeApi::Entity, int32_t>(instance, value->Id, [&](const NativeApi::Entity& owner, int32_t& new_value) {
+                                                         ignore_unused(owner, new_value);
+                                                         on_set();
+                                                     });
+                                                     NativeApi::Detail::BindPropertyPostSetter<NativeApi::Entity>(instance, value->Id, [&](const NativeApi::Entity& owner) {
+                                                         ignore_unused(owner);
+                                                         stored_calls++;
+                                                         on_stored();
+                                                     });
+                                                 }};
+    host.SetLibraryInitializing(false);
+
+    // An encoded and a plain write go through the host separately
+    auto write {[&](const NativeApi::Entity& owner, bool plain) {
+        if (plain) {
+            NativeApi::Detail::SetPlainProperty<int32_t>(owner, value->Id, 10);
+        }
+        else {
+            NativeApi::Detail::SetProperty<int32_t>(owner, value->Id, 10);
+        }
+    }};
+
+    bool plain {GENERATE(false, true)};
+    CAPTURE(plain);
+
+    optional<bool> freed_under_lock {};
+    auto memento {safe_alloc::make_refcounted<NativeScriptingTests::MementoEntity>(value->Prop->GetRegistrar(), &freed_under_lock)};
+
+    SECTION("A library writes the property of a living entity")
+    {
+        NativeApi::Entity owner {NativeApi::Detail::EntityAccess::Borrow(library.GetState().get(), MakeNativeScriptEntityHandle(memento))};
+
+        write(owner, plain);
+
+        CHECK(memento->GetProperties()->GetValue<int32_t>(value->Prop) == 10);
+        CHECK(later_set_calls == 1);
+        CHECK(stored_calls == 1);
+    }
+
+    SECTION("A destroyed entity takes no value from a library that still holds it")
+    {
+        NativeApi::Entity owner {NativeApi::Detail::EntityAccess::Borrow(library.GetState().get(), MakeNativeScriptEntityHandle(memento))};
+        memento->End();
+
+        CHECK_THROWS_WITH(write(owner, plain), Catch::Matchers::ContainsSubstring("entity is destroyed"));
+        CHECK(memento->GetProperties()->GetValue<int32_t>(value->Prop) == 0);
+        CHECK(later_set_calls == 0);
+        CHECK(stored_calls == 0);
+    }
+
+    SECTION("A setter of the library that destroys the entity ends the write")
+    {
+        NativeApi::Entity owner {NativeApi::Detail::EntityAccess::Borrow(library.GetState().get(), MakeNativeScriptEntityHandle(memento))};
+        on_set = [&] { memento->End(); };
+
+        CHECK_THROWS_WITH(write(owner, plain), Catch::Matchers::ContainsSubstring("destroyed the entity before the value was stored"));
+        CHECK(memento->GetProperties()->GetValue<int32_t>(value->Prop) == 0);
+        CHECK(later_set_calls == 0);
+        CHECK(stored_calls == 0);
+    }
+
+    SECTION("The entity outlives a write whose reaction gives its last reference back")
+    {
+        ptr<NativeScriptingTests::MementoEntity> ending {memento.release_ownership()};
+        NativeApi::Entity last_owner {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), MakeNativeScriptEntityHandle(ending))};
+        on_stored = [&] {
+            ending->End();
+            last_owner = NativeApi::Entity {};
+        };
+
+        CHECK_NOTHROW(write(last_owner, plain));
+        CHECK(stored_calls == 1);
+        CHECK_FALSE(last_owner);
+        REQUIRE(freed_under_lock.has_value());
+        CHECK_FALSE(*freed_under_lock);
+    }
+}
+
+TEST_CASE("NativeScriptReturnedEntityLists", "[native][scripting]")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    FileSystem resources {NativeScriptingTests::MakeMetadataResources()};
+    NativeScriptingTests::MementoListTestEngine engine {&settings, resources};
+    NativeScriptingTests::MementoListProbe& probe {NativeScriptingTests::GetMementoListProbe()};
+    probe = {.Registrar = engine.GetPropertyRegistrar("NativeTestMemento")};
+    REQUIRE(probe.Registrar);
+
+    NativeScriptManifest manifest {BuildNativeScriptManifest(engine, "Server")};
+    auto method {std::ranges::find_if(manifest.Methods, [](const NativeScriptManifestMethod& entry) { return entry.Owner == "Game" && entry.Method->Name == "NativeTestMakeMementos"; })};
+    REQUIRE(method != manifest.Methods.end());
+
+    NativeScriptHost host {&engine, &settings, manifest};
+    ptr<const FONativeScriptHostApi> api {host.GetApi()};
+    NativeScriptingTests::DirectLibrary library {api};
+
+    FONativeEntity handle {};
+    REQUIRE(api->GetGlobalEntity(api->Host, &handle) == FO_NATIVE_SCRIPT_OK);
+    NativeApi::Entity game {NativeApi::Detail::EntityAccess::Adopt(library.GetState().get(), handle)};
+
+    // The list of the export ends with the export, before the library gets its references
+    auto mementos {NativeApi::Detail::CallMethod<std::vector<NativeApi::Entity>>(game, method->Id)};
+
+    REQUIRE(mementos.size() == 1);
+    CHECK_FALSE(probe.FreedUnderLock.has_value());
+
+    mementos.clear();
+    CHECK(probe.FreedUnderLock.has_value());
+}
+
 TEST_CASE("NativeScriptGlobalEventsUseAllArgumentSlots", "[native][scripting]")
 {
     GlobalSettings settings {false};
@@ -1650,8 +1853,8 @@ TEST_CASE("NativeScriptRefTypes", "[native][scripting]")
 
     SECTION("A library function receives a lent object and keeps it through its own reference")
     {
-        ptr<ScriptFuncDesc> seen {reinterpret_cast<ScriptFuncDesc*>(seen_func)};
-        ScriptFunc<void, ptr<NativeScriptingTests::NativeTestCounter>> engine_func {unique_del_nptr<ScriptFuncDesc> {host.GetScriptFuncs().Share(seen)}};
+        ptr<const ScriptFuncDesc> seen {reinterpret_cast<const ScriptFuncDesc*>(seen_func)};
+        ScriptFunc<void, ptr<NativeScriptingTests::NativeTestCounter>> engine_func {unique_del_nptr<const ScriptFuncDesc> {host.GetScriptFuncs().Share(seen)}};
         nptr<NativeScriptingTests::NativeTestCounter> engine_counter {reinterpret_cast<NativeScriptingTests::NativeTestCounter*>(NativeApi::Detail::RefObjectAccess::GetHandle(counter))};
 
         NativeApi::Detail::CallRefObjectMethod<void>(counter, set_value, 21);
@@ -1746,6 +1949,34 @@ TEST_CASE("NativeScriptValueRefTypes", "[native][scripting]")
     NativeScriptingTests::SdkProbeRecord sample {.Count = 42, .Label = "north", .Tags = {hash("NativeProbe::Red"), hash("NativeProbe::Blue")}, .Kind = NativeScriptingTests::SdkProbeKind::Large, .Origin = {.X = 3, .Y = -4}, .Path = {{.X = 1, .Y = 2}, {.X = 5, .Y = 6}}};
     NativeScriptingTests::SdkProbeRecord other {.Count = -7, .Label = "", .Tags = {}, .Kind = NativeScriptingTests::SdkProbeKind::Small, .Origin = {}, .Path = {{.X = 9, .Y = 9}}};
     const BaseTypeDesc& record_type {engine.GetBaseType("NativeTestRecord")};
+
+    SECTION("The tables that every thread reads take nothing once the script modules initialized")
+    {
+        engine.FreezeGlobalVars();
+        vector<string> outcomes {};
+
+        NativeScriptingTests::DirectLibrary late_library {api, [&outcomes, record_call_id](NativeScriptingTests::RemoteCallProbeContext& context) {
+                                                              auto attempt {[&outcomes](const function<void()>& bind) {
+                                                                  try {
+                                                                      bind();
+                                                                      outcomes.emplace_back("accepted");
+                                                                  }
+                                                                  catch (const NativeApi::ScriptError& ex) {
+                                                                      outcomes.emplace_back(ex.what());
+                                                                  }
+                                                              }};
+
+                                                              attempt([&] { (void)context.MakeGlobalScriptFunc("NativeProbe::Late", [] { }); });
+                                                              attempt([&] { context.BindRemoteCall<int32_t>(record_call_id, [](const NativeApi::Entity& caller, int32_t value) { ignore_unused(caller, value); }); });
+                                                              attempt([&] { (void)context.MakeScriptFunc("NativeProbe::LateLocal", [] { }); });
+                                                          }};
+
+        REQUIRE(outcomes.size() == 3);
+        CHECK(outcomes[0].find("registered globally after the script modules initialized") != string::npos);
+        CHECK(outcomes[1].find("bound after the script modules initialized") != string::npos);
+        CHECK(outcomes[2] == "accepted");
+        CHECK(engine.FindFuncCandidates(engine.Hashes.to_hashed_string("NativeProbe::Late")).empty());
+    }
 
     SECTION("The manifest lists script RefTypes and takes them in calls, properties and remote calls")
     {
@@ -1869,8 +2100,8 @@ TEST_CASE("NativeScriptFuncRelease", "[native][scripting]")
 
     // A descriptor the engine holds keeps the function running after the library drops it
     ptr<NativeScriptHost> host {backend.GetHost()};
-    ptr<ScriptFuncDesc> kept {reinterpret_cast<ScriptFuncDesc*>(probe.KeptFunc)};
-    ScriptFunc<void> engine_func {unique_del_nptr<ScriptFuncDesc> {host->GetScriptFuncs().Share(kept)}};
+    ptr<const ScriptFuncDesc> kept {reinterpret_cast<const ScriptFuncDesc*>(probe.KeptFunc)};
+    ScriptFunc<void> engine_func {unique_del_nptr<const ScriptFuncDesc> {host->GetScriptFuncs().Share(kept)}};
 
     ptr<const FONativeScriptHostApi> api {host->GetApi()};
     vector<uint8_t> result {};

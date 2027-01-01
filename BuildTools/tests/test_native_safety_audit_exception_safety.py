@@ -624,7 +624,7 @@ void Engine::Callsite()
 
 void Engine::Guarded()
 {
-    FO_VALIDATE_ENTITY(NONE);
+    FO_STRONG_ASSERT(true, "Nothing to guard");
 
     Step();
 }
@@ -649,7 +649,7 @@ def test_markerless_functions_with_throw_signals_are_reported_as_warnings(engine
     assert "markerless function without a baseline row can throw: Engine::Checked (numeric_cast)" in result.stdout
     assert "Engine::Verified (FO_VERIFY_AND_THROW)" in result.stdout
     assert "Engine::Callsite (calls Prepare)" in result.stdout
-    assert "Engine::Guarded (FO_VALIDATE_ENTITY)" in result.stdout
+    assert "Engine::Guarded (FO_STRONG_ASSERT)" in result.stdout
     assert "Engine::Helper" not in result.stdout
     assert "4 warning(s)" in result.stdout
 

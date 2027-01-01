@@ -394,12 +394,12 @@ TEST_CASE("IndependentRootCoverEnumeration")
         REQUIRE(std::ranges::find(ids, member->GetId()) != ids.end());
 
         // The group fan-out validates every group member, which that minimal cover does not include
-        CHECK_THROWS_WITH(leader->Send_AddCritter(member), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        CHECK_THROWS_WITH(Server_Critter_SendOffMapGroupInfo(leader), Catch::Matchers::ContainsSubstring("Entity access without sync"));
 
         // Covering exactly what the enumeration reported makes the same fan-out legal
         small_vector<ptr<ServerEntity>, 2> group_cover {leader, member};
         ctx->SyncEntities(group_cover);
-        CHECK_NOTHROW(leader->Send_AddCritter(member));
+        CHECK_NOTHROW(Server_Critter_SendOffMapGroupInfo(leader));
 
         uint64_t final_revision {0};
         CHECK(leader->GetOffMapGroupIds(final_revision).size() == 2);
@@ -567,7 +567,7 @@ TEST_CASE("IndependentRootCoverEnumeration")
         }
     }
 
-    SECTION("CoveringTheReportedSpectatorsLetsTheMapDestroySucceed")
+    SECTION("AMapEndsWithoutTheLocksOfItsSpectators")
     {
         auto ctx {server->RequireCurrentSyncContext()};
 
@@ -584,27 +584,14 @@ TEST_CASE("IndependentRootCoverEnumeration")
         REQUIRE(spectators.size() == 1);
         CHECK(spectators.front() == spectator);
 
-        // The spectator is not a map descendant, so the map tree cover alone cannot eject it
+        // The spectator is not a map descendant: the destroy locks for itself the players that it sends away
         small_vector<ptr<ServerEntity>, 2> tree_only_cover {loc, map};
         ctx->SyncEntities(tree_only_cover);
-        CHECK_THROWS_WITH(server->MapMngr.DestroyLocation(loc), Catch::Matchers::ContainsSubstring("Entity access without sync"));
+        REQUIRE_FALSE(IsEntityAccessValid(spectator, false));
+        CHECK_NOTHROW(server->MapMngr.DestroyLocation(loc));
+        CHECK(loc->IsDestroyed());
 
-        // Detach the spectator from the location that stayed half-destroyed by that throw-as-signal failure
-        ctx->SyncEntities(full_cover);
-        spectator->ResetViewMap();
-
-        // The same destroy succeeds once the reported spectator is part of the cover
-        auto covered_loc {server->MapMngr.CreateLocation(fn("TestLocation"), vector<hstring> {fn("TestMap")})};
-        auto covered_map {covered_loc->GetMapByIndex(0)};
-        REQUIRE(static_cast<bool>(covered_map));
-
-        small_vector<ptr<ServerEntity>, 3> covered_cover {covered_loc, covered_map, spectator};
-        ctx->SyncEntities(covered_cover);
-        spectator->SetViewMap(covered_map, mpos {10, 10});
-        REQUIRE(covered_map->GetSpectatorPlayersForSend().size() == 1);
-
-        CHECK_NOTHROW(server->MapMngr.DestroyLocation(covered_loc));
-        CHECK(covered_loc->IsDestroyed());
+        ctx->SyncEntity(spectator);
         CHECK_FALSE(static_cast<bool>(spectator->GetViewMapTarget()));
     }
 }
@@ -1461,6 +1448,10 @@ TEST_CASE("PlayerPreLoginRunsBeforeEveryRegistrationRoute", "[player][admission]
     CHECK(server->EntityMngr.GetPlayersCount() == before_count);
     CHECK(server->DbStorage.GetAllIntIds(server->Hashes.to_hashed_string("Players")) == before_ids);
 
+    if (refusal == 4) {
+        // Whoever has begun a destruction ends it
+        candidate->MarkAsDestroyed();
+    }
     if (refusal >= 3 && route == 0) {
         CHECK(EntityLifecycleTests::WaitForUnlockedServerCondition(server, locked, [&]() { return has_connection_count(before_count); }, std::chrono::milliseconds {3000}));
     }
@@ -1471,6 +1462,237 @@ TEST_CASE("PlayerPreLoginRunsBeforeEveryRegistrationRoute", "[player][admission]
         CHECK_FALSE(existing_connection->IsHardDisconnected());
         CHECK_FALSE(existing_connection->IsGracefulDisconnected());
     }
+}
+
+TEST_CASE("PlayerEndsWhenItsRegistrationFails", "[player][admission]")
+{
+    bool temporary {GENERATE(false, true)};
+    CAPTURE(temporary);
+
+    bool is_failing {true};
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    BakerTests::OverrideSetting(settings.Server.EntityIdReserveBatch, int64_t {1});
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto candidate {CreatePreparedNotLoggedInPlayer(server, "UnregisteredSession").hold_ref()};
+    auto connection {candidate->HoldConnection()};
+
+    // Every new id is reserved by a write of this property, which takes no handlers of scripts
+    server->GetPropertyLastEntityId()->AddPostSetter(
+        [&is_failing](nptr<Entity>, ptr<const Property>) {
+            if (is_failing) {
+                throw GenericException("Deliberate failure of an id reservation");
+            }
+        },
+        true);
+
+    if (temporary) {
+        CHECK_THROWS_AS(server->LoginPlayerToTempSession(candidate), GenericException);
+    }
+    else {
+        CHECK_THROWS_AS(server->LoginPlayerToNewRecord(candidate), GenericException);
+    }
+
+    is_failing = false;
+
+    CHECK(candidate->IsDestroyed());
+    CHECK(candidate->GetId() == ident_t {});
+    CHECK(connection->IsHardDisconnected());
+    CHECK(connection->GetDisconnectReason() == DisconnectReason::LoginFailed);
+    CHECK(server->EntityMngr.GetPlayersCount() == 0);
+    CHECK(server->DbStorage.GetAllIntIds(server->Hashes.to_hashed_string("Players")).empty());
+}
+
+TEST_CASE("PlayerRefusedAtItsLoginLeavesItsViewMap", "[player][admission]")
+{
+    bool temporary {GENERATE(false, true)};
+    CAPTURE(temporary);
+
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto candidate {CreatePreparedNotLoggedInPlayer(server, "RefusedSpectator").hold_ref()};
+    size_t login_calls {};
+
+    Entity::EventCallbackData login {};
+    login.SubscriptionPtr = reinterpret_cast<uintptr_t>(&login_calls);
+    login.HasExplicitResult = true;
+    login.Callback = [&](FuncCallData&) {
+        login_calls++;
+        candidate->SetViewMap(map, mpos {20, 20}, 5, nullptr);
+        CHECK(map->GetSpectatorPlayersForSend().size() == 1);
+        return Entity::EventResult::StopChain;
+    };
+
+    server->OnPlayerLogin.Subscribe(std::move(login));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnPlayerLogin.Unsubscribe(reinterpret_cast<uintptr_t>(&login_calls)); })};
+
+    if (temporary) {
+        CHECK_THROWS_AS(server->LoginPlayerToTempSession(candidate), GenericException);
+    }
+    else {
+        CHECK_THROWS_AS(server->LoginPlayerToNewRecord(candidate), GenericException);
+    }
+
+    CHECK(login_calls == 1);
+    CHECK(candidate->IsDestroyed());
+    CHECK(map->GetSpectatorPlayersForSend().empty());
+    CHECK(server->EntityMngr.GetPlayersCount() == 0);
+}
+
+// The handlers of a logout may wait, so a login of the same player may come before the logout has ended it
+TEST_CASE("PlayerThatIsLoggingOutIsNotTakenOver", "[player][admission]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    bool locked {true};
+    auto unlock {scope_exit([&]() noexcept {
+        if (locked) {
+            safe_call([&server] { server->Unlock(); });
+        }
+    })};
+
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "LeavingSession").hold_ref()};
+    ident_t player_id {player->GetId()};
+    auto early_candidate {CreatePreparedNotLoggedInPlayer(server, "EarlyReturn").hold_ref()};
+    auto early_connection {early_candidate->HoldConnection()};
+    auto player_connection {player->HoldConnection()};
+
+    size_t logout_calls {0};
+    string refusal {};
+
+    Entity::EventCallbackData logout {};
+    logout.SubscriptionPtr = reinterpret_cast<uintptr_t>(&logout_calls);
+    logout.Callback = [&](FuncCallData&) {
+        logout_calls++;
+
+        ScopedSyncContext login_context {};
+        login_context.GetContext().SyncEntities(vector<ptr<ServerEntity>> {player, early_candidate});
+
+        try {
+            ignore_unused(server->LoginPlayerToExistentRecord(early_candidate, player_id));
+        }
+        catch (const GenericException& ex) {
+            refusal = ex.what();
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+
+    server->OnPlayerLogout.Subscribe(std::move(logout));
+    auto unsubscribe {scope_exit([&]() noexcept { server->OnPlayerLogout.Unsubscribe(reinterpret_cast<uintptr_t>(&logout_calls)); })};
+
+    player_connection->HardDisconnect(DisconnectReason::ScriptRequest);
+    REQUIRE(EntityLifecycleTests::WaitForUnlockedServerCondition(server, locked, [&]() { return player->IsDestroyed(); }, std::chrono::milliseconds {10000}));
+
+    CHECK(logout_calls == 1);
+    CHECK(refusal.find("logging out") != string::npos);
+    CHECK(player->HoldConnection() == player_connection);
+    CHECK(early_candidate->IsDestroyed());
+    CHECK(early_connection->IsHardDisconnected());
+    CHECK_FALSE(server->EntityMngr.GetPlayer(player_id));
+
+    // The next attempt finds the record
+    auto candidate {CreatePreparedNotLoggedInPlayer(server, "Return").hold_ref()};
+    auto returned {server->LoginPlayerToExistentRecord(candidate, player_id)};
+    CHECK(returned == candidate);
+    CHECK(returned->GetId() == player_id);
+    CHECK(returned->GetLoggedIn());
+}
+
+TEST_CASE("PlayersLearnOfTheServerShutdown", "[player][admission]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    bool locked {true};
+    auto unlock {scope_exit([&]() noexcept {
+        if (locked) {
+            safe_call([&server] { server->Unlock(); });
+        }
+    })};
+
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "PlayingSession").hold_ref()};
+    auto waiting_player {CreatePreparedNotLoggedInPlayer(server, "WaitingSession").hold_ref()};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), true).hold_ref()};
+    server->SwitchPlayerCritter(player, cr);
+    auto player_connection {player->HoldConnection()};
+    auto waiting_connection {waiting_player->HoldConnection()};
+
+    server->Unlock();
+    locked = false;
+    server->Shutdown();
+
+    CHECK(player->IsDestroyed());
+    CHECK(waiting_player->IsDestroyed());
+    CHECK(cr->IsDestroyed());
+    CHECK(player_connection->GetDisconnectReason() == DisconnectReason::ServerShutdown);
+    CHECK(waiting_connection->GetDisconnectReason() == DisconnectReason::ServerShutdown);
+}
+
+TEST_CASE("PlayerAndCritterAreLinkedOrPartedWhenAHandlerFails", "[player][lifetime]")
+{
+    bool is_failing {true};
+    int32_t failures {};
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, "LinkedSession")};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), true)};
+
+    player->GetPropertyControlledCritterId()->AddPostSetter([&is_failing, &failures](nptr<Entity>, ptr<const Property>) {
+        if (is_failing) {
+            failures++;
+            throw GenericException("Deliberate failure of a link handler");
+        }
+    });
+
+    CHECK_NOTHROW(server->SwitchPlayerCritter(player, cr));
+    CHECK(failures == 1);
+    CHECK(player->GetControlledCritter() == cr);
+    CHECK(cr->GetPlayer() == player);
+    CHECK_FALSE(cr->GetIsPlayerOffline());
+
+    CHECK_NOTHROW(server->SwitchPlayerCritter(player, nullptr));
+    CHECK(failures == 2);
+    CHECK_FALSE(static_cast<bool>(player->GetControlledCritter()));
+    CHECK_FALSE(static_cast<bool>(cr->GetPlayer()));
+    CHECK(cr->GetIsPlayerOffline());
+
+    is_failing = false;
+
+    CHECK_NOTHROW(server->SwitchPlayerCritter(player, cr));
+    CHECK(player->GetControlledCritter() == cr);
+    CHECK_NOTHROW(server->SwitchPlayerCritter(player, nullptr));
+    CHECK_FALSE(static_cast<bool>(cr->GetPlayer()));
+
+    cr->UnmarkIsForPlayer();
+    server->CrMngr.DestroyCritter(cr);
 }
 
 TEST_CASE("PlayerPreLoginAllowsReconnectWithoutDuplicatingTheCritter", "[player][admission]")
@@ -1678,6 +1900,52 @@ TEST_CASE("PlayerMalformedPingDisconnectsOnlyThatPlayerWithoutExceptionReport", 
     live_transport->Receive(make_ping({}));
     CHECK(wait_for_time_syncs(live_transport, 2));
     CHECK(exception_reports.load() == 0);
+}
+
+// Whoever sends may be in the middle of its work, so the player leaves later, through the job that owns the connection
+TEST_CASE("PlayerWithABrokenOutputIsDisconnectedByItsOwnJob", "[player][lifetime]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    bool locked {true};
+    auto unlock {scope_exit([&]() noexcept {
+        if (locked) {
+            safe_call([&server] { server->Unlock(); });
+        }
+    })};
+
+    std::atomic_int reports {};
+    auto prev_callback {exceptions::get_callback()};
+    exceptions::set_callback([&reports](string_view message, const stack_trace::catched_data&, bool) {
+        if (message.find("Test transport is broken") != string_view::npos) {
+            reports.fetch_add(1);
+        }
+    });
+    auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+    auto transport {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+    auto player {EntityLifecycleTests::CreateLoggedPlayer(server, transport, "BrokenOutput").hold_ref()};
+    auto connection {player->HoldConnection()};
+    auto loc {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
+    ptr<Map> map {loc->GetMaps().front()};
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), true).hold_ref()};
+    server->SwitchPlayerCritter(player, cr);
+
+    transport->Break();
+    CHECK_NOTHROW(server->MapMngr.TransferToMap(cr, map, mpos {20, 20}, mdir {}, std::nullopt));
+    CHECK(map->GetCritter(cr->GetId()) == cr);
+    CHECK(cr->GetPlayer() == player);
+    CHECK_FALSE(connection->IsHardDisconnected());
+    CHECK(reports.load() == 1);
+
+    REQUIRE(EntityLifecycleTests::WaitForUnlockedServerCondition(server, locked, [&]() { return player->IsDestroyed(); }, std::chrono::milliseconds {10000}));
+    CHECK(connection->IsHardDisconnected());
+    CHECK(connection->GetDisconnectReason() == DisconnectReason::ProtocolError);
+    CHECK(reports.load() == 1);
+    CHECK(map->GetCritter(cr->GetId()) == cr);
 }
 
 TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
@@ -2169,7 +2437,7 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(Server_Game_DbGetRecord(server, hash("Critters"), cr_id) == before);
     }
 
-    SECTION("PropertyCallbackRelocationIsRetainedAndSignalsIncompleteRelease")
+    SECTION("PropertyCallbackCannotRelocateTheCritter")
     {
         auto destination_loc {server->MapMngr.CreateLocation(hash("TestLocation"), vector<hstring> {hash("TestMap")})};
         auto destination {destination_loc->GetMapByIndex(0)};
@@ -2187,21 +2455,20 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("callback changed the actual current map"));
+        CHECK_NOTHROW(Server_Critter_ReleaseExplicitPersistence(cr, map));
         CHECK_FALSE(cr->IsExplicitlyPersistent());
-        CHECK(cr->GetMapId() == destination->GetId());
-        CHECK(destination->GetCritter(cr_id) == cr);
-        CHECK_FALSE(map->GetCritter(cr_id));
+        CHECK(cr->GetMapId() == map->GetId());
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK_FALSE(destination->GetCritter(cr_id));
         CHECK(cr->IsPersistent());
         CHECK(item->IsPersistent());
         CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
     }
 
-    SECTION("PropertyCallbackDestructionIsRetainedWithoutStaleAccess")
+    SECTION("PropertyCallbackCannotDestroyTheCritter")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained {cr.hold_ref()};
         auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
         prop->AddPostSetter([cr_id, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
@@ -2212,20 +2479,19 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("callback ended an entity lifetime"));
-        CHECK(retained->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(map->GetCritter(cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_NOTHROW(Server_Critter_ReleaseExplicitPersistence(cr, map));
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK_FALSE(cr->IsExplicitlyPersistent());
+        CHECK(cr->IsPersistent());
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
-    SECTION("PropertyCallbackMayDestroyTheCurrentMapWithoutStaleAccess")
+    SECTION("PropertyCallbackCannotDestroyTheCurrentMap")
     {
         server->EntityMngr.MakePersistent(loc, true, true);
         server->EntityMngr.MakePersistent(cr, true, true);
-        auto retained_cr {cr.hold_ref()};
-        auto retained_map {map.hold_ref()};
         ident_t map_id {map->GetId()};
         auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
         REQUIRE(prop);
@@ -2235,14 +2501,14 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_WITH(Server_Critter_ReleaseExplicitPersistence(cr, map), Catch::Matchers::ContainsSubstring("callback ended an entity lifetime"));
-        CHECK(retained_cr->IsDestroyed());
-        CHECK(retained_map->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_NOTHROW(Server_Critter_ReleaseExplicitPersistence(cr, map));
+        CHECK_FALSE(map->IsDestroying());
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(server->EntityMngr.GetMap(map_id) == map);
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(cr->IsPersistent());
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
     SECTION("PostSetterCannotSilentlyKeepTheExplicitRequest")
@@ -2266,6 +2532,39 @@ TEST_CASE("CritterExplicitPersistenceRelease", "[persistence][entity]")
         CHECK(server->DbStorage.Valid(hash("Critters"), cr_id));
         CHECK(server->DbStorage.Valid(hash("Items"), item_id));
     }
+}
+
+TEST_CASE("PropertyReactionThatDestroysItsCritterIsTheLastOne", "[entity][lifetime]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false).hold_ref()};
+    ident_t cr_id {cr->GetId()};
+    auto prop {cr->GetPropertyScaleFactor()};
+    int32_t destroying_calls {};
+    int32_t later_calls {};
+
+    // A later registration runs first, so the reaction that destroys the critter stands before the counting one
+    prop->AddPostSetter([&later_calls](nptr<Entity>, ptr<const Property>) { later_calls++; });
+    prop->AddPostSetter([&destroying_calls, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
+        auto body {entity.dyn_cast<Critter>()};
+        REQUIRE(body);
+        destroying_calls++;
+        server_ptr->CrMngr.DestroyCritter(body);
+    });
+
+    // A script writes a property without the ban on world changes that the engine puts around its own writes
+    CHECK_NOTHROW(cr->SetValueAsInt(prop, 700));
+    CHECK(cr->IsDestroyed());
+    CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
+    CHECK(cr->GetScaleFactor() == 700);
+    CHECK(destroying_calls == 1);
+    CHECK(later_calls == 0);
 }
 
 #if FO_DATABASE_JSON
@@ -2343,7 +2642,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 }
 #endif
 
-TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
+TEST_CASE("MakePersistentPropertyCallbackCannotDestroyEntities", "[persistence][entity]")
 {
     bool persistent {GENERATE(true, false)};
     CAPTURE(persistent);
@@ -2378,13 +2677,11 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
         REQUIRE(server->DbStorage.Valid(hash("Items"), item_id));
     }
 
-    auto retained_cr {cr.hold_ref()};
-    auto retained_map {map.hold_ref()};
     auto prop {cr->GetProperties()->GetRegistrar()->FindProperty("ExplicitlyPersistent")};
     REQUIRE(prop);
     bool callback_fired {false};
 
-    SECTION("DestroyingTheCritterKeepsDatabaseRecordsAbsent")
+    SECTION("DestroyingTheCritterIsRefused")
     {
         prop->AddPostSetter([cr_id, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
@@ -2395,16 +2692,16 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityManagerException);
+        CHECK_NOTHROW(server->EntityMngr.MakePersistent(cr, persistent, true));
         CHECK(callback_fired);
-        CHECK(retained_cr->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(map->GetCritter(cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(cr->IsPersistent() == persistent);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id) == persistent);
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id) == persistent);
     }
 
-    SECTION("DestroyingTheCurrentMapKeepsCritterRecordsAbsent")
+    SECTION("DestroyingTheCurrentMapIsRefused")
     {
         prop->AddPostSetter([cr_id, map, &callback_fired, server_ptr = server.as_ptr()](nptr<Entity> entity, ptr<const Property>) mutable {
             if (entity->GetId() == cr_id) {
@@ -2413,15 +2710,14 @@ TEST_CASE("MakePersistentPropertyCallbackDestruction", "[persistence][entity]")
             }
         });
 
-        CHECK_THROWS_AS(server->EntityMngr.MakePersistent(cr, persistent, true), EntityManagerException);
+        CHECK_NOTHROW(server->EntityMngr.MakePersistent(cr, persistent, true));
         CHECK(callback_fired);
-        CHECK(retained_cr->IsDestroyed());
-        CHECK(retained_map->IsDestroyed());
-        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
-        CHECK_FALSE(server->EntityMngr.GetCritter(cr_id));
-        CHECK_FALSE(server->EntityMngr.GetItem(item_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Critters"), cr_id));
-        CHECK_FALSE(server->DbStorage.Valid(hash("Items"), item_id));
+        CHECK_FALSE(map->IsDestroying());
+        CHECK_FALSE(cr->IsDestroying());
+        CHECK(server->EntityMngr.GetMap(map_id) == map);
+        CHECK(map->GetCritter(cr_id) == cr);
+        CHECK(server->DbStorage.Valid(hash("Critters"), cr_id) == persistent);
+        CHECK(server->DbStorage.Valid(hash("Items"), item_id) == persistent);
     }
 }
 
@@ -2466,7 +2762,7 @@ TEST_CASE("MakePersistentRejectsADestroyingEntityBeforeChangingIt", "[persistenc
 
     REQUIRE_NOTHROW(server->UnloadCritter(cr));
 
-    CHECK(failure.find("Entity method called while the entity is being destroyed") != string::npos);
+    CHECK(failure.find("Cannot change the explicit persistence of an entity that is being destroyed") != string::npos);
     CHECK(explicit_after_call == !persistent);
     CHECK(server->DbStorage.Valid(collection, cr_id) == !persistent);
 
@@ -2594,6 +2890,227 @@ TEST_CASE("EventChainStopsOnlyForCallbacksWithExplicitResult", "[events]")
             CHECK(run.Reports == scenario.Reports);
         }
     }
+}
+
+// Runs an action when the handler that holds it goes
+class DroppedHandlerAction final
+{
+public:
+    explicit DroppedHandlerAction(function<void()> action) :
+        _action {std::move(action)}
+    {
+    }
+    DroppedHandlerAction(const DroppedHandlerAction&) = delete;
+    DroppedHandlerAction(DroppedHandlerAction&&) noexcept = delete;
+    auto operator=(const DroppedHandlerAction&) = delete;
+    auto operator=(DroppedHandlerAction&&) noexcept = delete;
+    ~DroppedHandlerAction()
+    {
+        safe_call([this] { _action(); });
+    }
+
+private:
+    function<void()> _action;
+};
+
+// What a handler holds goes with it and may use the handler list again, so the list is not locked by then
+TEST_CASE("DroppedEventHandlerMaySubscribeAgain", "[events][lifetime]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
+    REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    auto cr {server->CreateCritter(server->Hashes.to_hashed_string("TestCritter"), false).hold_ref()};
+    int32_t calls {};
+    bool is_refused {};
+
+    auto make_handler {[&calls](shared_ptr<DroppedHandlerAction> action) {
+        Entity::EventCallbackData handler {};
+        handler.Callback = [&calls, action = std::move(action)](FuncCallData&) {
+            calls++;
+            return Entity::EventResult::ContinueChain;
+        };
+        return handler;
+    }};
+
+    cr->OnFinish.Subscribe(make_handler(safe_alloc::make_shared<DroppedHandlerAction>([&] {
+        try {
+            cr->OnFinish.Subscribe(make_handler({}));
+        }
+        catch (const BaseEngineException&) {
+            is_refused = true;
+        }
+    })));
+
+    SECTION("OneEvent")
+    {
+        cr->OnFinish.UnsubscribeAll();
+        CHECK_FALSE(is_refused);
+        CHECK(cr->OnFinish.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+        server->CrMngr.DestroyCritter(cr);
+    }
+
+    SECTION("AllEvents")
+    {
+        cr->UnsubscribeAllEvents();
+        CHECK_FALSE(is_refused);
+        CHECK(cr->OnFinish.Fire() == Entity::EventResult::ContinueChain);
+        CHECK(calls == 1);
+        server->CrMngr.DestroyCritter(cr);
+    }
+
+    SECTION("EndOfTheEntity")
+    {
+        server->CrMngr.DestroyCritter(cr);
+        CHECK(is_refused);
+    }
+
+    CHECK(cr->IsDestroyed());
+    CHECK_FALSE(cr->HasEventCallbacks("OnFinish"));
+}
+
+// A handler list has a lock of its own, so subscribing needs no lock of the entity and no pause of the threads that fire
+TEST_CASE("EngineEventHandlersChangeWhileOtherThreadsFire", "[events]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    constexpr int32_t fire_threads {4};
+    constexpr int32_t rounds {2000};
+    std::atomic_int32_t permanent_calls {};
+    std::atomic_int32_t temporary_calls {};
+    std::atomic_int32_t bad_results {};
+
+    auto make_callback {[](std::atomic_int32_t& counter, uintptr_t subscription) {
+        Entity::EventCallbackData callback {};
+        callback.Callback = [&counter](FuncCallData&) FO_DEFERRED {
+            counter.fetch_add(1);
+            return Entity::EventResult::ContinueChain;
+        };
+        callback.SubscriptionPtr = subscription;
+        return callback;
+    }};
+
+    // Server events fire only inside a context
+    ScopedSyncContext sync_ctx {};
+
+    // The fire caches the list it finds, so the list has to outlive every removal of handlers
+    CHECK(server->OnFinish.Fire() == Entity::EventResult::ContinueChain);
+    server->UnsubscribeAllEvents();
+    server->OnFinish.Subscribe(make_callback(permanent_calls, 1));
+    CHECK(server->OnFinish.Fire() == Entity::EventResult::ContinueChain);
+    CHECK(permanent_calls == 1);
+
+    vector<std::thread> threads {};
+
+    for (int32_t i {0}; i < fire_threads; i++) {
+        threads.emplace_back([&]() FO_DEFERRED {
+            ScopedSyncContext thread_ctx {};
+
+            for (int32_t round {0}; round < rounds; round++) {
+                if (server->OnFinish.Fire() != Entity::EventResult::ContinueChain) {
+                    bad_results.fetch_add(1);
+                }
+            }
+        });
+    }
+
+    for (int32_t round {0}; round < rounds; round++) {
+        server->OnFinish.Subscribe(make_callback(temporary_calls, 2));
+        server->OnFinish.Unsubscribe(2);
+    }
+
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    CHECK(bad_results == 0);
+    CHECK(permanent_calls == 1 + fire_threads * rounds);
+
+    int32_t temporary_before {temporary_calls};
+    server->OnFinish.UnsubscribeAll();
+    CHECK(server->OnFinish.Fire() == Entity::EventResult::ContinueChain);
+    CHECK(temporary_calls == temporary_before);
+    CHECK(permanent_calls == 1 + fire_threads * rounds);
+}
+
+// The properties of the engine and the entities it holds have one protector, the Game lock
+TEST_CASE("EngineDataAccessRequiresGameLock", "[server][threading]")
+{
+    auto settings {EntityLifecycleTests::MakeSettings()};
+    auto server {EntityLifecycleTests::MakeServerEngine(settings)};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {EntityLifecycleTests::WaitForStart(server)};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+
+    CHECK_THROWS_WITH(server->ValidateAccess(), Catch::Matchers::ContainsSubstring("without the Game lock"));
+
+    {
+        server->LockForPropertyAccessShared();
+        auto unlock {scope_exit([&server]() noexcept { server->UnlockForPropertyAccessShared(); })};
+
+        CHECK_NOTHROW(server->ValidateAccess());
+
+        bool other_thread_refused {};
+        std::thread other_thread {[&]() FO_DEFERRED {
+            try {
+                server->ValidateAccess();
+            }
+            catch (const ScriptException&) {
+                other_thread_refused = true;
+            }
+        }};
+        other_thread.join();
+        CHECK(other_thread_refused);
+    }
+
+    CHECK_THROWS(server->ValidateAccess());
+
+    {
+        server->LockForPropertyAccess();
+        auto unlock {scope_exit([&server]() noexcept { server->UnlockForPropertyAccess(); })};
+
+        CHECK_NOTHROW(server->ValidateAccess());
+    }
+
+    // The whole world includes the engine itself
+    bool covered_in_quiescence {};
+    CHECK(server->RunInQuiescence(timespan {std::chrono::seconds {10}}, [&](const ServerQuiescenceState&) {
+        CHECK_NOTHROW(server->ValidateAccess());
+        covered_in_quiescence = true;
+    }));
+    CHECK(covered_in_quiescence);
+    CHECK_THROWS(server->ValidateAccess());
+
+    // Prototypes are read by every thread, so a script write to them is refused where it takes the lock
+    auto proto {server->GetProtoCritter(server->Hashes.to_hashed_string("TestCritter"))};
+    REQUIRE(proto);
+    ptr<ProtoCritter> script_proto {&const_cast<ProtoCritter&>(*proto)};
+    CHECK_THROWS_AS(script_proto->LockForPropertyAccess(), ScriptException);
+    CHECK_NOTHROW(script_proto->LockForPropertyAccessShared());
 }
 
 // A restore index lists exactly the children that have their own records: critter and map demotion unlink the entity

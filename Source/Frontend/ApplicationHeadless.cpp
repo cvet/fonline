@@ -16,9 +16,8 @@ struct Application::Context
     vector<unique_ptr<HeadlessWindowStub>> HeadlessWindowStubs {};
 };
 
-int32_t AppRender::MAX_ATLAS_WIDTH {8192};
-int32_t AppRender::MAX_ATLAS_HEIGHT {8192};
-int32_t AppRender::MAX_BONES {32};
+std::atomic<int32_t> AppRender::MAX_ATLAS_WIDTH {8192};
+std::atomic<int32_t> AppRender::MAX_ATLAS_HEIGHT {8192};
 
 Application::Application(GlobalSettings&& settings, AppInitFlags flags) :
     Settings {std::move(settings)},

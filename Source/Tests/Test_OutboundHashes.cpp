@@ -294,6 +294,37 @@ TEST_CASE("NetHashDelivery")
         CHECK_FALSE(out_buf.GetHashDelivery()->IsKnownByPeer(fresh.as_hash()));
         CHECK(out_buf.IsEmpty());
     }
+
+    SECTION("SendsStringsAgainAfterTheSizeLimitHasRefusedTheirMessage")
+    {
+        string long_name(64, 'F');
+        hstring long_hash {hashes.to_hashed_string(long_name)};
+        auto write_message {[&known, &long_hash](NetOutBuffer& buf, size_t size_limit) {
+            buf.SetMaxBufLen(size_limit);
+            buf.StartMsg(NetMessage::Ping);
+            buf.Write(known);
+            buf.Write(long_hash);
+            buf.EndMsg();
+        }};
+
+        NetOutBuffer measured_buf {64};
+        measured_buf.SetHashDelivery(safe_alloc::make_unique<NetHashDelivery>(known_hashes));
+        write_message(measured_buf, 0);
+
+        // The list has no room for its string, or it leaves too little for the message behind it
+        size_t size_limit {GENERATE(false, true) ? measured_buf.GetDataSize() / 2 : measured_buf.GetDataSize() - 1};
+        CHECK_THROWS_AS(write_message(out_buf, size_limit), NetBufferException);
+        CHECK(out_buf.IsEmpty());
+        CHECK_FALSE(out_buf.IsMsgStarted());
+        CHECK_FALSE(out_buf.GetHashDelivery()->IsKnownByPeer(long_hash.as_hash()));
+
+        write_message(out_buf, 0);
+
+        auto [messages, delivered] {read_messages()};
+        CHECK(messages == vector<NetMessage> {NetMessage::HashList, NetMessage::Ping});
+        CHECK(delivered == vector<string> {long_name});
+        CHECK(out_buf.GetHashDelivery()->IsKnownByPeer(long_hash.as_hash()));
+    }
 }
 
 TEST_CASE("NetTextDelivery")
@@ -420,6 +451,30 @@ TEST_CASE("NetTextDelivery")
         CHECK(messages == vector<NetMessage> {NetMessage::HashList, NetMessage::TextList, NetMessage::Ping});
         CHECK(client_texts.GetText(client_greeting, 0) == "Halt");
         CHECK(client_texts.GetTextCount(client_farewell) == 0);
+    }
+
+    SECTION("SendsEntriesAgainAfterTheSizeLimitHasRefusedTheirMessage")
+    {
+        send_ping({greeting});
+        size_t full_size {out_buf.GetDataSize()};
+        out_buf.ResetBuf();
+        out_buf.SetHashDelivery(safe_alloc::make_unique<NetHashDelivery>(safe_alloc::make_shared<unordered_set<hstring::hash_t>>()));
+        out_buf.SetTextDelivery(safe_alloc::make_unique<NetTextDelivery>(engl));
+
+        // The first limit has no room for the message behind its text, the second one none for both behind the hashes
+        for (size_t size_limit : {full_size / 2, full_size - 1}) {
+            out_buf.SetMaxBufLen(size_limit);
+            CHECK_THROWS_AS(send_ping({greeting}), NetBufferException);
+            CHECK(out_buf.IsEmpty());
+            CHECK_FALSE(out_buf.IsMsgStarted());
+        }
+
+        out_buf.SetMaxBufLen(0);
+        send_ping({greeting});
+
+        auto [messages, replaces] {read_messages()};
+        CHECK(messages == vector<NetMessage> {NetMessage::HashList, NetMessage::TextList, NetMessage::Ping});
+        CHECK(client_texts.GetText(client_greeting, 0) == "Halt");
     }
 
     SECTION("LanguageChangeReplacesEveryDeliveredEntry")

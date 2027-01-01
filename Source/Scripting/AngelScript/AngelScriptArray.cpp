@@ -5,7 +5,9 @@
 
 #if FO_ANGELSCRIPT_SCRIPTING
 
+#include "AngelScriptContext.h"
 #include "AngelScriptHelpers.h"
+#include "WorldChangeBan.h"
 
 #include <angelscript.h>
 
@@ -227,6 +229,7 @@ ScriptArray::ScriptArray(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list) 
         size_t elem_align {sub_size >= 8 ? 8u : 4u};
         size_t header {elem_align}; // The int32 length header padded to the element alignment
         size_t stride {sub_size >= 4 ? align_up(numeric_cast<size_t>(sub_size), elem_align) : numeric_cast<size_t>(sub_size)};
+        WorldChangeBan change_ban {};
 
         for (int32_t i {0}; i < length; i++) {
             auto obj {At(i)};
@@ -294,25 +297,12 @@ ScriptArray::ScriptArray(int32_t length, ptr<void> def_val, ptr<AngelScript::asI
     }
 }
 
-ScriptArray::ScriptArray(const ScriptArray& other) :
-    _typeInfo {other._typeInfo},
-    _subTypeId {other._subTypeId}
+ScriptArray::~ScriptArray()
 {
-    _elementSize = other._elementSize;
-    FO_VERIFY_AND_THROW(_elementSize != 0, "Element size must be non-zero", _elementSize);
-
-    PrecacheSubTypeData();
-
-    if ((_typeInfo->GetFlags() & AngelScript::asOBJ_GC) != 0) {
-        ptr<AngelScript::asIScriptEngine> engine {_typeInfo->GetEngine()};
-        engine->NotifyGarbageCollectorOfNewObject(this, _typeInfo.get());
-    }
-
-    CreateBuffer(0);
-    *this = other;
+    DeleteBuffer();
 }
 
-auto ScriptArray::operator=(const ScriptArray& other) -> ScriptArray&
+void ScriptArray::CopyFrom(const ScriptArray& other)
 {
     if (other._typeInfo != _typeInfo) {
         throw ScriptException("Different types on array assignment");
@@ -322,20 +312,16 @@ auto ScriptArray::operator=(const ScriptArray& other) -> ScriptArray&
         Resize(other.GetSize());
         CopyBuffer(other);
     }
-
-    return *this;
 }
 
-ScriptArray::~ScriptArray()
-{
-    DeleteBuffer();
-}
-
+// An array has objects of script classes only by handles, so native code makes and copies its elements. The bans around that
+// keep it so for the code that fills an array
 void ScriptArray::SetValue(int32_t index, ptr<void> value)
 {
     auto dst {At(index)};
 
     if ((_subTypeId & ~AngelScript::asTYPEID_MASK_SEQNBR) != 0 && (_subTypeId & AngelScript::asTYPEID_OBJHANDLE) == 0) {
+        WorldChangeBan change_ban {};
         ptr<AngelScript::asIScriptEngine> engine {_typeInfo->GetEngine()};
         nptr<AngelScript::asITypeInfo> sub_type {_typeInfo->GetSubType()};
         FO_VERIFY_AND_THROW(sub_type, "Array sub-type info not found");
@@ -568,6 +554,7 @@ void ScriptArray::Construct(int32_t start, int32_t end)
         ptr<AngelScript::asIScriptEngine> engine {_typeInfo->GetEngine()};
         nptr<AngelScript::asITypeInfo> sub_type {_typeInfo->GetSubType()};
         FO_VERIFY_AND_THROW(sub_type, "Array sub-type info not found");
+        WorldChangeBan change_ban {};
 
         for (int32_t index {start}; index < end; index++) {
             nptr<void> new_obj {engine->CreateScriptObject(sub_type.get())};
@@ -643,6 +630,9 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
     else {
         FO_VERIFY_AND_THROW(ctx, "Script execution context is null");
 
+        // A script class compares its objects itself, in the middle of the work of the array
+        WorldChangeBan change_ban {};
+
         if ((_subTypeId & AngelScript::asTYPEID_OBJHANDLE) != 0) {
             if (NativeDataProvider::ReadHandleSlot(a) == NativeDataProvider::ReadHandleSlot(b)) {
                 return true;
@@ -661,7 +651,7 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            int32_t exec_result {ctx->Execute()};
+            int32_t exec_result {ExecuteNestedScriptCall(ctx)};
             FO_AS_VERIFY(exec_result);
 
             if (exec_result == AngelScript::asEXECUTION_FINISHED) {
@@ -683,7 +673,7 @@ auto ScriptArray::Equals(ptr<void> a, ptr<void> b, nptr<AngelScript::asIScriptCo
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            int32_t exec_result {ctx->Execute()};
+            int32_t exec_result {ExecuteNestedScriptCall(ctx)};
             FO_AS_VERIFY(exec_result);
 
             if (exec_result == AngelScript::asEXECUTION_FINISHED) {
@@ -742,6 +732,9 @@ auto ScriptArray::Less(ptr<void> a, ptr<void> b, bool asc, nptr<AngelScript::asI
     }
     else {
         FO_VERIFY_AND_THROW(ctx, "Script execution context is null");
+
+        // A script class compares its objects itself, in the middle of the work of the array
+        WorldChangeBan change_ban {};
         nptr<void> lhs_obj {};
         nptr<void> rhs_obj {};
 
@@ -769,7 +762,7 @@ auto ScriptArray::Less(ptr<void> a, ptr<void> b, bool asc, nptr<AngelScript::asI
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            int32_t exec_result {ctx->Execute()};
+            int32_t exec_result {ExecuteNestedScriptCall(ctx)};
             FO_AS_VERIFY(exec_result);
 
             if (exec_result == AngelScript::asEXECUTION_FINISHED) {
@@ -1113,6 +1106,7 @@ void ScriptArray::CopyBuffer(const ScriptArray& src)
         if (count != 0) {
             nptr<AngelScript::asITypeInfo> sub_type {_typeInfo->GetSubType()};
             FO_VERIFY_AND_THROW(sub_type, "Array sub-type info not found");
+            WorldChangeBan change_ban {};
 
             for (int32_t index {0}; index < count; index++) {
                 nptr<void> dst_obj {NativeDataProvider::ReadHandleSlot(GetArrayItemPointer(index))};
@@ -1442,7 +1436,7 @@ static auto ScriptArray_Factory(AngelScript::asITypeInfo* ti, const ScriptArray*
     }
 
     auto clone {ScriptArray::Create(type_info)};
-    *clone = *other_ptr;
+    clone->CopyFrom(*other_ptr);
     return clone.release_ownership();
 }
 
@@ -1450,7 +1444,7 @@ static auto ScriptArray_Clone(const ScriptArray& arr) -> ScriptArray*
 {
     auto type_info {make_ptr(const_cast<AngelScript::asITypeInfo*>(std::addressof(*arr.GetArrayObjectType())))};
     auto clone {ScriptArray::Create(type_info)};
-    *clone = arr;
+    clone->CopyFrom(arr);
     return clone.release_ownership();
 }
 
@@ -1476,7 +1470,7 @@ static void ScriptArray_Set(ScriptArray& arr, const ScriptArray* other)
         throw ScriptException("Array arg is null");
     }
 
-    arr = *other_ptr;
+    arr.CopyFrom(*other_ptr);
 }
 
 static void ScriptArray_InsertArrAt(ScriptArray& arr, int32_t index, const ScriptArray* other)

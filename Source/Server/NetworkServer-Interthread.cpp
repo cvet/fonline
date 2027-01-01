@@ -10,7 +10,7 @@ FO_BEGIN_NAMESPACE
 class NetworkServerConnection_Interthread : public NetworkServerConnection
 {
 public:
-    explicit NetworkServerConnection_Interthread(ptr<ServerNetworkSettings> settings, InterthreadDataCallback send);
+    explicit NetworkServerConnection_Interthread(ptr<ServerNetworkSettings> settings, FO_LTA_NO_SCRIPTS InterthreadDataCallback send);
     NetworkServerConnection_Interthread(const NetworkServerConnection_Interthread&) = delete;
     NetworkServerConnection_Interthread(NetworkServerConnection_Interthread&&) noexcept = delete;
     auto operator=(const NetworkServerConnection_Interthread&) = delete;
@@ -26,7 +26,7 @@ private:
     void DisconnectImpl() override;
 
     mutex _sendLocker {};
-    InterthreadDataCallback _send FO_TSA_GUARDED_BY(_sendLocker);
+    FO_LTA_NO_SCRIPTS InterthreadDataCallback _send FO_TSA_GUARDED_BY(_sendLocker);
 };
 
 class InterthreadServer : public NetworkServer
@@ -79,12 +79,13 @@ void NetworkServerConnection_Interthread::Receive(const_span<uint8_t> buf)
 
 void NetworkServerConnection_Interthread::DispatchImpl()
 {
-    auto buf {SendCallback()};
+    // Held from taking the data to passing it on: batches are sealed in order, and two dispatching threads must not swap them
+    scoped_lock locker {_sendLocker};
 
-    if (!buf.empty()) {
-        scoped_lock locker {_sendLocker};
+    if (_send) {
+        auto buf {SendCallback()};
 
-        if (_send) {
+        if (!buf.empty()) {
             _send(buf);
         }
     }
@@ -106,8 +107,8 @@ InterthreadServer::InterthreadServer(ptr<ServerNetworkSettings> settings, NewCon
     auto connection_registry {GetConnectionRegistry()};
     // The registry hands the listener out by copy, so the move-only connection callback travels behind a shared owner
     auto shared_callback {safe_alloc::make_shared<NewConnectionCallback>(std::move(callback))};
-    bool added {AddInterthreadListener(_virtualPort, [connection_registry_ = std::move(connection_registry), settings, callback_ = std::move(shared_callback)](InterthreadDataCallback client_send) mutable -> InterthreadDataCallback FO_DEFERRED {
-        auto conn {safe_alloc::make_shared<NetworkServerConnection_Interthread>(settings, std::move(client_send))};
+    bool added {AddInterthreadListener(_virtualPort, [connection_registry_ = std::move(connection_registry), settings, callback_ = std::move(shared_callback)](InterthreadClientEnd client) mutable -> InterthreadDataCallback FO_DEFERRED {
+        auto conn {safe_alloc::make_shared<NetworkServerConnection_Interthread>(settings, std::move(client.Receive))};
 
         if (connection_registry_->TrackConnection(conn)) {
             (*callback_)(conn);

@@ -12,6 +12,114 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+### Added
+
+- The `entity-lifetime` audit proves at build time that native server code uses an entity only under a lock that covers it and only while the entity is not destroyed, and that an entity whose destruction has begun gets nothing new. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this`. It follows every path through the server and the native code of the project. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. The rules and the marks (`FO_LTA_RUNS_SCRIPTS`, `FO_LTA_PROVIDES_COVER`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
+- The same audit derives `FO_LTA_REQUIRES_COVER` and `FO_LTA_PROVIDES_COVER` of the server script exports from the code. 79 parameters now carry the first mark instead of three, for example both critters of `Game.GetDistance` and the entity of every `Game.Destroy*` function. The generated accessors of entity holder entries declare that the records they return are covered.
+- The managed cover analyzer keeps the cover of a collection through `Where`, `First`, `OrderBy`, `ToList` and similar operators, through `Find` and `FindAll` of `List<T>`, and through collection literals. It no longer reports an entity that is set to `null` beside the `await` that lost its cover.
+
+### Changed
+
+- The macros `FO_VALIDATE_ENTITY` and `FO_VALIDATE_ENTITY_ACCESS_VALUE` are removed. Methods of server entities no longer check at run time what the audit has proved. Code that gets an entity from a script or from a lookup calls `ValidateEntityAccess(entity)`, which now refuses a destroyed entity too.
+- A callback that the engine runs inside its own operation cannot change the world. It cannot create, move, link or destroy server entities, cannot change the static items of a map or generate map content, and can neither give locks away nor wait for new ones. This covers setters and reactions of a property that native code writes, getters of virtual properties, property and prototype migrators, server visibility hooks, the `gag` callbacks of path search and of the search for an item on a hex, destructors of AngelScript classes, comparisons of AngelScript objects that an `array` or a `dict` makes, destructors of the objects that a native script library has captured in a callback or keeps in a module, and script code that the engine calls while it converts a value or describes an exception, for example `ToString`. The attempt throws `WorldChangeBanException` into the callback before anything has changed. Setters and reactions of a property that a script or a client writes are not limited. See [property callbacks that cannot change the world](../how-to/scripting/lifecycle-and-concurrency.md#property-callbacks-that-cannot-change-the-world).
+- `Critter.GetMovingContext()` and `Critter.MoveToHex()` give a server script a copy of the movement plan. The copy does not change when the critter moves on or stops.
+- `Critter.MoveToHex()` answers only for the movement that it has planned itself. When a handler stops, redirects or destroys the critter before the call returns, the script gets this plan as a stopped one. It used to get the plan of the handler.
+- A server script needs `Game.Lock()` to use entities that `Game` itself holds. Without it the call throws `Game data access without the Game lock`. The lock used to be required but was not checked.
+- A server script cannot write properties of prototypes and static items, because every thread reads them without a lock. It also cannot move or destroy a static item, make it persistent or put something into it. Such a call throws an exception.
+- The server saves a written property value and sends it to the clients before script reactions run. Script reactions used to run first. Only the value of an item property is still sent after them.
+- A transforming setter that destroys its entity ends the write with the exception `Property setter destroyed the entity before the value was stored`, and nothing is stored. When a reaction destroys the entity, the value stays stored and the later reactions do not run. The write used to go on with the destroyed entity in both cases.
+- A setter or a reaction cannot wait for entity locks while a script writes a property of `Game`. The wait throws an exception. The write holds the Game lock until the reactions have ended, so two threads could block each other for good there.
+- A setter or a reaction of a `Game` property that a script writes cannot destroy or unload a critter, destroy or regenerate a map or destroy a location. The call throws before it changes anything, because it could need a lock halfway.
+- A reaction that throws no longer breaks off the operation of the engine that writes the property. The exception is reported, the value is stored, the other reactions run and the operation comes to its end. An item, a critter or a player could stay halfway between two holders before. A write from a script still throws.
+- The job of the player closes a connection whose output has failed. A failure of the compression, the secure channel or the transport used to reach the code that sends, for example in the middle of a move.
+- A lasting job of the server goes on after a run that has failed: the exception is reported and the next run starts 100 ms later. This holds for the jobs of players, movements and time events, for the game time, the health file and the sync points. Such a job used to end for good. `WorkerPool` repeats every job that has a key.
+- A lock request that gives up after too many attempts throws `EntitySyncRetriesExhaustedException`, which is derived from `EntitySyncException`.
+- `Game.LastEntityId` accepts no reactions: it has the flag `NoPostSetter`, because the engine must not hand out an ID whose range has not been saved.
+- A server script can write `Hidden` of an item in an inventory while it holds only the lock of the item. It needs the lock of the critter too only if the project shows the item to others. The write used to need both locks for every item and threw an exception when the value had already changed.
+- Moving an item to a critter, a map or a container that is being destroyed throws an exception before anything changes. The item used to leave its holder and stay without one.
+- When a script stops or restarts the movement of a critter in a reaction to `Hex`, `HexOffset`, `Dir`, `MovingSpeed` or `IsMoving`, the current step ends there. A stop whose reaction has started a new movement does not fire `Game.OnCritterStopMoving`.
+- `Critter.IsSee`, `Critter.GetVisibilityMode` and `Game.DbHasEntity` need no lock of their argument.
+- A script that destroys a map or a location no longer needs the locks of the players who watch it. The engine takes them itself, one after another.
+- In a server script in AngelScript, the `Has<Component>` properties of an entity need the lock of the entity, as its other properties do. The components of `Game` need no `Game.Lock()`.
+- A server script in AngelScript needs the lock of an entity to fire its events, and the locks of a custom entity and of its holder to destroy it with `Game.Destroy` or `Game.DestroyAll`. Managed scripts needed them before.
+- A call in AngelScript that goes on after a suspension is the first one of its own call stack. A stack trace ends with the text of the calls that stood around it when it was first suspended, at most 32 frames. A debugger step at its end no longer goes back to the caller.
+- AngelScript refuses a delegate as a getter or a setter of a property: pass a global function to `SetPropertyGetter` and `AddPropertySetter`. The script compiler reports it.
+- `Yield` throws `Can't yield in a comparison or a destructor` in `opCmp`, `opEquals` and destructors of AngelScript classes.
+- `RunScriptGC()` on an AngelScript server only asks for a search for cyclic garbage. The server makes the search while no worker thread runs a script, and also without a request when enough new objects have come. It no longer searches at the end of script calls.
+- A native script library registers global functions and remote call handlers only until the script modules are initialized. A later registration throws an exception, because every thread reads these tables without a lock.
+- The host of native script libraries refuses a destroyed entity with `Native script entity is destroyed` when a library reads or writes its property, calls its method or uses its event. A library can still ask for the info and the name of such an entity and unsubscribe from its events. A property read in a visibility hook checks the lock of the entity like any other read.
+- A native transport gives the address of the peer to the constructor `NetworkServerConnection(settings, {.Host = host, .Port = port})`. The address and the settings of a connection are constant.
+- `MapManager::GetStaticMap()` returns `shared_ptr<const StaticMap>`. Nobody changes the baked content after it has been read, so native code gets static items as `const`, and `StaticMap::CritterBillet` is a record with the id, the prototype, the properties, the hex and the direction instead of a critter.
+- `Map::GetStaticItems()` and its siblings give native code static items in counted handles, `refcount_ptr<const StaticItem>`. `ScriptArray` and `ScriptDict` are not copied by a constructor or an assignment any more; `CopyFrom()` copies their contents.
+- `GlobalSettings::GetCustomSetting()` returns a copy of the value and `FindCustomSetting()` an `optional<any_t>`. `Properties::StoredData::Data` is a vector and no longer a pointer to one. `ScriptSystem::FindFunc()`, `GetCallback()` and `ScriptFunc` work with `const ScriptFuncDesc`.
+- `AppRender::MAX_ATLAS_WIDTH` and `AppRender::MAX_ATLAS_HEIGHT` are atomic. `AppRender::MAX_BONES` is removed, because nothing used it.
+- An entity has to leave its holder, its contents and its links before it ends. `Entity::VerifyDetached()` checks this at the end of each life and stops the server otherwise.
+- The run-time check that the current thread covers an entity costs about half as much: it no longer counts references when the entity's own lock is held.
+- The cover marks of native script exports are renamed: `FO_REQUIRES_COVER` is now `FO_LTA_REQUIRES_COVER` and `FO_PROVIDES_COVER` is now `FO_LTA_PROVIDES_COVER`. All marks of the lifetime analysis share the prefix `FO_LTA_`. The managed attributes `[RequiresCover]` and `[ProvidesCover]` keep their names.
+
+### Fixed
+
+- Server threads no longer use the same data at once in the places that the audit found. They were lists of event handlers and time events, movement plans read by scripts, spectators of a map, engine properties such as the synchronized time, custom settings, the baked content of a map, the choice of a random text variant, custom entities held by `Game`, and the number of exceptions in the window of the server. A thread that sends to the player of a critter, or works with an off-map group or attached critters, now keeps them in memory meanwhile.
+- The server no longer throws in the middle of an operation, hangs or stops when an event handler destroys an entity that the operation still uses. This was possible when an item was added, moved or refreshed, a critter attached or transferred, a map generated or regenerated, a location created, a player logged in and a movement stopped.
+- Two threads no longer work with the same entity at once after a nested call has waited for locks. During the wait another thread could link a player to a critter or give an entity another holder, and the outer call then went on with locks that no longer kept others away. Now it gets the locks that match the new links and holders.
+- A wait for entity locks that ends because the server stops no longer takes the locks away from the outer calls of the same thread.
+- The destruction of a critter, a map or a location comes to its end when a wait for the locks of a holder or of a spectator is aborted or gives up. The entity used to stay half destroyed.
+- A critter no longer gets onto a map whose destruction has begun while the critter was being loaded.
+- `ServerEngine::Lock()` with a time limit no longer leaves the server stopped when the limit runs out just as the lock is given.
+- A map no longer stays unreadable for good when its background read could not be started.
+- A managed exception whose `Message` or `ToString` throws is reported with the name of its class. The second exception used to pass through native code of the engine.
+- A failure of the AngelScript debugger no longer breaks off the script at which it stands. An AngelScript setter that throws no longer leaks the value, and a function that throws no longer leaks an array or a dictionary that it was given to change.
+- A native exception whose text is not valid UTF-8 no longer looks like success to managed code.
+- A critter that is unloaded while it moves and is loaded again at once can move again. It used to stand still for good.
+- A player who watches a map gets its later changes after one update of the view has failed.
+- A failed load of a critter or a container no longer leaves items in memory that belong to another holder, and generated map content no longer leaves an item there whose map or holder ends while the item is created.
+- Map content with a multihex item that reaches beyond the target map is refused before anything has been created.
+- The mapper keeps an edit whose reaction throws, together with its undo step. The property used to change without one.
+- A custom entity no longer uses the lock of a holder that has already been freed. The Game lock no longer stays taken for good after a call that held the last reference to an entity of `Game`.
+- The server no longer stops when the destruction of an item begins while the events of its removal or creation run. The move returns `null`, and `CreateItem` throws `Item destroyed during init`.
+- The server no longer stops when the finish event of a critter, an item or a map leaves its caller without a lock that covers the entity.
+- A critter can be unloaded when its unload event moves it to a map that the caller has not locked. The unload used to fail half way, and the critter could never be unloaded again.
+- An item that is being destroyed no longer comes back with its critter that is unloaded meanwhile. A critter that a script destroys during its load no longer comes back when the load fails.
+- A critter can be loaded again after a load that failed while another thread was destroying one of its items. The saved critter used to name the destroyed item, and no later load could succeed.
+- A static item that was loaded at run time stays in memory while its own function unloads it.
+- `Map.Regenerate` throws `Map content destruction made no progress` when scripts keep adding content to the map while it is being cleared. The server used to stop.
+- A damaged file with the static content of a map no longer crashes the server while it loads a saved map. The start fails with an error, and the log names the map.
+- A property value is saved even if sending it to a client fails.
+- The riders of a vehicle or a mount no longer stay one step behind it when a handler ends its movement, or when the rest of a player's stop request is refused.
+- The TCP and UDP transports no longer leave data unsent until the next send when one thread adds it just as another one finishes sending. The in-process transport no longer swaps two batches that two threads send at once.
+- The server no longer uses the sockets of its connections after their I/O context has ended at shutdown.
+- The Windows service `<Game>_ServerService` no longer initializes the application a second time, which stopped it at every start. It now reads its settings from the registered command line and from the start parameters. The start parameters win, except for `Common.UserWritablePath`. After a failed start or a panic of the database the service reports exit code 1, and the last lines of its log are no longer lost. It reports its start to Windows before it initializes itself, and it stops the server when Windows shuts down.
+- When a handler of `OnItemOnMapDisappeared` destroys the item, the other observers on the map still hear that it is gone. Their clients used to keep showing it.
+- A `NetworkServer` that is destroyed without a shutdown waits for its thread. The thread used to go on with freed memory.
+- A connection whose setup fails closes its transport, and the transport no longer calls functions of the freed connection.
+- A property handler that throws while a critter is attached, or gets or loses its player, no longer leaves half of the link behind. Such a critter could not be detached or destroyed any more.
+- A new connection no longer logs in to a player that is logging out or being destroyed. The login is refused with `Existing player is logging out and cannot reconnect` and has to be repeated. The logout used to end the new session too.
+- An unloaded entity with time events no longer stays in memory until the server stops.
+- A player's critter that is already being unloaded or destroyed when its map goes leaves the map without entering an off-map group. `Game.OnMapCritterOut` still fires, but `Game.OnOffMapCritterIn` and `Game.OnOffMapCritterOut` no longer follow for such a critter.
+- Everybody who is connected when the server stops gets the disconnect reason `ServerShutdown`, also before the login. A real connection used to end with `ClientClosed`.
+- `Game.DestroyMap`, `Game.DestroyLocation` and `Map.Regenerate` throw an exception while a player's critter on that map is being transferred or its view is being updated, for example in `OnMapCritterIn`. The map stays as it was. The server used to stop, because the player's critter could not leave the map.
+- The managed analyzer no longer takes a conditional acquisition for a proof. A helper that starts with `if (near && !await Sync.Widen(cr)) { return; }` used to count as one that gives the caller its cover back.
+- A component or event handle in AngelScript keeps its entity in memory. A script that kept only such a handle could use freed memory.
+- A resumed AngelScript call and the call that started it no longer use the same context from two threads. A resume that was planned for a call that has ended no longer wakes another one.
+- `GetContextExceptionCount()` in AngelScript starts at zero for every call. It used to include the exceptions of earlier calls.
+- An exception in a comparison or a destructor of an AngelScript class gets into the log. It used to be lost or to replace the exception of the call around it.
+- The garbage collector of AngelScript no longer reads objects that scripts of other threads are changing.
+- A native script library may give back its last reference to an entity inside a reaction, a method or an event of that entity. The engine used to go on with freed memory.
+- A list of entities that an engine function returns to a native script library keeps them in memory until the library has its own references. They could be freed before the library read the list.
+
+### Migration
+
+- A project with native server code adds `native_source_audit.py entity-lifetime` to its checks and deletes `FO_VALIDATE_ENTITY` and `FO_VALIDATE_ENTITY_ACCESS_VALUE`. Call `ValidateEntityAccess(entity)` for the entity arguments of script exports instead, and mark a method that used `NOT_DESTROYING` with `FO_LTA_BEFORE_DESTRUCTION`. Then run the audit once with `--mode apply` and place the other marks by hand.
+- A callback listed under Changed that creates, moves, links or destroys an entity or waits for entity locks must do it from an event or a time event instead. Run the gameplay tests: the exception names the reason.
+- A server script that keeps a `MovingContext` to learn how a movement ended asks the critter instead: `IsMoving()`, `GetMovingState()` or `GetLastMovingRevision()`.
+- A server script that corrects a property value in a reaction does it in a transforming by-reference setter instead, because the clients have already got the first value when the reaction runs. A script that hides an entity in a reaction hides it before it writes the public property.
+- A setter or a reaction of a property of `Game` that waits for entity locks starts a time event and takes the locks there.
+- Native code that has to learn about a failed reaction or a failed save of an engine property calls `Properties::SetValue()` itself below a `WorldChangeBan`: `Set<Property>()` opens the ban as well, but only reports the failure.
+- Lock the entity before a server script in AngelScript reads `Has<Component>`.
+- A native transport of a project passes host and port to the constructor of `NetworkServerConnection` and no longer assigns `_host` and `_port`. Native code that keeps the result of `GetStaticMap()` or `FindFunc()` changes its type to `shared_ptr<const StaticMap>` and `nptr<const ScriptFuncDesc>`.
+- Replace `FO_REQUIRES_COVER` with `FO_LTA_REQUIRES_COVER` and `FO_PROVIDES_COVER` with `FO_LTA_PROVIDES_COVER` in the native sources of the project. The old names no longer exist, so a source that still uses them does not compile.
+- The managed analysis of server scripts reports more calls with `FOSYNC002` and `FOSYNC009`. Lock the entity before the call, or declare `[RequiresCover]` on the helper that receives it. Only `FO_LTA_REQUIRES_COVER` parameters that the engine already checked at run time are reported, so no working call changes its behavior.
+
 ## Current - 2027-01-01
 
 ### Added

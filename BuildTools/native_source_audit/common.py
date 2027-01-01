@@ -16,7 +16,7 @@ import fnmatch
 import json
 import os
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -381,7 +381,7 @@ def stale_findings(stale: list[BaselineEntry]) -> list[Finding]:
             entry.source_line,
             'error',
             STALE_BASELINE_RULE,
-            f'Baseline entry no longer matches a finding; remove it: {entry.path}\t{entry.rule}\t{entry.code}',
+            f'Baseline entry no longer matches a finding; remove it if its reason is gone too: {entry.path} | {entry.rule} | {entry.code} | {entry.reason}',
         )
         for entry in stale
     ]
@@ -442,11 +442,16 @@ def relative_or_absolute(path: Path, root: Path) -> Path:
     return path if path.is_absolute() else root / path
 
 
-def finish_audit(args: argparse.Namespace, context: AuditContext, name: str, files: int, findings: list[Finding], fail_on: str) -> tuple[int, list[Finding]]:
-    """Apply baselines, print and write results, and choose the exit code shared by every audit."""
+def finish_audit(args: argparse.Namespace, context: AuditContext, name: str, files: int, findings: list[Finding], fail_on: str, *,
+                 knows_stale: bool = True) -> tuple[int, list[Finding]]:
+    """Apply baselines, print and write results, and choose the exit code shared by every audit.
+
+    A run that has not looked for everything cannot tell that a baseline entry is out of date.
+    """
 
     entries = load_baselines(context, args.audit)
     result = apply_baseline(sort_findings(findings), entries, context)
+    result = result if knows_stale else replace(result, stale=[])
     reported = sort_findings(result.findings + stale_findings(result.stale))
 
     if args.report is not None:

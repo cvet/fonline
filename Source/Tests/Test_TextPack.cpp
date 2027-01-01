@@ -231,6 +231,55 @@ TEST_CASE("TextPackResourcesLoadOneExtension", "[text-pack]")
     CHECK(server_texts.GetStrCount(client_key) == 0);
 }
 
+// The server keeps one pack for all its jobs, and drawing a variant must not change that pack
+TEST_CASE("TextPackDrawsVariantsOnSeveralThreads", "[text-pack]")
+{
+    static constexpr size_t THREAD_COUNT {4};
+    static constexpr size_t DRAW_COUNT {20000};
+
+    TextPack pack {&TestHashes};
+    TextPackKey key {MakeKey("Shared", "Reply")};
+    pack.AddStr(key, string_view {"First"});
+    pack.AddStr(key, string_view {"Second"});
+    pack.AddStr(key, string_view {"Third"});
+    REQUIRE(pack.GetStrCount(key) == 3);
+
+    const TextPack& shared_pack {pack};
+    array<std::atomic<size_t>, 3> drawn_counts {};
+    std::atomic<size_t> unknown_count {};
+    vector<std::thread> threads {};
+
+    for (size_t thread_index {0}; thread_index != THREAD_COUNT; ++thread_index) {
+        threads.emplace_back([&] {
+            for (size_t i {0}; i != DRAW_COUNT; ++i) {
+                string_view text {shared_pack.GetStr(key)};
+
+                if (text == "First") {
+                    ++drawn_counts[0];
+                }
+                else if (text == "Second") {
+                    ++drawn_counts[1];
+                }
+                else if (text == "Third") {
+                    ++drawn_counts[2];
+                }
+                else {
+                    ++unknown_count;
+                }
+            }
+        });
+    }
+    for (std::thread& thread : threads) {
+        thread.join();
+    }
+
+    CHECK(unknown_count == 0);
+
+    for (const std::atomic<size_t>& drawn_count : drawn_counts) {
+        CHECK(drawn_count > THREAD_COUNT * DRAW_COUNT / 4);
+    }
+}
+
 TEST_CASE("TextPackBinaryRejectsImpossibleSizesBeforeAllocation", "[text-pack]")
 {
     int32_t invalid_kind {GENERATE(0, 1, 2)};

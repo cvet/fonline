@@ -38,6 +38,9 @@ auto Server_Game_GetDistance(ptr<ServerEngine> server, ptr<Item> item, mpos hex)
 auto Server_Game_GetDistance(ptr<ServerEngine> server, mpos hex, ptr<Item> item) -> int32_t;
 auto Server_Game_GetStaticItemsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<refcount_ptr<StaticItem>>;
 auto Server_Game_GetDynamicItemBilletsForProtoMap(ptr<ServerEngine> server, ptr<ProtoMap> proto) -> vector<refcount_ptr<StaticItem>>;
+auto Server_Item_AddItem(ptr<Item> self, hstring pid) -> ptr<Item>;
+auto Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto) -> ptr<Item>;
+auto Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc) -> void;
 auto Server_Item_GetFootprintHexes(ptr<Item> self) -> vector<mpos>;
 auto Server_Map_GetStaticItemFootprintHexes(ptr<Map> self, ptr<StaticItem> staticItem) -> vector<mpos>;
 auto Server_Map_GetItemFootprintHexes(ptr<Map> self, ptr<ProtoItem> proto, mpos hex, mdir dir) -> vector<mpos>;
@@ -79,11 +82,10 @@ TEST_CASE("MapManagerLoadsStaticMapEntities")
 
     const_span<StaticMap::CritterBillet> critter_billets {static_map->GetCritterBillets()};
     REQUIRE(critter_billets.size() == 1);
-    CHECK(critter_billets.front().first == ident_t {11});
-    CHECK(critter_billets.front().second->GetProtoId() == static_critter_pid);
-    CHECK(critter_billets.front().second->GetHex() == mpos {10, 11});
+    CHECK(critter_billets.front().Id == ident_t {11});
+    CHECK(critter_billets.front().Proto->GetProtoId() == static_critter_pid);
+    CHECK(critter_billets.front().Hex == mpos {10, 11});
 
-    REQUIRE(static_map->GetOwnedItemBillets().size() == 2);
     REQUIRE(static_map->GetStaticItems().size() == 2);
     REQUIRE(static_map->HasStaticItem(ident_t {21}));
     REQUIRE(static_map->HasStaticItem(ident_t {22}));
@@ -98,12 +100,12 @@ TEST_CASE("MapManagerLoadsStaticMapEntities")
     CHECK(hidden_item->GetHex() == mpos {14, 15});
 
     const auto& visible_field {static_map->GetField(mpos {12, 13})};
-    CHECK(std::ranges::find(visible_field.StaticItems, visible_item) != visible_field.StaticItems.end());
+    CHECK(std::ranges::find(visible_field.StaticItems, visible_item.as_ptr()) != visible_field.StaticItems.end());
     CHECK(visible_field.MoveBlocked);
     CHECK(visible_field.ShootBlocked);
 
     const auto& hidden_field {static_map->GetField(mpos {14, 15})};
-    CHECK(std::ranges::find(hidden_field.StaticItems, hidden_item) != hidden_field.StaticItems.end());
+    CHECK(std::ranges::find(hidden_field.StaticItems, hidden_item.as_ptr()) != hidden_field.StaticItems.end());
     CHECK(hidden_field.MoveBlocked);
     CHECK(hidden_field.ShootBlocked);
 }
@@ -525,7 +527,7 @@ TEST_CASE("MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning", "[map]")
     auto donor_proto {server->GetProtoMap(donor_pid)};
     REQUIRE(donor_proto);
     auto donor_items {server->MapMngr.GetStaticMap(donor_proto)->GetStaticItems()};
-    auto donor {std::ranges::find_if(donor_items, [](ptr<StaticItem> item) { return item->GetId() == ident_t {21}; })};
+    auto donor {std::ranges::find_if(donor_items, [](ptr<const StaticItem> item) { return item->GetId() == ident_t {21}; })};
     REQUIRE(donor != donor_items.end());
 
     int32_t calls {};
@@ -534,7 +536,7 @@ TEST_CASE("MapGenerateFiltersBilletsAndAddsStaticItemsBeforeSpawning", "[map]")
     vector<ident_t> dynamic_ids {};
     Entity::EventCallbackData callback {};
     callback.SubscriptionPtr = reinterpret_cast<uintptr_t>(&calls);
-    callback.Callback = [&calls, &live_ids, &static_ids, &dynamic_ids, addition = *donor](FuncCallData& call) {
+    callback.Callback = [&calls, &live_ids, &static_ids, &dynamic_ids, addition = MakeMutableScriptHandle(ptr<const StaticItem> {*donor})](FuncCallData& call) {
         calls++;
         auto map {NativeDataProvider::ReadTypedHandleSlot<Entity>(call.ArgsData[0]).dyn_cast<Map>()};
         FO_VERIFY_AND_THROW(map, "Map generation event carries no map");
@@ -706,9 +708,9 @@ TEST_CASE("MapGenerateRejectsSelectionBeforeChangingTheMap", "[map]")
     REQUIRE(map_proto);
     REQUIRE(donor_proto);
     REQUIRE(wide_proto);
-    auto donor_item {server->MapMngr.GetStaticMap(donor_proto)->GetStaticItem(ident_t {21}).as_ptr()};
-    auto removed_item {server->MapMngr.GetStaticMap(map_proto)->GetStaticItem(ident_t {31}).as_ptr()};
-    auto far_static {server->MapMngr.GetStaticMap(wide_proto)->GetStaticItems().front()};
+    ptr<StaticItem> donor_item {MakeMutableScriptHandle(server->MapMngr.GetStaticMap(donor_proto)->GetStaticItem(ident_t {21}).as_ptr())};
+    ptr<StaticItem> removed_item {MakeMutableScriptHandle(server->MapMngr.GetStaticMap(map_proto)->GetStaticItem(ident_t {31}).as_ptr())};
+    ptr<StaticItem> far_static {MakeMutableScriptHandle(ptr<const StaticItem> {server->MapMngr.GetStaticMap(wide_proto)->GetStaticItems().front()})};
     REQUIRE(far_static->GetHex().x >= 16);
 
     // A dynamic placement of a larger map than the destination
@@ -758,7 +760,7 @@ TEST_CASE("MapGenerateRejectsSelectionBeforeChangingTheMap", "[map]")
     auto take_state {[&map] {
         vector<vector<ident_t>> state {map->GetRemovedStaticItemIds(), {}, {}, {}};
 
-        for (ptr<StaticItem> item : map->GetStaticItems()) {
+        for (ptr<const StaticItem> item : map->GetStaticItems()) {
             state[1].emplace_back(item->GetId());
         }
         for (ptr<Critter> cr : map->GetCritters()) {
@@ -878,14 +880,14 @@ TEST_CASE("MapGenerateRejectsSelectionBeforeChangingTheMap", "[map]")
         // The sync context keeps a destroyed map and its copies longer than the event, so only the event's own reference is counted
         auto check_held {[&](string_view what, ptr<Map> owner, auto choose_copy, auto take_off) {
             INFO(what);
-            refcount_nptr<StaticItem> copy {};
+            refcount_nptr<const StaticItem> copy {};
             int32_t refs_during_event {};
             edit = [&](Items& statics, Items&) {
                 ident_t copy_id {choose_copy()};
                 copy = owner->GetStaticItem(copy_id).as_ptr().hold_ref();
                 take_off(copy_id);
                 refs_during_event = copy->GetRefCount();
-                statics.emplace_back(copy.as_ptr());
+                statics.emplace_back(MakeMutableScriptHandle(copy.as_ptr()));
             };
             CHECK_THROWS_WITH(server->MapMngr.RegenerateMap(map), Catch::Matchers::ContainsSubstring("Expected a static map placement"));
             CHECK(copy->GetRefCount() == refs_during_event - 1);
@@ -1229,18 +1231,19 @@ TEST_CASE("MapRemovesOnlyItsOwnStaticItems", "[map]")
     REQUIRE(other_item);
     REQUIRE(own_item != other_item);
 
-    CHECK_THROWS_WITH(Server_Map_RemoveStaticItem(map, other_item.as_ptr()), Catch::Matchers::ContainsSubstring("Static item belongs to another map"));
+    CHECK_THROWS_WITH(Server_Map_RemoveStaticItem(map, MakeMutableScriptHandle(other_item.as_ptr())), Catch::Matchers::ContainsSubstring("Static item belongs to another map"));
     CHECK(map->GetStaticItem(ident_t {21}) == own_item);
     CHECK(map->GetRemovedStaticItemIds().empty());
 
     vector<ident_t> runtime_ids {server->MapMngr.LoadRuntimeStaticItems(map, other_map->GetProtoMap(), mpos {1, 1}, mpos {12, 13}, msize {1, 1}, 1000)};
     REQUIRE(runtime_ids.size() == 1);
-    CHECK_THROWS_WITH(Server_Map_RemoveStaticItem(map, map->GetStaticItem(runtime_ids.front()).as_ptr()), Catch::Matchers::ContainsSubstring("unload it with UnloadRuntimeStaticItems"));
+    CHECK_THROWS_WITH(Server_Map_RemoveStaticItem(map, MakeMutableScriptHandle(map->GetStaticItem(runtime_ids.front()).as_ptr())), Catch::Matchers::ContainsSubstring("unload it with UnloadRuntimeStaticItems"));
 
-    CHECK(Server_Map_RemoveStaticItem(map, own_item.as_ptr()));
+    ptr<StaticItem> own_handle {MakeMutableScriptHandle(own_item.as_ptr())};
+    CHECK(Server_Map_RemoveStaticItem(map, own_handle));
     CHECK_FALSE(map->GetStaticItem(ident_t {21}));
     CHECK(other_map->GetStaticItem(ident_t {21}) == other_item);
-    CHECK_FALSE(Server_Map_RemoveStaticItem(map, own_item.as_ptr()));
+    CHECK_FALSE(Server_Map_RemoveStaticItem(map, own_handle));
 }
 
 TEST_CASE("MapLoadsAndUnloadsContentOfOtherMaps")
@@ -1351,7 +1354,14 @@ TEST_CASE("MapLoadsAndUnloadsContentOfOtherMaps")
     REQUIRE(item);
     CHECK(critter->GetHex() == mpos {56, 67});
     CHECK(item->GetHex() == mpos {54, 65});
+    CHECK(item->GetMultihexMesh() == vector<mpos> {mpos {59, 65}});
+    CHECK(item->GetInnerItems().size() == 1);
+
+    // A place outside the map, of a critter or of a further hex of an item, is found before the first entity exists
+    size_t entities_count {server->EntityMngr.GetEntitiesCount()};
     CHECK_THROWS(server->MapMngr.GenerateContent(map, content_proto, mpos {195, 0}));
+    CHECK_THROWS(server->MapMngr.GenerateContent(map, content_proto, mpos {191, 0}));
+    CHECK(server->EntityMngr.GetEntitiesCount() == entities_count);
 
     // Cached content is released on request unless a map instance of that proto exists
     CHECK(server->MapMngr.UnloadStaticMap(content_proto));
@@ -1369,7 +1379,7 @@ TEST_CASE("MapLoadsAndUnloadsContentOfOtherMaps")
     // Concurrent first requests for one map wait for a single read and share its result
     REQUIRE(server->MapMngr.UnloadStaticMap(content_proto));
     constexpr size_t request_count {8};
-    vector<nptr<StaticMap>> results(request_count);
+    vector<shared_ptr<const StaticMap>> results(request_count);
     vector<string> errors(request_count);
     std::atomic_bool start {};
     vector<std::thread> requests {};
@@ -1448,7 +1458,197 @@ TEST_CASE("MapManagerRejectsMapLargerThanEngineMaximum")
         server->MapMngr.LoadStaticMaps(vector<ptr<const ProtoMap>> {map_proto}, true);
         CHECK_THROWS_WITH(server->MapMngr.GetStaticMap(map_proto), Catch::Matchers::ContainsSubstring("Map size exceeds the engine maximum"));
         CHECK_FALSE(server->MapMngr.IsStaticMapLoaded(map_proto));
+
+        // A saved map whose content cannot be read is an error of the restore and does not stop the server
+        ident_t map_id {ident_t {1000000}};
+        AnyData::Document map_doc {};
+        map_doc.Emplace("_Proto", string {"TestMap"});
+        server->DbStorage.Insert(server->Hashes.to_hashed_string("Maps"), map_id, map_doc);
+        bool is_error {false};
+        CHECK_FALSE(server->EntityMngr.LoadMap(map_id, is_error));
+        CHECK(is_error);
+        CHECK_FALSE(server->EntityMngr.GetMap(map_id));
     }
+}
+
+template<typename T>
+concept callable_as_constant = requires(const T& func) { func.Call(); };
+
+// Native code reads the static content of a map and has no handle through which it could write
+static_assert(std::is_same_v<decltype(std::declval<Map&>().GetStaticMap()), ptr<const StaticMap>>);
+static_assert(std::is_same_v<decltype(std::declval<Map&>().GetStaticItem(ident_t {})), nptr<const StaticItem>>);
+static_assert(std::is_same_v<decltype(std::declval<Map&>().GetStaticItems()), const_span<refcount_ptr<const StaticItem>>>);
+static_assert(std::is_same_v<decltype(StaticMap::Field::StaticItems), vector<refcount_ptr<const StaticItem>>>);
+static_assert(std::is_same_v<decltype(std::declval<const StaticMap&>().GetCritterBillets()), const_span<StaticMap::CritterBillet>>);
+static_assert(std::is_same_v<decltype(std::declval<const StaticMap&>().GetDynamicItemBillets()), const_span<refcount_ptr<const StaticItem>>>);
+
+// A result stays in the function object, so only a function without one runs through a constant object
+static_assert(callable_as_constant<ScriptFunc<void>>);
+static_assert(!callable_as_constant<ScriptFunc<bool>>);
+
+// Every copy of a map and every thread read the same static content, so a map keeps it in memory and nobody may change it
+TEST_CASE("StaticContentStaysWithItsMapsAndRefusesEveryChange", "[server][map][lifetime]")
+{
+    auto settings {ServerMapOperationsTests::MakeSettings()};
+    auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
+    auto shutdown {scope_exit([&server]() noexcept {
+        safe_call([&server] {
+            if (server->IsStarted()) {
+                server->Shutdown();
+            }
+        });
+    })};
+
+    string startup_error {ServerMapOperationsTests::WaitForStart(server.get())};
+    INFO(startup_error);
+    REQUIRE(startup_error.empty());
+    REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })};
+
+    hstring map_pid {server->Hashes.to_hashed_string("StaticMap")};
+    auto map_proto {server->GetProtoMap(map_pid)};
+    REQUIRE(map_proto);
+    ident_t item_id {ident_t {21}};
+    mpos item_hex {12, 13};
+
+    SECTION("AMapKeepsTheContentThatTheCacheHasDropped")
+    {
+        auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {map_pid})};
+        ptr<Map> map {location->GetMaps().front()};
+        auto found {map->GetStaticItem(item_id)};
+        REQUIRE(found);
+        auto item {found.as_ptr().hold_ref()};
+        int32_t item_refs {item->GetRefCount()};
+
+        CHECK_FALSE(server->MapMngr.UnloadStaticMap(map_proto));
+        server->MapMngr.ClearStaticMaps();
+        CHECK_FALSE(server->MapMngr.IsStaticMapLoaded(map_proto));
+
+        CHECK(item->GetRefCount() == item_refs);
+        CHECK(map->GetStaticItem(item_id) == item);
+        CHECK(map->GetStaticItems().size() == 2);
+        CHECK_FALSE(map->IsHexMovable(item_hex));
+        server->MapMngr.DestroyLocation(location);
+    }
+
+    SECTION("AMapThatIsBeingCreatedKeepsItsContentToo")
+    {
+        auto map {safe_alloc::make_refcounted<Map>(server, ident_t {}, map_proto, server->MapMngr.GetStaticMap(map_proto))};
+        auto found {map->GetStaticItem(item_id)};
+        REQUIRE(found);
+        auto item {found.as_ptr().hold_ref()};
+        int32_t item_refs {item->GetRefCount()};
+
+        // Nobody has listed the map yet, so another thread may drop the content now
+        CHECK(server->MapMngr.UnloadStaticMap(map_proto));
+        CHECK(item->GetRefCount() == item_refs);
+        CHECK(map->GetStaticItems().size() == 2);
+    }
+
+    SECTION("ScriptsOwnTheItemsOfAPrototypeMap")
+    {
+        ptr<ProtoMap> script_proto {make_ptr(const_cast<ProtoMap*>(std::addressof(*map_proto)))};
+        vector<refcount_ptr<StaticItem>> items {Server_Game_GetStaticItemsForProtoMap(server, script_proto)};
+        REQUIRE(items.size() == 2);
+        CHECK(server->MapMngr.UnloadStaticMap(map_proto));
+
+        for (auto& item : items) {
+            CHECK(item->GetRefCount() == 1);
+            CHECK(item->GetStatic());
+        }
+    }
+
+    SECTION("NothingChangesAStaticItem")
+    {
+        auto location {server->MapMngr.CreateLocation(server->Hashes.to_hashed_string("TestLocation"), vector<hstring> {map_pid})};
+        ptr<Map> map {location->GetMaps().front()};
+        auto found {map->GetStaticItem(item_id)};
+        REQUIRE(found);
+        ptr<StaticItem> static_item {MakeMutableScriptHandle(found.as_ptr())};
+        hstring item_pid {server->Hashes.to_hashed_string("TestItem")};
+        auto item_proto {server->GetProtoItem(item_pid)};
+        REQUIRE(item_proto);
+        auto item {server->ItemMngr.CreateItemOnHex(map, mpos {30, 30}, mdir {}, item_pid, nullptr)};
+        size_t items_count {server->EntityMngr.GetItemsCount()};
+        auto refused {Catch::Matchers::ContainsSubstring("shared by all threads and cannot be changed")};
+        auto refused_to_scripts {Catch::Matchers::ContainsSubstring("Static item is shared between maps and cannot be changed")};
+
+        // An empty item holds nothing back, so these would end or fill the item of every copy of the map
+        CHECK_THROWS_WITH(server->EntityMngr.DestroyEntity(static_item), refused);
+        CHECK_THROWS_WITH(server->ItemMngr.DestroyItem(static_item), refused);
+        CHECK_THROWS_WITH(server->ItemMngr.MoveItem(item, ptr<Item> {static_item}), refused);
+        CHECK_THROWS_WITH(Server_Item_AddItem(static_item, item_pid), refused_to_scripts);
+        CHECK_THROWS_WITH(Server_Item_AddItem(static_item, make_ptr(const_cast<ProtoItem*>(std::addressof(*item_proto)))), refused_to_scripts);
+        CHECK_THROWS_WITH(Server_Item_SetupScriptEx(static_item, server->Hashes.to_hashed_string("Missing::Init")), refused_to_scripts);
+        CHECK_THROWS_WITH(server->EntityMngr.MakePersistent(static_item, true, true), Catch::Matchers::ContainsSubstring("Can't change persistence of static item"));
+
+        CHECK_FALSE(static_item->IsDestroying());
+        CHECK_FALSE(static_item->HasInnerItems());
+        CHECK_FALSE(static_item->IsPersistent());
+        CHECK_FALSE(static_item->IsExplicitlyPersistent());
+        CHECK(map->GetStaticItem(item_id) == static_item);
+        CHECK(map->GetItem(item->GetId()) == item);
+        CHECK(server->EntityMngr.GetItemsCount() == items_count);
+        server->MapMngr.DestroyLocation(location);
+    }
+}
+
+// Only the lists of its map hold a static item that was made at run time, and a handler of its walk event may unload it
+TEST_CASE("StaticItemOutlivesItsEventThatUnloadsIt", "[server][map][lifetime]")
+{
+    MAKE_SERVER;
+
+    vector<hstring> map_pids {get_func("TestMap")};
+    auto location {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+    ptr<Map> map {location->GetMaps().front()};
+    ptr<Critter> cr {server->CrMngr.CreateCritterOnMap(get_func("TestCritter"), nullptr, map, mpos {20, 20}, mdir {})};
+    ident_t item_id {ident_t {1001}};
+    mpos item_hex {30, 30};
+    int32_t calls {0};
+    int32_t event_refs {0};
+    mpos hex_after_unload {};
+
+    auto proto {server->GetProtoItem(get_func("TestStaticTrigger"))};
+    REQUIRE(proto);
+    Properties props {proto->GetProperties()->Copy()};
+    ItemProperties view {props};
+    view.SetOwnership(ItemOwnership::MapHex);
+    view.SetHex(item_hex);
+
+    vector<refcount_ptr<StaticItem>> items {safe_alloc::make_refcounted<StaticItem>(server, item_id, proto, make_nptr(&props))};
+    items.front()->SetEntityLock(nullptr);
+    map->AddRuntimeStaticItems(items);
+    items.clear();
+    int32_t map_refs {map->GetStaticItem(item_id)->GetRefCount()};
+
+    uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&calls)};
+    Entity::EventCallbackData walk {};
+    walk.SubscriptionPtr = subscription_id;
+    walk.Callback = [&](FuncCallData& call) {
+        ptr<void> data {call.ArgsData[0]};
+        auto item {make_nptr(*cast_from_void<Entity**>(data.get())).dyn_cast<StaticItem>()};
+        FO_VERIFY_AND_THROW(item, "Static trigger event carries no static item");
+        calls++;
+        event_refs = item->GetRefCount() - map_refs;
+
+        // With the references of the map alone the unload frees the item in the middle of its event
+        if (event_refs > 0) {
+            server->MapMngr.UnloadRuntimeStaticItems(map, vector<ident_t> {item_id});
+            hex_after_unload = item->GetHex();
+        }
+
+        return Entity::EventResult::ContinueChain;
+    };
+    server->OnStaticItemWalk.Subscribe(std::move(walk));
+    auto unsubscribe {scope_exit([&]() noexcept { safe_call([&] { server->OnStaticItemWalk.Unsubscribe(subscription_id); }); })};
+
+    map->VerifyTrigger(cr, cr->GetHex(), item_hex, mdir {});
+
+    CHECK(calls == 1);
+    CHECK(event_refs > 0);
+    CHECK(hex_after_unload == item_hex);
+    CHECK_FALSE(map->HasStaticItem(item_id));
+    server->MapMngr.DestroyLocation(location);
 }
 
 TEST_CASE("MapPathGagChecksRespectStaticBlockers", "[map-path]")
@@ -1503,6 +1703,118 @@ TEST_CASE("MapPathGagChecksRespectStaticBlockers", "[map-path]")
     CHECK(map->CheckGagItem(mpos {12, 13}, allow_gag));
     CHECK(server->MapMngr.FindPath(map, nullptr, mpos {11, 13}, mpos {12, 13}, 0, 0, {}, allow_gag).Result == FindPathOutput::ResultType::Ok);
     CHECK_FALSE(map->CheckGagItem(mpos {14, 15}, allow_gag));
+}
+
+// A predicate may be a script, and a picture that it changes takes an item off the walked hex or brings others to it
+TEST_CASE("WalkOverAHexMeetsEveryItemThatStoodOnIt", "[map-path][reentrant]")
+{
+    MAKE_SERVER;
+
+    hstring item_pid {get_func("TestItem")};
+    hstring geometry_pid {get_func("TestGeometryItem")};
+    hstring bench_pic {get_func("Test/Bench.fofrm")};
+    hstring plain_pic {get_func("Test/Plain.png")};
+    vector<hstring> map_pids {get_func("TestMap")};
+    auto location {server->MapMngr.CreateLocation(get_func("TestLocation"), map_pids)};
+    ptr<Map> map {location->GetMaps().front()};
+
+    mpos west_hex {20, 20};
+    mpos hex {west_hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(hex, mdir {hdir::East}, map->GetSize()));
+    mpos north_west_hex {hex};
+    REQUIRE(GeometryHelper::MoveHexByDir(north_west_hex, mdir {hdir::NorthWest}, map->GetSize()));
+
+    auto add_gag {[&](hstring pid, mpos gag_hex, mdir dir) -> ptr<Item> {
+        ptr<Item> gag {server->ItemMngr.CreateItemOnHex(map, gag_hex, dir, pid, nullptr)};
+        gag->SetNoBlock(false);
+        gag->SetShootThru(true);
+        gag->SetIsGag(true);
+        return gag;
+    }};
+
+    // The bench reaches the hex from a neighbour of it, and the plain picture does not
+    ptr<Item> leaving {add_gag(geometry_pid, west_hex, mdir(0))};
+    ptr<Item> second {add_gag(item_pid, hex, mdir {})};
+    ptr<Item> third {add_gag(item_pid, hex, mdir {})};
+    REQUIRE(map->GetItemsOnHex(hex) == vector<ptr<Item>> {leaving, second, third});
+    vector<ptr<const Item>> asked {};
+
+    SECTION("GagCheckWhileAnItemLeaves")
+    {
+        // The last gag refuses, so a walk over the shortened list ends with it as well
+        CHECK_FALSE(map->CheckGagItem(hex, [&](ptr<const Item> gag) {
+            WorldChangeBan change_ban {};
+            asked.emplace_back(gag);
+
+            if (gag == leaving) {
+                leaving->SetPicMap(plain_pic);
+            }
+
+            return gag != third;
+        }));
+
+        CHECK(asked == vector<ptr<const Item>> {leaving, second, third});
+        CHECK(map->GetItemsOnHex(hex) == vector<ptr<Item>> {second, third});
+    }
+
+    SECTION("GagCheckWhileOthersArrive")
+    {
+        vector<ptr<Item>> arriving {};
+
+        // Both have been on the hex before, so the list has room for them and grows in the same memory
+        for (int32_t i {0}; i < 2; i++) {
+            arriving.emplace_back(add_gag(geometry_pid, north_west_hex, mdir(60)));
+            REQUIRE(map->GetItemsOnHex(hex).back() == arriving.back());
+        }
+        for (ptr<Item> gag : arriving) {
+            gag->SetPicMap(plain_pic);
+        }
+
+        REQUIRE(map->GetItemsOnHex(hex) == vector<ptr<Item>> {leaving, second, third});
+
+        CHECK(map->CheckGagItem(hex, [&](ptr<const Item> gag) {
+            WorldChangeBan change_ban {};
+            asked.emplace_back(gag);
+
+            if (gag == leaving) {
+                leaving->SetPicMap(plain_pic);
+
+                for (ptr<Item> other : arriving) {
+                    other->SetPicMap(bench_pic);
+                }
+            }
+
+            return true;
+        }));
+
+        CHECK(asked == vector<ptr<const Item>> {leaving, second, third});
+        CHECK(map->GetItemsOnHex(hex) == vector<ptr<Item>> {second, third, arriving.front(), arriving.back()});
+    }
+
+    SECTION("ItemSearchWhileAnItemLeaves")
+    {
+        ptr<Critter> picker {server->CrMngr.CreateCritterOnMap(get_func("TestCritter"), nullptr, map, mpos {24, 24}, mdir {})};
+
+        // The hooks of a started server are sealed, so a new object takes their place while the test holds the server
+        auto renew_hooks {[&server]() noexcept {
+            std::destroy_at(&server->Hooks);
+            std::construct_at(&server->Hooks);
+        }};
+        renew_hooks();
+        auto drop_hooks {scope_exit([&renew_hooks]() noexcept { renew_hooks(); })};
+
+        server->Hooks.SetItemVisibility("Test", [&](ptr<const Map>, ptr<const Critter>, ptr<const Item> item) {
+            if (item != leaving) {
+                return true;
+            }
+
+            leaving->SetPicMap(plain_pic);
+            return false;
+        });
+
+        CHECK(map->GetItemOnHex(hex, hstring {}, picker) == second);
+        CHECK(map->GetItemsOnHex(hex) == vector<ptr<Item>> {second, third});
+    }
 }
 
 TEST_CASE("MapPathfindingObstaclePolicyFollowsObstacleProperty")
@@ -2144,7 +2456,8 @@ TEST_CASE("ServerMapGeometryMoves")
         observer->OnItemOnMapChanged.Subscribe(std::move(changed));
         auto unsubscribe_changed {scope_exit([&]() noexcept { safe_call([&] { observer->OnItemOnMapChanged.Unsubscribe(subscription_id); }); })};
 
-        item->SetLightDistance(3);
+        // Only what a script writes may end an entity in a reaction, so the value is stored the way scripts store it
+        item->GetPropertiesForEdit()->SetValue(item->GetPropertyLightDistance(), int16_t {3});
         CHECK(changes == 1);
         CHECK(held_other->IsDestroyed());
         CHECK(observer->CheckVisibleItem(item->GetId()));
@@ -2576,7 +2889,7 @@ TEST_CASE("ServerGameDistanceToFootprint")
 
     SECTION("StaticItemMeasuresFromTheFarEnd")
     {
-        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        auto static_item {MakeMutableScriptHandle(static_instance->GetStaticItem(ident_t {41}))};
         REQUIRE(static_item);
 
         mpos beyond_south_east {neighbor(south_east, hdir::SouthEast)};
@@ -2855,7 +3168,7 @@ TEST_CASE("ServerGameContactHexes")
 
     SECTION("StaticItemAndDifferentMaps")
     {
-        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        auto static_item {MakeMutableScriptHandle(static_instance->GetStaticItem(ident_t {41}))};
         REQUIRE(static_item);
         vector<mpos> static_footprint {static_item->GetFootprintHexes()};
 
@@ -2998,7 +3311,7 @@ TEST_CASE("ServerMapGetItemFootprintHexes")
 
     SECTION("StaticItemReportsItsFootprint")
     {
-        auto static_item {static_instance->GetStaticItem(ident_t {41})};
+        auto static_item {MakeMutableScriptHandle(static_instance->GetStaticItem(ident_t {41}))};
         REQUIRE(static_item);
         CHECK(Server_Map_GetStaticItemFootprintHexes(static_instance, static_item) == vector<mpos> {origin, south_east});
         CHECK_THROWS_AS(Server_Map_GetStaticItemFootprintHexes(map, static_item), ScriptException);

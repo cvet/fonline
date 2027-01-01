@@ -933,8 +933,8 @@ auto MapView::CalculateMapRenderTargetSize() const noexcept -> isize32
         iround<int32_t>(std::ceil(numeric_cast<float32_t>(_screenSize.height) * map_rt_scale)) + MAP_RENDER_TARGET_PADDING.height,
     };
     isize32 actual_size {
-        std::min(requested_size.width, AppRender::MAX_ATLAS_WIDTH),
-        std::min(requested_size.height, AppRender::MAX_ATLAS_HEIGHT),
+        std::min(requested_size.width, AppRender::MAX_ATLAS_WIDTH.load()),
+        std::min(requested_size.height, AppRender::MAX_ATLAS_HEIGHT.load()),
     };
 
     if (actual_size != requested_size) {
@@ -2986,7 +2986,7 @@ void MapView::DrawMap()
     // continent-sized map keeps the precision a small one has. Sprites are rooted at most an atlas page outside the view
     float32_t angle_rad {GameSettings::MAP_CAMERA_ANGLE * DEG_TO_RAD_FLOAT};
     float32_t elev_extent {numeric_cast<float32_t>(std::max(_engine->Settings->View.MapMaxElevation, 0))};
-    float32_t row_margin {numeric_cast<float32_t>(AppRender::MAX_ATLAS_HEIGHT)};
+    float32_t row_margin {numeric_cast<float32_t>(AppRender::MAX_ATLAS_HEIGHT.load())};
     float32_t depth_half {(_viewSize.height + row_margin) * std::cos(angle_rad) / std::sin(angle_rad) + std::sin(angle_rad) * elev_extent + MAP_DEPTH_RANGE_MARGIN};
     _engine->SprMngr.GetRender().SetOrthoDepthRange(-depth_half, depth_half);
     auto restore_depth_range {scope_exit([this]() noexcept { _engine->SprMngr.GetRender().SetOrthoDepthRange(ORTHO_DEPTH_DEFAULT_NEAR, ORTHO_DEPTH_DEFAULT_FAR); })};

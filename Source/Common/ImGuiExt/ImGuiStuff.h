@@ -35,7 +35,7 @@ FO_BEGIN_NAMESPACE
 class BaseEngine;
 
 ///@ ExportEntity ImGui ScriptImGui ScriptImGui Global // Global script receiver bound to the current engine's Dear ImGui context; individual methods define their active-frame and balanced-scope requirements.
-class ScriptImGui : public Entity
+class FO_LTA_NEVER_DESTROYED ScriptImGui : public Entity
 {
 public:
     explicit ScriptImGui(ptr<BaseEngine> engine);

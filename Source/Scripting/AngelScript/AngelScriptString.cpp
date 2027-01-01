@@ -48,12 +48,6 @@ public:
     }
 };
 
-static void CleanupScriptStringFactory(ptr<ScriptStringFactory> string_factory) noexcept
-{
-    auto owned_string_factory {adopt_unique_ptr(string_factory)};
-    ignore_unused(owned_string_factory);
-}
-
 static auto ScriptStringCStrAt(const string& str, size_t offset) noexcept -> ptr<const char>
 {
     FO_STRONG_ASSERT(offset <= str.size(), "String offset is out of bounds");
@@ -755,8 +749,7 @@ void RegisterAngelScriptString(ptr<AngelScript::asIScriptEngine> as_engine)
 
     FO_AS_VERIFY(as_engine->RegisterObjectType("string", sizeof(string), AngelScript::asOBJ_VALUE | AngelScript::asGetTypeTraits<string>()));
     FO_AS_VERIFY(as_engine->RegisterStringFactory("string", string_factory.get()));
-    auto released_string_factory {string_factory.release()};
-    backend->AddPostCleanupCallback([released_string_factory] { CleanupScriptStringFactory(released_string_factory); });
+    backend->AddPostCleanupCallback([held_factory = unique_nptr<ScriptStringFactory> {std::move(string_factory)}]() mutable FO_DEFERRED { held_factory.reset(); });
 
     FO_AS_VERIFY(as_engine->RegisterObjectBehaviour("string", AngelScript::asBEHAVE_CONSTRUCT, "void f()", FO_SCRIPT_FUNC_THIS(ConstructString), FO_SCRIPT_FUNC_THIS_CONV));
     FO_AS_VERIFY(as_engine->RegisterObjectBehaviour("string", AngelScript::asBEHAVE_CONSTRUCT, "void f(const string &in)", FO_SCRIPT_FUNC_THIS(CopyConstructString), FO_SCRIPT_FUNC_THIS_CONV));

@@ -213,11 +213,11 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         return server->TimeEventMngr.StartTimeEvent(cr, Entity::TimeEventData::FuncType {std::move(timer_func)}, timespan {std::chrono::seconds {60}}, repeat, {});
     }};
 
-    auto backdate_all_events {[&cr]() {
-        auto time_events {cr->GetTimeEvents()};
-        REQUIRE(time_events);
+    auto backdate_all_events {[&server, &cr]() {
+        auto time_events {server->TimeEventMngr.GetTimeEvents(cr)};
+        REQUIRE(!time_events.empty());
 
-        for (auto& te : *time_events) {
+        for (auto& te : time_events) {
             te->FireTime = nanotime {};
         }
     }};
@@ -234,7 +234,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
 
         CHECK(cr->GetScaleFactor() == base_scale + 1);
         // A repeating event survives its own firing and is pushed into the future
-        CHECK(cr->HasTimeEvents());
+        CHECK(server->TimeEventMngr.HasTimeEvents(cr));
 
         optional<timespan> time_until_next {};
         CHECK(server->TimeEventMngr.CollectReadyTimeEvents(time_until_next).empty());
@@ -250,7 +250,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         server->TimeEventMngr.ProcessTimeEvents();
 
         CHECK(cr->GetScaleFactor() == base_scale + 1);
-        CHECK_FALSE(cr->HasTimeEvents());
+        CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
     }
 
     SECTION("ThrowingRepeatingCallbackStopsTheEvent")
@@ -266,7 +266,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
 
         CHECK(cr->GetScaleFactor() == base_scale + 1000);
         // A callback that throws must not keep rescheduling itself
-        CHECK_FALSE(cr->HasTimeEvents());
+        CHECK_FALSE(server->TimeEventMngr.HasTimeEvents(cr));
     }
 
     SECTION("FireAndAdvanceRunsASingleEvent")

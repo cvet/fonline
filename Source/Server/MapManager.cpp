@@ -43,16 +43,12 @@ void MapManager::LoadFromResources()
     }
 }
 
-auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>
+auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<const StaticMap>
 {
     FO_TRACE_ZONE_NAMED(Map, "MapManager::LoadStaticMap");
 
-    // The billets are entities without cover; a thread outside server logic gets a context for creating them
-    optional<ScopedSyncContext> sync_ctx {};
-
-    if (!SyncContext::GetCurrentOnThisThread()) {
-        sync_ctx.emplace();
-    }
+    // The static items are entities without cover, and a thread outside server logic has no context for creating them
+    ScopedSyncContext sync_ctx {};
 
     auto map_file {_engine->Resources.ReadFile(strex("{}.{}", map_proto->GetName(), ResourceExtensions::FomapBinServer))};
 
@@ -68,7 +64,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
     FO_VERIFY_AND_THROW(map_size.width > 0 && map_size.height > 0, "Map size must be positive", map_proto->GetName(), map_size);
     FO_VERIFY_AND_THROW(map_size.width <= GameSettings::MAX_MAP_SIZE && map_size.height <= GameSettings::MAX_MAP_SIZE, "Map size exceeds the engine maximum", map_proto->GetName(), map_size, GameSettings::MAX_MAP_SIZE);
 
-    auto static_map {safe_alloc::make_shared<StaticMap>(map_size, _engine->Settings->Server.ProtoMapGridType)};
+    StaticMap static_map {map_size, _engine->Settings->Server.ProtoMapGridType};
 
     // Read hashes
     {
@@ -95,7 +91,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
 
             reader.verify_payload_count(cr_count, sizeof(ident_t::underlying_type) + sizeof(hstring::hash_t) + sizeof(uint32_t));
 
-            static_map->ReserveCritters(cr_count);
+            static_map.ReserveCritters(cr_count);
 
             for (uint32_t i {0}; i < cr_count; i++) {
                 ident_t cr_id {ident_t {reader.read<ident_t::underlying_type>()}};
@@ -116,16 +112,20 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                 reader.read_bytes(props_data_span);
                 cr_props.RestoreAllData(props_data);
 
-                auto cr_props_ptr {make_nptr(&cr_props)};
-                auto cr {safe_alloc::make_refcounted<Critter>(_engine, ident_t {}, cr_proto, cr_props_ptr)};
-                cr->SetEntityLock(nullptr);
-
-                static_map->AddCritterBillet(cr_id, cr);
+                CritterProperties cr_view {cr_props};
+                mpos cr_hex {cr_view.GetHex()};
+                mdir cr_dir {cr_view.GetDir()};
 
                 // Checks
-                if (auto hex {cr->GetHex()}; !map_size.is_valid_pos(hex)) {
-                    throw MapManagerException("Invalid critter position on map", map_proto->GetName(), cr->GetName(), hex);
+                if (!map_size.is_valid_pos(cr_hex)) {
+                    throw MapManagerException("Invalid critter position on map", map_proto->GetName(), cr_proto->GetName(), cr_hex);
                 }
+
+                // Only what differs from the prototype is kept, as in a critter itself
+                Properties billet_props {cr_proto->GetProperties()->GetRegistrar(), cr_proto->GetProperties()};
+                billet_props.CopyFrom(cr_props);
+
+                static_map.AddCritterBillet(StaticMap::CritterBillet {.Id = cr_id, .Proto = cr_proto.as_ptr().hold_ref(), .Props = std::move(billet_props), .Hex = cr_hex, .Dir = cr_dir});
             }
         }
 
@@ -135,7 +135,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
 
             reader.verify_payload_count(item_count, sizeof(ident_t::underlying_type) + sizeof(hstring::hash_t) + sizeof(uint32_t));
 
-            static_map->ReserveItems(item_count);
+            static_map.ReserveItems(item_count);
 
             for (uint32_t i {0}; i < item_count; i++) {
                 ident_t item_id {ident_t {reader.read<ident_t::underlying_type>()}};
@@ -159,7 +159,6 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                 auto item_props_ptr {make_nptr(&item_props)};
                 auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_id, item_proto, item_props_ptr, map_proto->GetProtoId())};
                 item->SetEntityLock(nullptr);
-                static_map->AddOwnedItemBillet(item_id, item);
 
                 // Checks
                 if (item->GetOwnership() == ItemOwnership::MapHex) {
@@ -174,11 +173,11 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                 // Sort
                 if (item->GetStatic()) {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
-                    static_map->AddStaticItem(item_id, item);
+                    static_map.AddStaticItem(item_id, item);
                 }
                 else {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex || item->GetOwnership() == ItemOwnership::CritterInventory || item->GetOwnership() == ItemOwnership::ItemContainer, "Map item load produced item with unsupported ownership");
-                    static_map->AddDynamicItemBillet(item);
+                    static_map.AddDynamicItemBillet(item);
                 }
             }
         }
@@ -201,15 +200,15 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                     (axial_hex.x >= scroll_area.x + scroll_area.width - scroll_block_size && axial_hex.x <= scroll_area.x + scroll_area.width + scroll_block_size) || //
                     (axial_hex.y >= scroll_area.y - scroll_block_size && axial_hex.y <= scroll_area.y + scroll_block_size) || //
                     (axial_hex.y >= scroll_area.y + scroll_area.height - scroll_block_size && axial_hex.y <= scroll_area.y + scroll_area.height + scroll_block_size)) {
-                    static_map->MarkScrollBlocked(hex);
+                    static_map.MarkScrollBlocked(hex);
                 }
             }
         }
     }
 
-    static_map->ShrinkToFit();
+    static_map.ShrinkToFit();
 
-    return static_map;
+    return safe_alloc::make_shared<const StaticMap>(std::move(static_map));
 }
 
 auto MapManager::IsStaticMapReady(const PendingStaticMap& static_map) const -> bool
@@ -240,21 +239,19 @@ auto MapManager::RequestStaticMap(ptr<const ProtoMap> proto, bool in_background)
             read_promise->set_value(ReadStaticMap(proto));
         }
         catch (...) {
-            // Dropped before the waiters see the error, so a later request reads the map again
-            {
-                scoped_lock lock {_staticMapsLock};
-
-                if (auto it {_staticMaps.find(proto)}; it != _staticMaps.end() && it->second.Read == read_promise) {
-                    _staticMaps.erase(it);
-                }
-            }
-
-            read_promise->set_exception(std::current_exception());
+            FailStaticMapRead(proto, read_promise, std::current_exception());
         }
     }};
 
     if (in_background) {
-        submit_async(strex("LoadStaticMap-{}", proto->GetName()), std::move(read));
+        try {
+            submit_async(strex("LoadStaticMap-{}", proto->GetName()), std::move(read));
+        }
+        catch (...) {
+            // Nobody would ever end a read that has not been queued, and every later request would wait for it
+            FailStaticMapRead(proto, read_promise, std::current_exception());
+            throw;
+        }
     }
     else {
         read();
@@ -263,14 +260,23 @@ auto MapManager::RequestStaticMap(ptr<const ProtoMap> proto, bool in_background)
     return static_map;
 }
 
-auto MapManager::AcquireStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<StaticMap>
+void MapManager::FailStaticMapRead(ptr<const ProtoMap> proto, shared_ptr<StaticMapRead> read_promise, std::exception_ptr error)
 {
-    return RequestStaticMap(proto, false).get();
+    // Dropped before the waiters see the error, so a later request reads the map again
+    {
+        scoped_lock lock {_staticMapsLock};
+
+        if (auto it {_staticMaps.find(proto)}; it != _staticMaps.end() && it->second.Read == read_promise) {
+            _staticMaps.erase(it);
+        }
+    }
+
+    read_promise->set_exception(std::move(error));
 }
 
-auto MapManager::GetStaticMap(ptr<const ProtoMap> proto) -> ptr<StaticMap>
+auto MapManager::GetStaticMap(ptr<const ProtoMap> proto) -> shared_ptr<const StaticMap>
 {
-    return AcquireStaticMap(proto).get();
+    return RequestStaticMap(proto, false).get();
 }
 
 void MapManager::LoadStaticMap(ptr<const ProtoMap> proto, bool async_load)
@@ -281,7 +287,7 @@ void MapManager::LoadStaticMap(ptr<const ProtoMap> proto, bool async_load)
         (void)RequestStaticMap(proto, true);
     }
     else {
-        (void)AcquireStaticMap(proto);
+        (void)GetStaticMap(proto);
     }
 }
 
@@ -316,7 +322,7 @@ auto MapManager::UnloadStaticMap(ptr<const ProtoMap> proto) -> bool
         return false;
     }
 
-    // A map instance reads its proto's content through a plain pointer for its whole life
+    // A map keeps the content of its proto for its whole life, so while one is listed nothing would be freed
     for (ptr<const Map> map : _engine->EntityMngr.GetMaps()) {
         if (map->GetProtoMap() == proto) {
             return false;
@@ -350,7 +356,6 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Cannot load static items into a map that is being destroyed", map->GetId());
 
     msize source_map_size {source_proto->GetSize()};
@@ -359,10 +364,13 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
         throw MapManagerException("Source area is outside the source map", source_proto->GetName(), source_hex, source_size, source_map_size);
     }
 
-    shared_ptr<StaticMap> source {AcquireStaticMap(source_proto)};
-    vector<ptr<StaticItem>> source_items {};
+    // A source that is not cached yet is read here, which may wait for other threads
+    WorldChangeBan::VerifyInactive();
 
-    for (auto item : source->GetStaticItems()) {
+    auto source {GetStaticMap(source_proto)};
+    vector<ptr<const StaticItem>> source_items {};
+
+    for (ptr<const StaticItem> item : source->GetStaticItems()) {
         mpos hex {item->GetHex()};
 
         if (hex.x >= source_hex.x && hex.y >= source_hex.y && hex.x - source_hex.x < source_size.width && hex.y - source_hex.y < source_size.height) {
@@ -373,7 +381,7 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, ptr<const ProtoMap> source
     return LoadRuntimeStaticItems(map, source_items, dest_hex, source_hex, id_offset);
 }
 
-auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>
+auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<const StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>
 {
     msize map_size {map->GetSize()};
 
@@ -392,7 +400,7 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>
     vector<ident_t> item_ids {};
     unordered_set<ident_t> unique_ids {};
 
-    for (auto source_item : source_items) {
+    for (ptr<const StaticItem> source_item : source_items) {
         hstring origin {source_item->GetSourceMap()};
         (void)move_hex(source_item->GetHex(), origin);
         ident_t item_id {checked_add(source_item->GetId().underlying_value(), id_offset)};
@@ -414,7 +422,7 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>
     items.reserve(source_items.size());
 
     for (size_t i {0}; i < source_items.size(); i++) {
-        ptr<StaticItem> source_item {source_items[i]};
+        ptr<const StaticItem> source_item {source_items[i]};
         auto item_proto {_engine->GetProtoItem(source_item->GetProtoId())};
         FO_VERIFY_AND_THROW(item_proto, "Missing required item prototype", source_item->GetProtoId());
 
@@ -456,11 +464,11 @@ void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runt
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(map);
+    WorldChangeBan::VerifyInactive();
 
     unordered_set<ident_t> ids {};
     ids.reserve(runtime_static_item_ids.size());
-    vector<ptr<StaticItem>> items {};
+    vector<refcount_ptr<const StaticItem>> items {};
     items.reserve(runtime_static_item_ids.size());
 
     for (ident_t runtime_static_item_id : runtime_static_item_ids) {
@@ -471,7 +479,7 @@ void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runt
             throw MapManagerException("Runtime static item id to unload repeats", map->GetName(), runtime_static_item_id);
         }
 
-        items.emplace_back(map->GetStaticItem(runtime_static_item_id).as_ptr());
+        items.emplace_back(map->GetStaticItem(runtime_static_item_id).as_ptr().hold_ref());
     }
 
     RetainStaticItems(items);
@@ -479,20 +487,18 @@ void MapManager::UnloadRuntimeStaticItems(ptr<Map> map, const_span<ident_t> runt
 }
 
 // A generation handler can still return a copy that has just left its map, and the checks of its choice have to read it
-void MapManager::RetainStaticItems(const_span<ptr<StaticItem>> items)
+void MapManager::RetainStaticItems(const_span<refcount_ptr<const StaticItem>> items)
 {
     scoped_lock lock {_staticMapsLock};
 
     if (_staticMapUses.load() != 0) {
-        for (ptr<StaticItem> item : items) {
-            _retainedStaticItems.emplace_back(item.hold_ref());
-        }
+        _retainedStaticItems.insert(_retainedStaticItems.end(), items.begin(), items.end());
     }
 }
 
 void MapManager::EndStaticMapUse() noexcept
 {
-    vector<refcount_ptr<StaticItem>> released_items {};
+    vector<refcount_ptr<const StaticItem>> released_items {};
 
     // The last use lets the copies go, and their destructors run outside the lock
     {
@@ -542,9 +548,9 @@ void MapManager::GenerateMapContent(ptr<Map> map)
     // unless a handler has put something there itself
     auto placements {SelectMapItems(map)};
     DestroyMapContent(map);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Map destroyed during generation");
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map destroyed during generation");
 
-    (void)SpawnContent(map, map->GetStaticMap(), map->GetProtoId(), placements, mpos {}, true);
+    (void)SpawnContent(map, map->HoldStaticMap(), map->GetProtoId(), placements, mpos {}, true);
 }
 
 // Every check comes before the first change, so a rejected selection leaves the map as it was
@@ -552,11 +558,11 @@ auto MapManager::SelectMapItems(ptr<Map> map) -> ItemPlacements
 {
     FO_TRACE_ZONE(Map);
 
-    const_span<ptr<StaticItem>> baked_dynamics {map->GetStaticMap()->GetDynamicItemBillets()};
-    vector<ptr<StaticItem>> dynamic_items {baked_dynamics.begin(), baked_dynamics.end()};
+    auto static_map {map->HoldStaticMap()};
+    const_span<refcount_ptr<const StaticItem>> baked_dynamics {static_map->GetDynamicItemBillets()};
 
     if (!_engine->HasEventCallbacks("OnMapGenerate")) {
-        return copy_hold_ref(std::move(dynamic_items));
+        return {baked_dynamics.begin(), baked_dynamics.end()};
     }
 
     // Handlers read the choice stored on the location, so its cover is their need and not every caller's
@@ -569,36 +575,34 @@ auto MapManager::SelectMapItems(ptr<Map> map) -> ItemPlacements
     _staticMapUses.fetch_add(1);
     auto use_end {scope_exit([this]() noexcept { EndStaticMapUse(); })};
 
-    // The baked span is stable across callbacks. Only prior removals require a separate snapshot
-    const_span<ptr<StaticItem>> offered_statics {map->GetStaticMap()->GetStaticItems()};
-    vector<ptr<StaticItem>> visible_statics {};
+    vector<ptr<StaticItem>> offered_dynamics {vec_transform(baked_dynamics, [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item); })};
+    vector<ptr<StaticItem>> offered_statics {vec_transform(static_map->GetStaticItems(), [](ptr<const StaticItem> item) { return MakeMutableScriptHandle(item); })};
 
     if (map->HasRemovedStaticItems()) {
-        visible_statics.assign(offered_statics.begin(), offered_statics.end());
-        std::erase_if(visible_statics, [map](ptr<StaticItem> item) { return !map->GetStaticItem(item->GetId()); });
-        offered_statics = visible_statics;
+        std::erase_if(offered_statics, [map](ptr<const StaticItem> item) { return !map->GetStaticItem(item->GetId()); });
     }
 
-    vector<ptr<StaticItem>> static_items {offered_statics.begin(), offered_statics.end()};
+    vector<ptr<StaticItem>> static_items {offered_statics};
+    vector<ptr<StaticItem>> dynamic_items {offered_dynamics};
     _engine->OnMapGenerate.Fire(map, static_items, dynamic_items);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed() && !map->IsDestroying(), "Map destroyed during generation");
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map destroyed during generation");
 
     // Baked lists were checked when the map was read, so an untouched one costs nothing more
-    if (!std::ranges::equal(baked_dynamics, dynamic_items)) {
+    if (dynamic_items != offered_dynamics) {
         CheckDynamicSelection(map, dynamic_items);
     }
-    if (!std::ranges::equal(offered_statics, static_items)) {
+    if (static_items != offered_statics) {
         ApplyStaticSelection(map, offered_statics, static_items);
     }
 
-    return copy_hold_ref(std::move(dynamic_items));
+    return vec_transform(dynamic_items, [](ptr<const StaticItem> item) { return item.hold_ref(); });
 }
 
 void MapManager::CheckDynamicSelection(ptr<const Map> map, const_span<ptr<StaticItem>> selected_items) const
 {
     unordered_map<hstring, unordered_set<ident_t>> selected_ids {};
 
-    for (auto item : selected_items) {
+    for (ptr<const StaticItem> item : selected_items) {
         // A script list may hold an empty entry, and it crosses into the native one as it is
         if (!item.as_nptr()) {
             throw MapManagerException("Handler left a null dynamic map placement", map->GetId());
@@ -618,11 +622,11 @@ void MapManager::CheckDynamicSelection(ptr<const Map> map, const_span<ptr<Static
 
 void MapManager::ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> offered_items, const_span<ptr<StaticItem>> selected_items)
 {
-    vector<ptr<StaticItem>> additions {};
+    vector<ptr<const StaticItem>> additions {};
     unordered_set<ident_t> retained {};
     retained.reserve(selected_items.size());
 
-    for (auto item : selected_items) {
+    for (ptr<const StaticItem> item : selected_items) {
         if (!item.as_nptr()) {
             throw MapManagerException("Handler left a null static map placement", map->GetId());
         }
@@ -643,7 +647,7 @@ void MapManager::ApplyStaticSelection(ptr<Map> map, const_span<ptr<StaticItem>> 
     vector<ident_t> removed {map->GetRemovedStaticItemIds()};
     size_t initial_count {removed.size()};
 
-    for (auto item : offered_items) {
+    for (ptr<const StaticItem> item : offered_items) {
         if (!retained.contains(item->GetId()) && map->GetStaticItem(item->GetId())) {
             removed.emplace_back(item->GetId());
         }
@@ -664,19 +668,23 @@ auto MapManager::GenerateContent(ptr<Map> map, ptr<const ProtoMap> source_proto,
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot generate content on a map that is being destroyed", map->GetId());
 
-    shared_ptr<StaticMap> source {AcquireStaticMap(source_proto)};
-    const_span<ptr<StaticItem>> dynamic_items {source->GetDynamicItemBillets()};
-    auto placements {copy_hold_ref(vector<ptr<StaticItem>> {dynamic_items.begin(), dynamic_items.end()})};
+    // A source that is not cached yet is read here, which may wait for other threads
+    WorldChangeBan::VerifyInactive();
 
-    return SpawnContent(map, make_ptr(source.get()), source_proto->GetProtoId(), placements, dest_hex, false);
+    auto source {GetStaticMap(source_proto)};
+    const_span<refcount_ptr<const StaticItem>> dynamic_items {source->GetDynamicItemBillets()};
+    ItemPlacements placements {dynamic_items.begin(), dynamic_items.end()};
+
+    return SpawnContent(map, std::move(source), source_proto->GetProtoId(), placements, dest_hex, false);
 }
 
-auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring source_pid, ItemPlacements& placements, mpos dest_hex, bool fresh_map) -> vector<ident_t>
+// Keeps the source in memory, because the created entities run scripts that may unload it
+auto MapManager::SpawnContent(ptr<Map> map, shared_ptr<const StaticMap> source, hstring source_pid, const ItemPlacements& placements, mpos dest_hex, bool fresh_map) -> vector<ident_t>
 {
-    FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
+    WorldChangeBan::VerifyInactive();
 
     msize map_size {map->GetSize()};
 
@@ -692,14 +700,29 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
     }};
 
     // Every position is checked before the first entity exists
-    for (const auto& base_cr : source->GetCritterBillets() | std::views::values) {
-        (void)move_hex(base_cr->GetHex());
+    for (const auto& billet : source->GetCritterBillets()) {
+        (void)move_hex(billet.Hex);
     }
     for (const auto& base_item : placements) {
-        if (base_item->GetOwnership() == ItemOwnership::MapHex) {
-            (void)move_hex(base_item->GetHex());
+        if (base_item->GetOwnership() != ItemOwnership::MapHex) {
+            continue;
+        }
+
+        (void)move_hex(base_item->GetHex());
+
+        if (dest_hex != mpos {} && base_item->IsNonEmptyMultihexMesh()) {
+            for (mpos mesh_hex : base_item->GetMultihexMesh()) {
+                (void)move_hex(mesh_hex);
+            }
         }
     }
+
+    // Handlers may end the map or the holder of an item that is still being made, and then nobody takes the item
+    auto discard_unplaced {[this](ptr<Item> item) {
+        if (!item->IsDestroying() && !item->GetParent()) {
+            _engine->ItemMngr.DestroyItem(item);
+        }
+    }};
 
     // Placement ids are local to the source map, including the ids of inventory and container owners
     unordered_map<hstring, unordered_map<ident_t, ident_t>> id_maps {};
@@ -707,12 +730,12 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
     vector<refcount_ptr<Critter>> created_critters {};
 
     // Generate critters
-    for (auto&& [base_cr_id, base_cr] : source->GetCritterBillets()) {
-        auto cr {_engine->CrMngr.CreateCritterOnMap(base_cr->GetProtoId(), base_cr->GetProperties(), map, move_hex(base_cr->GetHex()), base_cr->GetDir())};
-        id_maps[source_pid].emplace(base_cr_id, cr->GetId());
+    for (const auto& billet : source->GetCritterBillets()) {
+        auto cr {_engine->CrMngr.CreateCritterOnMap(billet.Proto->GetProtoId(), &billet.Props, map, move_hex(billet.Hex), billet.Dir)};
+        id_maps[source_pid].emplace(billet.Id, cr->GetId());
         created_ids.emplace_back(cr->GetId());
         created_critters.emplace_back(cr.hold_ref());
-        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
     }
 
     // Generate hex items
@@ -738,12 +761,13 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
             item_props = make_nptr(&*moved_props);
         }
 
-        auto item {_engine->ItemMngr.CreateItem(base_item->GetProtoId(), item_props)};
+        auto item {_engine->ItemMngr.CreateItem(base_item->GetProtoId(), item_props).hold_ref()};
+        auto discard_on_failure {scope_fail([&]() noexcept { safe_call([&] { discard_unplaced(item); }); })};
         id_maps[base_item->GetSourceMap()].emplace(base_item->GetId(), item->GetId());
         created_ids.emplace_back(item->GetId());
-        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
         map->AddItem(item, move_hex(base_item->GetHex()), base_item->GetDir(), nullptr);
-        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
     }
 
     // Add children items
@@ -774,23 +798,23 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
         owner_id = id_map[owner_id];
 
         // Create item
-        auto item {_engine->ItemMngr.CreateItem(base_item->GetProtoId(), base_item->GetProperties())};
-        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+        auto item {_engine->ItemMngr.CreateItem(base_item->GetProtoId(), base_item->GetProperties()).hold_ref()};
+        auto discard_on_failure {scope_fail([&]() noexcept { safe_call([&] { discard_unplaced(item); }); })};
+        FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
 
         // Add to parent
         if (base_item->GetOwnership() == ItemOwnership::CritterInventory) {
             auto cr_cont {map->GetCritter(owner_id)};
-            FO_VERIFY_AND_THROW(cr_cont, "Missing required critter container");
+            FO_VERIFY_AND_THROW(cr_cont && !cr_cont->IsDestroying(), "Missing required critter container");
 
             _engine->CrMngr.AddItemToCritter(cr_cont, item, false);
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+            FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is destroyed or being destroyed");
         }
         else if (base_item->GetOwnership() == ItemOwnership::ItemContainer) {
             auto item_cont {map->GetItem(owner_id)};
-            FO_VERIFY_AND_THROW(item_cont, "Missing required item container");
+            FO_VERIFY_AND_THROW(item_cont && !item_cont->IsDestroying(), "Missing required item container");
 
             item_cont->AddItemToContainer(item);
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         }
         else {
             FO_UNREACHABLE_PLACE();
@@ -799,13 +823,10 @@ auto MapManager::SpawnContent(ptr<Map> map, ptr<const StaticMap> source, hstring
 
     // Process visibility: every critter of a fresh map, the new ones of a live map, whose other critters already saw
     // each new critter and item arrive
-    auto process_visibility {[this, map](ptr<Critter> cr) {
-        if (!cr->IsDestroyed()) {
-            ProcessVisibleCritters(cr);
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-        }
-        if (!cr->IsDestroyed()) {
-            ProcessVisibleItems(cr);
+    auto process_visibility {[this, &map](ptr<Critter> cr) {
+        // Events of the critters before it may have destroyed the critter or moved it to another map
+        if (map->GetCritter(cr->GetId()) == cr) {
+            ProcessVisibleEntities(cr);
             FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         }
     }};
@@ -829,27 +850,27 @@ void MapManager::DestroyMapContent(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(map);
+    // Whoever destroys the map destroys its content too, so a regeneration stops when a destruction has begun meanwhile
+    bool is_ending {map->IsDestroying()};
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; map->HasCritters() || map->HasItems();) {
+        // Finish and leave events may destroy or move away the next critter or item of the snapshot, or destroy the map
         for (ptr<Critter> cr : copy_hold_ref(map->GetCritters())) {
             if (map->GetCritter(cr->GetId()) != cr) {
                 continue;
             }
 
-            ValidateEntityAccess(cr);
-
-            if (cr->GetControlledByPlayer()) {
-                TransferOffMap(cr, {});
-            }
-            else if (cr->IsDestroying()) {
+            if (cr->IsDestroying()) {
                 RemoveCritterFromMap(cr, map);
+            }
+            else if (cr->GetControlledByPlayer()) {
+                Transfer(cr, nullptr, {}, mdir {}, std::nullopt, {}, true);
             }
             else {
                 _engine->CrMngr.DestroyCritter(cr);
             }
 
-            if (map->IsDestroyed()) {
+            if (is_ending ? map->IsDestroyed() : map->IsDestroying()) {
                 return;
             }
         }
@@ -859,28 +880,22 @@ void MapManager::DestroyMapContent(ptr<Map> map)
                 continue;
             }
 
-            ValidateEntityAccess(item);
+            _engine->ItemMngr.DestroyHeldItem(item);
 
-            if (item->IsDestroying()) {
-                map->RemoveItem(item->GetId());
-            }
-            else {
-                _engine->ItemMngr.DestroyItem(item);
-            }
-
-            if (map->IsDestroyed()) {
+            if (is_ending ? map->IsDestroyed() : map->IsDestroying()) {
                 return;
             }
         }
 
-        // Each pass must strictly reduce the map's remaining content. Handlers can refill a live map, so this only
-        // throws; for a map being destroyed DestroyMapInternal repeats the check and ends the process
+        // Each pass must strictly reduce the map's remaining content. Handlers can refill a map that lives on, so it only
+        // throws there; for a map that goes away no progress is corruption
         size_t remaining_deps {map->GetCritters().size() + map->GetItems().size()};
 
-        if (remaining_deps >= prev_deps) {
+        if (remaining_deps >= prev_deps && !is_ending) {
             throw MapManagerException("Map content destruction made no progress", map->GetId(), remaining_deps, prev_deps);
         }
 
+        FO_STRONG_ASSERT(remaining_deps < prev_deps, "Map content destruction made no progress", map->GetId(), remaining_deps, prev_deps);
         prev_deps = remaining_deps;
     }
 }
@@ -892,7 +907,7 @@ auto MapManager::AddNewMap(ptr<const ProtoMap> proto, ptr<Location> loc) -> refc
     auto use_end {scope_exit([this]() noexcept { EndStaticMapUse(); })};
 
     auto static_map {GetStaticMap(proto)};
-    auto map {safe_alloc::make_refcounted<Map>(_engine, ident_t {}, proto, loc, static_map)};
+    auto map {safe_alloc::make_refcounted<Map>(_engine, ident_t {}, proto, static_map)};
 
     _engine->EntityMngr.RegisterMap(map);
     loc->AddMap(map);
@@ -910,6 +925,8 @@ auto MapManager::CreateLocation(hstring proto_id, const_span<hstring> map_pids, 
         throw GenericException("Location proto not found", proto_id);
     }
 
+    WorldChangeBan::VerifyInactive();
+
     auto loc {safe_alloc::make_refcounted<Location>(_engine, ident_t {}, proto, props)};
 
     _engine->EntityMngr.RegisterLocation(loc);
@@ -926,10 +943,16 @@ auto MapManager::CreateLocation(hstring proto_id, const_span<hstring> map_pids, 
 
             auto map {AddNewMap(map_proto, loc)};
             GenerateMapContent(map);
+
+            if (loc->IsDestroying()) {
+                throw GenericException("Location destroyed during init");
+            }
         }
 
         for (ptr<Map> map : copy_hold_ref(loc->GetMaps())) {
-            _engine->EntityMngr.CallInit(map, true);
+            if (!map->IsDestroyed()) {
+                _engine->EntityMngr.CallInit(map, true);
+            }
         }
 
         if (!loc->IsDestroyed()) {
@@ -948,7 +971,6 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(loc);
     FO_VERIFY_AND_THROW(!loc->IsDestroyed(), "Location is already destroyed");
     FO_VERIFY_AND_THROW(!loc->IsDestroying(), "Location is already being destroyed");
 
@@ -958,6 +980,8 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
         throw GenericException("Map proto not found", proto_id);
     }
 
+    WorldChangeBan::VerifyInactive();
+
     auto map {AddNewMap(map_proto, loc)};
     GenerateMapContent(map);
 
@@ -965,9 +989,7 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
         _engine->EntityMngr.CallInit(map, true);
     }
 
-    if (!map->IsDestroyed()) {
-        ValidateEntityAccess(loc);
-        ValidateEntityAccess(map);
+    if (!map->IsDestroyed() && !loc->IsDestroyed()) {
         loc->OnMapAdded.Fire(map);
     }
 
@@ -978,12 +1000,25 @@ auto MapManager::CreateMap(hstring proto_id, ptr<Location> loc) -> ptr<Map>
     return map;
 }
 
+// A player's critter leaves a destroyed map alive, which is impossible while its transfer or view update is running.
+// Refused before anything changes, because the destruction itself could never finish
+static void VerifyPlayerCrittersCanLeave(ptr<Map> map)
+{
+    for (ptr<Critter> cr : map->GetCritters()) {
+        if (cr->GetControlledByPlayer() && cr->IsMapTransfersLocked()) {
+            throw GenericException("Map content cannot be destroyed while a player critter on it is being transferred", map->GetId(), cr->GetId());
+        }
+    }
+}
+
 void MapManager::RegenerateMap(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(map);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+    FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot regenerate a map that is destroyed or being destroyed", map->GetId());
+    WorldChangeBan::VerifyInactive();
+    SyncContext::VerifyWaitAllowed(map);
+    VerifyPlayerCrittersCanLeave(map);
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
@@ -1037,10 +1072,14 @@ void MapManager::DestroyLocation(ptr<Location> loc)
         return;
     }
 
+    WorldChangeBan::VerifyInactive();
+    SyncContext::VerifyWaitAllowed(loc);
+
     for (ptr<Map> map : loc->GetMaps()) {
-        ValidateEntityAccess(map);
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Map is already being destroyed");
+        EnsureEntitySynced(map);
+        VerifyPlayerCrittersCanLeave(map);
     }
 
     // Destroy location in couple with maps
@@ -1050,19 +1089,21 @@ void MapManager::DestroyLocation(ptr<Location> loc)
         map->MarkAsDestroying();
     }
 
-    ValidateEntityAccess(loc);
+    // From here on nobody else ends the location or its maps, and a refusal would leave them half destroyed
     _engine->OnLocationFinish.Fire(loc);
-    FO_VERIFY_AND_THROW(!loc->IsDestroyed(), "Location is already destroyed");
+    FO_STRONG_ASSERT(!loc->IsDestroyed(), "Location is already destroyed", loc->GetId());
 
     for (ptr<Map> map : loc->GetMaps()) {
-        ValidateEntityAccess(map);
         _engine->OnMapFinish.Fire(map);
-        FO_VERIFY_AND_THROW(!loc->IsDestroyed(), "Location is already destroyed");
-        FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-        FO_VERIFY_AND_THROW(map->GetLocation() == loc, "Map is attached to a different location during location destruction", map->GetId(), loc->GetId(), map->GetLocation() ? map->GetLocation()->GetId() : ident_t {});
+        FO_STRONG_ASSERT(!loc->IsDestroyed(), "Location is already destroyed", loc->GetId());
+        FO_STRONG_ASSERT(!map->IsDestroyed(), "Map is already destroyed", map->GetId(), loc->GetId());
+        FO_STRONG_ASSERT(map->GetLocation() == loc, "Map is attached to a different location during location destruction", map->GetId(), loc->GetId(), map->GetLocation() ? map->GetLocation()->GetId() : ident_t {});
     }
 
     for (ptr<Map> map : loc->GetMaps()) {
+        FO_STRONG_ASSERT(!map->IsDestroyed(), "Map is already destroyed", map->GetId(), loc->GetId());
+
+        // The map leaves the location at the end, so a lock that covers it only through the location is not enough
         EnsureEntitySynced(map);
         DestroyMapInternal(map);
     }
@@ -1083,8 +1124,6 @@ void MapManager::DestroyLocation(ptr<Location> loc)
         prev_deps = remaining_deps;
     }
 
-    _engine->TimeEventMngr.CancelAllForEntity(loc);
-    loc->SetParent(nullptr);
     loc->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterLocation(loc);
 }
@@ -1095,26 +1134,30 @@ void MapManager::DestroyMap(ptr<Map> map)
 
     auto map_holder {map.hold_ref()};
     ignore_unused(map_holder);
-    EnsureEntitySynced(map);
 
     if (map->IsDestroying() || map->IsDestroyed()) {
         return;
     }
 
+    WorldChangeBan::VerifyInactive();
+    SyncContext::VerifyWaitAllowed(map);
+    EnsureEntitySynced(map);
+
+    // The map leaves its location at the end, so a location that the caller has not locked is refused before anything begins
+    auto map_loc {map->GetLocation()};
+    FO_VERIFY_AND_THROW(map_loc, "Missing location instance", map->GetId());
+    EnsureEntitySynced(map_loc);
+
+    VerifyPlayerCrittersCanLeave(map);
     map->MarkAsDestroying();
 
+    // From here on nobody else ends the map, its location waits for it, and a refusal would leave the map half destroyed
     _engine->OnMapFinish.Fire(map);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
+    FO_STRONG_ASSERT(!map->IsDestroyed(), "Map is already destroyed", map->GetId());
 
-    auto loc {map->GetLocation()};
-    FO_VERIFY_AND_THROW(loc, "Missing location instance");
-    auto loc_ptr {loc.hold_ref()};
-    ValidateEntityAccess(loc_ptr);
-    ValidateEntityAccess(map);
-    loc_ptr->OnMapRemoved.Fire(map);
-    FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
-    FO_VERIFY_AND_THROW(!loc_ptr->IsDestroyed(), "Location is already destroyed");
-    FO_VERIFY_AND_THROW(map->GetLocation() == nptr<Location> {loc_ptr}, "Map is attached to a different location during map destruction", map->GetId(), loc_ptr->GetId(), map->GetLocation() ? map->GetLocation()->GetId() : ident_t {});
+    map_loc = map->GetLocation();
+    FO_STRONG_ASSERT(map_loc, "Map has lost its location during its destruction", map->GetId());
+    map_loc->OnMapRemoved.Fire(map);
 
     DestroyMapInternal(map);
 }
@@ -1123,14 +1166,21 @@ void MapManager::DestroyMapInternal(ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    EnsureEntitySynced(map);
-
     // Eject spectators before destroying map content so each spectator gets a clean LoadMap(nullptr) and clears its ViewMap
-    while (map->HasSpectatorPlayers()) {
-        auto player {map->GetSpectatorPlayers().back()};
-        ValidateEntityAccess(player);
-        player->ResetViewMap();
-        safe_call([&] { player->Send_LoadMap(nullptr); });
+    for (ptr<Player> player : map->GetSpectatorPlayersForSend()) {
+        // Whoever cannot be ejected keeps the view of a map that has ended and shows nothing, while the map must come to its end
+        safe_call([&] {
+            // A spectator belongs to no map, so nothing of the caller covers it. It may leave the view before its lock is taken
+            ScopedSyncContext spectator_context {};
+            spectator_context.Sync(player);
+
+            if (player->IsDestroyed() || player->GetViewMapTarget() != map) {
+                return;
+            }
+
+            player->ResetViewMap();
+            player->Send_LoadMap(nullptr);
+        });
     }
 
     for (size_t prev_deps {std::numeric_limits<size_t>::max()}; map->HasCritters() || map->HasItems() || map->HasInnerEntities();) {
@@ -1153,15 +1203,12 @@ void MapManager::DestroyMapInternal(ptr<Map> map)
         prev_deps = remaining_deps;
     }
 
-    _engine->TimeEventMngr.CancelAllForEntity(map);
-
-    auto loc {map->GetLocation()};
-    FO_VERIFY_AND_THROW(loc, "Missing location instance");
-    ValidateEntityAccess(loc);
-    loc->RemoveMap(map);
+    // A location does not end while it has a map
+    auto map_loc {map->GetLocation()};
+    FO_STRONG_ASSERT(map_loc, "Map has lost its location during its destruction", map->GetId());
+    map_loc->RemoveMap(map);
 
     RetainStaticItems(map->GetRuntimeStaticItems());
-    map->SetParent(nullptr);
     map->MarkAsDestroyed();
     _engine->EntityMngr.UnregisterMap(map);
 }
@@ -1169,8 +1216,6 @@ void MapManager::DestroyMapInternal(ptr<Map> map)
 auto MapManager::TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, int32_t max_dist, float32_t angle, nptr<const Critter> find_cr, CritterFindType find_type, bool check_last_movable, bool collect_critters) const -> TraceResult
 {
     FO_TRACE_ZONE(Map);
-
-    ValidateEntityAccess(map);
 
     TraceResult output {};
     output.FullyTraced = false;
@@ -1237,7 +1282,6 @@ auto MapManager::TracePath(ptr<const Map> map, mpos start_hex, mpos target_hex, 
 
 auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, mpos to_hex, int32_t multihex, int32_t cut, ipos16 to_hex_offset, function<bool(ptr<const Item>)> gag_callback, int32_t max_length) const -> FindPathOutput
 {
-    ValidateEntityAccess(map);
     FO_VERIFY_AND_THROW(max_length >= 0, "Path search length limit must not be negative", max_length);
 
     // Pre-validate target hex (terrain/items only; critters are always passable)
@@ -1290,8 +1334,6 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
 
 auto MapManager::FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, mpos from_hex, const_span<mpos> target_hexes, int32_t multihex, function<bool(ptr<const Item>)> gag_callback) const -> FindPathOutput
 {
-    ValidateEntityAccess(map);
-
     auto map_size {map->GetSize()};
     unordered_set<mpos> target_hex_set {};
     target_hex_set.reserve(target_hexes.size());
@@ -1338,8 +1380,6 @@ auto MapManager::FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, 
 
 auto MapManager::FindReachableHexes(ptr<const Map> map, mpos from_hex, const_span<mpos> target_hexes, function<bool(ptr<const Item>)> gag_callback) const -> vector<mpos>
 {
-    ValidateEntityAccess(map);
-
     FindReachableInput settings {};
     settings.FromHex = from_hex;
     settings.MapSize = map->GetSize();
@@ -1381,10 +1421,16 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
         throw GenericException("Critter transfers locked");
     }
 
+    // A group with a member that the caller does not cover is refused before anything changes
+    ignore_unused(FindOffMapGroup(cr, group_cr_id));
+
+    WorldChangeBan::VerifyInactive();
     cr->LockMapTransfers();
     auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
+    auto lock_revision {cr->GetMapTransfersLockRevision()};
 
-    if (!NotifyCritterLeavingMap(cr, nullptr)) {
+    // Whoever has locked the transfers over this one ends the critter or its map, and takes the critter off its place itself
+    if (!NotifyCritterLeavingMap(cr, nullptr) || cr->GetMapTransfersLockRevision() != lock_revision) {
         return;
     }
 
@@ -1417,12 +1463,14 @@ void MapManager::RegroupOffMap(ptr<Critter> cr, ident_t group_cr_id)
 
     for (ptr<Critter> member : cr->GetOffMapGroup()) {
         if (member != cr) {
+            // Members of an off-map group have no common lock, so the caller takes the locks of all of them
+            ValidateEntityAccess(member);
             cr->Send_AddCritter(member);
         }
     }
 }
 
-void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id)
+void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id, bool is_forced)
 {
     FO_TRACE_ZONE(Map);
 
@@ -1431,31 +1479,35 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     ignore_unused(cr_holder, requested_map_holder);
 
     EnsureEntitySynced(cr);
-    ValidateEntityAccess(map);
 
     if (map) {
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot transfer a critter to an already destroyed map", map->GetId(), cr->GetId());
         FO_VERIFY_AND_THROW(map->GetSize().is_valid_pos(hex), "Critter transfer target hex is outside target map bounds", cr->GetId(), map->GetId(), hex, map->GetSize());
     }
 
-    if (cr->IsMapTransfersLocked()) {
+    if (cr->IsMapTransfersLocked() && !is_forced) {
         throw GenericException("Critter transfers locked");
     }
 
+    if (!map) {
+        // A group with a member that the caller does not cover is refused before anything changes
+        ignore_unused(FindOffMapGroup(cr, group_cr_id));
+    }
+
+    WorldChangeBan::VerifyInactive();
     cr->LockMapTransfers();
     auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
+    auto lock_revision {cr->GetMapTransfersLockRevision()};
 
     auto prev_map_id {cr->GetMapId()};
     auto prev_map_ref {prev_map_id ? cr->GetParent<Map>() : refcount_nptr<Map> {}};
     FO_VERIFY_AND_THROW(!prev_map_id || prev_map_ref, "Previous map id is set but previous map was not found");
-    ValidateEntityAccess(prev_map_ref);
 
     if (map && map != prev_map_ref) {
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot transfer a critter to a map that is being destroyed", map->GetId(), cr->GetId());
 
         auto loc {map->GetLocation()};
         FO_VERIFY_AND_THROW(loc, "Missing location instance");
-        ValidateEntityAccess(loc);
     }
 
     cr->StopMoving();
@@ -1468,6 +1520,14 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     }
 
     auto attached_critters {copy_hold_ref(cr->GetAttachedCritters())};
+
+    // A rider may stand outside the map of its master, so nothing locked for the master is known to cover it
+    for (ptr<Critter> attached_cr : attached_critters) {
+        ValidateEntityAccess(attached_cr);
+    }
+
+    // The riders are taken off one by one below, and each of them leaves the map on its own
+    EnsureEntitiesSynced(attached_critters);
 
     // Riders that travel along are announced as detached only after their master has left the view, so a client
     // tells a departing seat from a dismount
@@ -1489,10 +1549,14 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             }
         }
 
+        if (cr->IsDestroying() || cr->IsDestroyed()) {
+            return;
+        }
+
         // An interrupted transfer leaves the master where it was, and its viewers still count the riders
         bool master_stayed {cr->GetMapId() == prev_map_id && (prev_map_id || cr->GetRawOffMapGroup())};
 
-        if (master_stayed && !cr->IsDestroying() && !cr->IsDestroyed()) {
+        if (master_stayed) {
             cr->SendAndBroadcast_Attachments();
         }
     }};
@@ -1543,8 +1607,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             cr->ClearVisibleEnitites();
             cr->Send_Moving(cr);
 
-            ProcessVisibleCritters(cr);
-            ProcessVisibleItems(cr);
+            ProcessVisibleEntities(cr);
 
             if (cr->IsDestroyed()) {
                 return;
@@ -1553,7 +1616,13 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
     }
     else {
         // Between different maps
-        if (!NotifyCritterLeavingMap(cr, prev_map_ref)) {
+        if (map) {
+            // The client gets the properties of the location too, and only the caller knows that its lock is taken
+            ValidateEntityAccess(map->GetLocation());
+        }
+
+        // Whoever has locked the transfers over this one ends the critter or its map, and takes the critter off its place itself
+        if (!NotifyCritterLeavingMap(cr, prev_map_ref) || cr->GetMapTransfersLockRevision() != lock_revision) {
             return;
         }
 
@@ -1561,9 +1630,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         shared_ptr<OffMapGroup> off_map_group {};
 
         if (map) {
-            ValidateEntityAccess(map);
-            FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot add a critter to an already destroyed map", map->GetId(), cr->GetId());
-            FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a critter to a map that is being destroyed", map->GetId(), cr->GetId());
+            FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a critter to a map that is destroyed or being destroyed", map->GetId(), cr->GetId());
 
             if (safe_radius.has_value()) {
                 int32_t multihex {cr->GetMultihex()};
@@ -1582,15 +1649,8 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         }
 
         DetachCritterFromMap(cr, prev_map_ref);
-        announce_riders();
+        safe_call(announce_riders);
         AttachCritterToMap(cr, map, start_hex, dir, std::move(off_map_group));
-
-        if (cr->IsDestroyed()) {
-            return;
-        }
-        if (map && map->IsDestroyed()) {
-            return;
-        }
 
         cr->Send_LoadMap(map);
         cr->Send_AddCritter(cr);
@@ -1598,14 +1658,13 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
         if (!map) {
             for (ptr<Critter> group_cr : cr->GetOffMapGroup()) {
                 if (group_cr != cr) {
+                    ValidateEntityAccess(group_cr);
                     cr->Send_AddCritter(group_cr);
                 }
             }
         }
 
         if (map) {
-            ValidateEntityAccess(map);
-            ValidateEntityAccess(cr);
             _engine->OnMapCritterIn.Fire(map, cr);
 
             if (cr->IsDestroyed() || map->IsDestroyed()) {
@@ -1615,63 +1674,40 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
                 return;
             }
 
-            ValidateEntityAccess(map);
-            EnsureEntitySynced(cr);
-
-            auto map_cr {map->GetCritter(cr->GetId())};
-            nptr<Critter> expected_cr {cr};
-            FO_VERIFY_AND_THROW(map_cr == expected_cr, "Critter is not registered in the target map after map-enter event", map->GetId(), cr->GetId(), cr->GetMapId());
+            FO_VERIFY_AND_THROW(map->GetCritter(cr->GetId()) == cr, "Critter is not registered in the target map after map-enter event", map->GetId(), cr->GetId(), cr->GetMapId());
         }
         else {
-            ValidateEntityAccess(cr);
             _engine->OnOffMapCritterIn.Fire(cr);
 
             if (cr->IsDestroyed()) {
                 return;
             }
-            if (cr->GetMapId()) {
+            if (cr->GetParent()) {
                 return;
             }
-
-            EnsureEntitySynced(cr);
 
             FO_VERIFY_AND_THROW(cr->GetRawOffMapGroup(), "Critter has no off-map group");
         }
 
-        ValidateEntityAccess(map);
-        EnsureEntitySynced(cr);
-
-        ProcessVisibleCritters(cr);
-        ProcessVisibleItems(cr);
+        ProcessVisibleEntities(cr);
 
         if (cr->IsDestroyed()) {
             return;
         }
 
-        ValidateEntityAccess(map);
-        EnsureEntitySynced(cr);
         _engine->OnCritterSendInitialInfo.Fire(cr);
 
         if (cr->IsDestroyed()) {
             return;
         }
 
-        ValidateEntityAccess(map);
-        EnsureEntitySynced(cr);
-
         if (map) {
-            if (map->IsDestroyed() || cr->GetMapId() != map->GetId()) {
-                return;
-            }
-
-            auto map_cr {map->GetCritter(cr->GetId())};
-            nptr<Critter> expected_cr {cr};
-            if (!(map_cr == expected_cr)) {
+            if (map->IsDestroyed() || map->GetCritter(cr->GetId()) != cr) {
                 return;
             }
         }
         else {
-            if (cr->GetMapId()) {
+            if (cr->GetParent()) {
                 return;
             }
         }
@@ -1681,31 +1717,48 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
 
     // Transfer attached critters
     if (attached_critters.size() != 0) {
+        // Events of every step below may destroy or move anyone, and a map lock covers only the critters the map still lists
+        auto is_on {[](nptr<Map> place, ptr<const Critter> critter) -> bool {
+            if (critter->IsDestroyed()) {
+                return false;
+            }
+            if (place) {
+                return !place->IsDestroyed() && place->GetCritter(critter->GetId()) == critter;
+            }
+
+            return !critter->GetParent();
+        }};
+
         for (ptr<Critter> attached_cr : attached_critters) {
-            if (!cr->IsDestroyed() && !attached_cr->IsDestroyed() && !attached_cr->GetIsAttached() && attached_cr->GetMapId() == prev_map_id) {
+            // The riders left in the list stay where they are when their master did not stay in the target place
+            if (!is_on(map, cr)) {
+                break;
+            }
+
+            if (is_on(prev_map_ref, attached_cr) && !attached_cr->IsDestroying() && !attached_cr->GetIsAttached()) {
                 Transfer(attached_cr, map, cr->GetHex(), dir, std::nullopt, cr->GetId());
             }
         }
 
-        if (!cr->IsDestroyed() && !cr->GetIsAttached()) {
-            auto master_cr {cr};
-
-            for (ptr<Critter> attached_cr : attached_critters) {
-                if (!attached_cr->IsDestroyed() && !attached_cr->GetIsAttached() && !attached_cr->HasAttachedCritters() && attached_cr->GetMapId() == cr->GetMapId()) {
-                    attached_cr->AttachToCritter(master_cr);
-                }
+        for (ptr<Critter> attached_cr : attached_critters) {
+            if (!is_on(map, cr) || cr->IsDestroying() || cr->GetIsAttached()) {
+                break;
             }
 
-            if (!cr->IsDestroyed()) {
-                cr->MoveAttachedCritters();
-                ProcessVisibleCritters(master_cr);
+            if (is_on(map, attached_cr) && !attached_cr->IsDestroying() && !attached_cr->GetIsAttached() && !attached_cr->HasAttachedCritters()) {
+                attached_cr->AttachToCritter(cr);
             }
+        }
+
+        if (is_on(map, cr) && !cr->GetIsAttached()) {
+            cr->MoveAttachedCritters();
+        }
+        if (is_on(map, cr) && !cr->GetIsAttached()) {
+            ProcessVisibleCritters(cr);
         }
     }
 
-    // ValidateEntityAccess and event dispatch tolerate destroyed entity arguments
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(prev_map_ref);
+    // Event dispatch tolerates destroyed entity arguments
     _engine->OnCritterTransfer.Fire(cr, prev_map_ref);
 }
 
@@ -1713,10 +1766,8 @@ void MapManager::AddCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir 
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(map);
-
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
+    WorldChangeBan::VerifyInactive();
     cr->LockMapTransfers();
     auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
 
@@ -1746,14 +1797,25 @@ auto MapManager::FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared
     }
 
     auto group_cr {_engine->EntityMngr.GetCritter(group_cr_id)};
+
+    if (!group_cr) {
+        return nullptr;
+    }
+
     ValidateEntityAccess(group_cr);
 
-    if (!group_cr || group_cr->GetMapId()) {
+    if (group_cr->GetMapId()) {
         return nullptr;
     }
 
     const auto& group {group_cr->GetRawOffMapGroup()};
     FO_VERIFY_AND_THROW(group, "Off-map critter has no group", group_cr_id);
+
+    // Members of an off-map group have no common lock, so the caller takes the locks of all of them
+    for (ptr<Critter> member : group->GetMembers()) {
+        ValidateEntityAccess(member);
+    }
+
     return group;
 }
 
@@ -1768,6 +1830,8 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
         FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Cannot add a critter to an already destroyed map", map->GetId(), cr->GetId());
         FO_VERIFY_AND_THROW(!map->IsDestroying(), "Cannot add a critter to a map that is being destroyed", map->GetId(), cr->GetId());
         FO_VERIFY_AND_THROW(map->GetSize().is_valid_pos(hex), "Critter map placement target hex is outside map bounds", cr->GetId(), map->GetId(), hex, map->GetSize());
+        // The new holder refuses such a critter too, but only after the placement is written
+        FO_VERIFY_AND_THROW(!cr->GetParent(), "Critter has not left its map yet", map->GetId(), cr->GetId());
 
         cr->SetMapId(map->GetId());
         cr->SetHex(hex);
@@ -1787,17 +1851,17 @@ void MapManager::AttachCritterToMap(ptr<Critter> cr, nptr<Map> map, mpos hex, md
         map->RefreshAreaSpectators(cr);
     }
     else {
-        auto& cr_group {cr->GetRawOffMapGroup()};
-        FO_STRONG_ASSERT(!cr_group && off_map_group, "Critter off-map group must be prepared before attachment");
+        FO_STRONG_ASSERT(!cr->GetRawOffMapGroup() && off_map_group, "Critter off-map group must be prepared before attachment");
         auto group_members {off_map_group->GetMembers()};
 
         cr->SetMapId({});
-        cr->SetParent(nullptr);
 
+        auto& cr_group {cr->GetRawOffMapGroup()};
         cr_group = std::move(off_map_group);
         cr_group->AddMember(cr, NextOffMapGroupRevision());
 
         for (ptr<Critter> group_cr : group_members) {
+            ValidateEntityAccess(group_cr);
             group_cr->Send_AddCritter(cr);
         }
     }
@@ -1807,13 +1871,13 @@ void MapManager::RemoveCritterFromMap(ptr<Critter> cr, nptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
 
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(map);
-
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
     auto cr_holder {cr.hold_ref()};
     auto map_holder {map.try_hold_ref()};
     ignore_unused(cr_holder, map_holder);
+
+    EnsureEntitySynced(cr);
+
     cr->LockMapTransfers();
     auto restore_transfers {scope_exit([cr]() mutable noexcept { cr->UnlockMapTransfers(); })};
 
@@ -1826,60 +1890,34 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
 {
     if (map) {
         FO_VERIFY_AND_THROW(cr->GetMapId() == map->GetId(), "Critter belongs to a different map");
-        ValidateEntityAccess(map);
-        ValidateEntityAccess(cr);
         _engine->OnMapCritterOut.Fire(map, cr);
 
-        if (cr->IsDestroyed() || map->IsDestroyed()) {
+        if (map->IsDestroyed() || map->GetCritter(cr->GetId()) != cr) {
             return false;
         }
 
-        ValidateEntityAccess(map);
-        EnsureEntitySynced(cr);
-
-        FO_VERIFY_AND_THROW(cr->GetMapId() == map->GetId(), "Critter belongs to a different map");
-        auto map_cr {map->GetCritter(cr->GetId())};
-        nptr<Critter> expected_cr {cr};
-        FO_VERIFY_AND_THROW(map_cr == expected_cr, "Critter is not registered in its map before map-exit notification", map->GetId(), cr->GetId(), cr->GetMapId());
-
-        for (ptr<Critter> other : copy_hold_ref(cr->GetCritters(CritterSeeType::WhoSeeMe, CritterFindType::Any))) {
-            if (other->IsDestroyed()) {
+        for (ptr<Critter> other : copy_hold_ref(cr->GetCrittersOnMap(CritterSeeType::WhoSeeMe, CritterFindType::Any))) {
+            // Earlier handlers may have destroyed the observer or moved it to another map
+            if (map->GetCritter(other->GetId()) != other) {
                 continue;
             }
 
-            ValidateEntityAccess(other);
-            ValidateEntityAccess(cr);
             other->OnCritterDisappeared.Fire(cr);
 
-            if (cr->IsDestroyed() || map->IsDestroyed()) {
+            if (map->IsDestroyed() || map->GetCritter(cr->GetId()) != cr) {
                 return false;
             }
-
-            ValidateEntityAccess(map);
-            EnsureEntitySynced(cr);
-
-            FO_VERIFY_AND_THROW(cr->GetMapId() == map->GetId(), "Critter belongs to a different map");
-            auto current_map_cr {map->GetCritter(cr->GetId())};
-            nptr<Critter> current_expected_cr {cr};
-            FO_VERIFY_AND_THROW(current_map_cr == current_expected_cr, "Critter is not registered in its map after disappearance notification", map->GetId(), cr->GetId(), cr->GetMapId());
         }
-
-        ValidateEntityAccess(map);
-        EnsureEntitySynced(cr);
     }
     else {
-        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Off-map critter has a map id");
-        ValidateEntityAccess(cr);
+        FO_VERIFY_AND_THROW(!cr->GetParent(), "Off-map critter belongs to a map", cr->GetId(), cr->GetMapId());
         _engine->OnOffMapCritterOut.Fire(cr);
 
-        if (cr->IsDestroyed()) {
+        if (cr->IsDestroyed() || !cr->GetRawOffMapGroup()) {
             return false;
         }
 
-        EnsureEntitySynced(cr);
-
-        FO_VERIFY_AND_THROW(!cr->GetMapId(), "Off-map critter has a map id");
-        FO_VERIFY_AND_THROW(cr->GetRawOffMapGroup(), "Critter has no off-map group");
+        FO_VERIFY_AND_THROW(!cr->GetParent(), "Off-map critter belongs to a map", cr->GetId(), cr->GetMapId());
     }
 
     return true;
@@ -1888,10 +1926,11 @@ auto MapManager::NotifyCritterLeavingMap(ptr<Critter> cr, nptr<Map> map) -> bool
 void MapManager::DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map)
 {
     if (map) {
-        cr->ClearVisibleEnitites();
-
         // Notify spectators
         map->RefreshAreaSpectators(cr, true);
+
+        // From here to the loss of the map no script runs that could refresh the view of the critter
+        cr->ClearVisibleEnitites();
 
         // Leaving the map may demote the critter, so its listing follows the persistence it had on the map
         bool listed {cr->IsPersistent()};
@@ -1906,14 +1945,31 @@ void MapManager::DetachCritterFromMap(ptr<Critter> cr, nptr<Map> map)
         }
     }
     else {
-        auto& cr_group {cr->GetRawOffMapGroup()};
+        // Both sides of the link go before anybody is told
+        auto cr_group {cr->GetRawOffMapGroup()};
         cr_group->RemoveMember(cr, NextOffMapGroupRevision());
+        cr->GetRawOffMapGroup().reset();
 
+        // The caller need not hold the locks of the others, so their players are taken as for any broadcast
         for (ptr<Critter> group_cr : cr_group->GetMembers()) {
-            group_cr->Send_RemoveCritter(cr);
+            if (auto player {group_cr->GetPlayerForSend()}) {
+                player->Send_RemoveCritter(cr);
+            }
         }
+    }
+}
 
-        cr_group.reset();
+void MapManager::ProcessVisibleEntities(ptr<Critter> cr)
+{
+    FO_TRACE_ZONE(Map);
+
+    auto map {cr->GetParent<Map>()};
+
+    ProcessVisibleCritters(cr);
+
+    // A handler that moved the critter to another map has refreshed its view there
+    if (map && !map->IsDestroyed() && map->GetCritter(cr->GetId()) == cr) {
+        ProcessVisibleItems(cr);
     }
 }
 
@@ -1925,12 +1981,9 @@ void MapManager::ProcessVisibleCritters(ptr<Critter> cr)
         return;
     }
 
-    ValidateEntityAccess(cr);
-
     if (cr->GetMapId()) {
         auto map {cr->GetParent<Map>()};
         FO_VERIFY_AND_THROW(map, "Missing map instance");
-        ValidateEntityAccess(map);
         map->RefreshAreaSpectators(cr);
 
         for (ptr<Critter> target : copy_hold_ref(map->GetCritters())) {
@@ -1945,8 +1998,6 @@ void MapManager::ProcessVisibleCritters(ptr<Critter> cr)
 
 void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> target)
 {
-    ValidateEntityAccess(map);
-
     auto map_holder {map.hold_ref()};
     auto cr_holder {cr.hold_ref()};
     auto target_holder {target.hold_ref()};
@@ -1954,29 +2005,17 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
     ignore_unused(cr_holder);
     ignore_unused(target_holder);
 
-    auto is_look_context_changed {[&map, &cr, &target]() noexcept -> bool {
-        if (map->IsDestroying() || map->IsDestroyed() || cr->IsDestroying() || cr->IsDestroyed() || target->IsDestroying() || target->IsDestroyed()) {
-            return true;
-        }
-        if (map->GetCritter(cr->GetId()) != cr) {
-            return true;
-        }
-        if (map->GetCritter(target->GetId()) != target) {
-            return true;
-        }
-
-        return false;
-    }};
-
     if (cr == target) {
         return;
     }
-    if (is_look_context_changed()) {
+    if (map->IsDestroying() || map->IsDestroyed() || cr->IsDestroying() || cr->IsDestroyed() || target->IsDestroying() || target->IsDestroyed()) {
         return;
     }
 
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(target);
+    // Events of the previous pair may have moved either critter, and the map lock covers only those it still lists
+    if (map->GetCritter(cr->GetId()) != cr || map->GetCritter(target->GetId()) != target) {
+        return;
+    }
 
     auto vis_mode {GetCritterLook(map, cr, target)};
     bool is_see {vis_mode != CritterVisibilityMode::None};
@@ -1989,8 +2028,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             }
 
             cr->Send_AddCritter(target);
-            ValidateEntityAccess(cr);
-            ValidateEntityAccess(target);
             cr->OnCritterAppeared.Fire(target);
         }
         else {
@@ -1999,8 +2036,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             if (prev_mode != vis_mode) {
                 cr->SetVisibleCritterMode(target->GetId(), vis_mode);
                 cr->Send_CritterVisibilityMode(target, vis_mode);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(target);
                 cr->OnCritterVisibilityModeChanged.Fire(target, vis_mode);
             }
         }
@@ -2008,8 +2043,6 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
     else {
         if (target->RemoveVisibleCritter(cr)) {
             cr->Send_RemoveCritter(target);
-            ValidateEntityAccess(cr);
-            ValidateEntityAccess(target);
             cr->OnCritterDisappeared.Fire(target);
         }
     }
@@ -2019,14 +2052,11 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
 // is taken away here. What stays in sight is announced anew later
 void MapManager::RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr)
 {
-    ValidateEntityAccess(map);
-    ValidateEntityAccess(cr);
-
     if (!cr->HasPlayer()) {
         return;
     }
 
-    for (ptr<Critter> target : copy_hold_ref(cr->GetCritters(CritterSeeType::WhoISee, CritterFindType::Any))) {
+    for (ptr<Critter> target : cr->GetCrittersOnMap(CritterSeeType::WhoISee, CritterFindType::Any)) {
         if (!target->IsDestroying() && GetCritterLook(map, cr, target) != CritterVisibilityMode::None) {
             continue;
         }
@@ -2052,7 +2082,7 @@ void MapManager::RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr)
 }
 
 // A critter that carries others is seen as long as one of them is
-auto MapManager::GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode
+auto MapManager::GetCritterLook(ptr<Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode
 {
     auto vis_mode {IsCritterSeeCritter(map, cr, target)};
 
@@ -2060,8 +2090,8 @@ auto MapManager::GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<C
         return vis_mode;
     }
 
-    for (auto& attached_cr : target->GetAttachedCritters()) {
-        FO_VERIFY_AND_THROW(attached_cr->GetMapId() == map->GetId(), "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), attached_cr->GetMapId(), map->GetId());
+    for (ptr<Critter> attached_cr : copy_hold_ref(target->GetAttachedCritters())) {
+        FO_VERIFY_AND_THROW(map->GetCritter(attached_cr->GetId()) == attached_cr, "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), map->GetId());
 
         auto attached_mode {IsCritterSeeCritter(map, cr, attached_cr)};
 
@@ -2075,9 +2105,6 @@ auto MapManager::GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<C
 
 auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode
 {
-    ValidateEntityAccess(map);
-    ValidateEntityAccess(cr);
-    ValidateEntityAccess(target);
     FO_VERIFY_AND_THROW(!map->IsDestroyed(), "Map is already destroyed");
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Critter is already destroyed");
     FO_VERIFY_AND_THROW(!target->IsDestroyed(), "Map transfer target is already destroyed");
@@ -2093,15 +2120,12 @@ void MapManager::ProcessVisibleItems(ptr<Critter> cr)
         return;
     }
 
-    ValidateEntityAccess(cr);
-
     if (!cr->GetMapId()) {
         return;
     }
 
     auto map {cr->GetParent<Map>()};
     FO_VERIFY_AND_THROW(map, "Missing map instance");
-    ValidateEntityAccess(map);
 
     auto cr_holder {cr.hold_ref()};
     ignore_unused(cr_holder);
@@ -2110,26 +2134,24 @@ void MapManager::ProcessVisibleItems(ptr<Critter> cr)
         if (cr->IsDestroying() || cr->IsDestroyed() || map->IsDestroying() || map->IsDestroyed()) {
             return;
         }
-        if (cr->GetMapId() != map->GetId()) {
+
+        // Events of the previous item may have moved the critter or the item, and the map lock covers only what it still lists
+        if (map->GetCritter(cr->GetId()) != cr) {
             return;
         }
-        if (item->IsDestroyed()) {
+        if (map->GetItem(item->GetId()) != item) {
             continue;
         }
 
         if (cr->CanSeeItemOnMap(item)) {
             if (cr->AddVisibleItem(item->GetId())) {
                 cr->Send_AddItemOnMap(item);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(item);
                 cr->OnItemOnMapAppeared.Fire(item, nullptr);
             }
         }
         else {
             if (cr->RemoveVisibleItem(item->GetId())) {
                 cr->Send_RemoveItemFromMap(item);
-                ValidateEntityAccess(cr);
-                ValidateEntityAccess(item);
                 cr->OnItemOnMapDisappeared.Fire(item, nullptr);
             }
         }
@@ -2139,9 +2161,6 @@ void MapManager::ProcessVisibleItems(ptr<Critter> cr)
 void MapManager::ViewMap(ptr<Player> view_player, ptr<Map> map)
 {
     FO_TRACE_ZONE(Map);
-
-    ValidateEntityAccess(view_player);
-    ValidateEntityAccess(map);
 
     for (ptr<const Critter> cr : copy_hold_ref(map->GetCritters())) {
         CritterVisibilityMode mode {map->GetSpectatorCritterVisibility(view_player->GetId(), cr->GetId())};

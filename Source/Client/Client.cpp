@@ -340,8 +340,6 @@ void ClientEngine::Shutdown()
     _eventUnsubscriber.Unsubscribe();
 
     UnsubscribeAllEvents();
-    ClearAllTimeEvents();
-
     TimeEventMngr.ClearTimeEvents();
 
     _conn.SetConnectHandler(nullptr);

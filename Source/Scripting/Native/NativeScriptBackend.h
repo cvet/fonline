@@ -31,7 +31,7 @@ public:
 
     // Accepts the library only for this engine's ABI, compatibility version, role and manifest, then runs its module
     // initializers; `origin` names the library in diagnostics
-    void Start(const FONativeScriptModuleInfo& module_info, string_view origin);
+    FO_LTA_RUNS_SCRIPTS void Start(const FONativeScriptModuleInfo& module_info, string_view origin);
 
 private:
     unique_ptr<NativeScriptHost> _host;

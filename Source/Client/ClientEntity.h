@@ -34,6 +34,7 @@ protected:
     ClientEntity(ptr<ClientEngine> engine, ident_t id, ptr<const PropertyRegistrar> registrar, nptr<const Properties> props, nptr<const Properties> base_props);
 
     virtual void OnDestroySelf() = 0;
+    void ReleaseTimeEvents() noexcept override;
 
     ptr<ClientEngine> _engine;
     string _name {};

@@ -550,19 +550,26 @@ def collect_stripped_block(lines: list[str], start_index: int, end_marker: str, 
     return None
 
 
+def strip_lifetime_marks(declaration: str) -> str:
+    # The marks of the entity lifetime analysis stand between the class keyword and the class name
+    return re.sub(r'\bFO_LTA_\w+\s+', '', declaration)
+
+
 def find_enclosing_class_name(lines: list[str], line_index: int) -> str | None:
     for index in range(line_index, 0, -1):
         if lines[index].startswith('class '):
-            return lines[index][6:lines[index].find(' ', 6)]
+            declaration = strip_lifetime_marks(lines[index])
+            return declaration[6:declaration.find(' ', 6)]
     return None
 
 
 def find_enclosing_property_entity(lines: list[str], line_index: int) -> str | None:
     for index in range(line_index, 0, -1):
         if lines[index].startswith('class '):
-            property_pos = lines[index].find('Properties')
+            declaration = strip_lifetime_marks(lines[index])
+            property_pos = declaration.find('Properties')
             assert property_pos != -1
-            return lines[index][6:property_pos]
+            return declaration[6:property_pos]
     return None
 
 
@@ -614,6 +621,8 @@ def collect_value_type_member_docs(lines: list[str], abs_path: str, tag_line_ind
 
 
 def infer_declared_type_name(declaration: str) -> str:
+    declaration = strip_lifetime_marks(declaration)
+
     if declaration.startswith('struct ') or declaration.startswith('class '):
         return declaration.split()[1]
     if declaration.startswith('using '):
@@ -1082,8 +1091,8 @@ def strip_pointer_wrapper(type_text: str) -> tuple[str, bool, bool]:
     return type_text, False, False
 
 
-REQUIRES_COVER_MARKER = 'FO_REQUIRES_COVER'
-PROVIDES_COVER_MARKER = 'FO_PROVIDES_COVER'
+REQUIRES_COVER_MARKER = 'FO_LTA_REQUIRES_COVER'
+PROVIDES_COVER_MARKER = 'FO_LTA_PROVIDES_COVER'
 RETURNS_PARENT_MARKER = 'FO_RETURNS_PARENT'
 RETURNS_ANCESTOR_MARKER = 'FO_RETURNS_ANCESTOR'
 RETURN_COVER_MARKERS = (PROVIDES_COVER_MARKER, RETURNS_PARENT_MARKER, RETURNS_ANCESTOR_MARKER)
@@ -1759,7 +1768,7 @@ def parse_ref_type_tags(valid_types: set[str]) -> None:
             target = export_flags[0]
             export_flags = export_flags[1:]
 
-            first_line = ref_type_lines[0]
+            first_line = strip_lifetime_marks(ref_type_lines[0])
             first_line_tokens = tokenize(first_line)
             assert len(first_line_tokens) >= 2, 'Expected 4 or more tokens in first line'
             assert first_line_tokens[0] in ['class', 'struct'], 'Expected class/struct'
@@ -2402,7 +2411,6 @@ def generate_generic_code() -> None:
     
     # Engine properties
     global_lines.append('// Engine property indices')
-    global_lines.append('EntityProperties::EntityProperties(Properties& props) noexcept : _propsRef(&props) { }')
     common_parsed: set[str] = set()
     for entity in game_entities:
         index = 1

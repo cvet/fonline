@@ -24,11 +24,17 @@ FO_SCRIPT_API void Server_Item_SetupScript(ptr<Item> self, ScriptFunc<void, ptr<
         throw ScriptException("Init function must not be a delegate");
     }
 
+    // The init script may take the item away from the holder that covers it
+    EnsureEntitySynced(self);
+
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc.GetName().first, true)) {
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the item
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
@@ -36,17 +42,32 @@ FO_SCRIPT_API void Server_Item_SetupScript(ptr<Item> self, ScriptFunc<void, ptr<
 FO_SCRIPT_API void Server_Item_SetupScriptEx(ptr<Item> self, hstring initFunc)
 {
     RequireLiveItem(self);
+    EnsureEntitySynced(self);
 
     if (!ScriptHelpers::CallInitScript(self->GetEngine(), self, initFunc, true)) {
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the item
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
+}
+
+// Creation events may destroy the container, and the new item would then stay without a holder
+static auto AddCreatedItemToContainer(FO_LTA_ACCEPTS_DESTROYED ptr<Item> cont, ptr<Item> item) -> ptr<Item>
+{
+    if (cont->IsDestroying()) {
+        cont->GetEngine()->ItemMngr.DestroyItem(item);
+        throw ScriptException("Container was destroyed while its item was being created", cont->GetId());
+    }
+
+    return cont->AddItemToContainer(item);
 }
 
 // Create an item from a prototype id and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hstring pid)
 {
     RequireLiveItem(self);
 
@@ -57,13 +78,15 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, hs
         throw ScriptException("Invalid proto", pid);
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(pid, nullptr)};
-    return self->AddItemToContainer(item);
+    // Creation events may take the container away from the holder that covers it
+    EnsureEntitySynced(self);
+
+    return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(pid, nullptr));
 }
 
 // Create an item from a prototype descriptor and add it to a container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, ptr<ProtoItem> proto)
 {
     RequireLiveItem(self);
 
@@ -71,13 +94,14 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Item> Server_Item_AddItem(ptr<Item> self, pt
         throw ScriptException("Cannot add an item to a container that is being destroyed", self->GetId());
     }
 
-    auto item {self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr)};
-    return self->AddItemToContainer(item);
+    EnsureEntitySynced(self);
+
+    return AddCreatedItemToContainer(self, self->GetEngine()->ItemMngr.CreateItem(proto->GetProtoId(), nullptr));
 }
 
 // Return the items directly inside this container
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Item>> Server_Item_GetItems(ptr<Item> self)
 {
     vector<ptr<Item>> items {self->GetInnerItems()};
 
@@ -137,8 +161,13 @@ FO_SCRIPT_API void Server_Item_RefreshVisibility(ptr<Item> self)
         auto map {self->GetParent<Map>()};
         FO_VERIFY_AND_THROW(map, "Map ownership without a map instance");
         ValidateEntityAccess(map);
+
+        mpos hex {self->GetHex()};
         map->ChangeViewItem(self);
-        map->RecacheHexFlags(self->GetHex());
+
+        if (!map->IsDestroyed()) {
+            map->RecacheHexFlags(hex);
+        }
     }
     else if (self->GetOwnership() == ItemOwnership::CritterInventory) {
         auto cr {self->GetParent<Critter>()};

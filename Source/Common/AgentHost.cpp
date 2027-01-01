@@ -405,6 +405,18 @@ AgentHost::AgentHost(AgentScope build_scope_cap) :
 AgentHost::~AgentHost()
 {
     safe_call([this] { Stop(); });
+
+    // The threads work with the fields of the host, so one that a failed stop has left is waited for here
+    safe_call([this] {
+        if (_acceptThread.joinable()) {
+            _acceptThread.join();
+        }
+    });
+    safe_call([this] {
+        if (_workerThread.joinable()) {
+            _workerThread.join();
+        }
+    });
 }
 
 auto AgentHost::IsRunning() const noexcept -> bool
@@ -620,6 +632,10 @@ void AgentHost::Start(AgentHostConfig config)
     if (_started) {
         throw AgentInterfaceException("Agent host is already started", _config.AppRole, _port.load(std::memory_order_acquire));
     }
+
+    // A replaced handle would leave its thread alone with this host
+    FO_VERIFY_AND_THROW(!_acceptThread.joinable(), "Agent host cannot start while its accept thread still runs");
+    FO_VERIFY_AND_THROW(!_workerThread.joinable(), "Agent host cannot start while its worker thread still runs");
 
     if (!is_enum_set(config.ScopeCap, AgentScope::Observe)) {
         throw AgentInterfaceException("Agent runtime scope cap must include observe", FormatAgentScopes(config.ScopeCap));

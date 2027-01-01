@@ -49,7 +49,7 @@ namespace
         {"Source/Server/MapManager.cpp", "_engine->OnLocationFinish.Fire(loc);", 1, "pre-teardown location finish"},
         {"Source/Server/MapManager.cpp", "_engine->OnMapFinish.Fire(map);", 1, "pre-teardown map finish in location"},
         {"Source/Server/MapManager.cpp", "_engine->OnMapFinish.Fire(map);", 2, "pre-teardown map finish"},
-        {"Source/Server/MapManager.cpp", "loc_ptr->OnMapRemoved.Fire(map);", 1, "pre-teardown map remove"},
+        {"Source/Server/MapManager.cpp", "map_loc->OnMapRemoved.Fire(map);", 1, "pre-teardown map remove"},
         {"Source/Server/MapManager.cpp", "_engine->OnMapCritterIn.Fire(map, cr);", 1, "post-attach transfer in"},
         {"Source/Server/MapManager.cpp", "_engine->OnOffMapCritterIn.Fire(cr);", 1, "post-attach transfer in"},
         {"Source/Server/MapManager.cpp", "_engine->OnCritterSendInitialInfo.Fire(cr);", 1, "post-transfer initial info"},
@@ -96,6 +96,7 @@ namespace
         {"Source/Server/Server.cpp", "OnCritterMoved.Fire(cr, old_hex);", 2, "post-move guarded"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, was_moving);", 1, "post-start-moving notification"},
         {"Source/Server/Server.cpp", "OnCritterStopMoving.Fire(cr);", 1, "post-stop-moving notification"},
+        {"Source/Server/Server.cpp", "OnCritterStopMoving.Fire(cr);", 2, "post-stop-moving notification of a refused order"},
         {"Source/Server/Server.cpp", "OnCritterStartMoving.Fire(cr, true);", 1, "post-speed-change notification"},
     };
 

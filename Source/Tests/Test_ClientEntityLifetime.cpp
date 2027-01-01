@@ -1406,7 +1406,7 @@ TEST_CASE("ClientItemPrototypeFootprintRecachesOnBlockingChange")
         auto stored_data {source.StoreData(false)};
 
         NetOutBuffer out {8};
-        out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+        out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
         NetInBuffer in {8};
         in.AddData(out.GetData());
@@ -1552,7 +1552,7 @@ TEST_CASE("ClientMapGeometryFootprint")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());
@@ -1678,7 +1678,7 @@ TEST_CASE("ClientGameDistanceToFootprint")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());
@@ -1883,7 +1883,7 @@ TEST_CASE("ClientRefreshesFootprintOnPicMap")
     Properties server_item {server_registrar, server_proto.GetProperties()};
     auto stored_data {server_item.StoreData(false)};
     NetOutBuffer out {8};
-    out.WritePropsData(*stored_data.Data, *stored_data.Sizes);
+    out.WritePropsData(stored_data.Data, *stored_data.Sizes);
 
     NetInBuffer in {8};
     in.AddData(out.GetData());

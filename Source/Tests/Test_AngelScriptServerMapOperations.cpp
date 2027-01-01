@@ -424,8 +424,7 @@ TEST_CASE("AngelScriptMapStaticItemRemoval")
     {
         // A scroll block is baked into the field with no owning item. Simulate one on the item hex the way
         // the map loader writes it, so removing the item must not open the hex
-        auto static_map {server->MapMngr.GetStaticMap(map->GetProtoMap())};
-        static_map->MarkScrollBlocked(visible_hex);
+        server->MapMngr.GetStaticMap(map->GetProtoMap()).cast_no_const()->MarkScrollBlocked(visible_hex);
 
         REQUIRE(map->RemoveStaticItem(visible_id));
 

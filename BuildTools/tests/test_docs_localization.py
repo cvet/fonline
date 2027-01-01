@@ -81,8 +81,8 @@ class LocalizationDocumentationTests(unittest.TestCase):
         second = docs_localization.generate_localization_status(ENGINE_ROOT)
         self.assertEqual(first, second)
         self.assertGreater(first["summary"]["required_document_count"], 100)
-        self.assertEqual(first["summary"]["required_document_count"], 238)
-        self.assertEqual(first["summary"]["current_translation_count"], 238)
+        self.assertEqual(first["summary"]["required_document_count"], 239)
+        self.assertEqual(first["summary"]["current_translation_count"], 239)
         self.assertEqual(
             first["summary"]["missing_translation_count"],
             0,
@@ -132,6 +132,7 @@ class LocalizationDocumentationTests(unittest.TestCase):
                 "engine-changelog",
                 "engine-upgrade-guide",
                 "engine-versioning",
+                "entity-lifetime",
                 "entity-model",
                 "effect-format-guide",
                 "font-format-guide",

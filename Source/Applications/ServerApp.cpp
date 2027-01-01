@@ -28,11 +28,19 @@ enum class WindowLayoutMode : uint8_t
 
 constexpr int32_t TAB_BAR_HEIGHT_PX {32};
 
-struct ServerAppData
+// Shared by the main thread and the log callback, which runs on any thread
+struct ServerAppLogData
 {
     mutex LogBufferLocker {};
     list<pair<vector<string>, stack_trace::catched_data>> LogBuffer FO_TSA_GUARDED_BY(LogBufferLocker) {};
-    int32_t ExceptionCount {};
+    std::atomic_int32_t ExceptionCount {};
+};
+FO_GLOBAL_DATA(ServerAppLogData, LogData);
+
+// Used by the main thread alone, in its frames through the pointer below. It is a local object of main, because Windows
+// and macOS destroy a thread-local one at every exit, together with a server that still runs
+struct ServerAppData
+{
     isize32 ConfiguredClientSize {};
     refcount_nptr<ServerEngine> Server {};
     vector<unique_ptr<GlobalSettings>> ClientSettings {};
@@ -46,7 +54,7 @@ struct ServerAppData
     bool OsSizeSaved {};
     isize32 OsSizeBeforeFirstChild {};
 };
-FO_GLOBAL_DATA(ServerAppData, Data);
+static thread_local nptr<ServerAppData> Data {};
 
 static void ServerEntry() noexcept;
 static auto GetServer() -> ptr<ServerEngine>;
@@ -64,6 +72,9 @@ int main(int argc, char** argv) // Handled by SDL
     CommandLineArgs args {numeric_cast<int32_t>(argc), argv};
 #endif
 
+    ServerAppData data {};
+    Data = &data;
+
     try {
         InitApp(args, AppInitFlags::PrebakeResources);
 
@@ -73,17 +84,17 @@ int main(int argc, char** argv) // Handled by SDL
         GetApp()->MainWindow.SetSize({GetApp()->Settings.ServerWindow.Width, GetApp()->Settings.ServerWindow.Height});
 
         logging::set_callback("ServerApp", [](logging::type type, string_view str, nptr<const stack_trace::catched_data> st) FO_DEFERRED {
-            scoped_lock locker {Data->LogBufferLocker};
+            scoped_lock locker {LogData->LogBufferLocker};
 
             auto lines {strex(str).split('\n')};
-            Data->LogBuffer.emplace_back(std::move(lines), st ? *st : stack_trace::catched_data {std::nullopt, stack_trace::get()});
+            LogData->LogBuffer.emplace_back(std::move(lines), st ? *st : stack_trace::catched_data {std::nullopt, stack_trace::get()});
 
-            if (Data->LogBuffer.size() > numeric_cast<size_t>(GetApp()->Settings.ServerWindow.MaxLogRecords)) {
-                Data->LogBuffer.pop_front();
+            if (LogData->LogBuffer.size() > numeric_cast<size_t>(GetApp()->Settings.ServerWindow.MaxLogRecords)) {
+                LogData->LogBuffer.pop_front();
             }
 
             if (type == logging::type::error) {
-                Data->ExceptionCount++;
+                LogData->ExceptionCount++;
             }
         });
 
@@ -320,7 +331,12 @@ static void ServerEntry() noexcept
                         continue;
                     }
 
-                    auto title {child->GetTitle().empty() ? strex("Window {}", i + 1).str() : child->GetTitle()};
+                    string title {child->GetTitle()};
+
+                    if (title.empty()) {
+                        title = strex("Window {}", i + 1).str();
+                    }
+
                     string label {strex("{}###ImageHostCascade_{}", title, i).str()};
 
                     auto cond {Data->LayoutInitDirty ? ImGuiCond_Always : ImGuiCond_FirstUseEver};
@@ -366,9 +382,9 @@ static void ServerEntry() noexcept
                 }
 
                 if (Data->HideControls) {
-                    if (Data->ExceptionCount != 0) {
+                    if (LogData->ExceptionCount != 0) {
                         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.2f, 0.2f, 1.0f));
-                        ImGui::TextUnformatted(strex("Exceptions caught: {} (see log)", Data->ExceptionCount).c_str());
+                        ImGui::TextUnformatted(strex("Exceptions caught: {} (see log)", LogData->ExceptionCount).c_str());
                         ImGui::PopStyleColor();
                     }
                     if (ImGui::Button("Restore controls")) {
@@ -415,9 +431,9 @@ static void ServerEntry() noexcept
                             string log_lines {};
 
                             {
-                                scoped_lock locker {Data->LogBufferLocker};
+                                scoped_lock locker {LogData->LogBufferLocker};
 
-                                for (const auto& lines : Data->LogBuffer | std::views::keys) {
+                                for (const auto& lines : LogData->LogBuffer | std::views::keys) {
                                     for (const auto& line : lines) {
                                         log_lines += line + '\n';
                                     }
@@ -445,10 +461,10 @@ static void ServerEntry() noexcept
                             imgui_progress_btn("Quitting...");
                         }
 
-                        if (Data->ExceptionCount != 0) {
+                        if (LogData->ExceptionCount != 0) {
                             ImGui::Separator();
                             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.2f, 0.2f, 1.0f));
-                            ImGui::TextUnformatted(strex("Exceptions caught: {} (see log)", Data->ExceptionCount).c_str());
+                            ImGui::TextUnformatted(strex("Exceptions caught: {} (see log)", LogData->ExceptionCount).c_str());
                             ImGui::PopStyleColor();
                         }
                     }
@@ -472,9 +488,9 @@ static void ServerEntry() noexcept
                         float32_t log_height {std::max(150.0f, ImGui::GetContentRegionAvail().y)};
 
                         if (ImGui::BeginChild("##LogChild", ImVec2(0.0f, log_height), ImGuiChildFlags_Borders, ImGuiWindowFlags_AlwaysVerticalScrollbar | ImGuiWindowFlags_AlwaysHorizontalScrollbar)) {
-                            scoped_lock locker {Data->LogBufferLocker};
+                            scoped_lock locker {LogData->LogBufferLocker};
 
-                            for (const auto& [lines, st] : Data->LogBuffer) {
+                            for (const auto& [lines, st] : LogData->LogBuffer) {
                                 if (ImGui::TreeNodeEx(lines.front().c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) {
                                     for (size_t i {1}; i < lines.size(); i++) {
                                         ImGuiTextUnformatted(lines[i]);
@@ -578,7 +594,7 @@ static void ServerEntry() noexcept
 
                 ImGui::SameLine();
 
-                if (Data->ExceptionCount != 0) {
+                if (LogData->ExceptionCount != 0) {
                     ImGui::Dummy(ImVec2(16.0f, 0.0f));
                     ImGui::SameLine();
                     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -586,7 +602,7 @@ static void ServerEntry() noexcept
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.15f, 0.15f, 1.0f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.2f, 0.2f, 1.0f));
 
-                    if (ImGui::Button(strex("Exceptions: {}", Data->ExceptionCount).c_str())) {
+                    if (ImGui::Button(strex("Exceptions: {}", LogData->ExceptionCount).c_str())) {
                         GetApp()->SetActiveWindow(&GetApp()->MainWindow);
                     }
 
@@ -636,7 +652,7 @@ static void ServerEntry() noexcept
                 client->MainLoop();
             }
             catch (const std::exception& ex) {
-                Data->ExceptionCount++;
+                LogData->ExceptionCount++;
                 exceptions::report_and_continue(ex);
             }
             catch (...) {

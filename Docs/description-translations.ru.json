@@ -1131,8 +1131,8 @@
           "translation": "Удалённая сторона не ответила на предыдущий ping сервера."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.ProtocolError/description": {
-          "source_sha256": "d1fb8805edbc1dc95bcef9b2bb51602118734c01a3434f866041abb2f0e175e0",
-          "translation": "Получены повреждённые или неожиданные данные протокола либо не удалось опубликовать соединение."
+          "source_sha256": "debb0a1ce6ce0a3fa8daf77e94e4d872def8ba195372a681cde21d27bc3d5313",
+          "translation": "Получены повреждённые или неожиданные данные протокола, вывод не удалось собрать или передать транспорту либо не удалось опубликовать соединение."
         },
         "/symbols/@id=script.enum-value.DisconnectReason.ReplacedByReconnect/description": {
           "source_sha256": "ebd419983111f7906eff2205cb0db3ef0b2229bcfefbde6d510b415dc1d2fb1f",
@@ -4327,8 +4327,8 @@
           "translation": "Выполняется, когда существо пересекает область триггера статического предмета; `isIn` отличает вход от выхода."
         },
         "/symbols/@id=script.event.server.Item.OnCritterWalk/description": {
-          "source_sha256": "fb20da9e87b6160154c5ff0e6a0148be4f9cb2bef3049ccd8bc1934fc93f3659",
-          "translation": "Выполняется, когда существо пересекает область триггера этого статического предмета; `isIn` отличает вход от выхода."
+          "source_sha256": "de59cc4d0382b6effe5587c4883e4676412ffdff22b126e0b234b18225bc4218",
+          "translation": "Выполняется, когда существо пересекает область триггера этого предмета; `isIn` отличает вход от выхода."
         },
         "/symbols/@id=script.event.server.Item.OnFinish/description": {
           "source_sha256": "6f950f3e4952c2878d1f71d394b98010c620ff6fe3f58c5e647410f992f1dc76",
@@ -7367,8 +7367,8 @@
           "translation": "Возвращает родительскую карту существа"
         },
         "/symbols/@id=script.method.server.Critter.GetMovingContext/description": {
-          "source_sha256": "798ef447a6713e150eece6f3a34d88b98504dc49f724e776449b6e760d7674c9",
-          "translation": "Возвращает текущий контекст движения или последний сохранённый, если движение уже остановлено"
+          "source_sha256": "95266423f12dfb851a438a54176d750fd36a77c59f62eb39513c7d66a6443765",
+          "translation": "Возвращает копию текущего контекста движения или последнего сохранённого, если движение уже остановлено"
         },
         "/symbols/@id=script.method.server.Critter.GetMovingRevision/description": {
           "source_sha256": "ae59dfd674f61f54b4519fad8ec0dda87e3db96c6f09bb1430d60c490b688970",
@@ -7423,12 +7423,12 @@
           "translation": "Возвращает, заблокированы ли сейчас переходы существа между картами"
         },
         "/symbols/@id=script.method.server.Critter.MoveToHex%2359785332969dbd15/description": {
-          "source_sha256": "115f82be2394f34eee3fcef9e9fbf522cde8106dab456910c6725a1c5d0d1512",
-          "translation": "Запускает движение по пути к гексу и возвращает новый контекст движения"
+          "source_sha256": "f84eb0287f67ea64a1fb9bab4897cbfb8fe78c0fc0034149ac39602c2e48fc2f",
+          "translation": "Запускает движение по пути к гексу и возвращает копию нового контекста движения"
         },
         "/symbols/@id=script.method.server.Critter.MoveToHex%23877a3be2a55ba41a/description": {
-          "source_sha256": "01f3b52e8572c526b686e84d4f94da5d87b820b691587456722cd71a30ea634a",
-          "translation": "Запускает движение по пути со смещением конечного гекса и возвращает новый контекст движения"
+          "source_sha256": "78df491c4ab86de006fe8a8e447e82838a11b33cf3c5419431265d28a8056235",
+          "translation": "Запускает движение по пути со смещением конечного гекса и возвращает копию нового контекста движения"
         },
         "/symbols/@id=script.method.server.Critter.MoveToHex%23b27a6e0f0f8ceddb/description": {
           "source_sha256": "6b652bed313facb1da2388abe0cbb653fa77c0f49952494eb6c9efa418b14646",
@@ -7451,8 +7451,8 @@
           "translation": "Резервирует гекс как назначение движения этого существа до снятия резерва; Map.IsMoveDestination сообщает о нём на той карте, где находится существо"
         },
         "/symbols/@id=script.method.server.Critter.SendItems/description": {
-          "source_sha256": "df300c604ca97542f08b8709f4a9fc03c7783250a8c90affb13b38541fa51fed",
-          "translation": "Отправляет перечисленные ненулевые предметы игроку существа с флагами владения и внутренних сущностей"
+          "source_sha256": "125368235939b5eb8bf313083c5abb4291a0c1d28ac8198523d1d0c58d65734c",
+          "translation": "Отправляет перечисленные живые предметы игроку существа с флагами владения и внутренних сущностей"
         },
         "/symbols/@id=script.method.server.Critter.SendOffMapGroupInfo/description": {
           "source_sha256": "441b7525ef6785a3b955b730cb3ac8dd536ca712e829a5d50d17bcd99152bf75",
@@ -15032,6 +15032,46 @@
           "source_sha256": "e8bd09f6abedcaf7c700421b39e31913d847bfee4f013ea7a6370a85f34c052b",
           "translation": "Сообщить о стандартных контейнерах, выделяющих память функциях std:: и выделении памяти C вне системы памяти."
         },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.compilation_database/description": {
+          "source_sha256": "d06dbd4645532a528023df58be4e152883423543263aea5a5c5bdeb3bb04582e",
+          "translation": "Каталог с compile_commands.json или проектами Visual Studio (по умолчанию compilation_database из конфигурации)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.jobs/description": {
+          "source_sha256": "05755c28576ad867333da79643fcc33c8c20f952e5d135b82db5ffce8db98f57",
+          "translation": "Число файлов, разбираемых параллельно, до 700 МБ на каждый (по умолчанию 4)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.libclang/description": {
+          "source_sha256": "509d1803362b735bd415deebe3bbfa13cfff345e19f4b2e47b0e8b7f4414e895",
+          "translation": "Разделяемая библиотека libclang (по умолчанию FO_LIBCLANG, затем установленный LLVM)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.mode/description": {
+          "source_sha256": "6447ab0937f842d3243c6cb9b01ea218dda2c117991a4a4f6858ceb27874d7e9",
+          "translation": "check завершается ошибкой при находках; report никогда не завершается ошибкой; apply добавляет и убирает FO_LTA_RUNS_SCRIPTS."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.require_tooling/description": {
+          "source_sha256": "c99379dd3d8f49ac365a60568ddc63bc60983b14b44cf241a31fa00b4629fc68",
+          "translation": "Завершиться с кодом 2, а не пропустить проверку, если нет libclang, его привязок для Python или команд компиляции."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.self_check/description": {
+          "source_sha256": "88aa75b70eef1c79fb23f7a4a4e560bb86779fc33b0f1862d43750b7d653999a",
+          "translation": "Дополнительно убрать по одной блокировки сущностей и проверки на уничтожение и сообщить о тех, пропажу которых не заметило ни одно доказательство; его файлы --report и --emit-baseline получают суффикс -self-check."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.timeout/description": {
+          "source_sha256": "0ae97d4e13ae611279d0eddd0a5c65cc34b9858e407aa35c33d55bc8400e34fc",
+          "translation": "Число секунд на один файл (по умолчанию 900)."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/arguments/@id=helper-cli.native-source-audit.command.entity-lifetime.argument.unit_pattern/description": {
+          "source_sha256": "5895cf0e340f0f4886837a6d1e3ab5776838391fc43c3ba91bc11d6e97f26ea6",
+          "translation": "Читать только файлы, чей отображаемый путь соответствует этому регулярному выражению; остальные файлы заменяют объявленные отметки."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/description": {
+          "source_sha256": "c11d11e87ede2044b2cdd51d9883e6e661ad2950ff7fc3250c246d7df9b96fbc",
+          "translation": "Разобрать через libclang исходники, которые работают с серверными сущностями, и сообщить о каждом месте, где блокировка данных сущности не доказана или где скрипты могли сущность уничтожить."
+        },
+        "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.entity-lifetime/summary": {
+          "source_sha256": "3b9de7f6b8f18f88a7340a339cfde9eadb13104cacce5ab7e546a287322a40c0",
+          "translation": "Доказать, что серверный код обращается к сущностям только под их блокировками и пока они живы (libclang)."
+        },
         "/helpers/@id=helper-cli.native-source-audit/commands/@id=helper-cli.native-source-audit.command.explicit-local-types/arguments/@id=helper-cli.native-source-audit.command.explicit-local-types.argument.also_redundant_local_const/description": {
           "source_sha256": "c256e8eb4e69bea5233ad1c6ba5ad2739300cd0804d25ad6cf18485a9ace0f59",
           "translation": "Запустить сопоставитель redundant-local-const в том же проходе AST."
@@ -15389,8 +15429,8 @@
           "translation": "Проверить словарь умных указателей ptr/nptr/unique/refcount и границы сырых указателей."
         },
         "/helpers/@id=helper-cli.native-source-audit/description": {
-          "source_sha256": "c6c0cd022cc1cb3bb6d9a5106b0708a412f23a3d41b0e2ad342c994cd05e9af2",
-          "translation": "Проверяет нативные области C++ на нарушения контрактов аллокаторов, умных указателей и локальных переменных с baseline движка и проекта."
+          "source_sha256": "18292517cd0415d4d00d9b173ccf4a2d45973d8c49baf8d4a0e2197a03c19c7e",
+          "translation": "Проверяет нативные области C++ на нарушения контрактов аллокаторов, умных указателей, локальных переменных и времени жизни сущностей с baseline движка и проекта."
         },
         "/helpers/@id=helper-cli.native-source-audit/invocation_owner": {
           "source_sha256": "58e558be4a1a0e5f9cae11a46bb00abffd520abdfcab1b602f23ff402d1a6d21",

@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 ---
 
 # Поддержание здоровья игрового проекта: форматирование, анализ и проверки
-<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"54180eb156270020f2374d058851ead8ca81bc0e0e0604fd9e09d374d85bada5"} -->
+<!-- docs-translation: {"document_id":"project-quality-gates","locale":"ru","source_path":"Docs/en/how-to/project/quality-gates.md","source_sha256":"cc9b2547baf2e7c96d1721cb8cc987bda8a0ba0933373d021d0d7642daa409fa"} -->
 Руководство разделяет то, что встраивающий игровой проект получает от движка без
 какой-либо работы, и то, что проект должен добавить сам. Оно описывает
 дисциплину, благодаря которой эти проверки остаются осмысленными: предупреждения
@@ -80,7 +80,7 @@ permalink: /Docs/ru/how-to/project/quality-gates.html
 | Анализ потокобезопасности нативного кода | `-Wthread-safety` как ошибка в каждой конфигурации Clang, применяется к коду движка и проекта, и аудит `lock-annotations`, который находит блокировки, невидимые для анализа | Аннотирование блокировок проекта; линия сборки на Clang |
 | Предупреждения нативного кода | Предупреждения как ошибки на каждом компиляторе для целей движка и для исходников проекта, добавленных через `AddEngineSources` (`EnableSourceWarnings` в `Build.cmake`) | Чистые исходники проекта; `AddSystemIncludeDirectories` для сторонних заголовков; те же флаги для целей, которые проект создаёт сам |
 | Компиляция скриптов | Цели `CompileAngelScript` и `CompileManagedScripts`; модули Native C++ компилируются при запекании | Запуск для каждой роли и сбой при предупреждениях |
-| Аудиты нативного кода и его безопасности | `native_source_audit.py` (выделение памяти, умные указатели, локальные переменные) и `native_safety_audit.py` (покрытие сущностей, аннотации блокировок, безопасность исключений), каждый с baseline движка ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Области, конфигурация и baseline-файлы проекта; compile database и инструменты Clang 20 для аудитов на основе Clang; политика CI |
+| Аудиты нативного кода и его безопасности | `native_source_audit.py` (выделение памяти, умные указатели, локальные переменные, время жизни сущностей) и `native_safety_audit.py` (покрытие сущностей, аннотации блокировок, безопасность исключений), каждый с baseline движка ([аудит нативного кода](native-source-audits.md), [аудит безопасности нативного кода](native-safety-audits.md)) | Области, конфигурация и baseline-файлы проекта; compile database и инструменты Clang 20 для аудитов на основе Clang; политика CI |
 | Проверки скриптовых привязок и гигиены AngelScript | `check_script_bindings.py` и `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Области, конфигурация, baseline-файлы; правила только для проекта в отдельном скрипте |
 | Проверки контента и документации | `check_text_packs.py` ([текстовые пакеты](content-and-diagnostics-tools.md)), `migration_guard.py` ([защита миграций](migration-guard.md)), `markdown_links.py` ([проверка документации](documentation-checks.md)) | Языки и письменности, манифест идентичностей, набор документов и исключения с причинами |
 | Проверки сгенерированного вывода | Соглашение `--check` в генераторах движка; `docs_metadata.py --check` | `--check` для каждого генератора проекта |
@@ -179,6 +179,7 @@ endif()
 | Выделение памяти | Аудит `allocator` из `native_source_audit.py` ([аудит нативного кода](native-source-audits.md)) | Области, исключения для vendored-кода, baseline проекта |
 | Локальные переменные | Правила, маркеры `FO_REDUNDANT_CONST_SUPPRESS` и `FO_USE_AFTER_MOVE_SUPPRESS` и аудиты `local-variables` и `explicit-local-types` ([аудит нативного кода](native-source-audits.md)) | Compile database, собранная после генерации кода и урезанная до одной команды на единицу трансляции; `clang-query` и `clang-tidy` 20+ на хосте; `--require-tooling` в линии Clang |
 | Политика указателей | Правила, тесты обёрток и аудиты `smart-pointer` и `smart-pointer-ast` с точными строками baseline ([аудит нативного кода](native-source-audits.md)) | Baseline проекта с причиной в каждой строке; ABI-шаблоны и nullable-фабрики проекта в конфигурации |
+| Время жизни сущностей | Правило, отметки в `Common.h` и аудит `entity-lifetime` с baseline самопроверки ([время жизни и покрытие сущностей](../../contributing/coding-contracts/entity-lifetime.md)) | Одна линия Clang без объединённой сборки, которая проверяет исходники движка вместе с расширениями проекта; отметки на объявлениях проекта |
 | Безопасность исключений | Словарь классификации, правила вывода и `native_safety_audit.py exception-safety` с baseline движка ([аудит безопасности нативного кода](native-safety-audits.md)) | Baseline проекта для его нативных областей, заново выводимый при каждом изменении |
 | Раскладка исходников и комментарии | `check_native_source_layout.py --root <dir> --source-dir <dir>`; `--comments` с baseline комментариев по счётчикам | Запуск над `SourceExt` |
 | Гигиена модулей AngelScript | `check_angelscript_hygiene.py` с baseline-храповиком по счётчикам ([проверки скриптов](script-and-binding-checks.md)) | Конфигурация, включаемые правила и пороги вроде `file-size`, правила только для проекта в отдельном скрипте |
@@ -229,7 +230,7 @@ Baseline фиксирует известные нарушения; файл ис
    5. `check_text_packs.py` ([текстовые пакеты](content-and-diagnostics-tools.md#проверка-текстовых-пакетов-до-бейкинга)) и `migration_guard.py --check` ([защита миграций](migration-guard.md));
    6. `markdown_links.py` по Markdown проекта ([проверка документации](documentation-checks.md));
    7. аудиты только для проекта;
-   8. после configure и генерации кода, в линии с Clang 20: аудиты `local-variables`, `explicit-local-types` и `smart-pointer-ast` с `--require-tooling`.
+   8. после configure и генерации кода, в линии с Clang 20: аудиты `local-variables`, `explicit-local-types`, `smart-pointer-ast` и `entity-lifetime` с `--require-tooling`.
 4. Validate: скомпилируйте скрипты для каждой роли с включёнными Managed-[анализаторами контрактов движка](engine-contract-analyzers.md) и выполните запекание плюс валидаторы контента.
 5. Test: нативные модульные тесты, затем тесты скриптов через [обвязку скриптовых тестов](script-test-harness.md) и тесты уровня процессов (см. [Добавление и запуск тестов в игровом проекте](project-tests.md)).
 

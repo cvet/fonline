@@ -6,7 +6,9 @@
 #if FO_ANGELSCRIPT_SCRIPTING
 
 #include "AngelScriptArray.h"
+#include "AngelScriptContext.h"
 #include "AngelScriptHelpers.h"
+#include "WorldChangeBan.h"
 
 #include <angelscript.h>
 
@@ -299,25 +301,15 @@ ScriptDict::ScriptDict(ptr<AngelScript::asITypeInfo> ti, ptr<void> init_list) :
     }
 }
 
-ScriptDict::ScriptDict(const ScriptDict& other) :
-    _typeInfo {other._typeInfo},
-    _keyTypeId {_typeInfo->GetSubTypeId(0)},
-    _valueTypeId {_typeInfo->GetSubTypeId(1)},
-    _keyTypeData {PrecacheSubTypeData(_keyTypeId, GetDictSubTypeForPrecache(_typeInfo, 0))},
-    _valueTypeData {PrecacheSubTypeData(_valueTypeId, GetDictSubTypeForPrecache(_typeInfo, 1))},
-    _data {ScriptDictComparator(make_ptr(this))}
+ScriptDict::~ScriptDict()
 {
-    for (const auto& kv : other._data) {
-        Set(kv.first, kv.second);
-    }
-
-    if ((_typeInfo->GetFlags() & AngelScript::asOBJ_GC) != 0) {
-        ptr<AngelScript::asIScriptEngine> engine {_typeInfo->GetEngine()};
-        engine->NotifyGarbageCollectorOfNewObject(this, _typeInfo.get());
+    // An entry leaves the table before its values are freed, so after a failure the next call goes on with the rest
+    while (!_data.empty()) {
+        safe_call([this] { Clear(); });
     }
 }
 
-auto ScriptDict::operator=(const ScriptDict& other) -> ScriptDict&
+void ScriptDict::CopyFrom(const ScriptDict& other)
 {
     if (other._typeInfo != _typeInfo) {
         throw ScriptException("Different types on dict assignment");
@@ -330,13 +322,6 @@ auto ScriptDict::operator=(const ScriptDict& other) -> ScriptDict&
             Set(kv.first, kv.second);
         }
     }
-
-    return *this;
-}
-
-ScriptDict::~ScriptDict()
-{
-    Clear();
 }
 
 auto ScriptDict::PrecacheSubTypeData(int32_t type_id, nptr<AngelScript::asITypeInfo> ti) const -> nptr<ScriptDictTypeData>
@@ -738,6 +723,8 @@ void ScriptDict::ReleaseAllHandles()
     Clear();
 }
 
+// A dictionary has objects of script classes only by handles, so native code makes and copies its keys and values. The bans
+// around that keep it so for the code that fills a dictionary
 static auto CreateObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_index) -> ptr<void>
 {
     int32_t sub_type_id {obj_type->GetSubTypeId(numeric_cast<AngelScript::asUINT>(sub_type_index))};
@@ -746,6 +733,7 @@ static auto CreateObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_typ
 
     if ((sub_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0 && (sub_type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
         FO_VERIFY_AND_THROW(sub_type, "Dictionary sub-type info not found");
+        WorldChangeBan change_ban {};
         nptr<void> obj {engine->CreateScriptObject(sub_type.get())};
         FO_VERIFY_AND_THROW(obj, "Created dictionary object is null");
         return obj;
@@ -773,6 +761,7 @@ static auto CopyObject(ptr<AngelScript::asITypeInfo> obj_type, int32_t sub_type_
 
     if ((sub_type_id & AngelScript::asTYPEID_MASK_OBJECT) != 0 && (sub_type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
         FO_VERIFY_AND_THROW(sub_type, "Dictionary sub-type info not found");
+        WorldChangeBan change_ban {};
         nptr<void> copy {engine->CreateScriptObjectCopy(value.get(), sub_type.get())};
         FO_VERIFY_AND_THROW(copy, "Copied dictionary object is null");
         return copy;
@@ -965,6 +954,9 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
         }
     }
     else {
+        // A script class compares its objects itself, in the middle of the work of the dictionary
+        WorldChangeBan change_ban {};
+
         if (type_data && type_data->FastCompare != nullptr && (type_id & AngelScript::asTYPEID_OBJHANDLE) == 0) {
             ptr<const void> lhs {a.get()};
             ptr<const void> rhs {b.get()};
@@ -1032,7 +1024,7 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            int32_t exec_result {ctx->Execute()};
+            int32_t exec_result {ExecuteNestedScriptCall(ctx)};
             FO_AS_VERIFY(exec_result);
 
             if (exec_result == AngelScript::asEXECUTION_FINISHED) {
@@ -1054,7 +1046,7 @@ static auto Compare(bool check_less, int32_t type_id, nptr<const ScriptDictTypeD
                 FO_AS_VERIFY(ctx->SetArgObject(0, b.get()));
             }
 
-            int32_t exec_result {ctx->Execute()};
+            int32_t exec_result {ExecuteNestedScriptCall(ctx)};
             FO_AS_VERIFY(exec_result);
 
             if (exec_result == AngelScript::asEXECUTION_FINISHED) {
@@ -1102,7 +1094,7 @@ static auto ScriptDict_Factory(AngelScript::asITypeInfo* ti, const ScriptDict* o
     }
 
     auto clone {ScriptDict::Create(type_info)};
-    *clone = *other_ptr;
+    clone->CopyFrom(*other_ptr);
     return clone.release_ownership();
 }
 
@@ -1110,7 +1102,7 @@ static auto ScriptDict_Clone(const ScriptDict& dict) -> ScriptDict*
 {
     auto type_info {make_ptr(const_cast<AngelScript::asITypeInfo*>(std::addressof(*dict.GetDictObjectType())))};
     auto clone {ScriptDict::Create(type_info)};
-    *clone = dict;
+    clone->CopyFrom(dict);
     return clone.release_ownership();
 }
 

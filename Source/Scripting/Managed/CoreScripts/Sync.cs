@@ -1967,8 +1967,9 @@ public static partial class Sync
     }
 
     // Destroying an entity touches more than the entity itself: the native preflight walks the target's
-    // descendants and validates its immediate holder/parent upward, and map/location destruction notifies
-    // every independent spectator Player. These helpers acquire that whole package and then re-prove the
+    // descendants and validates its immediate holder/parent upward. Map/location destruction also lets go of
+    // every independent spectator Player; the engine locks them itself, one after another, and does not wait
+    // for those that the caller holds. These helpers acquire that whole package and then re-prove the
     // relationships they snapshotted, so a caller can destroy without racing a reparent, a map migration or
     // a spectator join/leave. Each retries a bounded number of times and returns false once the budget is
     // spent, rather than looping forever against a target that keeps moving.
@@ -2136,7 +2137,7 @@ public static partial class Sync
         return failure.Report("retry_exhausted", strictRoots, cr, groupCr);
     }
 
-    // Replaces the caller cover with map's complete stable destroy graph: map + parent location + every independent spectator Player.
+    // Replaces the caller cover with map's complete stable destroy graph, map + parent location, and with every independent spectator Player.
     // Lifecycle: strict — a stale dependency or exhausted map/location/spectator membership retry budget returns false
     [CoverEffect(CoverEffectKind.Replace)]
     public static async Task<bool> LockMapForDestroy(Map map, [CallerFilePath] string callerFile = "",
@@ -2224,7 +2225,7 @@ public static partial class Sync
         return failure.Report("retry_exhausted", map);
     }
 
-    // Replaces the caller cover with location's complete stable destroy graph: the location tree + every independent spectator Player on its maps.
+    // Replaces the caller cover with location's complete stable destroy graph, the location tree, and with every independent spectator Player on its maps.
     // Lifecycle: strict — a stale dependency or exhausted map/spectator membership retry budget returns false
     [CoverEffect(CoverEffectKind.Replace)]
     public static async Task<bool> LockLocationForDestroy(Location location, [CallerFilePath] string callerFile = "",
@@ -2353,10 +2354,10 @@ public static partial class Sync
         return observers;
     }
 
-    // A critter appearing on a map is broadcast to everyone who sees it, and the send goes through a Player
-    // entity the engine requires under cover. There are two kinds of observer and neither belongs to the
-    // map, so the map's own cover reaches neither: a player controlling a critter on the map, and a
-    // spectator viewing the map with no critter at all
+    // A critter appearing on a map is broadcast to everyone who sees it. The engine sends to a player under
+    // the cover of its critter and to a spectator through the connection alone, so it needs none of these
+    // players here. Handlers of the appearance may, and the map's own cover reaches neither kind of observer:
+    // a player controlling a critter on the map, and a spectator viewing the map with no critter at all
     // Widens cover with map + its current location + every Player observing it; every retry explicitly re-proves all roots.
     // Lifecycle: strict — a stale dependency or exhausted map/location/observer membership retry budget returns false
     [CoverEffect(CoverEffectKind.Extend)]

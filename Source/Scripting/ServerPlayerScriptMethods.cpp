@@ -62,7 +62,7 @@ FO_SCRIPT_API void Server_Player_SetName(ptr<Player> self, string_view name)
 
 // Switch the player to the specified critter, or detach control when the argument is null
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_SwitchCritter(ptr<Player> self, FO_REQUIRES_COVER nptr<Critter> cr)
+FO_SCRIPT_API void Server_Player_SwitchCritter(ptr<Player> self, FO_LTA_REQUIRES_COVER nptr<Critter> cr)
 {
     ValidateEntityAccess(cr);
 
@@ -71,7 +71,7 @@ FO_SCRIPT_API void Server_Player_SwitchCritter(ptr<Player> self, FO_REQUIRES_COV
 
 // Return the critter controlled by this player, or null when none is controlled
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Player_GetControlledCritter(ptr<Player> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Critter> Server_Player_GetControlledCritter(ptr<Player> self)
 {
     auto controlled_cr {self->GetControlledCritter()};
     return controlled_cr;
@@ -79,7 +79,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Critter> Server_Player_GetControlledCritter
 
 // Send movement state for a critter on the player's current map
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, ptr<Critter> cr)
+FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, FO_LTA_REQUIRES_COVER ptr<Critter> cr)
 {
     ValidateEntityAccess(cr);
 
@@ -104,15 +104,17 @@ FO_SCRIPT_API void Server_Player_RefreshCritterMoving(ptr<Player> self, ptr<Crit
 }
 
 // Return the map this player currently spectates
-///@ ExportMethod
+///@ ExportMethod PassOwnership
 FO_SCRIPT_API nptr<Map> Server_Player_GetViewMapTarget(ptr<Player> self)
 {
-    return self->GetViewMapTarget();
+    auto map {self->GetViewMapTarget().try_hold_ref()};
+
+    return map ? map.take_not_null().release_ownership() : nullptr;
 }
 
 // Load the map for a player without a controlled critter and open a full map view
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, ptr<Map> map, mpos hex)
+FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, FO_LTA_REQUIRES_COVER ptr<Map> map, mpos hex)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot view a map for a player that is being destroyed", self->GetId());
@@ -140,7 +142,7 @@ FO_SCRIPT_API void Server_Player_ViewMap(ptr<Player> self, ptr<Map> map, mpos he
 
 // Open a bounded view of the map after validating the player, hex and positive int16_t radius
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpos hex, int32_t radius, nptr<ServerEntity> context)
+FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, FO_LTA_REQUIRES_COVER ptr<Map> map, mpos hex, int32_t radius, FO_LTA_REQUIRES_COVER nptr<ServerEntity> context)
 {
     ValidateEntityAccess(map);
 
@@ -161,9 +163,14 @@ FO_SCRIPT_API void Server_Player_ViewMapArea(ptr<Player> self, ptr<Map> map, mpo
 ///@ ApiContract script.method.server.Player.RefreshViewMapVisibility experimental Since=2026.1.83-dev
 // Recomputes visible subjects for the retained view context without reloading the map
 ///@ ExportMethod
-FO_SCRIPT_API void Server_Player_RefreshViewMapVisibility(ptr<Player> self, ptr<Map> map)
+FO_SCRIPT_API void Server_Player_RefreshViewMapVisibility(ptr<Player> self, FO_LTA_REQUIRES_COVER ptr<Map> map)
 {
     ValidateEntityAccess(map);
+
+    if (map->IsDestroying()) {
+        throw ScriptException("Cannot refresh the view of a map that is being destroyed", self->GetId(), map->GetId());
+    }
+
     self->RefreshViewMapVisibility(map);
 }
 
@@ -177,7 +184,6 @@ FO_SCRIPT_API void Server_Player_ReturnFromViewMap(ptr<Player> self)
         throw ScriptException("Map view return requires a controlled critter", self->GetId());
     }
 
-    ValidateEntityAccess(cr);
     self->GetEngine()->ReturnPlayerFromViewMap(self);
 }
 

@@ -284,6 +284,9 @@ private:
         optional<ContentUpdateSigningKey> ManifestSigningKey {};
     };
 
+    // Clang reads the lock annotations of the methods below before the fields, so the mutex comes first
+    mutable mutex _catalogLocker {};
+
     auto GetCatalogSnapshot() const noexcept -> shared_ptr<const CatalogState>;
     auto BuildDescriptorSnapshot(const CatalogState& catalog, nptr<const vector<UpdateFileInfo>> platform_files) const -> shared_ptr<const vector<uint8_t>>;
     auto BuildSignedDescriptorSnapshot(const CatalogState& catalog, const shared_ptr<const vector<uint8_t>>& descriptor, string_view binary_target_name) const -> shared_ptr<const vector<uint8_t>>;
@@ -299,7 +302,6 @@ private:
     static auto IsFeedbackWindowOpen(const SourceFeedbackState& feedback, int64_t current_synchronized_time_ms, int64_t feedback_window_ms) noexcept -> bool;
     static auto CountFailureReports(const SourceFeedbackState& feedback) -> uint32_t;
     static void VerifyClientResourcesMetadata(const GlobalSettings& settings, string_view server_metadata_version);
-    mutable mutex _catalogLocker {};
     shared_ptr<const CatalogState> _catalog FO_TSA_GUARDED_BY(_catalogLocker) {};
     uint64_t _catalogGenerationCounter FO_TSA_GUARDED_BY(_catalogLocker) {};
     uint64_t _sourceFeedbackSessionCounter FO_TSA_GUARDED_BY(_catalogLocker) {};

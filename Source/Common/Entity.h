@@ -8,6 +8,7 @@
 #include "Properties.h"
 #include "ScriptSystem.h"
 #include "TextPack.h"
+#include "WorldChangeBan.h"
 
 FO_BEGIN_NAMESPACE
 
@@ -18,6 +19,7 @@ FO_BEGIN_NAMESPACE
 ///@ ExportEntity Critter Critter CritterView HasProtos HasTimeEvents // Prototype-backed character entity used for player bodies and NPCs, with inventory, movement, and map or off-map group state.
 ///@ ExportEntity Item Item ItemView HasProtos HasStatics HasAbstract HasTimeEvents // Prototype-backed item entity that can belong to a map, critter inventory, container, or custom holder and also exposes static and abstract variants.
 
+// The engine writes in the middle of its work, which a failed reaction to the value must not break off
 #define FO_ENTITY_PROPERTY(prop_type, prop) \
     inline auto GetProperty##prop() const noexcept -> ptr<const Property> \
     { \
@@ -25,17 +27,15 @@ FO_BEGIN_NAMESPACE
     } \
     inline auto Get##prop() const noexcept \
     { \
-        FO_VALIDATE_ENTITY_ACCESS_VALUE(_propsRef->GetEntity()); \
         return _propsRef->GetValueFast<prop_type>(GetProperty##prop()); \
     } \
     inline void Set##prop(const prop_type& value) \
     { \
-        FO_VALIDATE_ENTITY_ACCESS_VALUE(_propsRef->GetEntity()); \
-        _propsRef->SetValue(GetProperty##prop(), value); \
+        WorldChangeBan change_ban {}; \
+        _propsRef->SetValue(GetProperty##prop(), value, true); \
     } \
     inline bool IsNonEmpty##prop() const noexcept \
     { \
-        FO_VALIDATE_ENTITY_ACCESS_VALUE(_propsRef->GetEntity()); \
         return _propsRef->GetRawDataSize(GetProperty##prop()) != 0; \
     } \
     static const uint16_t prop##_RegIndex
@@ -49,10 +49,17 @@ FO_BEGIN_NAMESPACE
         } \
     }
 
-class EntityProperties
+class FO_LTA_ENTITY_STORAGE EntityProperties
 {
 public:
-    explicit EntityProperties(Properties& props) noexcept;
+    explicit EntityProperties(Properties& props) noexcept :
+        _propsRef {&props}
+    {
+    }
+    EntityProperties(const EntityProperties&) = delete;
+    EntityProperties(EntityProperties&&) noexcept = delete;
+    auto operator=(const EntityProperties&) = delete;
+    auto operator=(EntityProperties&&) noexcept = delete;
 
     // For a custom entity, stores the persistent identifier of its owning holder; zero when the holder has no persistent identifier
     ///@ ExportProperty Common Persistent
@@ -65,7 +72,7 @@ public:
     FO_ENTITY_PROPERTY(bool, ExplicitlyPersistent);
 
 protected:
-    ptr<Properties> _propsRef;
+    FO_LTA_ANY_THREAD ptr<Properties> _propsRef;
 };
 
 class TimeEventContext;
@@ -105,7 +112,7 @@ struct EntityTypeDesc
     vector<EntityEventDesc> Events {};
 };
 
-class Entity
+class FO_LTA_ENTITY_STORAGE Entity
 {
     friend class EntityEvent;
 
@@ -186,9 +193,6 @@ public:
     [[nodiscard]] auto GetInnerEntities(hstring entry) noexcept -> nptr<vector<refcount_ptr<Entity>>>;
     [[nodiscard]] auto HasEventCallbacks(string_view event_name) const noexcept -> bool;
     [[nodiscard]] auto GetEventSubscriptions(string_view event_name, uintptr_t subscription_owner) const -> small_vector<uintptr_t, 4>;
-    [[nodiscard]] auto GetTimeEvents() const noexcept -> nptr<const TimeEventList> { return _timeEvents ? make_nptr(&*_timeEvents) : nullptr; }
-    [[nodiscard]] auto GetTimeEvents() noexcept -> nptr<TimeEventList> { return _timeEvents ? make_nptr(&*_timeEvents) : nullptr; }
-    [[nodiscard]] auto HasTimeEvents() const noexcept -> bool;
     [[nodiscard]] auto GetRefCount() const noexcept -> int32_t { return _refCounter.load(); }
 #if FO_MANAGED_SCRIPTING
     [[nodiscard]] auto GetScriptRefCount() const noexcept -> int32_t { return _scriptRefCounter.load(std::memory_order_acquire); }
@@ -196,19 +200,17 @@ public:
 
     auto StoreData(bool with_protected) const -> Properties::StoredData;
     void RestoreData(const vector<vector<uint8_t>>& props_data);
-    void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
-    void SetValueAsInt(ptr<const Property> prop, int32_t value);
-    void SetValueAsInt(int32_t prop_index, int32_t value);
-    void SetValueAsAny(ptr<const Property> prop, const any_t& value);
-    void SetValueAsAny(int32_t prop_index, const any_t& value);
-    auto EnsureTimeEvents() -> ptr<TimeEventList>;
+    FO_LTA_RUNS_SCRIPTS void SetValueFromData(ptr<const Property> prop, PropertyRawData& prop_data, bool report_callback_errors = false);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsInt(ptr<const Property> prop, int32_t value);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsInt(int32_t prop_index, int32_t value);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsAny(ptr<const Property> prop, const any_t& value);
+    FO_LTA_RUNS_SCRIPTS void SetValueAsAny(int32_t prop_index, const any_t& value);
     void SubscribeEvent(string_view event_name, EventCallbackData&& callback);
     void UnsubscribeEvent(string_view event_name, uintptr_t subscription_ptr, uintptr_t subscription_owner = 0) noexcept;
     void UnsubscribeAllEvent(string_view event_name, optional<uintptr_t> subscription_owner = std::nullopt) noexcept;
     void UnsubscribeAllEvents() noexcept;
-    void ClearAllTimeEvents() noexcept;
-    auto FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult;
-    void AddInnerEntity(hstring entry, ptr<Entity> entity);
+    FO_LTA_RUNS_SCRIPTS auto FireEvent(string_view event_name, FuncCallData& call) noexcept -> EventResult;
+    FO_LTA_BEFORE_DESTRUCTION void AddInnerEntity(hstring entry, ptr<Entity> entity);
     void RemoveInnerEntity(hstring entry, ptr<Entity> entity);
     void ClearInnerEntities();
 
@@ -226,6 +228,8 @@ public:
 #endif
 
     virtual void ValidateAccess() const { }
+    // Keeps the entity covered until the current lock scope ends, whichever holder a script moves it to
+    virtual void RetainAccess() { }
     virtual void LockForPropertyAccess() { }
     virtual void UnlockForPropertyAccess() noexcept { }
     virtual void LockForPropertyAccessShared() { LockForPropertyAccess(); }
@@ -235,15 +239,21 @@ public:
     void MarkAsDestroyed() noexcept;
 
 protected:
+    class EventCallbackList;
+
     Entity(ptr<const PropertyRegistrar> registrar, nptr<const Properties> init_props, nptr<const Properties> base_props) noexcept;
     virtual ~Entity();
 
     auto GetInitRef() noexcept -> ptr<Properties> { return &_props; }
     auto IsUnloading() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) == LifecycleState::Unloading; }
     void MarkAsUnloading() noexcept;
+    // The time events of an entity are kept by the manager of its engine
+    virtual void ReleaseTimeEvents() noexcept { }
+    // Stops the process when somebody can still reach the ending entity through a holder, a held entity or a link
+    virtual void VerifyDetached() const noexcept { }
 
 protected:
-    virtual auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult;
+    FO_LTA_RUNS_SCRIPTS virtual auto FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData& call) noexcept -> EventResult;
 
 private:
     // An entity only moves forward here and reports IsDestroying from the first step after Alive
@@ -255,14 +265,15 @@ private:
         Destroyed,
     };
 
-    auto FindEventCallbacks(string_view event_name) noexcept -> nptr<vector<EventCallbackData>>;
-    auto EnsureEventCallbacks(string_view event_name) -> ptr<vector<EventCallbackData>>;
-    void SubscribeEvent(ptr<vector<EventCallbackData>> callbacks, EventCallbackData&& callback, string_view event_name);
+    class EventTable;
+
+    // A list found once stays in place until the entity is gone
+    auto FindEventCallbacks(string_view event_name) const noexcept -> nptr<EventCallbackList>;
+    auto EnsureEventCallbacks(string_view event_name) -> ptr<EventCallbackList>;
 
     Properties _props;
-    optional<map<string, vector<EventCallbackData>>> _events {};
-    optional<TimeEventList> _timeEvents {};
-    optional<InnerEntityMap> _innerEntities {};
+    std::atomic<EventTable*> _eventTable {}; // Created by the first subscription
+    FO_LTA_PROVIDES_COVER optional<InnerEntityMap> _innerEntities {};
     std::atomic<LifecycleState> _lifecycleState {};
     mutable std::atomic_int _refCounter {1};
 #if FO_MANAGED_SCRIPTING
@@ -270,7 +281,7 @@ private:
 #endif
 };
 
-class EntityEvent
+class FO_LTA_ENTITY_STORAGE EntityEvent
 {
 public:
     EntityEvent() = delete;
@@ -285,12 +296,12 @@ public:
 
 protected:
     EntityEvent(ptr<Entity> entity, string_view callback_name) noexcept;
-    auto FireEvent(FuncCallData& call) noexcept -> Entity::EventResult;
+    FO_LTA_RUNS_SCRIPTS auto FireEvent(FuncCallData& call) noexcept -> Entity::EventResult;
     auto CheckCallbacks() -> bool;
 
-    ptr<Entity> _entity;
-    string_view _callbackName;
-    std::atomic<vector<Entity::EventCallbackData>*> _callbacks {};
+    FO_LTA_ANY_THREAD FO_LTA_PROVIDES_COVER ptr<Entity> _entity;
+    const string_view _callbackName;
+    std::atomic<Entity::EventCallbackList*> _callbacks {};
 };
 
 template<fixed_string Name, typename... Args>
@@ -306,7 +317,7 @@ public:
     auto operator=(const EntityEventWrapper&) = delete;
     auto operator=(EntityEventWrapper&&) noexcept = delete;
 
-    auto Fire(Args... args) noexcept -> Entity::EventResult
+    FO_LTA_RUNS_SCRIPTS auto Fire(FO_LTA_ACCEPTS_DESTROYED Args... args) noexcept -> Entity::EventResult
     {
         // Many events fire every frame or tick with nobody subscribed, so only a fire that reaches callbacks opens the zone
         if (!CheckCallbacks()) {
@@ -317,7 +328,7 @@ public:
     }
 
 private:
-    auto FireSubscribed(Args... args) noexcept -> Entity::EventResult
+    FO_LTA_RUNS_SCRIPTS auto FireSubscribed(FO_LTA_ACCEPTS_DESTROYED Args... args) noexcept -> Entity::EventResult
     {
         FO_TRACE_ZONE_NAMED(Script, Name.c_str());
 
@@ -349,17 +360,21 @@ class EntityManagerApi
 {
 public:
     virtual auto CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, hstring pid) -> nptr<Entity> = 0;
-    virtual auto CreateCustomEntity(hstring type_name, hstring pid) -> nptr<Entity> = 0;
     virtual auto GetCustomEntity(hstring type_name, ident_t id) -> refcount_nptr<Entity> = 0;
-    virtual void DestroyEntity(ptr<Entity> entity) = 0;
+    FO_LTA_RUNS_SCRIPTS virtual void DestroyEntity(ptr<Entity> entity) = 0;
     virtual ~EntityManagerApi() = default;
 };
 
-// Null-tolerant convenience wrapper around `Entity::ValidateAccess()`
-inline void ValidateEntityAccess(nptr<const Entity> entity)
+// Refuses an entity that this thread has not locked or that is destroyed; no entity at all is fine
+inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity)
 {
     if (entity) {
+        // Missing cover comes first: under a held lock nobody else could have destroyed the entity
         entity->ValidateAccess();
+
+        if (entity->IsDestroyed()) {
+            throw ScriptException("Entity is already destroyed", entity->GetTypeName(), entity->GetId());
+        }
     }
 }
 

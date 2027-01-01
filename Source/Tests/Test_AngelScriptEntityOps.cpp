@@ -7,6 +7,9 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "AngelScriptBackend.h"
+#include "AngelScriptContext.h"
+#include "AngelScriptHelpers.h"
 #include "AngelScriptScripting.h"
 #include "Baker.h"
 #include "DataSerialization.h"
@@ -56,8 +59,15 @@ namespace
                     {"CoverageFixed", "Common", "int32[]", "History", "Mutable", "Persistent", "NoSync"},
                     {"CoverageFixed", "Common", "bool", "FixedMarker", "Mutable", "Persistent", "PublicSync", "Component"},
                     {"CoverageFixed", "Common", "int32", "FixedMarker.Step", "Mutable", "Persistent", "PublicSync"},
+                    {"Game", "Server", "bool", "CoverageClock", "Mutable", "Component"},
+                    {"Game", "Server", "int32", "CoverageClock.Step", "Mutable"},
                 }},
-            {"Event", {{"CoverageTarget", "OnCoveragePulse", "int32", "0", "value"}, {"CoverageTarget", "OnCoverageRefPulse", "int32&", "0", "value", "string&", "0", "text"}}},
+            {"Event",
+                {
+                    {"CoverageTarget", "OnCoveragePulse", "int32", "0", "value"},
+                    {"CoverageTarget", "OnCoverageRefPulse", "int32&", "0", "value", "string&", "0", "text"},
+                    {"Game", "OnCoverageTick", "int32", "0", "value"},
+                }},
         });
     }
 
@@ -1565,6 +1575,169 @@ namespace EntityOps
         return 0;
     }
 
+    void SubscribePulseOf(ident targetId)
+    {
+        CoverageTarget target = Game.GetCoverageTarget(targetId);
+        target.OnCoveragePulse.Subscribe(OnCoveragePulseVoid);
+    }
+
+    void FirePulseOf(ident targetId)
+    {
+        CoverageTarget target = Game.GetCoverageTarget(targetId);
+        target.OnCoveragePulse.Fire(5);
+    }
+
+    void DestroyTarget(ident targetId)
+    {
+        CoverageTarget target = Game.GetCoverageTarget(targetId);
+        Game.Destroy(target);
+    }
+
+    int WorldChangingKeySteps = 0;
+
+    class WorldChangingKey
+    {
+        ident CritterId;
+
+        int opCmp(const WorldChangingKey? other) const
+        {
+            WorldChangingKeySteps++;
+            Critter? cr = Game.GetCritter(CritterId);
+
+            if (cr !is null) {
+                Game.DestroyCritter(cr);
+                WorldChangingKeySteps += 10;
+            }
+
+            return 0;
+        }
+    }
+
+    int TestScriptComparisonLeavesTheWorldAlone()
+    {
+        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
+        if (cr is null) return -1;
+
+        WorldChangingKey first = WorldChangingKey();
+        first.CritterId = cr.Id;
+        WorldChangingKey second = WorldChangingKey();
+        second.CritterId = cr.Id;
+
+        WorldChangingKeySteps = 0;
+        WorldChangingKey?[] keys = {first, second};
+        keys.sortAsc();
+        if (WorldChangingKeySteps != 1) return -2;
+        if (cr.IsDestroyed || cr.IsDestroying) return -3;
+
+        WorldChangingKeySteps = 0;
+        dict<WorldChangingKey?, int> values = {};
+        values.set(first, 1);
+        values.set(second, 2);
+        if (WorldChangingKeySteps == 0 || WorldChangingKeySteps >= 10) return -4;
+        if (cr.IsDestroyed || cr.IsDestroying) return -5;
+
+        Game.DestroyCritter(cr);
+        if (!cr.IsDestroyed) return -6;
+
+        return 0;
+    }
+
+    int TestFailedComparisonKeepsTheCaughtException()
+    {
+        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
+        if (cr is null) return -1;
+
+        WorldChangingKey first = WorldChangingKey();
+        first.CritterId = cr.Id;
+        WorldChangingKey second = WorldChangingKey();
+        second.CritterId = cr.Id;
+        WorldChangingKey?[] keys = {first, second};
+        string caught = "";
+
+        try {
+            throw("Caught before the comparison");
+        }
+        catch {
+            keys.sortAsc();
+            caught = GetExceptionInfo();
+        }
+
+        Game.DestroyCritter(cr);
+        if (caught.find("Caught before the comparison") == -1) return -2;
+
+        return 0;
+    }
+
+    int WorldChangingOwnerSteps = 0;
+
+    class WorldChangingOwner
+    {
+        ident CritterId;
+
+        ~WorldChangingOwner()
+        {
+            WorldChangingOwnerSteps++;
+            Critter? cr = Game.GetCritter(CritterId);
+
+            if (cr !is null) {
+                Game.DestroyCritter(cr);
+                WorldChangingOwnerSteps += 10;
+            }
+        }
+    }
+
+    void LeaveWorldChangingOwner(ident critterId)
+    {
+        WorldChangingOwner owner = WorldChangingOwner();
+        owner.CritterId = critterId;
+    }
+
+    int EndedCyclicOwners = 0;
+
+    class CyclicOwner
+    {
+        CyclicOwner? Other;
+
+        ~CyclicOwner()
+        {
+            EndedCyclicOwners++;
+        }
+    }
+
+    // Two objects that only name each other are left to the search for cyclic garbage
+    int LeaveCyclicOwners()
+    {
+        CyclicOwner first = CyclicOwner();
+        CyclicOwner second = CyclicOwner();
+        first.Other = second;
+        second.Other = first;
+        RunScriptGC();
+
+        return EndedCyclicOwners;
+    }
+
+    int CountEndedCyclicOwners()
+    {
+        return EndedCyclicOwners;
+    }
+
+    int TestScriptDestructorLeavesTheWorldAlone()
+    {
+        WorldChangingOwnerSteps = 0;
+
+        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
+        if (cr is null) return -1;
+
+        LeaveWorldChangingOwner(cr.Id);
+        if (WorldChangingOwnerSteps != 1) return -2;
+        if (cr.IsDestroyed || cr.IsDestroying) return -3;
+
+        Game.DestroyCritter(cr);
+        if (!cr.IsDestroyed) return -4;
+
+        return 0;
+    }
+
     [[Event]]
     void OnCoverageRefPulseHandler(CoverageTarget target, int& value, string& text)
     {
@@ -1648,6 +1821,148 @@ namespace EntityOps
         return 0;
     }
  )" + R"(
+
+    int TestComponentMarkerDiffersFromProto()
+    {
+        Critter cr = Game.CreateCritter("TestCritter".hstr(), false);
+        if (cr is null) return -1;
+
+        CoverageProtoTarget plain = cr.AddCoverageProto("CoverageProtoOne".hstr());
+        CoverageProtoTarget marked = cr.AddCoverageProto("CoverageProtoMarked".hstr());
+        if (plain is null || marked is null) {
+            Game.DestroyCritter(cr);
+            return -2;
+        }
+        if (plain.HasProtoMarker || plain.Proto.HasProtoMarker) {
+            Game.DestroyCritter(cr);
+            return -3;
+        }
+        if (!marked.HasProtoMarker || !marked.Proto.HasProtoMarker) {
+            Game.DestroyCritter(cr);
+            return -4;
+        }
+
+        // The entity gains a component that its prototype does not have
+        plain.SetAsInt(CoverageProtoTargetProperty::ProtoMarker, 1);
+        if (!plain.HasProtoMarker || plain.Proto.HasProtoMarker) {
+            Game.DestroyCritter(cr);
+            return -5;
+        }
+
+        AbstractCoverageProtoTarget? abstractPlain = cast<AbstractCoverageProtoTarget>(plain);
+        if (abstractPlain is null || !abstractPlain.HasProtoMarker) {
+            Game.DestroyCritter(cr);
+            return -6;
+        }
+
+        CoverageProtoTargetProtoMarkerComponent marker = plain.ProtoMarker;
+        marker.Step = 9;
+        if (plain.ProtoMarker.Step != 9) {
+            Game.DestroyCritter(cr);
+            return -7;
+        }
+
+        // The entity loses a component that its prototype has
+        marked.SetAsInt(CoverageProtoTargetProperty::ProtoMarker, 0);
+        if (marked.HasProtoMarker || !marked.Proto.HasProtoMarker) {
+            Game.DestroyCritter(cr);
+            return -8;
+        }
+
+        Game.DestroyCritter(cr);
+        return 0;
+    }
+
+    int TestGameComponentAccessors()
+    {
+        if (Game.HasCoverageClock) return -1;
+
+        Game.SetAsInt(GameProperty::CoverageClock, 1);
+        if (!Game.HasCoverageClock) return -2;
+
+        GameCoverageClockComponent clock = Game.CoverageClock;
+        clock.Step = 8;
+        if (Game.CoverageClock.Step != 8) return -3;
+
+        GameOnCoverageTickEvent tick = Game.OnCoverageTick;
+        if (tick.Fire(2) != EventResult::ContinueChain) return -4;
+
+        Game.Lock();
+        bool hasUnderLock = Game.HasCoverageClock;
+        Game.Unlock();
+        if (!hasUnderLock) return -5;
+
+        return 0;
+    }
+
+    CoverageTargetMarkerComponent MarkerOf(ident targetId)
+    {
+        CoverageTarget target = Game.GetCoverageTarget(targetId);
+        return target.Marker;
+    }
+
+    CoverageTargetOnCoveragePulseEvent PulseOf(ident targetId)
+    {
+        CoverageTarget target = Game.GetCoverageTarget(targetId);
+        return target.OnCoveragePulse;
+    }
+
+    void SetMarkerStep(CoverageTargetMarkerComponent marker, int step)
+    {
+        marker.Step = step;
+    }
+
+    void SubscribePulse(CoverageTargetOnCoveragePulseEvent pulse)
+    {
+        pulse.Subscribe(OnCoveragePulseVoid);
+    }
+
+    // Leaves no reference behind: a copy, a cleared handle, an argument and the elements of an array
+    void UseMarker(CoverageTargetMarkerComponent marker)
+    {
+        CoverageTargetMarkerComponent same = marker;
+        CoverageTargetMarkerComponent? spare = same;
+        spare = null;
+
+        array<CoverageTargetMarkerComponent> markers = {};
+        markers.insertLast(marker);
+        markers.insertLast(same);
+        SetMarkerStep(markers[0], 2);
+
+        if (markers[1].Step != 2) {
+            throw("Component handles point at different entities");
+        }
+    }
+
+    void UsePulse(CoverageTargetOnCoveragePulseEvent pulse)
+    {
+        CoverageTargetOnCoveragePulseEvent same = pulse;
+        CoverageTargetOnCoveragePulseEvent? spare = same;
+        spare = null;
+
+        array<CoverageTargetOnCoveragePulseEvent> pulses = {};
+        pulses.insertLast(pulse);
+        pulses.insertLast(same);
+        SubscribePulse(pulses[0]);
+    }
+
+    [[Async]]
+    void HoldMarker(ident targetId)
+    {
+        CoverageTargetMarkerComponent marker = MarkerOf(targetId);
+        UseMarker(marker);
+        Yield(1);
+        marker.Step = marker.Step + 4;
+    }
+
+    [[Async]]
+    void HoldPulse(ident targetId)
+    {
+        CoverageTargetOnCoveragePulseEvent pulse = PulseOf(targetId);
+        UsePulse(pulse);
+        Yield(1);
+        pulse.Fire(5);
+    }
 
  )" + R"(
     int TestCustomEntityHolderAccessors()
@@ -1947,7 +2262,13 @@ namespace EntityOps
         auto critter_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCritter>(proto_engine, critter_type, "TestCritter")};
         auto item_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem")};
         auto item2_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoItem>(proto_engine, item_type, "TestItem2")};
-        auto coverage_proto_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCustomEntity>(proto_engine, coverage_proto_type, "CoverageProtoOne")};
+        vector<pair<string, function<void(ProtoCustomEntity&)>>> coverage_protos {};
+        coverage_protos.emplace_back("CoverageProtoOne", function<void(ProtoCustomEntity&)> {});
+        coverage_protos.emplace_back("CoverageProtoMarked", [](ProtoCustomEntity& proto) {
+            auto marker_prop {proto.GetProperties()->GetRegistrar()->FindProperty("ProtoMarker")};
+            proto.GetPropertiesForEdit()->SetValue<bool>(marker_prop.as_ptr(), true);
+        });
+        auto coverage_proto_blob {BakerTests::MakeMultiProtoResourceBlob<ProtoCustomEntity>(proto_engine, coverage_proto_type, coverage_protos)};
         auto coverage_fixed_blob {BakerTests::MakeSingleProtoResourceBlob<ProtoCustomEntity>(proto_engine, coverage_fixed_type, "CoverageFixedOne")};
         auto script_blob {AngelScriptEntityOpsMakeScriptBinary(compiler_resources)};
 
@@ -2064,6 +2385,16 @@ namespace EntityOps
     REQUIRE(func); \
     REQUIRE(func.Call()); \
     CHECK(func.GetResult() == 0)
+
+// For a failure that does not reach the script function around it
+#define RUN_SCRIPT_FUNC_REPORTS(func_name, expected_message) \
+    auto prev_callback {exceptions::get_callback()}; \
+    string messages {}; \
+    exceptions::set_callback([&](string_view msg, const stack_trace::catched_data&, bool) { messages += strex("{}\n", msg).strv(); }); \
+    auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })}; \
+    RUN_SCRIPT_FUNC(func_name); \
+    INFO(messages); \
+    CHECK(messages.find(expected_message) != string::npos)
 
 #define RUN_SCRIPT_FUNC_THROWS(func_name, expected_message) \
     auto func {server->FindFunc<void>(get_func("EntityOps::" func_name))}; \
@@ -2577,6 +2908,20 @@ TEST_CASE("AdvancedServerOperations")
         RUN_SCRIPT_FUNC_THROWS("TestCustomMissingComponentThrows", "Component is not present");
     }
 
+    SECTION("ComponentMarkerDiffersFromProto")
+    {
+        RUN_SCRIPT_FUNC("TestComponentMarkerDiffersFromProto");
+    }
+
+    SECTION("GameComponentAccessors")
+    {
+        int32_t base_refs {server->GetRefCount()};
+        RUN_SCRIPT_FUNC("TestGameComponentAccessors");
+
+        // Component and event handles of the engine are uncounted and must not touch its references
+        CHECK(server->GetRefCount() == base_refs);
+    }
+
     SECTION("CustomEntityEventCallbacks")
     {
         RUN_SCRIPT_FUNC("TestCustomEntityEventCallbacks");
@@ -2614,6 +2959,21 @@ TEST_CASE("AdvancedServerOperations")
     SECTION("CustomEntityEventDestroyedNoOps")
     {
         RUN_SCRIPT_FUNC("TestCustomEntityEventDestroyedNoOps");
+    }
+
+    SECTION("ScriptComparisonLeavesTheWorldAlone")
+    {
+        RUN_SCRIPT_FUNC_REPORTS("TestScriptComparisonLeavesTheWorldAlone", "Entities cannot be added, moved or destroyed");
+    }
+
+    SECTION("FailedComparisonKeepsTheCaughtException")
+    {
+        RUN_SCRIPT_FUNC_REPORTS("TestFailedComparisonKeepsTheCaughtException", "Entities cannot be added, moved or destroyed");
+    }
+
+    SECTION("ScriptDestructorLeavesTheWorldAlone")
+    {
+        RUN_SCRIPT_FUNC_REPORTS("TestScriptDestructorLeavesTheWorldAlone", "Entities cannot be added, moved or destroyed");
     }
 
     SECTION("CustomEntityHolderAccessors")
@@ -2670,6 +3030,151 @@ TEST_CASE("AdvancedServerOperations")
     {
         RUN_SCRIPT_FUNC("TestMathAdvanced");
     }
+}
+
+// The search for cyclic garbage reads the objects of all threads, so the server makes it while none of them runs a script
+TEST_CASE("CyclicScriptGarbageGoesBetweenScriptCalls")
+{
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
+
+    auto leave_owners {server->FindFunc<int32_t>(get_func("EntityOps::LeaveCyclicOwners"))};
+    auto count_ended {server->FindFunc<int32_t>(get_func("EntityOps::CountEndedCyclicOwners"))};
+    REQUIRE(leave_owners);
+    REQUIRE(count_ended);
+
+    // The script asks for the search, and it cannot begin before the script has returned
+    REQUIRE(leave_owners.Call());
+    CHECK(leave_owners.GetResult() == 0);
+    REQUIRE(count_ended.Call());
+    CHECK(count_ended.GetResult() == 0);
+
+    nanotime deadline {nanotime::now() + std::chrono::seconds {30}};
+    int32_t ended_owners {};
+
+    while (ended_owners != 2 && nanotime::now() < deadline) {
+        server->Unlock();
+        coarse_sleep(std::chrono::milliseconds {1});
+        REQUIRE(server->Lock(timespan {std::chrono::seconds {10}}));
+        REQUIRE(count_ended.Call());
+        ended_owners = count_ended.GetResult();
+    }
+
+    CHECK(ended_owners == 2);
+}
+
+TEST_CASE("ScriptActionsOnACustomEntityNeedItsLock")
+{
+    bool by_event {GENERATE(false, true)};
+    CAPTURE(by_event);
+
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
+
+    refcount_ptr<Critter> cr {server->CreateCritter(get_func("TestCritter"), false).hold_ref()};
+    refcount_ptr<CustomEntity> target {server->EntityMngr.CreateCustomInnerEntity(cr, get_func("CoverageItem"), {}).hold_ref()};
+    auto score_prop {target->GetProperties()->GetRegistrar()->FindProperty("MutableScore")};
+    REQUIRE(score_prop);
+    ident_t target_id {target->GetId()};
+    auto subscribe {server->FindFunc<void, ident_t>(get_func("EntityOps::SubscribePulseOf"))};
+    REQUIRE(subscribe);
+    REQUIRE(subscribe.Call(target_id));
+
+    auto act {server->FindFunc<void, ident_t>(get_func(by_event ? "EntityOps::FirePulseOf" : "EntityOps::DestroyTarget"))};
+    REQUIRE(act);
+
+    {
+        string message {};
+        auto prev_callback {exceptions::get_callback()};
+        exceptions::set_callback([&message](string_view msg, const stack_trace::catched_data&, bool) { message = string(msg); });
+        auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+        // Any script finds the entity by its id, whoever holds the lock
+        server->RequireCurrentSyncContext()->Release();
+        CHECK_FALSE(act.Call(target_id));
+        INFO(message);
+        CHECK(message.find("Entity access without sync") != string::npos);
+    }
+
+    server->RequireCurrentSyncContext()->SyncEntity(cr);
+    REQUIRE_FALSE(target->IsDestroyed());
+    CHECK(target->GetValueAsInt(score_prop.as_ptr()) == 0);
+
+    REQUIRE(act.Call(target_id));
+    CHECK(target->IsDestroyed() == !by_event);
+
+    if (by_event) {
+        CHECK(target->GetValueAsInt(score_prop.as_ptr()) == 6);
+    }
+
+    server->CrMngr.DestroyCritter(cr);
+}
+
+TEST_CASE("ComponentAndEventHandlesKeepTheirEntity")
+{
+    bool by_event {GENERATE(false, true)};
+    bool entity_lives {GENERATE(false, true)};
+    CAPTURE(by_event, entity_lives);
+
+    ANGELSCRIPT_ENTITY_OPS_MAKE_SERVER();
+
+    // The test takes the place of the scheduler and decides when the suspended call goes on
+    function<void()> resume {};
+    auto context_mngr {GetScriptBackend(ptr<BaseEngine>(server.get()))->GetContextMngr()};
+    context_mngr->SetDelayedScheduler([&resume](timespan, function<void()> body) { resume = std::move(body); });
+    auto clear_scheduler {scope_exit([&context_mngr]() noexcept { context_mngr->SetDelayedScheduler({}); })};
+
+    refcount_ptr<Critter> cr {server->CreateCritter(get_func("TestCritter"), false).hold_ref()};
+    refcount_nptr<CustomEntity> target {server->EntityMngr.CreateCustomInnerEntity(cr, get_func("CoverageItem"), {}).hold_ref()};
+    auto registrar {target->GetProperties()->GetRegistrar()};
+    auto marker_prop {registrar->FindProperty("Marker")};
+    auto value_prop {registrar->FindProperty(by_event ? "MutableScore" : "Marker.Step")};
+    REQUIRE(marker_prop);
+    REQUIRE(value_prop);
+    target->SetValueAsInt(marker_prop.as_ptr(), 1);
+
+    int32_t base_refs {target->GetRefCount()};
+    int32_t completions {0};
+    bool completed_successfully {false};
+    auto completion {[&](bool success) {
+        completions++;
+        completed_successfully = success;
+    }};
+
+    auto hold_handle {server->FindFunc<void, ident_t>(get_func(by_event ? "EntityOps::HoldPulse" : "EntityOps::HoldMarker"))};
+    REQUIRE(hold_handle);
+    REQUIRE(hold_handle.CallWithCompletion(completion, target->GetId()));
+    REQUIRE(resume);
+    CHECK(completions == 0);
+
+    // The suspended call has no handle of the entity itself, only the one of its component or event
+    REQUIRE(target->GetRefCount() == base_refs + 1);
+
+    if (!entity_lives) {
+        server->EntityMngr.DestroyEntity(target.as_ptr());
+        REQUIRE(target->IsDestroyed());
+        REQUIRE(target->GetRefCount() == 2);
+        target.reset();
+    }
+
+    string message {};
+    auto prev_callback {exceptions::get_callback()};
+    exceptions::set_callback([&message](string_view msg, const stack_trace::catched_data&, bool) { message = string(msg); });
+    auto restore_callback {scope_exit([prev = std::move(prev_callback)]() mutable noexcept { exceptions::set_callback(std::move(prev)); })};
+
+    resume();
+    INFO(message);
+    CHECK(completions == 1);
+
+    // An event of a destroyed entity has nobody to call, while its data must not be touched
+    bool access_refused {!entity_lives && !by_event};
+    CHECK(completed_successfully == !access_refused);
+    CHECK((message.find("Access to destroyed entity") != string::npos) == access_refused);
+
+    if (entity_lives) {
+        CHECK(target->GetValueAsInt(value_prop.as_ptr()) == 6);
+        CHECK(target->GetRefCount() == base_refs);
+    }
+
+    server->CrMngr.DestroyCritter(cr);
 }
 
 FO_END_NAMESPACE

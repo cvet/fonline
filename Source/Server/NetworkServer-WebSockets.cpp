@@ -47,14 +47,7 @@ public:
     void Start();
 
 private:
-    // Busy covers one batch from the moment it is taken until it is written; Requested also remembers a dispatch
-    // that came meanwhile, so data appended after the last take is not left behind
-    enum class OutputState : uint8_t
-    {
-        Idle,
-        Busy,
-        Requested,
-    };
+    [[nodiscard]] static auto ReadPeerAddress(const asio::ip::tcp::socket::lowest_layer_type& socket) -> NetworkPeerAddress;
 
     void LogSocketOperationError(string_view operation, const std::error_code& error);
 
@@ -74,7 +67,6 @@ private:
     // Weak because backend timers belong to the endpoint io_context; a wrapper retained past the endpoint must
     // not keep the backend connection alive
     connection_weak_ptr _connection {};
-    std::atomic<OutputState> _outputState {};
 
     // Only the io thread touches these
     bool _writePending {};
@@ -93,7 +85,7 @@ public:
     NetworkServer_WebSockets(NetworkServer_WebSockets&&) noexcept = delete;
     auto operator=(const NetworkServer_WebSockets&) = delete;
     auto operator=(NetworkServer_WebSockets&&) noexcept = delete;
-    ~NetworkServer_WebSockets() override = default;
+    ~NetworkServer_WebSockets() override;
 
     void ShutdownImpl() override;
 
@@ -133,28 +125,29 @@ auto NetworkServer::StartWebSocketsServer(ptr<ServerNetworkSettings> settings, N
 
 template<bool Secured>
 NetworkServerConnection_WebSockets<Secured>::NetworkServerConnection_WebSockets(ptr<ServerNetworkSettings> settings, connection_ptr connection) :
-    NetworkServerConnection(settings),
+    NetworkServerConnection(settings, ReadPeerAddress(connection->get_raw_socket())),
     _connection {connection}
 {
     auto& raw_socket {connection->get_raw_socket()};
-
-    std::error_code endpoint_error {};
-    auto endpoint {raw_socket.remote_endpoint(endpoint_error)};
-
-    if (!endpoint_error) {
-        _host = endpoint.address().to_string();
-        _port = endpoint.port();
-    }
-    else {
-        _host = "Unknown";
-        _port = 0;
-    }
 
     if (settings->Network.DisableTcpNagle) {
         std::error_code no_delay_error {};
         raw_socket.set_option(asio::ip::tcp::no_delay(true), no_delay_error);
         LogSocketOperationError("set TCP_NODELAY", no_delay_error);
     }
+}
+
+template<bool Secured>
+auto NetworkServerConnection_WebSockets<Secured>::ReadPeerAddress(const asio::ip::tcp::socket::lowest_layer_type& socket) -> NetworkPeerAddress
+{
+    std::error_code endpoint_error {};
+    auto endpoint {socket.remote_endpoint(endpoint_error)};
+
+    if (endpoint_error) {
+        return {.Host = "Unknown"};
+    }
+
+    return {.Host = string {endpoint.address().to_string()}, .Port = endpoint.port()};
 }
 
 template<bool Secured>
@@ -319,7 +312,7 @@ void NetworkServerConnection_WebSockets<Secured>::OnHttp(const websocketpp::conn
 template<bool Secured>
 void NetworkServerConnection_WebSockets<Secured>::DispatchImpl()
 {
-    if (_outputState.exchange(OutputState::Requested) == OutputState::Idle) {
+    if (StartOutput()) {
         SendNextBatch();
     }
 }
@@ -333,22 +326,13 @@ void NetworkServerConnection_WebSockets<Secured>::DisconnectImpl()
 template<bool Secured>
 void NetworkServerConnection_WebSockets<Secured>::SendNextBatch()
 {
-    auto output_guard {scope_fail([this]() noexcept { _outputState = OutputState::Idle; })};
+    auto batch {TakeOutput()};
 
-    while (true) {
-        _outputState = OutputState::Busy;
-        vector<uint8_t> batch {SendCallback()};
+    if (!batch.empty()) {
+        // A failed take has stopped the output itself, and a second stop would take it from the next writer
+        auto output_guard {scope_fail([this]() noexcept { StopOutput(); })};
 
-        if (!batch.empty()) {
-            EnqueueBatch(std::move(batch));
-            return;
-        }
-
-        OutputState expected {OutputState::Busy};
-
-        if (_outputState.compare_exchange_strong(expected, OutputState::Idle)) {
-            return;
-        }
+        EnqueueBatch(std::move(batch));
     }
 }
 
@@ -453,12 +437,32 @@ NetworkServer_WebSockets<Secured>::NetworkServer_WebSockets(ptr<ServerNetworkSet
 }
 
 template<bool Secured>
+NetworkServer_WebSockets<Secured>::~NetworkServer_WebSockets()
+{
+    // The thread works with the fields of the server, so a server that nobody has shut down stops it here
+    safe_call([this] {
+        if (_runThread.joinable()) {
+            _server.stop();
+            _runThread.join();
+        }
+    });
+}
+
+template<bool Secured>
 void NetworkServer_WebSockets<Secured>::ShutdownImpl()
 {
     FO_TRACE_ZONE(Network);
 
     _server.stop();
     _runThread.join();
+
+    // The object lives on with its context as long as its owner needs it, while its port is free from here
+    websocketpp::lib::error_code close_error {};
+    _server.stop_listening(close_error);
+
+    if (close_error) {
+        logging::write(logging::type::warning, "WebSocket listener close failed: {}", GetAsioErrorText(close_error));
+    }
 }
 
 template<bool Secured>

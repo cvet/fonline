@@ -109,8 +109,8 @@ public:
 
     struct DispatcherHooks
     {
-        function<void(refcount_ptr<Entity> entity, uint32_t event_id, timespan delay)> Schedule {};
-        function<void(uint32_t event_id)> Cancel {};
+        FO_LTA_NO_SCRIPTS FO_LTA_ANY_THREAD function<void(refcount_ptr<Entity> entity, uint32_t event_id, timespan delay)> Schedule {};
+        FO_LTA_NO_SCRIPTS function<void(uint32_t event_id)> Cancel {};
     };
 
     explicit TimeEventManager(ptr<BaseEngine> engine);
@@ -120,6 +120,8 @@ public:
     auto operator=(TimeEventManager&&) noexcept = delete;
     ~TimeEventManager() = default;
 
+    [[nodiscard]] auto HasTimeEvents(ptr<const Entity> entity) const noexcept -> bool;
+    [[nodiscard]] auto GetTimeEvents(ptr<const Entity> entity) const -> Entity::TimeEventList;
     [[nodiscard]] auto CountTimeEvent(ptr<Entity> entity, ScriptFuncName func_name, uint32_t id, bool exclude_executing = false) const -> size_t;
     [[nodiscard]] auto GetDiagnostics() const -> Diagnostics;
     [[nodiscard]] static auto GetTimeEventFuncAlternativeCount() noexcept -> size_t;
@@ -133,28 +135,37 @@ public:
     void ReserveTimeEventIds(uint32_t last_event_id);
     void ModifyTimeEvent(ptr<Entity> entity, ScriptFuncName func_name, uint32_t id, optional<timespan> repeat, optional<vector<any_t>> data);
     void StopTimeEvent(ptr<Entity> entity, ScriptFuncName func_name, uint32_t id);
-    void ProcessTimeEvents();
+    // Polling for a side with one thread; the server runs each event as a job under the lock of its entity
+    FO_LTA_RUNS_SCRIPTS FO_LTA_WORLD_LOCKED void ProcessTimeEvents();
     void ClearTimeEvents();
     void CancelAllForEntity(ptr<Entity> entity) noexcept;
     auto CollectReadyTimeEvents(optional<timespan>& time_until_next) -> vector<ReadyTimeEvent>;
-    auto FireAndAdvance(ptr<Entity> entity, uint32_t event_id) -> optional<timespan>;
+    FO_LTA_RUNS_SCRIPTS auto FireAndAdvance(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity, uint32_t event_id) -> optional<timespan>;
     auto CaptureSerializableTimeEvents() const -> TimeEventCapture;
 
 private:
-    void FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
-    void PostFireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
+    struct EntityTimeEvents
+    {
+        refcount_ptr<Entity> Owner;
+        Entity::TimeEventList Events {};
+    };
+
+    nptr<Entity::TimeEventList> FindTimeEvents(ptr<const Entity> entity) noexcept FO_TSA_REQUIRES(_timeEventLocker);
+    nptr<const Entity::TimeEventList> FindTimeEvents(ptr<const Entity> entity) const noexcept FO_TSA_REQUIRES(_timeEventLocker);
+    auto TakeOwners() const -> vector<refcount_ptr<Entity>>;
+    FO_LTA_RUNS_SCRIPTS void FireTimeEvent(ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
+    void PostFireTimeEvent(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity, shared_ptr<Entity::TimeEventData> te);
     auto StartTimeEventWithId(ptr<Entity> entity, Entity::TimeEventData::FuncType func, optional<uint32_t> restored_id, timespan delay, timespan repeat, vector<any_t> data) -> uint32_t;
-    void AddEntityTimeEventPolling(ptr<Entity> entity);
-    void RemoveEntityTimeEventPolling(ptr<Entity> entity);
-    void ProcessEntityTimeEvents(ptr<Entity> entity);
-    void NotifySchedule(ptr<Entity> entity, uint32_t event_id, timespan delay);
+    FO_LTA_RUNS_SCRIPTS void ProcessEntityTimeEvents(ptr<Entity> entity);
+    void NotifySchedule(FO_LTA_ACCEPTS_DESTROYED ptr<Entity> entity, uint32_t event_id, timespan delay);
     void NotifyCancel(uint32_t event_id);
-    auto ResolveTimeEventFunc(ptr<const Entity> entity, hstring func_name, size_t alternative) const -> optional<Entity::TimeEventData::FuncType>;
+    auto ResolveTimeEventFunc(FO_LTA_ACCEPTS_DESTROYED ptr<const Entity> entity, hstring func_name, size_t alternative) const -> optional<Entity::TimeEventData::FuncType>;
     static auto TimeEventDeadline(nanotime now, timespan delay) -> nanotime;
 
     ptr<BaseEngine> _engine;
     mutable recursive_mutex _timeEventLocker {};
-    unordered_set<refcount_ptr<Entity>> _timeEventEntities FO_TSA_GUARDED_BY(_timeEventLocker) {};
+    // By the address of the owner. An entity has a record only while it has events, so an entity without them is not kept alive
+    unordered_map<const void*, EntityTimeEvents> _timeEvents FO_TSA_GUARDED_BY(_timeEventLocker) {};
     std::atomic_uint32_t _timeEventCounter {};
     DispatcherHooks _dispatcher {};
     std::atomic_bool _dispatcherPaused {};

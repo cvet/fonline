@@ -92,11 +92,14 @@ private:
 
     static void AngelScriptLine(AngelScript::asIScriptContext* raw_ctx, void* param)
     {
-        FO_VERIFY_AND_THROW(raw_ctx != nullptr, "Missing script execution context");
-        auto ctx {make_ptr(raw_ctx)};
-        auto debugger {cast_from_void<DebuggerEndpointServer::Impl*>(param)};
-        FO_VERIFY_AND_THROW(debugger, "Missing debugger line callback user data");
-        debugger->ProcessLine(ctx);
+        // An exception would leave the library in the middle of a script, whose context would stay the active one of the thread
+        safe_call([raw_ctx, param] {
+            FO_VERIFY_AND_THROW(raw_ctx != nullptr, "Missing script execution context");
+            auto ctx {make_ptr(raw_ctx)};
+            auto debugger {cast_from_void<DebuggerEndpointServer::Impl*>(param)};
+            FO_VERIFY_AND_THROW(debugger, "Missing debugger line callback user data");
+            debugger->ProcessLine(ctx);
+        });
     }
 
     string _endpoint {};
@@ -110,8 +113,8 @@ private:
     std::atomic_bool _pauseStartPending {false};
     std::atomic_bool _singleStepRequested {false};
     std::atomic<DebuggerStepMode> _singleStepMode {DebuggerStepMode::In};
-    nptr<AngelScript::asIScriptContext> _pausedContext {};
-    nptr<AngelScript::asIScriptContext> _pausedRootContext {};
+    std::atomic<const AngelScript::asIScriptContext*> _pausedContext {}; // Both are only compared, so nothing has to keep the contexts
+    std::atomic<const AngelScript::asIScriptContext*> _pausedRootContext {};
     std::atomic_bool _clientConnected {false};
     std::atomic_bool _hasAnyBreakpoints {false};
     std::atomic_bool _stopped {false};
@@ -191,6 +194,9 @@ DebuggerEndpointServer::Impl::Impl(ptr<const AngelScriptBackend> backend)
         throw std::runtime_error("Can't listen AngelScript debugger tcp endpoint in configured port range");
     }
 
+    // An endpoint whose constructor fails gets no destructor, so the thread that runs already is stopped here
+    auto stop_on_fail {scope_fail([this]() noexcept { Stop(); })};
+
     _thread = run_thread("Debugger", [this]() { this->Run(); });
     _discovery = run_thread("DebuggerDiscovery", [this]() { this->RunDiscoveryResponder(); });
 }
@@ -262,18 +268,14 @@ void DebuggerEndpointServer::Impl::SetupContext(ptr<AngelScript::asIScriptContex
         ctx_ext->StepState = safe_alloc::make_shared<DebuggerStepState>();
     }
     else if (reason == AngelScriptContextSetupReason::Request) {
-        if (ctx_ext->Parent) {
-            auto parent_ctx_ext {GetAngelScriptContextData(ctx_ext->Parent)};
-            FO_VERIFY_AND_THROW(parent_ctx_ext, "Parent context extended data is null");
-
+        // A context that AngelScript runs on its own has no step to pass on
+        if (auto parent_ctx_ext {GetAngelScriptContextData(ctx_ext->Parent)}) {
             ctx_ext->StepState->Mode = parent_ctx_ext->StepState->Mode == DebuggerStepMode::In ? DebuggerStepMode::In : DebuggerStepMode::None;
         }
     }
     else if (reason == AngelScriptContextSetupReason::Return) {
-        if (ctx_ext->Parent) {
-            auto parent_ctx_ext {GetAngelScriptContextData(ctx_ext->Parent)};
-            FO_VERIFY_AND_THROW(parent_ctx_ext, "Parent context extended data is null");
-
+        // The step goes back to the caller, which a call that was suspended no longer has: a step in it ends with the call
+        if (auto parent_ctx_ext {GetAngelScriptContextData(ctx_ext->Parent)}) {
             if (ctx_ext->StepState->Mode == DebuggerStepMode::None) {
                 parent_ctx_ext->StepState->Mode = parent_ctx_ext->StepState->Mode == DebuggerStepMode::Out ? DebuggerStepMode::Out : DebuggerStepMode::None;
             }
@@ -404,8 +406,8 @@ void DebuggerEndpointServer::Impl::ProcessLine(ptr<AngelScript::asIScriptContext
         step_state->BreakpointSourcePath = source_path;
         step_state->BreakpointSourceLine = source_line;
 
-        _pausedContext = ctx;
-        _pausedRootContext = ctx_ext->Root;
+        _pausedContext = ctx.get();
+        _pausedRootContext = ctx_ext->Root.get();
 
         capture_stack_trace(source_path, source_line, get_function_name());
         emit_stopped("pause", "", source_path, source_line, get_function_name());
@@ -424,8 +426,8 @@ void DebuggerEndpointServer::Impl::ProcessLine(ptr<AngelScript::asIScriptContext
             step_state->BreakpointSourcePath = source_path;
             step_state->BreakpointSourceLine = source_line;
 
-            _pausedContext = ctx;
-            _pausedRootContext = ctx_ext->Root;
+            _pausedContext = ctx.get();
+            _pausedRootContext = ctx_ext->Root.get();
 
             capture_stack_trace(source_path, source_line, get_function_name());
             emit_stopped("breakpoint", "", source_path, source_line, get_function_name());
@@ -448,10 +450,10 @@ void DebuggerEndpointServer::Impl::ProcessLine(ptr<AngelScript::asIScriptContext
         bool can_consume {false};
 
         if (pending_mode == DebuggerStepMode::In) {
-            can_consume = _pausedContext == ctx || _pausedRootContext == ctx_ext->Root;
+            can_consume = _pausedContext.load() == ctx.get() || _pausedRootContext.load() == ctx_ext->Root.get();
         }
         else {
-            can_consume = _pausedContext == ctx;
+            can_consume = _pausedContext.load() == ctx.get();
         }
 
         if (can_consume) {
@@ -502,8 +504,8 @@ void DebuggerEndpointServer::Impl::ProcessLine(ptr<AngelScript::asIScriptContext
             step_state->BreakpointSourceLine = source_line;
             step_state->BaseSourcePath.reset();
 
-            _pausedContext = ctx;
-            _pausedRootContext = ctx_ext->Root;
+            _pausedContext = ctx.get();
+            _pausedRootContext = ctx_ext->Root.get();
             _pauseStartPending = false;
             _paused = true;
 
@@ -542,10 +544,7 @@ void DebuggerEndpointServer::Impl::Stop() noexcept
 {
     FO_TRACE_ZONE(Network);
 
-    if (_stopped.exchange(true)) {
-        return;
-    }
-
+    _stopped = true;
     _paused = false;
     _pauseStartPending = false;
     _singleStepRequested = false;

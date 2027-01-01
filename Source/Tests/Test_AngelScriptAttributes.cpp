@@ -1013,6 +1013,28 @@ void StoreGetter()
 }
 )"};
 
+    static constexpr string_view PropertyDelegatesScript {R"(
+class Owner
+{
+    [[PropertyGetter]]
+    int OnGet(int entity)
+    {
+        return entity;
+    }
+
+    [[PropertySetter]]
+    void OnSet(int entity)
+    {
+    }
+
+    void Register()
+    {
+        GetDummyPropertyApi().SetPropertyGetter(1, OnGet);
+        GetDummyPropertyApi().AddPropertySetter(1, OnSet);
+    }
+}
+)"};
+
     static constexpr string_view PropertySetterPositiveScript {R"(
 [[PropertySetter]]
 void OnSet(int entity)
@@ -2216,6 +2238,27 @@ void TakesIntPlease(int? value)
         CHECK(!event_error.empty());
         CHECK(event_error.find("Functions passed to property setter API (AddPropertySetter) must be marked [[PropertySetter]]") != string::npos);
         CHECK(event_error.find("void OnSet(int)") != string::npos);
+    }
+
+    SECTION("RejectsDelegatesForPropertyCallbacks")
+    {
+        auto parsed {ParseScript("AttributesPropertyDelegates.fos", PropertyDelegatesScript)};
+        REQUIRE(parsed.Errors.empty());
+
+        ScriptMessages messages {};
+        auto engine_holder {MakeEngine(messages)};
+        ptr<asIScriptEngine> engine {engine_holder.get()};
+        RegisterDummyPropertyApi(engine);
+
+        auto mod {BuildModule(engine, "AttrPropertyDelegates", parsed.Source, messages)};
+        string bind_error {BindFunctionAttributeRecords(mod, parsed.Records)};
+        INFO(bind_error);
+        REQUIRE(bind_error.empty());
+
+        string event_error {ValidateEventSubscriptions(mod)};
+        INFO(event_error);
+        CHECK(event_error.find("Delegates cannot be passed to property getter APIs (SetPropertyGetter), 'int Owner::OnGet(int)'") != string::npos);
+        CHECK(event_error.find("Delegates cannot be passed to property setter API (AddPropertySetter), 'void Owner::OnSet(int)'") != string::npos);
     }
 
     SECTION("RejectsDirectCallsToPropertySetterFunctions")

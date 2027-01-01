@@ -16,13 +16,15 @@ FO_BEGIN_NAMESPACE
 void ClientStartupSettingsHook(GlobalSettings& settings, int32_t client_index, bool embedded);
 FO_END_NAMESPACE
 
+// Used by the main thread alone, in its frames through the pointer below. It is a local object of main, because Windows
+// and macOS destroy a thread-local one at every exit, together with a server that still runs
 struct ServerHeadlessAppData
 {
     refcount_nptr<ServerEngine> Server {};
     vector<unique_ptr<GlobalSettings>> ClientSettings {};
     vector<refcount_ptr<ClientEngine>> Clients {};
 };
-FO_GLOBAL_DATA(ServerHeadlessAppData, Data);
+static thread_local nptr<ServerHeadlessAppData> Data {};
 
 static void ServerWithClientsEntry() noexcept;
 static auto GetServer() -> ptr<ServerEngine>;
@@ -37,6 +39,9 @@ int main(int argc, char** argv)
     ProgramArgs program_args {numeric_cast<int32_t>(argc), argv};
     CommandLineArgs args {program_args.GetArgs()};
 #endif
+
+    ServerHeadlessAppData data {};
+    Data = &data;
 
     try {
         InitApp(args, AppInitFlags::PrebakeResources);

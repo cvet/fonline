@@ -1589,7 +1589,7 @@ internal static partial class Native
 
     // An array property of fixed-size values crosses as raw bytes: the native side copies the elements straight
     // into the list's storage, with no per-element boxing or managed call. A list that fits the stack buffer
-    // costs one crossing; a longer one is read again into storage sized from the first answer
+    // costs one crossing; a longer one is read again into storage sized from the last answer
     internal static List<T> GetPropertyList<T>(IntPtr entityPtr, int propIndex)
         where T : unmanaged
     {
@@ -1613,20 +1613,24 @@ internal static partial class Native
             return list;
         }
 
-        int secondSize;
-        ThrowNativeError(GetPropertyArrayInternal(BoundBackend,
-                                                  entityPtr,
-                                                  propIndex,
-                                                  ref MemoryMarshal.GetReference(items),
-                                                  items.Length,
-                                                  elementSize,
-                                                  out secondSize));
-        Invariant.Verify(secondSize == size,
-                         "Array property must keep its size between two reads under one cover",
-                         propIndex,
-                         size,
-                         secondSize);
-        return list;
+        // Nothing is copied into storage that is too small. Any thread may read and write the properties of the engine,
+        // so such a list can get longer or shorter between two crossings
+        while (true) {
+            ThrowNativeError(GetPropertyArrayInternal(BoundBackend,
+                                                      entityPtr,
+                                                      propIndex,
+                                                      ref MemoryMarshal.GetReference(items),
+                                                      items.Length,
+                                                      elementSize,
+                                                      out size));
+            CollectionsMarshal.SetCount(list, size / elementSize);
+
+            if (size <= items.Length) {
+                return list;
+            }
+
+            items = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(list));
+        }
     }
 
     internal static void SetPropertyList<T>(IntPtr entityPtr, int propIndex, List<T> value)

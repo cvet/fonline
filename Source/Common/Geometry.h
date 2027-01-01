@@ -180,7 +180,7 @@ namespace GeometryHelper
     auto GetHexAxialCoord(ipos32 raw_hex) -> ipos32;
     auto GetHexPosCoord(ipos32 pos, nptr<ipos32> hex_offset = nullptr) -> ipos32;
     auto NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size) -> bool;
-    auto NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, const function<bool(mpos)>& is_movable) -> bool;
+    auto NormalizeHexOffset(mpos& hex, ipos16& hex_offset, msize map_size, FO_LTA_NO_SCRIPTS const function<bool(mpos)>& is_movable) -> bool;
     auto ClampHexOffset(mpos hex, ipos32 hex_offset) -> ipos16;
     auto GetHexOffset(mpos from_hex, mpos to_hex) -> ipos32;
     auto GetHexOffset(ipos32 from_raw_hex, ipos32 to_raw_hex) -> ipos32;
@@ -208,7 +208,7 @@ namespace GeometryHelper
     void MoveHexByDirUnsafe(ipos32& hex, mdir dir) noexcept;
     auto MoveHexAroundAway(mpos& hex, int32_t index, msize map_size) -> bool;
     void MoveHexAroundAwayUnsafe(ipos32& hex, int32_t index);
-    void ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex, msize map_size, const function<void(mpos)>& callback);
+    void ForEachMultihexLines(const_span<uint8_t> dir_line, mpos hex, msize map_size, FO_LTA_NO_SCRIPTS const function<void(mpos)>& callback);
 }
 
 FO_END_NAMESPACE

@@ -56,7 +56,7 @@ NetworkClientConnection_Interthread::NetworkClientConnection_Interthread(ptr<Cli
     _interthreadState = safe_alloc::make_shared<NetworkClientInterthreadState>();
     auto state {_interthreadState};
 
-    _interthreadSend = (*listener)([state](const_span<uint8_t> buf) mutable FO_DEFERRED {
+    _interthreadSend = (*listener)({.Receive = [state](const_span<uint8_t> buf) mutable FO_DEFERRED {
         if (!state->Alive.load()) {
             return;
         }
@@ -69,7 +69,7 @@ NetworkClientConnection_Interthread::NetworkClientConnection_Interthread(ptr<Cli
         else {
             state->RequestDisconnect = true;
         }
-    });
+    }});
 
     logging::write("Connected to server via interthread communication");
 

@@ -33,11 +33,11 @@ public:
     auto operator=(CritterManager&&) noexcept = delete;
     ~CritterManager() = default;
 
-    auto CreateCritterOnMap(hstring proto_id, nptr<const Properties> props, ptr<Map> map, mpos hex, mdir dir) -> ptr<Critter>;
-    void DestroyCritter(ptr<Critter> cr);
-    void DestroyInventory(ptr<Critter> cr);
-    auto AddItemToCritter(ptr<Critter> cr, ptr<Item> item, bool send) -> ptr<Item>;
-    void RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool send);
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto CreateCritterOnMap(hstring proto_id, nptr<const Properties> props, ptr<Map> map, mpos hex, mdir dir) -> ptr<Critter>;
+    FO_LTA_RUNS_SCRIPTS void DestroyCritter(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr);
+    FO_LTA_RUNS_SCRIPTS void DestroyInventory(FO_LTA_OWNS_DESTRUCTION ptr<Critter> cr);
+    FO_LTA_RUNS_SCRIPTS FO_LTA_PROVIDES_COVER auto AddItemToCritter(ptr<Critter> cr, FO_LTA_REQUIRES_COVER ptr<Item> item, bool send) -> ptr<Item>;
+    FO_LTA_RUNS_SCRIPTS void RemoveItemFromCritter(ptr<Critter> cr, ptr<Item> item, bool send);
 
 private:
     ptr<ServerEngine> _engine;

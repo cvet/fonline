@@ -202,7 +202,7 @@ def test_parse_export_method_signature_reads_upward_accessor_markers(monkeypatch
 
     with pytest.raises(AssertionError):
         _codegen.parse_export_method_signature(
-            "FO_SCRIPT_API FO_PROVIDES_COVER FO_RETURNS_ANCESTOR nptr<Map> Server_Critter_GetMap(ptr<Critter> self)",
+            "FO_SCRIPT_API FO_LTA_PROVIDES_COVER FO_RETURNS_ANCESTOR nptr<Map> Server_Critter_GetMap(ptr<Critter> self)",
             {"void", "Critter", "Map"},
             ["Critter", "Map"],
         )

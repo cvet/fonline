@@ -108,6 +108,9 @@ void DynamicRefTypeInstance::SetValue(ptr<const Property> prop, PropertyRawData&
     FO_VERIFY_AND_THROW(prop->GetRegistrar() == _registrar, "Dynamic ref-type property belongs to a different registrar", prop->GetName(), prop->GetRegistrar()->GetTypeName(), _registrar->GetTypeName());
     FO_VERIFY_AND_THROW(_props, "Missing required properties");
 
+    // The fields belong to no entity, so nothing may be destroyed in between
+    WorldChangeBan change_ban {};
+
     GetProps()->SetValue(prop, prop_data);
     _cachedRawDataDirty = true;
 }
@@ -373,7 +376,7 @@ auto ScriptSystem::ValidateArgs(ptr<const ScriptFuncDesc> func, const_span<size_
     return true;
 }
 
-auto ScriptSystem::FindFunc(hstring func_name, const_span<size_t> arg_types) noexcept -> nptr<ScriptFuncDesc>
+auto ScriptSystem::FindFunc(hstring func_name, const_span<size_t> arg_types) noexcept -> nptr<const ScriptFuncDesc>
 {
     auto range {_globalFuncMap.equal_range(func_name)};
 
@@ -386,7 +389,7 @@ auto ScriptSystem::FindFunc(hstring func_name, const_span<size_t> arg_types) noe
     return nullptr;
 }
 
-auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types) noexcept -> nptr<ScriptFuncDesc>
+auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types) noexcept -> nptr<const ScriptFuncDesc>
 {
     auto range {_globalFuncMap.equal_range(func_name)};
 
@@ -414,12 +417,12 @@ auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_t
     return nullptr;
 }
 
-auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types, const ComplexTypeDesc& ret_type) noexcept -> nptr<ScriptFuncDesc>
+auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_types, const ComplexTypeDesc& ret_type) noexcept -> nptr<const ScriptFuncDesc>
 {
     auto range {_globalFuncMap.equal_range(func_name)};
 
     for (auto it {range.first}; it != range.second; ++it) {
-        ptr<ScriptFuncDesc> func {it->second};
+        ptr<const ScriptFuncDesc> func {it->second};
 
         if (!func->Call || func->Ret.Kind == ComplexTypeKind::None || !AreComplexScriptTypesCompatible(func->Ret, ret_type) || func->Args.size() != arg_types.size()) {
             continue;
@@ -442,9 +445,9 @@ auto ScriptSystem::FindFunc(hstring func_name, span<const ComplexTypeDesc> arg_t
     return nullptr;
 }
 
-auto ScriptSystem::FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<ScriptFuncDesc>>
+auto ScriptSystem::FindFuncCandidates(hstring func_name) noexcept -> vector<ptr<const ScriptFuncDesc>>
 {
-    vector<ptr<ScriptFuncDesc>> result {};
+    vector<ptr<const ScriptFuncDesc>> result {};
     auto range {_globalFuncMap.equal_range(func_name)};
 
     for (auto it {range.first}; it != range.second; ++it) {
@@ -487,7 +490,7 @@ auto ScriptSystem::CheckFunc(hstring func_name, const ComplexTypeDesc& callback_
     return false;
 }
 
-void ScriptSystem::AddGlobalScriptFunc(ptr<ScriptFuncDesc> func)
+void ScriptSystem::AddGlobalScriptFunc(ptr<const ScriptFuncDesc> func)
 {
     FO_VERIFY_AND_THROW(func->Name, "Script function descriptor has no name");
 

@@ -114,7 +114,10 @@ auto TextPack::GetStr(TextPackKey key) const -> string_view
         return entries.front().second;
     }
 
-    return entries[_randomGenerator.next_below(numeric_cast<uint32_t>(entries.size()))].second;
+    // A pack is shared by all threads, so each of them draws from a generator of its own
+    static thread_local random_generator variant_generator {};
+
+    return entries[variant_generator.next_below(numeric_cast<uint32_t>(entries.size()))].second;
 }
 
 auto TextPack::GetStr(TextPackKey key, size_t text_index) const -> string_view

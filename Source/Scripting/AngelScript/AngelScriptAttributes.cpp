@@ -127,6 +127,7 @@ struct CallbackAttributeRule
     string_view UsageName {};
     string_view MethodName {};
     string_view ObjectTypeSuffix {};
+    bool RefusesDelegates {};
 };
 
 struct ScriptBytecodeLocation
@@ -170,15 +171,15 @@ static auto IsDirectCallBlockingAttribute(string_view base_name, nptr<const vect
 }
 
 static constexpr array CALLBACK_ATTRIBUTE_RULES {
-    CallbackAttributeRule {.AttributeName = "Event", .UsageName = "Subscribe/Unsubscribe", .MethodName = "Subscribe", .ObjectTypeSuffix = "Event"},
-    CallbackAttributeRule {.AttributeName = "Event", .UsageName = "Subscribe/Unsubscribe", .MethodName = "Unsubscribe", .ObjectTypeSuffix = "Event"},
-    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "StartTimeEvent", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "StopTimeEvent", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "CountTimeEvent", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "RepeatTimeEvent", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "SetTimeEventData", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "PropertyGetter", .UsageName = "property getter APIs (SetPropertyGetter)", .MethodName = "SetPropertyGetter", .ObjectTypeSuffix = {}},
-    CallbackAttributeRule {.AttributeName = "PropertySetter", .UsageName = "property setter API (AddPropertySetter)", .MethodName = "AddPropertySetter", .ObjectTypeSuffix = {}},
+    CallbackAttributeRule {.AttributeName = "Event", .UsageName = "Subscribe/Unsubscribe", .MethodName = "Subscribe", .ObjectTypeSuffix = "Event", .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "Event", .UsageName = "Subscribe/Unsubscribe", .MethodName = "Unsubscribe", .ObjectTypeSuffix = "Event", .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "StartTimeEvent", .ObjectTypeSuffix = {}, .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "StopTimeEvent", .ObjectTypeSuffix = {}, .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "CountTimeEvent", .ObjectTypeSuffix = {}, .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "RepeatTimeEvent", .ObjectTypeSuffix = {}, .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "TimeEvent", .UsageName = "time-event APIs (StartTimeEvent, StopTimeEvent, CountTimeEvent, RepeatTimeEvent, SetTimeEventData)", .MethodName = "SetTimeEventData", .ObjectTypeSuffix = {}, .RefusesDelegates = false},
+    CallbackAttributeRule {.AttributeName = "PropertyGetter", .UsageName = "property getter APIs (SetPropertyGetter)", .MethodName = "SetPropertyGetter", .ObjectTypeSuffix = {}, .RefusesDelegates = true},
+    CallbackAttributeRule {.AttributeName = "PropertySetter", .UsageName = "property setter API (AddPropertySetter)", .MethodName = "AddPropertySetter", .ObjectTypeSuffix = {}, .RefusesDelegates = true},
 };
 
 static auto IsWhitespaceLexem(const Preprocessor::Lexem& lex) noexcept -> bool
@@ -1520,6 +1521,19 @@ static auto MakeMissingCallbackAttributeError(ptr<const AngelScript::asIScriptFu
     return message;
 }
 
+static auto MakeDelegateCallbackError(ptr<const AngelScript::asIScriptFunction> caller, ptr<const AngelScript::asIScriptFunction> callback, const optional<ScriptBytecodeLocation>& location, const CallbackAttributeRule& rule, nptr<const Preprocessor::LineNumberTranslator> lnt) -> string
+{
+    string callback_decl {GetAttributesFunctionDeclarationString(callback)};
+    string caller_decl {GetAttributesFunctionDeclarationString(caller)};
+    string message {strex("Delegates cannot be passed to {}, '{}' is bound to an object in script function '{}'", rule.UsageName, callback_decl, caller_decl).str()};
+
+    if (location.has_value()) {
+        return strex("{}: error : {}", FormatUsageErrorLocation(*location, lnt), message).str();
+    }
+
+    return message;
+}
+
 auto ValidateEventSubscriptions(ptr<AngelScript::asIScriptModule> mod, nptr<const Preprocessor::LineNumberTranslator> lnt) -> string
 {
     FO_TRACE_ZONE(Script);
@@ -1600,7 +1614,11 @@ auto ValidateEventSubscriptions(ptr<AngelScript::asIScriptModule> mod, nptr<cons
                     auto usage_rule {FindCallbackAttributeRuleByUsage(target)};
 
                     if (usage_rule && same_line) {
-                        if (usage_rule->AttributeName == "Event") {
+                        if (pending.WrappedInDelegate && usage_rule->RefusesDelegates) {
+                            append_error(MakeDelegateCallbackError(caller, pending.Target, pending.Location, *usage_rule, lnt));
+                            clear_pending();
+                        }
+                        else if (usage_rule->AttributeName == "Event") {
                             if (auto restricted_rule {FindCallbackAttributeRuleByAttribute(pending.Target)}) {
                                 if (restricted_rule->AttributeName == usage_rule->AttributeName) {
                                     clear_pending();

@@ -18,14 +18,11 @@ Critter::Critter(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoCritter> p
     EntityWithProto(proto),
     CritterProperties(*GetInitRef())
 {
-    FO_VALIDATE_ENTITY(NONE);
     SetEntityLock(&_ownedLock);
 }
 
 Critter::~Critter()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     FO_VERIFY_AND_CONTINUE(!_player.load(std::memory_order_relaxed), "Server critter still has player during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_invItems.empty(), "Server critter has inventory items during destruction", GetId(), _invItems.size());
     FO_VERIFY_AND_CONTINUE(_attachedCritters.empty(), "Server critter has attached critters during destruction", GetId(), _attachedCritters.size());
@@ -41,19 +38,8 @@ Critter::~Critter()
 
 void Critter::ClearAllAssociations() noexcept
 {
-    FO_VALIDATE_ENTITY(NONE);
-
-    // The player link is the only owning one here; the rest borrow entities the entity manager owns
-    nptr<Player> player {};
-
-    {
-        scoped_lock locker {_playerLinkLocker};
-
-        player = nptr<Player> {_player.exchange(nullptr, std::memory_order_acq_rel)};
-    }
-
-    if (player) {
-        player->Release();
+    if (nptr<Player> player {_player.load(std::memory_order_acquire)}) {
+        UnlinkPlayer(player);
     }
 
     _invItems.clear();
@@ -69,64 +55,54 @@ void Critter::ClearAllAssociations() noexcept
 
 auto Critter::GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _offMapGroup;
 }
 
 void Critter::LockMapTransfers() noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     _lockMapTransfers++;
+    _mapTransfersLockRevision++;
 }
 
 void Critter::UnlockMapTransfers() noexcept
 {
-    // NOT NOT_DESTROYED: teardown events may destroy this ref-held critter before scope_exit balances the counter.
+    // Teardown events may destroy this ref-held critter before scope_exit balances the counter.
     // The destructor requires _lockMapTransfers == 0
-    FO_VALIDATE_ENTITY(LOCKED);
     _lockMapTransfers--;
 }
 
 auto Critter::HasPlayer() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(NONE);
     return _player.load(std::memory_order_acquire) != nullptr;
 }
 
 auto Critter::GetPlayer() const noexcept -> nptr<const Player>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return nptr<const Player>(_player.load(std::memory_order_acquire));
 }
 
 auto Critter::GetPlayer() noexcept -> nptr<Player>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return nptr<Player>(_player.load(std::memory_order_acquire));
 }
 
 auto Critter::GetVisibleItems() const noexcept -> const unordered_set<ident_t>&
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _visibleItems;
 }
 
 auto Critter::IsSeeItem(ident_t item_id) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _visibleItems.contains(item_id);
 }
 
 auto Critter::IsMoving() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !!_moving;
 }
 
 auto Critter::HasMovementObservers() -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     // Include the controlling player even when its predicted route needs no echo
     if (HasPlayer() || std::ranges::any_of(_visibleCrWhoSeeMe, [](ptr<Critter> viewer) { return viewer->HasPlayer(); })) {
         return true;
@@ -137,56 +113,46 @@ auto Critter::HasMovementObservers() -> bool
 
 auto Critter::GetMovingRevision() const noexcept -> uint64_t
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _movingRevision;
 }
 
 auto Critter::GetLastMovingRevision() const noexcept -> uint64_t
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _lastMovingRevision;
 }
 
 auto Critter::GetMoving() const noexcept -> nptr<const MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving;
 }
 
 auto Critter::GetMoving() noexcept -> nptr<MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving;
 }
 
 auto Critter::GetMovingContext() const noexcept -> nptr<const MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving ? nptr<const MovingContext> {_moving} : nptr<const MovingContext> {_lastMoving};
 }
 
 auto Critter::GetMovingContext() noexcept -> nptr<MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving ? nptr<MovingContext> {_moving} : nptr<MovingContext> {_lastMoving};
 }
 
 auto Critter::GetMovingState() const noexcept -> MovingState
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving ? MovingState::InProgress : (_lastMoving ? _lastMoving->GetCompleteReason() : MovingState::Success);
 }
 
 auto Critter::GetReservedMoveDestination() const noexcept -> optional<mpos>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _reservedMoveDestination;
 }
 
 auto Critter::GetMoveDestinations() const -> small_vector<mpos, 2>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     small_vector<mpos, 2> hexes {};
 
     if (_moving) {
@@ -203,8 +169,6 @@ auto Critter::GetMoveDestinations() const -> small_vector<mpos, 2>
 // running out on its own: no plan since, no stop, no script plan in between
 auto Critter::GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (_moving || !_lastMoving || _playerMovingRevision == 0 || _lastMovingRevision != _playerMovingRevision) {
         return {};
     }
@@ -219,15 +183,12 @@ auto Critter::GetFinishedPlayerMoving() noexcept -> nptr<MovingContext>
 // has moved or stopped the critter since that ran out
 auto Critter::GetMovingOrFinished() noexcept -> nptr<MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _moving ? nptr<MovingContext> {_moving} : GetFinishedPlayerMoving();
 }
 
 // The plan the controlling player started under this number, while the critter still walks it
 auto Critter::GetPlayerPlanMoving(uint32_t plan_seq) noexcept -> nptr<MovingContext>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (!_moving || plan_seq == 0 || _playerPlanSeq != plan_seq || _playerMovingRevision != _movingRevision) {
         return {};
     }
@@ -237,9 +198,6 @@ auto Critter::GetPlayerPlanMoving(uint32_t plan_seq) noexcept -> nptr<MovingCont
 
 auto Critter::IsPlayerMovementOwner(ptr<const Player> player) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    ValidateEntityAccess(player);
-
     if (player->IsDestroyed() || _playerMovingRevision == 0 || _playerMovingPlayerId != player->GetId()) {
         return false;
     }
@@ -255,34 +213,28 @@ auto Critter::IsPlayerMovementOwner(ptr<const Player> player) const -> bool
 
 auto Critter::IsMapTransfersLocked() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _lockMapTransfers != 0;
 }
 
 auto Critter::HasAttachedCritters() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !_attachedCritters.empty();
 }
 
-auto Critter::GetAttachedCritters() noexcept -> span<ptr<Critter>>
+auto Critter::GetAttachedCritters() noexcept -> span<refcount_ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _attachedCritters;
 }
 
-auto Critter::GetAttachedCritters() const noexcept -> const_span<ptr<Critter>>
+auto Critter::GetAttachedCritters() const noexcept -> const_span<refcount_ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _attachedCritters;
 }
 
 auto Critter::GetName() const noexcept -> string_view
 {
-    FO_VALIDATE_ENTITY(NONE);
-
-    // Pinned rather than read raw: a concurrent DetachPlayer would otherwise free the player while GetName
-    // reads its string. The view stays borrowed from the player, so callers must consume it before returning
+    // Pinned rather than read raw: a concurrent DetachPlayer would otherwise free the player inside GetName.
+    // The name itself is interned and outlives the player
     if (auto player {GetPlayerForSend()}) {
         return player->GetName();
     }
@@ -292,20 +244,16 @@ auto Critter::GetName() const noexcept -> string_view
 
 auto Critter::GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return GetPlayerForSend();
 }
 
 auto Critter::GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity>
 {
-    FO_VALIDATE_ENTITY(NONE);
     return GetPlayerForSend();
 }
 
 auto Critter::GetPlayerForSend() const noexcept -> refcount_nptr<Player>
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     // Load and pin under one hold: DetachPlayer clears the pointer under the same lock and only then drops the
     // link's ref, so a player reachable here still carries that ref and TryAddRef cannot resurrect a dead object
     scoped_lock locker {_playerLinkLocker};
@@ -313,10 +261,27 @@ auto Critter::GetPlayerForSend() const noexcept -> refcount_nptr<Player>
     return nptr<Player>(_player.load(std::memory_order_acquire)).try_hold_ref();
 }
 
+auto Critter::GetObserverPlayers() const -> vector<refcount_ptr<Player>>
+{
+    if (!GetMapId()) {
+        // Nobody sees a critter that is still being loaded and has no group yet
+        return _offMapGroup ? _offMapGroup->GetMemberPlayers(this) : vector<refcount_ptr<Player>> {};
+    }
+
+    vector<refcount_ptr<Player>> players {};
+    players.reserve(_visibleCrWhoSeeMe.size());
+
+    for (ptr<const Critter> cr : _visibleCrWhoSeeMe) {
+        if (auto player {cr->GetPlayerForSend()}) {
+            players.emplace_back(std::move(player).take_not_null());
+        }
+    }
+
+    return players;
+}
+
 auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (find_type == CritterFindType::Any) {
         return true;
     }
@@ -330,7 +295,6 @@ auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
 
 void Critter::MarkIsForPlayer()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!GetControlledByPlayer(), "Controlled by player is already set");
 
     refcount_nptr<Map> map {};
@@ -338,7 +302,6 @@ void Critter::MarkIsForPlayer()
     if (GetMapId()) {
         map = GetParent<Map>();
         FO_VERIFY_AND_THROW(map, "Missing map instance");
-        ValidateEntityAccess(map);
     }
 
     SetControlledByPlayer(true);
@@ -351,7 +314,6 @@ void Critter::MarkIsForPlayer()
 
 void Critter::UnmarkIsForPlayer()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(GetControlledByPlayer(), "Critter is not controlled by a player");
     FO_VERIFY_AND_THROW(!_player.load(std::memory_order_acquire), "Player is already set");
 
@@ -360,7 +322,6 @@ void Critter::UnmarkIsForPlayer()
     if (GetMapId()) {
         map = GetParent<Map>();
         FO_VERIFY_AND_THROW(map, "Missing map instance");
-        ValidateEntityAccess(map);
     }
 
     SetControlledByPlayer(false);
@@ -373,12 +334,13 @@ void Critter::UnmarkIsForPlayer()
 
 void Critter::AttachPlayer(ptr<Player> player)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(GetControlledByPlayer(), "Critter is not controlled by a player");
-    ValidateEntityAccess(player);
-    FO_VERIFY_AND_THROW(!player->GetControlledCritterId(), "Player already controls a critter");
+    FO_VERIFY_AND_THROW(!player->GetControlledCritter(), "Player already controls a critter");
     FO_VERIFY_AND_THROW(!_player.load(std::memory_order_acquire), "Player is already set");
     FO_VERIFY_AND_THROW(!player->GetViewMap(), "Player still has an active view map");
+    WorldChangeBan::VerifyInactive();
+
+    SyncContext::RetainEntityPairInCurrentChain(player, this);
 
     // Observers learn of the connection before the link, so the attaching player receives it with its critter
     SetIsPlayerOffline(false);
@@ -393,21 +355,35 @@ void Critter::AttachPlayer(ptr<Player> player)
         _player.store(player.get(), std::memory_order_release);
     }
 
-    player->SetControlledCritterId(GetId());
     player->SetControlledCritter(this);
+
+    // The handlers of this property find the link whole
+    player->SetControlledCritterId(GetId());
 }
 
 void Critter::DetachPlayer()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(GetControlledByPlayer(), "Critter is not controlled by a player");
-    nptr<Player> player {_player.load(std::memory_order_acquire)};
+    auto player {GetPlayerForSend()};
     FO_VERIFY_AND_THROW(player, "Missing required player");
-    ValidateEntityAccess(player);
-    FO_VERIFY_AND_THROW(player->GetControlledCritterId() == GetId(), "Player controlled critter id does not match this critter");
+    FO_VERIFY_AND_THROW(player->GetControlledCritter() == this, "Player does not control this critter");
+    WorldChangeBan::VerifyInactive();
 
+    // Each of the two may be covered through the other one only
+    EnsureEntitySynced(this);
+    EnsureEntitySynced(player);
+
+    UnlinkPlayer(player);
+
+    // The handlers of these properties find the two parted, and only the observers learn that the critter is offline: the
+    // departing player is already unlinked
+    SetIsPlayerOffline(true);
     player->SetControlledCritterId({});
-    player->SetControlledCritter(nullptr);
+}
+
+void Critter::UnlinkPlayer(ptr<Player> player) noexcept
+{
+    player->ResetControlledCritter();
 
     {
         scoped_lock locker {_playerLinkLocker};
@@ -415,16 +391,12 @@ void Critter::DetachPlayer()
         _player.store(nullptr, std::memory_order_release);
     }
 
+    // The reference of the link itself
     player->Release();
-
-    // Only the observers learn of it: the departing player is already unlinked
-    SetIsPlayerOffline(true);
 }
 
 void Critter::SetMoving(refcount_ptr<MovingContext> moving)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     if (_moving) {
         _moving->Complete(MovingState::Stopped);
         _lastMoving = _moving;
@@ -440,7 +412,6 @@ void Critter::SetMoving(refcount_ptr<MovingContext> moving)
 
 void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_seq, float32_t plan_distance_shift)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(_moving, "Critter has no movement to mark as started by its player");
 
     auto actor {player->GetControlledCritter()};
@@ -459,8 +430,6 @@ void Critter::MarkMovingStartedByPlayer(ptr<const Player> player, uint32_t plan_
 // a client claims, its critter gains no more than that on its speed once the allowance is spent
 auto Critter::TakeMoveCatchUp(timespan time, timespan max_time, nanotime current_time) -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     constexpr int32_t drain_divider {4};
 
     timespan drained {(current_time - _moveCatchUpTime).value() / drain_divider};
@@ -477,9 +446,7 @@ auto Critter::TakeMoveCatchUp(timespan time, timespan max_time, nanotime current
 
 void Critter::StopMoving(MovingState reason)
 {
-    // NOT NOT_DESTROYING: transfer teardown stops movement after IsDestroying begins
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
+    // Transfer teardown stops movement after IsDestroying begins, too
     if (reason != MovingState::Success) {
         _playerMovingRevision = 0;
         _playerMovingPlayerId = {};
@@ -516,31 +483,23 @@ void Critter::StopMoving(MovingState reason)
 
 void Critter::SetStandingSince(nanotime time)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     _standingSince = time;
 }
 
 void Critter::MarkPlacedByGame()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     _standingSince = _engine->GameTime.GetFrameTime();
     _placedByGame = true;
 }
 
 void Critter::UnmarkPlacedByGame()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     _placedByGame = false;
 }
 
 void Critter::SetReservedMoveDestination(optional<mpos> hex)
 {
-    // NOT NOT_DESTROYING: finish handlers clear the reservation while the critter is being destroyed
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
+    // Finish handlers clear the reservation while the critter is being destroyed
     if (_reservedMoveDestination == hex) {
         return;
     }
@@ -551,8 +510,6 @@ void Critter::SetReservedMoveDestination(optional<mpos> hex)
 
 void Critter::RefreshMapMoveDestinations()
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     // Only critter cover may be held here, so the map is reached through its own index lock and not its entity lock
     if (auto map {GetParent<Map>()}) {
         map->SetCritterMoveDestinations(GetId(), GetMoveDestinations());
@@ -561,23 +518,18 @@ void Critter::RefreshMapMoveDestinations()
 
 void Critter::AddAttachedCritter(ptr<Critter> cr)
 {
-    // Adds a child into the holder's owned _attachedCritters list (torn down during destruction), so the
-    // holder must not be mid-destruction. The only caller (AttachToCritter) already guards both ends
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    vec_add_unique_value(_attachedCritters, cr);
+    vec_add_unique_value(_attachedCritters, cr.hold_ref());
 }
 
 void Critter::RemoveAttachedCritter(ptr<Critter> cr)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-    vec_remove_unique_value(_attachedCritters, cr);
+    vec_remove_unique_value(_attachedCritters, cr.hold_ref());
 }
 
 void Critter::AttachToCritter(ptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(!IsDestroyed(), "Cannot attach an already destroyed critter", GetId());
     FO_VERIFY_AND_THROW(!IsDestroying(), "Cannot attach a critter that is being destroyed", GetId());
     FO_VERIFY_AND_THROW(!cr->IsDestroyed(), "Cannot attach to an already destroyed critter", cr->GetId());
@@ -587,14 +539,16 @@ void Critter::AttachToCritter(ptr<Critter> cr)
     FO_VERIFY_AND_THROW(!cr->GetIsAttached(), "Critter is already attached");
     FO_VERIFY_AND_THROW(!GetIsAttached(), "Is attached is already set");
     FO_VERIFY_AND_THROW(!HasAttachedCritters(), "Has attached critters is already set");
+    WorldChangeBan::VerifyInactive();
 
     // A standing critter leaves its finished way too: from here on it is where the other one carries it
     StopMoving(MovingState::Stopped);
 
+    // The master comes first, so the handlers of IsAttached find the whole pair
+    SetAttachMaster(cr->GetId());
     cr->AddAttachedCritter(this);
     _attachmentRevision = _engine->NextRevision();
     SetIsAttached(true);
-    SetAttachMaster(cr->GetId());
 
     SendAndBroadcast_Attachments();
     cr->SendAndBroadcast_Attachments();
@@ -604,12 +558,15 @@ void Critter::DetachFromCritter(bool publish)
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(GetIsAttached(), "Missing required is attached");
     FO_VERIFY_AND_THROW(GetAttachMaster(), "Missing required attach master");
 
     auto cr {_engine->EntityMngr.GetCritter(GetAttachMaster())};
     FO_VERIFY_AND_THROW(cr, "Attach master not found");
+
+    // The pair may stand outside of a map, where its members have no common holder
+    ValidateEntityAccess(cr);
+    WorldChangeBan::VerifyInactive();
 
     cr->RemoveAttachedCritter(this);
     _attachmentRevision = _engine->NextRevision();
@@ -628,14 +585,27 @@ void Critter::DetachFromCritter(bool publish)
     }
 }
 
+void Critter::EnsureAttachmentSynced()
+{
+    if (GetIsAttached()) {
+        auto master {_engine->EntityMngr.GetCritter(GetAttachMaster())};
+        FO_VERIFY_AND_THROW(master, "Attach master not found");
+        ValidateEntityAccess(master);
+        EnsureEntitySynced(master);
+    }
+
+    for (auto& attached_cr : _attachedCritters) {
+        ValidateEntityAccess(attached_cr);
+        EnsureEntitySynced(attached_cr);
+    }
+}
+
 void Critter::MoveAttachedCritters()
 {
     FO_TRACE_ZONE(Map);
 
-    // NOT NOT_DESTROYING: reached from MapManager::Transfer on a destroying critter (its IsDestroyed-only guard
-    // lets an IsDestroying critter through during the transfer/destroy cascade)
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
+    // Reached from MapManager::Transfer on a destroying critter as well: its IsDestroyed-only guard lets such
+    // a critter through during the transfer/destroy cascade
     if (!GetMapId()) {
         return;
     }
@@ -647,13 +617,16 @@ void Critter::MoveAttachedCritters()
 
     auto new_hex {GetHex()};
     auto new_hex_offset {GetHexOffset()};
+    auto dir {GetDir()};
 
     auto this_ref_holder {refcount_ptr<Critter>::from_addref(this)};
     auto attached {copy_hold_ref(GetAttachedCritters())};
 
-    // Offset and hex setters may run scripts that move the master or detach and destroy riders
-    auto is_master_in_place {[this, map, new_hex] { return !IsDestroyed() && !map->IsDestroyed() && GetMapId() == map->GetId() && GetHex() == new_hex; }};
-    auto is_rider {[this, map](ptr<const Critter> cr) { return !cr->IsDestroyed() && cr->GetIsAttached() && cr->GetAttachMaster() == GetId() && cr->GetMapId() == map->GetId(); }};
+    // Offset and hex setters and the callbacks below may run scripts that move the master or detach and destroy
+    // riders, or destroy the map. The map lock covers only the critters that the map still lists
+    auto is_on_map {[&map](ptr<const Critter> cr) { return !map->IsDestroyed() && map->GetCritter(cr->GetId()) == cr; }};
+    auto is_master_in_place {[this, &is_on_map, new_hex] { return is_on_map(this) && GetHex() == new_hex; }};
+    auto is_rider {[this, &is_on_map](ptr<const Critter> cr) { return is_on_map(cr) && cr->GetIsAttached() && cr->GetAttachMaster() == GetId(); }};
 
     for (ptr<Critter> cr : attached) {
         if (!is_master_in_place()) {
@@ -678,38 +651,18 @@ void Critter::MoveAttachedCritters()
     }
 
     // Callbacks time
-    auto map_ref_holder {map};
-    auto dir {GetDir()};
-
-    auto is_cr_valid {[](ptr<const Critter> checked_cr, ptr<const Map> checked_map) {
-        if (checked_cr->IsDestroyed() || checked_map->IsDestroyed()) {
-            return false;
-        }
-        if (checked_cr->GetMapId() != checked_map->GetId()) {
-            return false;
-        }
-
-        return true;
-    }};
-
     for (auto& [cr, prev_hex] : moved_critters) {
-        if (!is_cr_valid(cr, map)) {
+        if (!is_on_map(cr)) {
             continue;
         }
 
         map->VerifyTrigger(cr, prev_hex, new_hex, dir);
 
-        if (!is_cr_valid(cr, map)) {
+        if (!is_on_map(cr)) {
             continue;
         }
 
-        _engine->MapMngr.ProcessVisibleCritters(cr);
-
-        if (!is_cr_valid(cr, map)) {
-            continue;
-        }
-
-        _engine->MapMngr.ProcessVisibleItems(cr);
+        _engine->MapMngr.ProcessVisibleEntities(cr);
     }
 }
 
@@ -717,7 +670,6 @@ void Critter::ClearVisibleEnitites()
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(GetMapId(), "Entity has no map id");
 
     while (!_visibleCrWhoSeeMe.empty()) {
@@ -744,13 +696,10 @@ void Critter::ClearVisibleEnitites()
 
 auto Critter::IsSeeCritter(ident_t cr_id) const -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     if (!GetMapId()) {
         FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
-        vector<ptr<Critter>> members {_offMapGroup->GetMembers()};
-        auto it {std::ranges::find_if(members, [&cr_id](ptr<Critter> other) { return other->GetId() == cr_id; })};
-        return it != members.end() && cr_id != GetId();
+        auto members {_offMapGroup->GetMembers()};
+        return cr_id != GetId() && std::ranges::any_of(members, [&cr_id](const auto& other) { return other->GetId() == cr_id; });
     }
 
     if (_visibleCrMap.count(cr_id) != 0) {
@@ -760,17 +709,15 @@ auto Critter::IsSeeCritter(ident_t cr_id) const -> bool
     return false;
 }
 
-auto Critter::GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter>
+auto Critter::GetCritter(ident_t cr_id, CritterSeeType see_type) -> refcount_nptr<Critter>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     if (!GetMapId()) {
         FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
-        vector<ptr<Critter>> members {_offMapGroup->GetMembers()};
-        auto it {std::ranges::find_if(members, [&cr_id](ptr<Critter> other) { return other->GetId() == cr_id; })};
+        auto members {_offMapGroup->GetMembers()};
+        auto it {std::ranges::find_if(members, [&cr_id](const auto& other) { return other->GetId() == cr_id; })};
 
         if (it != members.end() && cr_id != GetId()) {
-            return it->as_nptr();
+            return std::move(*it);
         }
 
         return nullptr;
@@ -780,7 +727,7 @@ auto Critter::GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter
         auto it {_visibleCrWhoSeeMeMap.find(cr_id)};
 
         if (it != _visibleCrWhoSeeMeMap.end()) {
-            return it->second;
+            return it->second.hold_ref();
         }
     }
 
@@ -788,23 +735,28 @@ auto Critter::GetCritter(ident_t cr_id, CritterSeeType see_type) -> nptr<Critter
         auto it {_visibleCrMap.find(cr_id)};
 
         if (it != _visibleCrMap.end()) {
-            return it->second;
+            return it->second.hold_ref();
         }
     }
 
     return nullptr;
 }
 
-auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) -> vector<ptr<Critter>>
+auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) -> vector<refcount_ptr<Critter>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (!GetMapId()) {
         FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
-        vector<ptr<Critter>> critters {_offMapGroup->GetMembers()};
-        vec_remove_unique_value(critters, this);
+        auto critters {_offMapGroup->GetMembers()};
+        std::erase_if(critters, [this](const refcount_ptr<Critter>& other) { return other == this; });
         return critters;
     }
+
+    return vec_transform(GetCrittersOnMap(see_type, find_type), [](ptr<Critter> cr) { return cr.hold_ref(); });
+}
+
+auto Critter::GetCrittersOnMap(CritterSeeType see_type, CritterFindType find_type) -> vector<ptr<Critter>>
+{
+    FO_VERIFY_AND_THROW(GetMapId(), "Critter is not on a map", GetId());
 
     if (see_type == CritterSeeType::WhoSeeMe && find_type == CritterFindType::Any) {
         return _visibleCrWhoSeeMe;
@@ -849,11 +801,10 @@ auto Critter::GetCritters(CritterSeeType see_type, CritterFindType find_type) ->
     return critters;
 }
 
-auto Critter::GetOffMapGroup() -> vector<ptr<Critter>>
+auto Critter::GetOffMapGroup() -> vector<refcount_ptr<Critter>>
 {
-    // NOT NOT_DESTROYING: the DestroyCritter -> TransferOffMap cascade unhooks a destroying critter into a
-    // new off-map group and reads it here (MapManager::Transfer), so this runs while IsDestroying
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    // The DestroyCritter -> TransferOffMap cascade unhooks a destroying critter into a new off-map group and
+    // reads it here (MapManager::Transfer), so this runs while IsDestroying
     FO_VERIFY_AND_THROW(!GetMapId(), "Map id is already set");
     FO_VERIFY_AND_THROW(_offMapGroup, "Critter has no off-map group");
 
@@ -862,10 +813,8 @@ auto Critter::GetOffMapGroup() -> vector<ptr<Critter>>
 
 auto Critter::GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>
 {
-    // NOT NOT_DESTROYING: a caller preparing the cover for a destroy enumerates the group of a critter that is
-    // already being destroyed, exactly like GetOffMapGroup above
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
+    // A caller preparing the cover for a destroy enumerates the group of a critter that is already being
+    // destroyed, exactly like GetOffMapGroup above
     revision = 0;
 
     if (!_offMapGroup) {
@@ -877,15 +826,12 @@ auto Critter::GetOffMapGroupIds(uint64_t& revision) const -> vector<ident_t>
 
 auto Critter::GetVisibleCritterMode(ident_t cr_id) const noexcept -> CritterVisibilityMode
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     auto it {_visibleCrModes.find(cr_id)};
     return it != _visibleCrModes.end() ? it->second : CritterVisibilityMode::None;
 }
 
 void Critter::SetVisibleCritterMode(ident_t cr_id, CritterVisibilityMode mode) noexcept
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     if (mode == CritterVisibilityMode::None) {
         _visibleCrModes.erase(cr_id);
     }
@@ -896,23 +842,19 @@ void Critter::SetVisibleCritterMode(ident_t cr_id, CritterVisibilityMode mode) n
 
 auto Critter::AddVisibleCritter(ptr<Critter> cr, CritterVisibilityMode mode) -> bool
 {
-    // Visibility links mutate storage owned by both critters, so neither endpoint may be destroying
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
     FO_VERIFY_AND_THROW(GetMapId(), "Entity has no map id");
     FO_VERIFY_AND_THROW(cr != this, "Critter visibility cannot target itself");
     FO_VERIFY_AND_THROW(cr->GetId() != GetId(), "Critter visibility target has the same id as source");
-    FO_VERIFY_AND_THROW(cr->GetMapId() == GetMapId(), "Critter belongs to a different map");
+    FO_VERIFY_AND_THROW(cr->GetParent() == GetParent(), "Critter belongs to a different map");
     FO_VERIFY_AND_THROW(mode != CritterVisibilityMode::None, "Critter visibility mode is not set");
-    ValidateEntityAccess(cr);
 
-    bool inserted {_visibleCrWhoSeeMeMap.emplace(cr->GetId(), cr).second};
-
-    if (!inserted) {
+    if (_visibleCrWhoSeeMeMap.count(cr->GetId()) != 0) {
         return false;
     }
 
-    bool inserted2 {cr->_visibleCrMap.emplace(GetId(), this).second};
-    FO_STRONG_ASSERT(inserted2, "Visible critter graph asymmetry on add", GetId(), cr->GetId());
+    _visibleCrWhoSeeMeMap.emplace(cr->GetId(), cr);
+    bool inserted {cr->_visibleCrMap.emplace(GetId(), this).second};
+    FO_STRONG_ASSERT(inserted, "Visible critter graph asymmetry on add", GetId(), cr->GetId());
 
     cr->_visibleCrModes[GetId()] = mode;
     _visibleCrWhoSeeMe.emplace_back(cr);
@@ -923,12 +865,10 @@ auto Critter::AddVisibleCritter(ptr<Critter> cr, CritterVisibilityMode mode) -> 
 
 auto Critter::RemoveVisibleCritter(ptr<Critter> cr) -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     FO_VERIFY_AND_THROW(GetMapId(), "Entity has no map id");
     FO_VERIFY_AND_THROW(cr != this, "Critter visibility cannot target itself");
     FO_VERIFY_AND_THROW(cr->GetId() != GetId(), "Critter visibility target has the same id as source");
-    FO_VERIFY_AND_THROW(cr->GetMapId() == GetMapId(), "Critter belongs to a different map");
-    ValidateEntityAccess(cr);
+    FO_VERIFY_AND_THROW(cr->GetParent() == GetParent(), "Critter belongs to a different map");
 
     auto it_map {_visibleCrWhoSeeMeMap.find(cr->GetId())};
 
@@ -957,28 +897,22 @@ auto Critter::RemoveVisibleCritter(ptr<Critter> cr) -> bool
 
 auto Critter::AddVisibleItem(ident_t item_id) noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _visibleItems.emplace(item_id).second;
 }
 
 auto Critter::RemoveVisibleItem(ident_t item_id) noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _visibleItems.erase(item_id) != 0;
 }
 
 auto Critter::CheckVisibleItem(ident_t item_id) const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return _visibleItems.count(item_id) != 0;
 }
 
 auto Critter::CanSeeItemOnMap(ptr<const Item> item) const -> bool
 {
-    // NOT NOT_DESTROYED/NOT_DESTROYING: event-driven loops may query after either entity is destroyed.
-    // The check below reports false instead of asserting
-    FO_VALIDATE_ENTITY(LOCKED);
-
+    // Event-driven loops may query after either entity is destroyed
     if (IsDestroyed() || item->IsDestroyed()) {
         return false;
     }
@@ -996,34 +930,25 @@ auto Critter::CanSeeItemOnMap(ptr<const Item> item) const -> bool
 
 void Critter::ChangeDir(mdir dir)
 {
-    // NOT NOT_DESTROYING: MapManager::AddCritterToMap sets a critter's facing during the transfer/destroy
-    // cascade (past an IsDestroyed-only guard), so this can run while the critter is IsDestroying
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
+    // MapManager::AddCritterToMap sets a critter's facing during the transfer/destroy cascade (past an
+    // IsDestroyed-only guard), so this can run while the critter is IsDestroying
     SetDir(dir);
 }
 
 void Critter::SetItem(ptr<Item> item)
 {
-    // Adds a child item into the critter's owned inventory (_invItems) and parents it to this critter; the
-    // inventory is torn down during destruction, so a critter mid-destruction must never gain new inventory
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
-    vec_add_unique_value(_invItems, item);
     item->SetParent(this);
+    vec_add_unique_value(_invItems, item);
 }
 
 void Critter::RemoveItem(ptr<Item> item)
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     vec_remove_unique_value(_invItems, item);
     item->SetParent(nullptr);
 }
 
 auto Critter::GetInvItem(ident_t item_id) noexcept -> nptr<Item>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     for (ptr<Item> item : _invItems) {
         if (item->GetId() == item_id) {
             return item;
@@ -1035,14 +960,11 @@ auto Critter::GetInvItem(ident_t item_id) noexcept -> nptr<Item>
 
 auto Critter::GetInvItems() noexcept -> vector<ptr<Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     return _invItems;
 }
 
 auto Critter::GetInvItems() const noexcept -> vector<ptr<const Item>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     vector<ptr<const Item>> result {};
     result.reserve(_invItems.size());
 
@@ -1055,13 +977,11 @@ auto Critter::GetInvItems() const noexcept -> vector<ptr<const Item>>
 
 auto Critter::HasItems() const noexcept -> bool
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     return !_invItems.empty();
 }
 
 auto Critter::GetMapSpectators() -> vector<refcount_ptr<Player>>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
     auto map {GetParent<Map>()};
 
     if (map) {
@@ -1073,8 +993,6 @@ auto Critter::GetMapSpectators() -> vector<refcount_ptr<Player>>
 
 auto Critter::GetBroadcastRecipients(nptr<const Player> ignore_player) -> small_vector<refcount_ptr<Player>, 8>
 {
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     auto spectators {GetMapSpectators()};
 
     small_vector<refcount_ptr<Player>, 8> recipients {};
@@ -1099,10 +1017,8 @@ void Critter::Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr
 {
     FO_TRACE_ZONE(Entity);
 
-    // NOT NOT_DESTROYING: the final viewer state push may fire during teardown.
+    // The final viewer state push may fire during teardown.
     // GetBroadcastRecipients and Send_Property tolerate that state
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Property(type, prop, entity);
     }
@@ -1111,8 +1027,6 @@ void Critter::Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr
 void Critter::Broadcast_RemoteCall(hstring name, const_span<uint8_t> data)
 {
     FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_RemoteCall(name, data);
@@ -1123,8 +1037,6 @@ void Critter::Broadcast_Dir()
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Dir(this);
     }
@@ -1133,8 +1045,6 @@ void Critter::Broadcast_Dir()
 void Critter::Broadcast_Teleport(mpos to_hex)
 {
     FO_TRACE_ZONE(Map);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
         player->Send_Teleport(this, to_hex);
@@ -1145,8 +1055,6 @@ void Critter::Broadcast_Inventory()
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
-
     // The owner knows every item and hears about each change separately
     auto observers {GetBroadcastRecipients(GetPlayerForSend())};
 
@@ -1154,9 +1062,10 @@ void Critter::Broadcast_Inventory()
         return;
     }
 
+    auto inv_items {copy_hold_ref(_invItems)};
     vector<ptr<const Item>> visible_items {};
 
-    for (const auto& item : _invItems) {
+    for (ptr<const Item> item : inv_items) {
         if (item->CanSendItem(true)) {
             visible_items.emplace_back(item);
         }
@@ -1171,8 +1080,6 @@ void Critter::SendAndBroadcast(nptr<const Player> ignore_player, const function<
 {
     FO_TRACE_ZONE(Entity);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     if (auto self_player {_player.load(std::memory_order_acquire)}; self_player && self_player != ignore_player) {
         player_callback(self_player);
     }
@@ -1186,8 +1093,6 @@ void Critter::SendAndBroadcast_Moving()
 {
     FO_TRACE_ZONE(Map);
 
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-
     Send_Moving(this);
 
     for (refcount_ptr<Player> player : GetBroadcastRecipients()) {
@@ -1198,8 +1103,6 @@ void Critter::SendAndBroadcast_Moving()
 void Critter::SendAndBroadcast_Attachments()
 {
     FO_TRACE_ZONE(Entity);
-
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
 
     if (!GetMapId() && _offMapGroup) {
         auto own_player {GetPlayerForSend()};
@@ -1221,9 +1124,6 @@ void Critter::SendAndBroadcast_Attachments()
 
 void Critter::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(entity);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Property(type, prop, entity);
     }
@@ -1231,9 +1131,6 @@ void Critter::Send_Property(NetProperty type, ptr<const Property> prop, ptr<cons
 
 void Critter::Send_Moving(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Moving(from_cr);
     }
@@ -1241,9 +1138,6 @@ void Critter::Send_Moving(ptr<const Critter> from_cr)
 
 void Critter::Send_MovingSpeed(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_MovingSpeed(from_cr);
     }
@@ -1251,9 +1145,6 @@ void Critter::Send_MovingSpeed(ptr<const Critter> from_cr)
 
 void Critter::Send_Dir(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Dir(from_cr);
     }
@@ -1261,9 +1152,6 @@ void Critter::Send_Dir(ptr<const Critter> from_cr)
 
 void Critter::Send_AddCritter(ptr<const Critter> cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_AddCritter(cr);
     }
@@ -1271,9 +1159,6 @@ void Critter::Send_AddCritter(ptr<const Critter> cr)
 
 void Critter::Send_RemoveCritter(ptr<const Critter> cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_RemoveCritter(cr);
     }
@@ -1281,9 +1166,6 @@ void Critter::Send_RemoveCritter(ptr<const Critter> cr)
 
 void Critter::Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilityMode mode)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_CritterVisibilityMode(cr, mode);
     }
@@ -1291,9 +1173,6 @@ void Critter::Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilit
 
 void Critter::Send_LoadMap(nptr<const Map> map)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(map);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_LoadMap(map);
     }
@@ -1301,9 +1180,6 @@ void Critter::Send_LoadMap(nptr<const Map> map)
 
 void Critter::Send_AddItemOnMap(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_AddItemOnMap(item);
     }
@@ -1311,9 +1187,6 @@ void Critter::Send_AddItemOnMap(ptr<const Item> item)
 
 void Critter::Send_RemoveItemFromMap(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_RemoveItemFromMap(item);
     }
@@ -1321,9 +1194,6 @@ void Critter::Send_RemoveItemFromMap(ptr<const Item> item)
 
 void Critter::Send_ChosenAddItem(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_ChosenAddItem(item);
     }
@@ -1331,9 +1201,6 @@ void Critter::Send_ChosenAddItem(ptr<const Item> item)
 
 void Critter::Send_ChosenRemoveItem(ptr<const Item> item)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(item);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_ChosenRemoveItem(item);
     }
@@ -1341,9 +1208,6 @@ void Critter::Send_ChosenRemoveItem(ptr<const Item> item)
 
 void Critter::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Teleport(cr, to_hex);
     }
@@ -1351,8 +1215,6 @@ void Critter::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 
 void Critter::Send_TimeSync()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_TimeSync();
     }
@@ -1360,8 +1222,6 @@ void Critter::Send_TimeSync()
 
 void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_InfoMessage(info_message, extra_text);
     }
@@ -1369,8 +1229,6 @@ void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra
 
 void Critter::Send_PlaceToGameComplete()
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_PlaceToGameComplete();
     }
@@ -1378,8 +1236,6 @@ void Critter::Send_PlaceToGameComplete()
 
 void Critter::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param)
 {
-    FO_VALIDATE_ENTITY(NONE);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_SomeItems(items, owned, with_inner_entities, context_param);
     }
@@ -1387,15 +1243,12 @@ void Critter::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool
 
 void Critter::Send_Attachments(ptr<const Critter> from_cr)
 {
-    FO_VALIDATE_ENTITY(NONE);
-    FO_VALIDATE_ENTITY_ACCESS_VALUE(from_cr);
-
     if (auto player {_player.load(std::memory_order_acquire)}) {
         player->Send_Attachments(from_cr);
     }
 }
 
-auto OffMapGroup::GetMembers() const -> vector<ptr<Critter>>
+auto OffMapGroup::GetMembers() const -> vector<refcount_ptr<Critter>>
 {
     shared_lock lock {_lock};
 
@@ -1418,11 +1271,30 @@ auto OffMapGroup::GetMemberIds(uint64_t& revision) const -> vector<ident_t>
     return ids;
 }
 
+auto OffMapGroup::GetMemberPlayers(ptr<const Critter> except_cr) const -> vector<refcount_ptr<Player>>
+{
+    shared_lock lock {_lock};
+
+    vector<refcount_ptr<Player>> players {};
+    players.reserve(_members.size());
+
+    for (ptr<const Critter> member : _members) {
+        if (member == except_cr) {
+            continue;
+        }
+        if (auto player {member->GetPlayerForSend()}) {
+            players.emplace_back(std::move(player).take_not_null());
+        }
+    }
+
+    return players;
+}
+
 void OffMapGroup::AddMember(ptr<Critter> cr, uint64_t revision)
 {
     scoped_lock lock {_lock};
 
-    vec_add_unique_value(_members, cr);
+    vec_add_unique_value(_members, cr.hold_ref());
     _revision = revision;
 }
 
@@ -1430,7 +1302,7 @@ void OffMapGroup::RemoveMember(ptr<Critter> cr, uint64_t revision)
 {
     scoped_lock lock {_lock};
 
-    vec_remove_unique_value(_members, cr);
+    vec_remove_unique_value(_members, cr.hold_ref());
     _revision = revision;
 }
 
@@ -1441,13 +1313,13 @@ void OffMapGroup::BroadcastAttachments(ptr<const Critter> from_cr, nptr<const Pl
 
     small_vector<refcount_ptr<Player>, 8> recipients {};
 
-    for (ptr<Critter> member : _members) {
+    for (ptr<const Critter> member : _members) {
         auto player {member->GetPlayerForSend()};
 
         if (!player || player == ignore_player) {
             continue;
         }
-        if (std::ranges::any_of(recipients, [&player](const auto& recipient) { return recipient == player; })) {
+        if (std::ranges::any_of(recipients, [&player](const refcount_ptr<Player>& recipient) { return recipient == player; })) {
             continue;
         }
 

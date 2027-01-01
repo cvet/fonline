@@ -55,6 +55,7 @@ public:
     };
 
     static constexpr JobKey ANONYMOUS_JOB {};
+    static constexpr timespan FAILED_RUN_DELAY {std::chrono::milliseconds {100}};
 
     explicit WorkerPool(string_view name, int32_t thread_count, ptr<const std::atomic<bool>> shutdown_flag, bool start_paused = false);
     WorkerPool(const WorkerPool&) = delete;
@@ -77,6 +78,8 @@ public:
     void ReleaseHeldJobTypes();
     void Submit(Job job);
     void Submit(timespan delay, Job job);
+    // A keyed job stands for a lasting activity, which only its own answer, Cancel or Clear ends: a run that throws is
+    // reported and repeated after FAILED_RUN_DELAY
     void Submit(JobKey key, Job job);
     void Submit(JobKey key, timespan delay, Job job, bool observed_movement = false);
     auto Wake(JobKey key) -> bool;
@@ -87,6 +90,8 @@ public:
     // A running connection job leaves something for its next run to do, and that run keeps its place ahead of older work
     void MarkInputLeft(JobKey key);
     void Clear();
+    // Joins the workers for good. A later Submit throws, everything else goes on working
+    void Stop() noexcept;
     void WaitIdle() const;
     auto WaitIdle(timespan timeout) const -> bool;
 
@@ -114,8 +119,7 @@ private:
     nanotime GetJobSchedulingTime(JobKey key) const noexcept FO_TSA_REQUIRES(_mutex);
 
     void EnqueueJob(ScheduledJob entry) noexcept FO_TSA_REQUIRES(_mutex);
-    void WorkerEntry(int32_t worker_index) noexcept;
-    void StopWorkers() noexcept;
+    FO_LTA_RUNS_SCRIPTS void WorkerEntry(int32_t worker_index) noexcept;
 
     string _name {};
     ptr<const std::atomic<bool>> _shutdownFlag;

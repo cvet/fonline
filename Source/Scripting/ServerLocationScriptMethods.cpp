@@ -20,7 +20,10 @@ FO_SCRIPT_API void Server_Location_SetupScript(ptr<Location> self, ScriptFunc<vo
         throw ScriptException("Call init failed", initFunc.GetName().first);
     }
 
-    self->SetInitScript(initFunc.GetName().first);
+    // The init script may have destroyed the location
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc.GetName().first);
+    }
 }
 
 // Run the named init script and store its name
@@ -31,12 +34,15 @@ FO_SCRIPT_API void Server_Location_SetupScriptEx(ptr<Location> self, hstring ini
         throw ScriptException("Call init failed", initFunc);
     }
 
-    self->SetInitScript(initFunc);
+    // The init script may have destroyed the location
+    if (!self->IsDestroyed()) {
+        self->SetInitScript(initFunc);
+    }
 }
 
 // Create a child map from a prototype id and attach it to a location
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Map> Server_Location_AddMap(ptr<Location> self, hstring mapPid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Map> Server_Location_AddMap(ptr<Location> self, hstring mapPid)
 {
     if (self->IsDestroying()) {
         throw ScriptException("Cannot add a map to a location that is being destroyed", self->GetId());
@@ -48,7 +54,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Map> Server_Location_AddMap(ptr<Location> se
 
 // Create a child map from a prototype descriptor and attach it to a location
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Map> Server_Location_AddMap(ptr<Location> self, ptr<ProtoMap> mapProto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Map> Server_Location_AddMap(ptr<Location> self, ptr<ProtoMap> mapProto)
 {
     ptr<const ProtoMap> map_proto_ptr {mapProto};
 
@@ -69,7 +75,7 @@ FO_SCRIPT_API int32_t Server_Location_GetMapCount(ptr<Location> self)
 
 // Return the first child map with the given prototype id, or null
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> self, hstring mapPid)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> self, hstring mapPid)
 {
     vector<ptr<Map>> maps {self->GetMaps()};
 
@@ -84,7 +90,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> s
 
 // Return the first child map with the given prototype descriptor, or null
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> self, ptr<ProtoMap> mapProto)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> self, ptr<ProtoMap> mapProto)
 {
     ptr<const ProtoMap> map_proto_ptr {mapProto};
     vector<ptr<Map>> maps {self->GetMaps()};
@@ -100,7 +106,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER nptr<Map> Server_Location_GetMap(ptr<Location> s
 
 // Return the child map at the given index, or throw when it is missing
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER ptr<Map> Server_Location_GetMapByIndex(ptr<Location> self, int32_t index)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER ptr<Map> Server_Location_GetMapByIndex(ptr<Location> self, int32_t index)
 {
     auto map {self->GetMapByIndex(index)};
     FO_VERIFY_AND_THROW(map, "Map is null");
@@ -109,7 +115,7 @@ FO_SCRIPT_API FO_PROVIDES_COVER ptr<Map> Server_Location_GetMapByIndex(ptr<Locat
 
 // Return all child maps attached to this location
 ///@ ExportMethod
-FO_SCRIPT_API FO_PROVIDES_COVER vector<ptr<Map>> Server_Location_GetMaps(ptr<Location> self)
+FO_SCRIPT_API FO_LTA_PROVIDES_COVER vector<ptr<Map>> Server_Location_GetMaps(ptr<Location> self)
 {
     vector<ptr<Map>> maps {self->GetMaps()};
 
@@ -126,7 +132,7 @@ FO_SCRIPT_API void Server_Location_Regenerate(ptr<Location> self)
 
     // Regeneration runs scripts, which may destroy the maps that follow
     for (ptr<Map> map : copy_hold_ref(self->GetMaps())) {
-        if (!map->IsDestroying() && !map->IsDestroyed()) {
+        if (!map->IsDestroying()) {
             self->GetEngine()->MapMngr.RegenerateMap(map);
         }
     }

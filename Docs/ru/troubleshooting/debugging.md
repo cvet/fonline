@@ -5,7 +5,7 @@ locale: ru
 document_id: debugging
 permalink: /Docs/ru/troubleshooting/debugging.html
 ---
-<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"1ef104b1dd80c4a8285ab41d6a6b2aa3246d89328479b583311a189e1c6baf3a"} -->
+<!-- docs-translation: {"document_id":"debugging","locale":"ru","source_path":"Docs/en/troubleshooting/debugging.md","source_sha256":"24a56c33a16403cdc18bf6ecd59f88dfe3dea29850f18fdb120b9271385e35ef"} -->
 # Нативная отладка, AngelScript и Managed C#
 
 Это принадлежащий Engine маршрут для диагностики нативных сбоев, смешанных нативных и скриптовых стеков, фатальных завершений процесса, просмотра данных в Visual Studio, живого выполнения AngelScript, ошибок compile/load/callback Managed C# и нативных C++ библиотек скриптов. Он следует текущим конфигурациям сборки, платформенным helper-функциям, реализации исключений и стеков, endpoint AngelScript, исходникам managed baker/runtime, комплектному адаптеру VS Code, тестам Engine и проверенным evidence встраивающих проектов.
@@ -269,6 +269,8 @@ Native capture использует bundled LLVM libunwind на Linux, сист�
 
 `AngelScriptContext.cpp` регистрирует provider скриптового стека, не создавая зависимости Essentials от заголовков AngelScript. Provider проходит активный context и цепочку parent contexts, разрешает declaration каждой функции и исходный `.fos` file/line через preprocessor translator и сохраняет native birth anchors, используемые для вставки вложенного script re-entry в нативный стек.
 
+Приостановленный вызов выходит из цепочки parent contexts и сохраняет текстовую копию скриптовых кадров вызвавшего его кода: не больше 32, ближайших к нему. После возобновления trace показывает кадры самого вызова, затем эту копию и нативный стек потока, который возобновил вызов. Копия создаётся при первой приостановке и при следующих не меняется.
+
 Скриптовые кадры захватываются сразу, потому что AngelScript context может быть переиспользован или изменён после capture. Захваченные слои находятся в immutable shared storage, поэтому копирование Engine exception остаётся noexcept.
 
 ### Мост Managed C#
@@ -392,7 +394,7 @@ Runtime:
 | Найти и выбрать server, client или mapper | Поддерживается | При нескольких instances используйте объявленный `<pid>:<port>`. |
 | Line breakpoint | Поддерживается | Engine индексирует breakpoints по basename исходного файла, поэтому одинаковые имена `.fos` неоднозначны. |
 | Pause / continue | Поддерживается | Pause срабатывает на следующем line callback AngelScript, а не в период, когда скриптовая строка не выполняется. |
-| Step in / over / out | Поддерживается | Работает с глубиной script context и исходными строками, разрешёнными preprocessor. |
+| Step in / over / out | Поддерживается | Работает с глубиной script context и исходными строками, разрешёнными preprocessor. Если вызов был возобновлён после приостановки, шаг за его конец не останавливается в вызвавшем коде: выполнение продолжается. |
 | Script stack trace | Поддерживается в остановленном состоянии | Ответ attach содержит script frames; для объединённого нативного стека используйте лог Engine или native debugger. |
 | Local variables | Read-only, поддерживаются в остановленном состоянии | Значения являются форматированными snapshots каждого script frame. |
 | Script globals | Не реализованы | Scope Globals адаптера содержит attach metadata, а не живые globals AngelScript. |

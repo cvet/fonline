@@ -212,9 +212,9 @@ public:
 private:
     mutable mutex _locker {};
     RpcRuntimeTracker _tracker FO_TSA_GUARDED_BY(_locker);
-    weak_ptr<NetworkServerConnection> _connection;
-    string _host;
-    uint16_t _port;
+    const weak_ptr<NetworkServerConnection> _connection;
+    const string _host;
+    const uint16_t _port;
     std::atomic<DisconnectReason> _reason {};
     uint64_t _warnings FO_TSA_GUARDED_BY(_locker) {};
     uint64_t _disconnects FO_TSA_GUARDED_BY(_locker) {};
@@ -344,11 +344,28 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _uplinkSilence {std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallTimeoutMs, _settings->ServerNetwork.RemoteCallWarningPeriodMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
-    nanotime connection_time {_netConnection->GetConnectionTime()};
-    _activity.ConnectionStartTime = connection_time;
-    _activity.LastActivityTime = connection_time;
-    _activity.LastLoginProgressTime = connection_time;
+    {
+        scoped_lock locker {_activityLocker};
 
+        nanotime connection_time {_netConnection->GetConnectionTime()};
+        _activity.ConnectionStartTime = connection_time;
+        _activity.LastActivityTime = connection_time;
+        _activity.LastLoginProgressTime = connection_time;
+    }
+    {
+        scoped_lock locker {_inBufLocker};
+
+        if (_settings->ServerNetwork.MaxMessageSize != 0) {
+            _inBuf.SetMaxMsgLen(numeric_cast<size_t>(_settings->ServerNetwork.MaxMessageSize));
+        }
+        if (_settings->ServerNetwork.MaxBufferedInputSize != 0) {
+            _inBuf.SetMaxBufLen(numeric_cast<size_t>(_settings->ServerNetwork.MaxBufferedInputSize));
+        }
+    }
+
+    logging::write("New connection from {}:{}", _netConnection->GetHost(), _netConnection->GetPort());
+
+    // Transport threads may come in from here on, so nothing of the connection is set up after this
     auto send {[this]() FO_DEFERRED -> vector<uint8_t> { return AsyncSendData(); }};
     auto receive {[this](const_span<uint8_t> buf) FO_DEFERRED { AsyncReceiveData(buf); }};
     auto disconnect {[this]() FO_DEFERRED {
@@ -358,14 +375,11 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
         AsyncReceiveData({});
     }};
 
-    if (_settings->ServerNetwork.MaxMessageSize != 0) {
-        _inBuf.SetMaxMsgLen(numeric_cast<size_t>(_settings->ServerNetwork.MaxMessageSize));
-    }
-    if (_settings->ServerNetwork.MaxBufferedInputSize != 0) {
-        _inBuf.SetMaxBufLen(numeric_cast<size_t>(_settings->ServerNetwork.MaxBufferedInputSize));
-    }
-
-    logging::write("New connection from {}:{}", _netConnection->GetHost(), _netConnection->GetPort());
+    // A connection whose constructor fails gets no destructor, so the transport is closed and forgets it here
+    auto end_transport {scope_fail([this]() noexcept {
+        safe_call([this] { HardDisconnect(DisconnectReason::ProtocolError); });
+        _netConnection->DropAsyncCallbacks();
+    })};
 
     _netConnection->SetAsyncCallbacks(send, receive, disconnect);
 }
@@ -438,6 +452,9 @@ void ServerConnection::RecordDisconnectReason(DisconnectReason reason) noexcept
 auto ServerConnection::GetDiagnostics() const -> Diagnostics
 {
     Diagnostics result {GetRuntimeDiagnostics(_runtimeState)};
+
+    scoped_lock locker {_activityLocker};
+
     result.HandshakeComplete = _activity.HandshakeComplete;
     result.LastActivityTime = _activity.LastActivityTime;
     result.LastLoginProgressTime = _activity.LastLoginProgressTime;
@@ -505,26 +522,40 @@ void ServerConnection::UpdateInputDiagnostics(size_t added_bytes)
 
 auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return _activity.HandshakeComplete;
 }
 
 auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeoutMs != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeoutMs};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
 {
-    return _settings->ServerNetwork.InactivityTimeoutMs != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityTimeoutMs} && !IsUpdateDelivering(time);
+    if (_settings->ServerNetwork.InactivityTimeoutMs == 0 || IsUpdateDelivering(time)) {
+        return false;
+    }
+
+    scoped_lock locker {_activityLocker};
+
+    return time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityTimeoutMs};
 }
 
 auto ServerConnection::IsLoginTimedOut(nanotime time) const noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return _settings->ServerNetwork.LoginTimeoutMs != 0 && time - _activity.LastLoginProgressTime >= std::chrono::milliseconds {_settings->ServerNetwork.LoginTimeoutMs};
 }
 
 auto ServerConnection::NeedPing(nanotime time) const noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return _activity.HandshakeComplete && (!_activity.NextPingTime || time >= _activity.NextPingTime);
 }
 
@@ -535,32 +566,45 @@ auto ServerConnection::NeedsPingWatchdog() const noexcept -> bool
 
 auto ServerConnection::HasPendingPing() const noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return !_activity.PingAnswerReceived;
 }
 
 auto ServerConnection::IsUpdateDelivering(nanotime time) const noexcept -> bool
 {
     nanotime delivery_time {_netConnection->GetLastDeliveryTime()};
+
+    scoped_lock locker {_activityLocker};
+
     return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
 }
 
 auto ServerConnection::GetRoundTrip() const noexcept -> timespan
 {
+    scoped_lock locker {_activityLocker};
+
     return _activity.RoundTrip;
 }
 
 auto ServerConnection::GetUpdateFileTransferIndex() const noexcept -> optional<size_t>
 {
+    scoped_lock locker {_activityLocker};
+
     return _updateFileTransfer.PendingFileIndex;
 }
 
 void ServerConnection::MarkHandshakeComplete() noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.HandshakeComplete = true;
 }
 
 void ServerConnection::EnsureActivityTime(nanotime time) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     if (!_activity.LastActivityTime) {
         _activity.LastActivityTime = time;
     }
@@ -571,16 +615,22 @@ void ServerConnection::EnsureActivityTime(nanotime time) noexcept
 
 void ServerConnection::RegisterActivity(nanotime time) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.LastActivityTime = time;
 }
 
 void ServerConnection::RegisterLoginProgress(nanotime time) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.LastLoginProgressTime = time;
 }
 
 void ServerConnection::RegisterPingRequest(nanotime time) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = false;
     _activity.PingRequestTime = time;
@@ -588,6 +638,8 @@ void ServerConnection::RegisterPingRequest(nanotime time) noexcept
 
 void ServerConnection::RegisterMessage(nanotime time)
 {
+    scoped_lock locker {_activityLocker};
+
     _uplinkSilence.AddMessage(time);
 }
 
@@ -595,12 +647,16 @@ auto ServerConnection::RegisterSenderTime(int64_t sender_ms, nanotime receive_ti
 {
     ValidateInboundSenderStamp(sender_ms);
 
+    scoped_lock locker {_activityLocker};
+
     // The stamp is only the peer's word, while a silence is seen from here
     return std::min(_uplinkDelay.AddSample(sender_ms, receive_time), _uplinkSilence.GetLongestSilence());
 }
 
 auto ServerConnection::TakeBurstPart(timespan late_time) noexcept -> bool
 {
+    scoped_lock locker {_activityLocker};
+
     return _uplinkSilence.TakeBurstPart(late_time);
 }
 
@@ -631,6 +687,8 @@ void ServerConnection::SetTextDelivery(unique_ptr<NetTextDelivery> text_delivery
 
 void ServerConnection::RequestLanguage(string_view lang_name)
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.RequestedLanguage = string {lang_name};
 }
 
@@ -638,6 +696,8 @@ auto ServerConnection::TakeLanguageChange(nanotime time) -> optional<string>
 {
     constexpr int32_t max_changes {10};
     constexpr timespan window {std::chrono::minutes {1}};
+
+    scoped_lock locker {_activityLocker};
 
     if (!_activity.RequestedLanguage.has_value()) {
         return std::nullopt;
@@ -667,6 +727,8 @@ auto ServerConnection::TakeLanguageChange(nanotime time) -> optional<string>
 
 void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = true;
 
@@ -704,8 +766,11 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
     if (size == 0) {
         return;
     }
+
+    scoped_lock locker {_activityLocker};
+
     if (_settings->ServerNetwork.LoginTimeoutMs == 0) {
-        RegisterLoginProgress(time);
+        _activity.LastLoginProgressTime = time;
         return;
     }
 
@@ -752,12 +817,14 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
 
     ranges.emplace(begin, end);
     _updateFileTransfer.ServedRangeCount++;
-    RegisterLoginProgress(time);
+    _activity.LastLoginProgressTime = time;
 }
 
 auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t max_portion_size, nanotime time) -> uint64_t
 {
     FO_VERIFY_AND_THROW(max_portion_size != 0, "Max portion size must be non-zero", max_portion_size);
+
+    scoped_lock locker {_activityLocker};
 
     auto& transfer {_updateFileTransfer};
     uint64_t probe_size {std::min(UPDATE_PORTION_PROBE_SIZE, max_portion_size)};
@@ -790,12 +857,16 @@ auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t m
 
 void ServerConnection::BeginUpdateFileTransfer(size_t file_index) noexcept
 {
+    scoped_lock locker {_activityLocker};
+
     _updateFileTransfer.PendingFileIndex = file_index;
     _updateFileTransfer.PortionIndex = 0;
 }
 
 auto ServerConnection::PullUpdateFilePortion(size_t file_size, size_t max_portion_size) -> UpdateFilePortion
 {
+    scoped_lock locker {_activityLocker};
+
     FO_VERIFY_AND_THROW(_updateFileTransfer.PendingFileIndex, "Updater file portion requested without an active pending file", _updateFileTransfer.PortionIndex, file_size, max_portion_size);
     FO_VERIFY_AND_THROW(max_portion_size != 0, "Max portion size must be non-zero", max_portion_size);
 
@@ -850,7 +921,7 @@ auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size
         }
 
         _outBuf.StartMsg(NetMessage::UpdateFileData);
-        auto abort_message {scope_fail([this]() noexcept { _outBuf.AbortMsg(); })};
+        auto abort_message {scope_fail([this]() FO_TSA_REQUIRES(_outBufLocker) noexcept { _outBuf.AbortMsg(); })};
 
         _outBuf.Write(numeric_cast<int32_t>(update_data.size()));
 
@@ -868,26 +939,62 @@ auto ServerConnection::QueueUpdateFileData(const_span<uint8_t> update_data, size
 
 void ServerConnection::ClearUpdateOutputLimit()
 {
-    scoped_lock locker {_outBufLocker};
+    {
+        scoped_lock locker {_outBufLocker};
 
-    _outBuf.SetMaxBufLen(0);
-    _updateOutputLimit.reset();
+        _outBuf.SetMaxBufLen(0);
+        _updateOutputLimit.reset();
+    }
+
+    scoped_lock locker {_activityLocker};
+
     _updateFileTransfer.SentPortionSize = 0;
 }
 
 void ServerConnection::StartAsyncSend()
 {
-    _netConnection->Dispatch();
+    try {
+        _netConnection->Dispatch();
+    }
+    catch (const std::exception& ex) {
+        {
+            scoped_lock locker {_outBufLocker};
+
+            // The transport may have lost a batch, and the client can read nothing that follows it
+            _outputBroken = true;
+        }
+
+        // Whoever sends may be in the middle of its work, so the failure goes to the job that owns the connection
+        RejectInput(ex, true);
+    }
 }
 
 auto ServerConnection::AsyncSendData() -> vector<uint8_t>
 {
     FO_TRACE_ZONE(Network);
 
-    scoped_lock locker {_outBufLocker};
+    try {
+        scoped_lock locker {_outBufLocker};
 
-    scoped_lock channel_locker {_channelLocker};
+        scoped_lock channel_locker {_channelLocker};
 
+        // The client can read nothing that follows a lost batch
+        if (_outputBroken) {
+            return {};
+        }
+
+        auto mark_broken {scope_fail([this]() FO_TSA_REQUIRES(_outBufLocker) noexcept { _outputBroken = true; })};
+
+        return MakeOutputBatch();
+    }
+    catch (const std::exception& ex) {
+        RejectInput(ex, true);
+        return {};
+    }
+}
+
+auto ServerConnection::MakeOutputBatch() -> vector<uint8_t>
+{
     vector<uint8_t> send_buf {};
 
     _channel.TakeHandshakeOutput(send_buf);
@@ -912,7 +1019,7 @@ auto ServerConnection::AsyncSendData() -> vector<uint8_t>
 
 void ServerConnection::AsyncReceiveData(const_span<uint8_t> buf)
 {
-    DataArrivedCallback callback {};
+    FO_LTA_NO_SCRIPTS DataArrivedCallback callback {};
     bool has_handshake_output {false};
 
     {

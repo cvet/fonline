@@ -29,18 +29,18 @@ public:
     auto operator=(NativeScriptFuncRegistry&&) noexcept = delete;
     ~NativeScriptFuncRegistry() = default;
 
-    auto Add(shared_ptr<ScriptFuncDesc> func) -> ptr<ScriptFuncDesc>;
+    auto Add(shared_ptr<const ScriptFuncDesc> func) -> ptr<const ScriptFuncDesc>;
     // The engine keeps the address of a function registered by name, so the library release leaves it in place
     void Pin(ptr<const ScriptFuncDesc> func);
     void Release(ptr<const ScriptFuncDesc> func);
 
     // A descriptor that keeps a function of the library alive while the engine holds it; any other one is borrowed
-    auto Share(ptr<ScriptFuncDesc> func) const -> unique_del_ptr<ScriptFuncDesc>;
+    auto Share(ptr<const ScriptFuncDesc> func) const -> unique_del_ptr<const ScriptFuncDesc>;
 
 private:
     struct Entry
     {
-        shared_ptr<ScriptFuncDesc> Func {};
+        shared_ptr<const ScriptFuncDesc> Func {};
         bool Pinned {};
         bool Released {};
     };
@@ -86,13 +86,14 @@ private:
         alignas(std::max_align_t) uint8_t Bytes[sizeof(uint64_t) * 2] {};
     };
 
-    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, refcount_nptr<DynamicRefTypeInstance>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<ScriptFuncDesc>>;
+    using Item = variant<PlainBytes, string, hstring, nptr<Entity>, nptr<void>, refcount_nptr<DynamicRefTypeInstance>, unique_del_ptr<void>, NativeScriptArrayData, NativeScriptDictData, unique_del_nptr<const ScriptFuncDesc>>;
 
     static constexpr size_t INLINE_SLOTS {8};
 
     auto DecodeSimple(data_reader& reader, const BaseTypeDesc& type) -> ptr<void>;
     auto MakeSimpleOutput(const BaseTypeDesc& type) -> ptr<void>;
     auto AllocateBytes(size_t size) -> ptr<uint8_t>;
+    auto HoldHandle(nptr<Entity> entity) -> ptr<void>;
     auto AllocateHandle(nptr<Entity> entity) -> ptr<void>;
     auto AllocateRefObject(nptr<void> object) -> ptr<void>;
     auto AllocateRefValue(refcount_nptr<DynamicRefTypeInstance> value) -> ptr<void>;
@@ -104,6 +105,7 @@ private:
     size_t _plainSlotsUsed {};
     array<nptr<Entity>, INLINE_SLOTS> _handleSlots {};
     size_t _handleSlotsUsed {};
+    // A call may make the library give its last references back, and the list that an export returns ends with the export
     small_vector<refcount_ptr<Entity>, INLINE_SLOTS> _heldEntities {};
     deque<Item> _items {};
 };
@@ -112,22 +114,22 @@ auto GetNativeScriptDataAccessor() noexcept -> ptr<const DataAccessor>;
 
 // Wire encoding of an engine value read through the accessor of the call that produced it; `add_entity_refs`
 // hands every encoded entity handle a reference the library adopts, as result values require
-void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs);
-void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs);
+FO_LTA_RUNS_SCRIPTS void EncodeNativeScriptValue(data_writer& writer, ptr<void> data, const ComplexTypeDesc& type, const DataAccessor& accessor, EngineMetadata& meta, bool add_entity_refs);
+FO_LTA_RUNS_SCRIPTS void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const BaseTypeDesc& type, EngineMetadata& meta, bool add_entity_refs);
 
 // Decodes a library value into storage owned by another backend: simple values in place, collections through
 // the accessor of the call that owns `destination`
-void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage);
+FO_LTA_RUNS_SCRIPTS void DecodeNativeScriptValueInto(data_reader& reader, const ComplexTypeDesc& type, ptr<void> destination, const DataAccessor& accessor, NativeScriptValueStorage& storage);
 
 // The two halves of it for several values that change together or not at all: the first one makes every check
 auto DecodeNativeScriptValueFor(data_reader& reader, const ComplexTypeDesc& type, NativeScriptValueStorage& storage) -> ptr<void>;
-void AssignNativeScriptValue(const ComplexTypeDesc& type, ptr<void> value, ptr<void> destination, const DataAccessor& accessor);
+FO_LTA_RUNS_SCRIPTS void AssignNativeScriptValue(const ComplexTypeDesc& type, ptr<void> value, ptr<void> destination, const DataAccessor& accessor);
 
 // Entities, prototypes and fixed-type references travel as entity handles in calls, events and callbacks
 auto IsNativeScriptHandleType(const BaseTypeDesc& type) noexcept -> bool;
 
 // Runs a RefType export that takes only the object, as reference counting does
-void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object);
+FO_LTA_RUNS_SCRIPTS void CallNativeScriptRefObjectMethod(const MethodDesc& method, ptr<void> object);
 
 FO_END_NAMESPACE
 

@@ -183,7 +183,7 @@ The Baker role has no engine and no entities. Its API holds only enums, value ty
 
 Values cross the boundary as copies: strings as `std::string`, arrays as `std::vector`, dictionaries as `std::map` and hashed strings as `NativeApi::HString`.
 
-An entity wrapper holds a reference to the entity. It keeps the object in memory but does not keep the entity alive in the game, so check `IsDestroyed()` where the entity may have been destroyed. A default-constructed or null wrapper converts to `false`.
+An entity wrapper holds a reference to the entity. It keeps the object in memory but does not keep the entity alive in the game. Identity queries such as `GetId()` still answer for a destroyed entity, while its properties, methods, events and inner entities are refused with `ScriptError`. Of the event operations only `Unsubscribe` still works. Check `IsDestroyed()` where the entity may have been destroyed. A default-constructed or null wrapper converts to `false`.
 
 Two kinds of RefType behave differently:
 
@@ -210,7 +210,7 @@ Script functions connect the backends:
 | `MakeGlobalScriptFunc(name, fn)` | Also registers it by name, so scripts of every backend find it |
 | `FindScriptFunc<R(Args...)>(name)` | Finds a function of any backend; the result is null when none matches |
 
-A function made by `MakeScriptFunc` lives while a copy of its `ScriptFunc` exists or the engine keeps it. A function made by `MakeGlobalScriptFunc` stays registered until the engine shuts down. Register the callbacks that persistent data names in this way.
+A function made by `MakeScriptFunc` lives while a copy of its `ScriptFunc` exists or the engine keeps it. A function made by `MakeGlobalScriptFunc` stays registered until the engine shuts down. Register the callbacks that persistent data names in this way. `MakeScriptFunc` works at any time except inside a gameplay hook, but the host refuses `MakeGlobalScriptFunc` once the module initializers have run.
 
 Property callbacks name the property by its generated tag `<Owner>Props::<Property>`:
 
@@ -223,6 +223,8 @@ Property callbacks name the property by its generated tag `<Owner>Props::<Proper
 An engine property accepts post-setters only, and a property with the `NoPostSetter` flag accepts none. Property callbacks can be added only while the library initializes.
 
 Every callback is a script entry. On a server it gets its own nested synchronization context, so the cover rules of [server entity synchronization](lifecycle-and-concurrency.md#server-entity-synchronization) apply to native code as well.
+
+On a server some property callbacks [cannot change the world](lifecycle-and-concurrency.md#property-callbacks-that-cannot-change-the-world): every getter, and the setters and post-setters that run because the engine itself writes the value. They may read and write properties and call clients. An attempt to create, move or destroy an entity, to lock an entity that the calling code has not covered or to give locks away fails with `ScriptError`. The setters and post-setters of a value that a script writes or a client sends have no such limit. The limit also holds for the destructors of captured objects and of module state, because the engine may release them in the middle of its own work.
 
 ## Keep state in the engine
 
@@ -242,7 +244,9 @@ Work that must run among the module initializers of all backends goes into `ctx.
 
 For an outbound call the context has `Send_<Name>(target, args...)`. A server module also gets `SendToObservers_<Name>(critter, args...)`, the counterpart of `ObserversClientCall`. For an inbound call it has `Bind_<Name>(fn)`, where `fn` receives the nullable caller and then the arguments, and `Loopback_<Name>(caller, args...)`, which runs the handler in-process.
 
-The library may claim a call that an AngelScript or C# source declares, because those backends register their handlers as fallbacks. A second claim fails. A call that a native module declares must be bound by the library of the receiving role, otherwise that server or client does not start.
+On a server `Send_<Name>` needs no lock of the player or critter it is called for, and nothing is sent when no client is connected. `SendToObservers_<Name>` needs the cover of the critter and refuses a critter that is being destroyed.
+
+The library may claim a call that an AngelScript or C# source declares, because those backends register their handlers as fallbacks. A second claim fails, and so does a claim after the module initializers have run. A call that a native module declares must be bound by the library of the receiving role, otherwise that server or client does not start.
 
 ## Own a gameplay hook
 
@@ -257,7 +261,7 @@ A Server library can answer the questions that the server asks on hot paths. Whi
 | `SetInventoryItemVisibilityHook` | `fn(item)` returns whether observers see an item of a critter inventory |
 
 - A hook has one owner. A second claim fails, whether it comes from the library or from a native extension.
-- A hook only reads. The host refuses writes, entity creation, events, remote calls, script functions and every method that is not exported as `ReadOnly`.
+- A hook only reads. The host refuses writes, entity creation, events, remote calls, script functions and every method that is not exported as `ReadOnly`. It runs under the locks of the server code that asks, so it can read properties only of entities that this code covers.
 - The hook receives entities by `const` reference, valid until it returns, and runs on any server thread.
 - `NativeApi::Geometry` computes hex distances and direction angles without host calls.
 
@@ -377,7 +381,7 @@ Encoded values use the wire format of remote calls:
 
 A handle that the host writes into a result carries a reference the library adopts. A handle in callback arguments is borrowed for the call. A `PassOwnership` result hands over the reference that the engine created; any other object result gets its own.
 
-Hot paths avoid the encoding. A plain property crosses as its stored bytes through `GetPlainProperty`, `SetPlainProperty` and `GetPlainProperties`. A hook receives up to four borrowed entities and four integers in `FONativeHookArgs` and returns a 64-bit integer. Reads of the borrowed entities skip the access check on each read, because the engine covers them for the whole call.
+Hot paths avoid the encoding. A plain property crosses as its stored bytes through `GetPlainProperty`, `SetPlainProperty` and `GetPlainProperties`. A hook receives up to four borrowed entities and four integers in `FONativeHookArgs` and returns a 64-bit integer.
 
 The remote-call wire keeps a script RefType as serialized raw data, so the host re-encodes the arguments of a remote call that carries one.
 
