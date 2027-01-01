@@ -293,7 +293,7 @@ TEST_CASE("ReentrantCritterDestructionInItemInitFailsCritterAddItem", "[server][
 
 TEST_CASE("ReentrantMasterDestructionInAppearanceEndsAttach", "[server][lifetime][reentrant]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     auto loc {CreateTestLocation(server, 1)};
     ptr<Map> map {loc->GetMaps().front()};
@@ -541,7 +541,7 @@ TEST_CASE("ReentrantObserverDestructionSkipsItInItemPropertyFanOut", "[server][l
 
 TEST_CASE("ReentrantDestructionInMapInitSettlesLocationCreation", "[server][lifetime][reentrant]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     size_t locations_count {server->EntityMngr.GetLocationsCount()};
     size_t maps_count {server->EntityMngr.GetMapsCount()};
@@ -683,7 +683,7 @@ TEST_CASE("ReentrantHolderDestructionInItemFinishTakesTheItemAlong", "[server][l
 
 TEST_CASE("ReentrantTargetMapDestructionLeavesRemainingRidersInPlace", "[server][lifetime][reentrant]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     auto loc {CreateTestLocation(server, 2)};
     ptr<Map> source_map {loc->GetMaps()[0]};
@@ -1091,7 +1091,7 @@ TEST_CASE("EntityGetsANewHolderOnlyAfterItHasLeftTheOldOne", "[server][lifetime]
 
 TEST_CASE("WorldChangeBanKeepsTheLocksOfItsThread", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     ptr<Location> loc {CreateTestLocation(server, 1)};
     ptr<Map> map {loc->GetMaps().front()};
@@ -1428,7 +1428,7 @@ TEST_CASE("ContentOfAMapThatEndsMeanwhileLeavesNoItemBehind", "[server][map][lif
 // A shutdown aborts the waits that are in its way. The teardown cannot stop halfway, so it waits for the holder once more
 TEST_CASE("CritterEndsEvenWhenTheWaitForItsHolderIsAborted", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     bool is_unload {GENERATE(false, true)};
     CAPTURE(is_unload);
@@ -1496,7 +1496,7 @@ TEST_CASE("CritterEndsEvenWhenTheWaitForItsHolderIsAborted", "[server][lifetime]
 // The map comes to its end without the spectator that could not be told, whose view shows nothing from then on
 TEST_CASE("MapEndsEvenWhenTheWaitForItsSpectatorIsAborted", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     auto loc {CreateTestLocation(server, 1)};
     auto map {loc->GetMaps().front().hold_ref()};
@@ -1735,7 +1735,7 @@ TEST_CASE("UnloadWaitsForTheLockOfAnItemThatCameDuringIt", "[server][lifetime][r
 // Behind its mark a critter goes in any case. A lock that it did not get is reported, and its end goes on
 TEST_CASE("CritterEndsEvenWhenItsLockIsBusy", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     bool is_unload {GENERATE(false, true)};
     CAPTURE(is_unload);
@@ -1817,7 +1817,7 @@ TEST_CASE("CritterEndsEvenWhenItsLockIsBusy", "[server][lifetime][reentrant][syn
 // A handler of a script runs in a context of its own, so it can take the critter where the locks around it do not reach
 TEST_CASE("CritterEndsOnTheMapWhereItsHandlerHasLeftIt", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     bool is_unload {GENERATE(false, true)};
     CAPTURE(is_unload);
@@ -2345,7 +2345,7 @@ TEST_CASE("OffMapGroupWithAnUncoveredMemberRefusesBeforeAnyChange", "[server][li
 
 TEST_CASE("RiderThatIsEndingDoesNotTravelWithItsMaster", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     auto loc {CreateTestLocation(server, 1)};
     auto other_loc {CreateTestLocation(server, 1)};
@@ -2711,7 +2711,7 @@ TEST_CASE("MapRegenerationStopsWhenItsMapBeginsToEnd", "[server][lifetime][reent
 
 TEST_CASE("MapEndNeedsNoLocksOfItsSpectators", "[server][lifetime][reentrant][sync]")
 {
-    MAKE_SERVER;
+    MAKE_SERVER_ONLY;
 
     bool whole_location {GENERATE(false, true)};
     CAPTURE(whole_location);

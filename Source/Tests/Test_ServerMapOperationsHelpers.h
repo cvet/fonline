@@ -5199,7 +5199,7 @@ namespace MapOpsTest
     }
 }
 
-#define MAKE_SERVER \
+#define MAKE_SERVER_ONLY \
     auto settings {ServerMapOperationsTests::MakeSettings()}; \
     refcount_ptr<ServerEngine> server {ServerMapOperationsTests::MakeServerEngine(settings)}; \
     auto shutdown {scope_exit([&server]() noexcept { \
@@ -5213,7 +5213,10 @@ namespace MapOpsTest
     INFO(startup_error); \
     REQUIRE(startup_error.empty()); \
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}})); \
-    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })}; \
+    auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })}
+
+#define MAKE_SERVER \
+    MAKE_SERVER_ONLY; \
     [[maybe_unused]] auto get_func \
     { \
         [&server](string_view name) { return server->Hashes.to_hashed_string(name); } \
