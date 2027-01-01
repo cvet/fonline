@@ -139,6 +139,11 @@ CASES = [
      "FO_SCRIPT_API void Job(ptr<StaticItem> self) { Grid grid {self}; }", ""),
     ("static_list_given_to_new_object", "class Filler { public: explicit Filler(vector<ptr<StaticItem>>& list) { list.clear(); } };\n"
      "FO_SCRIPT_API void Job(ptr<Land> self) { Filler filler {self->_shown}; }", "_shown"),
+    ("static_list_by_address", "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<ptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
+    ("static_list_that_no_object_has", "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<const StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", ""),
+    ("static_list_of_a_template", "template<typename T> class Shelf { public: vector<nptr<T>> _rows {}; };\nclass Yard : public ServerEntity { public: Shelf<StaticItem> _shelf {}; };\n"
+     "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
+    ("static_list_of_a_program", "static vector<nptr<StaticItem>> All {};\ninline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
     # Who may run below a ban
     ("job", "void Job(ptr<Bag> bag, ptr<Item> item) { bag->Put(item); }", ""),
     ("bridge", "inline function<void(void*)> Bridge {};\nstatic void Native(void* value) { ptr<Bag> bag {reinterpret_cast<Bag*>(value)}; bag->Put(make_refcounted<Item>()); }\nvoid Job() { Bridge = &Native; }", "Native reaches " + PUT),

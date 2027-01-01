@@ -1,160 +1,128 @@
-"""What stands below the proofs: references that the code counts by hand, and functions that make true what the proofs rely on.
+"""What stands below the proofs: code that they take at its word, and references that the code counts by hand.
 
-A counted handle gives its reference back by itself.  An atomic link and the boundary of a script language have no room for
-one, so the code counts there by hand, and no proof follows such a reference.  Each place is a finding, and the baseline of
-the audit keeps the reviewed ones with the reason why the reference comes back.
+The proofs rely on a few functions that arrange something for all others, such as the one that gives every script a scope of
+its own for locks, and on the modules that implement locks and bans.  Each of them says so itself: ``FO_LTA_TRUSTED`` stands
+at its definition and names the assumption that it makes true, one of ``ASSUMPTIONS``.  A class with the mark speaks for its
+header and its source.  People have read this code, and only people can do it again, so the mark ends with a print of the
+text without comments and spaces: whoever changes the code hears of it.  An assumption that nothing makes true is a finding.
 
-The proofs also rely on a few functions that arrange something for all others, such as the one that gives every script a
-scope of its own for locks, and on the modules that implement locks and bans.  ``PROMISES`` names them with what they
-arrange; together with the reviewed references it is all the code that the proofs take at its word.
-
-People have read both, and only people can do it again.  So the code of a finding and the row of a function have a mark
-that is made from the text of the function without comments and spaces: whoever changes the function hears of it.
+A counted handle gives its reference back by itself, and no proof follows a reference that the code counts by hand.  Only a
+script language leaves no other way, because it counts its references itself, so its backend hands them over and takes them
+back through two functions that arrange ``HANDED_OVER``.  Every other place is a finding.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-from collections import defaultdict
 from typing import Callable, Iterable, Iterator, NamedTuple
 
-from native_source_audit.common import Finding, normalize_code
+from native_source_audit.common import Finding
+from native_source_audit.entity_lifetime_ast import HANDED_OVER
 from native_source_audit.entity_lifetime_flow import Program, returned_values, walk
 from native_source_audit.entity_lifetime_locks import is_followed_path
 
 
 HAND_COUNTED = "HandCountedEntity"
-CHANGED_PROMISE = "UnreviewedTrustedCode"
+HANDED_ELSEWHERE = "ReferenceHandedOutsideBackend"
+UNREVIEWED = "UnreviewedTrustedCode"
+UNFOUNDED = "AssumptionWithoutCode"
+MARK = "FO_LTA_TRUSTED"
+MARK_IN_TEXT = re.compile(rf"\b{MARK}\((\w+)[^)]*\)")
 COMMENTS_AND_SPACES = re.compile(r"//[^\n]*|\s+")
+BACKEND = re.compile(r"(?:^|/)Source/Scripting/\w+/[^/]+$")
 LINES = {"call": 6, "decl": 4, "expr": 2, "ret": 2}  # Where a node has its line
 
+# What the proofs take for true
+ASSUMPTIONS = {
+    "LifeGoesForward": "an entity goes from life to its end and never back, and both questions about it tell where it is",
+    "AccessIsChecked": "it throws unless this thread holds the entity",
+    "AccessAndLifeAreChecked": "it throws unless this thread holds the entity, and for an entity that has ended",
+    "EndedIsDetached": "an entity that has ended has no holder, holds nobody and is linked to nobody",
+    "CountKeepsMemory": "a counted reference keeps its entity in memory, and the last one that goes frees it once",
+    "ScriptHandlesKeepOne": "the references of a script language keep one counted reference together, from the first of them to the last",
+    HANDED_OVER: "a script language gives each reference that it was handed back once",
+    "ScriptsGiveLiving": "no script gives an entity that has ended to a native function, unless that one accepts it",
+    "ReceiverIsHeld": "a script calls a method of an entity, or fires one of its events, only while it holds its lock",
+    "ScriptDestructorIsQuiet": "the destructor of a script class changes neither the world nor the locks",
+    "BanStopsChanges": "scripts below a ban can neither change which entities exist and who holds them nor give locks away",
+    "LockIsExclusive": "whoever holds the lock of an entity is alone with it and with everything that has no lock of its own in it, and loses that only by a wait",
+    "RetainTakesOwnLock": "it takes the own lock of an entity that is covered already",
+    "ScriptLocksAreScoped": "every script takes and gives back locks in a scope of its own, so its caller keeps what it holds",
+    "WorldLockIsComplete": "it locks every entity of the world and the engine",
+    "PropertyHoldsGame": "the pair around an access to a property of the engine holds the Game lock",
+    "HolderIsFreeToEnter": "nobody gets the lock of a holder while others hold what is in it",
+    "CustomSharesLock": "a custom entity has the lock of its holder",
+    "LinkedLockTogether": "whoever holds the lock of a critter or of its player holds both",
+    "DyingStaysOnMap": "no handler moves a critter that is being destroyed",
+    "RegistryDropsGiven": "it takes the very entity that it is given out of the registry",
+    "ShutdownEndsAll": "it ends every entity there is, so no list is left that could name a wrong one",
+}
 
-class Promise(NamedTuple):
+
+class Trusted(NamedTuple):
+    """Code with the mark, and where its text is."""
+
+    name: str
     path: str
-    function: str  # Or nothing for a whole module, whose path then has no suffix
+    line: int
+    assumption: str
     mark: str
-    meaning: str
-
-
-ONLY_FORWARD = "an entity goes from life to its end and never back, and both questions about it tell where it is"
-GAME_HELD = "the pair around an access to a property of the engine holds the Game lock"
-RECEIVER_HELD = "a script calls a method of an entity, or fires one of its events, only while it holds its lock"
-STAYS_ON_ITS_MAP = "no handler moves a critter that is being destroyed"
-STAYS_IN_MEMORY = "a counted reference keeps its entity in memory, and the last one that goes frees it once"
-SCRIPTS_KEEP_ONE = "the references of a script language keep one counted reference together, from the first of them to the last"
-LEAVES_REGISTRY = "it takes the very entity that it is given out of the registry"
-
-PROMISES = (
-    Promise("Source/Common/WorldChangeBan", "", "e4d457b9", "scripts below a ban can neither change which entities exist and who holds them nor give locks away"),
-    Promise("Source/Common/Entity.h", "Entity::IsDestroying", "65da1d46", ONLY_FORWARD),
-    Promise("Source/Common/Entity.h", "Entity::IsDestroyed", "69ba0007", ONLY_FORWARD),
-    Promise("Source/Common/Entity.h", "ValidateEntityAccess", "71446776", "it throws unless this thread holds the entity, and for an entity that has ended"),
-    Promise("Source/Common/Entity.cpp", "Entity::MarkAsUnloading", "745adfdb", ONLY_FORWARD),
-    Promise("Source/Common/Entity.cpp", "Entity::MarkAsDestroying", "43313bc7", ONLY_FORWARD),
-    Promise("Source/Common/Entity.cpp", "Entity::MarkAsDestroyed", "3871501c", "an entity that has ended has no holder, holds nobody and is linked to nobody"),
-    Promise("Source/Common/Entity.cpp", "Entity::AddRef", "cd9da309", STAYS_IN_MEMORY),
-    Promise("Source/Common/Entity.cpp", "Entity::Release", "1bf90163", STAYS_IN_MEMORY),
-    Promise("Source/Common/Entity.cpp", "Entity::TryAddRef", "36236fa6", STAYS_IN_MEMORY),
-    Promise("Source/Common/Entity.cpp", "Entity::TryAddHeldScriptRef", "75d1f78a", SCRIPTS_KEEP_ONE),
-    Promise("Source/Common/Entity.cpp", "Entity::TryReleaseSharedScriptRef", "bc5f7724", SCRIPTS_KEEP_ONE),
-    Promise("Source/Common/Entity.cpp", "Entity::AddScriptRef", "b2211302", SCRIPTS_KEEP_ONE),
-    Promise("Source/Common/Entity.cpp", "Entity::ReleaseScriptRef", "6282f847", SCRIPTS_KEEP_ONE),
-    Promise("Source/Common/Entity.cpp", "Entity::TakeScriptRefs", "4cd4d674", SCRIPTS_KEEP_ONE),
-    Promise("Source/Common/ScriptSystem.h", "ConvertArg", "c2dc3459", "no script gives an entity that has ended to a native function, unless that one accepts it"),
-    Promise("Source/Server/EntitySync", "", "dda075da", "whoever holds the lock of an entity is alone with it and with everything that has no lock of its own in it, and loses that only by a wait"),
-    Promise("Source/Server/ServerEntity.cpp", "ServerEntity::VerifyDetached", "0eaabde0", "an entity that has ended has no holder, holds nobody and is linked to nobody"),
-    Promise("Source/Server/ServerEntity.cpp", "ServerEntity::ValidateAccess", "297d76fd", "it throws unless this thread holds the entity"),
-    Promise("Source/Server/ServerEntity.cpp", "ServerEntity::RetainAccess", "f075f5f6", "it takes the own lock of an entity that is covered already"),
-    Promise("Source/Server/ServerEntity.cpp", "ServerEntity::SetParent", "35da4936", "nobody gets the lock of a holder while others hold what is in it"),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::AttachCustomEntityToHolder", "7b97b011", "a custom entity has the lock of its holder"),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::DestroyAllEntities", "214bbe4f", "it ends every entity there is, so no list is left that could name a wrong one"),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterPlayer", "9d368301", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterLocation", "892ea856", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterMap", "d52e8faf", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterCritter", "3a944e61", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterItem", "e86114b5", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterCustomEntity", "a89904fc", LEAVES_REGISTRY),
-    Promise("Source/Server/EntityManager.cpp", "EntityManager::UnregisterEntity", "8ed92637", LEAVES_REGISTRY),
-    Promise("Source/Server/Critter.cpp", "Critter::AttachPlayer", "98bb0815", "whoever holds the lock of a critter or of its player holds both"),
-    Promise("Source/Server/Critter.cpp", "Critter::LockMapTransfers", "a2b3801d", STAYS_ON_ITS_MAP),
-    Promise("Source/Server/CritterManager.cpp", "CritterManager::DestroyCritter", "16329378", STAYS_ON_ITS_MAP),
-    Promise("Source/Server/Server.cpp", "ServerEngine::UnloadCritter", "5af6f5b7", STAYS_ON_ITS_MAP),
-    Promise("Source/Server/Server.cpp", "ServerEngine::RunScriptContext", "f3604590", "every script takes and gives back locks in a scope of its own, so its caller keeps what it holds"),
-    Promise("Source/Server/Server.cpp", "ServerEngine::SyncWholeWorld", "3b21a7f7", "it locks every entity of the world and the engine"),
-    Promise("Source/Server/Server.cpp", "ServerEngine::ValidateAccess", "c2318f78", "it throws unless this thread holds the Game lock"),
-    Promise("Source/Server/Server.cpp", "ServerEngine::LockForPropertyAccess", "a1bd7990", GAME_HELD),
-    Promise("Source/Server/Server.cpp", "ServerEngine::UnlockForPropertyAccess", "a96d941d", GAME_HELD),
-    Promise("Source/Server/Server.cpp", "ServerEngine::LockForPropertyAccessShared", "c179489f", GAME_HELD),
-    Promise("Source/Server/Server.cpp", "ServerEngine::UnlockForPropertyAccessShared", "f0c47267", GAME_HELD),
-    Promise("Source/Scripting/Managed/ManagedScriptBackend.cpp", "ResolveCoveredEntity", "77878089", RECEIVER_HELD),
-    Promise("Source/Scripting/Managed/ManagedScriptBackend.cpp", "CallMethodThroughFrame", "81100499", RECEIVER_HELD),
-    Promise("Source/Scripting/Managed/ManagedScriptBackend.cpp", "NativeCallMethodImpl", "2acb3320", RECEIVER_HELD),
-    Promise("Source/Scripting/Managed/ManagedScriptBackend.cpp", "NativeFireEventImpl", "fd582919", RECEIVER_HELD),
-    Promise("Source/Scripting/Managed/ManagedScriptBackend.cpp", "NativeFireEventIndexed", "cec3422a", RECEIVER_HELD),
-    Promise("Source/Scripting/Native/NativeScriptHost.cpp", "NativeScriptHost::CallMethod", "3bdb1c41", RECEIVER_HELD),
-    Promise("Source/Scripting/Native/NativeScriptHost.cpp", "NativeScriptHost::FireEvent", "c47e3f4d", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptHelpers.cpp", "CheckScriptEntityReceiver", "281b502f", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptHelpers.cpp", "CheckScriptEntityAccessAndNonDestroyed", "321d3609", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptEntity.cpp", "Entity_MethodCall", "0d039fab", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptEntity.cpp", "EntityEvent_Fire", "20687c7a", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptEntity.cpp", "EntityEvent_Subscribe", "2d338ae6", RECEIVER_HELD),
-    Promise("Source/Scripting/AngelScript/AngelScriptBackend.cpp", "ExecuteScriptDestructor", "6448022b", "the destructor of a script class changes neither the world nor the locks"),
-)
+    parts: tuple[tuple[str, int, int | None], ...]
 
 
 def trust_findings(program: Program, read_lines: Callable[[str], list[str]]) -> list[Finding]:
-    return [*_hand_counted(program, read_lines), *_changed_promises(program, read_lines)]
+    return [*_hand_counted(program), *_handed_elsewhere(program), *_unreviewed(program, read_lines), *_misplaced(program)]
 
 
-def _mark(functions: Iterable[dict], read_lines: Callable[[str], list[str]]) -> str:
-    """What stands for the text of some functions; it does not depend on comments, spaces, the compiler and what it leaves out."""
+def is_trusted(program: Program, function: dict) -> bool:
+    """Whether a mark stands for the text of a function, so somebody reads every change of it."""
 
-    texts = []
+    return function["trusted"] is not None or any(_module(function["path"]) == _module(item[0]) for item in program.trusted_classes)
 
-    for function in sorted(functions, key=lambda item: item["line"]):
-        try:
-            texts.extend(read_lines(function["path"])[function["line"] - 1:function["end"]])
-        except FileNotFoundError:
-            # A module has lost one of its files, which changes its text like any other change
-            texts.append(function["path"])
 
-    return hashlib.sha1(COMMENTS_AND_SPACES.sub("", "\n".join(texts)).encode("utf-8")).hexdigest()[:8]
+def _module(path: str) -> str:
+    return path.rpartition(".")[0]
 
 
 # References
 
-def _hand_counted(program: Program, read_lines: Callable[[str], list[str]]) -> Iterator[Finding]:
+def _hand_counted(program: Program) -> Iterator[Finding]:
     """Every place that counts a reference of an entity without a handle."""
 
-    # The instances of a template have one text
-    read: set[tuple[str, int, str]] = set()
-
     for function in program.functions.values():
-        place = function["path"], function["line"], function["name"]
-        lines = sorted(line for _node, line in _counts_by_hand(program, function)) if is_followed_path(function["path"]) and place not in read else []
-
-        if not lines:
+        if not is_followed_path(function["path"]) or _arranges(function, HANDED_OVER):
             continue
 
-        read.add(place)
-        text, mark = read_lines(function["path"]), _mark([function], read_lines)
-        seen: dict[str, int] = defaultdict(int)
-
-        for line in lines:
-            code = normalize_code(text[line - 1]) if 0 < line <= len(text) else ""
-            seen[code] += 1
-            message = f"{function['name']}: no proof follows the reference that is counted by hand here; keep the entity in a counted handle or record why it stays"
-            yield Finding(function["path"], line, "error", HAND_COUNTED, message, f"{function['name']}{f' #{seen[code]}' if seen[code] > 1 else ''} [{mark}]: {code}")
+        for line in sorted(line for _node, line in _counts_by_hand(program, function)):
+            message = f"{function['name']}: no proof follows the reference that is counted by hand here; keep the entity in a counted handle"
+            yield Finding(function["path"], line, "error", HAND_COUNTED, message)
 
 
 def _counts_by_hand(program: Program, function: dict) -> Iterator[tuple[tuple, int]]:
     """What changes the counter of an entity, or hands on a function that does, with its line."""
 
-    trees = program.trees_of(function)
     # The script takes over what an export with this tag returns
     taken = {id(value) for value, _line in returned_values(function)} if function["gives_reference"] else set()
-    found = [node for node in walk(trees) if node[0] in ("call", "function") and id(node) not in taken and program.counts_by_hand(node[1])]
+    return ((node, line) for node, line in _named_functions(program, function, program.counts_by_hand) if id(node) not in taken)
+
+
+def _handed_elsewhere(program: Program) -> Iterator[Finding]:
+    """Only the backend of a script language knows somebody outside who gives a reference back."""
+
+    for function in program.functions.values():
+        if not is_followed_path(function["path"]) or BACKEND.search(function["path"]) or _arranges(function, HANDED_OVER):
+            continue
+
+        for _node, line in _named_functions(program, function, program.hands_over):
+            yield Finding(function["path"], line, "error", HANDED_ELSEWHERE, f"{function['name']}: only the backend of a script language hands a reference over or takes one back; keep the entity in a counted handle")
+
+
+def _named_functions(program: Program, function: dict, is_wanted: Callable[[str], bool]) -> Iterator[tuple[tuple, int]]:
+    """The calls of some functions in the body of another one, and the places that hand them on, with their lines."""
+
+    trees = program.trees_of(function)
+    found = [node for node in walk(trees) if node[0] in ("call", "function") and is_wanted(node[1])]
     lines: dict[int, int] = {}
 
     # Only what is around the name of a function has a line
@@ -166,51 +134,72 @@ def _counts_by_hand(program: Program, function: dict) -> Iterator[tuple[tuple, i
         yield node, node[LINES["call"]] if node[0] == "call" else lines.get(id(node), function["line"])
 
 
-# Functions
+# Trusted code
 
-def _changed_promises(program: Program, read_lines: Callable[[str], list[str]]) -> Iterator[Finding]:
-    """What people have to read again, because the proofs rely on it and its text is another one."""
+def _arranges(function: dict, assumption: str) -> bool:
+    return function["trusted"] is not None and function["trusted"][0] == assumption
 
-    bodies: dict[tuple[str, str], dict[int, dict]] = defaultdict(dict)
+
+def _trusted(program: Program) -> Iterator[Trusted]:
+    """All code with the mark, each text once."""
+
+    found = {}
 
     for function in (*program.functions.values(), *program.templates.values()):
-        bodies[function["path"], function["name"]][function["line"]] = function
+        if function["trusted"] is not None:
+            place = function["path"], function["line"], function["end"]
+            found[place] = Trusted(function["name"], function["path"], function["line"], *function["trusted"], (place,))
+    for path, line, name, assumption, mark in program.trusted_classes:
+        found[path, line, None] = Trusted(name, path, line, assumption, mark, tuple((f"{_module(path)}{suffix}", 1, None) for suffix in (".h", ".cpp")))
 
-    paths = {path for path, _name in bodies}
-
-    for promise in PROMISES:
-        name, wanted = promise.function or promise.path, promise.path if promise.function else promise.path + ".h"
-
-        for path in sorted(item for item in paths if _is_at(item, wanted)):
-            if promise.function:
-                functions = list(bodies[path, promise.function].values())
-            else:
-                functions = [{"path": item, "line": 1, "end": None} for item in (path, path.removesuffix(".h") + ".cpp")]
-
-            # A build may leave a function out, although its text is there
-            if not functions and any(re.match(rf"\S.*\b{re.escape(name)}\(", line) and not line.rstrip().endswith(";") for line in read_lines(path)):
-                continue
-
-            mark = _mark(functions, read_lines)
-
-            if not functions:
-                message = f"{name} is gone, but the proofs rely on it that {promise.meaning}; write into PROMISES what does it now"
-            elif mark != promise.mark:
-                message = f"{name} has changed since somebody has read it, and the proofs rely on it that {promise.meaning}; if that still holds, write the mark {mark} into its row of PROMISES"
-            else:
-                continue
-
-            # A row of the baseline speaks for the text that somebody has read, and for no other
-            line, code = min((function["line"] for function in functions), default=1), f"{name} [{mark}]" if functions else name
-            yield Finding(path, line, "error", CHANGED_PROMISE, message, code)
+    yield from found.values()
 
 
-def is_promised(function: dict) -> bool:
-    """Whether a mark stands for the text of a function, so somebody reads every change of it."""
+def _unreviewed(program: Program, read_lines: Callable[[str], list[str]]) -> Iterator[Finding]:
+    """What people have to read again, because the proofs rely on it and its text is another one."""
 
-    path, name = function["path"], function["name"]
-    return any(_is_at(path, item.path) and name == item.function if item.function else _is_at(path.rpartition(".")[0], item.path) for item in PROMISES)
+    for item in _trusted(program):
+        meaning, mark = ASSUMPTIONS.get(item.assumption), _mark(item.parts, read_lines)
+
+        if meaning is None:
+            yield Finding(item.path, item.line, "error", UNREVIEWED, f"{item.name} claims to arrange {item.assumption}, which is no assumption of the proofs; they know {', '.join(ASSUMPTIONS)}", item.name)
+        elif mark != item.mark:
+            message = f'{item.name} has changed since somebody has read it, and the proofs rely on it that {meaning}; if that still holds, write {MARK}({item.assumption}, "{mark}") there'
+            yield Finding(item.path, item.line, "error", UNREVIEWED, message, item.name)
 
 
-def _is_at(path: str, wanted: str) -> bool:
-    return path == wanted or path.endswith("/" + wanted)
+def _misplaced(program: Program) -> Iterator[Finding]:
+    """A mark vouches for a text, and a declaration has none."""
+
+    for declarations in program.declarations.values():
+        for item in declarations.values():
+            if item["trusted"] is not None and not item["definition"]:
+                yield Finding(item["path"], item["line"], "error", UNREVIEWED, f"{MARK} belongs to the definition of {item['name']}, whose text it vouches for", item["name"])
+
+
+def unfounded_findings(named: set[str], place: str) -> list[Finding]:
+    """The assumptions that no code makes true any more; sources without a single mark are not those of the Engine."""
+
+    missing = [item for item in ASSUMPTIONS if item not in named] if named & ASSUMPTIONS.keys() else []
+    return [Finding(place, 1, "error", UNFOUNDED, f"no code has the mark {MARK}({item}, ...), but the proofs rely on it that {ASSUMPTIONS[item]}; mark what arranges it now", item) for item in missing]
+
+
+def named_assumptions(text: str) -> set[str]:
+    """What the marks in a source name, also those that a build leaves out."""
+
+    return set(MARK_IN_TEXT.findall(text))
+
+
+def _mark(parts: Iterable[tuple[str, int, int | None]], read_lines: Callable[[str], list[str]]) -> str:
+    """What stands for the text of some code; it does not depend on the mark itself, comments, spaces, the compiler and what it leaves out."""
+
+    texts = []
+
+    for path, line, end in parts:
+        try:
+            texts.extend(read_lines(path)[line - 1:end])
+        except FileNotFoundError:
+            # A module has lost one of its files, which changes its text like any other change
+            texts.append(path)
+
+    return hashlib.sha1(COMMENTS_AND_SPACES.sub("", MARK_IN_TEXT.sub("", "\n".join(texts))).encode("utf-8")).hexdigest()[:8]

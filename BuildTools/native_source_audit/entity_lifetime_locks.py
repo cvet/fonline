@@ -15,7 +15,8 @@ its first holder for life.  Only what this function has created and nobody else 
 Two entities that are locked together name each other through a *link*, an atomic pointer that any thread may compare
 without a lock.  The pointer keeps nothing in memory, so whoever changes a link or uses the entity behind it needs the
 lock of the object with the link.  A counted reference outlives the link; it is taken under that lock or under the mutex
-that every change of the link takes as well.  Cover that one end has only through the other ends together with the link.
+that every change of the link takes as well.  A link of the type ``atomic_refcount_nptr`` has both inside, so it gives a
+reference to any thread.  Cover that one end has only through the other ends together with the link.
 
 The engine is no entity with a lock in a scope: its properties and the entities it holds are protected by the Game lock,
 which code takes around each use.  A value that leads there has the cover *game*, and a demand on it asks whether the
@@ -43,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from heapq import heapify, heappop, heappush
 from typing import Callable, Iterable, Iterator, Mapping, NamedTuple
 
-from native_source_audit.entity_lifetime_ast import BUILDING, LENT_WAY, LOOKERS, MUTABLE, OUTSIDE, READ_ONLY, TRUSTED, TWOFOLD, UNRESOLVED, UNWATCHED, WRITTEN
+from native_source_audit.entity_lifetime_ast import BUILDING, COUNTED_LINK, LENT_WAY, LOOKERS, MUTABLE, OUTSIDE, READ_ONLY, TRUSTED, TWOFOLD, UNRESOLVED, UNWATCHED, WRITTEN
 from native_source_audit.entity_lifetime_flow import (
     ACCEPTED, CHECKED_CAST, CONTAINER_WRITES, ELEMENT_ACCESS, ENTRY, FACTORIES, FUNCTION_OBJECTS, KEEP_ELEMENTS, LIST_COPY, PASS_THROUGH, REMOVERS, RESULT, TAKING, THIS,
     AnalysisLimit, Flow, Launch, Program, Protected, State, describe, is_open_callback, is_own_member, join, library_name, rank_by_calls, unwrap, variable_of, walk,
@@ -1687,14 +1688,15 @@ class LockFlow(Flow):
 
         _kind, _usr, name, parent, target, arguments, line, _returns = node
         label = f"{parent}::{name}" if parent else name
+        is_pin = parent == COUNTED_LINK and name in COUNTING  # Such a link gives a reference to any thread
 
         for value in [*([] if target is None else [target]), *arguments]:
-            if isinstance(value, tuple) and value and value[0] == "member" and value[7] == "link" and (value is not target or name not in LINK_CALLS) and name not in LINK_COMPARISONS:
+            if isinstance(value, tuple) and value and value[0] == "member" and value[7] == "link" and (value is not target or not (is_pin or name in LINK_CALLS)) and name not in LINK_COMPARISONS:
                 self.gaps.append(Gap(line, value[1], label, "is a link, which only load, store and exchange may touch"))
         if name in LINK_CHANGES and isinstance(target, tuple) and self.is_link(target):
             self.link_sites.add(LinkSite(target[1], True, line, self.mutexes_of(target, state, is_change=True)))
             self.demand(target[2], state, USE | WRITE, line, target[1])
-        if name in ONLY_POINTER:
+        if is_pin or name in ONLY_POINTER:
             return
 
         for value in [*([] if target is None else [target]), *arguments]:

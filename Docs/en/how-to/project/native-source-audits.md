@@ -44,8 +44,6 @@ permalink: /Docs/en/how-to/project/native-source-audits.html
 - `BuildTools/native_source_audit/queries/explicit_local_types.query.in`
 - `BuildTools/audit_baselines/allocator.tsv`
 - `BuildTools/audit_baselines/smart-pointer.tsv`
-- `BuildTools/audit_baselines/entity-lifetime.tsv`
-- `BuildTools/audit_baselines/entity-lifetime-self-check.tsv`
 - `BuildTools/HelperCliInterface.json`
 - `BuildTools/tests/test_native_source_audit.py`
 - `BuildTools/tests/test_native_source_audit_smart_pointer.py`
@@ -150,9 +148,11 @@ python3 Engine/BuildTools/native_source_audit.py entity-lifetime --scope Engine/
 - `--self-check` also removes, one at a time, every call that takes or checks the lock of an entity and every check of the
   kind "if the entity has ended, leave" behind scripts or a wait. It reports each one whose removal no proof notices, neither
   in the function itself nor in whoever calls it (`UnnoticedLockRemoval`, `UnnoticedCheckRemoval`). Such a line either protects
-  nothing or shows that the audit became blind. Remove it, or say in a row of `entity-lifetime-self-check.tsv` why it stays.
-  A condition about several entities loses the questions about one of them at a time. Functions in the table `PROMISES` are
-  left out. A run over some files (`--unit-pattern`) looks only at the questions and never calls a row out of date.
+  nothing or shows that the audit became blind. Remove it, or say why it stays in a comment in front of it,
+  `FO_LTA_KEEP: <reason>`. A condition about several entities loses the questions about one of them at a time. Functions with
+  `FO_LTA_TRUSTED` are left out, and so are locks that a script method takes for the script (`FO_COVER_PRIMITIVE`,
+  `FO_SINGLETON_LOCK`). A run over some files (`--unit-pattern`) looks only at the questions and never calls a comment
+  needless.
 - A file that cannot be parsed fails the audit, and so does code that is too deep for the analysis. An unread file would
   look like a clean one.
 - Parsing takes up to 700 MB per job, the proofs up to 2 GB in one process. The whole server takes about ten minutes on a
@@ -187,11 +187,10 @@ stand in a caller, the first one that cannot settle the state; look for the mist
 `UncheckedEntityAfterScripts` and `ScriptsInNoScriptsCallback` accept a suppression, a comment `FO_LTA_SUPPRESS: <reason>`
 on the line or right above it.
 
-Two findings ask for a reader instead of a correction. The code of a row for `HandCountedEntity` in `entity-lifetime.tsv` and a
-row of the table `PROMISES` in `entity_lifetime_trust.py` both hold a mark that is made from the text of the function. After a
-change read the function again: does the reason, or the promise, still hold? If it does, write the new mark into the row: the
-message of `UnreviewedTrustedCode` names it, and for `HandCountedEntity` it stands in the row that `--emit-baseline` writes.
-If it does not, correct the code. Never copy the new mark without reading.
+One finding asks for a reader instead of a correction. The mark `FO_LTA_TRUSTED(assumption, "print")` holds a print that is
+made from the text of its function or class. After a change read that code again: does it still arrange what the name of the
+assumption stands for? If it does, write the new print, which the message of `UnreviewedTrustedCode` names, into the mark. If
+it does not, correct the code. Never copy the new print without reading.
 
 Useful options common to every audit:
 
@@ -271,7 +270,7 @@ To add a row, inspect the code behind the finding first, then generate a candida
 python3 Engine/BuildTools/native_source_audit.py allocator --config Tools/NativeAudits/native-audits.json --emit-baseline Workspace/allocator-candidates.tsv
 ```
 
-Copy only the reviewed rows into the project baseline and fill in the reason column. Prefer exact `code` rows; use `*` and directory rows for a whole translation layer whose purpose is the boundary. Clang audits also accept the in-source markers `FO_REDUNDANT_CONST_SUPPRESS: <reason>` and `FO_USE_AFTER_MOVE_SUPPRESS: <reason>` described in [local variables](../../contributing/coding-contracts/local-variables.md#use-after-move), and `FO_LTA_SUPPRESS: <reason>` described in [entity lifetime](../../contributing/coding-contracts/entity-lifetime.md#keep-a-reviewed-exception-in-the-code).
+Copy only the reviewed rows into the project baseline and fill in the reason column. Prefer exact `code` rows; use `*` and directory rows for a whole translation layer whose purpose is the boundary. Clang audits also accept the in-source markers `FO_REDUNDANT_CONST_SUPPRESS: <reason>` and `FO_USE_AFTER_MOVE_SUPPRESS: <reason>` described in [local variables](../../contributing/coding-contracts/local-variables.md#use-after-move), and `FO_LTA_SUPPRESS: <reason>` and `FO_LTA_KEEP: <reason>` described in [entity lifetime](../../contributing/coding-contracts/entity-lifetime.md#keep-a-reviewed-exception-in-the-code). The `entity-lifetime` audit has no baseline at all: its exceptions stand only in the code.
 
 ## Wire it into a local task and CI
 

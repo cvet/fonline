@@ -16,7 +16,7 @@ import fnmatch
 import json
 import os
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -442,22 +442,17 @@ def relative_or_absolute(path: Path, root: Path) -> Path:
     return path if path.is_absolute() else root / path
 
 
-def finish_audit(args: argparse.Namespace, context: AuditContext, name: str, files: int, findings: list[Finding], fail_on: str, *,
-                 knows_stale: bool = True) -> tuple[int, list[Finding]]:
-    """Apply baselines, print and write results, and choose the exit code shared by every audit.
-
-    A run that has not looked for everything cannot tell that a baseline entry is out of date.
-    """
+def finish_audit(args: argparse.Namespace, context: AuditContext, name: str, files: int, findings: list[Finding], fail_on: str) -> tuple[int, list[Finding]]:
+    """Apply baselines, print and write results, and choose the exit code shared by every audit; some of them allow no baseline."""
 
     entries = load_baselines(context, args.audit)
     result = apply_baseline(sort_findings(findings), entries, context)
-    result = result if knows_stale else replace(result, stale=[])
     reported = sort_findings(result.findings + stale_findings(result.stale))
 
     if args.report is not None:
         write_report(relative_or_absolute(args.report, context.root), reported)
 
-    if args.emit_baseline is not None:
+    if getattr(args, 'emit_baseline', None) is not None:
         path = relative_or_absolute(args.emit_baseline, context.root)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('\n'.join(baseline_rows(result.findings)) + '\n', encoding='utf-8', newline='\n')

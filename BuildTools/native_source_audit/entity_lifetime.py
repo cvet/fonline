@@ -13,10 +13,12 @@ which ``entity_lifetime_memory.py`` checks for whatever names it for long.  Scri
 its own work change nothing (``entity_lifetime_bans.py``), and a callback that promises to run none keeps its word
 (``entity_lifetime_promises.py``).
 
-What no proof follows is named: ``entity_lifetime_trust.py`` lists the references that the code counts by hand and the calls
-that the proofs rely on.  A file that cannot be parsed fails the audit: an unread file would look like a clean one.  So does
-code inside a file that no proof can follow, which ``entity_lifetime_unfollowed.py`` reports.  Whether the proofs would
-miss the code that they rely on tells ``entity_lifetime_self_check.py``.
+What no proof follows says so in the code: ``entity_lifetime_trust.py`` checks the marks of the functions that the proofs take
+at their word, and allows nobody else to count references by hand.  A file that cannot be parsed fails the audit: an unread
+file would look like a clean one.  So does code inside a file that no proof can follow, which ``entity_lifetime_unfollowed.py``
+reports.  Whether the proofs would miss the code that they rely on tells ``entity_lifetime_self_check.py``.
+
+The audit has no list of exceptions.  Whatever stays against its advice has a comment with the reason at its place.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Collection, Iterable, Mapping, Sequence
+from typing import Callable, Collection, Iterable, Mapping, NamedTuple, Sequence
 
 from native_source_audit.clang_support import MINIMUM_CLANG_MAJOR, ToolMissing
 from native_source_audit.common import PROJECT_KEY_PREFIX, AuditContext, Finding, normalize_code
@@ -49,7 +51,7 @@ from native_source_audit.entity_lifetime_lock_findings import lock_findings
 from native_source_audit.entity_lifetime_locks import LockProof
 from native_source_audit.entity_lifetime_memory import is_outside, memory_findings
 from native_source_audit.entity_lifetime_promises import QUIET_CALLBACK, promise_findings
-from native_source_audit.entity_lifetime_trust import trust_findings
+from native_source_audit.entity_lifetime_trust import named_assumptions, trust_findings, unfounded_findings
 from native_source_audit.entity_lifetime_unfollowed import unfollowed_findings
 from native_source_audit.entity_lifetime_views import view_findings
 
@@ -67,6 +69,7 @@ INVALID_SUPPRESSION = "InvalidLifetimeSuppression"
 UNUSED_SUPPRESSION = "UnusedLifetimeSuppression"
 STRAY_LAMBDA = "LambdaOutsideFunction"
 
+MARKS_HEADER = "Source/Common/Common.h"  # Where the marks are defined
 WORKER = Path(__file__).resolve().parent / "entity_lifetime_ast.py"
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
 SERVES_ENTITY_CODE = re.compile(rf"\bFO_LTA_ENTITY_STORAGE\b|\b(?:{'|'.join(sorted(FUNCTION_OBJECTS))})\s*<")
@@ -87,12 +90,21 @@ class CompileCommand:
 class Analysis:
     program: Program
     units: list[str]
-    unread: list[str]
     unbuilt: list[str]
     partial: bool
     findings: list[Finding] = field(default_factory=list)
     suppressed: list[Finding] = field(default_factory=list)
     destruction: DestructionProof | None = None
+    assumptions: set[str] = field(default_factory=set)  # Those that the marks in the sources of the Engine name
+    marks_header: str = MARKS_HEADER
+
+
+class Note(NamedTuple):
+    """A comment that gives the reason for a line of code."""
+
+    line: int
+    covers: int
+    reason: str
 
 
 # Tooling
@@ -381,8 +393,7 @@ def _run_worker(payload: dict, base: Path, timeout: int) -> dict:
 
 def analyze(context: AuditContext, *, database: Path, libclang: Path, unit_pattern: str | None, jobs: int, timeout: int) -> Analysis:
     commands = load_commands(database)
-    every = select_units(context)
-    units, unbuilt = without_unbuilt_units(context, every, commands)
+    units, unbuilt = without_unbuilt_units(context, select_units(context), commands)
     selected = [path for path in units if unit_pattern is None or re.search(unit_pattern, context.display_path(path))]
 
     if not selected:
@@ -390,8 +401,14 @@ def analyze(context: AuditContext, *, database: Path, libclang: Path, unit_patte
 
     responses = parse_units(context, selected, commands, libclang=libclang, jobs=jobs, timeout=timeout)
     analysis = build_analysis(responses, partial=len(selected) != len(units))
-    analysis.unread = [context.display_path(path) for path in every if path not in set(selected)]
     analysis.unbuilt = unbuilt
+    analysis.marks_header = context.display_path(context.engine_root / MARKS_HEADER)
+
+    # A build may leave code with a mark out
+    for path in (context.engine_root / "Source").rglob("*"):
+        if path.suffix in (".h", ".cpp"):
+            analysis.assumptions |= named_assumptions(path.read_text(encoding="utf-8-sig", errors="replace"))
+
     return analysis
 
 
@@ -411,7 +428,7 @@ def build_analysis(responses: dict[str, dict], *, partial: bool) -> Analysis:
     program.compute_effects()
     program.find_record_fields()
     program.derive(LockProof(program), partial=partial)
-    analysis = Analysis(program, sorted(responses), [], [], partial)
+    analysis = Analysis(program, sorted(responses), [], partial)
 
     if not partial:
         analysis.destruction = DestructionProof(program)
@@ -441,6 +458,7 @@ def check(analysis: Analysis, read_lines: Callable[[str], list[str]]) -> None:
     analysis.findings = [
         item if item.code else replace(item, code=_source_line(read_lines(item.path), item.line)) for item in analysis.findings
     ]
+    analysis.findings.extend(unfounded_findings(analysis.assumptions, analysis.marks_header))
 
 
 def required_marks(program: Program) -> dict[str, list[dict]]:
@@ -562,20 +580,11 @@ def apply_suppressions(findings: list[Finding], paths: Iterable[str], read_lines
 
     remaining: list[Finding] = []
     suppressed: list[Finding] = []
-    reasons: dict[str, dict[int, str]] = defaultdict(dict)
-    places: dict[str, dict[int, int]] = defaultdict(dict)  # Lines of code with the lines of their reasons
+    notes = {path: read_notes(read_lines(path), SUPPRESSION_MARKER) for path in paths}
+    reasons: dict[str, dict[int, str]] = defaultdict(dict, {path: {item.line: item.reason for item in items} for path, items in notes.items()})
+    places: dict[str, dict[int, int]] = defaultdict(dict, {path: {item.covers: item.line for item in items} for path, items in notes.items()})  # Lines of code with the lines of their reasons
     used: set[tuple[str, int]] = set()
     refused: dict[tuple[str, int], str] = {}  # Reasons for findings that nobody can suppress, with the rule
-
-    for path in paths:
-        lines = read_lines(path)
-
-        for index, line in enumerate(lines, start=1):
-            position = line.find(SUPPRESSION_MARKER)
-
-            if position >= 0:
-                reasons[path][index] = line[position + len(SUPPRESSION_MARKER):].strip()
-                places[path][index if line[:position].strip(" \t/") else _next_code(lines, index)] = index
 
     for finding in findings:
         line = places[finding.path].get(finding.line)
@@ -598,6 +607,16 @@ def apply_suppressions(findings: list[Finding], paths: Iterable[str], read_lines
                 remaining.append(Finding(path, line, "error", UNUSED_SUPPRESSION, f"{SUPPRESSION_MARKER} {problem} remove it"))
 
     return remaining, suppressed
+
+
+def read_notes(lines: list[str], marker: str) -> list[Note]:
+    """The comments with a marker: each stands after its code, or on a line of its own before it."""
+
+    found = [(index, line, line.find(marker)) for index, line in enumerate(lines, start=1)]
+    return [
+        Note(index, index if line[:position].strip(" \t/") else _next_code(lines, index), line[position + len(marker):].strip())
+        for index, line, position in found if position >= 0
+    ]
 
 
 def _next_code(lines: list[str], index: int) -> int:

@@ -11,8 +11,6 @@ from test_native_source_audit_entity_destruction import HEADER
 from test_native_source_audit_entity_lifetime import run_audit, tooling, write_tree  # noqa: F401
 from test_native_source_audit_entity_locks import CONTAINERS, FIND, with_counted_registry
 
-from native_source_audit import entity_lifetime_trust
-from native_source_audit.entity_lifetime_trust import Promise
 
 
 LOCK, QUESTION = "UnnoticedLockRemoval", "UnnoticedCheckRemoval"
@@ -22,7 +20,7 @@ REFUSE = f"static void Refuse(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr) {{ if (c
 SOUND = "static nptr<Critter> Sound(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr) { if (cr->IsDestroying()) { return nptr<Critter> {}; } return cr; }\n"
 BOTH = "if (cr->IsDestroying() || other->IsDestroying()) { return; } "
 LIVING = "static nptr<Critter> Living(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr) { if (cr->IsDestroyed()) { return nptr<Critter> {}; } return cr; }\n"
-BASELINE = "Engine/BuildTools/audit_baselines/entity-lifetime-self-check.tsv"
+KEEP = "// FO_LTA_KEEP: the job ends sooner"
 
 
 def self_check(root: Path, code: str, **others: str) -> list[tuple[str, str]]:
@@ -82,6 +80,8 @@ CASES = [
     ("check_in_a_function_nobody_calls", "static void Job(ptr<Critter> cr) { ValidateEntityAccess(cr.get()); cr->Move(); }", None),
     ("check_in_a_function_nobody_calls_nobody_needs", "static int Job(ptr<Critter> cr) { ValidateEntityAccess(cr.get()); return cr->GetId(); }", LOCK),
     ("check_for_a_script", "FO_SCRIPT_API FO_LTA_PROVIDES_COVER nptr<Critter> Job(ptr<Server> self) { nptr<Critter> cr {self->FindCritter(1)}; if (!cr) { return nptr<Critter> {}; } ValidateEntityAccess(cr.get()); return cr; }", None),
+    ("lock_of_a_script_method", "FO_SCRIPT_API void Job(ptr<Server> self, FO_LTA_ACCEPTS_DESTROYED nptr<Critter> cr) { ScopedSyncContext locks {}; locks.Sync(cr); }", LOCK),
+    ("lock_that_a_script_asks_for", "FO_SCRIPT_API __attribute__((annotate(\"fo::locks_for_scripts\"))) void Job(ptr<Server> self, FO_LTA_ACCEPTS_DESTROYED nptr<Critter> cr) { ScopedSyncContext locks {}; locks.Sync(cr); }", None),
 ]
 
 
@@ -95,21 +95,36 @@ def test_code_of_a_finding(tooling, tmp_path) -> None:  # noqa: F811
     twice = f"static void Job(ptr<Critter> cr)\n{{\n    Scripts();\n    {ask}\n    Scripts();\n    {ask}\n    Scripts();\n    {ask}\n    cr->Move();\n}}"
     assert self_check(tmp_path, twice) == [(QUESTION, f"Job: {ask}"), (QUESTION, f"Job #2: {ask}")]
 
+
+def test_reason_at_its_place(tooling, tmp_path) -> None:  # noqa: F811
+    ask = ASK.format("").strip()
+
+    def job(*before: str, after: str = "") -> list[tuple[str, str]]:
+        lines = [item for reason in before for item in ("Scripts();", reason, ask)]
+        return self_check(tmp_path, "\n".join(["static void Job(ptr<Critter> cr) {", *lines, "Scripts();", after, ask, "cr->Move(); }"]))
+
+    assert job("", "") == [(QUESTION, f"Job: {ask}"), (QUESTION, f"Job #2: {ask}")]
     # A reason is written for one of them
-    rows = [f"Source/Server/Code.cpp\t{QUESTION}\tJob{ordinal}: {ask}\tthe job ends sooner\n" for ordinal in ("", " #2")]
-    baseline = tmp_path / BASELINE
-    baseline.parent.mkdir(parents=True)
-    baseline.write_text(f"path\trule\tcode\treason\n{rows[0]}", encoding="utf-8")
-    assert run_audit(tmp_path, "--self-check")[0] == 1
-    baseline.write_text(f"path\trule\tcode\treason\n{''.join(rows)}", encoding="utf-8")
-    assert run_audit(tmp_path, "--self-check")[0] == 0
+    assert job(KEEP, "") == [(QUESTION, f"Job #2: {ask}")]
+    assert job(KEEP, f"{KEEP}\n// and nobody waits for it") == []
+    # Nobody needs a reason for what the proofs need
+    assert job(KEEP, KEEP, after=KEEP) == [("UnusedLifetimeSuppression", KEEP)]
+    assert job("// FO_LTA_KEEP: so", KEEP) == [("InvalidLifetimeSuppression", "// FO_LTA_KEEP: so"), (QUESTION, f"Job: {ask}")]
+
+
+def test_one_reason_for_statements_in_a_row(tooling, tmp_path) -> None:  # noqa: F811
+    locks = "{reason}\nValidateEntityAccess(cr.get());{gap}\nValidateEntityAccess(other.get());"
+    code = "static int Job(ptr<Critter> cr, ptr<Critter> other)\n{{\n{locks}\nreturn cr->GetId() + other->GetId();\n}}"
+    assert [rule for rule, _code in self_check(tmp_path, code.format(locks=locks.format(reason="", gap="")))] == [LOCK, LOCK]
+    assert self_check(tmp_path, code.format(locks=locks.format(reason=KEEP, gap=""))) == []
+    assert [rule for rule, _code in self_check(tmp_path, code.format(locks=locks.format(reason=KEEP, gap="\n")))] == [LOCK]
 
 
 def test_message_names_the_entity(tooling, tmp_path) -> None:  # noqa: F811
     code = f"static void Job(ptr<Critter> cr, ptr<Critter> other) {{\n    Scripts();\n    {BOTH.strip()}\n    cr->Move();\n}}"
     assert self_check(tmp_path, code) == [(QUESTION, f"Job #2: {BOTH.strip()}")]
     assert [row["message"] for row in run_audit(tmp_path, "--self-check", report_name="report-self-check.tsv")[1]] == [
-        "Job: nothing behind this question about other needs its answer; remove it or record why it stays",
+        "Job: nothing behind this question about other needs its answer; remove it, or say before it why it stays: // FO_LTA_KEEP: <reason>",
     ]
 
 
@@ -127,9 +142,8 @@ def test_run_over_some_files_does_not_know_all_callers(tooling, tmp_path) -> Non
     assert run_audit(tmp_path, "--self-check", report_name="report-self-check.tsv")[0] == 1
 
     # It does not take a reason for one that is out of date either
-    baseline = tmp_path / BASELINE
-    baseline.parent.mkdir(parents=True)
-    baseline.write_text("path\trule\tcode\treason\n" + "".join(f"Source/Server/Code.cpp\t{rule}\t{code}\tit stays\n" for rule, code in found), encoding="utf-8")
+    path = tmp_path / "Engine/Source/Server/Code.cpp"
+    path.write_text(path.read_text(encoding="utf-8").replace("static void Refuse", f"{KEEP}\nstatic void Refuse").replace("void Job", f"{KEEP}\nvoid Job"), encoding="utf-8")
     assert run_audit(tmp_path, "--self-check", report_name="report-self-check.tsv") == (0, [])
     assert run_audit(tmp_path, "--self-check", "--unit-pattern", "Code", report_name="report-self-check.tsv") == (0, [])
 
@@ -139,15 +153,16 @@ def test_functions_of_one_name_in_two_files(tooling, tmp_path) -> None:  # noqa:
     assert self_check(tmp_path, code, Other=code) == [(QUESTION, f"Job: {code}")] * 2
 
 
-def test_functions_that_people_answer_for_are_left_alone(tooling, tmp_path, monkeypatch) -> None:  # noqa: F811
+def test_functions_that_people_answer_for_are_left_alone(tooling, tmp_path) -> None:  # noqa: F811
     code = f"void Job(ptr<Server> server) {{ {TAKE}}}\nvoid Work(ptr<Server> server) {{ {TAKE}}}"
     assert [text.split(":")[0] for _rule, text in self_check(tmp_path, code)] == ["Job", "Work"]
+    path = tmp_path / "Engine/Source/Server/Code.cpp"
 
-    # Its mark is wrong here, which is a finding of its own
-    monkeypatch.setattr(entity_lifetime_trust, "PROMISES", (Promise("Source/Server/Code.cpp", "Job", "", "somebody reads it"),))
+    # Its print is wrong here, which is a finding of its own
+    path.write_text(path.read_text(encoding="utf-8").replace("void Job", 'FO_LTA_TRUSTED(WorldLockIsComplete, "") void Job'), encoding="utf-8")
     assert [row["code"].split(":")[0] for row in run_audit(tmp_path, "--self-check", report_name="report-self-check.tsv")[1]] == ["Work"]
 
-    monkeypatch.setattr(entity_lifetime_trust, "PROMISES", (Promise("Source/Server/Code", "", "", "somebody reads all of it"),))
+    path.write_text(path.read_text(encoding="utf-8").replace("void Work", 'class FO_LTA_TRUSTED(WorldLockIsComplete, "") Desk { };\nvoid Work'), encoding="utf-8")
     assert run_audit(tmp_path, "--self-check", report_name="report-self-check.tsv")[1] == []
 
 

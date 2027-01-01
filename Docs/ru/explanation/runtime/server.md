@@ -425,9 +425,11 @@ Raw atomic links применяются там, где covered identity checks �
 lock-free: `ServerEntity::_parent`, `Critter::_player` и
 `Player::_controlledCr`. Uncovered accessor не может безопасно выполнить bare
 pointer load, а затем `TryAddRef()`: replacement способен освободить последнюю
-ссылку между этими операциями. Поэтому каждый link имеет `atomic_mutex`, общий
-для load-plus-pin и replacement. Старый owner освобождается только после
-публикации нового pointer. Reader либо закрепляет старый target, пока link ещё
+ссылку между этими операциями. Первые два link владеют target, поэтому это
+`atomic_refcount_nptr`: он сам считает ссылку на target и держит один
+`atomic_mutex`, общий для load-plus-pin и replacement. У третьего такой mutex
+лежит рядом. Старый owner освобождается только после публикации нового pointer.
+Reader либо закрепляет старый target, пока link ещё
 владеет им, либо видит новый target; freed object не воскрешается.
 `atomic_mutex` нужен потому, что accessors являются `noexcept`, а ошибку
 получения OS mutex невозможно сообщить.
