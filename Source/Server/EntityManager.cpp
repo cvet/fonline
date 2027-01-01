@@ -1268,7 +1268,7 @@ void EntityManager::RegisterPlayer(ptr<Player> player, ident_t id, bool persiste
     FO_STRONG_ASSERT(inserted, "Player id is already registered", player->GetId());
 }
 
-void EntityManager::UnregisterPlayer(ptr<Player> player)
+FO_LTA_TRUSTED(RegistryDropsGiven, "9d368301") void EntityManager::UnregisterPlayer(ptr<Player> player)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1294,7 +1294,7 @@ void EntityManager::RegisterLocation(ptr<Location> loc)
     FO_STRONG_ASSERT(inserted, "Location id is already registered", loc->GetId(), loc->GetProtoId());
 }
 
-void EntityManager::UnregisterLocation(ptr<Location> loc)
+FO_LTA_TRUSTED(RegistryDropsGiven, "892ea856") void EntityManager::UnregisterLocation(ptr<Location> loc)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1320,7 +1320,7 @@ void EntityManager::RegisterMap(ptr<Map> map)
     FO_STRONG_ASSERT(inserted, "Map id is already registered", map->GetId(), map->GetProtoId());
 }
 
-void EntityManager::UnregisterMap(ptr<Map> map)
+FO_LTA_TRUSTED(RegistryDropsGiven, "d52e8faf") void EntityManager::UnregisterMap(ptr<Map> map)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1346,7 +1346,7 @@ void EntityManager::RegisterCritter(ptr<Critter> cr)
     FO_STRONG_ASSERT(inserted, "Critter id is already registered", cr->GetId(), cr->GetProtoId());
 }
 
-void EntityManager::UnregisterCritter(ptr<Critter> cr, bool delete_from_db)
+FO_LTA_TRUSTED(RegistryDropsGiven, "3a944e61") void EntityManager::UnregisterCritter(ptr<Critter> cr, bool delete_from_db)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1372,7 +1372,7 @@ void EntityManager::RegisterItem(ptr<Item> item)
     FO_STRONG_ASSERT(inserted, "Item id is already registered", item->GetId(), item->GetProtoId());
 }
 
-void EntityManager::UnregisterItem(ptr<Item> item, bool delete_from_db)
+FO_LTA_TRUSTED(RegistryDropsGiven, "e86114b5") void EntityManager::UnregisterItem(ptr<Item> item, bool delete_from_db)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1422,7 +1422,7 @@ void EntityManager::RegisterCustomEntity(ptr<CustomEntity> custom_entity)
     FO_STRONG_ASSERT(inserted, "Custom entity id is already registered", custom_entity->GetTypeName(), custom_entity->GetId());
 }
 
-void EntityManager::UnregisterCustomEntity(ptr<CustomEntity> custom_entity, bool delete_from_db)
+FO_LTA_TRUSTED(RegistryDropsGiven, "a89904fc") void EntityManager::UnregisterCustomEntity(ptr<CustomEntity> custom_entity, bool delete_from_db)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1451,6 +1451,7 @@ void EntityManager::MakePersistent(ptr<ServerEntity> entity, bool persistent, bo
     // The holder's restore index changes together with the persistence, so a refusal comes before any mutation;
     // the engine takes its own lock where the index changes
     if (auto holder {GetRestoreIndexHolder(entity)}; holder && !holder.dyn_cast<ServerEngine>()) {
+        // FO_LTA_KEEP: The index is checked again where it changes
         ValidateEntityAccess(holder);
     }
 
@@ -1812,7 +1813,7 @@ void EntityManager::RegisterEntity(ptr<ServerEntity> entity, ident_t fresh_id)
     FO_VERIFY_AND_THROW(inserted, "Entity id is already registered in the global entity registry", entity->GetTypeName(), entity->GetId());
 }
 
-void EntityManager::UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db)
+FO_LTA_TRUSTED(RegistryDropsGiven, "8ed92637") void EntityManager::UnregisterEntity(ptr<ServerEntity> entity, bool delete_from_db)
 {
     // Caller must hold _registryLock (unique) for the erase portion
     ident_t entity_id {entity->GetId()};
@@ -1881,7 +1882,7 @@ void EntityManager::DestroyInnerEntities(ptr<Entity> holder)
     }
 }
 
-void EntityManager::DestroyAllEntities(span<const refcount_ptr<Player>> not_logged_in_players)
+FO_LTA_TRUSTED(ShutdownEndsAll, "214bbe4f") void EntityManager::DestroyAllEntities(span<const refcount_ptr<Player>> not_logged_in_players)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -1965,7 +1966,8 @@ auto EntityManager::CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, h
     holder->LockForPropertyAccess();
     auto unlock_holder {scope_exit([&holder]() noexcept { holder->UnlockForPropertyAccess(); })};
 
-    // Publication requires the lock of the holder itself, and the caller may only cover the holder through its parent
+    // FO_LTA_KEEP: Publication asks at run time for the lock of the holder itself, and the caller may only cover the
+    // holder through its parent
     holder->RetainAccess();
 
     FO_VERIFY_AND_THROW(!holder->IsDestroying(), "Cannot create an inner entity in an object that is being destroyed", holder->GetTypeName(), holder->GetId());
@@ -2020,7 +2022,7 @@ auto EntityManager::CreateCustomInnerEntity(ptr<Entity> holder, hstring entry, h
 
 // A ServerEntity holder supplies both the parent link and its lock, while the engine singleton supplies only
 // its lock, so either way the validator's chain walk finds a real cover on the entity
-void EntityManager::AttachCustomEntityToHolder(ptr<CustomEntity> entity, ptr<Entity> holder)
+FO_LTA_TRUSTED(CustomSharesLock, "7b97b011") void EntityManager::AttachCustomEntityToHolder(ptr<CustomEntity> entity, ptr<Entity> holder)
 {
     if (auto holder_entity {holder.dyn_cast<ServerEntity>()}) {
         FO_VERIFY_AND_THROW(holder_entity->GetId(), "Entity holder has no assigned id");

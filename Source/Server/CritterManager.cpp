@@ -191,7 +191,7 @@ auto CritterManager::CreateCritterOnMap(hstring proto_id, nptr<const Properties>
     return cr;
 }
 
-void CritterManager::DestroyCritter(ptr<Critter> cr)
+FO_LTA_TRUSTED(DyingStaysOnMap, "16329378") void CritterManager::DestroyCritter(ptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 

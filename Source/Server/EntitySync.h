@@ -196,7 +196,7 @@ struct SyncCover
 
 // The cover of a context is closed: with an entity it has the widen partner and every ancestor. That is why two threads
 // never cover one entity in different ways, so whoever changes a holder or a link completes the covers of its thread
-class SyncContext final
+class FO_LTA_TRUSTED(LockIsExclusive, "dda075da") SyncContext final
 {
 public:
     SyncContext();

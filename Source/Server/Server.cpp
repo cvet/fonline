@@ -175,7 +175,7 @@ auto ServerEngine::RequireCurrentSyncContext() const -> ptr<SyncContext>
     return ctx;
 }
 
-auto ServerEngine::RunScriptContext(const function<void()>& callback) -> timespan
+FO_LTA_TRUSTED(ScriptLocksAreScoped, "f3604590") auto ServerEngine::RunScriptContext(const function<void()>& callback) -> timespan
 {
     ScopedSyncContext nested {};
 
@@ -253,7 +253,7 @@ void ServerEngine::CountServerStatsJob() noexcept
 }
 
 // The engine is no ServerEntity: its own lock protects its properties and the entities it holds
-void ServerEngine::ValidateAccess() const
+FO_LTA_TRUSTED(AccessIsChecked, "c2318f78") void ServerEngine::ValidateAccess() const
 {
     if (Settings->Server.SingleThreadedLogic || _ownedLock.IsHeldByCurrentThread()) {
         return;
@@ -262,22 +262,22 @@ void ServerEngine::ValidateAccess() const
     throw ScriptException("Game data access without the Game lock");
 }
 
-void ServerEngine::LockForPropertyAccess()
+FO_LTA_TRUSTED(PropertyHoldsGame, "a1bd7990") void ServerEngine::LockForPropertyAccess()
 {
     _ownedLock.Acquire(NextSyncTicket());
 }
 
-void ServerEngine::UnlockForPropertyAccess() noexcept
+FO_LTA_TRUSTED(PropertyHoldsGame, "a96d941d") void ServerEngine::UnlockForPropertyAccess() noexcept
 {
     _ownedLock.Release();
 }
 
-void ServerEngine::LockForPropertyAccessShared()
+FO_LTA_TRUSTED(PropertyHoldsGame, "c179489f") void ServerEngine::LockForPropertyAccessShared()
 {
     _ownedLock.AcquireShared(NextSyncTicket());
 }
 
-void ServerEngine::UnlockForPropertyAccessShared() noexcept
+FO_LTA_TRUSTED(PropertyHoldsGame, "f0c47267") void ServerEngine::UnlockForPropertyAccessShared() noexcept
 {
     _ownedLock.ReleaseShared();
 }
@@ -1243,6 +1243,7 @@ auto ServerEngine::NotLoggedInPlayerJob(ptr<Player> not_logged_in_player) -> std
         exceptions::report_and_continue(ex);
     }
 
+    // FO_LTA_KEEP: Nothing below uses the player, but the job would run once more for one that is gone
     if (not_logged_in_player->IsDestroyed()) {
         return std::nullopt;
     }
@@ -1298,6 +1299,8 @@ auto ServerEngine::PlayerJob(ptr<Player> player) -> std::optional<timespan>
         exceptions::report_and_continue(ex);
     }
 
+    // FO_LTA_KEEP: Nothing below uses the player, but its job would wait in the queue, and a new login under the same id
+    // would get none of its own
     if (player->IsDestroyed()) {
         return std::nullopt;
     }
@@ -1715,7 +1718,7 @@ auto ServerEngine::Lock(optional<timespan> max_wait_time) -> bool
     return true;
 }
 
-void ServerEngine::SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Player>> additional_players)
+FO_LTA_TRUSTED(WorldLockIsComplete, "3b21a7f7") void ServerEngine::SyncWholeWorld(SyncContext& ctx, span<const refcount_ptr<Player>> additional_players)
 {
     FO_TRACE_ZONE(Threading);
 
@@ -2994,6 +2997,7 @@ auto ServerEngine::CreateNotLoggedInPlayer(shared_ptr<NetworkServerConnection> n
     // Widened so the caller can use the new session without a separate Sync::Lock; it is a creation boundary,
     // hence the trusted fresh capture, and the network thread has no context to widen
     if (auto outermost {SyncContext::GetOutermostOnThisThread()}) {
+        // FO_LTA_KEEP: Without this lock the job of the session could end it before the caller has it
         outermost->EnsureFreshEntitySynced(not_logged_in_player);
     }
 
@@ -3469,7 +3473,7 @@ auto ServerEngine::LoadCritter(ident_t cr_id, bool for_player, nptr<Map> map) ->
     return cr;
 }
 
-void ServerEngine::UnloadCritter(ptr<Critter> cr)
+FO_LTA_TRUSTED(DyingStaysOnMap, "5af6f5b7") void ServerEngine::UnloadCritter(ptr<Critter> cr)
 {
     FO_TRACE_ZONE(Entity);
 
@@ -3621,6 +3625,7 @@ static void CollectEndingItems(const vector<ptr<Item>>& items, vector<refcount_p
 static void EnsureItemTreeSynced(const vector<ptr<Item>>& items)
 {
     for (ptr<Item> item : items) {
+        // FO_LTA_KEEP: Each step below takes its own lock, but one that cannot be taken has to leave the tree as it is
         EnsureEntitySynced(item);
 
         if (item->HasInnerItems()) {
@@ -4586,6 +4591,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
     uint32_t previous_order_seq {player->GetLastMoveOrder()};
     player->SetLastMoveOrder(order_seq);
 
+    // FO_LTA_KEEP: The checks below refuse this as well, but they would write a wrong reason into the log
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
     }
@@ -4599,6 +4605,7 @@ void ServerEngine::Process_Move(ptr<Player> player)
 
     nptr<Critter> expected_cr {cr};
 
+    // FO_LTA_KEEP: The check of the authority below refuses such a critter as well, but writes nothing into the log
     if (cr->IsDestroyed() || map->GetCritter(cr_id) != expected_cr) {
         logging::write("Process_Move: critter not found, player '{}', map '{}' ({}), cr_id {}", player->GetName(), map->GetName(), map_id, cr_id);
         return;
@@ -5047,6 +5054,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
     ctx->SyncEntities(sync_entities);
     player->SetLastMoveOrder(order_seq);
 
+    // FO_LTA_KEEP: The checks below refuse this as well, but they would write a wrong reason into the log
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
     }
@@ -5058,6 +5066,7 @@ void ServerEngine::Process_StopMove(ptr<Player> player)
 
     auto expected_cr {cr};
 
+    // FO_LTA_KEEP: The check of the authority below refuses such a critter as well, but writes nothing into the log
     if (cr->IsDestroyed() || map->GetCritter(cr_id) != expected_cr) {
         logging::write("Process_StopMove: critter not found, player '{}', map '{}' ({}), cr_id {}", player->GetName(), map->GetName(), map_id, cr_id);
         return;
@@ -5399,6 +5408,7 @@ void ServerEngine::Process_Dir(ptr<Player> player)
 
     ctx->SyncEntities(sync_entities);
 
+    // FO_LTA_KEEP: The checks below refuse this as well, but they would write a wrong reason into the log
     if (player->IsDestroyed() || map->IsDestroyed()) {
         return;
     }
@@ -5410,6 +5420,7 @@ void ServerEngine::Process_Dir(ptr<Player> player)
 
     auto expected_cr {cr};
 
+    // FO_LTA_KEEP: The check of the authority below refuses such a critter as well, but writes nothing into the log
     if (cr->IsDestroyed() || map->GetCritter(cr_id) != expected_cr) {
         logging::write("Process_Dir: critter not found, player '{}', map '{}' ({}), cr_id {}", player->GetName(), map->GetName(), map_id, cr_id);
         return;
@@ -5601,6 +5612,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         target_map = target_cr->GetParent<Map>();
 
         if (target_map) {
+            // FO_LTA_KEEP: The new value needs only its entity; the map is for the scripts that react to it
             ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_map.as_ptr()});
 
             if (player_is_unavailable() || is_unavailable(target_cr) || is_unavailable(target_map) || (!chosen && target_cr->GetId() != cr_id) || (chosen && player->GetControlledCritter() != target_cr.get()) || target_cr->GetParent<Map>() != target_map) {
@@ -5617,6 +5629,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
             return;
         }
 
+        // FO_LTA_KEEP: The map is read under this lock; the next request has the map too, and everything is checked after it
         ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_item.as_ptr()});
 
         if (player_is_unavailable() || is_unavailable(target_item) || target_item->GetId() != item_id) {
@@ -5659,6 +5672,7 @@ void ServerEngine::Process_Property(ptr<Player> player)
         target_map = target_cr->GetParent<Map>();
 
         if (target_map) {
+            // FO_LTA_KEEP: The item and its critter are locked already; the map is for the scripts that react to the new value
             ctx->SyncEntities(small_vector<ptr<ServerEntity>, 4> {player, target_cr.as_ptr(), target_item.as_ptr(), target_map.as_ptr()});
         }
 
@@ -6049,6 +6063,7 @@ auto ServerEngine::CheckPlayerMovementAuthority(PlayerMovementAuthority& authori
 // The game may end a way on a step already made. Whoever rides the critter has made that step too
 static void BringRidersAfterStep(FO_LTA_ACCEPTS_DESTROYED ptr<Critter> cr, FO_LTA_ACCEPTS_DESTROYED ptr<Map> map)
 {
+    // FO_LTA_KEEP: A critter whose end has begun lets go of its riders itself, and they stay where they are
     if (cr->IsDestroying() || map->IsDestroying() || !IsEntityAccessValid(cr) || !IsEntityAccessValid(map)) {
         return;
     }
@@ -6967,6 +6982,8 @@ void ServerEngine::Process_RemoteCall(ptr<Player> player)
     ValidateInboundRemoteCallData(remote_call_it->second, remote_call_data, *this, *Settings);
 
     auto ctx {RequireCurrentSyncContext()};
+    // FO_LTA_KEEP: The callers hold the player already. The request gives back what earlier messages have locked, so a
+    // handler starts with the locks of the player and its critter only
     ctx->SyncEntity(player);
 
     // Another thread may have disconnected the player while this one waited for the lock

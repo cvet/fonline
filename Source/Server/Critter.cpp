@@ -23,7 +23,7 @@ Critter::Critter(ptr<ServerEngine> engine, ident_t id, ptr<const ProtoCritter> p
 
 Critter::~Critter()
 {
-    FO_VERIFY_AND_CONTINUE(!_player.load(std::memory_order_relaxed), "Server critter still has player during destruction", GetId());
+    FO_VERIFY_AND_CONTINUE(!_player.load(), "Server critter still has player during destruction", GetId());
     FO_VERIFY_AND_CONTINUE(_invItems.empty(), "Server critter has inventory items during destruction", GetId(), _invItems.size());
     FO_VERIFY_AND_CONTINUE(_attachedCritters.empty(), "Server critter has attached critters during destruction", GetId(), _attachedCritters.size());
     FO_VERIFY_AND_CONTINUE(!_offMapGroup, "Server critter still has an off-map group during destruction", GetId());
@@ -38,7 +38,7 @@ Critter::~Critter()
 
 void Critter::ClearAllAssociations() noexcept
 {
-    if (nptr<Player> player {_player.load(std::memory_order_acquire)}) {
+    if (nptr<Player> player {_player.load()}) {
         UnlinkPlayer(player);
     }
 
@@ -58,7 +58,7 @@ auto Critter::GetRawOffMapGroup() -> shared_ptr<OffMapGroup>&
     return _offMapGroup;
 }
 
-void Critter::LockMapTransfers() noexcept
+FO_LTA_TRUSTED(DyingStaysOnMap, "a2b3801d") void Critter::LockMapTransfers() noexcept
 {
     _lockMapTransfers++;
     _mapTransfersLockRevision++;
@@ -73,17 +73,17 @@ void Critter::UnlockMapTransfers() noexcept
 
 auto Critter::HasPlayer() const noexcept -> bool
 {
-    return _player.load(std::memory_order_acquire) != nullptr;
+    return _player.load() != nullptr;
 }
 
 auto Critter::GetPlayer() const noexcept -> nptr<const Player>
 {
-    return nptr<const Player>(_player.load(std::memory_order_acquire));
+    return nptr<const Player>(_player.load());
 }
 
 auto Critter::GetPlayer() noexcept -> nptr<Player>
 {
-    return nptr<Player>(_player.load(std::memory_order_acquire));
+    return nptr<Player>(_player.load());
 }
 
 auto Critter::GetVisibleItems() const noexcept -> const unordered_set<ident_t>&
@@ -254,11 +254,7 @@ auto Critter::GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerE
 
 auto Critter::GetPlayerForSend() const noexcept -> refcount_nptr<Player>
 {
-    // Load and pin under one hold: DetachPlayer clears the pointer under the same lock and only then drops the
-    // link's ref, so a player reachable here still carries that ref and TryAddRef cannot resurrect a dead object
-    scoped_lock locker {_playerLinkLocker};
-
-    return nptr<Player>(_player.load(std::memory_order_acquire)).try_hold_ref();
+    return _player.try_hold_ref();
 }
 
 auto Critter::GetObserverPlayers() const -> vector<refcount_ptr<Player>>
@@ -315,7 +311,7 @@ void Critter::MarkIsForPlayer()
 void Critter::UnmarkIsForPlayer()
 {
     FO_VERIFY_AND_THROW(GetControlledByPlayer(), "Critter is not controlled by a player");
-    FO_VERIFY_AND_THROW(!_player.load(std::memory_order_acquire), "Player is already set");
+    FO_VERIFY_AND_THROW(!_player.load(), "Player is already set");
 
     refcount_nptr<Map> map {};
 
@@ -332,11 +328,11 @@ void Critter::UnmarkIsForPlayer()
     }
 }
 
-void Critter::AttachPlayer(ptr<Player> player)
+FO_LTA_TRUSTED(LinkedLockTogether, "acebf7ef") void Critter::AttachPlayer(ptr<Player> player)
 {
     FO_VERIFY_AND_THROW(GetControlledByPlayer(), "Critter is not controlled by a player");
     FO_VERIFY_AND_THROW(!player->GetControlledCritter(), "Player already controls a critter");
-    FO_VERIFY_AND_THROW(!_player.load(std::memory_order_acquire), "Player is already set");
+    FO_VERIFY_AND_THROW(!_player.load(), "Player is already set");
     FO_VERIFY_AND_THROW(!player->GetViewMap(), "Player still has an active view map");
     WorldChangeBan::VerifyInactive();
 
@@ -345,16 +341,7 @@ void Critter::AttachPlayer(ptr<Player> player)
     // Observers learn of the connection before the link, so the attaching player receives it with its critter
     SetIsPlayerOffline(false);
 
-    // Owning publication (mirrors ServerEntity::SetParent): AddRef the new owner, then publish under the link
-    // lock so an uncovered GetPlayerForSend can pin it before the detach path drops this link's ref
-    player->AddRef();
-
-    {
-        scoped_lock locker {_playerLinkLocker};
-
-        _player.store(player.get(), std::memory_order_release);
-    }
-
+    _player.store(player.hold_ref());
     player->SetControlledCritter(this);
 
     // The handlers of this property find the link whole
@@ -377,22 +364,16 @@ void Critter::DetachPlayer()
 
     // The handlers of these properties find the two parted, and only the observers learn that the critter is offline: the
     // departing player is already unlinked
-    SetIsPlayerOffline(true);
     player->SetControlledCritterId({});
+    SetIsPlayerOffline(true);
 }
 
 void Critter::UnlinkPlayer(ptr<Player> player) noexcept
 {
     player->ResetControlledCritter();
 
-    {
-        scoped_lock locker {_playerLinkLocker};
-
-        _player.store(nullptr, std::memory_order_release);
-    }
-
-    // The reference of the link itself
-    player->Release();
+    // The link may have had the last reference
+    _player.store(nullptr);
 }
 
 void Critter::SetMoving(refcount_ptr<MovingContext> moving)
@@ -591,11 +572,13 @@ void Critter::EnsureAttachmentSynced()
         auto master {_engine->EntityMngr.GetCritter(GetAttachMaster())};
         FO_VERIFY_AND_THROW(master, "Attach master not found");
         ValidateEntityAccess(master);
+        // FO_LTA_KEEP: The teardown asks again, but a refusal there would leave it without progress and end the process
         EnsureEntitySynced(master);
     }
 
     for (auto& attached_cr : _attachedCritters) {
         ValidateEntityAccess(attached_cr);
+        // FO_LTA_KEEP: The teardown asks again, but a refusal there would leave it without progress and end the process
         EnsureEntitySynced(attached_cr);
     }
 }
@@ -1080,7 +1063,7 @@ void Critter::SendAndBroadcast(nptr<const Player> ignore_player, const function<
 {
     FO_TRACE_ZONE(Entity);
 
-    if (auto self_player {_player.load(std::memory_order_acquire)}; self_player && self_player != ignore_player) {
+    if (auto self_player {_player.load()}; self_player && self_player != ignore_player) {
         player_callback(self_player);
     }
 
@@ -1124,126 +1107,126 @@ void Critter::SendAndBroadcast_Attachments()
 
 void Critter::Send_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_Property(type, prop, entity);
     }
 }
 
 void Critter::Send_Moving(ptr<const Critter> from_cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_Moving(from_cr);
     }
 }
 
 void Critter::Send_MovingSpeed(ptr<const Critter> from_cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_MovingSpeed(from_cr);
     }
 }
 
 void Critter::Send_Dir(ptr<const Critter> from_cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_Dir(from_cr);
     }
 }
 
 void Critter::Send_AddCritter(ptr<const Critter> cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_AddCritter(cr);
     }
 }
 
 void Critter::Send_RemoveCritter(ptr<const Critter> cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_RemoveCritter(cr);
     }
 }
 
 void Critter::Send_CritterVisibilityMode(ptr<const Critter> cr, CritterVisibilityMode mode)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_CritterVisibilityMode(cr, mode);
     }
 }
 
 void Critter::Send_LoadMap(nptr<const Map> map)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_LoadMap(map);
     }
 }
 
 void Critter::Send_AddItemOnMap(ptr<const Item> item)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_AddItemOnMap(item);
     }
 }
 
 void Critter::Send_RemoveItemFromMap(ptr<const Item> item)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_RemoveItemFromMap(item);
     }
 }
 
 void Critter::Send_ChosenAddItem(ptr<const Item> item)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_ChosenAddItem(item);
     }
 }
 
 void Critter::Send_ChosenRemoveItem(ptr<const Item> item)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_ChosenRemoveItem(item);
     }
 }
 
 void Critter::Send_Teleport(ptr<const Critter> cr, mpos to_hex)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_Teleport(cr, to_hex);
     }
 }
 
 void Critter::Send_TimeSync()
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_TimeSync();
     }
 }
 
 void Critter::Send_InfoMessage(EngineInfoMessage info_message, string_view extra_text)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_InfoMessage(info_message, extra_text);
     }
 }
 
 void Critter::Send_PlaceToGameComplete()
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_PlaceToGameComplete();
     }
 }
 
 void Critter::Send_SomeItems(const_span<ptr<const Item>> items, bool owned, bool with_inner_entities, const any_t& context_param)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_SomeItems(items, owned, with_inner_entities, context_param);
     }
 }
 
 void Critter::Send_Attachments(ptr<const Critter> from_cr)
 {
-    if (auto player {_player.load(std::memory_order_acquire)}) {
+    if (auto player {_player.load()}) {
         player->Send_Attachments(from_cr);
     }
 }

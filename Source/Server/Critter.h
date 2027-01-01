@@ -36,7 +36,7 @@ public:
     [[nodiscard]] auto HasPlayer() const noexcept -> bool;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() const noexcept -> nptr<const Player>;
     [[nodiscard]] FO_LTA_PROVIDES_COVER auto GetPlayer() noexcept -> nptr<Player>;
-    [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
+    [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept;
     // The players whose critters see this one, pinned because its lock does not cover them
     [[nodiscard]] auto GetObserverPlayers() const -> vector<refcount_ptr<Player>>;
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
@@ -106,8 +106,8 @@ public:
     void MarkPlacedByGame();
     void UnmarkPlacedByGame();
     void SetReservedMoveDestination(optional<mpos> hex);
-    FO_LTA_BEFORE_DESTRUCTION void AttachPlayer(ptr<Player> player) FO_TSA_EXCLUDES(_playerLinkLocker);
-    void DetachPlayer() FO_TSA_EXCLUDES(_playerLinkLocker);
+    FO_LTA_BEFORE_DESTRUCTION void AttachPlayer(ptr<Player> player);
+    void DetachPlayer();
     FO_LTA_BEFORE_DESTRUCTION void AttachToCritter(ptr<Critter> cr);
     void DetachFromCritter(bool publish = true);
     // Outside of a map nothing that covers a critter covers the others of its attachment, so whoever ends one takes the locks
@@ -122,7 +122,7 @@ public:
     void ChangeDir(mdir dir);
     void LockMapTransfers() noexcept;
     FO_LTA_ACCEPTS_DESTROYED void UnlockMapTransfers() noexcept;
-    void ClearAllAssociations() noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
+    void ClearAllAssociations() noexcept;
 
     void Broadcast_Property(NetProperty type, ptr<const Property> prop, ptr<const ServerEntity> entity);
     FO_LTA_BEFORE_DESTRUCTION void Broadcast_RemoteCall(hstring name, const_span<uint8_t> data);
@@ -178,7 +178,7 @@ public:
 private:
     auto GetMapSpectators() -> vector<refcount_ptr<Player>>;
     auto GetBroadcastRecipients(FO_LTA_ACCEPTS_DESTROYED nptr<const Player> ignore_player = nullptr) -> small_vector<refcount_ptr<Player>, 8>;
-    void UnlinkPlayer(ptr<Player> player) noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
+    void UnlinkPlayer(ptr<Player> player) noexcept;
     void RefreshMapMoveDestinations();
 
     // Changes whenever a movement plan starts or stops; the last one keeps the value the most recently stopped plan had
@@ -204,8 +204,7 @@ private:
     refcount_nptr<MovingContext> _lastMoving {};
     // A script-owned move destination that the map index reports beside the end hex of the active movement
     optional<mpos> _reservedMoveDestination {};
-    mutable atomic_mutex _playerLinkLocker {};
-    FO_LTA_PROVIDES_COVER std::atomic<Player*> _player {};
+    FO_LTA_PROVIDES_COVER atomic_refcount_nptr<Player> _player {};
     vector<refcount_ptr<Critter>> _attachedCritters {};
     FO_LTA_PROVIDES_COVER vector<ptr<Item>> _invItems {};
     FO_LTA_HOLDER_COVER vector<ptr<Critter>> _visibleCrWhoSeeMe {};

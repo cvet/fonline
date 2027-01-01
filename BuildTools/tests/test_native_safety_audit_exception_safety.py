@@ -268,6 +268,23 @@ def parsed_constructor(argument: str) -> list[FuncEntry]:
     return cpp_parser.parse_file("Source/Test.cpp", CONSTRUCTOR_SOURCE.replace("@ARGUMENT@", argument)).functions
 
 
+@pytest.mark.parametrize("definition", [
+    "void Manager::Forget(ptr<Map> map)\n{\n    FO_TRACE_ZONE(Entity);\n\n    _maps.erase(map);\n}\n",
+    "auto Manager::Count() const noexcept -> int32_t\n{\n    return _count;\n}\n",
+    "auto Manager::Count() const noexcept -> int32_t { return _count; }\n",
+], ids=["marker_ending_with_parenthesis", "markerless", "one_line"])
+def test_trust_mark_is_not_a_part_of_the_key(definition: str) -> None:
+    def keys(mark: str) -> list[tuple[str, str, str, str]]:
+        parsed = cpp_parser.parse_file("Source/Test.cpp", "int32_t Before {};\n\n" + mark + definition)
+        return [(entry.kind, entry.function, entry.signature, entry.body_hash) for entry in parsed.functions + parsed.definitions]
+
+    plain = keys("")
+
+    assert plain and plain[0][1].startswith("Manager::")
+    assert keys('FO_LTA_TRUSTED(LifeGoesForward, "0123abcd") ') == plain
+    assert keys('FO_LTA_TRUSTED(LifeGoesForward, "0123abcd")\n') == plain
+
+
 def test_signature_migration_leaves_a_changed_initializer_list_for_review() -> None:
     baseline = parsed_constructor("value")
     current = parsed_constructor("value, false")

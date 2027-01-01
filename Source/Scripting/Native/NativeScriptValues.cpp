@@ -413,11 +413,8 @@ void EncodeNativeScriptSimpleValue(data_writer& writer, ptr<void> data, const Ba
     if (IsNativeScriptHandleType(type)) {
         nptr<Entity> entity {NativeDataProvider::ReadTypedHandleSlot<Entity>(data)};
 
-        if (add_entity_refs && entity) {
-            entity->AddRef();
-        }
-
-        writer.write<uint64_t>(numeric_cast<uint64_t>(entity.as_uintptr()));
+        nptr<const Entity> written {add_entity_refs ? HandOverEntityRef(entity.try_hold_ref()) : entity};
+        writer.write<uint64_t>(numeric_cast<uint64_t>(written.as_uintptr()));
         return;
     }
 

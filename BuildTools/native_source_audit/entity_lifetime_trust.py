@@ -147,10 +147,13 @@ def _trusted(program: Program) -> Iterator[Trusted]:
 
     for function in (*program.functions.values(), *program.templates.values()):
         if function["trusted"] is not None:
-            place = function["path"], function["line"], function["end"]
-            found[place] = Trusted(function["name"], function["path"], function["line"], *function["trusted"], (place,))
+            path, line, end = place = function["path"], function["line"], function["end"]
+
+            # An instance of a template may start behind the head of it, but there is one mark for the whole text
+            if (path, end) not in found or line < found[path, end].line:
+                found[path, end] = Trusted(function["name"], path, line, *function["trusted"], (place,))
     for path, line, name, assumption, mark in program.trusted_classes:
-        found[path, line, None] = Trusted(name, path, line, assumption, mark, tuple((f"{_module(path)}{suffix}", 1, None) for suffix in (".h", ".cpp")))
+        found[path, line, name] = Trusted(name, path, line, assumption, mark, tuple((f"{_module(path)}{suffix}", 1, None) for suffix in (".h", ".cpp")))
 
     yield from found.values()
 

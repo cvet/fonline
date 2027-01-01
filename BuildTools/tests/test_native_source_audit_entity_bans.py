@@ -146,6 +146,9 @@ CASES = [
     ("static_list_that_no_object_has_by_cast", CAST + "static void Native(void* list) { cast_from_void<vector<nptr<const StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", ""),
     ("static_list_of_a_template", "template<typename T> class Shelf { public: vector<nptr<T>> _rows {}; };\nclass Yard : public ServerEntity { public: Shelf<StaticItem> _shelf {}; };\n"
      "inline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
+    ("static_list_that_an_event_gets", "template<typename... Args> class Signal { public: function<void(Args...)> _handler {}; };\n"
+     "class Yard : public ServerEntity { public: Signal<vector<ptr<const StaticItem>>&> _signal {}; };\n" + CAST
+     + "static void Native(void* list) { cast_from_void<vector<ptr<const StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", ""),
     ("static_list_of_a_program", "static vector<nptr<StaticItem>> All {};\ninline function<void(void*)> Bridge {};\nstatic void Native(void* list) { reinterpret_cast<vector<nptr<StaticItem>>*>(list)->clear(); }\nvoid Job() { Bridge = &Native; }", "Native reaches a list of static items"),
     # Who may run below a ban
     ("job", "void Job(ptr<Bag> bag, ptr<Item> item) { bag->Put(item); }", ""),

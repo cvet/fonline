@@ -179,8 +179,8 @@ public:
     [[nodiscard]] auto GetTypeNamePlural() const noexcept -> hstring { return _props.GetRegistrar()->GetTypeNamePlural(); }
     [[nodiscard]] auto GetProperties() const noexcept -> ptr<const Properties> { return &_props; }
     [[nodiscard]] auto GetPropertiesForEdit() noexcept -> ptr<Properties> { return &_props; }
-    [[nodiscard]] auto IsDestroying() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) != LifecycleState::Alive; }
-    [[nodiscard]] auto IsDestroyed() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) == LifecycleState::Destroyed; }
+    [[nodiscard]] FO_LTA_TRUSTED(LifeGoesForward, "65da1d46") auto IsDestroying() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) != LifecycleState::Alive; }
+    [[nodiscard]] FO_LTA_TRUSTED(LifeGoesForward, "69ba0007") auto IsDestroyed() const noexcept -> bool { return _lifecycleState.load(std::memory_order_acquire) == LifecycleState::Destroyed; }
     [[nodiscard]] auto GetValueAsInt(ptr<const Property> prop) const -> int32_t;
     [[nodiscard]] auto GetValueAsInt(int32_t prop_index) const -> int32_t;
     [[nodiscard]] auto GetValueAsAny(ptr<const Property> prop) const -> any_t;
@@ -232,6 +232,7 @@ public:
     virtual void RetainAccess() { }
     virtual void LockForPropertyAccess() { }
     virtual void UnlockForPropertyAccess() noexcept { }
+    // FO_LTA_KEEP: A class that overrides only the exclusive pair stays locked for readers too
     virtual void LockForPropertyAccessShared() { LockForPropertyAccess(); }
     virtual void UnlockForPropertyAccessShared() noexcept { UnlockForPropertyAccess(); }
 
@@ -366,7 +367,7 @@ public:
 };
 
 // Refuses an entity that this thread has not locked or that is destroyed; no entity at all is fine
-inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity)
+FO_LTA_TRUSTED(AccessAndLifeAreChecked, "71446776") inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> entity)
 {
     if (entity) {
         // Missing cover comes first: under a held lock nobody else could have destroyed the entity
@@ -376,6 +377,26 @@ inline void ValidateEntityAccess(FO_LTA_ACCEPTS_DESTROYED nptr<const Entity> ent
             throw ScriptException("Entity is already destroyed", entity->GetTypeName(), entity->GetId());
         }
     }
+}
+
+// A script language counts its references itself, so its backend hands each of them over together with the returned pointer
+template<typename T>
+[[nodiscard]] FO_LTA_TRUSTED(HandedReferencesComeBack, "5cbdc7e2") auto HandOverEntityRef(FO_LTA_ACCEPTS_DESTROYED refcount_ptr<T> entity) noexcept -> ptr<T>
+{
+    return entity.release_ownership();
+}
+
+template<typename T>
+[[nodiscard]] FO_LTA_TRUSTED(HandedReferencesComeBack, "94cccd6c") auto HandOverEntityRef(FO_LTA_ACCEPTS_DESTROYED refcount_nptr<T> entity) noexcept -> nptr<T>
+{
+    return entity.release_ownership();
+}
+
+// The reference comes back once, when the language lets the entity go or passes it on
+template<typename T>
+[[nodiscard]] FO_LTA_TRUSTED(HandedReferencesComeBack, "eeddec6b") auto TakeOverEntityRef(FO_LTA_ACCEPTS_DESTROYED nptr<T> entity) noexcept -> refcount_nptr<T>
+{
+    return refcount_nptr<T>::from_adopted_ref(entity.get());
 }
 
 FO_END_NAMESPACE

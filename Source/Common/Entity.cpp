@@ -182,13 +182,13 @@ Entity::Entity(ptr<const PropertyRegistrar> registrar, nptr<const Properties> in
     }
 }
 
-void Entity::AddRef() const noexcept
+FO_LTA_TRUSTED(CountKeepsMemory, "cd9da309") void Entity::AddRef() const noexcept
 {
     auto old {_refCounter.fetch_add(1, std::memory_order_relaxed)};
     FO_STRONG_ASSERT(old > 0, "AddRef called for expired entity", old);
 }
 
-void Entity::Release() const noexcept
+FO_LTA_TRUSTED(CountKeepsMemory, "1bf90163") void Entity::Release() const noexcept
 {
     int32_t old {_refCounter.fetch_sub(1, std::memory_order_acq_rel)};
     FO_STRONG_ASSERT(old > 0, "Release called for expired entity", old);
@@ -198,7 +198,7 @@ void Entity::Release() const noexcept
     }
 }
 
-auto Entity::TryAddRef() const noexcept -> bool
+FO_LTA_TRUSTED(CountKeepsMemory, "36236fa6") auto Entity::TryAddRef() const noexcept -> bool
 {
     int32_t count {_refCounter.load(std::memory_order_relaxed)};
 
@@ -213,7 +213,7 @@ auto Entity::TryAddRef() const noexcept -> bool
 
 #if FO_MANAGED_SCRIPTING
 // Increments only while another script reference keeps the count above zero, so no transition is crossed
-auto Entity::TryAddHeldScriptRef() const noexcept -> bool
+FO_LTA_TRUSTED(ScriptHandlesKeepOne, "75d1f78a") auto Entity::TryAddHeldScriptRef() const noexcept -> bool
 {
     int32_t count {_scriptRefCounter.load(std::memory_order_relaxed)};
 
@@ -228,7 +228,7 @@ auto Entity::TryAddHeldScriptRef() const noexcept -> bool
 
 // Decrements only while it is not the last script reference, so no transition is crossed.
 // The order is a release: whoever drops the last one frees the entity after everything that was done with it here
-auto Entity::TryReleaseSharedScriptRef() const noexcept -> bool
+FO_LTA_TRUSTED(ScriptHandlesKeepOne, "bc5f7724") auto Entity::TryReleaseSharedScriptRef() const noexcept -> bool
 {
     int32_t count {_scriptRefCounter.load(std::memory_order_relaxed)};
 
@@ -242,7 +242,7 @@ auto Entity::TryReleaseSharedScriptRef() const noexcept -> bool
 }
 
 // Answers whether this was the first script reference
-auto Entity::AddScriptRef() const noexcept -> bool
+FO_LTA_TRUSTED(ScriptHandlesKeepOne, "b2211302") auto Entity::AddScriptRef() const noexcept -> bool
 {
     int32_t old {_scriptRefCounter.fetch_add(1, std::memory_order_acq_rel)};
     FO_STRONG_ASSERT(old >= 0, "Script reference count is negative", old);
@@ -250,14 +250,14 @@ auto Entity::AddScriptRef() const noexcept -> bool
 }
 
 // Answers whether this was the last script reference
-auto Entity::ReleaseScriptRef() const noexcept -> bool
+FO_LTA_TRUSTED(ScriptHandlesKeepOne, "6282f847") auto Entity::ReleaseScriptRef() const noexcept -> bool
 {
     int32_t old {_scriptRefCounter.fetch_sub(1, std::memory_order_acq_rel)};
     FO_STRONG_ASSERT(old > 0, "Script reference released without being held", old);
     return old == 1;
 }
 
-auto Entity::TakeScriptRefs() const noexcept -> int32_t
+FO_LTA_TRUSTED(ScriptHandlesKeepOne, "4cd4d674") auto Entity::TakeScriptRefs() const noexcept -> int32_t
 {
     return _scriptRefCounter.exchange(0, std::memory_order_acq_rel);
 }
@@ -402,7 +402,7 @@ auto Entity::FireEvent(const vector<EventCallbackData>& callbacks, FuncCallData&
     return had_exception ? EventResult::StopChain : EventResult::ContinueChain;
 }
 
-void Entity::MarkAsUnloading() noexcept
+FO_LTA_TRUSTED(LifeGoesForward, "745adfdb") void Entity::MarkAsUnloading() noexcept
 {
     FO_VERIFY_AND_CONTINUE(!IsDestroying(), "Entity is already marked as destroying before MarkAsUnloading", GetName(), GetTypeName(), GetId());
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsUnloading", GetName(), GetTypeName(), GetId());
@@ -410,7 +410,7 @@ void Entity::MarkAsUnloading() noexcept
     _lifecycleState.store(LifecycleState::Unloading, std::memory_order_release);
 }
 
-void Entity::MarkAsDestroying() noexcept
+FO_LTA_TRUSTED(LifeGoesForward, "43313bc7") void Entity::MarkAsDestroying() noexcept
 {
     FO_VERIFY_AND_CONTINUE(!IsDestroying() || IsUnloading(), "Entity is already marked as destroying", GetName(), GetTypeName(), GetId());
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsDestroying", GetName(), GetTypeName(), GetId());
@@ -418,7 +418,7 @@ void Entity::MarkAsDestroying() noexcept
     _lifecycleState.store(LifecycleState::Destroying, std::memory_order_release);
 }
 
-void Entity::MarkAsDestroyed() noexcept
+FO_LTA_TRUSTED(EndedIsDetached, "3871501c") void Entity::MarkAsDestroyed() noexcept
 {
     FO_VERIFY_AND_CONTINUE(!IsDestroyed(), "Entity is already destroyed before MarkAsDestroyed", GetName(), GetTypeName(), GetId());
 

@@ -353,6 +353,46 @@ private:
     bool _owns {true};
 };
 
+// Counted pointer that threads share: its owner replaces it, and any thread may hold what it names. `load` only looks, so
+// whoever goes on with its result keeps the pointer from being replaced meanwhile
+template<typename T>
+class atomic_refcount_nptr final
+{
+public:
+    using element_type = T;
+
+    atomic_refcount_nptr() noexcept = default;
+    atomic_refcount_nptr(const atomic_refcount_nptr&) = delete;
+    atomic_refcount_nptr(atomic_refcount_nptr&&) noexcept = delete;
+    auto operator=(const atomic_refcount_nptr&) -> atomic_refcount_nptr& = delete;
+    auto operator=(atomic_refcount_nptr&&) noexcept -> atomic_refcount_nptr& = delete;
+    ~atomic_refcount_nptr() { store(nullptr); }
+
+    [[nodiscard]] auto load() const noexcept -> T* { return _value.load(std::memory_order_acquire); }
+
+    // The own reference goes only after an exchange under the same lock, so the object is still in memory here
+    [[nodiscard]] refcount_nptr<T> try_hold_ref() const noexcept FO_TSA_EXCLUDES(_locker)
+    {
+        scoped_lock locker {_locker};
+
+        return refcount_nptr<T>::from_addref(_value.load(std::memory_order_relaxed));
+    }
+
+    void store(refcount_nptr<T> value) noexcept FO_TSA_EXCLUDES(_locker) { (void)exchange(std::move(value)); }
+
+    // The old reference leaves with the result, so nothing is destroyed under the lock
+    [[nodiscard]] refcount_nptr<T> exchange(refcount_nptr<T> value) noexcept FO_TSA_EXCLUDES(_locker)
+    {
+        scoped_lock locker {_locker};
+
+        return refcount_nptr<T>::from_adopted_ref(_value.exchange(value.release_ownership(), std::memory_order_acq_rel));
+    }
+
+private:
+    mutable atomic_mutex _locker {};
+    std::atomic<T*> _value {};
+};
+
 // run_thread uses an unbounded pool for long-lived jobs; run_async caps short jobs at hardware concurrency.
 // Pool workers live until process teardown so rpmalloc thread heaps remain adoptable
 

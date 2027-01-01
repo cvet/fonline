@@ -160,6 +160,7 @@ void ItemManager::DestroyItem(ptr<Item> item)
     WorldChangeBan::VerifyInactive();
 
     // From here the item gets no other holder, but scripts may take the holder itself away from what covers it now
+    // FO_LTA_KEEP: The teardown asks again, but a refusal there would leave it without progress and end the process
     EnsureEntitySynced(item->GetParent());
     item->MarkAsDestroying();
 

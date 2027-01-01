@@ -764,6 +764,8 @@ struct ManagedScalarValue
     hstring Hash {};
     // The managed wrapper of a passed entity may go while the value is still in use
     refcount_nptr<Entity> EntityOwner {};
+    // What native code reads and may replace, past the counter of the owner
+    nptr<Entity> EntitySlot {};
     refcount_nptr<DynamicRefTypeInstance> DynamicRefType {};
     nptr<void> RefTypePtr {};
 };
@@ -786,7 +788,10 @@ class ManagedObjectRoot
 public:
     ManagedObjectRoot() = default;
     ManagedObjectRoot(const ManagedObjectRoot&) = delete;
-    ManagedObjectRoot(ManagedObjectRoot&&) = delete;
+    ManagedObjectRoot(ManagedObjectRoot&& other) noexcept :
+        _objectHandle {std::exchange(other._objectHandle, 0)}
+    {
+    }
     auto operator=(const ManagedObjectRoot&) -> ManagedObjectRoot& = delete;
     auto operator=(ManagedObjectRoot&&) -> ManagedObjectRoot& = delete;
 
@@ -851,6 +856,7 @@ struct ManagedArrayBridgeData
     vector<ManagedScalarValue> Elements {};
     // What an entity list holds instead of Elements: its items come over together and need no conversion storage
     vector<refcount_nptr<Entity>> Entities {};
+    vector<nptr<Entity>> EntitySlots {};
     // Entities native code returned, held until the managed list is built from all of them at once
     vector<refcount_nptr<Entity>> ReturnedEntities {};
     bool HasReturnedEntities {};
@@ -918,7 +924,7 @@ public:
 
         // Reading the size of an entity list has already brought all its items over
         if (IsManagedEntityListElement(array->Type.BaseType)) {
-            return array->Entities.at(index).get_pp();
+            return &array->EntitySlots.at(index);
         }
 
         if (array->Elements.size() <= index) {
@@ -1041,10 +1047,9 @@ static const ManagedDataAccessor MANAGED_DATA_ACCESSOR {};
 
 struct ManagedNativeValue : ManagedScalarValue
 {
-    // Native code writes here the entity that it returns or puts into a mutable argument
-    nptr<Entity> EntitySlot {};
-    unique_nptr<ManagedArrayBridgeData> Array {};
-    unique_nptr<ManagedDictBridgeData> Dict {};
+    // One collection or none: as an element it ends with this value, so nothing that it names is kept longer
+    vector<ManagedArrayBridgeData> Array {};
+    vector<ManagedDictBridgeData> Dict {};
     unique_nptr<ManagedCallbackBridgeData> Callback {};
 };
 
@@ -2404,7 +2409,7 @@ static void NativeReleaseEntityReference(void* backend_ptr, void* entity_ptr) no
 static void NativeReleaseEntity(void* entity_ptr) noexcept
 {
     if (entity_ptr != nullptr) {
-        static_cast<const Entity*>(entity_ptr)->Release();
+        (void)TakeOverEntityRef(make_nptr(static_cast<const Entity*>(entity_ptr)));
     }
 }
 
@@ -3558,6 +3563,8 @@ static void NativeSubscribeEventImpl(void* backend_ptr, int32_t event_id, void* 
     FO_VERIFY_AND_THROW(entity, "Managed event target is destroyed", entry.Owner, entry.Name);
 
     if (!entity->IsGlobal()) {
+        // FO_LTA_KEEP: The handlers have a mutex of their own, but until the new one is there nobody may end the entity
+        // or add the same handler
         entity->ValidateAccess();
     }
 
@@ -3689,7 +3696,7 @@ static auto GetManagedEventSubscriptionOwner(ptr<const ManagedScriptBackend> bac
     return std::bit_cast<uintptr_t>(backend.get());
 }
 
-static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime& entry, void* entity_ptr, MonoArray* args) -> int32_t
+FO_LTA_TRUSTED(ReceiverIsHeld, "fd582919") static auto NativeFireEventImpl(void* backend_ptr, const ManagedAbiEventRuntime& entry, void* entity_ptr, MonoArray* args) -> int32_t
 {
     FO_TRACE_ZONE(Script);
 
@@ -3799,7 +3806,7 @@ static auto NativeFireEventBoxed(void* backend_ptr, int32_t event_id, void* enti
     }
 }
 
-static auto NativeFireEventIndexed(void* backend_ptr, int32_t event_id, void* entity_ptr, void* frame, int32_t frame_size, MonoString** error) noexcept -> int32_t
+FO_LTA_TRUSTED(ReceiverIsHeld, "cec3422a") static auto NativeFireEventIndexed(void* backend_ptr, int32_t event_id, void* entity_ptr, void* frame, int32_t frame_size, MonoString** error) noexcept -> int32_t
 {
     FO_TRACE_ZONE(Script);
 
@@ -4490,7 +4497,7 @@ static auto ResolveAbiMethod(ptr<ManagedScriptBackend> backend, int32_t method_i
     return abi->Methods[numeric_cast<size_t>(method_id)];
 }
 
-static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntime& entry, void* entity_ptr, MonoArray* args) -> MonoObject*
+FO_LTA_TRUSTED(ReceiverIsHeld, "f4d1acff") static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntime& entry, void* entity_ptr, MonoArray* args) -> MonoObject*
 {
     auto backend {ResolveBoundBackend(backend_ptr)};
     string_view owner_type_name {static_cast<string_view>(entry.Owner)};
@@ -4574,16 +4581,16 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
             }
         }
         else if (method->Ret.Kind == ComplexTypeKind::Array) {
-            ret_storage.Array = safe_alloc::make_unique<ManagedArrayBridgeData>();
-            ret_storage.Array->Backend = backend;
-            ret_storage.Array->Type = method->Ret;
-            ret_data = ret_storage.Array.get();
+            auto& ret_array {ret_storage.Array.emplace_back()};
+            ret_array.Backend = backend;
+            ret_array.Type = method->Ret;
+            ret_data = &ret_array;
         }
         else if (method->Ret.Kind == ComplexTypeKind::Dict) {
-            ret_storage.Dict = safe_alloc::make_unique<ManagedDictBridgeData>();
-            ret_storage.Dict->Backend = backend;
-            ret_storage.Dict->Type = method->Ret;
-            ret_data = ret_storage.Dict.get();
+            auto& ret_dict {ret_storage.Dict.emplace_back()};
+            ret_dict.Backend = backend;
+            ret_dict.Type = method->Ret;
+            ret_data = &ret_dict;
         }
         else {
             throw ScriptSystemException("Unsupported Managed method return type", method->Ret.BaseType.Name);
@@ -4615,7 +4622,7 @@ static auto NativeCallMethodImpl(void* backend_ptr, const ManagedAbiMethodRuntim
     refcount_nptr<Entity> returned_entity {};
 
     if (method->Ret.Kind == ComplexTypeKind::Simple && method->Ret.BaseType.IsEntity && !method->Ret.BaseType.IsGlobalEntity) {
-        returned_entity = method->PassOwnership ? refcount_nptr<Entity>::from_adopted_ref(ret_storage.EntitySlot.get()) : ret_storage.EntitySlot.try_hold_ref();
+        returned_entity = method->PassOwnership ? TakeOverEntityRef(ret_storage.EntitySlot) : ret_storage.EntitySlot.try_hold_ref();
     }
 
     // The bridge has already built the managed collection native code filled, so it is the result itself, not a source
@@ -4696,7 +4703,7 @@ static auto NativeCallMethodBoxed(void* backend_ptr, int32_t method_id, void* en
 }
 
 // Dispatches a call whose fixed values arrive in a packed frame; strings, when the signature has any, come in `texts`
-static void CallMethodThroughFrame(ptr<ManagedScriptBackend> backend, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size, nptr<ManagedCallTexts> texts)
+FO_LTA_TRUSTED(ReceiverIsHeld, "81100499") static void CallMethodThroughFrame(ptr<ManagedScriptBackend> backend, int32_t method_id, void* entity_ptr, void* frame, int32_t frame_size, nptr<ManagedCallTexts> texts)
 {
     const ManagedAbiMethodRuntime& entry {ResolveAbiMethod(backend, method_id, true)};
     FO_VERIFY_AND_THROW(entry.UsesScalarFrame, "Managed method does not use a scalar frame", entry.Owner, method_id);
@@ -4930,16 +4937,16 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
                 }
             }
             else if (func_desc->Ret.Kind == ComplexTypeKind::Array) {
-                ret_storage.Array = safe_alloc::make_unique<ManagedArrayBridgeData>();
-                ret_storage.Array->Backend = backend;
-                ret_storage.Array->Type = func_desc->Ret;
-                ret_data = ret_storage.Array.get();
+                auto& ret_array {ret_storage.Array.emplace_back()};
+                ret_array.Backend = backend;
+                ret_array.Type = func_desc->Ret;
+                ret_data = &ret_array;
             }
             else if (func_desc->Ret.Kind == ComplexTypeKind::Dict) {
-                ret_storage.Dict = safe_alloc::make_unique<ManagedDictBridgeData>();
-                ret_storage.Dict->Backend = backend;
-                ret_storage.Dict->Type = func_desc->Ret;
-                ret_data = ret_storage.Dict.get();
+                auto& ret_dict {ret_storage.Dict.emplace_back()};
+                ret_dict.Backend = backend;
+                ret_dict.Type = func_desc->Ret;
+                ret_data = &ret_dict;
             }
             else {
                 throw ScriptSystemException("Unsupported Managed invoke return type", func_desc->Ret.BaseType.Name);
@@ -4963,16 +4970,14 @@ static auto NativeInvokeScriptFuncStatusImpl(void* backend_ptr, MonoString* func
             MonoObject* ret {nullptr};
 
             if (func_desc->Ret.Kind == ComplexTypeKind::Array) {
-                auto& ret_array {ret_storage.Array};
-                FO_VERIFY_AND_THROW(ret_array, "Managed invoke array return storage is null");
+                FO_VERIFY_AND_THROW(!ret_storage.Array.empty(), "Managed invoke array return storage is null");
 
-                ret = TakeManagedArrayResult(ret_array.as_ptr());
+                ret = TakeManagedArrayResult(make_ptr(&ret_storage.Array.front()));
             }
             else if (func_desc->Ret.Kind == ComplexTypeKind::Dict) {
-                auto& ret_dict {ret_storage.Dict};
-                FO_VERIFY_AND_THROW(ret_dict, "Managed invoke dictionary return storage is null");
+                FO_VERIFY_AND_THROW(!ret_storage.Dict.empty(), "Managed invoke dictionary return storage is null");
 
-                ret = TakeManagedDictResult(ret_dict.as_ptr());
+                ret = TakeManagedDictResult(make_ptr(&ret_storage.Dict.front()));
             }
             else {
                 ret = BoxNativeCallValue(backend, func_desc->Ret, ret_data, call.Accessor.get());
@@ -5864,14 +5869,14 @@ static void CopyManagedCallbackReturnValue(ptr<ManagedScriptBackend> backend, co
     }
     else if (base_type.IsEntity || base_type.IsFixedType || base_type.IsEntityProto) {
         refcount_nptr<Entity> entity {std::move(storage.EntityOwner)};
-        *ret_data.reinterpret_as<Entity*>() = entity.get_no_const();
 
         // An AngelScript caller takes the reference over, and the other script callers read the result while their call holds it.
         // ScriptFunc::GetResult() reads it after the call and only borrows it
         if (accessor->GetBackendIndex() == ScriptSystemBackend::ANGELSCRIPT_BACKEND_INDEX) {
-            (void)entity.release_ownership();
+            *ret_data.reinterpret_as<Entity*>() = HandOverEntityRef(std::move(entity)).get();
         }
         else {
+            *ret_data.reinterpret_as<Entity*>() = entity.get();
             call.RetValueOwner.Reset([entity = std::move(entity)]() noexcept { ignore_unused(entity); });
         }
     }
@@ -6057,7 +6062,7 @@ static void ReadManagedEventArg(ptr<ManagedScriptBackend> backend, const Complex
 
         // Converted elements are kept by address, so their storage takes its full size first
         if (!IsManagedEntityListElement(type.BaseType)) {
-            result.Storage.Array->Elements.resize(count);
+            result.Storage.Array.front().Elements.resize(count);
         }
 
         for (size_t i {0}; i < count; i++) {
@@ -6724,6 +6729,7 @@ static void ReadManagedEntityList(ptr<ManagedArrayBridgeData> array)
 {
     size_t count {GetManagedListCount(array->Backend, array->Root.GetObject())};
     array->Entities.clear();
+    array->EntitySlots.clear();
 
     if (count == 0) {
         return;
@@ -6737,11 +6743,13 @@ static void ReadManagedEntityList(ptr<ManagedArrayBridgeData> array)
     CountManagedListItemCrossing(array->Backend);
 
     array->Entities.reserve(count);
+    array->EntitySlots.reserve(count);
 
     for (size_t i {0}; i < count; i++) {
         nptr<Entity> entity {static_cast<Entity*>(entity_ptrs[i])};
         ValidateManagedEntityKind(array->Type.BaseType, entity);
         array->Entities.emplace_back(entity.try_hold_ref());
+        array->EntitySlots.emplace_back(entity);
     }
 }
 
@@ -7136,8 +7144,9 @@ static auto ConvertManagedSimpleObjectToNative(ptr<ManagedScriptBackend> backend
     if (base_type.IsEntity || base_type.IsFixedType || base_type.IsEntityProto) {
         nptr<Entity> entity {ExtractEntityPtr(value)};
         storage.EntityOwner = entity.try_hold_ref();
+        storage.EntitySlot = storage.EntityOwner.as_nptr();
         ValidateManagedEntityKind(base_type, entity);
-        return storage.EntityOwner.get_pp();
+        return &storage.EntitySlot;
     }
     if (base_type.IsRefType) {
         if (IsDynamicManagedRefType(base_type)) {
@@ -7173,29 +7182,21 @@ static auto ConvertManagedSimpleObjectToNative(ptr<ManagedScriptBackend> backend
 static auto ConvertManagedObjectToNative(ptr<ManagedScriptBackend> backend, const ComplexTypeDesc& type, MonoObject* value, ManagedNativeValue& storage) -> void*
 {
     if (type.Kind == ComplexTypeKind::Simple) {
-        void* native {ConvertManagedSimpleObjectToNative(backend, type.BaseType, value, storage)};
-
-        // The callee may write another entity into a mutable argument, past the counter of the handle that holds this one
-        if (type.IsMutable && native == storage.EntityOwner.get_pp()) {
-            storage.EntitySlot = storage.EntityOwner.as_nptr();
-            return &storage.EntitySlot;
-        }
-
-        return native;
+        return ConvertManagedSimpleObjectToNative(backend, type.BaseType, value, storage);
     }
     if (type.Kind == ComplexTypeKind::Array) {
-        storage.Array = safe_alloc::make_unique<ManagedArrayBridgeData>();
-        storage.Array->Backend = backend;
-        storage.Array->Type = type;
-        storage.Array->Root.SetObject(value);
-        return storage.Array.get();
+        auto& array {storage.Array.emplace_back()};
+        array.Backend = backend;
+        array.Type = type;
+        array.Root.SetObject(value);
+        return &array;
     }
     if (type.Kind == ComplexTypeKind::Dict) {
-        storage.Dict = safe_alloc::make_unique<ManagedDictBridgeData>();
-        storage.Dict->Backend = backend;
-        storage.Dict->Type = type;
-        storage.Dict->Root.SetObject(value);
-        return storage.Dict.get();
+        auto& dict {storage.Dict.emplace_back()};
+        dict.Backend = backend;
+        dict.Type = type;
+        dict.Root.SetObject(value);
+        return &dict;
     }
     if (type.Kind == ComplexTypeKind::Callback) {
         if (value == nullptr) {
@@ -8272,7 +8273,7 @@ static auto ResolveEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -
 
 // The cover of a receiver is checked before the native body runs, because the body relies on it and checks nothing. A
 // method of the engine takes the Game lock itself where it needs it
-static auto ResolveCoveredEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -> ptr<Entity>
+FO_LTA_TRUSTED(ReceiverIsHeld, "77878089") static auto ResolveCoveredEntity(ptr<ManagedScriptBackend> backend, void* entity_ptr) -> ptr<Entity>
 {
     ptr<Entity> entity {ResolveEntity(backend, entity_ptr)};
 

@@ -5620,13 +5620,12 @@ class Extractor:
             if item.spelling in seen or item.get_num_template_arguments() <= 0:
                 continue
 
+            # What an event or a callback only gets in a call is not what its object has
             seen.add(item.spelling)
-            pending.extend(self.arguments_of(item))
+            pending.extend(part for _field, part in self.kept_fields(item))
 
             if declaration.spelling in CONTAINERS and STATICS.search(declaration.get_usr()):
                 self.static_lists.add(declaration.get_usr())
-            elif self.is_own_class(declaration):
-                pending.extend(field.type for field in self.fields_of(declaration))
 
     def remember_outer_variable(self, cursor) -> None:
         """A mark may name a mutex that is no field of a class."""

@@ -37,6 +37,32 @@ static void LockAgain(recursive_mutex& locker)
     scoped_lock lock {locker};
 }
 
+// Tells how many of its kind live, and stops to answer once it is gone
+class SharedTarget final : public refcounted<SharedTarget>
+{
+public:
+    explicit SharedTarget(std::atomic<int32_t>& alive) noexcept :
+        _alive {&alive}
+    {
+        ++*_alive;
+    }
+    SharedTarget(const SharedTarget&) = delete;
+    SharedTarget(SharedTarget&&) noexcept = delete;
+    auto operator=(const SharedTarget&) -> SharedTarget& = delete;
+    auto operator=(SharedTarget&&) noexcept -> SharedTarget& = delete;
+    ~SharedTarget()
+    {
+        _sound.store(false);
+        --*_alive;
+    }
+
+    [[nodiscard]] auto IsSound() const noexcept -> bool { return _sound.load(); }
+
+private:
+    ptr<std::atomic<int32_t>> _alive;
+    std::atomic<bool> _sound {true};
+};
+
 // One counter behind each mutex type; the reader-writer pair also shows a write that a reader could see half done
 struct ContendedState
 {
@@ -186,6 +212,90 @@ TEST_CASE("Threading")
 
         CHECK(torn_reads == 0);
         CHECK(GetContendedCounts(state) == array<int32_t, 4> {thread_count * iteration_count, thread_count * iteration_count, thread_count * iteration_count, thread_count * iteration_count});
+    }
+
+    SECTION("SharedPointerKeepsItsTargetUntilItLetsGo")
+    {
+        std::atomic<int32_t> alive {};
+
+        {
+            atomic_refcount_nptr<SharedTarget> link {};
+            CHECK(link.load() == nullptr);
+            CHECK_FALSE(link.try_hold_ref());
+
+            auto first {safe_alloc::make_refcounted<SharedTarget>(alive)};
+            auto second {safe_alloc::make_refcounted<SharedTarget>(alive)};
+            nptr<SharedTarget> first_view {first};
+            nptr<SharedTarget> second_view {second};
+            link.store(std::move(first));
+            CHECK(link.load() == first_view);
+            CHECK(alive == 2);
+
+            {
+                auto old {link.exchange(std::move(second))};
+                CHECK(old == first_view);
+                CHECK(link.load() == second_view);
+                CHECK(alive == 2);
+            }
+
+            CHECK(alive == 1);
+
+            {
+                auto held {link.try_hold_ref()};
+                CHECK(held == second_view);
+
+                link.store(nullptr);
+                CHECK(link.load() == nullptr);
+                CHECK(alive == 1);
+                CHECK(held->IsSound());
+            }
+
+            CHECK(alive == 0);
+            link.store(safe_alloc::make_refcounted<SharedTarget>(alive));
+            CHECK(alive == 1);
+        }
+
+        CHECK(alive == 0);
+    }
+
+    SECTION("SharedPointerGivesReferencesWhileItChanges")
+    {
+        constexpr int32_t reader_count {6};
+        constexpr int32_t change_count {20000};
+
+        std::atomic<int32_t> alive {};
+        std::atomic<int32_t> dead_reads {};
+        std::atomic<bool> is_done {};
+        atomic_refcount_nptr<SharedTarget> link {};
+        vector<thread> readers {};
+
+        for (int32_t i {0}; i < reader_count; i++) {
+            readers.emplace_back(run_thread(strex("Reader{}", i), [&link, &dead_reads, &is_done] {
+                while (!is_done) {
+                    if (auto target {link.try_hold_ref()}; target && !target->IsSound()) {
+                        dead_reads++;
+                    }
+                }
+            }));
+        }
+
+        for (int32_t i {0}; i < change_count; i++) {
+            if (i % 4 == 3) {
+                link.store(nullptr);
+            }
+            else {
+                link.store(safe_alloc::make_refcounted<SharedTarget>(alive));
+            }
+        }
+
+        is_done = true;
+
+        for (auto& reader : readers) {
+            reader.join();
+        }
+
+        CHECK(dead_reads == 0);
+        CHECK(alive == 0);
     }
 
     SECTION("PoolCompletesTasksSubmittedFromManyThreads")

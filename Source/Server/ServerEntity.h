@@ -53,7 +53,7 @@ public:
     using Entity::MarkAsUnloading;
 
     // Unchecked parent accessor — for the lock machinery only
-    [[nodiscard]] FO_LTA_HOLDER_COVER refcount_nptr<ServerEntity> GetParentRaw() const noexcept FO_TSA_EXCLUDES(_parentLinkLocker);
+    [[nodiscard]] FO_LTA_HOLDER_COVER refcount_nptr<ServerEntity> GetParentRaw() const noexcept;
 
     // Return an owning handle to the entity that should be auto-widened into the SyncContext alongside this
     // one, outside of the parent-chain. Owning, because the caller reads the link before covering its target
@@ -67,7 +67,7 @@ public:
     // A shared lock is a part of another entity, which this one then keeps in memory
     void SetEntityLock(nptr<EntityLock> lock) noexcept;
     // A new holder is refused until the entity has left the old one, and for good when the entity holds it
-    void SetParent(nptr<ServerEntity> parent) FO_TSA_EXCLUDES(_parentLinkLocker);
+    void SetParent(nptr<ServerEntity> parent);
 
 protected:
     ServerEntity(ptr<ServerEngine> engine, ident_t id, ptr<const PropertyRegistrar> registrar, nptr<const Properties> props, nptr<const Properties> base_props) noexcept;
@@ -88,8 +88,7 @@ private:
     bool _isPersistent {};
     FO_LTA_ANY_THREAD mutable nptr<EntityLock> _entityLock {};
     FO_LTA_ANY_THREAD refcount_nptr<ServerEntity> _entityLockOwner {}; // The entity that a shared lock belongs to
-    mutable atomic_mutex _parentLinkLocker {};
-    FO_LTA_HOLDER_COVER std::atomic<ServerEntity*> _parent {};
+    FO_LTA_HOLDER_COVER atomic_refcount_nptr<ServerEntity> _parent {};
     std::atomic_int32_t _heldEntities {}; // How many entities have this one as their parent
 };
 

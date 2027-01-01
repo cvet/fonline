@@ -196,6 +196,15 @@ def test_changed_function_is_read_again(tooling, tmp_path, prints) -> None:  # n
     assert f"has changed since somebody has read it, and the proofs rely on it that {MEANING}" in changed["message"]
 
 
+def test_template_has_one_mark_for_all_its_instances(tooling, tmp_path) -> None:  # noqa: F811
+    def read(mark: str) -> list[dict[str, str]]:
+        code = f'template<typename T>\n{MARK}"{mark}") T Verify(T value) {{\n    return value;\n}}\nint Use() {{ return Verify(1) + int(Verify(2u)); }}\n'
+        return find_unreviewed(tmp_path, {"Common/Entity.cpp": code})
+
+    row, = read(PRINT)
+    assert row["line"] == "2" and read(print_of(row)) == []
+
+
 def test_mark_stands_at_a_definition(tooling, tmp_path) -> None:  # noqa: F811
     row, = find_unreviewed(tmp_path, {"Common/Entity.cpp": f'{MARK}"{PRINT}") void Verify();\n'})
     assert row["message"] == "FO_LTA_TRUSTED belongs to the definition of Verify, whose text it vouches for"
