@@ -33,9 +33,23 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ### Migration
 
-- From `2027.1.0-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
+- From `2027.1.1-dev`, regenerate bindings, rebuild all roles and rebake matching metadata. The new settings default to one server that owns the whole database, so existing configurations keep their behavior. Native database backends must implement `CompareExchangeRecord()`. Saved data, the wire protocol, metadata file version 8 and the compatibility marker `0 0 106` are unchanged.
 - Projects that followed the `network-issues` branch at its own `2026.1.239-dev` or `2026.1.240-dev` delete `ServerNetwork.AdditionalPort` and `ServerNetwork.AdditionalWebSocketPort` from every configuration, replace calls of `Player.GetServerPort()` and run a separate server process for a second endpoint. Their remote-call catalogs change `script_backend` from `native` to `native-cpp`; regenerate them with `BuildTools/docs_metadata.py --write` and run `--check`. Then apply the master migrations below, starting from `2026.1.239-dev`.
 - Projects that followed the `db-cas` branch delete `ManagedScript.CompilerFeatures` and set `ManagedScript.DataSectionStringLength` in the sub-config that compiles their tests.
+
+## 2027.1.1-dev - 2027-01-01
+
+### Fixed
+
+- After a transfer within one map the player's client no longer keeps the critters and items that the new place does not show. The server forgot what the player had seen but did not tell the client to remove it, so they stood where they had last been seen until the player saw them again or left the map.
+- A critter that nobody sees and that is far behind its route no longer keeps the map until it has made up every step. It makes one step at a time and lets the work that has become due go first, so players and the critters they see wait less on a busy map.
+
+### Migration
+
+- **Scope.** The change follows `2027.1.0-dev` and concerns only the server. The script API, resources, saved data and the network protocol stay the same.
+- **Steps.** Rebuild the server. A client script may now get `OnCritterOut` and `OnItemMapOut` right after such a transfer.
+- **Rollback.** Return to the previous server build.
+- **Acceptance.** `WatcherSeesTheWalkInAnyOrderOfMessages` passes: after the transfer the client has neither the critter nor the item out of sight and keeps those still in sight. `OverdueRouteNobodySeesTakesTurnsWithOtherWork` passes: an overdue route without an observer takes turns with other work and still reaches its end.
 
 ## 2027.1.0-dev - 2027-01-01
 

@@ -293,6 +293,8 @@ Connected players are processed by keyed `WorkerPool` jobs. `OnPlayerConnected()
 
 `StartCritterMoving()` marks the job when the critter has a controlling player, a player who sees the critter, or a map spectator who can see it. This includes a controlling player who already predicts the route and needs no echo. Observers come and go on the way: a critter that comes into a player's sight, or into a map view that a player opens, is marked at once (`MarkCritterMovementObserved()`), and every run of the job sets the mark anew for its next one. Delivery still checks current visibility.
 
+A run of the job makes every step that is due when the critter has an observer. Without one it makes a single step, releases its locks and, while steps may be left, runs again at once behind the work that has become due meanwhile. A critter that nobody sees and that is far behind its plan therefore does not keep its map from other critters and players until it has made up the whole way.
+
 `SwitchPlayerCritter()` sends the new critter's initial info before `OnPlayerCritterSwitched`. `OnCritterSendInitialInfo` can re-enter scripts and detach or switch the player again, so the switch notification is emitted only if the player still controls the same critter after initial-info scripts return. Switching to no critter sends `RemoveCritter`, detaches the previous chosen server-side, and sends `AddCritter` for the same entity as an ordinary non-chosen view. An active client therefore clears `HasChosen` immediately without making the still-loaded critter disappear. Initial info for a critter off the map covers only that critter — the script attaching it delivers the rest of its off-map group with `Critter.SendOffMapGroupInfo()` (see the independent-roots section above).
 
 `Critter.IsPlayerOffline` reports that a player-controlled critter has no attached player. It is an ordinary synced property (`Common PublicSync`, not `Mutable`) that the server maintains: `Critter::MarkIsForPlayer()` sets it, `AttachPlayer()` clears it before it publishes the player link, so the attaching player receives the connected state with its own critter, `DetachPlayer()` sets it after unlinking, so only observers receive that change, and `UnmarkIsForPlayer()` clears it. Clients read it through `Critter.IsOffline()`, which also requires `ControlledByPlayer`. The Engine sends no other connect or disconnect notification for a critter.
@@ -570,6 +572,8 @@ For the wire-level model, see [Networking](../authority-and-networking/). For cl
 - generate and destroy map content.
 
 The reusable geometry, path finding, blockers, line tracing, and map-loading concepts are documented in [Maps, Movement, and Geometry](../maps-and-movement.md). `MapManager` applies those concepts to authoritative server state.
+
+A transfer inside one map does not reload it on the client, which keeps every critter and item it was told of. The player's client is therefore told to remove what the new place does not show before the visibility sets are built anew. `WatcherSeesTheWalkInAnyOrderOfMessages` checks this on both sides.
 
 ### `CritterManager`
 
